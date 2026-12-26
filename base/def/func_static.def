@@ -3,9 +3,6 @@ entityDef func_static {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"A model or brushes that don't move. Trigger it to show or hide it."
-	"editor_model model"		"model file, or the name of the entity for brushes"
-	"editor_bool solid"			"other things collide with it, on by default"
-	"editor_bool hide"			"starts hidden"
 
 	"spawnclass"				"idStaticEntity"
 	"solid"						"1"

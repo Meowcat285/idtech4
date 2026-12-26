@@ -1,0 +1,94 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#ifndef __SCRIPTFIELDS_H__
+#define __SCRIPTFIELDS_H__
+
+#include "idlib/Fields.h"
+
+/*
+===============================================================================
+
+	Script fields
+
+	Variables of script classes that can be set in the entityDef and in the map.
+	A description in front of the variable makes it a field:
+
+		class RelayCore : idRotater {
+			[field "distance at which the player picks it up" min 0]
+			float	pickupDistance = 72;
+
+	AngelScript doesn't know this syntax, so the descriptions are read and
+	replaced by spaces before it compiles a file. That keeps the line and column
+	of everything else.
+
+===============================================================================
+*/
+
+class asIScriptEngine;
+class asIScriptModule;
+class asIScriptObject;
+class asITypeInfo;
+
+typedef struct scriptField_s {
+	idStr					className;
+	idStr					member;			// name of the variable, the key can have another one
+	idField					field;
+	bool					typeGiven;		// otherwise the type of the variable says it
+	idStr					fileName;
+	int						line;
+	int						column;
+} scriptField_t;
+
+class idScriptFields {
+public:
+	void					Clear( void ) { fields.Clear(); }
+
+							// returns false after an error, which goes to the messages of the script engine
+	bool					ReadFile( asIScriptEngine *engine, const char *fileName, char *text, int length );
+							// checks the types of the variables after the module is compiled, returns false after an error
+	bool					FindTypes( asIScriptModule *module );
+
+							// adds the fields of a class, but not the ones of the classes that it inherits from. The
+							// defaults come from an object of the class that it is for, which can be NULL
+	void					GetFields( const asITypeInfo *type, asIScriptObject *instance, idFieldList &list ) const;
+
+							// Sets the variables that have a key. With entities it sets only the ones that hold
+							// other entities, because all entities of a map have to exist for that, and otherwise
+							// only the rest. Returns true if there are any left that hold entities
+	bool					SetValues( asIScriptObject *instance, const idDict &args, bool entities ) const;
+							// sets one variable if it is a field, with the same meaning
+	bool					SetValue( asIScriptObject *instance, const char *member, const idDict &args, bool entities ) const;
+
+private:
+	idList<scriptField_t>	fields;
+
+	bool					SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const;
+};
+
+#endif /* !__SCRIPTFIELDS_H__ */

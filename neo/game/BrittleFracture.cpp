@@ -34,6 +34,23 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "BrittleFracture.h"
 
+FIELD_TABLE( idBrittleFracture )
+	FIELD(			"health",				FIELD_INT,		"40",			"damage that it takes until it breaks" )
+	FIELD_OPTIONS(	"mtr_decal",			FIELD_DECL,		"",				"mark of a shot that didn't break it", "material" )
+	FIELD(			"decalSize",			FIELD_FLOAT,	"40",			"size of the mark" )
+	FIELD(			"maxShardArea",			FIELD_FLOAT,	"200",			"largest area of a piece" )
+	FIELD(			"minShatterRadius",		FIELD_FLOAT,	"10",			"smallest radius that a hit breaks" )
+	FIELD(			"maxShatterRadius",		FIELD_FLOAT,	"40",			"largest radius that a hit breaks" )
+	FIELD(			"linearVelocityScale",	FIELD_FLOAT,	"0.1",			"how much of a hit's speed the pieces get" )
+	FIELD(			"angularVelocityScale",	FIELD_FLOAT,	"40",			"how fast the pieces turn" )
+	FIELD(			"shardMass",			FIELD_FLOAT,	"20",			"mass of a piece" )
+	FIELD(			"density",				FIELD_FLOAT,	"0.1",			"mass per volume of the pieces" )
+	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.4",			"how much the pieces resist sliding", 0.0f, 1.0f )
+	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.01",			"how much the pieces bounce back", 0.0f, 1.0f )
+	FIELD_OPTIONS(	"fx",					FIELD_DECL,		"",				"effect when it breaks", "fx" )
+	FIELD(			"disableFracture",		FIELD_BOOL,		"0",			"can't break until it is activated" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idBrittleFracture )
 	EVENT( EV_Activate, idBrittleFracture::Event_Activate )
 	EVENT( EV_Touch, idBrittleFracture::Event_Touch )

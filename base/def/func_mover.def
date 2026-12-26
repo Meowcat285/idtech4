@@ -4,11 +4,6 @@ entityDef func_mover {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"Something that scripts move around."
-	"editor_float move_speed"	"units per second, used instead of move_time"
-	"editor_float move_time"	"seconds that every move takes"
-	"editor_float accel_time"	"seconds to speed up"
-	"editor_float decel_time"	"seconds to slow down"
-	"editor_var damage"			"damage to things that block it"
 
 	"spawnclass"				"idMover"
 	"move_time"					"1"

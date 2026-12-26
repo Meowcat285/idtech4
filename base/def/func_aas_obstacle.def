@@ -3,7 +3,6 @@ entityDef func_aas_obstacle {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"Closes an area for AI. Trigger it to open or close it."
-	"editor_bool start_on"		"starts closed"
 
 	"spawnclass"				"idFuncAASObstacle"
 }

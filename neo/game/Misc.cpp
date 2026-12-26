@@ -78,6 +78,14 @@ void idSpawnableEntity::Spawn() {
 
 const idEventDef EV_TeleportStage( "<TeleportStage>", "e" );
 
+FIELD_TABLE( idPlayerStart )
+	FIELD(			"teleportDelay",	FIELD_FLOAT,	"0",			"seconds until a teleported player arrives" )
+	FIELD(			"push",				FIELD_FLOAT,	"300",			"speed of a teleported player" )
+	FIELD(			"visualFx",			FIELD_BOOL,		"0",			"shows an effect while a player is teleported" )
+	FIELD(			"visualEffect",		FIELD_FLOAT,	"0",			"seconds that the effect lasts" )
+	FIELD_OPTIONS(	"visualView",		FIELD_FILE,		"",				"screen of the effect", "gui" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idPlayerStart )
 	EVENT( EV_Activate,			idPlayerStart::Event_TeleportPlayer )
 	EVENT( EV_TeleportStage,	idPlayerStart::Event_TeleportStage )
@@ -257,6 +265,11 @@ void idPlayerStart::Event_TeleportPlayer( idEntity *activator ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idActivator )
+	FIELD(			"stay_on",		FIELD_BOOL,		"0",			"keeps the area around it active" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idActivator )
 	EVENT( EV_Activate,		idActivator::Event_Activate )
 END_CLASS
@@ -425,6 +438,17 @@ void idPathCorner::Event_RandomPath( void ) {
 
 const idEventDef EV_RestoreDamagable( "<RestoreDamagable>" );
 
+FIELD_TABLE( idDamagable )
+	FIELD(			"health",			FIELD_INT,		"5",			"damage that it takes until it breaks" )
+	FIELD(			"count",			FIELD_INT,		"1",			"how often it can break, -1 for forever" )
+	FIELD(			"broken",			FIELD_MODEL,	"",				"model that it gets when it breaks" )
+	FIELD(			"hideWhenBroken",	FIELD_BOOL,		"0",			"disappears until it can be damaged again" )
+	FIELD(			"numstates",		FIELD_INT,		"1",			"number of states that its material has" )
+	FIELD(			"cycle",			FIELD_INT,		"0",			"the material goes through its states in order" )
+	FIELD(			"forcestate",		FIELD_FLOAT,	"0",			"state that the material changes to when it breaks, 0 for a random one" )
+	FIELD(			"wait",				FIELD_FLOAT,	"0.1",			"seconds until it can be damaged again" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idDamagable )
 	EVENT( EV_Activate,			idDamagable::Event_BecomeBroken )
 	EVENT( EV_RestoreDamagable,	idDamagable::Event_RestoreDamagable )
@@ -587,6 +611,10 @@ void idDamagable::Event_RestoreDamagable( void ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idExplodable )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_explosion",		"damage of the explosion", "entityDef" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idExplodable )
 	EVENT( EV_Activate,	idExplodable::Event_Explode )
 END_CLASS
@@ -641,6 +669,22 @@ void idExplodable::Event_Explode( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idSpring )
+	FIELD_OPTIONS(	"ent1",			FIELD_ENTITY,	"",				"entity at one end", "idEntity" )
+	FIELD_OPTIONS(	"ent2",			FIELD_ENTITY,	"",				"entity at the other end", "idEntity" )
+	FIELD(			"id1",			FIELD_INT,		"0",			"body of the first entity" )
+	FIELD(			"id2",			FIELD_INT,		"0",			"body of the second entity" )
+	FIELD(			"point1",		FIELD_VECTOR,	"0 0 0",		"where the spring is attached to the first entity" )
+	FIELD(			"point2",		FIELD_VECTOR,	"0 0 0",		"where the spring is attached to the second entity" )
+	FIELD(			"constant",		FIELD_FLOAT,	"100",			"how strong the spring is" )
+	FIELD(			"damping",		FIELD_FLOAT,	"10",			"how fast it comes to rest" )
+	FIELD(			"restlength",	FIELD_FLOAT,	"0",			"length without any force" )
+	FIELD(			"maxLength",	FIELD_FLOAT,	"200",			"length at which it doesn't pull anymore" )
+	FIELD(			"compress",		FIELD_FLOAT,	"0",			"how strong it pushes when it is shorter than restlength" )
+	FIELD(			"pullEnt1",		FIELD_BOOL,		"1",			"also pulls the first entity" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idSpring )
 	EVENT( EV_PostSpawn,	idSpring::Event_LinkSpring )
@@ -832,6 +876,19 @@ void idSpring::Restore( idRestoreGame *savefile ) {
 
 const idEventDef EV_Toggle( "Toggle", NULL );
 
+FIELD_TABLE( idForceField )
+	FIELD(			"uniform",		FIELD_VECTOR,	"0 0 0",		"force into one direction" )
+	FIELD(			"explosion",	FIELD_FLOAT,	"0",			"force away from the center" )
+	FIELD(			"implosion",	FIELD_FLOAT,	"0",			"force to the center" )
+	FIELD(			"randomTorque",	FIELD_FLOAT,	"0",			"force that turns things" )
+	FIELD(			"applyForce",	FIELD_BOOL,		"0",			"works as a force, by default it sets the speed of things" )
+	FIELD(			"applyImpulse",	FIELD_BOOL,		"0",			"works as an impulse, by default it sets the speed of things" )
+	FIELD(			"playerOnly",	FIELD_BOOL,		"0",			"only works on players" )
+	FIELD(			"monsterOnly",	FIELD_BOOL,		"0",			"only works on characters that aren't players" )
+	FIELD(			"start_on",		FIELD_BOOL,		"0",			"starts turned on" )
+	FIELD(			"wait",			FIELD_FLOAT,	"",				"seconds that it stays on after it is activated, by default until it is activated again" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idForceField )
 	EVENT( EV_Activate,		idForceField::Event_Activate )
 	EVENT( EV_Toggle,		idForceField::Event_Toggle )
@@ -975,6 +1032,22 @@ const idEventDef EV_LaunchMissiles( "launchMissiles", "ssssdf" );
 const idEventDef EV_LaunchMissilesUpdate( "<launchMissiles>", "dddd" );
 const idEventDef EV_AnimDone( "<AnimDone>", "d" );
 const idEventDef EV_StartRagdoll( "startRagdoll" );
+
+FIELD_TABLE( idAnimated )
+	FIELD(			"start_anim",		FIELD_STRING,	"",				"animation that it starts with" )
+	FIELD(			"num_anims",		FIELD_INT,		"0",			"number of animations that activating it goes through" )
+	FIELD(			"anim*",			FIELD_STRING,	"",				"animation with this number, or the only one" )
+	FIELD(			"cycle",			FIELD_INT,		"1",			"how often an animation plays, -1 for forever" )
+	FIELD(			"blend_in",			FIELD_INT,		"0",			"frames that it takes to change to an animation" )
+	FIELD(			"auto_advance",		FIELD_BOOL,		"0",			"goes on with the next animation without being activated" )
+	FIELD(			"loop_last_anim",	FIELD_BOOL,		"0",			"repeats the last animation" )
+	FIELD(			"wait",				FIELD_FLOAT,	"-1",			"seconds until it starts by itself, -1 for never" )
+	FIELD(			"remove",			FIELD_BOOL,		"0",			"disappears after the last animation" )
+	FIELD_OPTIONS(	"ragdoll",			FIELD_DECL,		"",				"bodies and joints that move it after its last animation", "articulatedFigure" )
+	FIELD(			"combatModel",		FIELD_BOOL,		"0",			"shots hit its model" )
+	FIELD(			"takeDamage",		FIELD_BOOL,		"0",			"can be damaged" )
+	FIELD(			"sound_bone",		FIELD_STRING,	"origin",		"joint that sounds come from" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Gibbable, idAnimated )
 	EVENT( EV_Activate,				idAnimated::Event_Activate )
@@ -1426,6 +1499,12 @@ void idAnimated::Event_LaunchMissiles( const char *projectilename, const char *s
 ===============================================================================
 */
 
+FIELD_TABLE( idStaticEntity )
+	FIELD(			"solid",	FIELD_BOOL,		"0",			"other things collide with it" )
+	FIELD(			"runGui",	FIELD_BOOL,		"0",			"its screens react when it is activated" )
+	FIELD(			"inline",	FIELD_BOOL,		"0",			"the map compiler makes it a part of the map" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idStaticEntity )
 	EVENT( EV_Activate,				idStaticEntity::Event_Activate )
 END_CLASS
@@ -1674,6 +1753,11 @@ idFuncEmitter
 */
 
 
+FIELD_TABLE( idFuncEmitter )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+	FIELD(			"cycleTrigger",	FIELD_BOOL,		"0",			"starts the particles again when it is activated" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idStaticEntity, idFuncEmitter )
 EVENT( EV_Activate,				idFuncEmitter::Event_Activate )
 END_CLASS
@@ -1773,6 +1857,15 @@ idFuncSplat
 
 
 const idEventDef EV_Splat( "<Splat>" );
+FIELD_TABLE( idFuncSplat )
+	FIELD_OPTIONS(	"mtr_splat*",		FIELD_DECL,		"",				"mark that it makes, a random one if there are several", "material" )
+	FIELD(			"splatCount",		FIELD_INT,		"1",			"number of marks" )
+	FIELD(			"splatSize",		FIELD_FLOAT,	"128",			"size of a mark" )
+	FIELD(			"splatDistance",	FIELD_FLOAT,	"128",			"how far away a wall can be" )
+	FIELD(			"splatAngle",		FIELD_FLOAT,	"0",			"rotation of the marks in degrees, 0 for a random one" )
+	FIELD(			"splatDelay",		FIELD_FLOAT,	"0.25",			"seconds until the marks appear" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idFuncEmitter, idFuncSplat )
 EVENT( EV_Activate,		idFuncSplat::Event_Activate )
 EVENT( EV_Splat,		idFuncSplat::Event_Splat )
@@ -1832,6 +1925,11 @@ idFuncSmoke
 
 ===============================================================================
 */
+
+FIELD_TABLE( idFuncSmoke )
+	FIELD_OPTIONS(	"smoke",		FIELD_DECL,		"",				"particles that it makes", "particle" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idFuncSmoke )
 EVENT( EV_Activate,				idFuncSmoke::Event_Activate )
@@ -1942,6 +2040,12 @@ void idFuncSmoke::Think( void ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTextEntity )
+	FIELD(			"text",				FIELD_STRING,	"",				"text that it shows for developers" )
+	FIELD(			"playerOriented",	FIELD_BOOL,		"0",			"always faces the player" )
+	FIELD(			"force",			FIELD_BOOL,		"0",			"also shows without the developer cvar" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idTextEntity )
 END_CLASS
@@ -2144,6 +2248,10 @@ idLocationEntity
 ===============================================================================
 */
 
+FIELD_TABLE( idLocationEntity )
+	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idLocationEntity )
 END_CLASS
 
@@ -2179,6 +2287,11 @@ const char *idLocationEntity::GetLocation( void ) const {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idBeam )
+	FIELD(			"width",		FIELD_FLOAT,	"0",			"width of the beam" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idBeam )
 	EVENT( EV_PostSpawn,			idBeam::Event_MatchTarget )
@@ -2445,6 +2558,12 @@ void idLiquid::Event_Touch( idEntity *other, trace_t *trace ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idShaking )
+	FIELD(			"shake",		FIELD_ANGLES,	"0.5 0.5 0.5",	"how much it shakes, in degrees" )
+	FIELD(			"period",		FIELD_FLOAT,	"0.05",			"seconds that a movement takes" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idShaking )
 	EVENT( EV_Activate,				idShaking::Event_Activate )
 END_CLASS
@@ -2536,6 +2655,15 @@ void idShaking::Event_Activate( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idEarthQuake )
+	FIELD(			"wait",				FIELD_FLOAT,	"15",			"seconds between earthquakes" )
+	FIELD(			"random",			FIELD_FLOAT,	"5",			"random seconds that are added to wait or taken off" )
+	FIELD(			"shakeTime",		FIELD_FLOAT,	"0",			"seconds that it pushes things close to it" )
+	FIELD(			"triggered",		FIELD_BOOL,		"0",			"only shakes when it is activated" )
+	FIELD(			"playerOriented",	FIELD_BOOL,		"0",			"is always where the player is" )
+	FIELD_OPTIONS(	"snd_quake",		FIELD_DECL,		"",				"sound of an earthquake", "sound" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idEarthQuake )
 	EVENT( EV_Activate,				idEarthQuake::Event_Activate )
@@ -2700,6 +2828,10 @@ void idEarthQuake::Think( void ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idFuncPortal )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts closed" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idFuncPortal )
 	EVENT( EV_Activate,				idFuncPortal::Event_Activate )
 END_CLASS
@@ -2768,6 +2900,10 @@ void idFuncPortal::Event_Activate( idEntity *activator ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idFuncAASPortal )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts closed" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idFuncAASPortal )
 	EVENT( EV_Activate,				idFuncAASPortal::Event_Activate )
 END_CLASS
@@ -2827,6 +2963,10 @@ void idFuncAASPortal::Event_Activate( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idFuncAASObstacle )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts as an obstacle" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idFuncAASObstacle )
 	EVENT( EV_Activate,				idFuncAASObstacle::Event_Activate )

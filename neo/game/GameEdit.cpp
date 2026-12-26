@@ -744,6 +744,90 @@ const idDict *idGameEdit::FindEntityDefDict( const char *name, bool makeDefault 
 
 /*
 ================
+AddDescribedFields
+
+Keys that only the entityDef describes, like "editor_float speed", and other descriptions for known ones
+================
+*/
+static void AddDescribedFields( const idDict &dict, idFieldList &fields ) {
+	static const struct {
+		const char *	prefix;
+		fieldType_t		type;
+		const char *	option;
+	} types[] = {
+		{ "editor_var ",	FIELD_STRING,	NULL },
+		{ "editor_bool ",	FIELD_BOOL,		NULL },
+		{ "editor_int ",	FIELD_INT,		NULL },
+		{ "editor_float ",	FIELD_FLOAT,	NULL },
+		{ "editor_vector ",	FIELD_VECTOR,	NULL },
+		{ "editor_color ",	FIELD_COLOR,	NULL },
+		{ "editor_entity ",	FIELD_ENTITY,	"idEntity" },
+		{ "editor_model ",	FIELD_MODEL,	NULL },
+		{ "editor_mat ",	FIELD_DECL,		"material" },
+		{ "editor_snd ",	FIELD_DECL,		"sound" }
+	};
+	const int	numTypes = sizeof( types ) / sizeof( types[ 0 ] );
+	int			i, j;
+
+	for( i = 0; i < dict.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = dict.GetKeyVal( i );
+		for( j = 0; j < numTypes; j++ ) {
+			const int length = idStr::Length( types[ j ].prefix );
+			if ( kv->GetKey().Icmpn( types[ j ].prefix, length ) != 0 ) {
+				continue;
+			}
+			idField field;
+			field.name = kv->GetKey().c_str() + length;
+			field.name.StripLeading( ' ' );
+			field.type = types[ j ].type;
+			field.description = kv->GetValue();
+			if ( types[ j ].option ) {
+				field.options.Append( types[ j ].option );
+			}
+			if ( !fields.Add( field ) ) {
+				fields[ fields.Find( field.name ) ].description = field.description;
+			}
+			break;
+		}
+	}
+}
+
+/*
+================
+idGameEdit::GetEntityFields
+================
+*/
+bool idGameEdit::GetEntityFields( const char *entityDef, idFieldList &fields ) const {
+	int i;
+
+	fields.Clear();
+
+	const idDict *dict = gameLocal.FindEntityDefDict( entityDef, false );
+	if ( !dict ) {
+		return false;
+	}
+
+	const char *spawnclass = dict->GetString( "spawnclass" );
+	const idTypeInfo *type = gameLocal.scriptSystem.GetClassFields( spawnclass, fields );
+	if ( !type ) {
+		type = idClass::GetClass( spawnclass );
+	}
+	for( ; type; type = type->super ) {
+		fields.AddTable( type->classname );
+	}
+	AddDescribedFields( *dict, fields );
+
+	for( i = 0; i < fields.Num(); i++ ) {
+		const idKeyValue *kv = dict->FindKey( fields[ i ].name );
+		if ( kv ) {
+			fields[ i ].defaultValue = kv->GetValue();
+		}
+	}
+	return true;
+}
+
+/*
+================
 idGameEdit::SpawnEntityDef
 ================
 */
