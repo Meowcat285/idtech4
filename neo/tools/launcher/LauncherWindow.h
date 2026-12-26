@@ -58,6 +58,7 @@ public:
 							// path is a project file or the folder it is in
 	bool					AddProjectFile( const QString &path );
 	void					OpenProject();
+	void					ExportProject();
 	void					RemoveProject();
 	void					ShowFolder();
 
@@ -76,6 +77,7 @@ private:
 	QSortFilterProxyModel *	filter;
 	QStackedWidget *		pages;
 	QLabel *				status;
+	QPushButton *			exportButton;
 	QPushButton *			folderButton;
 	QPushButton *			removeButton;
 

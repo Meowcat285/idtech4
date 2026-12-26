@@ -29,7 +29,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
 #include <QtCore/QEventLoop>
+#include <QtCore/QProcess>
 #include <QtCore/QSettings>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtGui/QKeyEvent>
@@ -40,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <cstdio>
 
+#include "tools/launcher/ExportDialog.h"
 #include "tools/launcher/LauncherWindow.h"
 #include "tools/launcher/NewProjectDialog.h"
 #include "tools/launcher/ProjectFile.h"
@@ -182,9 +185,115 @@ static void TestWindow( const QString &location, const QDir &pictures ) {
 
 /*
 ================
-SelfTest
+StartsWithProject
 
-Doesn't start the engine, because build machines may not have usable OpenGL
+Runs an exported game until it says in its log which project it loaded. That happens before it needs
+OpenGL, which build machines may not have
+================
+*/
+static bool StartsWithProject( const exportJob_t &job, const QString &name ) {
+	QString program = job.target + "/" + job.program;
+	QString log;
+	QProcess game;
+
+#if defined( Q_OS_WIN )
+	log = QStandardPaths::writableLocation( QStandardPaths::DocumentsLocation ) + "/My Games/dhewm3/dhewm3log.txt";
+#elif defined( Q_OS_MACOS )
+	program += "/Contents/MacOS/" + QFileInfo( program ).completeBaseName();
+#endif
+	if ( log.isEmpty() ) {
+		log = QFileInfo( job.target ).path() + "/game.log";
+		game.setProcessChannelMode( QProcess::MergedChannels );
+		game.setStandardOutputFile( log );
+	}
+	QFile::remove( log );
+	game.setStandardInputFile( QProcess::nullDevice() );
+	game.start( program, { "+quit" } );
+	game.waitForStarted();
+
+	bool	found = false;
+	QString	text;
+	for ( int i = 0; i < 300 && !found; i++ ) {
+		const bool ended = game.state() == QProcess::NotRunning;
+		QFile file( log );
+		if ( file.open( QIODevice::ReadOnly ) ) {
+			text = QString::fromUtf8( file.readAll() );
+			// only the end of the path, because the system can have another name for the temporary folder
+			const int start = text.indexOf( QString( "Project '%1' from " ).arg( name ) );
+			found = start >= 0 && text.mid( start ).section( '\n', 0, 0 ).contains( "/exports/" + QFileInfo( job.target ).fileName() + "/" );
+		}
+		if ( ended ) {
+			break;
+		}
+		Wait( 100 );
+	}
+	game.kill();
+	game.waitForFinished();
+	if ( !found ) {
+		printf( "%s\n%s\n", qPrintable( game.errorString() ), qPrintable( text ) );
+	}
+	return found;
+}
+
+/*
+================
+TestExport
+================
+*/
+static void TestExport( const QString &location, const QDir &pictures ) {
+	const QString		file = location + "/Space Game/Space Game.idproject";
+	const QString		program = idProjectRunner().FindProgram();
+	const QString		exports = QFileInfo( location ).path() + "/exports";
+	std::atomic<int>	filesDone( 0 );
+	std::atomic<bool>	cancel( false );
+	exportJob_t			job;
+	QString				error;
+
+	idExportDialog dialog( "Space Game", file, program, NULL );
+	dialog.locationEdit->setText( exports );
+	dialog.show();
+	Wait( 300 );
+	dialog.grab().save( pictures.filePath( "export.png" ) );
+
+	// things that don't belong into an export
+	WriteFile( location + "/Space Game/content/.hidden", "x" );
+	WriteFile( location + "/Space Game/content/maps/start.map.bak", "x" );
+	WriteFile( location + "/Space Game/content/maps/other.map", "x" );
+
+	Check( "no export into the project", !PrepareExport( file, program, location + "/Space Game/export", EXPORT_SHIPPING, job, error ) );
+	Check( "no export without an engine", !PrepareExport( file, QString(), exports, EXPORT_SHIPPING, job, error ) );
+
+	bool ok = PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error );
+	Check( "a map that isn't compiled is reported", ok && job.warnings.join( ' ' ).contains( "other" ) );
+	ok = ok && RunExport( job, filesDone, cancel, error );
+	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
+	Check( "export for shipping", ok && IsOldExport( job.target ) );
+	Check( "the exported game finds its project", ok && StartsWithProject( job, "Space Game" ) );
+	bool clean = true;
+	for ( const QPair<QString, QString> &entry : job.files ) {
+		clean &= !entry.second.endsWith( ".hidden" ) && !entry.second.endsWith( ".bak" );
+	}
+	Check( "only files of the game are exported", clean && !QFileInfo::exists( job.target + "/content/project.cfg" ) );
+	Check( "export again", ok && PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error ) && RunExport( job, filesDone, cancel, error ) );
+
+	ok = PrepareExport( file, program, exports, EXPORT_TEST, job, error ) && RunExport( job, filesDone, cancel, error );
+	Check( "export for testing", ok && job.target.endsWith( "(Test)" ) );
+	Check( "the exported test version finds its project", ok && StartsWithProject( job, "Space Game" ) );
+
+	cancel = true;
+	PrepareExport( file, program, exports + "/canceled", EXPORT_SHIPPING, job, error );
+	Check( "a canceled export leaves nothing", !RunExport( job, filesDone, cancel, error ) && error.isEmpty()
+			&& QDir( exports + "/canceled" ).entryList( QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot ).isEmpty() );
+	cancel = false;
+	QDir().mkpath( exports + "/other/Space Game" );
+	Check( "a folder that isn't an export isn't replaced", !PrepareExport( file, program, exports + "/other", EXPORT_SHIPPING, job, error ) );
+	QFile::remove( location + "/Space Game/content/maps/start.proc" );
+	Check( "the start map has to be compiled", !PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error ) );
+}
+
+/*
+================
+SelfTest
 ================
 */
 static bool SelfTest( const QString &directory ) {
@@ -198,6 +307,7 @@ static bool SelfTest( const QString &directory ) {
 
 	TestProjects( location );
 	TestWindow( location, QDir( directory ) );
+	TestExport( location, QDir( directory ) );
 	return testPassed;
 }
 
