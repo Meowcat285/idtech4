@@ -368,6 +368,11 @@ void idViewportEngineLocal::BuildScene() {
 
 	idRenderModel *crate = CreateBox( "_viewport_crate", "viewport/orange", idVec3( 64, 64, 64 ) );
 
+	if ( getenv( "VP_TILES" ) ) {	// TEMP
+		for ( int i = 0; i < 64; i++ ) {
+			AddObject( "floor", CreateBox( va( "_viewport_floor%d", i ), "viewport/grid", idVec3( 128, 128, 8 ) ), idVec3( -448 + ( i & 7 ) * 128, -448 + ( i >> 3 ) * 128, -8 ), 0.0f );
+		}
+	} else
 	AddObject( "floor", CreateBox( "_viewport_floor", "viewport/grid", idVec3( 1024, 1024, 8 ) ), idVec3( 0, 0, -8 ), 0.0f );
 	AddObject( "crate 1", crate, idVec3( 130, -120, 0 ), 20.0f );
 	AddObject( "crate 2", crate, idVec3( 170, -40, 0 ), -10.0f );

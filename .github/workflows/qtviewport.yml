@@ -69,7 +69,9 @@ jobs:
     - name: Diagnosis
       run: |
         sysctl machdep.cpu.brand_string hw.ncpu; sw_vers
-        for i in 1 2 3 4; do build/qtviewport.app/Contents/MacOS/qtviewport --selftest diag$i 2>&1 | grep -a "selftest\|diag" || true; done
+        for i in 1 2 3; do build/qtviewport.app/Contents/MacOS/qtviewport --selftest diag$i 2>&1 | grep -a "selftest\|diag" || true; done
+        echo diag tiles
+        for i in 1 2 3; do VP_TILES=1 build/qtviewport.app/Contents/MacOS/qtviewport --selftest diag$i 2>&1 | grep -a "selftest\|diag" || true; done
     - name: Self test
       run: |
         build/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest &
