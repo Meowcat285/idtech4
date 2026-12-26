@@ -28,7 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 
-#include "tools/compilers/aas/AASFile_local.h"
+#include "aas/AASFile_local.h"
 
 //===============================================================
 //
@@ -62,10 +62,10 @@ void idAASFileLocal::Optimize( void ) {
 
 	newVertices.Resize( vertices.Num() );
 	newEdges.Resize( edges.Num() );
-	newEdges.SetNum( 1, false );
+	newEdges.Append( edges[0] );		// the first one is a dummy
 	newEdgeIndex.Resize( edgeIndex.Num() );
 	newFaces.Resize( faces.Num() );
-	newFaces.SetNum( 1, false );
+	newFaces.Append( faces[0] );		// the first one is a dummy
 	newFaceIndex.Resize( faceIndex.Num() );
 
 	for ( i = 0; i < areas.Num(); i++ ) {

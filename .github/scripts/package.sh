@@ -20,12 +20,14 @@ mkdir -p "$pkg" "$packages"
 case "$os" in
 	linux)
 		exe=
+		tool=
 		lib=.so
 		notes="Needs OpenAL Soft and libcurl from your distribution, on Debian and Ubuntu:
   sudo apt install libopenal1 libcurl4"
 		;;
 	macos)
 		exe=.app
+		tool=
 		lib=.dylib
 		notes="This app isn't notarized by Apple, so macOS blocks it after downloading.
 To allow it, run this in a Terminal, in this directory:
@@ -33,6 +35,7 @@ To allow it, run this in a Terminal, in this directory:
 		;;
 	windows)
 		exe=.exe
+		tool=.exe
 		lib=.dll
 		notes="Needs the Microsoft Visual C++ Redistributable ($arch):
   https://aka.ms/vs/17/release/vc_redist.$arch.exe"
@@ -49,6 +52,8 @@ if [ "$os" != macos ]; then
 	cp "$bin/dhewm3ded$exe" "$pkg/"
 fi
 cp "$bin/game$lib" "$pkg/"
+# the game can't compile maps itself
+cp "$bin/mapcompiler$tool" "$pkg/"
 # content of the engine, and the sample projects
 cp -R base samples "$pkg/"
 
@@ -81,7 +86,8 @@ case "$os" in
 		app="$pkg/dhewm3.app"
 		codesign --force --deep --sign - "$app"
 		codesign --verify --deep --strict "$app"
-		if find "$pkg" -type f \( -name '*.dylib' -o -name dhewm3 \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
+		codesign --force --sign - "$pkg/mapcompiler"
+		if find "$pkg" -type f \( -name '*.dylib' -o -name dhewm3 -o -name mapcompiler \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
 			echo "the package needs the Homebrew libraries above" >&2
 			exit 1
 		fi

@@ -13,6 +13,7 @@ endif()
 # A library of its own, because the engine is built as C++11 and Qt needs C++17
 add_library(engine_editor OBJECT
 	${src_core}
+	${src_mapcompiler}
 	${src_sys_base}
 	${src_editor_sys}
 	${src_debuggerServer}

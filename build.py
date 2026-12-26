@@ -306,9 +306,9 @@ def build_directory(args, editor=False):
 	return BUILD / preset(args, editor)
 
 
-def program(args, name, editor=False):
+def program(args, name, editor=False, app=True):
 	directory = build_directory(args, editor)
-	if MACOS:
+	if MACOS and app:
 		return directory / f"{name}.app" / "Contents" / "MacOS" / name
 	return directory / (f"{name}.exe" if WINDOWS else name)
 
@@ -416,6 +416,16 @@ def command_rendertest(args):
 	return start([directory / ("rendertest.exe" if WINDOWS else "rendertest")] + args.arguments)
 
 
+def command_mapcompiler(args):
+	prepare(args)
+	build(args, ["mapcompiler"])
+	command = [program(args, "mapcompiler", app=False)]
+	if not args.arguments:
+		say(f"Built {command[0]}")
+		return 0
+	return start(command + args.arguments)
+
+
 def command_clean(args):
 	for directory in (build_directory(args), build_directory(args, editor=True), rendertest_directory(args)):
 		if directory.is_dir():
@@ -436,8 +446,8 @@ def parse_arguments(arguments):
 		description="Builds and runs the engine.",
 		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
 	)
-	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "rendertest", "clean"],
-		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, or delete all builds")
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "rendertest", "clean"],
+		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, build the map compiler, or delete all builds")
 	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
@@ -459,7 +469,7 @@ def main():
 		sys.exit("Python 3.8 or newer is needed")
 	args = parse_arguments(sys.argv[1:])
 	commands = {"build": command_build, "run": command_run, "editor": command_editor, "launcher": command_launcher,
-		"rendertest": command_rendertest, "clean": command_clean}
+		"mapcompiler": command_mapcompiler, "rendertest": command_rendertest, "clean": command_clean}
 	try:
 		return commands[args.command](args)
 	except BuildError as error:

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __CMDSYSTEM_H__
 #define __CMDSYSTEM_H__
 
+#include "idlib/containers/StrList.h"
 #include "idlib/Str.h"
 
 /*
@@ -107,6 +108,16 @@ public:
 						// Setup a reloadEngine to happen on next command run, and give a command to execute after reload
 	virtual void		SetupReloadEngine( const idCmdArgs &args ) = 0;
 	virtual bool		PostReloadEngine( void ) = 0;
+
+						// Commands and cvars that the user can't use. The names can have wildcards.
+						// They still work for the engine, the game and GUIs.
+	virtual void		SetHidden( const idStrList &names ) = 0;
+	virtual bool		IsHidden( const char *name ) const = 0;
+						// Returns true if the command is hidden or would change a hidden cvar.
+	virtual bool		IsHiddenCommand( const idCmdArgs &args ) const = 0;
+						// Like BufferCommandText, but for text from the user: the console, key bindings
+						// and config files. Leaves out hidden commands.
+	virtual void		BufferUserText( cmdExecution_t exec, const char *text ) = 0;
 
 						// Default argument completion functions.
 	static void			ArgCompletion_Boolean( const idCmdArgs &args, void(*callback)( const char *s ) );

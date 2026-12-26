@@ -2021,7 +2021,7 @@ void idAsyncServer::ProcessRemoteConsoleMessage( const netadr_t from, const idBi
 	noRconOutput = true;
 	common->BeginRedirect( (char *)msgBuf, sizeof( msgBuf ), RConRedirect );
 
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, string );
+	cmdSystem->BufferUserText( CMD_EXEC_NOW, string );
 
 	common->EndRedirect();
 

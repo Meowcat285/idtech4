@@ -32,8 +32,8 @@ tools for _Doom Eternal_.
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
-| AngelScript for entities and map rules | works, see [docs/Scripting.md](./docs/Scripting.md) |
-| AngelScript for actors and decls, hot reload, savegames with scripts | in progress |
+| AngelScript for entities and map rules, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
+| AngelScript for actors, decls, console commands and cvars | in progress |
 | Editor | a prototype that only shows the engine's view in a Qt window |
 | C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |
 | Asset browser and general decl editor | planned |
@@ -76,6 +76,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
 | `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
+| `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#maps) |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 | `./build.py rendertest` | `build rendertest` | build and run the [prototype of the new renderer](neo/tools/rendertest/README.md) |
 
@@ -139,7 +140,7 @@ which are listed in [Changelog.md](./Changelog.md).
 
 The job system comes from [_Doom 3 BFG Edition_](https://github.com/id-Software/DOOM-3-BFG), also by id Software, and from
 [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
-from it.
+from it. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
 
 None of them are involved in this project.
 

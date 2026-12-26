@@ -27,7 +27,6 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
-#include "framework/Game.h"
 
 #include "tools/compilers/dmap/dmap.h"
 
@@ -457,7 +456,7 @@ static void CreateMapLight( const idMapEntity *mapEnt ) {
 	// parse parms exactly as the game do
 	// use the game's epair parsing code so
 	// we can use the same renderLight generation
-	gameEdit->ParseSpawnArgsToRenderLight( &mapEnt->epairs, &light->def.parms );
+	R_ParseSpawnArgsToRenderLight( &mapEnt->epairs, &light->def.parms, 0 );
 
 	R_DeriveLightData( &light->def );
 

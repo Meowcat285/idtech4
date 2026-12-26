@@ -272,6 +272,9 @@ typedef struct {
 
 extern dmapGlobals_t dmapGlobals;
 
+// only prints with the option -v, because large maps print this thousands of times
+void VerbosePrintf( const char *fmt, ... ) id_attribute((format(printf,1,2)));
+
 int FindFloatPlane( const idPlane &plane, bool *fixedDegeneracies = NULL );
 
 

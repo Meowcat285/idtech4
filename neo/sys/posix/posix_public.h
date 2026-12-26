@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 
 const char*	Posix_Cwd( void );
 
+void		Posix_InitPaths( const char *argv0 ); // for programs with a main() of their own on macOS, for all on other systems
 const char* Posix_GetExePath();
 const char* Posix_GetSavePath();
 

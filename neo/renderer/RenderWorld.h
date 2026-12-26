@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Material.h"
 
 class idDemoFile;
+class idDict;
 class idRenderModel;
 
 /*
@@ -429,5 +430,9 @@ public:
 	// Text drawing for debug visualization.
 	virtual void			DrawText( const char *text, const idVec3 &origin, float scale, const idVec4 &color, const idMat3 &viewAxis, const int align = 1, const int lifetime = 0, bool depthTest = false ) = 0;
 };
+
+// Fills a renderLight_t from the spawn args of a light entity. This isn't a part of the renderer's
+// interface: the game library and the map compiler are each built with RenderLightArgs.cpp
+void	R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLight, int time );
 
 #endif /* !__RENDERWORLD_H__ */

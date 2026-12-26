@@ -495,7 +495,7 @@ MakeTreePortals
 */
 void MakeTreePortals (tree_t *tree)
 {
-	common->Printf( "----- MakeTreePortals -----\n");
+	VerbosePrintf( "----- MakeTreePortals -----\n" );
 	MakeHeadnodePortals (tree);
 	MakeTreePortals_r (tree->headnode);
 }
@@ -583,7 +583,7 @@ bool FloodEntities( tree_t *tree ) {
 	node_t *headnode;
 
 	headnode = tree->headnode;
-	common->Printf ("--- FloodEntities ---\n");
+	VerbosePrintf( "--- FloodEntities ---\n" );
 	inside = false;
 	tree->outside_node.occupied = 0;
 
@@ -645,7 +645,7 @@ bool FloodEntities( tree_t *tree ) {
 		}
 	}
 
-	common->Printf("%5i flooded leafs\n", c_floodedleafs );
+	VerbosePrintf( "%5i flooded leafs\n", c_floodedleafs );
 
 	if (!inside)
 	{
@@ -788,7 +788,7 @@ void FindAreas_r( node_t *node ) {
 
 	c_areaFloods = 0;
 	FloodAreas_r (node);
-	common->Printf( "area %i has %i leafs\n", c_areas, c_areaFloods );
+	VerbosePrintf( "area %i has %i leafs\n", c_areas, c_areaFloods );
 	c_areas++;
 }
 
@@ -920,7 +920,7 @@ Sets e->areas.numAreas
 =============
 */
 void FloodAreas( uEntity_t *e ) {
-	common->Printf ("--- FloodAreas ---\n");
+	VerbosePrintf( "--- FloodAreas ---\n" );
 
 	// set all areas to -1
 	ClearAreas_r( e->tree->headnode );
@@ -929,7 +929,7 @@ void FloodAreas( uEntity_t *e ) {
 	c_areas = 0;
 	FindAreas_r( e->tree->headnode );
 
-	common->Printf ("%5i areas\n", c_areas);
+	VerbosePrintf( "%5i areas\n", c_areas );
 	e->numAreas = c_areas;
 
 	// make sure we got all of them
@@ -989,9 +989,9 @@ void FillOutside( uEntity_t *e ) {
 	c_outside = 0;
 	c_inside = 0;
 	c_solid = 0;
-	common->Printf ("--- FillOutside ---\n");
+	VerbosePrintf( "--- FillOutside ---\n" );
 	FillOutside_r( e->tree->headnode );
-	common->Printf ("%5i solid leafs\n", c_solid);
-	common->Printf ("%5i leafs filled\n", c_outside);
-	common->Printf ("%5i inside leafs\n", c_inside);
+	VerbosePrintf( "%5i solid leafs\n", c_solid );
+	VerbosePrintf( "%5i leafs filled\n", c_outside );
+	VerbosePrintf( "%5i inside leafs\n", c_inside );
 }

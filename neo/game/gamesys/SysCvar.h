@@ -225,6 +225,8 @@ extern idCVar	si_map;
 extern idCVar	net_clientSelfSmoothing;
 extern idCVar	net_clientLagOMeter;
 
+extern idCVar	g_reloadScripts;
+
 extern const char *si_gameTypeArgs[];
 
 extern const char *ui_skinArgs[];

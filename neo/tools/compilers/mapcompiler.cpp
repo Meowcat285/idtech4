@@ -1,0 +1,557 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include "sys/platform.h"
+#include "idlib/LangDict.h"
+#include "idlib/math/Simd.h"
+#include "framework/Common.h"
+#include "framework/CmdSystem.h"
+#include "framework/CVarSystem.h"
+#include "framework/DeclManager.h"
+#include "framework/FileSystem.h"
+#include "renderer/RenderSystem.h"
+#include "sys/sys_public.h"
+#include "sys/sys_sdl.h"
+
+#include "tools/compilers/compiler_public.h"
+
+/*
+===============================================================================
+
+	Compiles maps on the command line, without the game.
+
+	Keeping the compiler apart from the game with an idCommon of its own, and
+	printing little by default, are ideas from the dmap tool of RBDOOM-3-BFG.
+
+===============================================================================
+*/
+
+/*
+===============================================================================
+
+	idCommonMapCompiler
+
+	Prints to the terminal. The other functions are only needed while a game runs.
+
+===============================================================================
+*/
+
+#define MAX_PRINT_MSG_SIZE	4096
+
+class idCommonMapCompiler : public idCommon {
+public:
+								idCommonMapCompiler( void );
+
+	virtual void				Init( int argc, char **argv ) {}
+	virtual void				Shutdown( void ) {}
+	virtual void				Quit( void );
+	virtual bool				IsInitialized( void ) const { return true; }
+	virtual void				Frame( void ) {}
+	virtual void				GUIFrame( bool execCmd, bool network ) {}
+	virtual void				Async( void ) {}
+	virtual void				StartupVariable( const char *match, bool once ) {}
+	virtual void				InitTool( const toolFlag_t tool, const idDict *dict ) {}
+	virtual void				ActivateTool( bool active ) {}
+	virtual void				WriteConfigToFile( const char *filename ) {}
+	virtual void				WriteFlaggedCVarsToFile( const char *filename, int flags, const char *setCmd ) {}
+	virtual void				BeginRedirect( char *buffer, int buffersize, void (*flush)( const char * ) ) {}
+	virtual void				EndRedirect( void ) {}
+	virtual void				SetRefreshOnPrint( bool set ) {}
+	virtual void				Printf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
+	virtual void				VPrintf( const char *fmt, va_list arg );
+	virtual void				DPrintf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
+	virtual void				Warning( const char *fmt, ... ) id_attribute((format(printf,2,3)));
+	virtual void				DWarning( const char *fmt, ...) id_attribute((format(printf,2,3)));
+	virtual void				PrintWarnings( void ) {}		// they are printed right away
+	virtual void				ClearWarnings( const char *reason ) {}
+	virtual void				Error( const char *fmt, ... ) id_attribute((format(printf,2,3)));
+	virtual void				FatalError( const char *fmt, ... ) id_attribute((format(printf,2,3)));
+	virtual const idLangDict *	GetLanguageDict( void ) { return &languageDict; }
+	virtual const char *		KeysFromBinding( const char *bind ) { return ""; }
+	virtual const char *		BindingFromKey( const char *key ) { return ""; }
+	virtual int					ButtonState( int key ) { return 0; }
+	virtual int					KeyState( int key ) { return 0; }
+	virtual bool				SetCallback( CallbackType cbt, FunctionPointer cb, void *userArg ) { return false; }
+	virtual bool				GetAdditionalFunction( FunctionType ft, FunctionPointer *out_fnptr, void **out_userArg );
+
+	void						SetQuiet( bool set ) { quiet = set; }
+
+private:
+	bool						quiet;				// only print errors
+	idLangDict					languageDict;		// empty
+};
+
+static idCommonMapCompiler	commonMapCompiler;
+
+/*
+================
+Exit
+
+Everything is already written to disk, so there is nothing left to clean up
+================
+*/
+static void Exit( int code ) {
+	fflush( stdout );
+	fflush( stderr );
+	_Exit( code );
+}
+
+/*
+================
+idCommonMapCompiler::idCommonMapCompiler
+================
+*/
+idCommonMapCompiler::idCommonMapCompiler( void ) {
+	quiet = false;
+}
+
+/*
+================
+idCommonMapCompiler::Quit
+================
+*/
+void idCommonMapCompiler::Quit( void ) {
+	Exit( 1 );
+}
+
+/*
+================
+idCommonMapCompiler::VPrintf
+================
+*/
+void idCommonMapCompiler::VPrintf( const char *fmt, va_list arg ) {
+	char msg[MAX_PRINT_MSG_SIZE];
+
+	if ( quiet ) {
+		return;
+	}
+	idStr::vsnPrintf( msg, sizeof( msg ), fmt, arg );
+	msg[sizeof( msg ) - 1] = '\0';
+	idStr::RemoveColors( msg );
+	fputs( msg, stdout );
+}
+
+/*
+================
+idCommonMapCompiler::Printf
+================
+*/
+void idCommonMapCompiler::Printf( const char *fmt, ... ) {
+	va_list argptr;
+
+	va_start( argptr, fmt );
+	VPrintf( fmt, argptr );
+	va_end( argptr );
+}
+
+/*
+================
+idCommonMapCompiler::DPrintf
+================
+*/
+void idCommonMapCompiler::DPrintf( const char *fmt, ... ) {
+	va_list argptr;
+
+	if ( !cvarSystem->IsInitialized() || !com_developer.GetBool() ) {
+		return;
+	}
+	va_start( argptr, fmt );
+	VPrintf( fmt, argptr );
+	va_end( argptr );
+}
+
+/*
+================
+idCommonMapCompiler::Warning
+================
+*/
+void idCommonMapCompiler::Warning( const char *fmt, ... ) {
+	va_list	argptr;
+	char	msg[MAX_PRINT_MSG_SIZE];
+
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( msg, sizeof( msg ), fmt, argptr );
+	va_end( argptr );
+	msg[sizeof( msg ) - 1] = '\0';
+
+	Printf( "WARNING: %s\n", msg );
+}
+
+/*
+================
+idCommonMapCompiler::DWarning
+================
+*/
+void idCommonMapCompiler::DWarning( const char *fmt, ... ) {
+	va_list	argptr;
+	char	msg[MAX_PRINT_MSG_SIZE];
+
+	if ( !cvarSystem->IsInitialized() || !com_developer.GetBool() ) {
+		return;
+	}
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( msg, sizeof( msg ), fmt, argptr );
+	va_end( argptr );
+	msg[sizeof( msg ) - 1] = '\0';
+
+	Printf( "WARNING: %s\n", msg );
+}
+
+/*
+================
+idCommonMapCompiler::Error
+
+main() catches it
+================
+*/
+void idCommonMapCompiler::Error( const char *fmt, ... ) {
+	va_list	argptr;
+	char	msg[MAX_STRING_CHARS];
+
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( msg, sizeof( msg ), fmt, argptr );
+	va_end( argptr );
+	msg[sizeof( msg ) - 1] = '\0';
+
+	throw idException( msg );
+}
+
+/*
+================
+idCommonMapCompiler::FatalError
+================
+*/
+void idCommonMapCompiler::FatalError( const char *fmt, ... ) {
+	va_list	argptr;
+	char	msg[MAX_PRINT_MSG_SIZE];
+
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( msg, sizeof( msg ), fmt, argptr );
+	va_end( argptr );
+	msg[sizeof( msg ) - 1] = '\0';
+
+	fflush( stdout );
+	fprintf( stderr, "ERROR: %s\n", msg );
+	Exit( 1 );
+}
+
+/*
+================
+idCommonMapCompiler::GetAdditionalFunction
+================
+*/
+bool idCommonMapCompiler::GetAdditionalFunction( FunctionType ft, FunctionPointer *out_fnptr, void **out_userArg ) {
+	*out_fnptr = NULL;
+	if ( out_userArg ) {
+		*out_userArg = NULL;
+	}
+	return false;
+}
+
+/*
+===============================================================================
+
+	Command line
+
+===============================================================================
+*/
+
+typedef struct compilerOption_s {
+	const char *			name;
+	bool					hasValue;
+	bool					onlyAAS;			// if it can be used with and without -onlyAAS
+	bool					map;
+} compilerOption_t;
+
+// the ones for the compilers, see DmapHelp() and RunAAS()
+static const compilerOption_t compilerOptions[] = {
+	{ "v",					false,	true,	true },
+	{ "noAAS",				false,	false,	true },
+	{ "noCM",				false,	false,	true },
+	{ "noCurves",			false,	false,	true },
+	{ "noModels",			false,	false,	true },
+	{ "noFlood",			false,	false,	true },
+	{ "noOpt",				false,	false,	true },
+	{ "noTjunc",			false,	false,	true },
+	{ "noClipSides",		false,	false,	true },
+	{ "noCarve",			false,	false,	true },
+	{ "noLightCarve",		false,	false,	true },
+	{ "lightCarve",			false,	false,	true },
+	{ "shadowOpt",			true,	false,	true },
+	{ "verboseentities",	false,	false,	true },
+	{ "usePatches",			false,	true,	false },
+	{ "writeBrushMap",		false,	true,	false },
+	{ "playerFlood",		false,	true,	false },
+	{ "noOptimize",			false,	true,	false },
+	{ NULL,					false,	false,	false }
+};
+
+typedef struct compilerArgs_s {
+	bool					verbose;
+	bool					onlyAAS;
+	idStr					project;
+	idStrList				maps;
+	idStrList				options;			// for the compilers, with their values
+	idStrList				cvars;				// name, value, name, value...
+} compilerArgs_t;
+
+static const char *usage =
+	"Compiles maps, which has to be done after every change to their geometry or lights.\n"
+	"\n"
+	"usage: mapcompiler [options] <project> <map> [<map> ...]\n"
+	"\n"
+	"  <project>          the folder of a project, or its .idproject file\n"
+	"  <map>              name of a map in the project's content/maps folder\n"
+	"\n"
+	"  -v                 print more about each step\n"
+	"  -noAAS             don't create the files for AI navigation\n"
+	"  -onlyAAS           only create the files for AI navigation\n"
+	"  -noCM              don't create the collision map\n"
+	"  -noCurves          leave out curves\n"
+	"  -noModels          leave out models\n"
+	"  -noFlood           don't check for leaks, the whole map is one area\n"
+	"  -noOpt             don't optimize triangles\n"
+	"  -noTjunc           don't fix T-junctions, also doesn't optimize triangles\n"
+	"  -noClipSides       keep the parts of brush sides that can't be seen\n"
+	"  -shadowOpt <0-5>   how much to optimize shadows, 1 is the default\n"
+	"  -usePatches, -playerFlood, -writeBrushMap, -noOptimize\n"
+	"                     options for AI navigation, only together with -onlyAAS\n"
+	"  +set <name> <value>  set a console variable, for example fs_basepath\n"
+	"\n"
+	"The exit code is 0 if all maps were compiled, and 1 if anything failed.\n"
+	"A map with a leak also counts as failed.\n";
+
+/*
+================
+FindOption
+================
+*/
+static const compilerOption_t *FindOption( const char *name ) {
+	for ( const compilerOption_t *option = compilerOptions; option->name; option++ ) {
+		if ( !idStr::Icmp( option->name, name ) ) {
+			return option;
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+UsageError
+================
+*/
+static bool UsageError( const char *problem, const char *name ) {
+	fprintf( stderr, "ERROR: %s%s\nmapcompiler --help shows how to use it.\n", problem, name );
+	return false;
+}
+
+/*
+================
+ParseArguments
+================
+*/
+static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
+	idList<const compilerOption_t *> used;
+
+	args.verbose = false;
+	args.onlyAAS = false;
+
+	for ( int i = 1; i < argc; i++ ) {
+		const char *arg = argv[i];
+
+		if ( !idStr::Icmp( arg, "+set" ) ) {
+			if ( i + 2 >= argc ) {
+				return UsageError( "+set needs a name and a value", "" );
+			}
+			args.cvars.Append( argv[++i] );
+			args.cvars.Append( argv[++i] );
+			continue;
+		}
+		if ( arg[0] == '-' ) {
+			if ( !idStr::Icmp( arg, "-onlyAAS" ) ) {
+				args.onlyAAS = true;
+				continue;
+			}
+			const compilerOption_t *option = FindOption( arg + 1 );
+			if ( !option ) {
+				return UsageError( "unknown option ", arg );
+			}
+			args.options.Append( arg );
+			if ( option->hasValue ) {
+				if ( ++i >= argc ) {
+					return UsageError( "a value is missing after ", arg );
+				}
+				args.options.Append( argv[i] );
+			}
+			if ( !idStr::Icmp( option->name, "v" ) ) {
+				args.verbose = true;
+			}
+			used.Append( option );
+			continue;
+		}
+		if ( args.project.Length() == 0 ) {
+			args.project = arg;
+		} else {
+			args.maps.Append( arg );
+		}
+	}
+
+	for ( int i = 0; i < used.Num(); i++ ) {
+		if ( args.onlyAAS && !used[i]->onlyAAS ) {
+			return UsageError( "this option can't be used with -onlyAAS: -", used[i]->name );
+		}
+		if ( !args.onlyAAS && !used[i]->map ) {
+			return UsageError( "this option needs -onlyAAS: -", used[i]->name );
+		}
+	}
+	if ( args.project.Length() == 0 ) {
+		return UsageError( "the project is missing", "" );
+	}
+	if ( args.maps.Num() == 0 ) {
+		return UsageError( "the name of a map is missing", "" );
+	}
+	return true;
+}
+
+/*
+================
+InitSystems
+
+The parts of idCommonLocal::Init() and InitGame() that the compilers need
+================
+*/
+static void InitSystems( const compilerArgs_t &args ) {
+	SDL_Init( 0 );
+	Sys_InitThreads();
+
+	common = &commonMapCompiler;
+	idLib::sys			= sys;
+	idLib::common		= common;
+	idLib::cvarSystem	= cvarSystem;
+	idLib::fileSystem	= fileSystem;
+	idLib::Init();
+
+	// the start of the engine isn't interesting, except for its errors
+	commonMapCompiler.SetQuiet( !args.verbose );
+
+	cmdSystem->Init();
+	cvarSystem->Init();
+	idCVar::RegisterStaticVars();
+
+	cvarSystem->SetCVarString( "fs_project", args.project );
+	cvarSystem->SetCVarBool( "s_noSound", true );
+#ifdef _WIN32
+	cvarSystem->SetCVarBool( "win_outputEditString", false );	// there is no console window
+#endif
+	for ( int i = 0; i < args.cvars.Num(); i += 2 ) {
+		cvarSystem->SetCVarString( args.cvars[i], args.cvars[i + 1] );
+	}
+
+	idSIMD::InitProcessor( "doom", false );
+
+	fileSystem->Init();
+	declManager->Init();
+	// only the game library knows what is in these. They have to be known, otherwise
+	// there is a warning about each of them
+	declManager->RegisterDeclType( "model", DECL_MODELDEF, idDeclAllocator<idDecl> );
+	declManager->RegisterDeclType( "export", DECL_MODELEXPORT, idDeclAllocator<idDecl> );
+	MapCompiler_Init();
+	renderSystem->Init();
+
+	commonMapCompiler.SetQuiet( false );
+}
+
+/*
+================
+CompileMap
+================
+*/
+static bool CompileMap( const compilerArgs_t &args, const char *map ) {
+	idCmdArgs	cmdArgs;
+
+	cmdArgs.AppendArg( args.onlyAAS ? "runAAS" : "dmap" );
+	for ( int i = 0; i < args.options.Num(); i++ ) {
+		cmdArgs.AppendArg( args.options[i] );
+	}
+	cmdArgs.AppendArg( map );
+
+	return args.onlyAAS ? RunAAS( cmdArgs ) : Dmap( cmdArgs );
+}
+
+/*
+================
+main
+================
+*/
+int main( int argc, char **argv ) {
+	compilerArgs_t	args;
+	idStrList		failed;
+
+	for ( int i = 1; i < argc; i++ ) {
+		if ( !idStr::Icmp( argv[i], "--help" ) || !idStr::Icmp( argv[i], "-help" ) || !idStr::Icmp( argv[i], "-h" ) ) {
+			fputs( usage, stdout );
+			Exit( 0 );
+		}
+	}
+	if ( argc < 2 ) {
+		fputs( usage, stderr );
+		Exit( 1 );
+	}
+	if ( !ParseArguments( argc, argv, args ) ) {
+		Exit( 1 );
+	}
+
+	Sys_InitTool( argv[0] );
+
+	try {
+		InitSystems( args );
+
+		for ( int i = 0; i < args.maps.Num(); i++ ) {
+			if ( !CompileMap( args, args.maps[i] ) ) {
+				failed.Append( args.maps[i] );
+			}
+			fflush( stdout );
+		}
+	}
+	catch( idException &e ) {
+		// the compilers stop in the middle of their work, so they can't go on with the next map
+		fflush( stdout );
+		fprintf( stderr, "ERROR: %s\n", e.error );
+		Exit( 1 );
+	}
+
+	if ( failed.Num() ) {
+		fflush( stdout );
+		for ( int i = 0; i < failed.Num(); i++ ) {
+			fprintf( stderr, "ERROR: %s wasn't compiled completely, see above\n", failed[i].c_str() );
+		}
+		Exit( 1 );
+	}
+	Exit( 0 );
+	return 0;
+}

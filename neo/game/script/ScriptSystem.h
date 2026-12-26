@@ -62,6 +62,8 @@ class idEntity;
 class idEventDef;
 class idTypeInfo;
 class idScriptThread;
+class idSaveGame;
+class idRestoreGame;
 
 // thrown by gameLocal.Error() while a script calls a C++ function, and turned into a script error
 class idScriptException {
@@ -128,8 +130,13 @@ public:
 	void					MapShutdown( void );
 	void					RunFrame( void );
 
-							// true if the map has script objects or threads
-	bool					IsUsed( void ) const;
+							// compiles the scripts again and goes on with them where the old ones were.
+							// Returns false if they have errors, and keeps the old ones
+	bool					Reload( void );
+
+	void					Save( idSaveGame *savefile ) const;
+							// after all other objects of the game
+	void					Restore( idRestoreGame *savefile );
 
 							// turns an error into a script error if a script is running, otherwise it just returns
 	void					ThrowError( const char *text ) const;
@@ -151,6 +158,7 @@ public:
 	int						CurrentThreadNum( void ) const;
 	void					ObjectMoveDone( int threadNum, idEntity *ent );
 
+	static void				ReloadScripts_f( const idCmdArgs &args );
 	static void				ScriptExec_f( const idCmdArgs &args );
 	static void				ListScriptThreads_f( const idCmdArgs &args );
 	static void				ListScriptClasses_f( const idCmdArgs &args );
@@ -197,8 +205,13 @@ private:
 	idList<idScriptThread *> threads;
 	idScriptThread *		currentThread;
 	int						threadCount;
+	unsigned int			nextFileCheck;		// real time
 
 	void					FindFiles( idList<scriptFile_t> &list ) const;
+	bool					FilesChanged( void ) const;
+							// returns NULL if there are errors
+	asIScriptModule *		CompileModule( void );
+	void					SetModule( asIScriptModule *newModule );
 	bool					Compile( void );
 	void					FreeClasses( void );
 	void					FindClasses( void );

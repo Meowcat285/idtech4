@@ -1441,7 +1441,8 @@ srfTriangles_t *R_CreateTurboShadowVolume( const idRenderEntityLocal *ent,
 
 util/shadowopt3
 
-dmap time optimization of shadow volumes, called from R_CreateShadowVolume
+dmap time optimization of shadow volumes, called from R_CreateShadowVolume.
+Only the map compiler has this code and sets R_shadowOptimizer.
 
 ============================================================
 */
@@ -1464,6 +1465,14 @@ optimizedShadow_t SuperOptimizeOccluders( idVec4 *verts, glIndex_t *indexes, int
 										 idPlane projectionPlane, idVec3 projectionOrigin );
 
 void CleanupOptimizedShadowTris( srfTriangles_t *tri );
+
+typedef struct {
+	optimizedShadow_t	(*optimizeOccluders)( idVec4 *verts, glIndex_t *indexes, int numIndexes,
+											  idPlane projectionPlane, idVec3 projectionOrigin );
+	void				(*cleanupTris)( srfTriangles_t *tri );
+} shadowOptimizer_t;
+
+extern const shadowOptimizer_t *	R_shadowOptimizer;	// NULL in the game, needed for SG_OFFLINE
 
 /*
 ============================================================

@@ -774,7 +774,7 @@ bool idKeyInput::ExecKeyBinding( int keynum ) {
 
 	// send the bound action
 	if ( keys[keynum].binding.Length() ) {
-		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, keys[keynum].binding.c_str() );
+		cmdSystem->BufferUserText( CMD_EXEC_APPEND, keys[keynum].binding.c_str() );
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
 	}
 	return true;

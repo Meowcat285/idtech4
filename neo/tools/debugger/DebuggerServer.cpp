@@ -442,7 +442,7 @@ void rvDebuggerServer::HandleExecCommand( idBitMsg *msg ) {
 	char cmdStr[2048]; // HvG: randomly chose this size
 
 	msg->ReadString( cmdStr, sizeof( cmdStr ) );
-	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, cmdStr );	// valid command
+	cmdSystem->BufferUserText( CMD_EXEC_APPEND, cmdStr );	// valid command
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
 }
 

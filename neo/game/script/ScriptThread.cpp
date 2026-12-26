@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Game_local.h"
+#include "script/ScriptState.h"
 #include "script/ScriptThread.h"
 
 /*
@@ -43,16 +44,78 @@ idScriptThread::idScriptThread( int threadNum, asIScriptFunction *function, asIS
 	this->threadNum = threadNum;
 	this->name = name;
 	this->ownerId = ownerId;
-	this->object = object;
+	this->object = NULL;
+	dying = false;
+	context = gameLocal.scriptSystem.AllocContext();
+	SetObject( object );
+	Start( function );
+}
+
+/*
+================
+idScriptThread::idScriptThread
+================
+*/
+idScriptThread::idScriptThread( void ) {
+	threadNum = 0;
+	ownerId = 0;
+	object = NULL;
 	dying = false;
 	waitingUntil = 0;
 	waitingForEntity = 0;
 	waitingForThread = 0;
+	context = gameLocal.scriptSystem.AllocContext();
+}
 
+/*
+================
+idScriptThread::Save
+================
+*/
+void idScriptThread::Save( idScriptStateBuffer *file ) const {
+	file->WriteInt( threadNum );
+	file->WriteString( name );
+	file->WriteInt( ownerId );
+	file->WriteInt( waitingUntil );
+	file->WriteInt( waitingForEntity );
+	file->WriteInt( waitingForThread );
+}
+
+/*
+================
+idScriptThread::Restore
+================
+*/
+void idScriptThread::Restore( idScriptStateBuffer *file ) {
+	file->ReadInt( threadNum );
+	file->ReadString( name );
+	file->ReadInt( ownerId );
+	file->ReadInt( waitingUntil );
+	file->ReadInt( waitingForEntity );
+	file->ReadInt( waitingForThread );
+}
+
+/*
+================
+idScriptThread::SetObject
+================
+*/
+void idScriptThread::SetObject( asIScriptObject *object ) {
+	this->object = object;
 	if ( object ) {
 		object->AddRef();
 	}
-	context = gameLocal.scriptSystem.AllocContext();
+}
+
+/*
+================
+idScriptThread::Start
+================
+*/
+void idScriptThread::Start( asIScriptFunction *function ) {
+	waitingUntil = 0;
+	waitingForEntity = 0;
+	waitingForThread = 0;
 	context->Prepare( function );
 	if ( object ) {
 		context->SetObject( object );

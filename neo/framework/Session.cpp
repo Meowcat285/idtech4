@@ -172,29 +172,6 @@ static void Session_DevMap_f( const idCmdArgs &args ) {
 	cvarSystem->SetCVarBool( "developer", true );
 	sessLocal.StartNewGame( map, true );
 }
-
-/*
-==================
-Session_TestMap_f
-==================
-*/
-static void Session_TestMap_f( const idCmdArgs &args ) {
-	idStr map, string;
-
-	map = args.Argv(1);
-	if ( !map.Length() ) {
-		return;
-	}
-	map.StripFileExtension();
-
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-
-	sprintf( string, "dmap maps/%s.map", map.c_str() );
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, string );
-
-	sprintf( string, "devmap %s", map.c_str() );
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, string );
-}
 #endif
 
 /*
@@ -268,9 +245,6 @@ void idSessionLocal::Clear() {
 
 	bytesNeededForMapLoad = 0;
 
-#if ID_CONSOLE_LOCK
-	emptyDrawCount = 0;
-#endif
 	ClearWipe();
 
 	loadGameList.Clear();
@@ -429,9 +403,6 @@ void idSessionLocal::CompleteWipe() {
 		return;
 	}
 	while ( Sys_Milliseconds() < wipeStopTime ) {
-#if ID_CONSOLE_LOCK
-		emptyDrawCount = 0;
-#endif
 		UpdateScreen( true );
 	}
 }
@@ -2426,35 +2397,11 @@ void idSessionLocal::Draw() {
 			renderSystem->WriteDemoPics();
 		}
 	} else {
-#if ID_CONSOLE_LOCK
-		if ( com_allowConsole.GetBool() ) {
-			console->Draw( true );
-		} else {
-			emptyDrawCount++;
-			if ( emptyDrawCount > 5 ) {
-				// it's best if you can avoid triggering the watchgod by doing the right thing somewhere else
-				assert( false );
-				common->Warning( "idSession: triggering mainmenu watchdog" );
-				emptyDrawCount = 0;
-				StartMenu();
-			}
-			renderSystem->SetColor4( 0, 0, 0, 1 );
-			renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
-		}
-#else
 		// draw the console full screen - this should only ever happen in developer builds
 		console->Draw( true );
-#endif
 		fullConsole = true;
 	}
 
-#if ID_CONSOLE_LOCK
-	if ( !fullConsole && emptyDrawCount ) {
-		common->DPrintf( "idSession: %d empty frame draws\n", emptyDrawCount );
-		emptyDrawCount = 0;
-	}
-	fullConsole = false;
-#endif
 
 	// draw the wipe material on top of this if it hasn't completed yet
 	DrawWipeModel();
@@ -2824,7 +2771,6 @@ void idSessionLocal::Init() {
 #ifndef	ID_DEDICATED
 	cmdSystem->AddCommand( "map", Session_Map_f, CMD_FL_SYSTEM, "loads a map", idCmdSystem::ArgCompletion_MapName );
 	cmdSystem->AddCommand( "devmap", Session_DevMap_f, CMD_FL_SYSTEM, "loads a map in developer mode", idCmdSystem::ArgCompletion_MapName );
-	cmdSystem->AddCommand( "testmap", Session_TestMap_f, CMD_FL_SYSTEM, "tests a map", idCmdSystem::ArgCompletion_MapName );
 
 	cmdSystem->AddCommand( "writeCmdDemo", Session_WriteCmdDemo_f, CMD_FL_SYSTEM, "writes a command demo" );
 	cmdSystem->AddCommand( "playCmdDemo", Session_PlayCmdDemo_f, CMD_FL_SYSTEM, "plays back a command demo" );

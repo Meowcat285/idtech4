@@ -52,8 +52,27 @@ The number is the version of the format.
 | `startMap` | map that a new game starts on, relative to `content/maps` |
 | `mainMenu` | GUI to use as main menu. Without one the game goes straight to the start map, and Escape opens the menu that comes with the engine |
 | `gameLibrary` | name of the library in `binaries/`, without extension. Projects without one use the library that comes with the engine |
+| `shippingHidden` | commands and CVars that a shipping version hides, see [below](#shipping-versions). Nothing by default |
+| `shipping` | `1` in a shipping version. The launcher sets it when it exports one |
 
 Keys that the engine doesn't know are kept, so tools can store their own settings.
+
+### Shipping versions
+
+Players of a finished game have the console too, with everything in it. A project can hide commands and CVars,
+for example ones that would spoil a puzzle:
+
+`"shippingHidden"	"noclip notarget g_debug*"`
+
+The names are separated by spaces, and `*` stands for any text. Only versions that the launcher exports for shipping
+hide them. Everywhere else they work, and the engine warns about names that don't exist.
+
+- They can't be used in the console, in key bindings, in config files or on the command line, and lists and completion
+  don't show them. The engine, the game's code and its GUIs can still use them, so hiding `map` doesn't stop the game
+  from changing maps.
+- A hidden CVar has the value that `project.cfg` gives it, or its default. The settings menu can still change it, but
+  the change isn't saved.
+- This isn't a protection. The project file is plain text next to the game, so players can remove the line.
 
 ## Where files come from
 
@@ -119,6 +138,21 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 
 ## Maps
 
-`dmap` compiles a map, which has to be done after every change to the geometry or lights:
+The engine loads compiled maps. `mapcompiler` compiles them, which has to be done after every change to
+the geometry or lights:
 
-`dhewm3 +set fs_project /path/to/MyGame +dmap start +quit`
+`mapcompiler /path/to/MyGame start`
+
+It's a program for the command line. It comes with the packages, or `./build.py mapcompiler` builds it into
+`build/release/`. Several maps can be compiled at once, and `mapcompiler --help` shows the options.
+
+For `maps/start.map` it writes these files next to it:
+
+| File | |
+| --- | --- |
+| `start.proc` | geometry and precomputed shadows |
+| `start.cm` | collision |
+| `start.aas_*` | navigation for AI, only if the map has entities that use it |
+| `start.lin` | the way out of the map if it has a leak. The map isn't compiled then |
+
+The exit code is 0 if all maps were compiled. A leak, a missing map or any other error makes it 1.

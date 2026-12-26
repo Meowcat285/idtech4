@@ -40,6 +40,9 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 // map processing (also see SuperOptimizeOccluders in tr_local.h)
+// The game doesn't have the compilers for .proc, .cm and AAS files. They are in the
+// editor and in mapcompiler, the program for the command line.
+bool Dmap( const idCmdArgs &args );
 void Dmap_f( const idCmdArgs &args );
 
 // bump map generation
@@ -47,9 +50,14 @@ void RenderBump_f( const idCmdArgs &args );
 void RenderBumpFlat_f( const idCmdArgs &args );
 
 // AAS file compiler
+bool RunAAS( const idCmdArgs &args );
 void RunAAS_f( const idCmdArgs &args );
 void RunAASDir_f( const idCmdArgs &args );
 void RunReach_f( const idCmdArgs &args );
+
+// adds the commands above, and loads the entity definitions with the AAS settings, which
+// otherwise the game library does. Call it after the decl manager is initialized
+void MapCompiler_Init( void );
 
 // video file encoding
 void RoQFileEncode_f( const idCmdArgs &args );

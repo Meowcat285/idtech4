@@ -52,7 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 
 #ifndef GAME_DLL
-#include "tools/compilers/aas/AASFileManager.h"
+#include "aas/AASFileManager.h"
 #endif
 
 const int NUM_RENDER_PORTAL_BITS	= idMath::BitsForInteger( PS_BLOCK_ALL );
@@ -460,9 +460,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 	savegame.WriteShort( byteOrder ) ;
 	// DG end
 
-	// savegames don't have the state of AngelScript objects and threads yet, loading restarts the map
-	savegame.WriteBool( scriptSystem.IsUsed() );
-
 	// go through all entities and threads and add them to the object list
 	for( i = 0; i < MAX_GENTITIES; i++ ) {
 		ent = entities[i];
@@ -615,6 +612,9 @@ void idGameLocal::SaveGame( idFile *f ) {
 	idEvent::Save( &savegame );
 
 	savegame.Close();
+
+	// after the objects, because Close() writes them
+	scriptSystem.Save( &savegame );
 }
 
 /*
@@ -1280,13 +1280,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	}
 	// DG end
 
-	bool usesScripts;
-	savegame.ReadBool( usesScripts );
-	if ( usesScripts ) {
-		Warning( "Savegames don't have the state of the scripts yet" );
-		return false;
-	}
-
 	// Create the list of all objects in the game
 	savegame.CreateObjects();
 
@@ -1303,6 +1296,8 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	// load the map needed for this savegame
 	LoadMap( mapName, 0 );
+
+	scriptSystem.MapStart();
 
 	savegame.ReadInt( i );
 	g_skill.SetInteger( i );
@@ -1466,6 +1461,8 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	idEvent::Restore( &savegame );
 
 	savegame.RestoreObjects();
+
+	scriptSystem.Restore( &savegame );
 
 	// free up any unused animations
 	animationLib.FlushUnusedAnims();
