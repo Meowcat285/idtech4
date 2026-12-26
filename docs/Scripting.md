@@ -132,6 +132,42 @@ A script error stops the function that caused it and shows the file, the line an
 console. The rest of the game goes on. An entity whose `Think` had an error doesn't think anymore. A loop that never
 waits is an error too.
 
+## CVars and commands of a game
+
+Scripts declare cvars and console commands with global variables:
+
+```
+idCVar g_liftSpeed( "g_liftSpeed", "100", CVAR_FLOAT | CVAR_ARCHIVE, "speed of the lift", 10, 500 );
+idCVar g_difficulty( "g_difficulty", "normal", 0, "difficulty", array<idStr> = { "easy", "normal", "hard" } );
+idCommand openGate( "openGate", OpenGate_f, 0, "opens a gate: openGate <name>" );
+
+void OpenGate_f( const idCmdArgs &in args ) {
+	idDoor@ gate = cast<idDoor>( FindEntity( args.Argv( 1 ) ) );
+	if ( gate !is null ) {
+		gate.Open();
+	}
+}
+```
+
+The parameters of a cvar are its name, default, flags and description, and then a minimum and maximum or a list of the
+values it can have. The flags are the ones that C++ has. `CVAR_BOOL`, `CVAR_INTEGER` and `CVAR_FLOAT` set the type, and
+without one it is a text. `CVAR_ARCHIVE` keeps the value when the player quits. Savegames don't include cvars.
+
+`g_liftSpeed.GetFloat()` reads the value and `SetFloat` changes it. `GetString`, `GetBool` and `GetInteger` work the
+same way.
+
+`FindCVar( "g_gravity" )` returns an `idCVar@` for any cvar, also the ones of the engine, or null if there is none.
+`ExecuteCommand( "map relay" )` runs any command, after everything that is already waiting in the console.
+
+Commands of scripts only work while a map is running. Their function can't wait, but it can start a thread. With
+`CMD_FL_CHEAT` a command doesn't work in multiplayer unless cheats are allowed.
+
+A project can hide them from players in shipping versions like the ones of the engine, see
+[Projects.md](Projects.md#shipping-versions). Scripts can still use hidden ones.
+
+When the scripts change while a map runs, new cvars and commands appear and removed ones disappear. A cvar that had
+its default value gets the new default, and one that was changed keeps its value.
+
 ## Console commands
 
 | Command | |

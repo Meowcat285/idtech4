@@ -723,11 +723,13 @@ void Script_RegisterApi( asIScriptEngine *engine ) {
 	TYPE( idDict, 0 );
 	Script_CheckResult( engine->RegisterStringFactory( "idStr", &scriptStrings ), "string factory" );
 	RegisterScriptArray( engine, true );
+	Script_RegisterConsoleTypes( engine );
 
 	RegisterStr( engine );
 	RegisterMath( engine );
 	RegisterDict( engine );
 	RegisterFunctions( engine );
+	Script_RegisterConsoleApi( engine );
 }
 
 /*

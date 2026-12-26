@@ -47,7 +47,8 @@ typedef enum {
 	VALUE_PRIMITIVE,
 	VALUE_HANDLE,
 	VALUE_MEMBER,			// object that belongs to the variable, its content is with the other objects
-	VALUE_STRUCT			// idStr, idVec3 etc.
+	VALUE_STRUCT,			// idStr, idVec3 etc.
+	VALUE_CVAR				// handle to an idCVar
 } scriptValueKind_t;
 
 /*
@@ -176,6 +177,9 @@ static scriptValueKind_t GetValueKind( asIScriptEngine *engine, int typeId ) {
 	if ( type->GetFlags() & ( asOBJ_SCRIPT_OBJECT | asOBJ_FUNCDEF ) || IsArray( type ) ) {
 		return ( typeId & asTYPEID_OBJHANDLE || type->GetFlags() & asOBJ_FUNCDEF ) ? VALUE_HANDLE : VALUE_MEMBER;
 	}
+	if ( ( typeId & asTYPEID_OBJHANDLE ) && idStr::Cmp( type->GetName(), "idCVar" ) == 0 ) {
+		return VALUE_CVAR;
+	}
 	return ( type->GetFlags() & asOBJ_VALUE ) ? VALUE_STRUCT : VALUE_NONE;
 }
 
@@ -210,6 +214,12 @@ static void WriteStruct( idScriptStateBuffer *file, const asITypeInfo *type, con
 		file->WriteVec3( trace.c.normal );
 		file->WriteInt( trace.c.contents );
 		file->WriteInt( trace.c.entityNum );
+	} else if ( idStr::Cmp( name, "idCmdArgs" ) == 0 ) {
+		const idCmdArgs &args = *static_cast<const idCmdArgs *>( address );
+		file->WriteInt( args.Argc() );
+		for( int i = 0; i < args.Argc(); i++ ) {
+			file->WriteString( args.Argv( i ) );
+		}
 	} else {
 		assert( !"type can't be saved" );
 	}
@@ -250,6 +260,16 @@ static void ReadStruct( idScriptStateBuffer *file, const asITypeInfo *type, void
 		file->ReadVec3( trace.c.normal );
 		file->ReadInt( trace.c.contents );
 		file->ReadInt( trace.c.entityNum );
+	} else if ( idStr::Cmp( name, "idCmdArgs" ) == 0 ) {
+		idCmdArgs &args = *static_cast<idCmdArgs *>( address );
+		int num;
+		idStr arg;
+		file->ReadInt( num );
+		args.Clear();
+		for( int i = 0; i < num; i++ ) {
+			file->ReadString( arg );
+			args.AppendArg( arg );
+		}
 	}
 }
 
@@ -518,6 +538,11 @@ void idScriptStateWriter::WriteValue( void *address, int typeId ) {
 	case VALUE_STRUCT :
 		WriteStruct( file, engine->GetTypeInfoById( typeId ), address );
 		break;
+	case VALUE_CVAR : {
+		const idScriptCVar *cvar = *static_cast<idScriptCVar **>( address );
+		file->WriteString( cvar ? cvar->name.c_str() : "" );
+		break;
+	}
 	default :
 		break;
 	}
@@ -989,6 +1014,12 @@ void idScriptStateReader::ReadValue( void *address, int typeId ) {
 		case VALUE_STRUCT :
 			ReadStruct( file, engine->GetTypeInfoById( typeId ), address );
 			break;
+		case VALUE_CVAR : {
+			idStr name;
+			file->ReadString( name );
+			*static_cast<idScriptCVar **>( address ) = gameLocal.scriptSystem.GetConsole().FindCVar( name );
+			break;
+		}
 		default :
 			break;
 		}
@@ -1076,7 +1107,7 @@ void idScriptStateReader::ReadFrame( asIScriptContext *context ) {
 	for( i = 0; i < context->GetVarCount(); i++ ) {
 		context->GetVar( i, 0, NULL, &typeId, &modifiers, &onHeap, &offset );
 		const scriptValueKind_t kind = GetValueKind( engine, typeId );
-		if ( onHeap || kind == VALUE_HANDLE || kind == VALUE_MEMBER || ( modifiers & asTM_INOUTREF ) ) {
+		if ( onHeap || kind == VALUE_HANDLE || kind == VALUE_MEMBER || kind == VALUE_CVAR || ( modifiers & asTM_INOUTREF ) ) {
 			*static_cast<void **>( context->GetAddressOfVar( i, 0, true, true ) ) = NULL;
 		}
 	}

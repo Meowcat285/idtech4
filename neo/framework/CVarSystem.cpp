@@ -432,6 +432,7 @@ public:
 	virtual bool			IsInitialized( void ) const;
 
 	virtual void			Register( idCVar *cvar );
+	virtual void			Unregister( const char *name );
 
 	virtual idCVar *		Find( const char *name );
 
@@ -634,6 +635,39 @@ void idCVarSystemLocal::Register( idCVar *cvar ) {
 	}
 
 	cvar->SetInternalVar( internal );
+}
+
+/*
+============
+idCVarSystemLocal::Unregister
+============
+*/
+void idCVarSystemLocal::Unregister( const char *name ) {
+	idInternalCVar *internal = FindInternal( name );
+
+	if ( !internal || !( internal->flags & CVAR_STATIC ) ) {
+		return;
+	}
+
+	if ( internal->valueString.Icmp( internal->resetString ) == 0 ) {
+		const int index = cvars.FindIndex( internal );
+		const int hash = cvarHash.GenerateKey( internal->nameString.c_str(), false );
+		cvars.RemoveIndex( index );
+		cvarHash.RemoveIndex( hash, index );
+		delete internal;
+		return;
+	}
+
+	internal->flags = ( internal->flags & CVAR_ARCHIVE ) | CVAR_MODIFIED;
+	internal->resetString = "";
+	internal->descriptionString = "";
+	internal->description = internal->descriptionString.c_str();
+	internal->valueMin = 1;
+	internal->valueMax = -1;
+	Mem_Free( internal->valueStrings );
+	internal->valueStrings = NULL;
+	internal->valueCompletion = NULL;
+	internal->UpdateCheat();
 }
 
 /*
