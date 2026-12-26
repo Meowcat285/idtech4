@@ -46,3 +46,26 @@ and hiding, saves pictures of each and returns 0 if everything passed.
 - SDL is only used for threads and timers. Its video part is never started.
 - `idCommon::Init()` can't be used, because it also loads the game library, starts a session and opens a window.
   `InitSystems()` repeats the parts that rendering needs.
+
+## Results
+
+The self test passed on all three systems, but only with software rendering. No real graphics card has been tested.
+
+| System | Graphics | How |
+|---|---|---|
+| Ubuntu 24.04, x86-64 | Mesa 25.2 llvmpipe | cloud machine, also at 2x scaling and with real mouse events |
+| Windows Server 2025, x86-64 | Mesa 11.2 llvmpipe, which comes with Qt | GitHub's build machine |
+| macOS 15, Apple silicon | Apple Software Renderer, OpenGL 2.1 | GitHub's build machine |
+
+The test reads each finished picture just before it goes to the window, so it doesn't prove what the desktop shows.
+Also untested: Wayland, screens with different scaling, keyboard input, and Qt widgets drawn on top of a viewport,
+which native child windows generally don't allow.
+
+## Advice for the editor
+
+- Keep this design: Qt owns the windows and one shared context, viewports are native child windows, and the renderer
+  only sees the host interface.
+- Give the engine a startup path without a session, a game library or a window, instead of the copy in `InitSystems()`.
+- Draw viewport overlays with the renderer, not with Qt widgets.
+- OpenGL is enough to start on macOS. Apple has deprecated it, so plan to replace the renderer's OpenGL code later.
+  A Metal or Vulkan renderer can draw to the same kind of child window.
