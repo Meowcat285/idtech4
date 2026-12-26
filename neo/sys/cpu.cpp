@@ -28,11 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <float.h>
 
-#ifdef D3_SDL3
-  #include <SDL3/SDL_cpuinfo.h>
-#else // SDL1.2 or SDL2
-  #include <SDL_cpuinfo.h>
-#endif
+#include <SDL3/SDL_cpuinfo.h>
 
 // MSVC header intrin.h uses strcmp and errors out when not set
 #define IDSTR_NO_REDIRECT
@@ -207,10 +203,6 @@ int Sys_GetProcessorId( void ) {
 		flags |= CPUID_MMX;
 
 	// SDL3 doesn't support detecting 3DNow, and current CPUs (even from AMD) don't support it either
-#ifndef D3_SDL3
-	if (SDL_Has3DNow())
-		flags |= CPUID_3DNOW;
-#endif
 
 	if (SDL_HasSSE())
 		flags |= CPUID_SSE;
@@ -219,7 +211,6 @@ int Sys_GetProcessorId( void ) {
 		flags |= CPUID_SSE2;
 
 #ifndef NO_CPUID
-	// there is no SDL_HasSSE3() in SDL 1.2
 	if (HasSSE3())
 		flags |= CPUID_SSE3;
 #endif

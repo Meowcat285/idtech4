@@ -23,9 +23,8 @@ add_library(engine_viewport OBJECT
 	tools/viewport/glimp_host.cpp
 )
 set_target_properties(engine_viewport PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_VIEWPORT_HOST")
-if(SDL3)
-	target_link_libraries(engine_viewport PRIVATE SDL3::Headers)
-endif()
+# only their headers are used here, the libraries get linked below
+target_link_libraries(engine_viewport PRIVATE SDL3::Headers OpenAL::OpenAL ${curl_lib})
 
 add_executable(qtviewport MACOSX_BUNDLE tools/viewport/main.cpp $<TARGET_OBJECTS:engine_viewport>)
 set_target_properties(qtviewport PROPERTIES
@@ -38,9 +37,9 @@ target_compile_definitions(qtviewport PRIVATE QT_NO_KEYWORDS VIEWPORT_SOURCE_DIR
 target_link_libraries(qtviewport PRIVATE
 	Qt6::Widgets
 	idlib
-	${OPENAL_LIBRARY}
-	${CURL_LIBRARY}
-	${SDLx_LIBRARY}
+	OpenAL::OpenAL
+	${curl_lib}
+	SDL3::SDL3
 	${sys_libs}
 )
 if(APPLE)

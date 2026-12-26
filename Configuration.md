@@ -16,8 +16,8 @@ useful commandline arguments, for example how to tell dhewm3 where the game data
 
 ## dhewm3 Settings Menu
 
-When built with [Dear ImGui](https://github.com/ocornut/imgui) integration (which is the default
-when using SDL2), dhewm3 has an advanced settings menu with many settings that the main menu doesn't
+When built with [Dear ImGui](https://github.com/ocornut/imgui) integration (which is the
+default), dhewm3 has an advanced settings menu with many settings that the main menu doesn't
 offer, including a *Control Bindings* menu that supports as many keys per command as you want and is
 fully navigable with keyboard or gamepad (or mouse, of course).
 
@@ -55,7 +55,7 @@ most keyboard layouts. However you can disable that, so you can bind that key li
 
 ## Using Gamepads
 
-Starting with 1.5.3, dhewm3 supports using gamepads, as long as they're supported by SDL2.  
+Starting with 1.5.3, dhewm3 supports using gamepads, as long as they're supported by SDL3.  
 This includes XBox Controllers (and compatible ones), Playstation 3-5 controllers,
 Nintendo Switch Pro Controllers, many thirdparty controllers for those consoles, and lots of other
 gamepads for PC.
@@ -78,7 +78,6 @@ Some notes:
 * The layout of the controller (XBox-like, Nintendo-like, Playstation-like) should be automatically
   detected and is used to display the button names according to the layout. If yours isn't detected
   correctly, you can overwrite it with the `joy_gamepadLayout` CVar.
-* Requires SDL2, layout detection requires SDL 2.0.12 or newer.
 * Only one gamepad is supported or, more specifically, if multiple are connected, they all behave the same
   and you can't bind their buttons/axes to different actions, and the auto-layout detection will use the
   last gamepad it found to determine the layout.
@@ -209,8 +208,7 @@ This can be configured with the following CVars:
   `0`: "real"/"exclusive" fullscreen mode, might switch screen resolution  
   `1`: "desktop" fullscreen mode, which keeps desktop resolution and is more like a borderless fullscreen window
 - `r_windowResizable` if set to `1` (the default), the dhewm3 window (when in windowed mode..)
-   can be freely resized. Needs SDL2; with 2.0.5 and newer it's applied immediately, otherwise when
-   creating the window (startup or `vid_restart`).
+   can be freely resized.
 - `r_fillWindowAlphaChan` Make sure alpha channel of windows default framebuffer is completely opaque
   at the end of each frame. Needed at least when using Wayland.  
   `1`: do this, `0`: don't do it, `-1`: let dhewm3 decide (default)

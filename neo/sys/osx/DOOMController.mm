@@ -43,8 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/posix/posix_public.h"
 
 // usually the following would be from SDL_main.h,
-// but this way we should be able to avoid that header
-// for better compatibility between SDL1.2 to SDL3
+// so this file needs no SDL headers
 extern "C" int SDL_main( int argc, char *argv[] );
 
 static char base_path[MAXPATHLEN];

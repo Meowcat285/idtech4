@@ -1871,13 +1871,9 @@ static void DrawVideoOptionsMenu()
 	}
 
 	// resolution info text
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	// in SDL3 it's a Display ID, in SDL2 a Display Index, in both cases the value
 	// can be fed into SDL_GetDisplayBounds()
 	SDL_DisplayID sdlDisplayId_x = SDL_GetDisplayForWindow( SDL_GL_GetCurrentWindow() );
-#else // SDL2
-	int sdlDisplayId_x = SDL_GetWindowDisplayIndex( SDL_GL_GetCurrentWindow() );
-#endif
 	SDL_Rect displayRect = {};
 	SDL_GetDisplayBounds( sdlDisplayId_x, &displayRect );
 	if ( (int)glConfig.winWidth != glConfig.vidWidth ) {

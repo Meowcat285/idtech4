@@ -57,12 +57,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/sys_sdl.h"
 
-#ifdef D3_SDL3
-  #define SDL_MAIN_HANDLED // dhewm3 implements WinMain() itself
-  #include <SDL3/SDL_main.h>
-#else // SDL1.2 or SDL2
-  #include <SDL_main.h>
-#endif
+#define SDL_MAIN_HANDLED // dhewm3 implements WinMain() itself
+#include <SDL3/SDL_main.h>
 
 
 idCVar Win32Vars_t::win_outputDebugString( "win_outputDebugString", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
@@ -395,7 +391,7 @@ Based on (with kind permission) Yamagi Quake II's Sys_GetHomeDir()
 Returns the number of characters written to dst
 ==============
  */
-extern "C" { // DG: I need this in SDL_win32_main.c
+extern "C" { // so WinMain() can use it
 	int Win_GetHomeDir(char *dst, size_t size)
 	{
 		int len;
@@ -710,9 +706,6 @@ void Sys_Init( void ) {
 
 #ifdef DEBUG
 	cmdSystem->AddCommand( "createResourceIDs", CreateResourceIDs_f, CMD_FL_TOOL, "assigns resource IDs in _resouce.h files" );
-#endif
-#if 0
-	cmdSystem->AddCommand( "setAsyncSound", Sys_SetAsyncSound_f, CMD_FL_SYSTEM, "set the async sound option" );
 #endif
 	{
 		idStr savepath;
@@ -1184,14 +1177,6 @@ static void redirect_output(void)
 
 	FILE *newfp;
 
-#if 0 /* DG: don't do this anymore. */
-	DWORD pathlen;
-	pathlen = GetModuleFileName(NULL, path, SDL_arraysize(path));
-	while ( pathlen > 0 && path[pathlen] != '\\' ) {
-		--pathlen;
-	}
-	path[pathlen] = '\0';
-#endif
 
 	SDL_strlcpy( stdoutPath, path, SDL_arraysize(stdoutPath) );
 	SDL_strlcat( stdoutPath, DIR_SEPERATOR STDOUT_FILE, SDL_arraysize(stdoutPath) );
@@ -1253,7 +1238,7 @@ static void redirect_output(void)
 
 /*
 ==================
-The pseudo-main function called from real main (either in SDL_win32_main.c or WinMain() below)
+The pseudo-main function called from real main (WinMain() below)
 NOTE: Currently argv[] are ANSI strings, not UTF-8 strings as usual in SDL2 and SDL3!
 ==================
 */
@@ -1455,12 +1440,10 @@ void idSysLocal::StartProcess( const char *exePath, bool doexit ) {
 	}
 }
 
-// the actual WinMain(), based on SDL2_main and SDL3's SDL_main_impl.h + SDL_RunApp()
+// the actual WinMain(), based on SDL3's SDL_main_impl.h + SDL_RunApp()
 // but modified to pass ANSI strings to SDL_main() instead of UTF-8,
 // because dhewm3 doesn't use Unicode internally (except for Dear ImGui,
 // which doesn't use commandline arguments)
-// for SDL1.2, SDL_win32_main.c is still used instead
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 
 /* Pop up an out of memory message, returns to Windows */
 static BOOL OutOfMemory(void)
@@ -1530,4 +1513,3 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR szCmdLine, int sw)
 
 	return result;
 }
-#endif

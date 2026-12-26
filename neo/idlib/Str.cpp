@@ -38,9 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 //     and the async thread! For some reason this seems to cause lots of problems on
 //     newer Linux distros if dhewm3 is built with GCC9 or newer (see #391).
 //     No idea why it apparently didn't cause that (noticeable) issues before..
-#if 0 // !defined( ID_REDIRECT_NEWDELETE ) && !defined( MACOS_X )
-	#define USE_STRING_DATA_ALLOCATOR
-#endif
 
 #ifdef USE_STRING_DATA_ALLOCATOR
 static idDynamicBlockAlloc<char, 1<<18, 128>	stringDataAllocator;
@@ -776,10 +773,6 @@ static ID_INLINE bool isDirSeparator( int c )
 	if ( c == '\\' ) {
 		return true;
 	}
-#elif defined(__AROS__)
-	if ( c == ':' ) {
-		return true;
-	}
 #endif
 	return false;
 }
@@ -1281,10 +1274,6 @@ idStr::IcmpPath
 int idStr::IcmpPath( const char *s1, const char *s2 ) {
 	int c1, c2, d;
 
-#if 0
-//#if !defined( _WIN32 )
-	idLib::common->Printf( "WARNING: IcmpPath used on a case-sensitive filesystem?\n" );
-#endif
 
 	do {
 		c1 = *s1++;
@@ -1350,10 +1339,6 @@ idStr::IcmpnPath
 int idStr::IcmpnPath( const char *s1, const char *s2, int n ) {
 	int c1, c2, d;
 
-#if 0
-//#if !defined( _WIN32 )
-	idLib::common->Printf( "WARNING: IcmpPath used on a case-sensitive filesystem?\n" );
-#endif
 
 	assert( n >= 0 );
 

@@ -284,11 +284,7 @@ themselves, because they also load the game library, start a session and open an
 void idViewportEngineLocal::InitSystems( const char *basePath, const char *savePath ) {
 	// SDL only provides threads and timers here. If its video part was started too, it would
 	// compete with Qt for the application's events, especially on macOS.
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_Init( 0 );
-#else
-	SDL_Init( SDL_INIT_TIMER );
-#endif
 	Sys_InitThreads();
 
 	idLib::sys			= sys;

@@ -358,28 +358,15 @@ ID_TIME_T Sys_FileTimeStamp(FILE * fp) {
 }
 
 char *Sys_GetClipboardData(void) {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	return SDL_GetClipboardText();
-#else
-	Sys_Printf( "TODO: Sys_GetClipboardData\n" );
-	return NULL;
-#endif
 }
 
 void Sys_FreeClipboardData( char* data ) {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_free( data );
-#else
-	assert( 0 && "why is this called, Sys_GetClipboardData() isn't implemented for SDL1.2" );
-#endif
 }
 
 void Sys_SetClipboardData( const char *string ) {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_SetClipboardText( string );
-#else
-	Sys_Printf( "TODO: Sys_SetClipboardData\n" );
-#endif
 }
 
 /*
@@ -597,7 +584,7 @@ void Sys_SleepUntilPrecise( double targetTimeMS ) {
 static const int   crashSigs[]     = {  SIGILL,   SIGABRT,   SIGFPE,   SIGSEGV };
 static const char* crashSigNames[] = { "SIGILL", "SIGABRT", "SIGFPE", "SIGSEGV" };
 
-#if ( defined(__linux__) && defined(__GLIBC__) ) || defined(__FreeBSD__) || (defined(__APPLE__) && !defined(OSX_TIGER))
+#if ( defined(__linux__) && defined(__GLIBC__) ) || defined(__FreeBSD__) || defined(__APPLE__)
   #define D3_HAVE_BACKTRACE
   #include <execinfo.h>
 #endif
@@ -929,12 +916,6 @@ void Posix_InitConsoleInput( void ) {
 				Sys_Printf( "terminal support may not work correctly. Use +set in_tty 0 to disable it\n" );
 			}
 		}
-#if 0
-		// make the output non blocking
-		if ( fcntl( STDOUT_FILENO, F_SETFL, fcntl( STDOUT_FILENO, F_GETFL, 0 ) | O_NONBLOCK ) == -1 ) {
-			Sys_Printf( "fcntl STDOUT non blocking failed: %s\n", strerror( errno ) );
-		}
-#endif
 		tty_enabled = true;
 		// check the terminal type for the supported ones
 		char *term = getenv( "TERM" );
