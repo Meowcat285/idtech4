@@ -187,7 +187,7 @@ public:
 private:
 	idList<idMD5Joint>			joints;
 	idList<idJointQuat>			defaultPose;
-	idList<idSkinnedMesh>			meshes;
+	idList<idSkinnedMesh>		meshes;
 
 	void						CalculateBounds( const idJointMat *joints );
 	void						GetFrameBounds( const renderEntity_t *ent, idBounds &bounds ) const;
