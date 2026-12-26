@@ -399,6 +399,9 @@ idEntity::idEntity
 */
 idEntity::idEntity() {
 
+	scriptClass		= NULL;
+	scriptInstance	= NULL;
+
 	entityNumber	= ENTITYNUM_NONE;
 	entityDefNumber = -1;
 
@@ -591,6 +594,7 @@ idEntity::~idEntity( void ) {
 
 	DeconstructScriptObject();
 	scriptObject.Free();
+	gameLocal.scriptSystem.DetachEntity( this );
 
 	if ( thinkFlags ) {
 		BecomeInactive( thinkFlags );
@@ -620,6 +624,9 @@ idEntity::~idEntity( void ) {
 
 	FreeModelDef();
 	FreeSoundEmitter( false );
+
+	// scripts could have used the entity again while it was removed
+	gameLocal.scriptSystem.DetachEntity( this );
 
 	gameLocal.UnregisterEntity( this );
 }
@@ -837,6 +844,36 @@ idEntity::Think
 void idEntity::Think( void ) {
 	RunPhysics();
 	Present();
+}
+
+/*
+================
+idEntity::RunThink
+================
+*/
+void idEntity::RunThink( void ) {
+	Think();
+	if ( thinkFlags & TH_SCRIPT ) {
+		gameLocal.scriptSystem.ThinkEntity( this );
+	}
+}
+
+/*
+================
+idEntity::ProcessScriptEvent
+================
+*/
+bool idEntity::ProcessScriptEvent( const idEventDef *ev, intptr_t *data ) {
+	return scriptClass && gameLocal.scriptSystem.ProcessEvent( this, ev, data );
+}
+
+/*
+================
+idEntity::ScriptRespondsTo
+================
+*/
+bool idEntity::ScriptRespondsTo( const idEventDef &ev ) const {
+	return scriptClass && scriptClass->eventMap[ ev.GetEventNum() ];
 }
 
 /*
@@ -3392,6 +3429,9 @@ bool idEntity::HandleGuiCommands( idEntity *entityGui, const char *cmds ) {
 							gameLocal.Error( "Expecting function name following '::' in gui for entity '%s'", entityGui->name.c_str() );
 						}
 						token2 += "::" + token3;
+					}
+					if ( gameLocal.scriptSystem.StartFunction( token2 ) ) {
+						continue;
 					}
 					const function_t *func = gameLocal.program.FindFunction( token2 );
 					if ( !func ) {

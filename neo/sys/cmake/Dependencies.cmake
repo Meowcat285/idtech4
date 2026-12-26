@@ -1,6 +1,6 @@
 # Finds the libraries that the engine needs, or builds them from source.
 #
-# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL and, if
+# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL, angelscript and, if
 # ID_ENABLE_CURL is set, CURL::libcurl.
 #
 # This has to be included before any compiler flags are set, so that the engine's flags
@@ -34,6 +34,13 @@ FetchContent_Declare(openal
 FetchContent_Declare(curl
 	URL https://curl.se/download/curl-8.24.0.tar.xz
 	URL_HASH SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+)
+
+# SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_angelscript()
+FetchContent_Declare(angelscript
+	URL https://www.angelcode.com/angelscript/sdk/files/angelscript_2.39.0.zip
+	URL_HASH SHA256=f029bea4e52c360c750d3a805b80f9317d177241fadbc8f93845e38355d11287
+	SOURCE_SUBDIR only-download
 )
 
 # the libraries turn on many warnings, and nobody here can fix those
@@ -106,6 +113,24 @@ function(build_curl)
 	FetchContent_MakeAvailable(curl)
 endfunction()
 
+# Its own CMake project isn't used, because that needs an assembler on some platforms, for calling
+# C++ functions directly. With AS_MAX_PORTABILITY every call goes through a small wrapper function
+# instead, which works the same with all compilers and processors
+function(build_angelscript)
+	FetchContent_MakeAvailable(angelscript)
+	FetchContent_GetProperties(angelscript SOURCE_DIR sdk)
+	file(GLOB sources "${sdk}/angelscript/source/*.cpp")
+	add_library(angelscript STATIC ${sources} "${sdk}/add_on/scriptarray/scriptarray.cpp")
+	set_target_properties(angelscript PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 11)
+	# scripts only run on the main thread
+	target_compile_definitions(angelscript PUBLIC AS_MAX_PORTABILITY AS_NO_THREADS)
+	if(MSVC)
+		target_compile_definitions(angelscript PRIVATE _CRT_SECURE_NO_WARNINGS)
+	endif()
+	target_include_directories(angelscript SYSTEM PUBLIC "${sdk}/angelscript/include" "${sdk}/add_on")
+	hide_warnings(angelscript)
+endfunction()
+
 # SDL3
 if(SYSTEM_LIBS)
 	find_package(SDL3 CONFIG QUIET)
@@ -152,3 +177,6 @@ else()
 		set(ID_ENABLE_CURL OFF)
 	endif()
 endif()
+
+# AngelScript, always built from source because Linux distributions have different versions of it
+build_angelscript()
