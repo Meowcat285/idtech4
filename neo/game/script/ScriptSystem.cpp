@@ -1,0 +1,1148 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include "sys/platform.h"
+#include <angelscript.h>
+
+#include "idlib/Timer.h"
+#include "framework/FileSystem.h"
+
+#include "gamesys/SysCvar.h"
+#include "Entity.h"
+#include "Player.h"
+#include "WorldSpawn.h"
+#include "Game_local.h"
+#include "script/Script_Thread.h"
+#include "script/ScriptSystem.h"
+#include "script/ScriptThread.h"
+
+// a function that runs longer than this without waiting is stuck in a loop
+static const int MAX_SCRIPT_LINES	= 10000000;
+// script functions that call each other
+static const int MAX_SCRIPT_CALLS	= 1000;
+// functions to show for an error
+static const int MAX_REPORTED_CALLS	= 16;
+// scripts and C++ functions that call each other
+static const int MAX_SCRIPT_DEPTH	= 64;
+
+static const char *SCRIPT_CLASSES_NAME	= "generated classes";
+
+/*
+===============================================================================
+
+	idScriptEventReturn
+
+===============================================================================
+*/
+
+idScriptEventReturn *idScriptEventReturn::current = NULL;
+
+/*
+================
+idScriptEventReturn::idScriptEventReturn
+================
+*/
+idScriptEventReturn::idScriptEventReturn( void ) {
+	floatValue = 0.0f;
+	intValue = 0;
+	vectorValue.Zero();
+	entityValue = 0;
+	previous = current;
+	current = this;
+}
+
+/*
+================
+idScriptEventReturn::~idScriptEventReturn
+================
+*/
+idScriptEventReturn::~idScriptEventReturn( void ) {
+	current = previous;
+}
+
+/*
+===============================================================================
+
+	idScriptClass
+
+===============================================================================
+*/
+
+/*
+================
+FindOwnFunction
+
+Finds a function that a script class or one of its script base classes has, but ignores the ones
+of the generated classes
+================
+*/
+static asIScriptFunction *FindOwnFunction( const asITypeInfo *type, const char *decl ) {
+	asIScriptFunction *function = type->GetMethodByDecl( decl, false );
+	if ( function && !idClass::GetClass( function->GetObjectType()->GetName() ) ) {
+		return function;
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptClass::idScriptClass
+================
+*/
+idScriptClass::idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType ) {
+	int		i;
+	idStr	name;
+
+	this->type = type;
+	this->nativeType = nativeType;
+	spawn = FindOwnFunction( type, "void Spawn()" );
+	main = FindOwnFunction( type, "void Main()" );
+	think = FindOwnFunction( type, "void Think()" );
+
+	const int numEvents = idEventDef::NumEventCommands();
+	eventMap = new asIScriptFunction *[ numEvents ];
+	for( i = 0; i < numEvents; i++ ) {
+		const idEventDef *ev = idEventDef::GetEventCommand( i );
+		eventMap[ i ] = NULL;
+		if ( Script_GetEventName( ev, name ) && type->GetMethodByName( name ) ) {
+			eventMap[ i ] = FindOwnFunction( type, Script_GetEventDeclaration( ev ) );
+		}
+	}
+}
+
+/*
+================
+idScriptClass::~idScriptClass
+================
+*/
+idScriptClass::~idScriptClass( void ) {
+	delete[] eventMap;
+}
+
+/*
+================
+idScriptClass::GetName
+================
+*/
+const char *idScriptClass::GetName( void ) const {
+	return type->GetName();
+}
+
+/*
+===============================================================================
+
+	idScriptSystem
+
+===============================================================================
+*/
+
+/*
+================
+idScriptSystem::idScriptSystem
+================
+*/
+idScriptSystem::idScriptSystem( void ) {
+	engine = NULL;
+	module = NULL;
+	moduleCount = 0;
+	callDepth = 0;
+	lineCount = 0;
+	currentThread = NULL;
+	threadCount = 0;
+}
+
+/*
+================
+idScriptSystem::Init
+================
+*/
+void idScriptSystem::Init( void ) {
+	engine = asCreateScriptEngine();
+	if ( !engine ) {
+		gameLocal.Error( "Could not start AngelScript" );
+	}
+
+	engine->SetMessageCallback( asFUNCTION( MessageCallback ), this, asCALL_CDECL );
+	engine->SetEngineProperty( asEP_MAX_CALL_STACK_SIZE, MAX_SCRIPT_CALLS );
+	engine->SetTranslateAppExceptionCallback( asFUNCTION( TranslateException ), this, asCALL_CDECL );
+
+	Script_RegisterApi( engine );
+	Script_RegisterEvents( engine );
+	Script_GenerateClasses( classSource );
+
+	Compile();
+}
+
+/*
+================
+idScriptSystem::Shutdown
+================
+*/
+void idScriptSystem::Shutdown( void ) {
+	int i;
+
+	if ( !engine ) {
+		return;
+	}
+
+	FreeThreads();
+	FreeClasses();
+	if ( module ) {
+		module->Discard();
+		module = NULL;
+	}
+	for( i = 0; i < freeContexts.Num(); i++ ) {
+		freeContexts[ i ]->Release();
+	}
+	freeContexts.Clear();
+
+	engine->ShutDownAndRelease();
+	engine = NULL;
+	Script_ShutdownApi();
+
+	files.Clear();
+	messages.Clear();
+	classSource.Clear();
+}
+
+/*
+================
+idScriptSystem::FindFiles
+================
+*/
+void idScriptSystem::FindFiles( idList<scriptFile_t> &list ) const {
+	static const char *folders[] = { "script", "maps" };
+	int i, j;
+
+	list.Clear();
+	for( i = 0; i < 2; i++ ) {
+		idFileList *fileList = fileSystem->ListFilesTree( folders[ i ], ".as", true );
+		for( j = 0; j < fileList->GetNumFiles(); j++ ) {
+			scriptFile_t file;
+			file.name = fileList->GetFile( j );
+			file.timestamp = FILE_NOT_FOUND_TIMESTAMP;
+			if ( fileSystem->ReadFile( file.name, NULL, &file.timestamp ) >= 0 ) {
+				list.Append( file );
+			}
+		}
+		fileSystem->FreeFileList( fileList );
+	}
+}
+
+/*
+================
+idScriptSystem::Compile
+
+Keeps the old scripts if the new ones have errors
+================
+*/
+bool idScriptSystem::Compile( void ) {
+	int			i;
+	void *		buffer;
+	idTimer		timer;
+
+	timer.Start();
+	messages.Clear();
+	FindFiles( files );
+
+	asIScriptModule *newModule = engine->GetModule( va( "game%d", moduleCount++ ), asGM_ALWAYS_CREATE );
+	newModule->AddScriptSection( SCRIPT_CLASSES_NAME, classSource, classSource.Length() );
+	for( i = 0; i < files.Num(); i++ ) {
+		const int length = fileSystem->ReadFile( files[ i ].name, &buffer );
+		if ( length < 0 ) {
+			continue;
+		}
+		newModule->AddScriptSection( files[ i ].name, static_cast<const char *>( buffer ), length );
+		fileSystem->FreeFile( buffer );
+	}
+
+	const int result = newModule->Build();
+	timer.Stop();
+	if ( result < 0 ) {
+		newModule->Discard();
+		common->Warning( "The scripts have errors%s", module ? ", still using the last version that worked" : "" );
+		return false;
+	}
+
+	FreeClasses();
+	if ( module ) {
+		module->Discard();
+	}
+	module = newModule;
+	FindClasses();
+
+	gameLocal.Printf( "%d script files compiled in %u ms\n", files.Num(), timer.Milliseconds() );
+	return true;
+}
+
+/*
+================
+idScriptSystem::FreeClasses
+================
+*/
+void idScriptSystem::FreeClasses( void ) {
+	classes.DeleteContents( true );
+}
+
+/*
+================
+idScriptSystem::FindClasses
+================
+*/
+void idScriptSystem::FindClasses( void ) {
+	asUINT		i;
+	idTypeInfo *nativeType;
+
+	for( i = 0; i < module->GetObjectTypeCount(); i++ ) {
+		asITypeInfo *type = module->GetObjectTypeByIndex( i );
+		if ( idClass::GetClass( type->GetName() ) || ( type->GetFlags() & asOBJ_ABSTRACT ) ) {
+			continue;
+		}
+		nativeType = NULL;
+		for( const asITypeInfo *base = type->GetBaseType(); base && !nativeType; base = base->GetBaseType() ) {
+			nativeType = idClass::GetClass( base->GetName() );
+		}
+		if ( nativeType ) {
+			classes.Append( new idScriptClass( type, nativeType ) );
+		}
+	}
+}
+
+/*
+================
+idScriptSystem::MapStart
+================
+*/
+void idScriptSystem::MapStart( void ) {
+	int						i;
+	idList<scriptFile_t>	newFiles;
+	bool					changed;
+
+	FindFiles( newFiles );
+	changed = ( module == NULL || newFiles.Num() != files.Num() );
+	for( i = 0; !changed && i < files.Num(); i++ ) {
+		changed = ( files[ i ].name != newFiles[ i ].name || files[ i ].timestamp != newFiles[ i ].timestamp );
+	}
+
+	if ( !changed || !Compile() ) {
+		// a new module starts with new variables, but a map that is played again needs a reset
+		if ( module ) {
+			module->ResetGlobalVars();
+		}
+	}
+}
+
+/*
+================
+idScriptSystem::MapShutdown
+================
+*/
+void idScriptSystem::MapShutdown( void ) {
+	if ( !engine ) {
+		return;
+	}
+	FreeThreads();
+	engine->GarbageCollect();
+}
+
+/*
+================
+idScriptSystem::RunFrame
+================
+*/
+void idScriptSystem::RunFrame( void ) {
+	int i;
+
+	// threads that are started by another thread are added to the end, so they run in this frame too
+	for( i = 0; i < threads.Num(); i++ ) {
+		if ( threads[ i ]->IsReady() ) {
+			idScriptThread *previous = currentThread;
+			currentThread = threads[ i ];
+			try {
+				currentThread->Execute();
+			} catch( ... ) {
+				currentThread = previous;
+				throw;
+			}
+			currentThread = previous;
+		}
+	}
+
+	for( i = threads.Num() - 1; i >= 0; i-- ) {
+		if ( threads[ i ]->IsDying() ) {
+			delete threads[ i ];
+			threads.RemoveIndex( i );
+		}
+	}
+
+	engine->GarbageCollect( asGC_ONE_STEP );
+}
+
+/*
+================
+idScriptSystem::IsUsed
+================
+*/
+bool idScriptSystem::IsUsed( void ) const {
+	const idEntity *ent;
+
+	for( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( ent->scriptInstance ) {
+			return true;
+		}
+	}
+	return threads.Num() > 0;
+}
+
+/*
+================
+idScriptSystem::ThrowError
+================
+*/
+void idScriptSystem::ThrowError( const char *text ) const {
+	if ( asGetActiveContext() ) {
+		throw idScriptException( text );
+	}
+}
+
+/*
+================
+idScriptSystem::MessageCallback
+================
+*/
+void idScriptSystem::MessageCallback( const asSMessageInfo *msg, void *param ) {
+	idScriptSystem *self = static_cast<idScriptSystem *>( param );
+	scriptMessage_t message;
+
+	if ( msg->type == asMSGTYPE_INFORMATION ) {
+		// says which function the next messages are about
+		common->Printf( "%s(%d): %s\n", msg->section, msg->row, msg->message );
+		return;
+	}
+
+	message.fileName = msg->section;
+	message.line = msg->row;
+	message.column = msg->col;
+	message.warning = ( msg->type == asMSGTYPE_WARNING );
+	message.text = msg->message;
+	self->messages.Append( message );
+
+	common->Printf( "%s%s(%d,%d): %s: %s\n", message.warning ? S_COLOR_YELLOW : S_COLOR_RED,
+						msg->section, msg->row, msg->col, message.warning ? "warning" : "error", msg->message );
+}
+
+/*
+================
+idScriptSystem::LineCallback
+================
+*/
+void idScriptSystem::LineCallback( asIScriptContext *context, void *param ) {
+	idScriptSystem *self = static_cast<idScriptSystem *>( param );
+
+	if ( ++self->lineCount > MAX_SCRIPT_LINES ) {
+		// SetException() only works while the script calls a C++ function
+		self->lineCount = 0;
+		self->ReportError( context, "runs for too long without waiting, probably an infinite loop" );
+		context->Abort();
+	}
+}
+
+/*
+================
+idScriptSystem::TranslateException
+
+Called in the catch block when a C++ function that a script called throws an exception
+================
+*/
+void idScriptSystem::TranslateException( asIScriptContext *context, void *param ) {
+	idScriptSystem *self = static_cast<idScriptSystem *>( param );
+
+	try {
+		throw;
+	} catch( idScriptException &exception ) {
+		context->SetException( exception.text );
+	} catch( ... ) {
+		// The engine is stopping the game. This continues in Execute(), after the script has ended
+		self->engineException = std::current_exception();
+		context->SetException( "engine error", false );
+	}
+}
+
+/*
+================
+idScriptSystem::ReportError
+
+Reports an error at the line that the context runs
+================
+*/
+void idScriptSystem::ReportError( asIScriptContext *context, const char *text ) {
+	scriptMessage_t	message;
+	const char *	section;
+	asUINT			i;
+
+	message.line = context->GetLineNumber( 0, &message.column, &section );
+	message.fileName = section ? section : "";
+	message.warning = false;
+	message.text = text;
+
+	// errors in the generated classes belong to the script that called them
+	for( i = 0; i < context->GetCallstackSize() && message.fileName == SCRIPT_CLASSES_NAME; i++ ) {
+		message.line = context->GetLineNumber( i, &message.column, &section );
+		message.fileName = section ? section : "";
+	}
+	messages.Append( message );
+
+	common->Printf( S_COLOR_RED "%s(%d,%d): script error: %s\n", message.fileName.c_str(), message.line, message.column, message.text.c_str() );
+	for( i = 0; i < context->GetCallstackSize(); i++ ) {
+		if ( i >= (asUINT)MAX_REPORTED_CALLS ) {
+			common->Printf( "    ... and %d more\n", (int)( context->GetCallstackSize() - i ) );
+			break;
+		}
+		const int line = context->GetLineNumber( i, NULL, &section );
+		if ( section && idStr::Cmp( section, SCRIPT_CLASSES_NAME ) != 0 ) {
+			common->Printf( "    %s(%d): %s\n", section, line, context->GetFunction( i )->GetDeclaration( true, true ) );
+		}
+	}
+}
+
+/*
+================
+idScriptSystem::AllocContext
+================
+*/
+asIScriptContext *idScriptSystem::AllocContext( void ) {
+	asIScriptContext *context;
+
+	if ( freeContexts.Num() ) {
+		context = freeContexts[ freeContexts.Num() - 1 ];
+		freeContexts.RemoveIndex( freeContexts.Num() - 1 );
+		return context;
+	}
+
+	context = engine->CreateContext();
+	context->SetLineCallback( asFUNCTION( LineCallback ), this, asCALL_CDECL );
+	return context;
+}
+
+/*
+================
+idScriptSystem::FreeContext
+================
+*/
+void idScriptSystem::FreeContext( asIScriptContext *context ) {
+	context->Unprepare();
+	freeContexts.Append( context );
+}
+
+/*
+================
+idScriptSystem::Execute
+================
+*/
+int idScriptSystem::Execute( asIScriptContext *context ) {
+	int result;
+
+	if ( callDepth >= MAX_SCRIPT_DEPTH ) {
+		ThrowError( "scripts and events call each other endlessly" );
+	}
+
+	if ( callDepth == 0 ) {
+		lineCount = 0;
+	}
+	callDepth++;
+	result = context->Execute();
+	callDepth--;
+
+	if ( engineException ) {
+		std::exception_ptr exception = engineException;
+		engineException = nullptr;
+		std::rethrow_exception( exception );
+	}
+
+	if ( result == asEXECUTION_EXCEPTION ) {
+		ReportError( context, context->GetExceptionString() );
+	}
+	return result;
+}
+
+// gives the context and the object back, also if there is an exception
+class idScriptCall {
+public:
+	asIScriptContext *		context;
+
+	idScriptCall( asIScriptFunction *function, asIScriptObject *object ) {
+		this->object = object;
+		if ( object ) {
+			// the entity could be removed while the function runs
+			object->AddRef();
+		}
+		context = gameLocal.scriptSystem.AllocContext();
+		context->Prepare( function );
+		if ( object ) {
+			context->SetObject( object );
+		}
+	}
+
+	~idScriptCall( void ) {
+		gameLocal.scriptSystem.FreeContext( context );
+		if ( object ) {
+			object->Release();
+		}
+	}
+
+private:
+	asIScriptObject *		object;
+};
+
+/*
+================
+idScriptSystem::CallFunction
+
+Calls a function without parameters that can't wait. Returns false if it had an error
+================
+*/
+bool idScriptSystem::CallFunction( asIScriptFunction *function, asIScriptObject *object ) {
+	idScriptCall call( function, object );
+	return Execute( call.context ) == asEXECUTION_FINISHED;
+}
+
+/*
+================
+idScriptSystem::FindClass
+================
+*/
+const idScriptClass *idScriptSystem::FindClass( const char *name ) const {
+	int i;
+
+	for( i = 0; i < classes.Num(); i++ ) {
+		if ( idStr::Cmp( classes[ i ]->GetName(), name ) == 0 ) {
+			return classes[ i ];
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptSystem::CreateInstance
+================
+*/
+asIScriptObject *idScriptSystem::CreateInstance( idEntity *ent, asITypeInfo *type ) {
+	asIScriptFunction *factory = type->GetFactoryByDecl( va( "%s@ %s()", type->GetName(), type->GetName() ) );
+	if ( !factory ) {
+		common->Warning( "Script class '%s' needs a constructor without parameters", type->GetName() );
+		return NULL;
+	}
+
+	idScriptCall call( factory, NULL );
+	if ( Execute( call.context ) != asEXECUTION_FINISHED ) {
+		return NULL;
+	}
+
+	asIScriptObject *instance = *static_cast<asIScriptObject **>( call.context->GetAddressOfReturnValue() );
+	instance->AddRef();
+	*static_cast<int *>( instance->GetAddressOfProperty( 0 ) ) = gameLocal.GetSpawnId( ent );
+	return instance;
+}
+
+/*
+================
+idScriptSystem::GetInstance
+
+Entities without a script class get an object of the generated class
+================
+*/
+asIScriptObject *idScriptSystem::GetInstance( idEntity *ent ) {
+	const idTypeInfo *type;
+
+	if ( !ent->scriptInstance && module ) {
+		for( type = ent->GetType(); type; type = type->super ) {
+			asITypeInfo *scriptType = module->GetTypeInfoByName( type->classname );
+			if ( scriptType ) {
+				ent->scriptInstance = CreateInstance( ent, scriptType );
+				break;
+			}
+		}
+	}
+	return ent->scriptInstance;
+}
+
+/*
+================
+idScriptSystem::GetEntity
+
+Returns NULL if the object isn't an entity or if the entity was removed
+================
+*/
+idEntity *idScriptSystem::GetEntity( asIScriptObject *instance ) const {
+	if ( !module || !instance->GetObjectType()->DerivesFrom( module->GetTypeInfoByName( "idEntity" ) ) ) {
+		return NULL;
+	}
+
+	const int id = *static_cast<int *>( instance->GetAddressOfProperty( 0 ) );
+	idEntity *ent = gameLocal.entities[ id & ( MAX_GENTITIES - 1 ) ];
+	return ( id && ent && gameLocal.GetSpawnId( ent ) == id ) ? ent : NULL;
+}
+
+/*
+================
+idScriptSystem::AttachEntity
+
+Gives an entity that was just spawned the script class from its spawnclass
+================
+*/
+void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptClass ) {
+	assert( !ent->scriptClass );
+
+	// an event could have created an object of the C++ class while the entity spawned
+	if ( ent->scriptInstance ) {
+		ent->scriptInstance->Release();
+	}
+	ent->scriptInstance = CreateInstance( ent, scriptClass->type );
+	if ( !ent->scriptInstance ) {
+		return;
+	}
+	ent->scriptClass = scriptClass;
+
+	if ( scriptClass->spawn ) {
+		CallFunction( scriptClass->spawn, ent->scriptInstance );
+	}
+	if ( scriptClass->main ) {
+		StartThread( scriptClass->main, ent->scriptInstance, ent->GetName() );
+	}
+	if ( scriptClass->think ) {
+		ent->BecomeActive( TH_SCRIPT );
+	}
+}
+
+/*
+================
+idScriptSystem::DetachEntity
+================
+*/
+void idScriptSystem::DetachEntity( idEntity *ent ) {
+	int i;
+
+	if ( !ent->scriptInstance ) {
+		return;
+	}
+
+	const int id = *static_cast<int *>( ent->scriptInstance->GetAddressOfProperty( 0 ) );
+	for( i = 0; i < threads.Num(); i++ ) {
+		if ( threads[ i ]->GetOwnerId() == id ) {
+			threads[ i ]->End();
+		}
+	}
+	ent->scriptClass = NULL;
+	ent->scriptInstance->Release();
+	ent->scriptInstance = NULL;
+}
+
+/*
+================
+idScriptSystem::ThinkEntity
+================
+*/
+void idScriptSystem::ThinkEntity( idEntity *ent ) {
+	if ( ent->scriptClass && !CallFunction( ent->scriptClass->think, ent->scriptInstance ) ) {
+		// don't print the same error in every frame
+		ent->BecomeInactive( TH_SCRIPT );
+	}
+}
+
+/*
+================
+idScriptSystem::ProcessEvent
+
+Returns false if the script class of the entity doesn't replace the event
+================
+*/
+bool idScriptSystem::ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t *data ) {
+	asIScriptFunction *	function = ent->scriptClass->eventMap[ ev->GetEventNum() ];
+	const char *		format = ev->GetArgFormat();
+	idStr				strings[ D_EVENT_MAXARGS ];
+	trace_t				emptyTrace;
+	int					i;
+
+	if ( !function ) {
+		return false;
+	}
+
+	idScriptCall call( function, ent->scriptInstance );
+	for( i = 0; i < ev->GetNumArgs(); i++ ) {
+		switch( format[ i ] ) {
+		case D_EVENT_INTEGER :
+			call.context->SetArgDWord( i, static_cast<int>( data[ i ] ) );
+			break;
+		case D_EVENT_FLOAT :
+			call.context->SetArgFloat( i, *reinterpret_cast<float *>( &data[ i ] ) );
+			break;
+		case D_EVENT_VECTOR :
+			call.context->SetArgAddress( i, reinterpret_cast<void *>( data[ i ] ) );
+			break;
+		case D_EVENT_STRING :
+			strings[ i ] = reinterpret_cast<const char *>( data[ i ] );
+			call.context->SetArgAddress( i, &strings[ i ] );
+			break;
+		case D_EVENT_TRACE :
+			if ( !data[ i ] ) {
+				memset( &emptyTrace, 0, sizeof( emptyTrace ) );
+				emptyTrace.fraction = 1.0f;
+				emptyTrace.c.entityNum = ENTITYNUM_NONE;
+			}
+			call.context->SetArgAddress( i, data[ i ] ? reinterpret_cast<void *>( data[ i ] ) : &emptyTrace );
+			break;
+		default : {
+			idEntity *arg = reinterpret_cast<idEntity *>( data[ i ] );
+			call.context->SetArgObject( i, arg ? GetInstance( arg ) : NULL );
+			break;
+		}
+		}
+	}
+
+	if ( Execute( call.context ) != asEXECUTION_FINISHED ) {
+		return true;
+	}
+
+	if ( Script_EventReturnsBool( ev ) ) {
+		idThread::ReturnInt( call.context->GetReturnByte() );
+		return true;
+	}
+	switch( ev->GetReturnType() ) {
+	case D_EVENT_INTEGER :
+		idThread::ReturnInt( call.context->GetReturnDWord() );
+		break;
+	case D_EVENT_FLOAT :
+		idThread::ReturnFloat( call.context->GetReturnFloat() );
+		break;
+	case D_EVENT_VECTOR :
+		idThread::ReturnVector( *static_cast<idVec3 *>( call.context->GetReturnObject() ) );
+		break;
+	case D_EVENT_STRING :
+		idThread::ReturnString( *static_cast<idStr *>( call.context->GetReturnObject() ) );
+		break;
+	case D_EVENT_ENTITY :
+	case D_EVENT_ENTITY_NULL : {
+		asIScriptObject *instance = static_cast<asIScriptObject *>( call.context->GetReturnObject() );
+		idThread::ReturnEntity( instance ? GetEntity( instance ) : NULL );
+		break;
+	}
+	}
+	return true;
+}
+
+/*
+================
+idScriptSystem::FindFunction
+================
+*/
+asIScriptFunction *idScriptSystem::FindFunction( const char *name, asIScriptObject **object ) const {
+	asIScriptFunction *function;
+
+	*object = NULL;
+	if ( !module ) {
+		return NULL;
+	}
+
+	const char *decl = va( "void %s()", name );
+	if ( gameLocal.world && gameLocal.world->scriptClass ) {
+		function = FindOwnFunction( gameLocal.world->scriptClass->type, decl );
+		if ( function ) {
+			*object = gameLocal.world->scriptInstance;
+			return function;
+		}
+	}
+	return module->GetFunctionByDecl( decl );
+}
+
+/*
+================
+idScriptSystem::HasFunction
+================
+*/
+bool idScriptSystem::HasFunction( const char *name ) const {
+	asIScriptObject *object;
+	return FindFunction( name, &object ) != NULL;
+}
+
+/*
+================
+idScriptSystem::StartFunction
+================
+*/
+bool idScriptSystem::StartFunction( const char *name ) {
+	asIScriptObject *object;
+	asIScriptFunction *function = FindFunction( name, &object );
+
+	if ( !function ) {
+		return false;
+	}
+	StartThread( function, object, name );
+	return true;
+}
+
+/*
+================
+idScriptSystem::StartEntityFunction
+================
+*/
+bool idScriptSystem::StartEntityFunction( idEntity *ent, const char *name ) {
+	if ( !ent->scriptClass ) {
+		return false;
+	}
+	asIScriptFunction *function = ent->scriptClass->type->GetMethodByDecl( va( "void %s()", name ), false );
+	if ( !function ) {
+		return false;
+	}
+	StartThread( function, ent->scriptInstance, name );
+	return true;
+}
+
+/*
+================
+idScriptSystem::StartThread
+================
+*/
+int idScriptSystem::StartThread( asIScriptFunction *function, asIScriptObject *object, const char *name ) {
+	idEntity *owner = object ? GetEntity( object ) : NULL;
+
+	threadCount++;
+	threads.Append( new idScriptThread( -threadCount, function, object, owner ? gameLocal.GetSpawnId( owner ) : 0, name ) );
+	return -threadCount;
+}
+
+/*
+================
+idScriptSystem::GetThread
+================
+*/
+idScriptThread *idScriptSystem::GetThread( int threadNum ) const {
+	int i;
+
+	for( i = 0; i < threads.Num(); i++ ) {
+		if ( threads[ i ]->GetThreadNum() == threadNum && !threads[ i ]->IsDying() ) {
+			return threads[ i ];
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptSystem::GetWaitingThread
+================
+*/
+idScriptThread *idScriptSystem::GetWaitingThread( void ) const {
+	if ( currentThread && currentThread->GetContext() == asGetActiveContext() ) {
+		return currentThread;
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptSystem::KillThread
+================
+*/
+void idScriptSystem::KillThread( int threadNum ) {
+	idScriptThread *thread = GetThread( threadNum );
+	if ( thread ) {
+		thread->End();
+	}
+}
+
+/*
+================
+idScriptSystem::FreeThreads
+================
+*/
+void idScriptSystem::FreeThreads( void ) {
+	threads.DeleteContents( true );
+}
+
+/*
+================
+idScriptSystem::CurrentThreadNum
+================
+*/
+int idScriptSystem::CurrentThreadNum( void ) const {
+	return currentThread ? currentThread->GetThreadNum() : 0;
+}
+
+/*
+================
+idScriptSystem::ObjectMoveDone
+================
+*/
+void idScriptSystem::ObjectMoveDone( int threadNum, idEntity *ent ) {
+	idScriptThread *thread = GetThread( threadNum );
+	if ( thread ) {
+		thread->ObjectMoveDone( ent );
+	}
+}
+
+/*
+===============================================================================
+
+	Console commands
+
+===============================================================================
+*/
+
+/*
+================
+idScriptSystem::ScriptExec_f
+================
+*/
+void idScriptSystem::ScriptExec_f( const idCmdArgs &args ) {
+	idScriptSystem &	self = gameLocal.scriptSystem;
+	asIScriptFunction *	function;
+
+	if ( !gameLocal.CheatsOk() ) {
+		return;
+	}
+	if ( args.Argc() < 2 ) {
+		gameLocal.Printf( "usage: scriptExec \"<script>\", with 'text' for strings in the script\n" );
+		return;
+	}
+	if ( !self.module ) {
+		gameLocal.Printf( "the scripts have errors\n" );
+		return;
+	}
+
+	const idStr source = va( "void ConsoleFunction() {\n%s;\n}", args.Args() );
+	if ( self.module->CompileFunction( "console", source, -1, 0, &function ) >= 0 ) {
+		self.StartThread( function, NULL, "console" );
+		function->Release();
+	}
+}
+
+/*
+================
+idScriptSystem::ListScriptThreads_f
+================
+*/
+void idScriptSystem::ListScriptThreads_f( const idCmdArgs &args ) {
+	const idList<idScriptThread *> &threads = gameLocal.scriptSystem.threads;
+	int i;
+
+	for( i = 0; i < threads.Num(); i++ ) {
+		gameLocal.Printf( "%4d: %-30s %s\n", -threads[ i ]->GetThreadNum(), threads[ i ]->GetName(), threads[ i ]->GetStatus().c_str() );
+	}
+	gameLocal.Printf( "%d script threads\n", threads.Num() );
+}
+
+/*
+================
+idScriptSystem::ListScriptClasses_f
+================
+*/
+void idScriptSystem::ListScriptClasses_f( const idCmdArgs &args ) {
+	const idList<idScriptClass *> &classes = gameLocal.scriptSystem.classes;
+	int i;
+
+	for( i = 0; i < classes.Num(); i++ ) {
+		gameLocal.Printf( "%-30s %-30s %s\n", classes[ i ]->GetName(), classes[ i ]->type->GetBaseType()->GetName(), classes[ i ]->nativeType->classname );
+	}
+	gameLocal.Printf( "%d script classes\n", classes.Num() );
+}
+
+/*
+================
+IsGeneratedFunction
+================
+*/
+static bool IsGeneratedFunction( const asIScriptFunction *function ) {
+	const char *section = NULL;
+	function->GetDeclaredAt( &section, NULL, NULL );
+	return section && idStr::Cmp( section, SCRIPT_CLASSES_NAME ) == 0;
+}
+
+/*
+================
+idScriptSystem::WriteScriptApi_f
+
+Writes everything that scripts can use to a text file, to look things up
+================
+*/
+void idScriptSystem::WriteScriptApi_f( const idCmdArgs &args ) {
+	idScriptSystem &		self = gameLocal.scriptSystem;
+	const char *			fileName = "script_api.txt";
+	idStr					text;
+	asUINT					i, j;
+
+	// scripts are compiled when a map starts
+	if ( !self.module && !self.Compile() ) {
+		return;
+	}
+
+	text = "Types\n=====\n";
+	for( i = 0; i < self.engine->GetObjectTypeCount(); i++ ) {
+		const asITypeInfo *type = self.engine->GetObjectTypeByIndex( i );
+		text += va( "\n%s\n", type->GetName() );
+		for( j = 0; j < type->GetPropertyCount(); j++ ) {
+			text += va( "\t%s\n", type->GetPropertyDeclaration( j ) );
+		}
+		for( j = 0; j < type->GetMethodCount(); j++ ) {
+			text += va( "\t%s\n", type->GetMethodByIndex( j )->GetDeclaration( false, false, true ) );
+		}
+	}
+
+	text += "\nFunctions\n=========\n\n";
+	for( i = 0; i < self.engine->GetGlobalFunctionCount(); i++ ) {
+		const asIScriptFunction *function = self.engine->GetGlobalFunctionByIndex( i );
+		if ( function->GetNamespace()[ 0 ] == '\0' ) {
+			text += va( "%s\n", function->GetDeclaration( false, false, true ) );
+		}
+	}
+	for( i = 0; self.module && i < self.module->GetFunctionCount(); i++ ) {
+		const asIScriptFunction *function = self.module->GetFunctionByIndex( i );
+		if ( idStr::Cmpn( function->GetName(), "__", 2 ) != 0 && IsGeneratedFunction( function ) ) {
+			text += va( "%s\n", function->GetDeclaration( false, false, true ) );
+		}
+	}
+
+	text += "\nEntity classes\n==============\n";
+	for( i = 0; self.module && i < self.module->GetObjectTypeCount(); i++ ) {
+		const asITypeInfo *type = self.module->GetObjectTypeByIndex( i );
+		if ( !idClass::GetClass( type->GetName() ) ) {
+			continue;
+		}
+		const asITypeInfo *base = type->GetBaseType();
+		text += va( "\n%s%s%s\n", type->GetName(), base ? " : " : "", base ? base->GetName() : "" );
+		for( j = 0; j < type->GetMethodCount(); j++ ) {
+			const asIScriptFunction *function = type->GetMethodByIndex( j, false );
+			if ( function->GetObjectType() == type ) {
+				text += va( "\t%s\n", function->GetDeclaration( false, false, true ) );
+			}
+		}
+	}
+
+	fileSystem->WriteFile( fileName, text.c_str(), text.Length(), "fs_savepath" );
+	gameLocal.Printf( "wrote %s\n", fileSystem->RelativePathToOSPath( fileName, "fs_savepath" ) );
+}

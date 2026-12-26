@@ -327,6 +327,7 @@ void idGameLocal::Init( void ) {
 
 	// load default scripts
 	program.Startup( SCRIPT_DEFAULT );
+	scriptSystem.Init();
 
 	smokeParticles = new idSmokeParticles;
 
@@ -391,6 +392,7 @@ void idGameLocal::Shutdown( void ) {
 
 	// free the program data
 	program.FreeData();
+	scriptSystem.Shutdown();
 
 	// delete the .map file
 	delete mapFile;
@@ -457,6 +459,9 @@ void idGameLocal::SaveGame( idFile *f ) {
 #endif
 	savegame.WriteShort( byteOrder ) ;
 	// DG end
+
+	// savegames don't have the state of AngelScript objects and threads yet, loading restarts the map
+	savegame.WriteBool( scriptSystem.IsUsed() );
 
 	// go through all entities and threads and add them to the object list
 	for( i = 0; i < MAX_GENTITIES; i++ ) {
@@ -736,6 +741,8 @@ void idGameLocal::Error( const char *fmt, ... ) const {
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
+	scriptSystem.ThrowError( text );
+
 	thread = idThread::CurrentThread();
 	if ( thread ) {
 		thread->Error( "%s", text );
@@ -1007,6 +1014,8 @@ void idGameLocal::LocalMapRestart( ) {
 	gamestate = GAMESTATE_STARTUP;
 
 	program.Restart();
+	scriptSystem.MapShutdown();
+	scriptSystem.MapStart();
 
 	InitScriptForMap();
 
@@ -1204,6 +1213,7 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 
 	LoadMap( mapName, randseed );
 
+	scriptSystem.MapStart();
 	InitScriptForMap();
 
 	MapPopulate();
@@ -1269,6 +1279,13 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 		// it can be used for quirks for (then-) old savegames
 	}
 	// DG end
+
+	bool usesScripts;
+	savegame.ReadBool( usesScripts );
+	if ( usesScripts ) {
+		Warning( "Savegames don't have the state of the scripts yet" );
+		return false;
+	}
 
 	// Create the list of all objects in the game
 	savegame.CreateObjects();
@@ -1524,6 +1541,7 @@ void idGameLocal::MapShutdown( void ) {
 
 	// reset the script to the state it was before the map was started
 	program.Restart();
+	scriptSystem.MapShutdown();
 
 	if ( smokeParticles ) {
 		smokeParticles->Shutdown();
@@ -2257,6 +2275,9 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		timer_think.Clear();
 		timer_think.Start();
 
+		// continue the scripts that aren't waiting
+		scriptSystem.RunFrame();
+
 		// let entities think
 		if ( g_timeentities.GetFloat() ) {
 			num = 0;
@@ -2267,7 +2288,7 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 				}
 				timer_singlethink.Clear();
 				timer_singlethink.Start();
-				ent->Think();
+				ent->RunThink();
 				timer_singlethink.Stop();
 				ms = timer_singlethink.Milliseconds();
 				if ( ms >= g_timeentities.GetFloat() ) {
@@ -2283,13 +2304,13 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 						ent->GetPhysics()->UpdateTime( time );
 						continue;
 					}
-					ent->Think();
+					ent->RunThink();
 					num++;
 				}
 			} else {
 				num = 0;
 				for( ent = activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() ) {
-					ent->Think();
+					ent->RunThink();
 					num++;
 				}
 			}
@@ -3006,6 +3027,7 @@ bool idGameLocal::SpawnEntityDef( const idDict &args, idEntity **ent, bool setDe
 	const char	*classname;
 	const char	*spawn;
 	idTypeInfo	*cls;
+	const idScriptClass *scriptClass;
 	idClass		*obj;
 	idStr		error;
 	const char  *name;
@@ -3035,7 +3057,15 @@ bool idGameLocal::SpawnEntityDef( const idDict &args, idEntity **ent, bool setDe
 	spawnArgs.GetString( "spawnclass", NULL, &spawn );
 	if ( spawn ) {
 
+		scriptClass = NULL;
 		cls = idClass::GetClass( spawn );
+		if ( !cls ) {
+			// the entity is an object of the C++ class that the script class inherits from
+			scriptClass = scriptSystem.FindClass( spawn );
+			if ( scriptClass ) {
+				cls = idClass::GetClass( scriptClass->nativeType->classname );
+			}
+		}
 		if ( !cls ) {
 			Warning( "Could not spawn '%s'.  Class '%s' not found%s.", classname, spawn, error.c_str() );
 			return false;
@@ -3048,6 +3078,10 @@ bool idGameLocal::SpawnEntityDef( const idDict &args, idEntity **ent, bool setDe
 		}
 
 		obj->CallSpawn();
+
+		if ( scriptClass ) {
+			scriptSystem.AttachEntity( static_cast<idEntity *>( obj ), scriptClass );
+		}
 
 		if ( ent && obj->IsType( idEntity::Type ) ) {
 			*ent = static_cast<idEntity *>(obj);

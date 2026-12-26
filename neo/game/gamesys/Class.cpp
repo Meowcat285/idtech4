@@ -936,10 +936,6 @@ idClass::ProcessEventArgPtr
 ================
 */
 bool idClass::ProcessEventArgPtr( const idEventDef *ev, intptr_t *data ) {
-	idTypeInfo	*c;
-	int			num;
-	eventCallback_t	callback;
-
 	assert( ev );
 	assert( idEvent::initialized );
 
@@ -947,6 +943,22 @@ bool idClass::ProcessEventArgPtr( const idEventDef *ev, intptr_t *data ) {
 		const idEntity *ent = *reinterpret_cast<idEntity **>( data );
 		gameLocal.Printf( "%d: '%s' activated by '%s'\n", gameLocal.framenum, static_cast<idEntity *>( this )->GetName(), ent ? ent->GetName() : "NULL" );
 	}
+
+	if ( ProcessScriptEvent( ev, data ) ) {
+		return true;
+	}
+	return ProcessNativeEventArgPtr( ev, data );
+}
+
+/*
+================
+idClass::ProcessNativeEventArgPtr
+================
+*/
+bool idClass::ProcessNativeEventArgPtr( const idEventDef *ev, intptr_t *data ) {
+	idTypeInfo	*c;
+	int			num;
+	eventCallback_t	callback;
 
 	c = GetType();
 	num = ev->GetEventNum();

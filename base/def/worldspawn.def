@@ -1,7 +1,7 @@
 entityDef worldspawn {
 	"editor_color"				"0 0 0"
 	"editor_usage"				"Every map has one. It owns all brushes that don't belong to another entity."
-	"editor_var call"			"script function to call when the map starts, main() of the map script is always called"
+	"editor_var call"			"script function to call when the map starts"
 	"editor_float gravity"		"gravity of the map, 1066 by default"
 
 	"spawnclass"				"idWorldspawn"
