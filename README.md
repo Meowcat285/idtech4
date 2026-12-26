@@ -61,8 +61,7 @@ To [compile](#compiling) the engine and run the sample: `./build.py run samples/
 
 ## Configuration
 
-See [Configuration.md](./Configuration.md) for the settings menu, the console and using gamepads. It was written for
-dhewm3, so parts of it are about _Doom 3_.
+See [Configuration.md](./Configuration.md) for the settings menu, the console, gamepads and the most useful settings.
 
 ## Compiling
 
