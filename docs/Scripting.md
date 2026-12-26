@@ -6,8 +6,20 @@ Games are written in [AngelScript](https://www.angelcode.com/angelscript/), a la
 All `.as` files in the `script/` and `maps/` folders of the project and the engine are compiled together. They see each
 other's classes and functions without includes, so names have to be unique in the project.
 
-The scripts are compiled when the engine starts, and again when a map starts after a file changed. If they have errors,
-the console shows the file and line, and the engine keeps using the last version that worked.
+The scripts are compiled when the engine starts. If they have errors, the console shows the file and line, and the
+engine keeps using the last version that worked.
+
+### Changing scripts while a map runs
+
+The engine compiles the scripts again when a file is saved, and the map goes on with the new version. Variables keep
+their values, new ones get their default, and ones that have another type now start with their default again. `const`
+variables always have the value from the file.
+
+A thread goes on where it was if the functions that it was running have the same statements and variables, so changing
+a number or a text doesn't disturb it. Otherwise it starts from the beginning, or ends if its function is gone. The
+console says which threads that happened to. `Spawn` isn't called again.
+
+`g_reloadScripts 0` turns this off. The console command `reloadScripts` does it by hand.
 
 ## Entity classes
 
@@ -125,12 +137,14 @@ waits is an error too.
 | Command | |
 | --- | --- |
 | `scriptExec "Print( 'text' )"` | runs a line of script. Strings use single quotes here |
+| `reloadScripts` | compiles the scripts again |
 | `listScriptThreads` | all threads and what they are waiting for |
 | `listScriptClasses` | the entity classes of the project |
 | `writeScriptApi` | writes the list of all classes and functions |
 
 ## Limits
 
-- Savegames don't have the state of the scripts yet. Loading one restarts the map.
+- If the scripts changed after a game was saved, loading it works like changing them while the map runs, so a thread can
+  start again.
 - Actors and their AI still use _Doom 3_'s script language. Its files end in `.script`, and `script/main.script` is
   where they start.

@@ -797,6 +797,7 @@ set(src_game
 	game/script/Script_Thread.cpp
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
+	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp
 	game/physics/Clip.cpp

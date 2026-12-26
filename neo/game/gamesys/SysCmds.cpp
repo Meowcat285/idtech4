@@ -2055,6 +2055,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "testSaveGame",			TestSaveGame_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"test a save game for a level" );
 	cmdSystem->AddCommand( "game_memory",			idClass::DisplayInfo_f,		CMD_FL_GAME,				"displays game class info" );
 	cmdSystem->AddCommand( "listClasses",			idClass::ListClasses_f,		CMD_FL_GAME,				"lists game classes" );
+	cmdSystem->AddCommand( "reloadScripts",			idScriptSystem::ReloadScripts_f, CMD_FL_GAME|CMD_FL_CHEAT,	"compiles the AngelScript files again and goes on with them" );
 	cmdSystem->AddCommand( "scriptExec",			idScriptSystem::ScriptExec_f, CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of AngelScript" );
 	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
