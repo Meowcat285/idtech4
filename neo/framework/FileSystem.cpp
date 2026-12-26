@@ -454,9 +454,11 @@ private:
 	addonInfo_t *			ParseAddonDef( const char *buf, const int len );
 	void					FollowAddonDependencies( pack_t *pak );
 
+#ifdef ID_ENABLE_CURL
 	static size_t			CurlWriteFunction( void *ptr, size_t size, size_t nmemb, void *stream );
 							// curl_progress_callback in curl.h
 	static int				CurlProgressFunction( void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow );
+#endif
 };
 
 idCVar	idFileSystemLocal::fs_restrict( "fs_restrict", "", CVAR_SYSTEM | CVAR_INIT | CVAR_BOOL, "" );
@@ -3376,6 +3378,7 @@ back ground loading
 =================================================================================
 */
 
+#ifdef ID_ENABLE_CURL
 /*
 =================
 idFileSystemLocal::CurlWriteFunction
@@ -3407,6 +3410,7 @@ int idFileSystemLocal::CurlProgressFunction( void *clientp, curl_off_t dltotal, 
 	bgl->url.dlnow = dlnow;
 	return 0;
 }
+#endif
 
 /*
 ===================
