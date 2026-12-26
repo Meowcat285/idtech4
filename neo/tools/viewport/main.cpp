@@ -596,6 +596,31 @@ idSelfTest::Run
 bool idSelfTest::Run() {
 	Wait( 1500 );
 	Check( "main view renders", HasScene( Capture( window.perspective, "main" ) ) );
+	// TEMP diagnosis
+	{
+		static const char *tests[][3] = { { "r_shadows", "0", "1" }, { "r_useDepthBoundsTest", "0", "1" }, { "r_useStencilOpSeparate", "0", "1" },
+			{ "r_useCarmacksReverse", "0", "1" }, { "r_useScissor", "0", "1" }, { "r_useShadowVertexProgram", "0", "1" }, { "r_useExternalShadows", "0", "1" },
+			{ "r_useTurboShadow", "0", "1" }, { "r_useShadowProjectedCull", "0", "1" }, { "r_useShadowSurfaceScissor", "0", "1" }, { "r_shadowPolygonOffset", "-4", "-1" },
+			{ "r_useVertexBuffers", "0", "1" }, { "r_useIndexBuffers", "1", "0" }, { "r_ignore", "0", "0" } };
+		for ( auto &t : tests ) {
+			viewportEngine->SetCVar( t[0], t[1] );
+			for ( int i = 0; i < 3; i++ ) {
+				window.Frame();
+			}
+			printf( "diag %s %s: ", t[0], t[1] );
+			const QImage image = Capture( window.perspective, "diag" );
+			HasScene( image );
+			const QImage small = image.scaled( 16, 10, Qt::IgnoreAspectRatio, Qt::SmoothTransformation );
+			for ( int y = 0; y < 10 && ( !strcmp( t[0], "r_shadows" ) || !strcmp( t[0], "r_ignore" ) ); y++ ) {
+				printf( "diag " );
+				for ( int x = 0; x < 16; x++ ) {
+					printf( "%4d", small.pixelColor( x, y ).value() );
+				}
+				printf( "\n" );
+			}
+			viewportEngine->SetCVar( t[0], t[2] );
+		}
+	}
 	Check( "second view renders with the same context", HasScene( Capture( window.top, "top" ) ) );
 
 	window.screen()->grabWindow( 0 ).save( dir.filePath( "desktop.png" ) );

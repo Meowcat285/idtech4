@@ -58,6 +58,7 @@ public:
 	virtual const char *	Select( const viewportCamera_t &camera, int width, int height, float x, float y );
 	virtual void			SetLight( float red, float green, float blue, float radius );
 	virtual void			SetShadows( bool enable );
+	virtual void			SetCVar( const char *name, const char *value ) { cvarSystem->SetCVarString( name, value ); }
 	virtual const char *	GetVendor() const { return glConfig.vendor_string; }
 	virtual const char *	GetRenderer() const { return glConfig.renderer_string; }
 	virtual const char *	GetVersion() const { return glConfig.version_string; }
