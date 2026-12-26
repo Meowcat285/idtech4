@@ -78,6 +78,11 @@ case "$os" in
 		# put the Homebrew libraries into the app, so it runs without Homebrew
 		dylibbundler -b -cd -x "$app/Contents/MacOS/dhewm3" \
 			-d "$app/Contents/Frameworks" -p @executable_path/../Frameworks
+		# Homebrew's SDL2 is a wrapper that loads SDL3 at runtime, so dylibbundler doesn't see it.
+		# SDL2 first looks for SDL3 in its own directory
+		cp -L "$(brew --prefix sdl3)/lib/libSDL3.dylib" "$app/Contents/Frameworks/"
+		chmod u+w "$app/Contents/Frameworks/libSDL3.dylib"
+		install_name_tool -id @executable_path/../Frameworks/libSDL3.dylib "$app/Contents/Frameworks/libSDL3.dylib"
 		codesign --force --deep --sign - "$app"
 		codesign --verify --deep --strict "$app"
 		if find "$pkg" -type f \( -name '*.dylib' -o -name dhewm3 \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
