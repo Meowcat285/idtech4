@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/GLTF.h"
 #include "gamesys/SysCvar.h"
 #include "script/Script_Thread.h"
 #include "Player.h"
@@ -316,21 +317,25 @@ void idCameraAnim::Spawn( void ) {
 
 /*
 ================
-idCameraAnim::Load
+idCameraAnim::LoadAnim
 ================
 */
 void idCameraAnim::LoadAnim( void ) {
-	int			version;
-	idLexer		parser( LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS | LEXFL_NOSTRINGCONCAT );
-	idToken		token;
-	int			numFrames;
-	int			numCuts;
-	int			i;
-	idStr		filename;
-	const char	*key;
+	const int				MAX_FRAMES = 65536;
+	idGLTF					gltf;
+	idList<gltfTransform_t>	transforms;
+	idList<idMat4>			nodeMatrices;
+	int						numFrames;
+	int						animNum;
+	int						node;
+	int						i;
+	float					start, end, time, lastTime, lastFrame;
+	idStr					filename;
+	idStr					clip;
+	const char				*key;
 
 	key = spawnArgs.GetString( "anim" );
-	if ( !key ) {
+	if ( !key[ 0 ] ) {
 		gameLocal.Error( "Missing 'anim' key on '%s'", name.c_str() );
 	}
 
@@ -339,69 +344,98 @@ void idCameraAnim::LoadAnim( void ) {
 		gameLocal.Error( "Missing 'anim %s' key on '%s'", key, name.c_str() );
 	}
 
-	filename.SetFileExtension( MD5_CAMERA_EXT );
-	if ( !parser.LoadFile( filename ) ) {
+	// the name of the animation follows the name of the file
+	i = filename.Find( GLTF_ANIM_SEPARATOR );
+	if ( i >= 0 ) {
+		clip = filename.Right( filename.Length() - i - 1 );
+		filename.CapLength( i );
+	}
+
+	if ( !idGLTF::IsGLTFName( filename ) ) {
+		gameLocal.Error( "Camera animation '%s' on '%s' is not a glTF file", filename.c_str(), name.c_str() );
+	}
+	if ( !gltf.LoadFile( filename ) ) {
 		gameLocal.Error( "Unable to load '%s' on '%s'", filename.c_str(), name.c_str() );
 	}
 
-	cameraCuts.Clear();
-	cameraCuts.SetGranularity( 1 );
+	// a file without animations is a camera that doesn't move
+	animNum = ( gltf.NumAnimations() > 0 ) ? 0 : -1;
+	if ( clip.Length() ) {
+		animNum = gltf.FindAnimation( clip );
+		if ( animNum < 0 ) {
+			gameLocal.Error( "'%s' has no animation called '%s' on '%s'", filename.c_str(), clip.c_str(), name.c_str() );
+		}
+	} else if ( gltf.NumAnimations() > 1 ) {
+		gameLocal.Warning( "'%s' has several animations, using '%s'", filename.c_str(), gltf.AnimationName( 0 ) );
+	}
+
+	node = gltf.FindCamera( animNum );
+	if ( node < 0 ) {
+		gameLocal.Error( "'%s' has no perspective camera on '%s'", filename.c_str(), name.c_str() );
+	}
+
+	start = end = 0.0f;
+	frameRate = 24;
+	numFrames = 1;
+	if ( animNum >= 0 ) {
+		if ( !gltf.LoadAnimation( animNum ) ) {
+			gameLocal.Error( "Unable to load the animation of '%s' on '%s'", filename.c_str(), name.c_str() );
+		}
+		gltf.GetAnimationRange( animNum, start, end );
+		frameRate = gltf.GetAnimationFrameRate( animNum );
+		lastFrame = idMath::Ceil( ( end - start ) * frameRate - 0.02f );
+		if ( lastFrame >= MAX_FRAMES ) {
+			gameLocal.Error( "'%s' is too long on '%s'", filename.c_str(), name.c_str() );
+		}
+		numFrames = idMath::Ftoi( lastFrame ) + 1;
+	}
+
 	camera.Clear();
 	camera.SetGranularity( 1 );
-
-	parser.ExpectTokenString( MD5_VERSION_STRING );
-	version = parser.ParseInt();
-	if ( version != MD5_VERSION ) {
-		parser.Error( "Invalid version %d.  Should be version %d\n", version, MD5_VERSION );
-	}
-
-	// skip the commandline
-	parser.ExpectTokenString( "commandline" );
-	parser.ReadToken( &token );
-
-	// parse num frames
-	parser.ExpectTokenString( "numFrames" );
-	numFrames = parser.ParseInt();
-	if ( numFrames <= 0 ) {
-		parser.Error( "Invalid number of frames: %d", numFrames );
-	}
-
-	// parse framerate
-	parser.ExpectTokenString( "frameRate" );
-	frameRate = parser.ParseInt();
-	if ( frameRate <= 0 ) {
-		parser.Error( "Invalid framerate: %d", frameRate );
-	}
-
-	// parse num cuts
-	parser.ExpectTokenString( "numCuts" );
-	numCuts = parser.ParseInt();
-	if ( ( numCuts < 0 ) || ( numCuts > numFrames ) ) {
-		parser.Error( "Invalid number of camera cuts: %d", numCuts );
-	}
-
-	// parse the camera cuts
-	parser.ExpectTokenString( "cuts" );
-	parser.ExpectTokenString( "{" );
-	cameraCuts.SetNum( numCuts );
-	for( i = 0; i < numCuts; i++ ) {
-		cameraCuts[ i ] = parser.ParseInt();
-		if ( ( cameraCuts[ i ] < 1 ) || ( cameraCuts[ i ] >= numFrames ) ) {
-			parser.Error( "Invalid camera cut" );
-		}
-	}
-	parser.ExpectTokenString( "}" );
-
-	// parse the camera frames
-	parser.ExpectTokenString( "camera" );
-	parser.ExpectTokenString( "{" );
 	camera.SetNum( numFrames );
+
+	lastTime = start;
 	for( i = 0; i < numFrames; i++ ) {
-		parser.Parse1DMatrix( 3, camera[ i ].t.ToFloatPtr() );
-		parser.Parse1DMatrix( 3, camera[ i ].q.ToFloatPtr() );
-		camera[ i ].fov = parser.ParseFloat();
+		// a bit late, so that rounding can't move a cut to the next frame
+		time = Min( start + ( i + 0.001f ) / frameRate, end );
+		if ( animNum >= 0 ) {
+			gltf.SampleAnimation( animNum, time, transforms );
+			gltf.GetNodeMatrices( transforms, nodeMatrices );
+		} else {
+			gltf.GetNodeMatrices( nodeMatrices );
+		}
+
+		// glTF cameras look along -Z with +Y up, which is -X and +Z after the conversion
+		const idMat4 &matrix = nodeMatrices[ node ];
+		idMat3 axis;
+		axis[ 0 ].Set( -matrix[ 0 ][ 0 ], -matrix[ 1 ][ 0 ], -matrix[ 2 ][ 0 ] );
+		axis[ 2 ].Set( matrix[ 0 ][ 2 ], matrix[ 1 ][ 2 ], matrix[ 2 ][ 2 ] );
+		axis[ 0 ].Normalize();
+		axis[ 1 ] = axis[ 2 ].Cross( axis[ 0 ] );
+		axis[ 1 ].Normalize();
+		axis[ 2 ] = axis[ 0 ].Cross( axis[ 1 ] );
+
+		cameraFrame_t &frame = camera[ i ];
+		frame.q = axis.ToCQuat();
+		frame.t.Set( matrix[ 0 ][ 3 ], matrix[ 1 ][ 3 ], matrix[ 2 ][ 3 ] );
+
+		// CalcFov wants the horizontal field of view of a 4:3 view
+		const float fov = idMath::ClampFloat( DEG2RAD( 1.0f ), DEG2RAD( 160.0f ), gltf.GetCameraFov( node, animNum, time ) );
+		frame.fov = RAD2DEG( 2.0f * idMath::ATan( idMath::Tan( fov * 0.5f ) * 4.0f / 3.0f ) );
+
+		frame.cut = ( i > 0 && gltf.IsCameraCut( node, animNum, lastTime, time ) );
+		lastTime = time;
 	}
-	parser.ExpectTokenString( "}" );
+
+	// frames are counted from 1 in the modeling program
+	const idList<int> &cuts = gltf.Nodes()[ node ].cuts;
+	for( i = 0; i < cuts.Num(); i++ ) {
+		if ( cuts[ i ] < 2 || cuts[ i ] > numFrames ) {
+			gameLocal.Warning( "'%s' has a camera cut at frame %d, but only %d frames", filename.c_str(), cuts[ i ], numFrames );
+			continue;
+		}
+		camera[ cuts[ i ] - 1 ].cut = true;
+	}
 
 #if 0
 	if ( !gameLocal.GetLocalPlayer() ) {
@@ -522,14 +556,14 @@ void idCameraAnim::Think( void ) {
 			frame		= frameTime / 1000;
 		}
 
-		if ( frame > camera.Num() + cameraCuts.Num() - 2 ) {
+		if ( frame > camera.Num() - 2 ) {
 			if ( cycle > 0 ) {
 				cycle--;
 			}
 
 			if ( cycle != 0 ) {
 				// advance start time so that we loop
-				starttime += ( ( camera.Num() - cameraCuts.Num() ) * 1000 ) / frameRate;
+				starttime += ( camera.Num() * 1000 ) / frameRate;
 			} else {
 				Stop();
 			}
@@ -543,14 +577,11 @@ idCameraAnim::GetViewParms
 =====================
 */
 void idCameraAnim::GetViewParms( renderView_t *view ) {
-	int				realFrame;
 	int				frame;
 	int				frameTime;
 	float			lerp;
 	float			invlerp;
 	cameraFrame_t	*camFrame;
-	int				i;
-	int				cut;
 	idQuat			q1, q2, q3;
 
 	assert( view );
@@ -574,39 +605,18 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 		lerp		= ( frameTime % 1000 ) * 0.001f;
 	}
 
-	// skip any frames where camera cuts occur
-	realFrame = frame;
-	cut = 0;
-	for( i = 0; i < cameraCuts.Num(); i++ ) {
-		if ( frame < cameraCuts[ i ] ) {
-			break;
-		}
-		frame++;
-		cut++;
-	}
-
-	if ( g_debugCinematic.GetBool() ) {
+	if ( g_debugCinematic.GetBool() && frame > 0 && frame < camera.Num() && camera[ frame ].cut ) {
 		int prevFrameTime	= ( gameLocal.time - starttime - gameLocal.msec ) * frameRate;
 		int prevFrame		= prevFrameTime / 1000;
-		int prevCut;
 
-		prevCut = 0;
-		for( i = 0; i < cameraCuts.Num(); i++ ) {
-			if ( prevFrame < cameraCuts[ i ] ) {
-				break;
-			}
-			prevFrame++;
-			prevCut++;
-		}
-
-		if ( prevCut != cut ) {
-			gameLocal.Printf( "%d: '%s' cut %d\n", gameLocal.framenum, GetName(), cut );
+		if ( prevFrame < frame ) {
+			gameLocal.Printf( "%d: '%s' cut at frame %d\n", gameLocal.framenum, GetName(), frame + 1 );
 		}
 	}
 
 	// clamp to the first frame.  also check if this is a one frame anim.  one frame anims would end immediately,
 	// but since they're mainly used for static cams anyway, just stay on it infinitely.
-	if ( ( frame < 0 ) || ( camera.Num() < 2 ) ) {
+	if ( ( frameTime < 0 ) || ( camera.Num() < 2 ) ) {
 		view->viewaxis = camera[ 0 ].q.ToQuat().ToMat3();
 		view->vieworg = camera[ 0 ].t + offset;
 		view->fov_x = camera[ 0 ].fov;
@@ -617,7 +627,7 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 
 		if ( cycle != 0 ) {
 			// advance start time so that we loop
-			starttime += ( ( camera.Num() - cameraCuts.Num() ) * 1000 ) / frameRate;
+			starttime += ( camera.Num() * 1000 ) / frameRate;
 			GetViewParms( view );
 			return;
 		}
@@ -634,7 +644,8 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 			view->vieworg = camFrame->t + offset;
 			view->fov_x = camFrame->fov;
 		}
-	} else if ( lerp == 0.0f ) {
+	} else if ( lerp == 0.0f || camera[ frame + 1 ].cut ) {
+		// don't move from one shot to the next
 		camFrame = &camera[ frame ];
 		view->viewaxis = camFrame[ 0 ].q.ToMat3();
 		view->vieworg = camFrame[ 0 ].t + offset;
@@ -670,7 +681,7 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 #endif
 
 	if ( g_showcamerainfo.GetBool() ) {
-		gameLocal.Printf( "^5Frame: ^7%d/%d\n\n\n", realFrame + 1, camera.Num() - cameraCuts.Num() );
+		gameLocal.Printf( "^5Frame: ^7%d/%d\n\n\n", frame + 1, camera.Num() );
 	}
 }
 

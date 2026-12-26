@@ -78,10 +78,12 @@ public:
 	idList<int>					children;
 	int							mesh;				// -1 if the node has no mesh
 	int							skin;				// -1 if the mesh is not skinned
+	int							camera;				// -1 if the node has no camera
 	bool						inScene;			// part of the scene that is loaded
 	bool						hasMatrix;			// uses the matrix instead of the transform
 	idMat4						matrix;				// in glTF conventions
 	gltfTransform_t				transform;
+	idList<int>					cuts;				// custom property of cameras, the first frame after each cut
 };
 
 class idGLTFPrimitive {
@@ -114,7 +116,8 @@ public:
 typedef enum {
 	GLTF_PATH_TRANSLATION,
 	GLTF_PATH_ROTATION,
-	GLTF_PATH_SCALE
+	GLTF_PATH_SCALE,
+	GLTF_PATH_FOV						// vertical field of view of a camera
 } gltfPath_t;
 
 typedef enum {
@@ -125,7 +128,7 @@ typedef enum {
 
 class idGLTFChannel {
 public:
-	int							node;
+	int							node;				// or the camera for GLTF_PATH_FOV
 	gltfPath_t					path;
 	gltfLerp_t					lerp;
 	int							input;				// accessor with the key times
@@ -178,6 +181,15 @@ public:
 	const idList<idGLTFNode> &	Nodes( void ) const { return nodes; }
 	const idList<idGLTFMesh> &	Meshes( void ) const { return meshes; }
 	const idList<idGLTFSkin> &	Skins( void ) const { return skins; }
+
+								// Returns the node of the camera that is moved by the animation, or the first
+								// camera of the scene if anim is -1 or doesn't move any. Returns -1 if there is none.
+	int							FindCamera( int anim ) const;
+								// vertical field of view in radians, anim can be -1
+	float						GetCameraFov( int node, int anim, float time ) const;
+								// Returns true if anything that affects the camera jumps to another
+								// value between the two times, instead of moving there.
+	bool						IsCameraCut( int node, int anim, float from, float to ) const;
 
 								// returns an empty string if there is no material
 	const char *				MaterialName( int material ) const;
@@ -266,6 +278,7 @@ private:
 	idList<idGLTFMesh>			meshes;
 	idList<idGLTFSkin>			skins;
 	idList<idGLTFAnimation>		animations;
+	idList<float>				cameras;			// vertical field of view in radians, 0 if not a perspective camera
 	idStrList					materials;
 
 								idGLTF( const idGLTF & );			// not copyable
@@ -290,10 +303,12 @@ private:
 	bool						ParseBuffers( const byte *binaryChunk, int binaryLength );
 	bool						ParseAccessors( void );
 	bool						ParseMeshes( void );
+	void						ParseCameras( void );
 	bool						ParseNodes( void );
 	bool						ParseSkins( void );
 	bool						ParseAnimations( void );
 	bool						LinkNodes( void );
+	bool						AffectsNode( const idGLTFChannel &channel, int node ) const;
 
 	// accessors
 	const byte *				GetElements( int view, int byteOffset, int elementSize, int count, int &stride ) const;
