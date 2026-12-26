@@ -125,7 +125,6 @@ struct idRegEntry {
 	int index;
 };
 
-class rvGEWindowWrapper;
 class idWindow;
 
 struct idTimeLineEvent {
@@ -343,7 +342,6 @@ public:
 
 protected:
 
-	friend		class rvGEWindowWrapper;
 
 	idWindow*	FindChildByPoint	( float x, float y, idWindow** below );
 	void		SetDefaults			( void );

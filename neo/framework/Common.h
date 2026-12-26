@@ -41,17 +41,12 @@ If you have questions concerning this license or the applicable additional terms
 
 typedef enum {
 	EDITOR_NONE					= 0,
-	EDITOR_RADIANT				= BIT(1),
-	EDITOR_GUI					= BIT(2),
 	EDITOR_DEBUGGER				= BIT(3),
-	EDITOR_SCRIPT				= BIT(4),
 	EDITOR_LIGHT				= BIT(5),
 	EDITOR_SOUND				= BIT(6),
-	EDITOR_DECL					= BIT(7),
 	EDITOR_AF					= BIT(8),
 	EDITOR_PARTICLE				= BIT(9),
-	EDITOR_AAS					= BIT(11),
-	EDITOR_MATERIAL				= BIT(12)
+	EDITOR_AAS					= BIT(11)
 } toolFlag_t;
 
 #define STRTABLE_ID				"#str_"
@@ -86,13 +81,6 @@ extern int			com_editors;			// current active editor(s)
 extern bool			com_editorActive;		// true if an editor has focus
 
 extern bool			com_debuggerSupported;	// only set to true when the updateDebugger function is set. see GetAdditionalFunction()
-
-#ifdef _WIN32
-const char			DMAP_MSGID[] = "DMAPOutput";
-const char			DMAP_DONE[] = "DMAPDone";
-extern HWND			com_hwndMsg;
-extern bool			com_outputMsg;
-#endif
 
 struct MemInfo_t {
 	idStr			filebase;
