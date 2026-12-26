@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "physics/Clip.h"
 #include "physics/Push.h"
 #include "script/Script_Program.h"
+#include "script/ScriptSystem.h"
 #include "ai/AAS.h"
 #include "anim/Anim.h"
 #include "Pvs.h"
@@ -236,6 +237,7 @@ public:
 
 	idProgram				program;				// currently loaded script and data space
 	idThread *				frameCommandThread;
+	idScriptSystem			scriptSystem;			// runs the AngelScript code of the project
 
 	idClip					clip;					// collision detection
 	idPush					push;					// geometric pushing
@@ -445,7 +447,7 @@ public:
 
 private:
 	const static int		INITIAL_SPAWN_COUNT = 1;
-	const static int		INTERNAL_SAVEGAME_VERSION = 1; // DG: added this for >= 1305 savegames
+	const static int		INTERNAL_SAVEGAME_VERSION = 2; // DG: added this for >= 1305 savegames
 
 	idStr					mapFileName;			// name of the map, empty string if no map loaded
 	idMapFile *				mapFile;				// will be NULL during the game unless in-game editing is used

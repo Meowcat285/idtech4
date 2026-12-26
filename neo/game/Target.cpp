@@ -860,6 +860,9 @@ void idTarget_CallObjectFunction::Event_Activate( idEntity *activator ) {
 	funcName = spawnArgs.GetString( "call" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
+		if ( ent && gameLocal.scriptSystem.StartEntityFunction( ent, funcName ) ) {
+			continue;
+		}
 		if ( ent && ent->scriptObject.HasObject() ) {
 			func = ent->scriptObject.GetFunction( funcName );
 			if ( !func ) {

@@ -792,6 +792,10 @@ set(src_game
 	game/script/Script_Interpreter.cpp
 	game/script/Script_Program.cpp
 	game/script/Script_Thread.cpp
+	game/script/ScriptApi.cpp
+	game/script/ScriptClasses.cpp
+	game/script/ScriptSystem.cpp
+	game/script/ScriptThread.cpp
 	game/physics/Clip.cpp
 	game/physics/Force.cpp
 	game/physics/Force_Constant.cpp
@@ -925,6 +929,7 @@ include(tools/compilers/mapcompiler.cmake)
 if(HARDLINK_GAME)
 	if(GAME)
 		set(src_core ${src_core} ${src_game})
+		set(sys_libs ${sys_libs} angelscript)
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")
 	endif()
 endif()# HARDLINK_GAME
@@ -1021,7 +1026,7 @@ if(GAME AND NOT HARDLINK_GAME)
 	target_include_directories(game PRIVATE "${CMAKE_SOURCE_DIR}/game")
 	set_target_properties(game PROPERTIES LINK_FLAGS "${ldflags}")
 	set_target_properties(game PROPERTIES INSTALL_NAME_DIR "@executable_path")
-	target_link_libraries(game idlib)
+	target_link_libraries(game idlib angelscript)
 
 	if(NOT APPLE AND NOT WIN32)
 		install(TARGETS game

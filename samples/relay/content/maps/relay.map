@@ -2,6 +2,7 @@ Version 2
 // entity 0
 {
 "classname" "worldspawn"
+"spawnclass" "RelayMap"
 // primitive 0
 {
  brushDef3
@@ -806,7 +807,7 @@ Version 2
 "classname" "trigger_once"
 "name" "finish"
 "origin" "0 1184 48"
-"call" "map_relay::power_up"
+"call" "PowerUp"
 "model" "finish"
 // primitive 0
 {

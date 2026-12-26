@@ -208,7 +208,7 @@ def Core( number, origin ):
 
 
 def MakeMap():
-	world = Entity( "worldspawn" )
+	world = Entity( "worldspawn", spawnclass="RelayMap" )
 	entities = [ world ]
 
 	# the rooms touch at their walls, so both walls together are 32 thick
@@ -263,7 +263,7 @@ def MakeMap():
 	entities.append( ring )
 	entities.append( Light( "relay_dim", ( 0, 1040, 200 ), ( 300, 300, 260 ), "0.3 0.36 0.48" ) )
 	entities.append( Light( "relay_light", ( 0, 1100, 210 ), ( 420, 420, 320 ), "0.4 0.9 1", start_off=1 ) )
-	finish = Entity( "trigger_once", "finish", ( 0, 1184, 48 ), call="map_relay::power_up" )
+	finish = Entity( "trigger_once", "finish", ( 0, 1184, 48 ), call="PowerUp" )
 	finish.keys[ "model" ] = "finish"
 	finish.Box( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )
 	entities.append( finish )

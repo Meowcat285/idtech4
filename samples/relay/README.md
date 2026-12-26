@@ -9,8 +9,8 @@ Everything is made for this sample. The game logic is only in scripts:
 | File | |
 | --- | --- |
 | `Relay.idproject` | the project file |
-| `content/maps/relay.script` | the rules of the map: lift, gate and ending |
-| `content/script/core.script` | the power core, a kind of entity that only exists in this project |
+| `content/maps/relay.as` | the rules of the map: lift, gate and ending |
+| `content/script/RelayCore.as` | the power core, a kind of entity that only exists in this project |
 | `content/def/relay_core.def` | connects that script to an entity that can be placed in maps |
 | `content/def/player.def` | gives the player of the framework a HUD |
 | `content/guis/hud.gui` | the HUD |
