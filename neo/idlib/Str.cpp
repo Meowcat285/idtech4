@@ -1591,13 +1591,13 @@ int vsprintf( idStr &string, const char *fmt, va_list argptr ) {
 va
 
 does a varargs printf into a temp buffer
-NOTE: not thread safe
+every thread has its own buffers, so don't pass the result to another thread
 ============
 */
 char *va( const char *fmt, ... ) {
 	va_list argptr;
-	static int index = 0;
-	static char string[4][16384];	// in case called by nested functions
+	static thread_local int index = 0;
+	static thread_local char string[4][16384];	// in case called by nested functions
 	char *buf;
 
 	buf = string[index];

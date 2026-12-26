@@ -165,6 +165,9 @@ void			Sys_Sleep( int msec );
 // like Sys_Milliseconds(), but with higher precision
 double			Sys_MillisecondsPrecise( void );
 
+// like Sys_MillisecondsPrecise(), but in whole microseconds
+uint64_t		Sys_Microseconds( void );
+
 // Sys_Milliseconds should only be used for profiling purposes,
 // any game related timing information should come from event timestamps
 ID_INLINE unsigned int Sys_Milliseconds( void ) {
@@ -381,7 +384,8 @@ typedef struct {
 	uint64_t		threadId;
 } xthreadInfo;
 
-void				Sys_CreateThread( xthread_t function, void *parms, xthreadInfo &info, const char *name );
+// stackSize is in bytes, 0 uses the default of the operating system
+void				Sys_CreateThread( xthread_t function, void *parms, xthreadInfo &info, const char *name, int stackSize = 0 );
 void				Sys_DestroyThread( xthreadInfo& info ); // sets threadHandle back to 0
 
 // find the name of the calling thread
@@ -392,6 +396,12 @@ extern void Sys_InitThreads();
 extern void Sys_ShutdownThreads();
 
 bool Sys_IsMainThread();
+
+// let another thread run
+void				Sys_Yield( void );
+
+// number of threads the CPU can run at the same time
+int					Sys_GetLogicalCpuCores( void );
 
 const int MAX_CRITICAL_SECTIONS		= 5;
 
@@ -417,6 +427,22 @@ enum {
 
 void				Sys_WaitForEvent( int index = TRIGGER_EVENT_ZERO );
 void				Sys_TriggerEvent( int index = TRIGGER_EVENT_ZERO );
+
+// These are used by idSysMutex and idSysSignal in framework/Thread.h
+
+struct sysMutex_t;
+struct sysSignal_t;
+
+sysMutex_t *		Sys_MutexCreate( void );
+void				Sys_MutexDestroy( sysMutex_t *mutex );
+bool				Sys_MutexLock( sysMutex_t *mutex, bool blocking );
+void				Sys_MutexUnlock( sysMutex_t *mutex );
+
+sysSignal_t *		Sys_SignalCreate( bool manualReset );
+void				Sys_SignalDestroy( sysSignal_t *signal );
+void				Sys_SignalRaise( sysSignal_t *signal );
+void				Sys_SignalClear( sysSignal_t *signal );
+bool				Sys_SignalWait( sysSignal_t *signal, int timeout );
 
 /*
 ==============================================================

@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/EventLoop.h"
 #include "framework/FileSystem.h"
 #include "framework/DeclManager.h"
+#include "framework/ParallelJobList.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderSystem.h"
 #include "renderer/RenderWorld.h"
@@ -311,6 +312,7 @@ void idViewportEngineLocal::InitSystems( const char *basePath, const char *saveP
 #endif
 
 	idSIMD::InitProcessor( "doom", false );
+	parallelJobManager->Init();
 
 	console->Init();
 	fileSystem->Init();
@@ -361,6 +363,7 @@ void idViewportEngineLocal::Shutdown() {
 	declManager->Shutdown();
 	fileSystem->Shutdown( false );
 	console->Shutdown();
+	parallelJobManager->Shutdown();
 	cvarSystem->Shutdown();
 	cmdSystem->Shutdown();
 	idLib::ShutDown();

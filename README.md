@@ -137,9 +137,9 @@ malicious server or player may be able to run code on your computer.
 [dhewm3](https://dhewm3.org) and its contributors got that code working on current systems and added many features,
 which are listed in [Changelog.md](./Changelog.md).
 
-The map compiler is a program of its own, modeled on the one in
+The job system comes from [_Doom 3 BFG Edition_](https://github.com/id-Software/DOOM-3-BFG), also by id Software, and from
 [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
-from _Doom 3 BFG Edition_.
+from it. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
 
 None of them are involved in this project.
 
