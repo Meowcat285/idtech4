@@ -3,7 +3,13 @@
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
+set(ENGINE_SOURCE_URL "https://github.com/Meowcat285/idtech4" CACHE STRING "Where the source of the engine is published, written into exported games")
+
 set(src_launcher
+	tools/launcher/Export.cpp
+	tools/launcher/Export.h
+	tools/launcher/ExportDialog.cpp
+	tools/launcher/ExportDialog.h
 	tools/launcher/LauncherWindow.cpp
 	tools/launcher/LauncherWindow.h
 	tools/launcher/NewProjectDialog.cpp
@@ -32,7 +38,7 @@ set_target_properties(launcher PROPERTIES
 	LINK_FLAGS "${ldflags}"
 	MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/tools/launcher/Info.plist"
 )
-target_compile_definitions(launcher PRIVATE QT_NO_KEYWORDS)
+target_compile_definitions(launcher PRIVATE QT_NO_KEYWORDS ENGINE_SOURCE_URL="${ENGINE_SOURCE_URL}")
 target_link_libraries(launcher PRIVATE Qt6::Widgets idlib ${sys_libs})
 if(APPLE)
 	# CMAKE_SKIP_RPATH is on for the engine, but Qt's frameworks are found through it:

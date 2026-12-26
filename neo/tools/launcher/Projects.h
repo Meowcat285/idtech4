@@ -46,6 +46,9 @@ typedef struct projectInfo_s {
 	QString					file;				// full path of the project file
 	QString					name;
 	QString					description;		// only templates have one
+	QString					folder;				// name of the save folder
+	QString					startMap;
+	QString					gameLibrary;		// empty for projects without C++ code
 	QString					error;				// why it can't be opened, empty if it can
 	QDateTime				lastOpened;			// not valid if it was never opened
 } projectInfo_t;

@@ -49,6 +49,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QStyledItemDelegate>
 #include <QtWidgets/QVBoxLayout>
 
+#include "tools/launcher/ExportDialog.h"
 #include "tools/launcher/LauncherWindow.h"
 #include "tools/launcher/NewProjectDialog.h"
 
@@ -211,12 +212,14 @@ idLauncherWindow::idLauncherWindow() {
 	status->setTextFormat( Qt::PlainText );
 	removeButton = new QPushButton( "Remove from List" );
 	folderButton = new QPushButton( "Show Folder" );
+	exportButton = new QPushButton( "Export..." );
 	openButton = new QPushButton( "Open" );
 	openButton->setDefault( true );
 	QHBoxLayout *bottom = new QHBoxLayout;
 	bottom->addWidget( status, 1 );
 	bottom->addWidget( removeButton );
 	bottom->addWidget( folderButton );
+	bottom->addWidget( exportButton );
 	bottom->addWidget( openButton );
 
 	QWidget *central = new QWidget;
@@ -230,6 +233,7 @@ idLauncherWindow::idLauncherWindow() {
 	connect( newButton, &QPushButton::clicked, this, [this]() { NewProject(); } );
 	connect( addButton, &QPushButton::clicked, this, [this]() { AddProject(); } );
 	connect( openButton, &QPushButton::clicked, this, [this]() { OpenProject(); } );
+	connect( exportButton, &QPushButton::clicked, this, [this]() { ExportProject(); } );
 	connect( folderButton, &QPushButton::clicked, this, [this]() { ShowFolder(); } );
 	connect( removeButton, &QPushButton::clicked, this, [this]() { RemoveProject(); } );
 	connect( search, &QLineEdit::textChanged, this, [this]( const QString &text ) {
@@ -340,6 +344,7 @@ void idLauncherWindow::UpdateState() {
 
 	pages->setCurrentIndex( projects.rowCount() > 0 ? 0 : 1 );
 	openButton->setEnabled( valid && projects.Get( row ).error.isEmpty() && !running );
+	exportButton->setEnabled( valid && projects.Get( row ).error.isEmpty() );
 	folderButton->setEnabled( valid && QFileInfo::exists( QFileInfo( projects.Get( row ).file ).path() ) );
 	removeButton->setEnabled( valid );
 
@@ -423,6 +428,19 @@ void idLauncherWindow::OpenProject() {
 
 /*
 ================
+idLauncherWindow::ExportProject
+================
+*/
+void idLauncherWindow::ExportProject() {
+	const int row = SelectedRow();
+	if ( row >= 0 ) {
+		idExportDialog dialog( projects.Get( row ).name, projects.Get( row ).file, runner.FindProgram(), this );
+		dialog.exec();
+	}
+}
+
+/*
+================
 idLauncherWindow::RemoveProject
 
 Only forgets the project, which is why it doesn't ask
@@ -477,6 +495,7 @@ void idLauncherWindow::ShowMenu( const QPoint &position ) {
 	}
 	QMenu menu;
 	menu.addAction( "Open", this, [this]() { OpenProject(); } )->setEnabled( openButton->isEnabled() );
+	menu.addAction( "Export...", this, [this]() { ExportProject(); } )->setEnabled( exportButton->isEnabled() );
 	menu.addAction( "Show Folder", this, [this]() { ShowFolder(); } )->setEnabled( folderButton->isEnabled() );
 	menu.addSeparator();
 	menu.addAction( "Remove from List", this, [this]() { RemoveProject(); } );

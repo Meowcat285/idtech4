@@ -2396,7 +2396,7 @@ void idCommonLocal::LoadGameDLLbyName( const char *dll, idStr& s ) {
 
 		// if not found in the bundle's directory, try in the bundle itself
 		if (!gameDLL && Sys_GetPath(PATH_EXE, s)) {
-			s.AppendPath("Contents/MacOS/base");
+			s.AppendPath("Contents/Frameworks");
 			s.AppendPath(dll);
 			gameDLL = sys->DLL_Load(s);
 		}

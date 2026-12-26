@@ -2120,6 +2120,7 @@ idFileSystemLocal::LoadProject
 */
 void idFileSystemLocal::LoadProject( void ) {
 	idStr	path, projectFile;
+	bool	found = false;
 
 	delete project;
 	project = new idProject;
@@ -2142,8 +2143,12 @@ void idFileSystemLocal::LoadProject( void ) {
 		if ( !Sys_GetPath( PATH_EXE, path ) ) {
 			return;
 		}
+#ifdef MACOS_X
+		// the path is the app, which has everything in it
+		found = FindProjectFile( path + "/Contents/Resources", projectFile );
+#endif
 		path.StripFilename();
-		if ( !FindProjectFile( path, projectFile ) ) {
+		if ( !found && !FindProjectFile( path, projectFile ) ) {
 			common->Printf( "No project set, only the engine content is available\n" );
 			return;
 		}
@@ -2161,26 +2166,27 @@ void idFileSystemLocal::LoadProject( void ) {
 ================
 idFileSystemLocal::FindBasePath
 
-Checks the default base path for the engine folder. If it isn't there, looks
-in the folders above the executable, so builds work inside the source tree.
+Looks for the engine folder next to the executable and in the folders above it, so
+that finished games use their own one and builds work inside the source tree. If it
+isn't there, the engine is installed in the system.
 ================
 */
 void idFileSystemLocal::FindBasePath( void ) {
 	idStr	path, exePath;
 	FILE *	f;
 
-	Sys_GetPath( PATH_BASE, path );
-	if ( path.Length() ) {
+	if ( Sys_GetPath( PATH_EXE, exePath ) ) {
+		exePath.BackSlashesToSlashes();
+#ifdef MACOS_X
+		// the path is the app, and a finished game has everything in it
+		path = exePath + "/Contents/Resources";
 		f = fopen( BuildOSPath( path, BASE_GAMEDIR, "default.cfg" ), "rb" );
 		if ( f ) {
 			fclose( f );
 			fs_basepath.SetString( path );
 			return;
 		}
-	}
-
-	if ( Sys_GetPath( PATH_EXE, exePath ) ) {
-		exePath.BackSlashesToSlashes();
+#endif
 		while ( exePath.Last( '/' ) > 0 ) {
 			exePath.StripFilename();
 			f = fopen( BuildOSPath( exePath, BASE_GAMEDIR, "default.cfg" ), "rb" );
@@ -2192,7 +2198,7 @@ void idFileSystemLocal::FindBasePath( void ) {
 		}
 	}
 
-	// it could still be in a pk4
+	Sys_GetPath( PATH_BASE, path );
 	fs_basepath.SetString( path );
 }
 

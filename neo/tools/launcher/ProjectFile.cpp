@@ -116,6 +116,15 @@ const char *idProjectFile::GetString( const char *key ) const {
 
 /*
 ================
+idProjectFile::GetFolder
+================
+*/
+const char *idProjectFile::GetFolder() const {
+	return project->GetFolder();
+}
+
+/*
+================
 idProjectFile::SetString
 ================
 */
