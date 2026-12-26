@@ -978,9 +978,9 @@ int Win_ChoosePixelFormat(HDC hdc)
     #define D3_CpuPause() asm volatile(".insn i 0x0F, 0, x0, x0, 0x010");
   #endif
 #elif defined(_MSC_VER)
-  #if defined(_M_IX86) || defined(_M_X64)
+  #if defined(_M_X64)
     #define D3_CpuPause() _mm_pause()
-  #elif defined(_M_ARM) || defined(_M_ARM64)
+  #elif defined(_M_ARM64)
     #define D3_CpuPause() __yield()
   #endif
 #endif

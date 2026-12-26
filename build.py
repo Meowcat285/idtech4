@@ -187,7 +187,7 @@ def prepare_windows(args):
 	marker = "--environment--"
 	# not a list, because cmd.exe has its own rules for quotes
 	result = subprocess.run(
-		f'cmd.exe /d /s /c ""{vcvarsall}" {args.arch} && echo {marker}&& set"',
+		f'cmd.exe /d /s /c ""{vcvarsall}" x64 && echo {marker}&& set"',
 		stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace",
 	)
 	text, found, variables = result.stdout.partition(marker)
@@ -269,8 +269,7 @@ def preset(args):
 
 
 def build_directory(args):
-	name = preset(args)
-	return BUILD / (f"{name}-{args.arch}" if WINDOWS and args.arch != "x64" else name)
+	return BUILD / preset(args)
 
 
 def program(args, name):
@@ -373,15 +372,12 @@ def parse_arguments(arguments):
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
 	if WINDOWS:
-		parser.add_argument("--arch", choices=["x64", "x86"], default="x64", help="64 bit (default) or 32 bit")
 		parser.add_argument("--tools", action="store_true", help="also build the old editors, needs MFC")
 	else:
-		parser.set_defaults(arch="", tools=False)
+		parser.set_defaults(tools=False)
 	args = parser.parse_args(arguments)
 	if args.project and args.command != "run":
 		parser.error(f"{args.command} doesn't need a project")
-	if args.command == "viewport" and args.arch == "x86":
-		parser.error("there is no 32 bit version of Qt 6 for the viewport")
 	args.arguments = extra
 	return args
 

@@ -47,7 +47,6 @@ jobs:
           - { os: linux, arch: aarch64, runner: ubuntu-22.04-arm }
           - { os: macos, arch: arm64, runner: macos-15 }
           - { os: windows, arch: x64, runner: windows-2025 }
-          - { os: windows, arch: x86, runner: windows-2025 }
     steps:
     - uses: actions/checkout@v7
 
@@ -88,7 +87,7 @@ jobs:
     - name: Build (Windows)
       if: matrix.os == 'windows'
       shell: cmd
-      run: build.bat --yes --arch ${{ matrix.arch }} --dedicated --tools
+      run: build.bat --yes --dedicated --tools
 
     - name: Package
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"

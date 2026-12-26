@@ -26,12 +26,7 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#include <float.h>
-
 #include <SDL3/SDL_cpuinfo.h>
-
-// MSVC header intrin.h uses strcmp and errors out when not set
-#define IDSTR_NO_REDIRECT
 
 #include "sys/platform.h"
 #include "framework/Common.h"
@@ -47,9 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 		#define NO_CPUID
 	#endif
 #elif defined(_MSC_VER)
-	#if !defined(_M_IX86)
-		#define NO_CPUID
-	#endif
+	#define NO_CPUID
 #else
 #error unsupported compiler
 #endif
@@ -62,7 +55,6 @@ void Sys_FPU_SetFTZ(bool enable) {
 }
 #else
 
-#if defined(__GNUC__)
 static inline void CPUid(int index, int *a, int *b, int *c, int *d) {
 #if __x86_64__
 #	define REG_b "rbx"
@@ -81,22 +73,6 @@ static inline void CPUid(int index, int *a, int *b, int *c, int *d) {
 			"=c" (*c), "=d" (*d)
 		: "0" (index));
 }
-#elif defined(_MSC_VER)
-#include <intrin.h>
-static inline void CPUid(int index, int *a, int *b, int *c, int *d) {
-	int info[4] = { };
-
-	// VS2005 and up
-	__cpuid(info, index);
-
-	*a = info[0];
-	*b = info[1];
-	*c = info[2];
-	*d = info[3];
-}
-#else
-#error unsupported compiler
-#endif
 
 #define c_SSE3		(1 << 0)
 #define d_SSE2		(1 << 26)
@@ -129,17 +105,10 @@ static inline bool HasSSE3() {
 #define MXCSR_DAZ	(1 << 6)
 #define MXCSR_FTZ	(1 << 15)
 
-#ifdef _MSC_VER
-#define STREFLOP_FSTCW(cw) do { short tmp; __asm { fstcw tmp }; (cw) = tmp; } while (0)
-#define STREFLOP_FLDCW(cw) do { short tmp = (cw); __asm { fclex }; __asm { fldcw tmp }; } while (0)
-#define STREFLOP_STMXCSR(cw) do { int tmp; __asm { stmxcsr tmp }; (cw) = tmp; } while (0)
-#define STREFLOP_LDMXCSR(cw) do { int tmp = (cw); __asm { ldmxcsr tmp }; } while (0)
-#else
 #define STREFLOP_FSTCW(cw) do { asm volatile ("fstcw %0" : "=m" (cw) : ); } while (0)
 #define STREFLOP_FLDCW(cw) do { asm volatile ("fclex \n fldcw %0" : : "m" (cw)); } while (0)
 #define STREFLOP_STMXCSR(cw) do { asm volatile ("stmxcsr %0" : "=m" (cw) : ); } while (0)
 #define STREFLOP_LDMXCSR(cw) do { asm volatile ("ldmxcsr %0" : : "m" (cw) ); } while (0)
-#endif
 
 static void EnableMXCSRFlag(int flag, bool enable, const char *name) {
 	int sse_mode;
@@ -202,8 +171,6 @@ int Sys_GetProcessorId( void ) {
 	if (SDL_HasMMX())
 		flags |= CPUID_MMX;
 
-	// SDL3 doesn't support detecting 3DNow, and current CPUs (even from AMD) don't support it either
-
 	if (SDL_HasSSE())
 		flags |= CPUID_SSE;
 
@@ -219,15 +186,4 @@ int Sys_GetProcessorId( void ) {
 		flags |= CPUID_ALTIVEC;
 
 	return flags;
-}
-
-/*
-===============
-Sys_FPU_SetPrecision
-===============
-*/
-void Sys_FPU_SetPrecision() {
-#if defined(_MSC_VER) && defined(_M_IX86)
-	_controlfp(_PC_64, _MCW_PC);
-#endif
 }
