@@ -41,14 +41,14 @@ jobs:
         # Create release directory tree
         export PKGDIR="dhewm3-macos-$(git rev-parse --short HEAD)"
         echo "pkgname=$PKGDIR" >> $GITHUB_ENV
-        mkdir -p publish/$PKGDIR/base
+        mkdir -p publish/$PKGDIR
         # Copy release assets
         cd build
         cp -r dhewm3.app ../publish/$PKGDIR/
-        cp base.dylib ../publish/$PKGDIR/
+        cp game.dylib ../publish/$PKGDIR/
         cd ..
         # Copy misc assets
-        cp base/gamepad.cfg publish/$PKGDIR/base/
+        cp -r base samples publish/$PKGDIR/
         cp COPYING.txt publish/$PKGDIR/
         cp README.md publish/$PKGDIR/README.txt
         cp Changelog.md publish/$PKGDIR/Changelog.txt

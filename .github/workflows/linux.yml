@@ -45,13 +45,13 @@ jobs:
         # Create release directory tree
         export PKGDIR="dhewm3-linux-${{ matrix.arch }}-$(git rev-parse --short HEAD)"
         echo "pkgname=$PKGDIR" >> $GITHUB_ENV
-        mkdir -p publish/$PKGDIR/base
+        mkdir -p publish/$PKGDIR
         # Copy release assets
         cd build
-        cp dhewm3 dhewm3ded base.so ../publish/$PKGDIR/
+        cp dhewm3 dhewm3ded game.so ../publish/$PKGDIR/
         cd ..
         # Copy misc assets
-        cp base/gamepad.cfg publish/$PKGDIR/base/
+        cp -r base samples publish/$PKGDIR/
         cp COPYING.txt publish/$PKGDIR/
         
         echo "dhewm3 for ${{ matrix.arch }} Linux, built $(date)" > publish/$PKGDIR/README.txt
