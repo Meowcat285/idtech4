@@ -26,6 +26,8 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <thread>	// before the macros in idlib/Str.h
+
 #include "sys/sys_sdl.h"
 
 
@@ -33,8 +35,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Common.h"
 
 #include "sys/sys_public.h"
-
-#include <thread>
 
 // the names that these had in SDL2
 #define SDL_mutex SDL_Mutex
