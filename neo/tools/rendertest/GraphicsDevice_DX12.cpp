@@ -68,6 +68,8 @@ private:
 	int									currentWidth = 0;
 	int									currentHeight = 0;
 	bool								waitForDisplay = false;
+	RefCountPtr<ID3D12Fence>			fence;
+	uint64_t							fenceValue = 0;
 
 	void								DestroyImages();
 	bool								CreateImages();
@@ -271,6 +273,9 @@ bool idGraphicsViewport_DX12::Init( HWND window, std::string &error ) {
 	if ( SUCCEEDED( result ) ) {
 		result = newSwapChain->QueryInterface( IID_PPV_ARGS( &swapChain ) );
 	}
+	if ( SUCCEEDED( result ) ) {
+		result = dx12.d3dDevice->CreateFence( 0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS( &fence ) );
+	}
 	if ( FAILED( result ) ) {
 		error = "Can't draw to the window, " + HResultString( result );
 		return false;
@@ -287,6 +292,10 @@ idGraphicsViewport_DX12::DestroyImages
 */
 void idGraphicsViewport_DX12::DestroyImages() {
 	device->waitForIdle();
+	// NVRHI doesn't know that Present also uses the queue
+	if ( fence && SUCCEEDED( dx12.queue->Signal( fence, ++fenceValue ) ) ) {
+		fence->SetEventOnCompletion( fenceValue, NULL );	// waits if there is no event
+	}
 	for ( nvrhi::FramebufferHandle &framebuffer : framebuffers ) {
 		framebuffer = nullptr;
 	}

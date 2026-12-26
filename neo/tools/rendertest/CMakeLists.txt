@@ -30,6 +30,12 @@ FetchContent_Declare(vulkan_headers
 	URL_HASH SHA256=4850909d22a8a9767c27daea2b972e49d7c298560573d5b6221ee50db9bf49db
 )
 FetchContent_MakeAvailable(vulkan_headers)
+# for everything that includes them, also NVRHI: Vulkan-Hpp's structures contain more with these
+if(APPLE)
+	target_compile_definitions(Vulkan-Headers INTERFACE VK_USE_PLATFORM_METAL_EXT)
+elseif(WIN32)
+	target_compile_definitions(Vulkan-Headers INTERFACE VK_USE_PLATFORM_WIN32_KHR)
+endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
@@ -61,19 +67,20 @@ FetchContent_MakeAvailable(nvrhi)
 set(slang_version 2026.23.1)
 if(WIN32)
 	set(slang_system windows-x86_64)
-	set(slang_hash 0)
+	set(slang_hash 88957ecbd51e0c45f6eab1c884138dc8a8f77a7f6b8963c9f01931a12e2eca43)
 elseif(APPLE)
 	set(slang_system macos-aarch64)
-	set(slang_hash 0)
+	set(slang_hash eceb103a4529412e15ac6ed4aa1c1134f925e3e185a41a6e9d420e1197096e9c)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
 	set(slang_system linux-aarch64)
-	set(slang_hash 0)
+	set(slang_hash 140bc6f919168e8c90b5e917156f975ec2b891dac04fa4336767cc0e73d0cad3)
 else()
 	set(slang_system linux-x86_64)
-	set(slang_hash 0)
+	set(slang_hash 2faba4229b5b9d89c069fdfffee16b5903d7fce9b32c5aa4b01f1945a9ce9dfc)
 endif()
 FetchContent_Declare(slang
 	URL https://github.com/shader-slang/slang/releases/download/v${slang_version}/slang-${slang_version}-${slang_system}.zip
+	URL_HASH SHA256=${slang_hash}
 )
 FetchContent_MakeAvailable(slang)
 

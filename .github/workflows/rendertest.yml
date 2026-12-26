@@ -17,11 +17,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v6
-    - name: Hashes
-      run: |
-        for i in windows-x86_64 macos-aarch64 linux-aarch64 linux-x86_64; do
-          curl -sSfL https://github.com/shader-slang/slang/releases/download/v2026.23.1/slang-2026.23.1-$i.zip | sha256sum | sed "s/-$/$i/"
-        done
     - name: Install dependencies
       run: |
         sudo apt-get update
@@ -76,6 +71,15 @@ jobs:
       run: |
         export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
         build/rendertest-release/rendertest.exe --api d3d12 --software --validation --selftest selftest
+      timeout-minutes: 5
+    - name: Self test with Vulkan
+      # with the Vulkan loader and software renderer that come with Edge
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
+        cp "$EDGE/vulkan-1.dll" build/rendertest-release/
+        export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
+        build/rendertest-release/rendertest.exe --api vulkan --validation --selftest selftest/vulkan
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()

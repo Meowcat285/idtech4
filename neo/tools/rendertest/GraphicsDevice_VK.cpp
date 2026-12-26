@@ -33,9 +33,6 @@
 #include <nvrhi/vulkan.h>
 #include <nvrhi/validation.h>
 
-#if defined( __APPLE__ )
-#define VK_USE_PLATFORM_METAL_EXT
-#endif
 #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
 #include <vulkan/vulkan.hpp>
 
