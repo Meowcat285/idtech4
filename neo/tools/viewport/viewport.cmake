@@ -47,6 +47,12 @@ if(APPLE)
 	# the engine asks for macOS 10.7, which has no C++17 library. The last option wins.
 	target_compile_options(qtviewport PRIVATE -mmacosx-version-min=13.0)
 	target_link_libraries(qtviewport PRIVATE -mmacosx-version-min=13.0)
+	# CMAKE_SKIP_RPATH is on for the engine, but Qt's frameworks are found through it:
+	# in the app after macdeployqt, otherwise where Qt is installed
+	target_link_libraries(qtviewport PRIVATE
+		"-Wl,-rpath,@executable_path/../Frameworks"
+		"-Wl,-rpath,${QT6_INSTALL_PREFIX}/lib"
+	)
 endif()
 
 # put the test scene next to the program (or into the app), so that it can be copied to another computer
