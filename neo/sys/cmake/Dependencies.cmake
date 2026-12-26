@@ -38,11 +38,14 @@ FetchContent_Declare(curl
 
 # the libraries turn on many warnings, and nobody here can fix those
 function(hide_warnings)
-	if(NOT MSVC)
-		foreach(target ${ARGN})
+	foreach(target ${ARGN})
+		if(MSVC)
+			# not /w, because the compiler then complains that it overrides the library's own /W4
+			target_compile_options(${target} PRIVATE /wd4267 /wd4875)
+		else()
 			target_compile_options(${target} PRIVATE -w)
-		endforeach()
-	endif()
+		endif()
+	endforeach()
 endfunction()
 
 # these are functions, so that the settings below only affect the library.
