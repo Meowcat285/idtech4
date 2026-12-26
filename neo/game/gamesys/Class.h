@@ -236,6 +236,8 @@ public:
 	bool						ProcessEvent( const idEventDef *ev, idEventArg arg1, idEventArg arg2, idEventArg arg3, idEventArg arg4, idEventArg arg5, idEventArg arg6, idEventArg arg7, idEventArg arg8 );
 
 	bool						ProcessEventArgPtr( const idEventDef *ev, intptr_t *data );
+								// skips the script class of the object
+	bool						ProcessNativeEventArgPtr( const idEventDef *ev, intptr_t *data );
 	void						CancelEvents( const idEventDef *ev );
 
 	void						Event_Remove( void );
@@ -250,6 +252,11 @@ public:
 	static int					GetNumTypes( void ) { return types.Num(); }
 	static int					GetTypeNumBits( void ) { return typeNumBits; }
 	static idTypeInfo *			GetType( int num );
+
+protected:
+								// lets a script class replace events, returns false if it doesn't
+	virtual bool				ProcessScriptEvent( const idEventDef *ev, intptr_t *data ) { return false; }
+	virtual bool				ScriptRespondsTo( const idEventDef &ev ) const { return false; }
 
 private:
 	classSpawnFunc_t			CallSpawnFunc( idTypeInfo *cls );
@@ -356,7 +363,7 @@ ID_INLINE bool idClass::RespondsTo( const idEventDef &ev ) const {
 
 	assert( idEvent::initialized );
 	c = GetType();
-	return c->RespondsTo( ev );
+	return c->RespondsTo( ev ) || ScriptRespondsTo( ev );
 }
 
 #endif /* !__SYS_CLASS_H__ */

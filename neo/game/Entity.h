@@ -76,7 +76,8 @@ enum {
 	TH_PHYSICS				= 2,		// run physics each frame
 	TH_ANIMATE				= 4,		// update animation each frame
 	TH_UPDATEVISUALS		= 8,		// update renderEntity
-	TH_UPDATEPARTICLES		= 16
+	TH_UPDATEPARTICLES		= 16,
+	TH_SCRIPT				= 32		// run Think() of the script class each frame
 };
 
 //
@@ -114,6 +115,9 @@ public:
 };
 
 
+class asIScriptObject;
+class idScriptClass;
+
 class idEntity : public idClass {
 public:
 	static const int		MAX_PVS_AREAS = 4;
@@ -131,6 +135,8 @@ public:
 	idStr					name;					// name of entity
 	idDict					spawnArgs;				// key/value pairs used to spawn and initialize entity
 	idScriptObject			scriptObject;			// contains all script defined data for this entity
+	const idScriptClass *	scriptClass;			// AngelScript class from the spawnclass, or NULL
+	asIScriptObject *		scriptInstance;			// NULL until a script uses the entity, if it has no scriptClass
 
 	int						thinkFlags;				// TH_? flags
 	int						dormantStart;			// time that the entity was first closed off from player
@@ -180,6 +186,8 @@ public:
 
 	// thinking
 	virtual void			Think( void );
+							// Think() and the one of the script class
+	void					RunThink( void );
 	bool					CheckDormant( void );	// dormant == on the active list, but out of PVS
 	virtual	void			DormantBegin( void );	// called when entity becomes dormant
 	virtual	void			DormantEnd( void );		// called when entity wakes from being dormant
@@ -362,6 +370,8 @@ public:
 	void					ClientSendEvent( int eventId, const idBitMsg *msg ) const;
 
 protected:
+	virtual bool			ProcessScriptEvent( const idEventDef *ev, intptr_t *data );
+	virtual bool			ScriptRespondsTo( const idEventDef &ev ) const;
 	renderEntity_t			renderEntity;						// used to present a model to the renderer
 	int						modelDefHandle;						// handle to static renderer model
 	refSound_t				refSound;							// used to present sound to the audio engine

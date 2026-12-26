@@ -145,6 +145,8 @@ void idTrigger::CallScript( void ) const {
 	if ( scriptFunction ) {
 		thread = new idThread( scriptFunction );
 		thread->DelayedStart( 0 );
+	} else if ( spawnArgs.GetString( "call" )[ 0 ] ) {
+		gameLocal.scriptSystem.StartFunction( spawnArgs.GetString( "call" ) );
 	}
 }
 
@@ -226,7 +228,7 @@ void idTrigger::Spawn( void ) {
 	idStr funcname = spawnArgs.GetString( "call", "" );
 	if ( funcname.Length() ) {
 		scriptFunction = gameLocal.program.FindFunction( funcname );
-		if ( scriptFunction == NULL ) {
+		if ( scriptFunction == NULL && !gameLocal.scriptSystem.HasFunction( funcname ) ) {
 			gameLocal.Warning( "trigger '%s' at (%s) calls unknown function '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), funcname.c_str() );
 		}
 	} else {

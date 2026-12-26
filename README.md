@@ -32,7 +32,8 @@ tools for _Doom Eternal_.
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
-| AngelScript | in progress, projects still use _Doom 3_'s script language |
+| AngelScript for entities and map rules | works, see [docs/Scripting.md](./docs/Scripting.md) |
+| AngelScript for actors and decls, hot reload, savegames with scripts | in progress |
 | Editor | a prototype that only shows the engine's view in a Qt window |
 | C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |
 | Asset browser and general decl editor | planned |
@@ -45,6 +46,7 @@ build on, with entities, physics, animation, AI navigation, triggers, movers, a 
 particular game, like its items and rules, is written in the project's scripts.
 
 - [docs/Projects.md](./docs/Projects.md) describes projects and how to make one
+- [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
 - [samples/relay](./samples/relay) is a small sample project
@@ -177,6 +179,37 @@ THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+## AngelScript
+
+Downloaded when building the engine
+
+Copyright (c) 2003-2026 Andreas Jonsson
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any
+damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any
+purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you
+   must not claim that you wrote the original software. If you use
+   this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and
+   must not be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source
+   distribution.
+
+The original version of this library can be located at:
+http://www.angelcode.com/angelscript/
+
+Andreas Jonsson
+andreas@angelcode.com
 
 ## Dear ImGui
 
