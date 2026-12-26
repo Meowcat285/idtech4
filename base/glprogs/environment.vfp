@@ -1,0 +1,46 @@
+!!ARBvp1.0
+OPTION ARB_position_invariant;
+
+# Reflection from a cube map, without a bump map
+#
+# env 5		view origin in object space
+# env 6-8	object to world matrix
+
+TEMP	toView;
+
+# normal and vector to the viewer in world space
+DP3		result.texcoord[0].x, vertex.normal, program.env[6];
+DP3		result.texcoord[0].y, vertex.normal, program.env[7];
+DP3		result.texcoord[0].z, vertex.normal, program.env[8];
+
+SUB		toView, program.env[5], vertex.position;
+DP3		result.texcoord[1].x, toView, program.env[6];
+DP3		result.texcoord[1].y, toView, program.env[7];
+DP3		result.texcoord[1].z, toView, program.env[8];
+
+MOV		result.color, vertex.color;
+
+END
+
+#======================================================================
+
+!!ARBfp1.0
+OPTION ARB_precision_hint_fastest;
+
+# texture 0	environment cube map
+
+TEMP	normal, reflected, color;
+
+DP3		normal.w, fragment.texcoord[0], fragment.texcoord[0];
+RSQ		normal.w, normal.w;
+MUL		normal.xyz, fragment.texcoord[0], normal.w;
+
+# reflected = 2 * ( normal . view ) * normal - view
+DP3		reflected.w, normal, fragment.texcoord[1];
+ADD		reflected.w, reflected.w, reflected.w;
+MAD		reflected.xyz, normal, reflected.w, -fragment.texcoord[1];
+
+TEX		color, reflected, texture[0], CUBE;
+MUL		result.color, color, fragment.color;
+
+END

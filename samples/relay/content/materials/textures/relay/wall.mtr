@@ -1,0 +1,6 @@
+material textures/relay/wall {
+	qer_editorimage	textures/relay/wall.tga
+	bumpmap			textures/relay/wall_local.tga
+	diffusemap		textures/relay/wall.tga
+	specularmap		textures/relay/wall_s.tga
+}

@@ -1,0 +1,11 @@
+// lights everything around it evenly and without shadows
+material lights/ambient {
+	ambientLight
+	lightFalloffImage	_white
+	{
+		forceHighQuality
+		map		_white
+		colored
+		zeroClamp
+	}
+}

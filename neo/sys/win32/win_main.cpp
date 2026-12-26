@@ -414,33 +414,6 @@ extern "C" { // DG: I need this in SDL_win32_main.c
 	}
 }
 
-static int GetRegistryPath(char *dst, size_t size, const WCHAR *subkey, const WCHAR *name) {
-	WCHAR w[MAX_OSPATH];
-	DWORD len = sizeof(w);
-	HKEY res;
-	DWORD sam = KEY_QUERY_VALUE
-#ifdef _WIN64
-		| KEY_WOW64_32KEY
-#endif
-		;
-	DWORD type;
-
-	if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, subkey, 0, sam, &res) != ERROR_SUCCESS)
-		return 0;
-
-	if (RegQueryValueExW(res, name, NULL, &type, (LPBYTE)w, &len) != ERROR_SUCCESS) {
-		RegCloseKey(res);
-		return 0;
-	}
-
-	RegCloseKey(res);
-
-	if (type != REG_SZ)
-		return 0;
-
-	return WPath2A(dst, size, w);
-}
-
 bool Sys_GetPath(sysPath_t type, idStr &path) {
 	char buf[MAX_OSPATH];
 	struct _stat st;
@@ -457,35 +430,10 @@ bool Sys_GetPath(sysPath_t type, idStr &path) {
 			if (_stat(s.c_str(), &st) != -1 && (st.st_mode & _S_IFDIR)) {
 				common->Warning("using path of executable: %s", path.c_str());
 				return true;
-			} else {
-				s = path + "/demo/demo00.pk4";
-				if (_stat(s.c_str(), &st) != -1 && (st.st_mode & _S_IFREG)) {
-					common->Warning("using path of executable (seems to contain demo game data): %s ", path.c_str());
-					return true;
-				}
 			}
 
 			common->Warning("base path '%s' does not exist", s.c_str());
 		}
-
-		// Note: apparently there is no registry entry for the Doom 3 Demo
-
-		// fallback to vanilla doom3 cd install
-		if (GetRegistryPath(buf, sizeof(buf), L"SOFTWARE\\id\\Doom 3", L"InstallPath") > 0) {
-			path = buf;
-			return true;
-		}
-
-		// fallback to steam doom3 install
-		if (GetRegistryPath(buf, sizeof(buf), L"SOFTWARE\\Valve\\Steam", L"InstallPath") > 0) {
-			path = buf;
-			path.AppendPath("steamapps\\common\\doom 3");
-
-			if (_stat(path.c_str(), &st) != -1 && st.st_mode & _S_IFDIR)
-				return true;
-		}
-
-		common->Warning("vanilla doom3 path not found either");
 
 		return false;
 
@@ -1437,10 +1385,6 @@ int SDL_main(int argc, char *argv[]) {
 				if ( com_editors & EDITOR_SCRIPT ) {
 					// in-game Script Editor
 					ScriptEditorRun();
-				}
-				if ( com_editors & EDITOR_PDA ) {
-					// in-game PDA Editor
-					PDAEditorRun();
 				}
 			}
 		}

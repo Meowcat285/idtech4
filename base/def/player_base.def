@@ -1,0 +1,8 @@
+entityDef player_base {
+	"spawnclass"				"idPlayer"
+	"health"					"100"
+	"maxhealth"					"100"
+	"mass"						"100"
+	"respawn_delay"				"1"
+	"zoomFov"					"45"
+}

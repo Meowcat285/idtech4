@@ -187,7 +187,8 @@ idScriptVariable
 
 Helper template that handles looking up script variables stored in objects.
 If the specified variable doesn't exist, or is the wrong data type, idScriptVariable
-will cause an error.
+will cause an error.  Script objects are optional: a variable that was never linked keeps
+its value in the game code.
 
 ***********************************************************************/
 
@@ -195,6 +196,7 @@ template<class type, etype_t etype, class returnType>
 class idScriptVariable {
 private:
 	type				*data;
+	type				unlinkedData;		// used while not linked to a script object
 
 public:
 						idScriptVariable();
@@ -206,7 +208,7 @@ public:
 };
 
 template<class type, etype_t etype, class returnType>
-ID_INLINE idScriptVariable<type, etype, returnType>::idScriptVariable() {
+ID_INLINE idScriptVariable<type, etype, returnType>::idScriptVariable() : unlinkedData() {
 	data = NULL;
 }
 
@@ -230,28 +232,17 @@ ID_INLINE void idScriptVariable<type, etype, returnType>::LinkTo( idScriptObject
 
 template<class type, etype_t etype, class returnType>
 ID_INLINE idScriptVariable<type, etype, returnType> &idScriptVariable<type, etype, returnType>::operator=( const returnType &value ) {
-	// check if we attempt to access the object before it's been linked
-	assert( data );
-
-	// make sure we don't crash if we don't have a pointer
 	if ( data ) {
 		*data = ( type )value;
+	} else {
+		unlinkedData = ( type )value;
 	}
 	return *this;
 }
 
 template<class type, etype_t etype, class returnType>
 ID_INLINE idScriptVariable<type, etype, returnType>::operator returnType() const {
-	// check if we attempt to access the object before it's been linked
-	assert( data );
-
-	// make sure we don't crash if we don't have a pointer
-	if ( data ) {
-		return ( const returnType )*data;
-	} else {
-		// reasonably safe value
-		return ( const returnType )0;
-	}
+	return ( const returnType )( data ? *data : unlinkedData );
 }
 
 /***********************************************************************

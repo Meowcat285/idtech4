@@ -29,7 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "gamesys/SysCvar.h"
 #include "script/Script_Thread.h"
-#include "Item.h"
 #include "Light.h"
 #include "Projectile.h"
 #include "WorldSpawn.h"
@@ -452,7 +451,6 @@ idActor::idActor( void ) {
 	blink_min			= 0;
 	blink_max			= 0;
 
-	finalBoss			= false;
 
 	attachments.SetGranularity( 1 );
 
@@ -625,7 +623,6 @@ void idActor::Spawn( void ) {
 		}
 	}
 
-	finalBoss = spawnArgs.GetBool( "finalBoss" );
 
 	FinishSetup();
 }
@@ -840,7 +837,6 @@ void idActor::Save( idSaveGame *savefile ) const {
 		savefile->WriteInt( attachments[i].channel );
 	}
 
-	savefile->WriteBool( finalBoss );
 
 	idToken token;
 
@@ -964,7 +960,6 @@ void idActor::Restore( idRestoreGame *savefile ) {
 		savefile->ReadInt( attach.channel );
 	}
 
-	savefile->ReadBool( finalBoss );
 
 	idStr statename;
 
@@ -1646,9 +1641,6 @@ bool idActor::StartRagdoll( void ) {
 	// set contact friction dent
 	af.GetPhysics()->SetContactFrictionDent( contactFrictionDent, contactFrictionDentStart, contactFrictionDentEnd );
 
-	// drop any items the actor is holding
-	idMoveableItem::DropItems( this, "death", NULL );
-
 	// drop any articulated figures the actor is holding
 	idAFEntity_Base::DropAFs( this, "death", NULL );
 
@@ -2168,10 +2160,6 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 	}
 	if ( !attacker ) {
 		attacker = gameLocal.world;
-	}
-
-	if ( finalBoss && !inflictor->IsType( idSoulCubeMissile::Type ) ) {
-		return;
 	}
 
 	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );

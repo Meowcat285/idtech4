@@ -1,0 +1,4 @@
+entityDef damage_moverCrush {
+	"damage"					"10"
+	"knockback"					"0"
+}

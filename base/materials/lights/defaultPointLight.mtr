@@ -1,0 +1,10 @@
+// used for lights without a texture
+material lights/defaultPointLight {
+	lightFalloffImage	makeintensity( lights/falloff )
+	{
+		forceHighQuality
+		map		lights/round
+		colored
+		zeroClamp
+	}
+}

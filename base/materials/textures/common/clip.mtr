@@ -1,0 +1,9 @@
+// blocks players and monsters, but not projectiles
+material textures/common/clip {
+	qer_editorimage	textures/editor/clip.tga
+	noshadows
+	nonsolid
+	playerclip
+	monsterclip
+	moveableclip
+}

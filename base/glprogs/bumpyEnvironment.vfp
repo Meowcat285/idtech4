@@ -1,0 +1,72 @@
+!!ARBvp1.0
+OPTION ARB_position_invariant;
+
+# Reflection from a cube map, with a bump map
+#
+# attrib 9	tangent
+# attrib 10	bitangent
+#
+# env 5		view origin in object space
+# env 6-8	object to world matrix
+
+TEMP	toView;
+
+PARAM	defaultTexCoord = { 0, 0.5, 0, 1 };
+
+MOV		result.texcoord[0], vertex.texcoord[0];
+
+# vector to the viewer in world space
+SUB		toView, program.env[5], vertex.position;
+DP3		result.texcoord[1].x, toView, program.env[6];
+DP3		result.texcoord[1].y, toView, program.env[7];
+DP3		result.texcoord[1].z, toView, program.env[8];
+MOV		result.texcoord[1].w, defaultTexCoord.w;
+
+# tangent to world space matrix
+DP3		result.texcoord[2].x, vertex.attrib[9], program.env[6];
+DP3		result.texcoord[3].x, vertex.attrib[9], program.env[7];
+DP3		result.texcoord[4].x, vertex.attrib[9], program.env[8];
+DP3		result.texcoord[2].y, vertex.attrib[10], program.env[6];
+DP3		result.texcoord[3].y, vertex.attrib[10], program.env[7];
+DP3		result.texcoord[4].y, vertex.attrib[10], program.env[8];
+DP3		result.texcoord[2].z, vertex.normal, program.env[6];
+DP3		result.texcoord[3].z, vertex.normal, program.env[7];
+DP3		result.texcoord[4].z, vertex.normal, program.env[8];
+
+MOV		result.color, vertex.color;
+
+END
+
+#======================================================================
+
+!!ARBfp1.0
+OPTION ARB_precision_hint_fastest;
+
+# texture 0	environment cube map
+# texture 1	bump map, x is in alpha
+
+TEMP	normal, local, reflected, color;
+
+PARAM	scaleTwo = { 2, 2, 2, 2 };
+PARAM	subOne = { -1, -1, -1, -1 };
+
+TEX		local, fragment.texcoord[0], texture[1], 2D;
+MOV		local.x, local.a;
+MAD		local, local, scaleTwo, subOne;
+
+DP3		normal.x, local, fragment.texcoord[2];
+DP3		normal.y, local, fragment.texcoord[3];
+DP3		normal.z, local, fragment.texcoord[4];
+DP3		normal.w, normal, normal;
+RSQ		normal.w, normal.w;
+MUL		normal.xyz, normal, normal.w;
+
+# reflected = 2 * ( normal . view ) * normal - view
+DP3		reflected.w, normal, fragment.texcoord[1];
+ADD		reflected.w, reflected.w, reflected.w;
+MAD		reflected.xyz, normal, reflected.w, -fragment.texcoord[1];
+
+TEX		color, reflected, texture[0], CUBE;
+MUL		result.color, color, fragment.color;
+
+END

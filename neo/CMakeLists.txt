@@ -12,7 +12,6 @@ project(dhewm3)
 # SDK				-D_D3SDK
 
 # don't add these as options, but document them?
-# IDNET_HOST		-DIDNET_HOST=\\"%s\\"' % IDNET_HOST
 # DEBUG_MEMORY		-DID_DEBUG_MEMORY', '-DID_REDIRECT_NEWDELETE
 # LIBC_MALLOC		-DUSE_LIBC_MALLOC=0
 # ID_NOLANADDRESS	-DID_NOLANADDRESS
@@ -49,8 +48,7 @@ include(GNUInstallDirs OPTIONAL RESULT_VARIABLE GNUINSTALLDIRS)
 include(TestBigEndian)
 
 option(CORE			"Build the core" ON)
-option(BASE			"Build the base game code" ON)
-option(D3XP			"Build the d3xp game code" ON)
+option(GAME			"Build the game framework library" ON)
 if(MSVC)
 	option(TOOLS		"Build the tools game code (Visual Studio+SDL2/SDL3 only)" OFF)
 endif()
@@ -700,7 +698,6 @@ set(src_framework
 	framework/DeclFX.cpp
 	framework/DeclManager.cpp
 	framework/DeclParticle.cpp
-	framework/DeclPDA.cpp
 	framework/DeclSkin.cpp
 	framework/DeclTable.cpp
 	framework/Dhewm3SettingsMenu.cpp
@@ -708,6 +705,7 @@ set(src_framework
 	framework/EventLoop.cpp
 	framework/File.cpp
 	framework/FileSystem.cpp
+	framework/Project.cpp
 	framework/KeyInput.cpp
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp
@@ -817,13 +815,9 @@ set(src_ui
 	ui/DeviceContext.cpp
 	ui/EditWindow.cpp
 	ui/FieldWindow.cpp
-	ui/GameBearShootWindow.cpp
-	ui/GameBustOutWindow.cpp
-	ui/GameSSDWindow.cpp
 	ui/GuiScript.cpp
 	ui/ListGUI.cpp
 	ui/ListWindow.cpp
-	ui/MarkerWindow.cpp
 	ui/RegExp.cpp
 	ui/RenderWindow.cpp
 	ui/SimpleWindow.cpp
@@ -928,24 +922,19 @@ set(src_game
 	game/GameEdit.cpp
 	game/Game_local.cpp
 	game/Game_network.cpp
-	game/Item.cpp
 	game/IK.cpp
 	game/Light.cpp
 	game/Misc.cpp
 	game/Mover.cpp
 	game/Moveable.cpp
-	game/MultiplayerGame.cpp
 	game/Player.cpp
-	game/PlayerIcon.cpp
 	game/PlayerView.cpp
 	game/Projectile.cpp
 	game/Pvs.cpp
-	game/SecurityCamera.cpp
 	game/SmokeParticles.cpp
 	game/Sound.cpp
 	game/Target.cpp
 	game/Trigger.cpp
-	game/Weapon.cpp
 	game/WorldSpawn.cpp
 	game/ai/AAS.cpp
 	game/ai/AAS_debug.cpp
@@ -954,7 +943,6 @@ set(src_game
 	game/ai/AI.cpp
 	game/ai/AI_events.cpp
 	game/ai/AI_pathing.cpp
-	game/ai/AI_Vagary.cpp
 	game/gamesys/DebugGraph.cpp
 	game/gamesys/Class.cpp
 	game/gamesys/Event.cpp
@@ -989,82 +977,6 @@ set(src_game
 )
 
 add_globbed_headers(src_game "game")
-
-set(src_d3xp
-	d3xp/AF.cpp
-	d3xp/AFEntity.cpp
-	d3xp/Actor.cpp
-	d3xp/Camera.cpp
-	d3xp/Entity.cpp
-	d3xp/BrittleFracture.cpp
-	d3xp/Fx.cpp
-	d3xp/GameEdit.cpp
-	d3xp/Game_local.cpp
-	d3xp/Game_network.cpp
-	d3xp/Item.cpp
-	d3xp/IK.cpp
-	d3xp/Light.cpp
-	d3xp/Misc.cpp
-	d3xp/Mover.cpp
-	d3xp/Moveable.cpp
-	d3xp/MultiplayerGame.cpp
-	d3xp/Player.cpp
-	d3xp/PlayerIcon.cpp
-	d3xp/PlayerView.cpp
-	d3xp/Projectile.cpp
-	d3xp/Pvs.cpp
-	d3xp/SecurityCamera.cpp
-	d3xp/SmokeParticles.cpp
-	d3xp/Sound.cpp
-	d3xp/Target.cpp
-	d3xp/Trigger.cpp
-	d3xp/Weapon.cpp
-	d3xp/WorldSpawn.cpp
-	d3xp/ai/AAS.cpp
-	d3xp/ai/AAS_debug.cpp
-	d3xp/ai/AAS_pathing.cpp
-	d3xp/ai/AAS_routing.cpp
-	d3xp/ai/AI.cpp
-	d3xp/ai/AI_events.cpp
-	d3xp/ai/AI_pathing.cpp
-	d3xp/ai/AI_Vagary.cpp
-	d3xp/gamesys/DebugGraph.cpp
-	d3xp/gamesys/Class.cpp
-	d3xp/gamesys/Event.cpp
-	d3xp/gamesys/SaveGame.cpp
-	d3xp/gamesys/SysCmds.cpp
-	d3xp/gamesys/SysCvar.cpp
-	d3xp/gamesys/TypeInfo.cpp
-	d3xp/anim/Anim.cpp
-	d3xp/anim/Anim_Blend.cpp
-	d3xp/anim/Anim_Import.cpp
-	d3xp/anim/Anim_Testmodel.cpp
-	d3xp/script/Script_Compiler.cpp
-	d3xp/script/Script_Interpreter.cpp
-	d3xp/script/Script_Program.cpp
-	d3xp/script/Script_Thread.cpp
-	d3xp/physics/Clip.cpp
-	d3xp/physics/Force.cpp
-	d3xp/physics/Force_Constant.cpp
-	d3xp/physics/Force_Drag.cpp
-	d3xp/physics/Force_Field.cpp
-	d3xp/physics/Force_Spring.cpp
-	d3xp/physics/Physics.cpp
-	d3xp/physics/Physics_AF.cpp
-	d3xp/physics/Physics_Actor.cpp
-	d3xp/physics/Physics_Base.cpp
-	d3xp/physics/Physics_Monster.cpp
-	d3xp/physics/Physics_Parametric.cpp
-	d3xp/physics/Physics_Player.cpp
-	d3xp/physics/Physics_RigidBody.cpp
-	d3xp/physics/Physics_Static.cpp
-	d3xp/physics/Physics_StaticMulti.cpp
-	d3xp/physics/Push.cpp
-	d3xp/Grabber.cpp
-	d3xp/physics/Force_Grab.cpp
-)
-
-add_globbed_headers(src_d3xp "d3xp")
 
 set(src_debuggerServer
 	tools/debugger/DebuggerBreakpoint.h
@@ -1129,9 +1041,6 @@ if (TOOLS AND MFC_FOUND AND MSVC)
 	# Particle Editor
 	file(GLOB src_particleeditor "tools/particle/*.cpp")
 	add_globbed_headers(src_particleeditor "tools/particle")
-	# PDA editor
-	file(GLOB src_pdaeditor "tools/pda/*.cpp")
-	add_globbed_headers(src_pdaeditor "tools/pda")
 	# Radiant ( Map editor )
 	file(GLOB src_map_editor "tools/radiant/*.cpp")
 	add_globbed_headers(src_map_editor "tools/radiant")
@@ -1170,7 +1079,6 @@ if (TOOLS AND MFC_FOUND AND MSVC)
 		${src_gui_editor}
 		${src_materialeditor}
 		${src_particleeditor}
-		${src_pdaeditor}
 		${src_map_editor}
 		${src_script_editor}
 		${src_sound_editor}
@@ -1309,16 +1217,9 @@ endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
 if(HARDLINK_GAME)
-	if(BASE)
+	if(GAME)
 		set(src_core ${src_core} ${src_game})
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")
-		if(D3XP)
-			message(WARNING "hardlinking the base game, d3xp will not be supported (disable BASE for D3XP support with HARDLINK_GAME)")
-		endif()
-		
-	elseif(D3XP)
-		set(src_core ${src_core} ${src_d3xp})
-		set(game_includes "${CMAKE_SOURCE_DIR}/d3xp")
 	endif()
 endif()# HARDLINK_GAME
 
@@ -1400,59 +1301,30 @@ endif()
 	endif()
 endif()
 
-if(BASE AND NOT HARDLINK_GAME)
+if(GAME AND NOT HARDLINK_GAME)
 	if (AROS)
-		add_executable(base ${src_game} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
-		target_link_libraries(base idlib dynmodglue)
-		set_target_properties(base PROPERTIES OUTPUT_NAME "base.aros-${AROS_ARCH}")
+		add_executable(game ${src_game} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
+		target_link_libraries(game idlib dynmodglue)
+		set_target_properties(game PROPERTIES OUTPUT_NAME "game.aros-${AROS_ARCH}")
 	else()
-		add_library(base SHARED ${src_game})
+		add_library(game SHARED ${src_game})
 	endif()
 	
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
 	
-	set_target_properties(base PROPERTIES PREFIX "")
-	set_target_properties(base PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
-	target_include_directories(base PRIVATE "${CMAKE_SOURCE_DIR}/game")
-	set_target_properties(base PROPERTIES LINK_FLAGS "${ldflags}")
-	set_target_properties(base PROPERTIES INSTALL_NAME_DIR "@executable_path")
+	set_target_properties(game PROPERTIES PREFIX "")
+	set_target_properties(game PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
+	target_include_directories(game PRIVATE "${CMAKE_SOURCE_DIR}/game")
+	set_target_properties(game PROPERTIES LINK_FLAGS "${ldflags}")
+	set_target_properties(game PROPERTIES INSTALL_NAME_DIR "@executable_path")
 	if (AROS)
-		target_link_libraries(base idlib dynmod)
+		target_link_libraries(game idlib dynmod)
 	else()
-		target_link_libraries(base idlib)
+		target_link_libraries(game idlib)
 	endif()
 
 	if(NOT APPLE AND NOT WIN32)
-		install(TARGETS base
-				RUNTIME DESTINATION "${bindir}"
-				LIBRARY DESTINATION "${libdir}"
-				ARCHIVE DESTINATION "${libdir}"
-		)
-	endif()
-endif()
-
-if(D3XP AND NOT HARDLINK_GAME)
-	if (AROS)
-		add_executable(d3xp ${src_d3xp} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
-		target_link_libraries(d3xp dynmodglue)
-		set_target_properties(d3xp PROPERTIES OUTPUT_NAME "d3xp.aros-${AROS_ARCH}")
-	else()
-		add_library(d3xp SHARED ${src_d3xp})
-	endif()
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_d3xp})
-	set_target_properties(d3xp PROPERTIES PREFIX "")
-	set_target_properties(d3xp PROPERTIES COMPILE_DEFINITIONS "GAME_DLL;_D3XP;CTF")
-	target_include_directories(d3xp PRIVATE "${CMAKE_SOURCE_DIR}/d3xp")
-	set_target_properties(d3xp PROPERTIES LINK_FLAGS "${ldflags}")
-	set_target_properties(d3xp PROPERTIES INSTALL_NAME_DIR "@executable_path")
-	if (AROS)
-		target_link_libraries(d3xp idlib dynmod)
-	else()
-		target_link_libraries(d3xp idlib)
-	endif()
-
-	if(NOT APPLE AND NOT WIN32)
-		install(TARGETS d3xp
+		install(TARGETS game
 				RUNTIME DESTINATION "${bindir}"
 				LIBRARY DESTINATION "${libdir}"
 				ARCHIVE DESTINATION "${libdir}"

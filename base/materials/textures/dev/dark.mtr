@@ -1,0 +1,5 @@
+material textures/dev/dark {
+	qer_editorimage	textures/dev/dark.tga
+	bumpmap		_flat
+	diffusemap	textures/dev/dark.tga
+}

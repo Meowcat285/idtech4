@@ -1,0 +1,37 @@
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	nocursor	1
+
+	windowDef Objective {
+		rect		20, 18, 400, 24
+		text		"gui::objective"
+		textscale	0.3
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Cores {
+		rect		20, 40, 200, 20
+		text		"gui::cores"
+		textscale	0.24
+		forecolor	1, 0.7, 0.3, 1
+	}
+
+	windowDef Health {
+		rect		20, 448, 200, 20
+		text		"gui::player_health"
+		textscale	0.35
+		forecolor	0.6, 0.9, 1, 1
+	}
+
+	windowDef Finished {
+		rect		0, 200, 640, 60
+		text		"Relay online"
+		textscale	0.8
+		textalign	1
+		forecolor	0.4, 0.9, 1, 0
+	}
+
+	onNamedEvent finished {
+		transition "Finished::forecolor" "0.4 0.9 1 0" "0.4 0.9 1 1" "1000" ;
+	}
+}

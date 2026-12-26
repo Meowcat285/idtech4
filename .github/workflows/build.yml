@@ -132,7 +132,7 @@ jobs:
 
     - name: Check that the package starts
       timeout-minutes: 2
-      # only shows the command line help, because there is no game data here
+      # only shows the command line help, because the build machines may not have usable OpenGL
       run: |
         # the game's exit code is always 1 after showing the help
         check() { { "$1" --help || true; } | grep "Commandline arguments"; }

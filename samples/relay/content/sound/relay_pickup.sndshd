@@ -1,0 +1,6 @@
+sound relay_pickup {
+	volume			-6
+	minDistance		5
+	maxDistance		20
+	sound/relay/pickup.wav
+}

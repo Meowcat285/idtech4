@@ -1,0 +1,7 @@
+// for the brushes of func_aas_obstacle entities
+material textures/editor/aasobstacle {
+	qer_editorimage	textures/editor/aasobstacle.tga
+	noshadows
+	nonsolid
+	aasobstacle
+}

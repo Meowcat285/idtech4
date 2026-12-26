@@ -470,9 +470,6 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 		if ( !touchClient ) {
 			return;
 		}
-		if ( static_cast< idPlayer * >( other )->spectating ) {
-			return;
-		}
 	} else if ( !touchOther ) {
 		return;
 	}

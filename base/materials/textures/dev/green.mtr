@@ -1,0 +1,5 @@
+material textures/dev/green {
+	qer_editorimage	textures/dev/green.tga
+	bumpmap		_flat
+	diffusemap	textures/dev/green.tga
+}

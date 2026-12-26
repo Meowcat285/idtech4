@@ -17,7 +17,6 @@ framework/DeclAF.h
 framework/DeclEntityDef.h
 framework/DeclFX.h
 framework/DeclManager.h
-framework/DeclPDA.h
 framework/DeclParticle.h
 framework/DeclSkin.h
 framework/DeclTable.h

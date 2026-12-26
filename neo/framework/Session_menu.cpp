@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/AsyncNetwork.h"
 #include "framework/FileSystem.h"
 #include "framework/Console.h"
+#include "framework/Project.h"
 #include "framework/Game.h"
 #include "sound/sound.h"
 #include "ui/UserInterface.h"
@@ -58,7 +59,7 @@ idSessionLocal::StartMainMenu
 ==============
 */
 void idSessionLocal::StartMenu( bool playIntro ) {
-	if ( guiActive == guiMainMenu ) {
+	if ( !guiMainMenu || guiActive == guiMainMenu ) {
 		return;
 	}
 
@@ -78,12 +79,6 @@ void idSessionLocal::StartMenu( bool playIntro ) {
 	SetGUI( guiMainMenu, NULL );
 	guiMainMenu->HandleNamedEvent( playIntro ? "playIntro" : "noIntro" );
 
-
-	if(fileSystem->HasD3XP()) {
-		guiMainMenu->SetStateString("game_list", common->GetLanguageDict()->GetString( "#str_07202" ));
-	} else {
-		guiMainMenu->SetStateString("game_list", common->GetLanguageDict()->GetString( "#str_07212" ));
-	}
 
 	console->Close();
 
@@ -155,7 +150,6 @@ void idSessionLocal::GetSaveGameList( idStrList &fileList, idList<fileTIME_T> &f
 	int i;
 	idFileList *files;
 
-	// NOTE: no fs_game_base for savegames
 	idStr game = cvarSystem->GetCVarString( "fs_game" );
 	if( game.Length() ) {
 		files = fileSystem->ListFiles( "savegames", ".save", false, false, game );
@@ -228,62 +222,6 @@ void idSessionLocal::SetSaveGameGuiVars( void ) {
 
 /*
 ===============
-idSessionLocal::SetModsMenuGuiVars
-===============
-*/
-void idSessionLocal::SetModsMenuGuiVars( void ) {
-	int i;
-	idModList *list = fileSystem->ListMods();
-
-	modsList.SetNum( list->GetNumMods() );
-
-	// Build the gui list
-	for ( i = 0; i < list->GetNumMods(); i++ ) {
-		guiActive->SetStateString( va("modsList_item_%i", i), list->GetDescription( i ) );
-		modsList[i] = list->GetMod( i );
-	}
-	guiActive->DeleteStateVar( va("modsList_item_%i", list->GetNumMods()) );
-	guiActive->SetStateString( "modsList_sel_0", "-1" );
-
-	fileSystem->FreeModList( list );
-}
-
-
-/*
-===============
-idSessionLocal::SetMainMenuSkin
-===============
-*/
-void idSessionLocal::SetMainMenuSkin( void ) {
-	// skins
-	idStr str = cvarSystem->GetCVarString( "mod_validSkins" );
-	idStr uiSkin = cvarSystem->GetCVarString( "ui_skin" );
-	idStr skin;
-	int skinId = 1;
-	int count = 1;
-	while ( str.Length() ) {
-		int n = str.Find( ";" );
-		if ( n >= 0 ) {
-			skin = str.Left( n );
-			str = str.Right( str.Length() - n - 1 );
-		} else {
-			skin = str;
-			str = "";
-		}
-		if ( skin.Icmp( uiSkin ) == 0 ) {
-			skinId = count;
-		}
-		count++;
-	}
-
-	for ( int i = 0; i < count; i++ ) {
-		guiMainMenu->SetStateInt( va( "skin%i", i+1 ), 0 );
-	}
-	guiMainMenu->SetStateInt( va( "skin%i", skinId ), 1 );
-}
-
-/*
-===============
 idSessionLocal::SetPbMenuGuiVars
 ===============
 */
@@ -308,6 +246,8 @@ void idSessionLocal::SetMainMenuGuiVars( void ) {
 	// key bind names
 	guiMainMenu->SetKeyBindingNames();
 
+	guiMainMenu->SetStateString( "project_name", fileSystem->GetProject().GetName() );
+
 	// flag for in-game menu
 	if ( mapSpawned ) {
 		guiMainMenu->SetStateString( "inGame", IsMultiplayer() ? "2" : "1" );
@@ -315,15 +255,7 @@ void idSessionLocal::SetMainMenuGuiVars( void ) {
 		guiMainMenu->SetStateString( "inGame", "0" );
 	}
 
-	SetCDKeyGuiVars( );
-	guiMainMenu->SetStateString( "nightmare", cvarSystem->GetCVarBool( "g_nightmare" ) ? "1" : "0" );
-	guiMainMenu->SetStateString( "browser_levelshot", "guis/assets/splash/pdtempa" );
 
-	SetMainMenuSkin();
-	// Mods Menu
-	SetModsMenuGuiVars();
-
-	guiMsg->SetStateString( "visible_hasxp", fileSystem->HasD3XP() ? "1" : "0" );
 
 	guiMainMenu->SetStateString( "driver_prompt", "0" );
 
@@ -559,35 +491,6 @@ void idSessionLocal::UpdateMPLevelShot( void ) {
 	guiMainMenu->SetStateString( "current_levelshot", screenshot );
 }
 
-// helper function to load a mod (from mods menu)
-static void loadMod ( const idStr& modName ) {
-	// add special case for mods known to need fs_game_base d3xp
-	static const char* d3xpMods[] = {
-		// TODO: if there are more mods that need d3xp as base
-		// (and that are supported by dhewm3), add them here
-		"bloodmod_roe",
-		"d3le", // The Lost Mission
-		"librecoopd3xp",
-		"perfected_roe",
-		"sikkmodd3xp",
-		// Doom 3: Phobos (they haven't released source yet, so it won't work yet,
-		//                 but ain't I ever the optimist..)
-		"tfphobos"
-	};
-	const char* baseMod = "";
-	for ( int i=0; i < sizeof(d3xpMods)/sizeof(d3xpMods[0]); ++i ) {
-		if ( modName.Icmp( d3xpMods[i] ) == 0 ) {
-			baseMod = "d3xp";
-			break;
-		}
-	}
-
-	cvarSystem->SetCVarString( "fs_game", modName );
-	cvarSystem->SetCVarString( "fs_game_base", baseMod );
-
-	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reloadEngine menu\n" );
-}
-
 /*
 ==============
 idSessionLocal::HandleMainMenuCommands
@@ -616,10 +519,15 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 
 		if ( !idStr::Icmp( cmd, "startGame" ) ) {
 			cvarSystem->SetCVarInteger( "g_skill", guiMainMenu->State().GetInt( "skill" ) );
-			if ( icmd < args.Argc() ) {
-				StartNewGame( args.Argv( icmd++ ) );
-			} else {
-				StartNewGame( "game/mars_city1" );
+			// without a map this starts on the first map of the project
+			const char *map = ( icmd < args.Argc() ) ? args.Argv( icmd++ ) : fileSystem->GetProject().GetStartMap();
+			if ( !map[0] ) {
+				common->Warning( "startGame: no map given and the project has no start map" );
+				continue;
+			}
+			StartNewGame( map );
+			if ( !guiIntro ) {
+				continue;
 			}
 			// need to do this here to make sure com_frameTime is correct or the gui activates with a time that
 			// is "however long map load took" time in the past
@@ -638,12 +546,6 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			return;
 		}
 
-		if ( !idStr::Icmp( cmd, "loadMod" ) ) {
-			int choice = guiActive->State().GetInt( "modsList_sel_0" );
-			if ( choice >= 0 && choice < modsList.Num() ) {
-				loadMod( modsList[ choice ] );
-			}
-		}
 
 		if ( !idStr::Icmp( cmd, "UpdateServers" ) ) {
 			if ( guiActive->State().GetBool( "lanSet" ) ) {
@@ -712,7 +614,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 		if ( !idStr::Icmp( cmd, "MAPScan" ) ) {
 			const char *gametype = cvarSystem->GetCVarString( "si_gameType" );
 			if ( gametype == NULL || *gametype == 0 || idStr::Icmp( gametype, "singleplayer" ) == 0 ) {
-				gametype = "Deathmatch";
+				gametype = "multiplayer";
 			}
 
 			int i, num;
@@ -837,15 +739,6 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			return;
 		}
 
-		if ( !idStr::Icmp( cmd, "mpSkin")) {
-			idStr skin;
-			if ( args.Argc() - icmd >= 1 ) {
-				skin = args.Argv( icmd++ );
-				cvarSystem->SetCVarString( "ui_skin", skin );
-				SetMainMenuSkin();
-			}
-			continue;
-		}
 
 		if ( !idStr::Icmp( cmd, "close" ) ) {
 			// if we aren't in a game, the menu can't be closed
@@ -1033,11 +926,6 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			continue;
 		}
 
-		if ( !idStr::Icmp( cmd, "SetCDKey" ) ) {
-			// we can't do this from inside the HandleMainMenuCommands code, otherwise the message box stuff gets confused
-			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "promptKey\n" );
-			continue;
-		}
 
 		if ( !idStr::Icmp( cmd, "CheckUpdate" ) ) {
 			idAsyncNetwork::client.SendVersionCheck();
@@ -1049,28 +937,8 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			continue;
 		}
 
-		if ( !idStr::Icmp( cmd, "checkKeys" ) ) {
-#if ID_ENFORCE_KEY
-			// not a strict check so you silently auth in the background without bugging the user
-			if ( !session->CDKeysAreValid( false ) ) {
-				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "promptKey force" );
-				cmdSystem->ExecuteCommandBuffer();
-			}
-#endif
-			continue;
-		}
 
 		// triggered from mainmenu or mpmain
-		if ( !idStr::Icmp( cmd, "punkbuster" ) ) {
-			idStr vcmd;
-			if ( args.Argc() - icmd >= 1 ) {
-				vcmd = args.Argv( icmd++ );
-			}
-			// filtering PB based on enabled/disabled
-			idAsyncNetwork::client.serverList.ApplyFilter( );
-			SetPbMenuGuiVars();
-			continue;
-		}
 	}
 }
 
@@ -1097,11 +965,6 @@ void idSessionLocal::HandleChatMenuCommands( const char *menuCommand ) {
 		}
 		if ( idStr::Icmp( cmd, "chatabort" ) == 0 ) {
 			//chat.chatMode = CHAT_NONE;
-			continue;
-		}
-		if ( idStr::Icmp( cmd, "netready" ) == 0 ) {
-			bool b = cvarSystem->GetCVarBool( "ui_ready" );
-			cvarSystem->SetCVarBool( "ui_ready", !b );
 			continue;
 		}
 		if ( idStr::Icmp( cmd, "netstart" ) == 0 ) {
@@ -1302,7 +1165,6 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 	}
 
 	guiMsg->SetStateString( "visible_entry", "0" );
-	guiMsg->SetStateString( "visible_cdkey", "0" );
 	switch ( type ) {
 		case MSG_INFO:
 			guiMsg->SetStateString( "mid", "" );
@@ -1345,32 +1207,6 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 			guiMsg->SetStateString( "visible_entry", "1" );
 			guiMsg->HandleNamedEvent( "Prompt" );
 			break;
-		case MSG_CDKEY:
-			guiMsg->SetStateString( "left", common->GetLanguageDict()->GetString( "#str_04339" ) );
-			guiMsg->SetStateString( "right", common->GetLanguageDict()->GetString( "#str_04340" ) );
-			guiMsg->SetStateString( "visible_msgbox", "0" );
-			guiMsg->SetStateString( "visible_cdkey", "1" );
-			guiMsg->SetStateString( "visible_hasxp", fileSystem->HasD3XP() ? "1" : "0" );
-			// the current cdkey / xpkey values may have bad/random data in them
-			// it's best to avoid printing them completely, unless the key is good
-			if ( cdkey_state == CDKEY_OK ) {
-				guiMsg->SetStateString( "str_cdkey", cdkey );
-				guiMsg->SetStateString( "visible_cdchk", "0" );
-			} else {
-				guiMsg->SetStateString( "str_cdkey", "" );
-				guiMsg->SetStateString( "visible_cdchk", "1" );
-			}
-			guiMsg->SetStateString( "str_cdchk", "" );
-			if ( xpkey_state == CDKEY_OK ) {
-				guiMsg->SetStateString( "str_xpkey", xpkey );
-				guiMsg->SetStateString( "visible_xpchk", "0" );
-			} else {
-				guiMsg->SetStateString( "str_xpkey", "" );
-				guiMsg->SetStateString( "visible_xpchk", "1" );
-			}
-			guiMsg->SetStateString( "str_xpchk", "" );
-			guiMsg->HandleNamedEvent( "CDKey" );
-			break;
 		case MSG_WAIT:
 			break;
 		default:
@@ -1404,20 +1240,6 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 			} else {
 				return NULL;
 			}
-		} else if ( type == MSG_CDKEY ) {
-			if ( msgRetIndex == 0 ) {
-				// the visible_ values distinguish looking at a valid key, or editing it
-				sprintf( msgFireBack[ 0 ], "%1s;%16s;%2s;%1s;%16s;%2s",
-						 guiMsg->State().GetString( "visible_cdchk" ),
-						 guiMsg->State().GetString( "str_cdkey" ),
-						 guiMsg->State().GetString( "str_cdchk" ),
-						 guiMsg->State().GetString( "visible_xpchk" ),
-						 guiMsg->State().GetString( "str_xpkey" ),
-						 guiMsg->State().GetString( "str_xpchk" ) );
-				return msgFireBack[ 0 ].c_str();
-			} else {
-				return NULL;
-			}
 		} else {
 			return msgFireBack[ msgRetIndex ].c_str();
 		}
@@ -1444,7 +1266,6 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char 
 	guiMsg->SetStateString( "visible_waitbox", "0" );
 
 	guiMsg->SetStateString( "visible_entry", "0" );
-	guiMsg->SetStateString( "visible_cdkey", "0" );
 
 	guiMsg->SetStateString( "mid", "Cancel" );
 	guiMsg->SetStateString( "visible_mid", "1" );
@@ -1672,15 +1493,3 @@ void idSessionLocal::HandleNoteCommands( const char *menuCommand ) {
 	}
 }
 
-/*
-===============
-idSessionLocal::SetCDKeyGuiVars
-===============
-*/
-void idSessionLocal::SetCDKeyGuiVars( void ) {
-	if ( !guiMainMenu ) {
-		return;
-	}
-	guiMainMenu->SetStateString( "str_d3key_state", common->GetLanguageDict()->GetString( va( "#str_071%d", 86 + cdkey_state ) ) );
-	guiMainMenu->SetStateString( "str_xpkey_state", common->GetLanguageDict()->GetString( va( "#str_071%d", 86 + xpkey_state ) ) );
-}

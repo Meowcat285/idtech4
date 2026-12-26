@@ -1,0 +1,9 @@
+entityDef info_player_spawn {
+	"editor_color"				"1 0.5 0"
+	"editor_mins"				"-16 -16 0"
+	"editor_maxs"				"16 16 68"
+	"editor_showangle"			"1"
+	"editor_usage"				"Where players spawn in a multiplayer map."
+
+	"spawnclass"				"idPlayerStart"
+}

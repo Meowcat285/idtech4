@@ -1,0 +1,8 @@
+material textures/relay/lamp {
+	qer_editorimage	_white
+	noshadows
+	{
+		map		_white
+		color	0.85, 0.92, 1, 1
+	}
+}

@@ -1,0 +1,93 @@
+// Message boxes of the engine, see idSessionLocal::MessageBox
+
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	backcolor	0, 0, 0, 0.6
+	menugui		1
+
+	windowDef Box {
+		rect		120, 150, 400, 180
+		backcolor	0.1, 0.12, 0.15, 1
+		bordersize	1
+		bordercolor	0.5, 0.55, 0.6, 1
+
+		windowDef Title {
+			rect		16, 10, 368, 24
+			text		"gui::title"
+			textscale	0.3
+			forecolor	1, 0.7, 0.3, 1
+		}
+
+		windowDef Message {
+			rect		16, 42, 368, 80
+			text		"gui::message"
+			textscale	0.24
+			forecolor	1, 1, 1, 1
+		}
+
+		editDef Entry {
+			rect		16, 104, 368, 20
+			visible		"gui::visible_entry"
+			backcolor	0, 0, 0, 1
+			textscale	0.24
+			forecolor	1, 1, 1, 1
+			maxchars	64
+			text		"gui::str_entry"
+		}
+
+		windowDef Progress {
+			rect		16, 104, "368 * ( gui::progress / 100 )", 12
+			visible		"gui::visible_waitbox"
+			backcolor	1, 0.7, 0.3, 1
+		}
+
+		windowDef Left {
+			rect		90, 140, 100, 26
+			visible		"gui::visible_left"
+			backcolor	0.2, 0.24, 0.3, 1
+			text		"gui::left"
+			textscale	0.26
+			textalign	1
+			textaligny	3
+			forecolor	1, 1, 1, 1
+			hovercolor	1, 0.7, 0.3, 1
+			onAction {
+				set "cmd" "left" ;
+			}
+		}
+
+		windowDef Mid {
+			rect		150, 140, 100, 26
+			visible		"gui::visible_mid"
+			backcolor	0.2, 0.24, 0.3, 1
+			text		"gui::mid"
+			textscale	0.26
+			textalign	1
+			textaligny	3
+			forecolor	1, 1, 1, 1
+			hovercolor	1, 0.7, 0.3, 1
+			onAction {
+				set "cmd" "mid" ;
+			}
+		}
+
+		windowDef Right {
+			rect		210, 140, 100, 26
+			visible		"gui::visible_right"
+			backcolor	0.2, 0.24, 0.3, 1
+			text		"gui::right"
+			textscale	0.26
+			textalign	1
+			textaligny	3
+			forecolor	1, 1, 1, 1
+			hovercolor	1, 0.7, 0.3, 1
+			onAction {
+				set "cmd" "right" ;
+			}
+		}
+	}
+
+	onNamedEvent Prompt {
+		setFocus "Entry" ;
+	}
+}

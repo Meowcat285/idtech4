@@ -45,10 +45,6 @@ If you have questions concerning this license or the applicable additional terms
 #define MD5_CAMERA_EXT			"md5camera"
 #define MD5_VERSION				10
 
-// FIXME: these are only here for d3xp and can go together with it
-#define MD5_MESH_EXT			"md5mesh"
-#define MD5_ANIM_EXT			"md5anim"
-
 // using shorts for triangle indexes can save a significant amount of traffic, but
 // to support the large models that renderBump loads, they need to be 32 bits
 #if 1

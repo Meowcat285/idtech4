@@ -1,0 +1,6 @@
+// for the brushes of trigger entities
+material textures/common/trigger {
+	qer_editorimage	textures/editor/trigger.tga
+	noshadows
+	trigger
+}

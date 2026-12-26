@@ -16,7 +16,7 @@ staging=build/staging
 packages=build/packages
 pkg="$staging/$name"
 rm -rf "$staging" "$packages"
-mkdir -p "$pkg/base" "$packages"
+mkdir -p "$pkg" "$packages"
 
 case "$os" in
 	linux)
@@ -49,13 +49,9 @@ cp -R "$bin/dhewm3$exe" "$pkg/"
 if [ "$os" != macos ]; then
 	cp "$bin/dhewm3ded$exe" "$pkg/"
 fi
-cp "$bin/base$lib" "$pkg/"
-cp base/gamepad.cfg "$pkg/base/"
-if [ -e "$bin/d3xp$lib" ]; then
-	cp "$bin/d3xp$lib" "$pkg/"
-	mkdir "$pkg/d3xp"
-	cp base/gamepad-d3xp.cfg "$pkg/d3xp/"
-fi
+cp "$bin/game$lib" "$pkg/"
+# content of the engine, and the sample projects
+cp -R base samples "$pkg/"
 
 cp COPYING.txt "$pkg/"
 cp Changelog.md "$pkg/Changelog.txt"

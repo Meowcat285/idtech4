@@ -1,0 +1,10 @@
+entityDef target_endlevel {
+	"editor_color"				"0.2 0.7 0.7"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"Goes to another map."
+	"editor_var nextMap"		"map to load"
+	"editor_bool endOfGame"		"go back to the main menu instead"
+
+	"spawnclass"				"idTarget_EndLevel"
+}

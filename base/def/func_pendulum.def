@@ -1,0 +1,10 @@
+entityDef func_pendulum {
+	"editor_color"				"0 0.5 0.8"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"Swings around its origin."
+	"editor_float speed"		"how many degrees it swings to each side"
+	"editor_float phase"		"where in the cycle it starts, 0 to 1"
+
+	"spawnclass"				"idPendulum"
+}

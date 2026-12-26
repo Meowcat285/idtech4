@@ -1,0 +1,6 @@
+material textures/common/playerclip {
+	qer_editorimage	textures/editor/playerclip.tga
+	noshadows
+	nonsolid
+	playerclip
+}
