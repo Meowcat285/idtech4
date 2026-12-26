@@ -59,9 +59,6 @@ include(GNUInstallDirs)
 
 option(CORE			"Build the core" ON)
 option(GAME			"Build the game framework library" ON)
-if(MSVC)
-	option(TOOLS		"Build the tools game code (Visual Studio only)" OFF)
-endif()
 option(DEDICATED	"Build the dedicated server" OFF)
 option(QT_VIEWPORT	"Build the prototype of the engine's view in a Qt window (requires Qt 6)" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
@@ -212,17 +209,7 @@ endif()
 set(D3_COMPILER_IS_CLANG FALSE)
 set(D3_COMPILER_IS_GCC_OR_CLANG FALSE)
 
-if(MSVC)
-	# This is required for tools on windows.
-	find_package(MFC)
-	
-	if(TOOLS AND NOT MFC_FOUND)
-		message(SEND_ERROR "MFC ('Microsoft Foundation Classes for C++') couldn't be found, but is needed for TOOLS!")
-		message(FATAL_ERROR "If you're using VS2013, you'll also need the 'Multibyte MFC Library for Visual Studio 2013': https://www.microsoft.com/en-us/download/details.aspx?id=40770 (VS2015 and 2017 include that in the default MFC package)")
-	endif()
-
-else() # not MSVC
-
+if(NOT MSVC)
 if(NOT WIN32)
 	# libbacktrace support - TODO: might work with MinGW? we don't have a crash handler for win32 though..
 	include(CheckCSourceCompiles)
@@ -829,102 +816,10 @@ set(src_core
 	${src_renderbump}
 	${src_snd}
 	${src_ui}
-	${src_tools}
 )
 
 set(src_stub_openal		sys/stub/openal_stub.cpp)
 set(src_stub_gl			sys/stub/stub_gl.cpp)
-
-
-set(src_tools
-	tools/guied/GEWindowWrapper_stub.cpp
-)
-
-# TODO: add_globbed_headers(src_tools "tools/guied")
-
-# Begin normal tools code
-if (TOOLS AND MFC_FOUND AND MSVC)
-	set(ALLOWRESOURCES ON)
-	# Common files.
-	file(GLOB src_comafx "tools/comafx/*.cpp")
-	add_globbed_headers(src_comafx "tools/comafx")
-	file(GLOB_RECURSE src_tools_common "tools/common/*.cpp")
-	add_globbed_headers(src_tools_common "tools/common")
-
-	#Compilers.
-	# DG: this is always added, why add it again? file(GLOB src_compiler_renderbump "neo/tools/compilers/renderbump/*.cpp")
-	file(GLOB src_compiler_roqvq	  "tools/compilers/roqvq/*.cpp") # FIXME: some of those were added before
-	add_globbed_headers(src_compiler_roqvq "tools/compilers/roqvq")
-	#tools
-	# Articulated Frame editor.
-	file(GLOB src_afeditor "tools/af/*.cpp")
-	add_globbed_headers(src_afeditor "tools/af")
-	# Declaration editor
-	file(GLOB src_decleditor "tools/decl/*.cpp")
-	add_globbed_headers(src_decleditor "tools/decl")
-	# GUI Editor.
-	file(GLOB src_gui_editor "tools/guied/*.cpp")
-	add_globbed_headers(src_gui_editor "tools/guied")
-	# Material editor
-	file(GLOB src_materialeditor "tools/materialeditor/*.cpp")
-	add_globbed_headers(src_materialeditor "tools/materialeditor")
-	# Particle Editor
-	file(GLOB src_particleeditor "tools/particle/*.cpp")
-	add_globbed_headers(src_particleeditor "tools/particle")
-	# Radiant ( Map editor )
-	file(GLOB src_map_editor "tools/radiant/*.cpp")
-	add_globbed_headers(src_map_editor "tools/radiant")
-	# Script editor
-	file(GLOB src_script_editor "tools/script/*.cpp")
-	add_globbed_headers(src_script_editor "tools/script")
-	# Script Debugger
-	set(src_debuggerClient
-		tools/debugger/DebuggerClient.h
-		tools/debugger/DebuggerClient.cpp
-		tools/debugger/DebuggerApp.h
-		tools/debugger/DebuggerApp.cpp
-		tools/debugger/DebuggerQuickWatchDlg.h
-		tools/debugger/DebuggerQuickWatchDlg.cpp
-		tools/debugger/DebuggerWindow.h
-		tools/debugger/DebuggerWindow.cpp
-		tools/debugger/DebuggerFindDlg.h
-		tools/debugger/DebuggerFindDlg.cpp
-	)
-	set(src_script_debugger
-		${src_debuggerServer}
-		${src_debuggerClient}
-	)
-	# sound editor?
-	file(GLOB src_sound_editor "tools/sound/*.cpp")
-	add_globbed_headers(src_sound_editor "tools/sound")
-	
-
-	# The numerous tools in a nice list.
-	list(APPEND src_editor_tools
-		${src_comafx}
-		${src_tools_common}
-		${src_compiler_renderbump}
-		${src_afeditor}
-		${src_decleditor}
-		${src_gui_editor}
-		${src_materialeditor}
-		${src_particleeditor}
-		${src_map_editor}
-		${src_script_editor}
-		${src_sound_editor}
-		${src_script_debugger}
-		"tools/edit_public.h"
-		"tools/edit_gui_common.h"
-		)
-	SET(CMAKE_MFC_FLAG 2)
-	set(TOOLS_DEFINES "ID_ALLOW_TOOLS;_AFXDLL")
-else()
-	set(src_editor_tools "tools/edit_stub.cpp" "tools/edit_public.h" "tools/debugger/debugger_common.h")
-	list(APPEND src_editor_tools
-		${src_debuggerServer}
-	)
-endif()
-
 
 if(APPLE)
 	set(OSX_RESOURCE_FILES
@@ -976,13 +871,7 @@ elseif(WIN32)
 		sys/glimp.cpp
 	)
 
-	if(TOOLS)
-		set(src_sys_core ${src_sys_core} "sys/win32/rc/doom.rc")
-	else()
-		# adding both .rc files breaks the build, but I think it only contains the icon
-		# and doom.rc also contains that (+icons for editor etc, AFAIK), so this is fine
-		set(src_sys_core ${src_sys_core} "${CMAKE_SOURCE_DIR}/sys/win32/rc/dhewm3.rc" )
-	endif()
+	set(src_sys_core ${src_sys_core} "${CMAKE_SOURCE_DIR}/sys/win32/rc/dhewm3.rc" )
 
 else()
 	set(src_sys_base
@@ -1024,21 +913,20 @@ if(CORE)
 		${src_sys_base}
 		${src_sys_core}
 		${src_imgui}
-		${src_editor_tools}
+		${src_debuggerServer}
 	)
 	
 	# the project that Visual Studio starts for debugging (instead of trying to launch ALL_BUILD ...)
 	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${DHEWM3BINARY})
 
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui} ${src_editor_tools})
+	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui} ${src_debuggerServer})
 
 	target_include_directories(${DHEWM3BINARY} PRIVATE "${CMAKE_SOURCE_DIR}/libs/imgui")
 
 if(HARDLINK_GAME)
-	set_target_properties(${DHEWM3BINARY} PROPERTIES COMPILE_DEFINITIONS "${TOOLS_DEFINES}")
 	target_include_directories(${DHEWM3BINARY} PRIVATE ${game_includes})
 else()
-	set_target_properties(${DHEWM3BINARY} PROPERTIES COMPILE_DEFINITIONS "__DOOM_DLL__;${TOOLS_DEFINES}")
+	set_target_properties(${DHEWM3BINARY} PROPERTIES COMPILE_DEFINITIONS "__DOOM_DLL__")
 endif()
 	set_target_properties(${DHEWM3BINARY} PROPERTIES LINK_FLAGS "${ldflags}")
 	set_target_properties(${DHEWM3BINARY} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/sys/osx/Info.plist)
