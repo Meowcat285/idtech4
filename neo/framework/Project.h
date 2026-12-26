@@ -63,7 +63,7 @@ If you have questions concerning this license or the applicable additional terms
 					the start map and the engine's own menu opens with escape
 	"gameLibrary"	name of the library in binaries/, without extension. Projects
 					without one run on the game library that ships with the engine
-	"shippingExclude"	commands and cvars that players can't use, separated by
+	"shippingHidden"	commands and cvars that players can't use, separated by
 					spaces. * stands for any text. Only used in shipping versions
 	"shipping"		1 in shipping versions, the launcher sets it when it exports one
 
@@ -106,7 +106,7 @@ public:
 	const char *		GetMainMenu( void ) const { return settings.GetString( "mainMenu" ); }
 	const char *		GetGameLibrary( void ) const { return settings.GetString( "gameLibrary" ); }
 	bool				IsShipping( void ) const { return settings.GetBool( "shipping" ); }
-	void				GetShippingExclude( idStrList &names ) const;
+	void				GetShippingHidden( idStrList &names ) const;
 
 						// call Validate after changing these
 	idDict				settings;

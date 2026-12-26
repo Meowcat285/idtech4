@@ -187,11 +187,11 @@ static void TestWindow( const QString &location, const QDir &pictures ) {
 ================
 StartsWithProject
 
-Runs an exported game until it says in its log which project it loaded and that noclip is excluded, if it should be.
+Runs an exported game until it says in its log which project it loaded and that noclip is hidden, if it should be.
 That happens before it needs OpenGL, which build machines may not have
 ================
 */
-static bool StartsWithProject( const exportJob_t &job, const QString &name, bool excluded ) {
+static bool StartsWithProject( const exportJob_t &job, const QString &name, bool hidden ) {
 	QString program = job.target + "/" + job.program;
 	QString log;
 	QProcess game;
@@ -222,7 +222,7 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name, bool
 			const int start = text.indexOf( QString( "Project '%1' from " ).arg( name ) );
 			found = start >= 0 && text.mid( start ).section( '\n', 0, 0 ).contains( "/exports/" + QFileInfo( job.target ).fileName() + "/" );
 			// this line comes right before the first one of the declaration manager
-			found = found && text.indexOf( "Initializing Decls", start ) >= 0 && text.contains( "'noclip' isn't available" ) == excluded;
+			found = found && text.indexOf( "Initializing Decls", start ) >= 0 && text.contains( "'noclip' is hidden" ) == hidden;
 		}
 		if ( ended ) {
 			break;
@@ -261,7 +261,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	WriteFile( location + "/Space Game/content/.hidden", "x" );
 	WriteFile( location + "/Space Game/content/maps/start.map.bak", "x" );
 	WriteFile( location + "/Space Game/content/maps/other.map", "x" );
-	WriteFile( file, "project 1 {\n\t\"name\" \"Space Game\"\n\t\"startMap\" \"start\"\n\t\"shippingExclude\" \"god noc*\"\n}\n" );
+	WriteFile( file, "project 1 {\n\t\"name\" \"Space Game\"\n\t\"startMap\" \"start\"\n\t\"shippingHidden\" \"god noc*\"\n}\n" );
 
 	Check( "no export into the project", !PrepareExport( file, program, location + "/Space Game/export", EXPORT_SHIPPING, job, error ) );
 	Check( "no export without an engine", !PrepareExport( file, QString(), exports, EXPORT_SHIPPING, job, error ) );
@@ -271,7 +271,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	ok = ok && RunExport( job, filesDone, cancel, error );
 	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
 	Check( "export for shipping", ok && IsOldExport( job.target ) );
-	Check( "the exported game finds its project and leaves out a command", ok && StartsWithProject( job, "Space Game", true ) );
+	Check( "the exported game finds its project and hides a command", ok && StartsWithProject( job, "Space Game", true ) );
 	bool clean = true;
 	for ( const QPair<QString, QString> &entry : job.files ) {
 		clean &= !entry.second.endsWith( ".hidden" ) && !entry.second.endsWith( ".bak" );

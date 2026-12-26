@@ -190,14 +190,14 @@ void idProject::Write( idStr &text ) const {
 
 /*
 ===============
-idProject::GetShippingExclude
+idProject::GetShippingHidden
 ===============
 */
-void idProject::GetShippingExclude( idStrList &names ) const {
+void idProject::GetShippingHidden( idStrList &names ) const {
 	idStr name;
 
 	names.Clear();
-	for ( const char *s = settings.GetString( "shippingExclude" ); ; s++ ) {
+	for ( const char *s = settings.GetString( "shippingHidden" ); ; s++ ) {
 		if ( s[ 0 ] > ' ' ) {
 			name += s[ 0 ];
 		} else {

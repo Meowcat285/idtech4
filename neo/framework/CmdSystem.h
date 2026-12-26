@@ -111,12 +111,12 @@ public:
 
 						// Commands and cvars that the user can't use. The names can have wildcards.
 						// They still work for the engine, the game and GUIs.
-	virtual void		SetExcluded( const idStrList &names ) = 0;
-	virtual bool		IsExcluded( const char *name ) const = 0;
-						// Returns true if the command is excluded or would change an excluded cvar.
-	virtual bool		IsExcludedCommand( const idCmdArgs &args ) const = 0;
+	virtual void		SetHidden( const idStrList &names ) = 0;
+	virtual bool		IsHidden( const char *name ) const = 0;
+						// Returns true if the command is hidden or would change a hidden cvar.
+	virtual bool		IsHiddenCommand( const idCmdArgs &args ) const = 0;
 						// Like BufferCommandText, but for text from the user: the console, key bindings
-						// and config files. Leaves out excluded commands.
+						// and config files. Leaves out hidden commands.
 	virtual void		BufferUserText( cmdExecution_t exec, const char *text ) = 0;
 
 						// Default argument completion functions.

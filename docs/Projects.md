@@ -52,25 +52,25 @@ The number is the version of the format.
 | `startMap` | map that a new game starts on, relative to `content/maps` |
 | `mainMenu` | GUI to use as main menu. Without one the game goes straight to the start map, and Escape opens the menu that comes with the engine |
 | `gameLibrary` | name of the library in `binaries/`, without extension. Projects without one use the library that comes with the engine |
-| `shippingExclude` | commands and CVars that a shipping version leaves out, see [below](#shipping-versions). Nothing by default |
+| `shippingHidden` | commands and CVars that a shipping version hides, see [below](#shipping-versions). Nothing by default |
 | `shipping` | `1` in a shipping version. The launcher sets it when it exports one |
 
 Keys that the engine doesn't know are kept, so tools can store their own settings.
 
 ### Shipping versions
 
-Players of a finished game have the console too, with everything in it. A project can leave out commands and CVars,
+Players of a finished game have the console too, with everything in it. A project can hide commands and CVars,
 for example ones that would spoil a puzzle:
 
-`"shippingExclude"	"noclip notarget g_debug*"`
+`"shippingHidden"	"noclip notarget g_debug*"`
 
 The names are separated by spaces, and `*` stands for any text. Only versions that the launcher exports for shipping
-leave them out. Everywhere else they work, and the engine warns about names that don't exist.
+hide them. Everywhere else they work, and the engine warns about names that don't exist.
 
 - They can't be used in the console, in key bindings, in config files or on the command line, and lists and completion
-  don't show them. The engine, the game's code and its GUIs can still use them, so excluding `map` doesn't stop the game
+  don't show them. The engine, the game's code and its GUIs can still use them, so hiding `map` doesn't stop the game
   from changing maps.
-- An excluded CVar has the value that `project.cfg` gives it, or its default. The settings menu can still change it, but
+- A hidden CVar has the value that `project.cfg` gives it, or its default. The settings menu can still change it, but
   the change isn't saved.
 - This isn't a protection. The project file is plain text next to the game, so players can remove the line.
 

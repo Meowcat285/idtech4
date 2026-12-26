@@ -768,7 +768,7 @@ idCVarSystemLocal::CommandCompletion
 */
 void idCVarSystemLocal::CommandCompletion( void(*callback)( const char *s ) ) {
 	for( int i = 0; i < cvars.Num(); i++ ) {
-		if ( !cmdSystem->IsExcluded( cvars[i]->GetName() ) ) {
+		if ( !cmdSystem->IsHidden( cvars[i]->GetName() ) ) {
 			callback( cvars[i]->GetName() );
 		}
 	}
@@ -784,7 +784,7 @@ void idCVarSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( c
 
 	args.TokenizeString( cmdString, false );
 
-	if ( cmdSystem->IsExcluded( args.Argv( 0 ) ) ) {
+	if ( cmdSystem->IsHidden( args.Argv( 0 ) ) ) {
 		return;
 	}
 
@@ -859,14 +859,14 @@ void idCVarSystemLocal::RemoveFlaggedAutoCompletion( int flags ) {
 idCVarSystemLocal::WriteFlaggedVariables
 
 Appends lines containing "set variable value" for all variables
-with the "flags" flag set to true. Leaves out excluded ones, because
+with the "flags" flag set to true. Leaves out hidden ones, because
 the line would be refused when the file is executed.
 ============
 */
 void idCVarSystemLocal::WriteFlaggedVariables( int flags, const char *setCmd, idFile *f ) const {
 	for( int i = 0; i < cvars.Num(); i++ ) {
 		idInternalCVar *cvar = cvars[i];
-		if ( ( cvar->GetFlags() & flags ) && !cmdSystem->IsExcluded( cvar->GetName() ) ) {
+		if ( ( cvar->GetFlags() & flags ) && !cmdSystem->IsHidden( cvar->GetName() ) ) {
 			f->Printf( "%s %s \"%s\"\n", setCmd, cvar->GetName(), cvar->GetString() );
 		}
 	}
@@ -1157,7 +1157,7 @@ void idCVarSystemLocal::ListByFlags( const idCmdArgs &args, cvarFlags_t flags ) 
 		if ( match.Length() && !cvar->nameString.Filter( match, false ) ) {
 			continue;
 		}
-		if ( cmdSystem->IsExcluded( cvar->GetName() ) ) {
+		if ( cmdSystem->IsHidden( cvar->GetName() ) ) {
 			continue;
 		}
 
@@ -1295,7 +1295,7 @@ void idCVarSystemLocal::Restart_f( const idCmdArgs &args ) {
 		}
 
 		// these keep the value that the project gave them
-		if ( cmdSystem->IsExcluded( cvar->GetName() ) ) {
+		if ( cmdSystem->IsHidden( cvar->GetName() ) ) {
 			continue;
 		}
 

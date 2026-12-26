@@ -346,7 +346,7 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	AddFolder( job, enginePath + "/base", root + "base" );
 	AddFolder( job, content, root + "content" );
 	if ( type == EXPORT_SHIPPING ) {
-		// tells the engine to leave out what the project excludes
+		// tells the engine to hide what the project lists in "shippingHidden"
 		QByteArray text;
 		if ( !MakeShippingProject( projectFile, text, error ) ) {
 			return false;

@@ -20,8 +20,8 @@ On Windows it's `build launcher`. This also builds the engine, and offers to ins
 
 The export is for the system that the launcher runs on, so build the Windows version of a game on Windows.
 
-- **Shipping** is for players. It leaves out the commands and CVars that the project lists in
-  [`shippingExclude`](../../../docs/Projects.md#shipping-versions), which are none by default. On Linux, the debug
+- **Shipping** is for players. It hides the commands and CVars that the project lists in
+  [`shippingHidden`](../../../docs/Projects.md#shipping-versions), which are none by default. On Linux, the debug
   information is removed from the programs.
 - **Testing** has all commands and CVars, and the `.pdb` files on Windows. `README.txt` in the export says where the log is.
 

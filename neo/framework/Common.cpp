@@ -210,8 +210,8 @@ private:
 	void						InitRenderSystem( void );
 	void						InitSIMD( void );
 	bool						AddStartupCommands( void );
-	void						RemoveExcludedStartupCommands( void );
-	void						CheckExcluded( const idStrList &names );
+	void						RemoveHiddenStartupCommands( void );
+	void						CheckHidden( const idStrList &names );
 	void						ParseCommandLine( int argc, char **argv );
 	void						ClearCommandLine( void );
 	bool						SafeMode( void );
@@ -924,19 +924,19 @@ void idCommonLocal::StartupVariable( const char *match, bool once ) {
 
 /*
 ==================
-idCommonLocal::RemoveExcludedStartupCommands
+idCommonLocal::RemoveHiddenStartupCommands
 
 StartupVariable already applied the command line before the project was known,
-so this also resets the excluded cvars in it
+so this also resets the hidden cvars in it
 ==================
 */
-void idCommonLocal::RemoveExcludedStartupCommands( void ) {
+void idCommonLocal::RemoveHiddenStartupCommands( void ) {
 	for ( int i = 0; i < com_numConsoleLines; i++ ) {
 		idCmdArgs &args = com_consoleLines[ i ];
-		if ( !cmdSystem->IsExcludedCommand( args ) ) {
+		if ( !cmdSystem->IsHiddenCommand( args ) ) {
 			continue;
 		}
-		Printf( "'%s' isn't available in this game\n", args.Args( 0, 1 ) );
+		Printf( "'%s' is hidden in this game\n", args.Args( 0, 1 ) );
 		if ( !strcmp( args.Argv( 0 ), "set" ) ) {
 			cvarSystem->ResetCVar( args.Argv( 1 ) );
 		}
@@ -946,26 +946,26 @@ void idCommonLocal::RemoveExcludedStartupCommands( void ) {
 
 /*
 ==================
-idCommonLocal::CheckExcluded
+idCommonLocal::CheckHidden
 
 Warns about names that match nothing, which are most likely typos
 ==================
 */
-static const char *	com_excludedName;
-static bool			com_excludedFound;
+static const char *	com_hiddenName;
+static bool			com_hiddenFound;
 
-static void FindExcluded( const char *name ) {
-	com_excludedFound |= idStr::Filter( com_excludedName, name, false );
+static void FindHidden( const char *name ) {
+	com_hiddenFound |= idStr::Filter( com_hiddenName, name, false );
 }
 
-void idCommonLocal::CheckExcluded( const idStrList &names ) {
+void idCommonLocal::CheckHidden( const idStrList &names ) {
 	for ( int i = 0; i < names.Num(); i++ ) {
-		com_excludedName = names[ i ];
-		com_excludedFound = false;
-		cmdSystem->CommandCompletion( FindExcluded );
-		cvarSystem->CommandCompletion( FindExcluded );
-		if ( !com_excludedFound ) {
-			Warning( "\"shippingExclude\" of the project: there is no command or cvar '%s'", com_excludedName );
+		com_hiddenName = names[ i ];
+		com_hiddenFound = false;
+		cmdSystem->CommandCompletion( FindHidden );
+		cvarSystem->CommandCompletion( FindHidden );
+		if ( !com_hiddenFound ) {
+			Warning( "\"shippingHidden\" of the project: there is no command or cvar '%s'", com_hiddenName );
 		}
 	}
 }
@@ -2943,10 +2943,10 @@ void idCommonLocal::InitGame( void ) {
 
 	// commands and cvars that players of a shipping version can't use
 	const bool	shipping = fileSystem->GetProject().IsShipping();
-	idStrList	exclude, none;
-	fileSystem->GetProject().GetShippingExclude( exclude );
-	cmdSystem->SetExcluded( shipping ? exclude : none );
-	RemoveExcludedStartupCommands();
+	idStrList	hidden, none;
+	fileSystem->GetProject().GetShippingHidden( hidden );
+	cmdSystem->SetHidden( shipping ? hidden : none );
+	RemoveHiddenStartupCommands();
 
 	// initialize the declaration manager
 	declManager->Init();
@@ -2986,7 +2986,7 @@ void idCommonLocal::InitGame( void ) {
 	PrintLoadingMessage( common->GetLanguageDict()->GetString( "#str_04345" ) );
 
 	// exec the startup scripts, the project's own can use everything
-	cmdSystem->SetExcluded( none );
+	cmdSystem->SetHidden( none );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec editor.cfg\n" );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec default.cfg\n" );
 
@@ -2996,7 +2996,7 @@ void idCommonLocal::InitGame( void ) {
 	}
 	cmdSystem->ExecuteCommandBuffer();
 	if ( shipping ) {
-		cmdSystem->SetExcluded( exclude );
+		cmdSystem->SetHidden( hidden );
 	}
 
 	// skip the config file if "safe" is on the command line
@@ -3065,7 +3065,7 @@ void idCommonLocal::InitGame( void ) {
 
 	// all commands and cvars exist now
 	if ( !shipping ) {
-		CheckExcluded( exclude );
+		CheckHidden( hidden );
 	}
 
 	// have to do this twice.. first one sets the correct r_mode for the renderer init

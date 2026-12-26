@@ -76,9 +76,9 @@ public:
 	virtual void			SetupReloadEngine( const idCmdArgs &args );
 	virtual bool			PostReloadEngine( void );
 
-	virtual void			SetExcluded( const idStrList &names ) { excluded = names; }
-	virtual bool			IsExcluded( const char *name ) const;
-	virtual bool			IsExcludedCommand( const idCmdArgs &args ) const;
+	virtual void			SetHidden( const idStrList &names ) { hidden = names; }
+	virtual bool			IsHidden( const char *name ) const;
+	virtual bool			IsHiddenCommand( const idCmdArgs &args ) const;
 	virtual void			BufferUserText( cmdExecution_t exec, const char *text );
 
 	void					SetWait( int numFrames ) { wait = numFrames; }
@@ -96,7 +96,7 @@ private:
 	idStr					completionString;
 	idStrList				completionParms;
 
-	idStrList				excluded;
+	idStrList				hidden;
 
 	// piggybacks on the text buffer, avoids tokenize again and screwing it up
 	idList<idCmdArgs>		tokenizedCmds;
@@ -161,7 +161,7 @@ void idCmdSystemLocal::ListByFlags( const idCmdArgs &args, cmdFlags_t flags ) {
 		if ( match.Length() && idStr( cmd->name ).Filter( match, false ) == 0 ) {
 			continue;
 		}
-		if ( cmdSystemLocal.IsExcluded( cmd->name ) ) {
+		if ( cmdSystemLocal.IsHidden( cmd->name ) ) {
 			continue;
 		}
 
@@ -370,7 +370,7 @@ void idCmdSystemLocal::Shutdown( void ) {
 	completionParms.Clear();
 	tokenizedCmds.Clear();
 	postReload.Clear();
-	excluded.Clear();
+	hidden.Clear();
 }
 
 /*
@@ -450,7 +450,7 @@ void idCmdSystemLocal::CommandCompletion( void(*callback)( const char *s ) ) {
 	commandDef_t *cmd;
 
 	for ( cmd = commands; cmd; cmd = cmd->next ) {
-		if ( !IsExcluded( cmd->name ) ) {
+		if ( !IsHidden( cmd->name ) ) {
 			callback( cmd->name );
 		}
 	}
@@ -467,7 +467,7 @@ void idCmdSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( co
 
 	args.TokenizeString( cmdString, false );
 
-	if ( IsExcluded( args.Argv( 0 ) ) ) {
+	if ( IsHidden( args.Argv( 0 ) ) ) {
 		return;
 	}
 
@@ -639,12 +639,12 @@ void idCmdSystemLocal::BufferCommandArgs( cmdExecution_t exec, const idCmdArgs &
 
 /*
 ============
-idCmdSystemLocal::IsExcluded
+idCmdSystemLocal::IsHidden
 ============
 */
-bool idCmdSystemLocal::IsExcluded( const char *name ) const {
-	for ( int i = 0; i < excluded.Num(); i++ ) {
-		if ( idStr::Filter( excluded[ i ], name, false ) ) {
+bool idCmdSystemLocal::IsHidden( const char *name ) const {
+	for ( int i = 0; i < hidden.Num(); i++ ) {
+		if ( idStr::Filter( hidden[ i ], name, false ) ) {
 			return true;
 		}
 	}
@@ -653,22 +653,22 @@ bool idCmdSystemLocal::IsExcluded( const char *name ) const {
 
 /*
 ============
-idCmdSystemLocal::IsExcludedCommand
+idCmdSystemLocal::IsHiddenCommand
 ============
 */
-bool idCmdSystemLocal::IsExcludedCommand( const idCmdArgs &args ) const {
+bool idCmdSystemLocal::IsHiddenCommand( const idCmdArgs &args ) const {
 	static const char *	cvarCommands[] = { "set", "sets", "setu", "sett", "seta", "toggle", "reset", "vstr", NULL };
 	const char *		name = args.Argv( 0 );
 
-	if ( !excluded.Num() || !args.Argc() ) {
+	if ( !hidden.Num() || !args.Argc() ) {
 		return false;
 	}
-	if ( IsExcluded( name ) ) {
+	if ( IsHidden( name ) ) {
 		return true;
 	}
 	for ( int i = 0; cvarCommands[ i ]; i++ ) {
 		if ( !idStr::Icmp( name, cvarCommands[ i ] ) ) {
-			return IsExcluded( args.Argv( 1 ) );
+			return IsHidden( args.Argv( 1 ) );
 		}
 	}
 	return false;
@@ -683,7 +683,7 @@ void idCmdSystemLocal::BufferUserText( cmdExecution_t exec, const char *text ) {
 	idCmdArgs	args;
 	idStr		allowed;
 
-	if ( !excluded.Num() ) {
+	if ( !hidden.Num() ) {
 		BufferCommandText( exec, text );
 		return;
 	}
@@ -695,8 +695,8 @@ void idCmdSystemLocal::BufferUserText( cmdExecution_t exec, const char *text ) {
 		int next = Min( end + 1, length );
 
 		args.TokenizeString( idStr( text, 0, end ), false );
-		if ( IsExcludedCommand( args ) ) {
-			common->Printf( "'%s' isn't available in this game\n", args.Args( 0, 1 ) );
+		if ( IsHiddenCommand( args ) ) {
+			common->Printf( "'%s' is hidden in this game\n", args.Args( 0, 1 ) );
 		} else {
 			allowed.Append( text, next );
 		}
