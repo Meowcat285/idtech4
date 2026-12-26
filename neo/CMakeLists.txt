@@ -61,6 +61,7 @@ option(CORE			"Build the core" ON)
 option(GAME			"Build the game framework library" ON)
 option(DEDICATED	"Build the dedicated server" OFF)
 option(QT_VIEWPORT	"Build the prototype of the engine's view in a Qt window (requires Qt 6)" OFF)
+option(LAUNCHER		"Build the project launcher (requires Qt 6)" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
 option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
@@ -986,6 +987,10 @@ endif()
 
 if(QT_VIEWPORT)
 	include(tools/viewport/viewport.cmake)
+endif()
+
+if(LAUNCHER)
+	include(tools/launcher/launcher.cmake)
 endif()
 
 if(GAME AND NOT HARDLINK_GAME)
