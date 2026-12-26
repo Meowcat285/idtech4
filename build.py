@@ -9,6 +9,7 @@ install what is missing, and calls CMake with the right options.
 import argparse
 import hashlib
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -73,8 +74,12 @@ LINUX_PACKAGES = {
 	),
 }
 
+# the oldest Vulkan SDK and Mesa for macOS that have a fast enough KosmicKrisp driver
+VULKAN_SDK_VERSION = [1, 4, 363]
+MESA_VERSION = [26, 2]
+
 # commands that need Qt
-QT_COMMANDS = ("editor", "launcher")
+QT_COMMANDS = ("editor", "launcher", "rendertest")
 
 
 class BuildError(Exception):
@@ -163,6 +168,11 @@ def prepare_macos(args):
 	missing = [tool for tool in ("cmake", "ninja") if not shutil.which(tool)]
 	if args.command in QT_COMMANDS and not find_qt():
 		missing.append("qtbase")
+	if args.command == "rendertest":
+		if platform.machine() != "arm64" or int(platform.mac_ver()[0].split(".")[0]) < 26:
+			raise BuildError("The new renderer needs macOS 26 or newer and Apple silicon, because its Vulkan driver does")
+		if not find_vulkan():
+			missing += ["mesa", "vulkan-loader"]
 	if missing:
 		if not shutil.which("brew"):
 			raise BuildError(f"{', '.join(missing)} is needed. Install Homebrew from https://brew.sh, then try again")
@@ -227,6 +237,26 @@ def find_qt():
 	return None
 
 
+def find_vulkan():
+	"""The Vulkan loader and the KosmicKrisp driver for macOS, or None."""
+	sdks = sorted(Path.home().glob("VulkanSDK/*/macOS"), key=qt_version, reverse=True)
+	if os.environ.get("VULKAN_SDK"):
+		sdks.insert(0, Path(os.environ["VULKAN_SDK"]))
+	# Older drivers are very slow with many draw calls. If the version isn't in the path, it was set by hand
+	sdks = [sdk for sdk in sdks if qt_version(sdk) == [0] or qt_version(sdk) >= VULKAN_SDK_VERSION]
+	# LunarG's SDK before Homebrew's, because its driver also runs on computers without Homebrew
+	candidates = [(sdk, sdk) for sdk in sdks]
+	# Homebrew's prefix is a link to a directory with the version as its name
+	mesa = Path(output(["brew", "--prefix", "mesa"]))
+	if qt_version(mesa.resolve() / "lib") >= MESA_VERSION:
+		candidates.append((Path(output(["brew", "--prefix", "vulkan-loader"])), mesa))
+	for loader, driver in candidates:
+		files = (loader / "lib" / "libvulkan.1.dylib", driver / "lib" / "libvulkan_kosmickrisp.dylib")
+		if all(file.is_file() for file in files):
+			return files
+	return None
+
+
 def qt_version(path):
 	return [int(part) if part.isdigit() else 0 for part in path.parent.name.split(".")]
 
@@ -283,19 +313,26 @@ def program(args, name, editor=False, app=True):
 	return directory / (f"{name}.exe" if WINDOWS else name)
 
 
-def build(args, targets, editor=False):
-	options = []
+def compiler_options():
+	# otherwise it could find another compiler on Windows, like MinGW
+	return ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if WINDOWS else []
+
+
+def qt_options(args):
+	qt = find_qt()
+	if WINDOWS and qt is None:
+		qt = download_qt(args)
+	if qt is None:
+		return []
 	if WINDOWS:
-		# otherwise it could find another compiler, like MinGW
-		options += ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
+		os.environ["PATH"] = str(qt / "bin") + os.pathsep + os.environ["PATH"]
+	return [f"-DCMAKE_PREFIX_PATH={qt.as_posix()}"]
+
+
+def build(args, targets, editor=False):
+	options = compiler_options()
 	if editor:
-		qt = find_qt()
-		if WINDOWS and qt is None:
-			qt = download_qt(args)
-		if qt:
-			options.append(f"-DCMAKE_PREFIX_PATH={qt.as_posix()}")
-			if WINDOWS:
-				os.environ["PATH"] = str(qt / "bin") + os.pathsep + os.environ["PATH"]
+		options += qt_options(args)
 	if args.dedicated and not editor:
 		options.append("-DDEDICATED=ON")
 		targets.append("dhewm3ded")
@@ -356,6 +393,29 @@ def command_launcher(args):
 	return start([program(args, "launcher", editor=True)] + args.arguments)
 
 
+def rendertest_directory(args):
+	return BUILD / ("rendertest-debug" if args.debug else "rendertest-release")
+
+
+def command_rendertest(args):
+	prepare(args)
+	directory = rendertest_directory(args)
+	options = ["-DCMAKE_BUILD_TYPE=" + ("Debug" if args.debug else "RelWithDebInfo")]
+	options += compiler_options() + qt_options(args)
+	if MACOS:
+		loader, driver = find_vulkan()
+		say(f"Using the Vulkan driver {driver}")
+		options += [f"-DVULKAN_LOADER={loader}", f"-DKOSMICKRISP_DRIVER={driver}"]
+	options += [f"-D{option}" for option in args.define]
+	run(["cmake", "-G", "Ninja", "-S", SOURCE / "tools" / "rendertest", "-B", directory] + options)
+	run(["cmake", "--build", directory])
+	if args.no_run:
+		return 0
+	if MACOS:
+		return start([directory / "rendertest.app" / "Contents" / "MacOS" / "rendertest"] + args.arguments)
+	return start([directory / ("rendertest.exe" if WINDOWS else "rendertest")] + args.arguments)
+
+
 def command_mapcompiler(args):
 	prepare(args)
 	build(args, ["mapcompiler"])
@@ -367,7 +427,7 @@ def command_mapcompiler(args):
 
 
 def command_clean(args):
-	for directory in (build_directory(args), build_directory(args, editor=True)):
+	for directory in (build_directory(args), build_directory(args, editor=True), rendertest_directory(args)):
 		if directory.is_dir():
 			say(f"Deleting {directory}")
 			shutil.rmtree(directory)
@@ -386,12 +446,12 @@ def parse_arguments(arguments):
 		description="Builds and runs the engine.",
 		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
 	)
-	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "clean"],
-		help="build the engine (default), build and run a project, build and run the editor or the project launcher, build the map compiler, or delete both builds")
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "rendertest", "clean"],
+		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, build the map compiler, or delete all builds")
 	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
-	parser.add_argument("--no-run", action="store_true", help="only build the editor or the launcher")
+	parser.add_argument("--no-run", action="store_true", help="only build the editor, the launcher or the renderer test")
 	parser.add_argument("--yes", action="store_true", help="install and download what is missing without asking")
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
@@ -409,7 +469,7 @@ def main():
 		sys.exit("Python 3.8 or newer is needed")
 	args = parse_arguments(sys.argv[1:])
 	commands = {"build": command_build, "run": command_run, "editor": command_editor, "launcher": command_launcher,
-		"mapcompiler": command_mapcompiler, "clean": command_clean}
+		"mapcompiler": command_mapcompiler, "rendertest": command_rendertest, "clean": command_clean}
 	try:
 		return commands[args.command](args)
 	except BuildError as error:

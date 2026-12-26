@@ -1,0 +1,114 @@
+name: Renderer test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'neo/tools/rendertest/**'
+      - 'build.py'
+      - '.github/workflows/rendertest.yml'
+concurrency:
+  group: ${{github.workflow}}-${{github.head_ref || github.sha}}
+  cancel-in-progress: true
+permissions:
+  contents: read
+# None of these machines has a graphics card, so this only shows that everything works, not how fast it is
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v6
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb openbox mesa-vulkan-drivers vulkan-validationlayers
+    - name: Build
+      run: ./build.py rendertest --yes --no-run
+    - name: Self test
+      run: |
+        xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 2; build/rendertest-release/rendertest --validation --selftest selftest'
+      timeout-minutes: 5
+    - name: Broken driver test
+      # each of these has to end by itself. The first one works, the others end with an error
+      run: |
+        run() { xvfb-run -a -s "-screen 0 1600x1000x24" sh -c "openbox & sleep 2; timeout 60 build/rendertest-release/rendertest --simulate $1 --measure" 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
+        run no-timings "GPU time not available"
+        run gpu-hang "didn't finish a frame in 10 seconds"
+        run device-lost "stopped working: simulated ErrorDeviceLost"
+        run stuck-call 'STUCK: "record the frame"'
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-linux
+        path: selftest
+
+  macos:
+    runs-on: macos-26
+    steps:
+    - uses: actions/checkout@v6
+    - name: Build
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: ./build.py rendertest --yes --no-run
+    - name: Self test
+      run: |
+        otool -L build/rendertest-release/rendertest.app/Contents/Frameworks/*.dylib
+        build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --layertest
+        # KosmicKrisp needs Metal 4. These machines are virtual, and might not have it
+        cat > probe.swift <<'EOF'
+        import Metal
+        let device = MTLCreateSystemDefaultDevice()
+        print(device?.name ?? "no Metal device", device?.supportsFamily(.metal4) == true ? "has Metal 4" : "without it")
+        EOF
+        swift probe.swift | tee probe.txt
+        grep -q "has Metal 4" probe.txt || { echo "::notice::No Vulkan on this machine, so the rest of the self test was skipped"; exit 0; }
+        build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --selftest selftest &
+        PID=$!
+        # if it hangs, show where
+        ( sleep 200; sample rendertest 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill rendertest ) &
+        wait $PID
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-macos
+        path: selftest
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - name: Build
+      shell: cmd
+      run: build.bat rendertest --yes --no-run
+    - name: Self test
+      # with Microsoft's software renderer
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        build/rendertest-release/rendertest.exe --api d3d12 --software --validation --selftest selftest
+      timeout-minutes: 5
+    - name: Self test with Vulkan
+      # with the Vulkan loader and software renderer that come with Edge
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
+        cp "$EDGE/vulkan-1.dll" build/rendertest-release/
+        export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
+        build/rendertest-release/rendertest.exe --api vulkan --validation --selftest selftest/vulkan
+      timeout-minutes: 5
+    - name: Broken driver test
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        run() { timeout 60 build/rendertest-release/rendertest.exe --api d3d12 --software --simulate $1 --measure 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
+        run no-timings "GPU time not available"
+        run gpu-hang "didn't finish a frame in 10 seconds"
+        run stuck-call 'STUCK: "record the frame"'
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-windows
+        path: selftest
