@@ -33,6 +33,24 @@ If you have questions concerning this license or the applicable additional terms
 
 dmapGlobals_t	dmapGlobals;
 
+static const shadowOptimizer_t	shadowOptimizer = { SuperOptimizeOccluders, CleanupOptimizedShadowTris };
+
+/*
+============
+VerbosePrintf
+============
+*/
+void VerbosePrintf( const char *fmt, ... ) {
+	va_list argptr;
+
+	if ( !dmapGlobals.verbose ) {
+		return;
+	}
+	va_start( argptr, fmt );
+	common->VPrintf( fmt, argptr );
+	va_end( argptr );
+}
+
 /*
 ============
 ProcessModel
@@ -121,7 +139,7 @@ bool ProcessModels( void ) {
 			continue;
 		}
 
-		common->Printf( "############### entity %i ###############\n", dmapGlobals.entityNum );
+		VerbosePrintf( "############### entity %i ###############\n", dmapGlobals.entityNum );
 
 		// if we leaked, stop without any more processing
 		if ( !ProcessModel( entity, (bool)(dmapGlobals.entityNum == 0 ) ) ) {
@@ -150,6 +168,7 @@ void DmapHelp( void ) {
 
 	"Usage: dmap [options] mapfile\n"
 	"Options:\n"
+	"v                 = print more about what it does\n"
 	"noCurves          = don't process curves\n"
 	"noCM              = don't create collision map\n"
 	"noAAS             = don't create AAS files\n"
@@ -193,9 +212,11 @@ void ResetDmapGlobals( void ) {
 /*
 ============
 Dmap
+
+Returns false if the map couldn't be compiled completely
 ============
 */
-void Dmap( const idCmdArgs &args ) {
+bool Dmap( const idCmdArgs &args ) {
 	int			i;
 	int			start, end;
 	char		path[1024];
@@ -203,12 +224,14 @@ void Dmap( const idCmdArgs &args ) {
 	bool		leaked = false;
 	bool		noCM = false;
 	bool		noAAS = false;
+	bool		succeeded = true;
 
 	ResetDmapGlobals();
+	R_shadowOptimizer = &shadowOptimizer;
 
 	if ( args.Argc() < 2 ) {
 		DmapHelp();
-		return;
+		return false;
 	}
 
 	common->Printf("---- dmap ----\n");
@@ -325,7 +348,7 @@ void Dmap( const idCmdArgs &args ) {
 	start = Sys_Milliseconds();
 
 	if ( !LoadDMapFile( passedName ) ) {
-		return;
+		return false;
 	}
 
 	if ( ProcessModels() ) {
@@ -347,9 +370,6 @@ void Dmap( const idCmdArgs &args ) {
 
 		if ( !noCM ) {
 
-			// make sure the collision model manager is not used by the game
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-
 			// create the collision map
 			start = Sys_Milliseconds();
 
@@ -363,7 +383,7 @@ void Dmap( const idCmdArgs &args ) {
 
 		if ( !noAAS && !region ) {
 			// create AAS files
-			RunAAS_f( args );
+			succeeded = RunAAS( args );
 		}
 	}
 
@@ -372,6 +392,8 @@ void Dmap( const idCmdArgs &args ) {
 
 	// clear the map plane list
 	dmapGlobals.mapPlanes.Clear();
+
+	return succeeded && !leaked;
 }
 
 /*

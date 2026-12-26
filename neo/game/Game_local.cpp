@@ -52,7 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 
 #ifndef GAME_DLL
-#include "tools/compilers/aas/AASFileManager.h"
+#include "aas/AASFileManager.h"
 #endif
 
 const int NUM_RENDER_PORTAL_BITS	= idMath::BitsForInteger( PS_BLOCK_ALL );

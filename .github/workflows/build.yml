@@ -77,17 +77,22 @@ jobs:
       run: |
         sudo apt-get update
         ./build.py --yes --dedicated
+        ./build.py mapcompiler --yes --dedicated
 
     - name: Build (macOS)
       if: matrix.os == 'macos'
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: ./build.py --yes
+      run: |
+        ./build.py --yes
+        ./build.py mapcompiler --yes
 
     - name: Build (Windows)
       if: matrix.os == 'windows'
       shell: cmd
-      run: build.bat --yes --dedicated
+      run: |
+        call build.bat --yes --dedicated || exit /b 1
+        call build.bat mapcompiler --yes --dedicated
 
     - name: Package
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"
@@ -98,17 +103,27 @@ jobs:
       run: |
         # the game's exit code is always 1 after showing the help
         check() { { "$1" --help || true; } | grep "Commandline arguments"; }
+        # needs no OpenGL, so it can do its real work
+        check_mapcompiler() {
+          ./mapcompiler samples/relay relay
+          if ./mapcompiler samples/relay missing; then
+            echo "a missing map has to be an error"
+            return 1
+          fi
+        }
         cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
         case "${{ matrix.os }}" in
           linux)
             check ./dhewm3
             check ./dhewm3ded
+            check_mapcompiler
             ;;
           macos)
             # hide Homebrew, to be sure that all libraries come from the package
             sudo mv /opt/homebrew /opt/homebrew-hidden
             trap 'sudo mv /opt/homebrew-hidden /opt/homebrew' EXIT
             check dhewm3.app/Contents/MacOS/dhewm3
+            check_mapcompiler
             ;;
           windows)
             # shows the help in a window until that is closed, so it should still be running
@@ -118,6 +133,7 @@ jobs:
               echo "$exe: exit code $result, 124 means it was still running"
               [ $result = 124 ]
             done
+            check_mapcompiler
             ;;
         esac
 

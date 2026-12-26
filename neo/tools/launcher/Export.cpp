@@ -145,7 +145,7 @@ static bool CheckMaps( const QString &content, const QString &startMap, QStringL
 			continue;
 		}
 		if ( name.compare( startMap, Qt::CaseInsensitive ) == 0 ) {
-			error = QString( "The start map %1 isn't compiled. Open the project and enter \"dmap %1\" in the console." ).arg( name );
+			error = QString( "The start map %1 isn't compiled. Compile it with mapcompiler, see Maps in docs/Projects.md." ).arg( name );
 			return false;
 		}
 		missing.append( name );

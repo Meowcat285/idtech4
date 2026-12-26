@@ -372,8 +372,8 @@ f82d3ff93a079bea354f11a1ab4451b7 *src/sys/scons/SConscript.game
 14e8eeee647a88f0e8572b6354484249 *src/sys/scons/SConscript.idlib
 62cc545dde9c8990fadcb46d0ef13d4b *src/sys/scons/scons_utils.py
 bca08bc9a651ee2a4865e2aa89bc8e36 *src/sys/sys_public.h
-125d82621ba140bcbd51b25bc03bf03f *src/tools/compilers/aas/AASFile.h
-98b1ef423b759cad4d9fffbc10d4598e *src/tools/compilers/aas/AASFileManager.h
+125d82621ba140bcbd51b25bc03bf03f *src/aas/AASFile.h
+98b1ef423b759cad4d9fffbc10d4598e *src/aas/AASFileManager.h
 473dc012029bdd1fb49382c43d1904c3 *src/ui/ListGUI.h
 613d12903b3a0f979d52f697145715c4 *src/ui/UserInterface.h
 80d7d7d37c3dd53790cbf78f31196bc5 *vehicles/af/env_vehicle_simplebuggy.af

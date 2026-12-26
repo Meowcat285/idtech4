@@ -584,6 +584,16 @@ set(src_dmap
 
 add_globbed_headers(src_dmap "tools/compilers/dmap")
 
+# loading and using AAS files
+set(src_aasfile
+	aas/AASFile.cpp
+	aas/AASFile_sample.cpp
+	aas/AASFileManager.cpp
+)
+
+add_globbed_headers(src_aasfile "aas")
+
+# compiling them
 set(src_aas
 	tools/compilers/aas/AASBuild.cpp
 	tools/compilers/aas/AASBuild_file.cpp
@@ -591,16 +601,22 @@ set(src_aas
 	tools/compilers/aas/AASBuild_ledge.cpp
 	tools/compilers/aas/AASBuild_merge.cpp
 	tools/compilers/aas/AASCluster.cpp
-	tools/compilers/aas/AASFile.cpp
 	tools/compilers/aas/AASFile_optimize.cpp
-	tools/compilers/aas/AASFile_sample.cpp
 	tools/compilers/aas/AASReach.cpp
-	tools/compilers/aas/AASFileManager.cpp
 	tools/compilers/aas/Brush.cpp
 	tools/compilers/aas/BrushBSP.cpp
 )
 
 add_globbed_headers(src_aas "tools/compilers/aas")
+
+# The map compilers aren't a part of the game, only of the editor and mapcompiler
+set(src_mapcompiler
+	${src_dmap}
+	${src_aas}
+	tools/compilers/compiler_public.h
+	tools/compilers/MapCompilerInit.cpp
+	renderer/RenderLightArgs.cpp
+)
 
 set(src_roq
 	tools/compilers/roqvq/NSBitmapImageRep.cpp
@@ -793,6 +809,8 @@ set(src_game
 	game/physics/Physics_Static.cpp
 	game/physics/Physics_StaticMulti.cpp
 	game/physics/Push.cpp
+
+	renderer/RenderLightArgs.cpp
 )
 
 add_globbed_headers(src_game "game")
@@ -812,8 +830,7 @@ set(src_core
 	${src_renderer}
 	${src_framework}
 	${src_cm}
-	${src_dmap}
-	${src_aas}
+	${src_aasfile}
 	${src_roq}
 	${src_renderbump}
 	${src_snd}
@@ -901,6 +918,9 @@ if(D3_COMPILER_IS_GCC_OR_CLANG AND NOT MINGW)
 endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
+
+# before the game is added to src_core
+include(tools/compilers/mapcompiler.cmake)
 
 if(HARDLINK_GAME)
 	if(GAME)

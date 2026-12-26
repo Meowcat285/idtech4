@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <unistd.h>
 #include <fenv.h>
 #include <mach/thread_status.h>
+#include <mach-o/dyld.h> // _NSGetExecutablePath
 #include <AppKit/AppKit.h>
 #include "sys/platform.h"
 
@@ -111,6 +112,48 @@ int Sys_GetSystemRam( void ) {
 
 /*
 ===============
+SetPaths
+===============
+*/
+static void SetPaths( const char *exePath ) {
+	char *snap;
+
+	strncpy( exe_path, exePath, sizeof( exe_path )-1 );
+	exe_path[sizeof( exe_path )-1] = '\0';
+	// same for save_path for Posix_GetSavePath()
+	D3_snprintfC99( save_path, sizeof( save_path ), "%s/Library/Application Support/dhewm3", [NSHomeDirectory() cStringUsingEncoding:NSUTF8StringEncoding] );
+	// and preinitializing basepath is easy enough so do that as well
+	strncpy( base_path, exe_path, sizeof( base_path )-1 );
+	base_path[sizeof( base_path )-1] = '\0';
+	snap = strrchr( base_path, '/' );
+	if ( snap ) {
+		*snap = '\0';
+	}
+}
+
+/*
+===============
+Posix_InitPaths
+
+For programs that aren't in an app
+===============
+*/
+void Posix_InitPaths( const char *argv0 ) {
+	NSAutoreleasePool	*pool = [[NSAutoreleasePool alloc] init];
+	char				path[MAXPATHLEN];
+	char				realPath[MAXPATHLEN];
+	uint32_t			size = sizeof( path );
+
+	if ( _NSGetExecutablePath( path, &size ) != 0 ) {
+		D3_snprintfC99( path, sizeof( path ), "%s", argv0 ? argv0 : "" );
+	}
+	SetPaths( realpath( path, realPath ) ? realPath : path );
+
+	[pool release];
+}
+
+/*
+===============
 main
 ===============
 */
@@ -123,19 +166,7 @@ int SDL_main( int argc, char *argv[] ) {
 		Sys_Error("Could not access application resources");
 
 	// DG: set exe_path so Posix_InitSignalHandlers() can call Posix_GetExePath()
-	strncpy(exe_path, [ [ [ NSBundle mainBundle ] bundlePath ] cStringUsingEncoding:NSUTF8StringEncoding ], sizeof(exe_path)-1);
-	exe_path[sizeof(exe_path)-1] = '\0';
-	// same for save_path for Posix_GetSavePath()
-	D3_snprintfC99(save_path, sizeof(save_path), "%s/Library/Application Support/dhewm3", [NSHomeDirectory() cStringUsingEncoding:NSUTF8StringEncoding]);
-	// and preinitializing basepath is easy enough so do that as well
-	{
-		char* snap;
-		strncpy(base_path, exe_path, sizeof(base_path)-1);
-		base_path[sizeof(base_path)-1] = '\0';
-		snap = strrchr(base_path, '/');
-		if (snap)
-			*snap = '\0';
-	}
+	SetPaths( [ [ [ NSBundle mainBundle ] bundlePath ] cStringUsingEncoding:NSUTF8StringEncoding ] );
 
 	Posix_InitSignalHandlers(); // DG: added signal handlers for POSIX platforms
 

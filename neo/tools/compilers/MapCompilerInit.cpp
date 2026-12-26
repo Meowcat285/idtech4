@@ -27,49 +27,21 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
-#include "tools/compilers/aas/AASFileManager.h"
+#include "framework/CmdSystem.h"
+#include "framework/DeclManager.h"
 
-#include "tools/compilers/aas/AASFile_local.h"
-
-/*
-===============================================================================
-
-	AAS File Manager
-
-===============================================================================
-*/
-
-class idAASFileManagerLocal : public idAASFileManager {
-public:
-	virtual						~idAASFileManagerLocal( void ) {}
-
-	virtual idAASFile *			LoadAAS( const char *fileName, unsigned int mapFileCRC );
-	virtual void				FreeAAS( idAASFile *file );
-};
-
-idAASFileManagerLocal			AASFileManagerLocal;
-idAASFileManager *				AASFileManager = &AASFileManagerLocal;
-
+#include "tools/compilers/compiler_public.h"
 
 /*
 ================
-idAASFileManagerLocal::LoadAAS
+MapCompiler_Init
 ================
 */
-idAASFile *idAASFileManagerLocal::LoadAAS( const char *fileName, unsigned int mapFileCRC ) {
-	idAASFileLocal *file = new idAASFileLocal();
-	if ( !file->Load( fileName, mapFileCRC ) ) {
-		delete file;
-		return NULL;
-	}
-	return file;
-}
+void MapCompiler_Init( void ) {
+	declManager->RegisterDeclFolder( "def", ".def", DECL_ENTITYDEF );
 
-/*
-================
-idAASFileManagerLocal::FreeAAS
-================
-*/
-void idAASFileManagerLocal::FreeAAS( idAASFile *file ) {
-	delete file;
+	cmdSystem->AddCommand( "dmap", Dmap_f, CMD_FL_TOOL, "compiles a map", idCmdSystem::ArgCompletion_MapName );
+	cmdSystem->AddCommand( "runAAS", RunAAS_f, CMD_FL_TOOL, "compiles an AAS file for a map", idCmdSystem::ArgCompletion_MapName );
+	cmdSystem->AddCommand( "runAASDir", RunAASDir_f, CMD_FL_TOOL, "compiles AAS files for all maps in a folder", idCmdSystem::ArgCompletion_MapName );
+	cmdSystem->AddCommand( "runReach", RunReach_f, CMD_FL_TOOL, "calculates reachability for an AAS file", idCmdSystem::ArgCompletion_MapName );
 }

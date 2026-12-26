@@ -124,6 +124,21 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 
 ## Maps
 
-`dmap` compiles a map, which has to be done after every change to the geometry or lights:
+The engine loads compiled maps. `mapcompiler` compiles them, which has to be done after every change to
+the geometry or lights:
 
-`dhewm3 +set fs_project /path/to/MyGame +dmap start +quit`
+`mapcompiler /path/to/MyGame start`
+
+It's a program for the command line. It comes with the packages, or `./build.py mapcompiler` builds it into
+`build/release/`. Several maps can be compiled at once, and `mapcompiler --help` shows the options.
+
+For `maps/start.map` it writes these files next to it:
+
+| File | |
+| --- | --- |
+| `start.proc` | geometry and precomputed shadows |
+| `start.cm` | collision |
+| `start.aas_*` | navigation for AI, only if the map has entities that use it |
+| `start.lin` | the way out of the map if it has a leak. The map isn't compiled then |
+
+The exit code is 0 if all maps were compiled. A leak, a missing map or any other error makes it 1.

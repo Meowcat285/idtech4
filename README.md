@@ -74,6 +74,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
 | `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
+| `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#maps) |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 
 If something is missing, like CMake or a compiler, it shows the command that installs it and asks before
@@ -132,7 +133,13 @@ malicious server or player may be able to run code on your computer.
 
 [id Software](https://www.idsoftware.com) made id Tech 4 and released the source code of _Doom 3_ under the GPL.
 [dhewm3](https://dhewm3.org) and its contributors got that code working on current systems and added many features,
-which are listed in [Changelog.md](./Changelog.md). Neither is involved in this project.
+which are listed in [Changelog.md](./Changelog.md).
+
+The map compiler is a program of its own, modeled on the one in
+[RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
+from _Doom 3 BFG Edition_.
+
+None of them are involved in this project.
 
 Please don't send code from this repository to dhewm3. Parts of it were developed with the help of AI, and dhewm3 only
 accepts human-written code.

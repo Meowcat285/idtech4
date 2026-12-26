@@ -1979,10 +1979,10 @@ void	OptimizeGroupList( optimizeGroup_t *groupList ) {
 
 	SetGroupTriPlaneNums( groupList );
 
-	common->Printf( "----- OptimizeAreaGroups Results -----\n" );
-	common->Printf( "%6i tris in\n", c_in );
-	common->Printf( "%6i tris after edge removal optimization\n", c_edge );
-	common->Printf( "%6i tris after final t junction fixing\n", c_tjunc2 );
+	VerbosePrintf( "----- OptimizeAreaGroups Results -----\n" );
+	VerbosePrintf( "%6i tris in\n", c_in );
+	VerbosePrintf( "%6i tris after edge removal optimization\n", c_edge );
+	VerbosePrintf( "%6i tris after final t junction fixing\n", c_tjunc2 );
 }
 
 
@@ -1994,7 +1994,7 @@ OptimizeEntity
 void	OptimizeEntity( uEntity_t *e ) {
 	int		i;
 
-	common->Printf( "----- OptimizeEntity -----\n" );
+	VerbosePrintf( "----- OptimizeEntity -----\n" );
 	for ( i = 0 ; i < e->numAreas ; i++ ) {
 		OptimizeGroupList( e->areas[i].groups );
 	}

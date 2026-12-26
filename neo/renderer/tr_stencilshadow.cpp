@@ -204,6 +204,8 @@ int	c_caps, c_sils;
 
 static bool	callOptimizer;			// call the preprocessor optimizer after clipping occluders
 
+const shadowOptimizer_t *	R_shadowOptimizer = NULL;
+
 typedef struct {
 	int		frontCapStart;
 	int		rearCapStart;
@@ -928,7 +930,7 @@ static void R_CreateShadowVolumeInFrustum( const idRenderEntityLocal *ent,
 		// an equal number of back vertexes
 //		R_ProjectPointsToFarPlane( ent, light, farPlane, firstShadowVert, numShadowVerts );
 
-		opt = SuperOptimizeOccluders( shadowVerts, shadowIndexes + firstShadowIndex, numCapIndexes, farPlane, lightOrigin );
+		opt = R_shadowOptimizer->optimizeOccluders( shadowVerts, shadowIndexes + firstShadowIndex, numCapIndexes, farPlane, lightOrigin );
 
 		// pull off the non-optimized data
 		numShadowIndexes = firstShadowIndex;
@@ -1268,6 +1270,7 @@ srfTriangles_t *R_CreateShadowVolume( const idRenderEntityLocal *ent,
 	overflowed = false;
 	indexFrustumNumber = 0;
 	capPlaneBits = 0;
+	assert( optimize != SG_OFFLINE || R_shadowOptimizer != NULL );
 	callOptimizer = (optimize == SG_OFFLINE);
 
 	// the facing information will be the same for all six projections
@@ -1387,7 +1390,7 @@ srfTriangles_t *R_CreateShadowVolume( const idRenderEntityLocal *ent,
 	}
 
 	if ( optimize == SG_OFFLINE ) {
-		CleanupOptimizedShadowTris( newTri );
+		R_shadowOptimizer->cleanupTris( newTri );
 	}
 
 	return newTri;

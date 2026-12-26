@@ -477,6 +477,7 @@ static void Posix_InitTime() {
 	first.tv_sec = sec;
 	first.tv_nsec = nsec;
 
+#ifndef ID_MAP_COMPILER // it never waits for an exact time
 	double before = Sys_MillisecondsPrecise();
 	for ( int i=0; i<1000; ++i ) {
 		// volatile so the call doesn't get optimized away
@@ -512,7 +513,20 @@ static void Posix_InitTime() {
 #else
 	printf( "Posix_InitTime(): A call to Sys_MillisecondsPrecise() takes about %g nsecs\n", callDiff*1000.0 );
 #endif
+#endif
 }
+
+#ifdef ID_MAP_COMPILER
+/*
+================
+Sys_InitTool
+================
+*/
+void Sys_InitTool( const char *argv0 ) {
+	Posix_InitTime();
+	Posix_InitPaths( argv0 );
+}
+#endif
 
 /*
 =======================

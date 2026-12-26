@@ -73,6 +73,9 @@ If you have questions concerning this license or the applicable additional terms
 // because the game library is only built once and works with both
 //#define ID_EDITOR
 
+// this is defined by CMake for the map compiler, which also defines ID_DEDICATED
+//#define ID_MAP_COMPILER
+
 #define ID_ENFORCE_KEY 0
 
 #ifndef ID_ENFORCE_KEY
