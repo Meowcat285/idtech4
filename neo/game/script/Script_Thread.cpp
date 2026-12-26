@@ -216,7 +216,7 @@ int idThread::CurrentThreadNum( void ) {
 	if ( currentThread ) {
 		return currentThread->GetThreadNum();
 	} else {
-		return 0;
+		return gameLocal.scriptSystem.CurrentThreadNum();
 	}
 }
 
@@ -576,6 +576,10 @@ void idThread::ObjectMoveDone( int threadnum, idEntity *obj ) {
 	if ( !threadnum ) {
 		return;
 	}
+	if ( threadnum < 0 ) {
+		gameLocal.scriptSystem.ObjectMoveDone( threadnum, obj );
+		return;
+	}
 
 	thread = GetThread( threadnum );
 	if ( thread ) {
@@ -655,6 +659,10 @@ bool idThread::Execute( void ) {
 	oldThread = currentThread;
 	currentThread = this;
 
+	// what events return belongs to this thread, also if an AngelScript function started it
+	idScriptEventReturn *oldReturn = idScriptEventReturn::current;
+	idScriptEventReturn::current = NULL;
+
 	lastExecuteTime = gameLocal.time;
 	ClearWaitFor();
 	done = interpreter.Execute();
@@ -671,6 +679,7 @@ bool idThread::Execute( void ) {
 		}
 	}
 
+	idScriptEventReturn::current = oldReturn;
 	currentThread = oldThread;
 
 	return done;
@@ -818,6 +827,10 @@ idThread::ReturnString
 ================
 */
 void idThread::ReturnString( const char *text ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->stringValue = text;
+		return;
+	}
 	gameLocal.program.ReturnString( text );
 }
 
@@ -827,6 +840,11 @@ idThread::ReturnFloat
 ================
 */
 void idThread::ReturnFloat( float value ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->floatValue = value;
+		idScriptEventReturn::current->intValue = static_cast<int>( value );
+		return;
+	}
 	gameLocal.program.ReturnFloat( value );
 }
 
@@ -836,6 +854,11 @@ idThread::ReturnInt
 ================
 */
 void idThread::ReturnInt( int value ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->floatValue = value;
+		idScriptEventReturn::current->intValue = value;
+		return;
+	}
 	// true integers aren't supported in the compiler,
 	// so int values are stored as floats
 	gameLocal.program.ReturnFloat( value );
@@ -847,6 +870,10 @@ idThread::ReturnVector
 ================
 */
 void idThread::ReturnVector( idVec3 const &vec ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->vectorValue = vec;
+		return;
+	}
 	gameLocal.program.ReturnVector( vec );
 }
 
@@ -856,6 +883,10 @@ idThread::ReturnEntity
 ================
 */
 void idThread::ReturnEntity( idEntity *ent ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->entityValue = Script_IdForEntity( ent );
+		return;
+	}
 	gameLocal.program.ReturnEntity( ent );
 }
 
