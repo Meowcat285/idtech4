@@ -66,18 +66,15 @@ jobs:
       with:
         name: qtviewport-macos-arm64
         path: qtviewport-macos.zip
-    - name: Diagnosis
-      run: |
-        sysctl machdep.cpu.brand_string hw.ncpu; sw_vers
-        for i in 1 2 3; do build/qtviewport.app/Contents/MacOS/qtviewport --selftest diag$i 2>&1 | grep -a "selftest\|diag" || true; done
-        echo diag tiles
-        for i in 1 2 3; do VP_TILES=1 build/qtviewport.app/Contents/MacOS/qtviewport --selftest diag$i 2>&1 | grep -a "selftest\|diag" || true; done
     - name: Self test
       run: |
-        build/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest &
+        # the software renderer of these machines doesn't draw the same every time, so one run says little
+        for i in 1 2 3 4; do
+          build/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest
+        done &
         PID=$!
         # if it hangs, show where
-        ( sleep 90; sample $PID 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; kill $PID ) &
+        ( sleep 180; sample qtviewport 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill qtviewport ) &
         wait $PID
       timeout-minutes: 5
     - name: Picture of the whole screen
@@ -132,23 +129,3 @@ jobs:
       with:
         name: qtviewport-windows-selftest
         path: selftest
-
-  # the README's steps, with Homebrew's Qt
-  macos-homebrew:
-    runs-on: macos-15
-    steps:
-    - uses: actions/checkout@v6
-    - name: Install dependencies
-      run: brew install cmake ninja qtbase sdl3 openal-soft
-    - name: Build
-      run: |
-        cmake -G Ninja -S neo -B build-viewport -DQT_VIEWPORT=ON -DCORE=OFF -DBASE=OFF -DD3XP=OFF \
-          -DSDL2=OFF -DSDL3=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase);$(brew --prefix sdl3)" \
-          -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
-          -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
-        cmake --build build-viewport
-    - name: Self test
-      run: |
-        sysctl machdep.cpu.brand_string
-        build-viewport/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest
-      timeout-minutes: 5

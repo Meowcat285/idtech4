@@ -7,7 +7,8 @@ It isn't the editor. Once the editor has its own viewport, this folder can go.
 
 ## Build and run
 
-You need CMake, Qt 6, SDL2 or SDL3, and OpenAL Soft.
+You need CMake, Qt 6, SDL2 or SDL3, and OpenAL Soft. Run the commands from the repository's folder.
+If you already have it, get this branch first: `git fetch origin && git switch claude/project-thread-5lk939`
 
 macOS:
 
@@ -49,17 +50,24 @@ and hiding, saves pictures of each and returns 0 if everything passed.
 
 ## Results
 
-The self test passed on all three systems, but only with software rendering. No real graphics card has been tested.
+The viewport works on all three systems. A real graphics card has only been tested on macOS.
 
 | System | Graphics | How |
 |---|---|---|
-| Ubuntu 24.04, x86-64 | Mesa 25.2 llvmpipe | cloud machine, also at 2x scaling and with real mouse events |
-| Windows Server 2025, x86-64 | Mesa 11.2 llvmpipe, which comes with Qt | GitHub's build machine |
-| macOS 15, Apple silicon | Apple Software Renderer, OpenGL 2.1 | GitHub's build machine |
+| Mac with M5 Pro | Apple's driver, OpenGL 2.1 on Metal | started several times by hand with Homebrew's Qt 6.12.1: 62 fps, 5.9 ms per frame for both views, at 2x scaling |
+| macOS 15, Apple silicon | Apple Software Renderer, OpenGL 2.1 | self test on GitHub's build machine |
+| Ubuntu 24.04, x86-64 | Mesa 25.2 llvmpipe (software) | self test on a cloud machine, also at 2x scaling and with real mouse events |
+| Windows Server 2025, x86-64 | Mesa 11.2 llvmpipe (software), which comes with Qt | self test on GitHub's build machine |
 
-The test reads each finished picture just before it goes to the window, so it doesn't prove what the desktop shows.
-Also untested: Wayland, screens with different scaling, keyboard input, and Qt widgets drawn on top of a viewport,
-which native child windows generally don't allow.
+The frame rate is limited by the 16 ms timer that starts each frame.
+
+- Apple's software renderer left out parts of the floor in some runs while it was two large triangles that passed the
+  camera. The M5 Pro and Mesa didn't. It draws the floor completely now that it's made of tiles. The exact fault in that
+  renderer wasn't found.
+- The ring's shadow on itself has jagged edges on every system. The engine's stencil shadows start at the edges of
+  triangles, so round objects show them.
+- Not tested: real graphics cards on Windows and Linux, Intel Macs, Wayland, screens with different scaling, keyboard
+  input, and Qt widgets on top of a viewport, which native child windows generally don't allow.
 
 ## Advice for the editor
 
@@ -67,5 +75,5 @@ which native child windows generally don't allow.
   only sees the host interface.
 - Give the engine a startup path without a session, a game library or a window, instead of the copy in `InitSystems()`.
 - Draw viewport overlays with the renderer, not with Qt widgets.
-- OpenGL is enough to start on macOS. Apple has deprecated it, so plan to replace the renderer's OpenGL code later.
+- OpenGL is fast enough to start with on macOS. Apple has deprecated it, so plan to replace the renderer's OpenGL code later.
   A Metal or Vulkan renderer can draw to the same kind of child window.

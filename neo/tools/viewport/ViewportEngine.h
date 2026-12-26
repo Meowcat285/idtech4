@@ -90,7 +90,6 @@ public:
 
 	virtual void			SetLight( float red, float green, float blue, float radius ) = 0;
 	virtual void			SetShadows( bool enable ) = 0;
-	virtual void			SetCVar( const char *name, const char *value ) = 0;	// TEMP diagnosis
 
 	virtual const char *	GetVendor() const = 0;
 	virtual const char *	GetRenderer() const = 0;

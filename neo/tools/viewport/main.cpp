@@ -61,11 +61,6 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QSlider>
 #include <QtWidgets/QStatusBar>
 
-#include <cmath>
-#ifdef __APPLE__
-#include <OpenGL/gl.h>
-#include <OpenGL/glext.h>
-#endif
 #include <clocale>
 #include <cstdio>
 #include <functional>
@@ -91,7 +86,6 @@ public:
 	void					RequestCapture() { capture = QImage(); wantCapture = true; }
 	const QImage &			GetCapture() const { return capture; }
 
-	bool					finish = false;		// TEMP
 	virtual void *			GetProcAddress( const char *name ) override;
 	virtual void			ActivateContext() override { context.makeCurrent( surface ); }
 	virtual void			DeactivateContext() override { context.doneCurrent(); }
@@ -142,9 +136,6 @@ idQtViewportHost::SwapBuffers
 ================
 */
 void idQtViewportHost::SwapBuffers() {
-	if ( finish ) {
-		context.functions()->glFinish();
-	}
 	if ( wantCapture ) {
 		QImage image( surfaceSize, QImage::Format_RGBA8888 );
 		context.functions()->glReadPixels( 0, 0, surfaceSize.width(), surfaceSize.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits() );
@@ -491,7 +482,6 @@ private:
 	void					Check( const char *what, bool ok );
 	void					Click( idViewportWindow *view, float x, float y ) const;
 	QImage					Capture( idViewportWindow *view, const char *name );
-	int						PlainFloor( int tiles, bool depth );	// TEMP
 	static bool				HasScene( const QImage &image );
 	static double			RedToBlue( const QImage &image );
 };
@@ -598,75 +588,6 @@ double idSelfTest::RedToBlue( const QImage &image ) {
 	return red / blue;
 }
 
-// TEMP diagnosis: samples that don't have the clear color
-static int CountFloor( const QImage &image ) {
-	int count = 0;
-	for ( int y = 0; y < image.height(); y += 2 ) {
-		for ( int x = 0; x < image.width(); x += 2 ) {
-			const QColor color = image.pixelColor( x, y );
-			count += !( color.red() == 33 && qAbs( color.green() - 36 ) <= 1 && qAbs( color.blue() - 41 ) <= 1 );
-		}
-	}
-	return count;
-}
-
-// TEMP diagnosis: the floor without the engine
-int idSelfTest::PlainFloor( int tiles, bool depth ) {
-#ifdef __APPLE__
-	const QSize size = window.perspective->PixelSize();
-	host.SetSurface( window.perspective, size );
-	glPushAttrib( GL_ALL_ATTRIB_BITS );
-	glDisable( GL_VERTEX_PROGRAM_ARB );
-	glDisable( GL_FRAGMENT_PROGRAM_ARB );
-	glDisable( GL_TEXTURE_2D );
-	glDisable( GL_BLEND );
-	glDisable( GL_ALPHA_TEST );
-	glDisable( GL_STENCIL_TEST );
-	glDisable( GL_SCISSOR_TEST );
-	glDisable( GL_CULL_FACE );
-	glColorMask( 1, 1, 1, 1 );
-	glDepthMask( 1 );
-	glDepthFunc( GL_LEQUAL );
-	if ( depth ) { glEnable( GL_DEPTH_TEST ); } else { glDisable( GL_DEPTH_TEST ); }
-	glViewport( 0, 0, size.width(), size.height() );
-	glClearColor( 0, 0, 0, 1 );
-	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
-	glMatrixMode( GL_PROJECTION ); glPushMatrix(); glLoadIdentity();
-	const double w = 3.0 * tan( 75.0 * M_PI / 360.0 );
-	const double h = w * size.height() / size.width();
-	glFrustum( -w, w, -h, h, 3.0, 10000.0 );
-	glMatrixMode( GL_MODELVIEW ); glPushMatrix(); glLoadIdentity();
-	glRotatef( -90, 1, 0, 0 ); glRotatef( 90, 0, 0, 1 );
-	glRotatef( -24, 0, 1, 0 ); glRotatef( -60, 0, 0, 1 );
-	const double p = 24.0 * M_PI / 180.0, y = 60.0 * M_PI / 180.0;
-	glTranslated( 480 * cos( p ) * cos( y ), 480 * cos( p ) * sin( y ), -60 - 480 * sin( p ) );
-	glColor4f( 1, 1, 1, 1 );
-	glBegin( GL_TRIANGLES );
-	const float step = 1024.0f / tiles;
-	for ( int i = 0; i < tiles; i++ ) {
-		for ( int j = 0; j < tiles; j++ ) {
-			const float x0 = -512 + i * step, y0 = -512 + j * step;
-			glVertex3f( x0, y0, 0 ); glVertex3f( x0 + step, y0, 0 ); glVertex3f( x0 + step, y0 + step, 0 );
-			glVertex3f( x0, y0, 0 ); glVertex3f( x0 + step, y0 + step, 0 ); glVertex3f( x0, y0 + step, 0 );
-		}
-	}
-	glEnd();
-	QImage image( size, QImage::Format_RGBA8888 );
-	glReadPixels( 0, 0, size.width(), size.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits() );
-	glPopMatrix(); glMatrixMode( GL_PROJECTION ); glPopMatrix(); glMatrixMode( GL_MODELVIEW );
-	glPopAttrib();
-	int count = 0;
-	for ( int v = 0; v < size.height(); v += 2 ) {
-		for ( int u = 0; u < size.width(); u += 2 ) {
-			count += image.pixelColor( u, v ).red() > 128;
-		}
-	}
-	return count;
-#else
-	return 0;
-#endif
-}
-
 /*
 ================
 idSelfTest::Run
@@ -675,22 +596,6 @@ idSelfTest::Run
 bool idSelfTest::Run() {
 	Wait( 1500 );
 	Check( "main view renders", HasScene( Capture( window.perspective, "main" ) ) );
-	// TEMP diagnosis
-	for ( int round = 0; round < 12; round++ ) {
-		window.Frame();
-		printf( "diag round %d engine %d", round, CountFloor( Capture( window.perspective, "diag" ) ) );
-		host.finish = true;
-		window.Frame();
-		printf( " finish %d", CountFloor( Capture( window.perspective, "diag" ) ) );
-		host.finish = false;
-		for ( int depth = 0; depth < 2; depth++ ) {
-			for ( int tiles = 1; tiles <= 16; tiles *= 16 ) {
-				printf( " plain%s%d %d", depth ? "depth" : "", tiles, PlainFloor( tiles, depth != 0 ) );
-			}
-		}
-		printf( "\n" );
-		Wait( 100 );
-	}
 	Check( "second view renders with the same context", HasScene( Capture( window.top, "top" ) ) );
 
 	window.screen()->grabWindow( 0 ).save( dir.filePath( "desktop.png" ) );

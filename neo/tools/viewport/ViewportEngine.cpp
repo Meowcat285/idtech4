@@ -58,7 +58,6 @@ public:
 	virtual const char *	Select( const viewportCamera_t &camera, int width, int height, float x, float y );
 	virtual void			SetLight( float red, float green, float blue, float radius );
 	virtual void			SetShadows( bool enable );
-	virtual void			SetCVar( const char *name, const char *value ) { cvarSystem->SetCVarString( name, value ); }
 	virtual const char *	GetVendor() const { return glConfig.vendor_string; }
 	virtual const char *	GetRenderer() const { return glConfig.renderer_string; }
 	virtual const char *	GetVersion() const { return glConfig.version_string; }
@@ -169,6 +168,44 @@ static idRenderModel *CreateBox( const char *name, const char *material, const i
 	};
 	for ( int i = 0; i < 6; i++ ) {
 		AddQuad( verts, indexes, sides[i], 1.0f / 64.0f );
+	}
+	return FinishModel( name, material, verts, indexes );
+}
+
+/*
+================
+CreateFloor
+
+A flat box like CreateBox(), but made of tiles. The software renderer of macOS, which virtual machines
+use, sometimes leaves out parts of very large triangles that pass the camera.
+================
+*/
+static idRenderModel *CreateFloor( const char *name, const char *material, int tiles, float tileSize, float z ) {
+	idList<idDrawVert>	verts;
+	idList<int>			indexes;
+	const float			start = tiles * tileSize * -0.5f;
+
+	for ( int i = 0; i < tiles; i++ ) {
+		// the position across the tiles is the same for all sides, so that their edges meet
+		const float a = start + i * tileSize;
+		const float b = a + tileSize;
+		const idVec3 sides[4][4] = {
+			{ idVec3( -start, a, 0 ), idVec3( -start, a, z ), idVec3( -start, b, z ), idVec3( -start, b, 0 ) },
+			{ idVec3( start, b, 0 ), idVec3( start, b, z ), idVec3( start, a, z ), idVec3( start, a, 0 ) },
+			{ idVec3( b, -start, 0 ), idVec3( b, -start, z ), idVec3( a, -start, z ), idVec3( a, -start, 0 ) },
+			{ idVec3( a, start, 0 ), idVec3( a, start, z ), idVec3( b, start, z ), idVec3( b, start, 0 ) }
+		};
+		for ( int j = 0; j < 4; j++ ) {
+			AddQuad( verts, indexes, sides[j], 1.0f / 64.0f );
+		}
+		for ( int j = 0; j < tiles; j++ ) {
+			const float c = start + j * tileSize;
+			const float d = c + tileSize;
+			const idVec3 top[4] = { idVec3( a, c, z ), idVec3( a, d, z ), idVec3( b, d, z ), idVec3( b, c, z ) };
+			const idVec3 bottom[4] = { idVec3( a, c, 0 ), idVec3( b, c, 0 ), idVec3( b, d, 0 ), idVec3( a, d, 0 ) };
+			AddQuad( verts, indexes, top, 1.0f / 64.0f );
+			AddQuad( verts, indexes, bottom, 1.0f / 64.0f );
+		}
 	}
 	return FinishModel( name, material, verts, indexes );
 }
@@ -368,12 +405,7 @@ void idViewportEngineLocal::BuildScene() {
 
 	idRenderModel *crate = CreateBox( "_viewport_crate", "viewport/orange", idVec3( 64, 64, 64 ) );
 
-	if ( getenv( "VP_TILES" ) ) {	// TEMP
-		for ( int i = 0; i < 64; i++ ) {
-			AddObject( "floor", CreateBox( va( "_viewport_floor%d", i ), "viewport/grid", idVec3( 128, 128, 8 ) ), idVec3( -448 + ( i & 7 ) * 128, -448 + ( i >> 3 ) * 128, -8 ), 0.0f );
-		}
-	} else
-	AddObject( "floor", CreateBox( "_viewport_floor", "viewport/grid", idVec3( 1024, 1024, 8 ) ), idVec3( 0, 0, -8 ), 0.0f );
+	AddObject( "floor", CreateFloor( "_viewport_floor", "viewport/grid", 8, 128.0f, 8.0f ), idVec3( 0, 0, -8 ), 0.0f );
 	AddObject( "crate 1", crate, idVec3( 130, -120, 0 ), 20.0f );
 	AddObject( "crate 2", crate, idVec3( 170, -40, 0 ), -10.0f );
 	AddObject( "crate 3", crate, idVec3( 148, -84, 64 ), 35.0f );
