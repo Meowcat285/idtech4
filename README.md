@@ -73,11 +73,12 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | --- | --- | --- |
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
+| `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
-| `./build.py viewport` | `build viewport` | build and run the [Qt viewport](neo/tools/viewport/README.md) |
 
 If something is missing, like CMake or a compiler, it shows the command that installs it and asks before
-running it. The first build takes a few minutes longer, because it also builds SDL3 and OpenAL Soft.
+running it. The game and the editor are separate builds, in `build/release/` and `build/editor-release/`. Only the
+editor contains Qt and editor code. The first build takes a few minutes longer, because it also builds SDL3 and OpenAL Soft.
 
 More options:
 
@@ -85,7 +86,7 @@ More options:
 - `--dedicated` also builds the dedicated server
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
-- `./build.py clean` deletes the build
+- `./build.py clean` deletes the builds of the game and the editor, with `--debug` the ones for debugging
 - `./build.py --help` lists everything
 
 The programs end up in `build/release/` or `build/debug/`. You can also start them from there, for example with

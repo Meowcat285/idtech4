@@ -4,7 +4,7 @@ Creates projects, lists them and opens them. What a project is: [docs/Projects.m
 
     ./build.py launcher
 
-On Windows it's `build launcher`. This also builds the engine, and offers to install or download Qt if there is none.
+On Windows it's `build launcher`. The launcher is part of the editor build. This also builds the game, and offers to install or download Qt if there is none.
 `--no-run` only builds it.
 
 - **New Project** copies a template from [templates/](../../../templates) and gives the project file the new name.

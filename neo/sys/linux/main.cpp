@@ -76,7 +76,7 @@ If you have questions concerning this license or the applicable additional terms
 #define PATH_MAX 4096
 #endif
 
-#ifndef ID_VIEWPORT_HOST
+#ifndef ID_EDITOR
 static char path_argv[PATH_MAX];
 #endif
 static char path_exe[PATH_MAX];
@@ -87,7 +87,7 @@ const char* Posix_GetSavePath()
 	return save_path;
 }
 
-#ifndef ID_VIEWPORT_HOST
+#ifndef ID_EDITOR
 static void SetSavePath()
 {
 	const char* s = getenv("XDG_DATA_HOME");
@@ -103,7 +103,7 @@ const char* Posix_GetExePath()
 	return path_exe;
 }
 
-#ifndef ID_VIEWPORT_HOST
+#ifndef ID_EDITOR
 static void SetExecutablePath(char* exePath)
 {
 	// !!! this assumes that exePath can hold PATH_MAX chars !!!
@@ -393,7 +393,7 @@ void idSysLocal::OpenURL( const char *url, bool quit ) {
 	sys->StartProcess( cmdline, quit );
 }
 
-#ifndef ID_VIEWPORT_HOST // the Qt host has its own main()
+#ifndef ID_EDITOR // the editor has its own main()
 /*
 ===============
 main
