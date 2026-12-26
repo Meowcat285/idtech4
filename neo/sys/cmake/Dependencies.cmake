@@ -35,6 +35,15 @@ FetchContent_Declare(curl
 	URL_HASH SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 )
 
+# the libraries turn on many warnings, and nobody here can fix those
+function(hide_warnings)
+	if(NOT MSVC)
+		foreach(target ${ARGN})
+			target_compile_options(${target} PRIVATE -w)
+		endforeach()
+	endif()
+endfunction()
+
 # these are functions, so that the settings below only affect the library.
 # The log level hides the hundreds of lines that they print about what they detected
 
@@ -45,6 +54,7 @@ function(build_sdl3)
 	set(SDL_STATIC ON)
 	set(SDL_TEST_LIBRARY OFF)
 	FetchContent_MakeAvailable(sdl3)
+	hide_warnings(SDL3-static)
 endfunction()
 
 function(build_openal)
@@ -59,7 +69,14 @@ function(build_openal)
 	set(ALSOFT_INSTALL_AMBDEC_PRESETS OFF)
 	set(ALSOFT_ENABLE_MODULES OFF)
 	set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+	# it turns this warning into an error, and Clang 20 and newer have it for its CoreAudio code
+	set(HAVE_WFUNCTION_EFFECTS OFF)
+	if(APPLE)
+		# only useful on Linux, but it would use D-Bus from Homebrew
+		set(ALSOFT_RTKIT OFF)
+	endif()
 	FetchContent_MakeAvailable(openal)
+	hide_warnings(OpenAL alsoft.common alsoft.fmt)
 endfunction()
 
 function(build_curl)
