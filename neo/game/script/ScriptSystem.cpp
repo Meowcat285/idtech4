@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "WorldSpawn.h"
 #include "Game_local.h"
 #include "script/Script_Thread.h"
+#include "script/ScriptState.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptThread.h"
 
@@ -45,6 +46,8 @@ If you have questions concerning this license or the applicable additional terms
 static const int MAX_SCRIPT_LINES	= 10000000;
 // script functions that call each other
 static const int MAX_SCRIPT_CALLS	= 1000;
+// milliseconds between looking for changed scripts
+static const int FILE_CHECK_TIME	= 500;
 // functions to show for an error
 static const int MAX_REPORTED_CALLS	= 16;
 // scripts and C++ functions that call each other
@@ -174,6 +177,7 @@ idScriptSystem::idScriptSystem( void ) {
 	lineCount = 0;
 	currentThread = NULL;
 	threadCount = 0;
+	nextFileCheck = 0;
 }
 
 /*
@@ -256,12 +260,31 @@ void idScriptSystem::FindFiles( idList<scriptFile_t> &list ) const {
 
 /*
 ================
-idScriptSystem::Compile
-
-Keeps the old scripts if the new ones have errors
+idScriptSystem::FilesChanged
 ================
 */
-bool idScriptSystem::Compile( void ) {
+bool idScriptSystem::FilesChanged( void ) const {
+	int						i;
+	idList<scriptFile_t>	newFiles;
+
+	FindFiles( newFiles );
+	if ( newFiles.Num() != files.Num() ) {
+		return true;
+	}
+	for( i = 0; i < files.Num(); i++ ) {
+		if ( files[ i ].name != newFiles[ i ].name || files[ i ].timestamp != newFiles[ i ].timestamp ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idScriptSystem::CompileModule
+================
+*/
+asIScriptModule *idScriptSystem::CompileModule( void ) {
 	int			i;
 	void *		buffer;
 	idTimer		timer;
@@ -286,18 +309,40 @@ bool idScriptSystem::Compile( void ) {
 	if ( result < 0 ) {
 		newModule->Discard();
 		common->Warning( "The scripts have errors%s", module ? ", still using the last version that worked" : "" );
-		return false;
+		return NULL;
 	}
 
+	gameLocal.Printf( "%d script files compiled in %u ms\n", files.Num(), timer.Milliseconds() );
+	return newModule;
+}
+
+/*
+================
+idScriptSystem::SetModule
+================
+*/
+void idScriptSystem::SetModule( asIScriptModule *newModule ) {
 	FreeClasses();
 	if ( module ) {
 		module->Discard();
 	}
 	module = newModule;
 	FindClasses();
+}
 
-	gameLocal.Printf( "%d script files compiled in %u ms\n", files.Num(), timer.Milliseconds() );
-	return true;
+/*
+================
+idScriptSystem::Compile
+
+Keeps the old scripts if the new ones have errors
+================
+*/
+bool idScriptSystem::Compile( void ) {
+	asIScriptModule *newModule = CompileModule();
+	if ( newModule ) {
+		SetModule( newModule );
+	}
+	return newModule != NULL;
 }
 
 /*
@@ -339,22 +384,13 @@ idScriptSystem::MapStart
 ================
 */
 void idScriptSystem::MapStart( void ) {
-	int						i;
-	idList<scriptFile_t>	newFiles;
-	bool					changed;
-
-	FindFiles( newFiles );
-	changed = ( module == NULL || newFiles.Num() != files.Num() );
-	for( i = 0; !changed && i < files.Num(); i++ ) {
-		changed = ( files[ i ].name != newFiles[ i ].name || files[ i ].timestamp != newFiles[ i ].timestamp );
-	}
-
-	if ( !changed || !Compile() ) {
+	if ( ( module && !FilesChanged() ) || !Compile() ) {
 		// a new module starts with new variables, but a map that is played again needs a reset
 		if ( module ) {
 			module->ResetGlobalVars();
 		}
 	}
+	nextFileCheck = 0;
 }
 
 /*
@@ -377,6 +413,13 @@ idScriptSystem::RunFrame
 */
 void idScriptSystem::RunFrame( void ) {
 	int i;
+
+	if ( g_reloadScripts.GetBool() && sys->GetMilliseconds() >= nextFileCheck ) {
+		nextFileCheck = sys->GetMilliseconds() + FILE_CHECK_TIME;
+		if ( FilesChanged() ) {
+			Reload();
+		}
+	}
 
 	// threads that are started by another thread are added to the end, so they run in this frame too
 	for( i = 0; i < threads.Num(); i++ ) {
@@ -405,18 +448,74 @@ void idScriptSystem::RunFrame( void ) {
 
 /*
 ================
-idScriptSystem::IsUsed
+idScriptSystem::Reload
 ================
 */
-bool idScriptSystem::IsUsed( void ) const {
-	const idEntity *ent;
+bool idScriptSystem::Reload( void ) {
+	int					i;
+	idScriptStateBuffer	state;
 
-	for( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-		if ( ent->scriptInstance ) {
-			return true;
-		}
+	asIScriptModule *newModule = CompileModule();
+	if ( !newModule ) {
+		return false;
 	}
-	return threads.Num() > 0;
+
+	if ( module ) {
+		idScriptStateWriter( module, &state ).Write( threads );
+		FreeThreads();
+		for( i = 0; i < MAX_GENTITIES; i++ ) {
+			idEntity *ent = gameLocal.entities[ i ];
+			if ( ent && ent->scriptInstance ) {
+				ent->scriptInstance->Release();
+				ent->scriptInstance = NULL;
+				ent->scriptClass = NULL;
+			}
+		}
+		engine->GarbageCollect();
+	}
+
+	const bool restore = ( module != NULL );
+	SetModule( newModule );
+	if ( restore ) {
+		idScriptStateReader( module, &state ).Read( threads, true );
+	}
+	return true;
+}
+
+/*
+================
+idScriptSystem::Save
+================
+*/
+void idScriptSystem::Save( idSaveGame *savefile ) const {
+	idScriptStateBuffer state;
+
+	savefile->WriteInt( threadCount );
+	if ( module ) {
+		idScriptStateWriter( module, &state ).Write( threads );
+	}
+	savefile->WriteInt( state.Length() );
+	savefile->Write( state.Ptr(), state.Length() );
+}
+
+/*
+================
+idScriptSystem::Restore
+================
+*/
+void idScriptSystem::Restore( idRestoreGame *savefile ) {
+	int					length;
+	idScriptStateBuffer	state;
+
+	savefile->ReadInt( threadCount );
+	savefile->ReadInt( length );
+	if ( length <= 0 ) {
+		return;
+	}
+	savefile->Read( state.SetLength( length ), length );
+	if ( module ) {
+		idScriptStateReader( module, &state ).Read( threads, false );
+	}
 }
 
 /*
@@ -1081,6 +1180,15 @@ static bool IsGeneratedFunction( const asIScriptFunction *function ) {
 	const char *section = NULL;
 	function->GetDeclaredAt( &section, NULL, NULL );
 	return section && idStr::Cmp( section, SCRIPT_CLASSES_NAME ) == 0;
+}
+
+/*
+================
+idScriptSystem::ReloadScripts_f
+================
+*/
+void idScriptSystem::ReloadScripts_f( const idCmdArgs &args ) {
+	gameLocal.scriptSystem.Reload();
 }
 
 /*

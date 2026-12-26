@@ -33,6 +33,7 @@ class asIScriptContext;
 class asIScriptFunction;
 class asIScriptObject;
 class idEntity;
+class idScriptStateBuffer;
 
 /*
 ===============================================================================
@@ -49,12 +50,21 @@ class idEntity;
 class idScriptThread {
 public:
 							idScriptThread( int threadNum, asIScriptFunction *function, asIScriptObject *object, int ownerId, const char *name );
+							idScriptThread( void );		// followed by Restore() and SetObject()
 							~idScriptThread( void );
+
+							// without the object and the running functions, see idScriptStateWriter
+	void					Save( idScriptStateBuffer *file ) const;
+	void					Restore( idScriptStateBuffer *file );
+	void					SetObject( asIScriptObject *object );
+							// runs from the start again and doesn't wait for anything
+	void					Start( asIScriptFunction *function );
 
 	int						GetThreadNum( void ) const { return threadNum; }
 	int						GetOwnerId( void ) const { return ownerId; }
 	const char *			GetName( void ) const { return name.c_str(); }
-	const asIScriptContext *GetContext( void ) const { return context; }
+	asIScriptContext *		GetContext( void ) const { return context; }
+	asIScriptObject *		GetObject( void ) const { return object; }
 	bool					IsDying( void ) const { return dying; }
 
 	bool					IsReady( void );
