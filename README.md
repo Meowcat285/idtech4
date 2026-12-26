@@ -1,39 +1,51 @@
-#  !!! ATTENTION: DO NOT PLAY DOOM3 ONLINE !!!
+# idTech4
 
-It turned out that the **multiplayer** code in Doom3 and all sourceports (incl. dhewm3) is **fundamentally insecure**.
+idTech4 is a general-purpose engine for making standalone games on Windows, Linux and macOS. It's built from id
+Software's id Tech 4, the engine of _Doom 3_, and aims to make that engine as convenient to work with as a modern one.
 
-As in: remote code execution seems feasible, malicious servers you connect to or clients
-connecting to your server may infect your system.
+The code started as a copy of [dhewm3](https://dhewm3.org), a source port of _Doom 3_. This engine isn't meant for
+playing or modding _Doom 3_: it needs none of its data, and old maps, mods and scripts aren't expected to work.
 
-**Do not play** vanilla Doom3 or dhewm3 or any other Doom3 source port **on public servers**.
+**The engine is in early development and isn't ready for making a game.** It has no editor yet, and changes to file
+formats and scripts can break existing projects.
 
-**Do not host public servers** either, at least not without *sandboxing them thoroughly*.
+## Goals
 
-*Singleplayer* is fine (as long as you're not using non-trustworthy mods),
-multiplayer in LAN (or VPN) with only trusted participants should also be fine.
+- Every game is a project in its own folder, separate from the engine. A launcher creates and opens projects.
+- All editing happens in one program, which starts with an asset browser. Opening an asset there brings up the right
+  tool for it, such as the map editor or an editor for GUIs or materials. Types without their own editor get a form
+  made from their fields.
+- Games are written in [AngelScript](https://www.angelcode.com/angelscript/). Scripts can do everything that C++ game
+  code can, including adding new types of entities and decls (the text files that define things like materials and
+  sounds).
+- A project can add C++ code of its own. Projects without any don't need a compiler.
+- The editor is a separate build made with Qt, so finished games don't include it.
 
-I'm not sure about *Doom3 BFG*, its netcode is quite different and I had no time to check.
+The editor is partly inspired by id Software's [idStudio](https://idstudio.idsoftware.com/), which comes with the mod
+tools for _Doom Eternal_.
 
-Also no idea about *Quake 4 or other idtech4 games*, hard to tell with them being closed source,
-*you should probably assume that they're not safe either*.
+## Status
 
-For dhewm3 I will try to fix those issues in the next update, if that's even possible, but for now it's not safe.
+| | |
+| --- | --- |
+| Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
+| Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
+| Building with one command | works, see [Compiling](#compiling) |
+| Project launcher | in progress |
+| AngelScript | in progress, projects still use _Doom 3_'s script language |
+| Editor | a prototype that only shows the engine's view in a Qt window |
+| C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |
+| Asset browser and general decl editor | planned |
+| Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 
-As far as I know the the vulnerabilities are currently not publicly known or actively exploited.
-I wouldn't bet on that though...
+## How it's organized
 
-# ABOUT
-
-A general-purpose game engine based on id Tech 4. It started as a copy of
-[dhewm3](https://dhewm3.org), a source port of _Doom 3_, but it isn't made to run _Doom 3_
-and doesn't need any of its data.
-
-Games are **projects**: a folder with a project file and the content of the game. The engine
-comes with a framework that projects build on, with entities, physics, animation, AI
-navigation, triggers, movers, a player and saving. What makes up a particular game, like its
-items and rules, belongs to the project and is written in scripts.
+A project is a folder with a project file and the content of the game. The engine comes with a framework that projects
+build on, with entities, physics, animation, AI navigation, triggers, movers, a player and saving. Whatever makes up a
+particular game, like its items and rules, is written in the project's scripts.
 
 - [docs/Projects.md](./docs/Projects.md) describes projects and how to make one
+- [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
 - [samples/relay](./samples/relay) is a small sample project
 
@@ -47,13 +59,10 @@ items and rules, belongs to the project and is written in scripts.
 To [compile](#compiling) the engine and run the sample: `./build.py run samples/relay`, or
 `build run samples/relay` on Windows.
 
-
-# GENERAL NOTES
-
 ## Configuration
 
-See [Configuration.md](./Configuration.md) for dhewm3-specific configuration, especially for 
-using gamepads or the **new settings menu**.
+See [Configuration.md](./Configuration.md) for the settings menu, the console and using gamepads. It was written for
+dhewm3, so parts of it are about _Doom 3_.
 
 ## Compiling
 
@@ -111,26 +120,27 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
   files from servers.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
-## dhewm3
+## Network play
 
-Please don't send code from this repository to dhewm3. Parts of it were developed with the help of
-AI, and dhewm3 only accepts human-written code.
+**Don't run public servers or join servers you don't trust.** The network code still comes from _Doom 3_. The developer
+of dhewm3 [warns](https://github.com/dhewm/dhewm3#readme) that it's insecure in the game and all its source ports, and that a
+malicious server or player may be able to run code on your computer.
 
-## Back End Rendering of Stencil Shadows
+## Credits
 
-The Doom 3 GPL source code release **did** not include functionality enabling rendering
-of stencil shadows via the "depth fail" method, a functionality commonly known as
-"Carmack's Reverse".  
-It has been restored in dhewm3 1.5.1 after Creative Labs' [patent](https://patents.google.com/patent/US6384822B1/en)
-finally expired.
+[id Software](https://www.idsoftware.com) made id Tech 4 and released the source code of _Doom 3_ under the GPL.
+[dhewm3](https://dhewm3.org) and its contributors got that code working on current systems and added many features,
+which are listed in [Changelog.md](./Changelog.md). Neither is involved in this project.
 
-Note that this did not change the visual appearance of the game, and didn't seem to
-make a noticeable performance difference (on halfway-recent hardware) either.
+Please don't send code from this repository to dhewm3. Parts of it were developed with the help of AI, and dhewm3 only
+accepts human-written code.
 
-
-# LICENSE
+# License
 
 See COPYING.txt for the GNU GENERAL PUBLIC LICENSE
+
+If you distribute a game made with this engine, you also have to offer the engine's source code under the GPL. Expect the
+same for the project's C++ code. Art, sounds and other assets can generally keep their own license.
 
 ADDITIONAL TERMS:  The Doom 3 GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU GPL which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
