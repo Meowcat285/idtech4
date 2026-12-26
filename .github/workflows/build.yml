@@ -87,7 +87,7 @@ jobs:
     - name: Build (Windows)
       if: matrix.os == 'windows'
       shell: cmd
-      run: build.bat --yes --dedicated --tools
+      run: build.bat --yes --dedicated
 
     - name: Package
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"

@@ -2475,14 +2475,6 @@ idSessionLocal::UpdateScreen
 */
 void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	D3P_ScopedCPUSample(Session_UpdateScreen);
-#ifdef _WIN32
-
-	if ( com_editors ) {
-		if ( !Sys_IsWindowVisible() ) {
-			return;
-		}
-	}
-#endif
 
 	if ( insideUpdateScreen ) {
 		return;
@@ -2533,11 +2525,6 @@ void idSessionLocal::Frame() {
 	//     (calling this from idSoundSystem::AsyncUpdate(), which runs in a separate thread
 	//      by default, causes a deadlock when calling idCommon->Warning())
 	CheckOpenALDeviceAndRecoverIfNeeded();
-
-	// Editors that completely take over the game
-	if ( com_editorActive && ( com_editors & ( EDITOR_RADIANT | EDITOR_GUI ) ) ) {
-		return;
-	}
 
 #if 0 // handled via Sys_GenerateEvents() -> handleMouseGrab()
 	// if the console is down, we don't need to hold

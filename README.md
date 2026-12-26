@@ -72,7 +72,6 @@ More options:
 
 - `--debug` builds without optimizations and with assertions
 - `--dedicated` also builds the dedicated server
-- `--tools` also builds the old editors (Windows only, needs MFC, which is an optional part of Visual Studio)
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
 - `./build.py clean` deletes the build
@@ -161,28 +160,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-## PropTree
-
-neo/tools/common/PropTree/*
-
-Copyright (C) 1998-2001 Scott Ramsay
-
-sramsay@gonavi.com
-
-http://www.gonavi.com
-
-This material is provided "as is", with absolutely no warranty expressed
-or implied. Any use is at your own risk.
-
-Permission to use or copy this software for any purpose is hereby granted
-without fee, provided the above notices are retained on all copies.
-Permission to modify the code and to distribute modified code is granted,
-provided the above notices are retained, and a notice that the code was
-modified is included with the above copyright notice.
-
-If you use this code, drop me an email.  I'd like to know if you find the code
-useful.
 
 ## Base64 implementation
 

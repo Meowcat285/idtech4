@@ -134,12 +134,6 @@ bool			com_editorActive;		//  true if an editor has focus
 
 bool			com_debuggerSupported;	// only set to true when the updateDebugger function is set. see GetAdditionalFunction()
 
-#ifdef _WIN32
-HWND			com_hwndMsg = NULL;
-bool			com_outputMsg = false;
-unsigned int	com_msgID = -1;
-#endif
-
 #ifdef __DOOM_DLL__
 idGame *		game = NULL;
 idGameEdit *	gameEdit = NULL;
@@ -373,37 +367,6 @@ void idCommonLocal::EndRedirect( void ) {
 	rd_flush = NULL;
 }
 
-#ifdef _WIN32
-
-/*
-==================
-EnumWindowsProc
-==================
-*/
-BOOL CALLBACK EnumWindowsProc( HWND hwnd, LPARAM lParam ) {
-	char buff[1024];
-
-	::GetWindowText( hwnd, buff, sizeof( buff ) );
-	if ( idStr::Icmpn( buff, EDITOR_WINDOWTEXT, strlen( EDITOR_WINDOWTEXT ) ) == 0 ) {
-		com_hwndMsg = hwnd;
-		return FALSE;
-	}
-	return TRUE;
-}
-
-/*
-==================
-FindEditor
-==================
-*/
-bool FindEditor( void ) {
-	com_hwndMsg = NULL;
-	EnumWindows( EnumWindowsProc, 0 );
-	return !( com_hwndMsg == NULL );
-}
-
-#endif
-
 /*
 ==================
 idCommonLocal::SetRefreshOnPrint
@@ -485,25 +448,6 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 		// let session redraw the animated loading screen if necessary
 		session->PacifierUpdate();
 	}
-
-#ifdef _WIN32
-
-	if ( com_outputMsg ) {
-		if ( com_msgID == -1 ) {
-			com_msgID = ::RegisterWindowMessage( DMAP_MSGID );
-			if ( !FindEditor() ) {
-				com_outputMsg = false;
-			} else {
-				Sys_ShowWindow( false );
-			}
-		}
-		if ( com_hwndMsg ) {
-			ATOM atom = ::GlobalAddAtom( msg );
-			::PostMessage( com_hwndMsg, com_msgID, 0, static_cast<LPARAM>(atom) );
-		}
-	}
-
-#endif
 }
 
 /*
@@ -748,16 +692,16 @@ void idCommonLocal::Error( const char *fmt, ... ) {
 	// add the message to the error list
 	errorList.AddUnique( errorMessage );
 
-	// Dont shut down the session for gui editor or debugger
-	if ( !( com_editors & ( EDITOR_GUI | EDITOR_DEBUGGER ) ) ) {
+	// Dont shut down the session for the debugger
+	if ( !( com_editors & EDITOR_DEBUGGER ) ) {
 		session->Stop();
 	}
 
 	if ( code == ERP_DISCONNECT ) {
 		com_errorEntered = 0;
 		throw idException( errorMessage );
-	// The gui editor doesnt want thing to com_error so it handles exceptions instead
-	} else if( com_editors & ( EDITOR_GUI | EDITOR_DEBUGGER ) ) {
+	// The debugger doesnt want thing to com_error so it handles exceptions instead
+	} else if( com_editors & EDITOR_DEBUGGER ) {
 		com_errorEntered = 0;
 		throw idException( errorMessage );
 	} else if ( code == ERP_DROP ) {
@@ -832,12 +776,6 @@ idCommonLocal::Quit
 */
 void idCommonLocal::Quit( void ) {
 
-#ifdef ID_ALLOW_TOOLS
-	if ( com_editors & EDITOR_RADIANT ) {
-		RadiantInit();
-		return;
-	}
-#endif
 
 	// don't try to shutdown if we are in a recursive error
 	if ( !com_errorEntered ) {
@@ -926,7 +864,7 @@ bool idCommonLocal::SafeMode( void ) {
 ==================
 idCommonLocal::CheckToolMode
 
-Check for "renderbump", "dmap", or "editor" on the command line,
+Check for "renderbump" or "dmap" on the command line,
 and force fullscreen off in those cases
 ==================
 */
@@ -934,27 +872,8 @@ void idCommonLocal::CheckToolMode( void ) {
 	int			i;
 
 	for ( i = 0 ; i < com_numConsoleLines ; i++ ) {
-		if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "guieditor" ) ) {
-			com_editors |= EDITOR_GUI;
-		}
-		else if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "debugger" ) ) {
-			com_editors |= EDITOR_DEBUGGER;
-		}
-		else if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "editor" ) ) {
-			com_editors |= EDITOR_RADIANT;
-		}
-		// Nerve: Add support for the material editor
-		else if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "materialEditor" ) ) {
-			com_editors |= EDITOR_MATERIAL;
-		}
-
 		if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "renderbump" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "editor" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "guieditor" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "debugger" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "dmap" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "materialEditor" )
-			) {
+			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "dmap" ) ) {
 			cvarSystem->SetCVarBool( "r_fullscreen", false );
 			return;
 		}
@@ -1041,17 +960,6 @@ idCommonLocal::InitTool
 =================
 */
 void idCommonLocal::InitTool( const toolFlag_t tool, const idDict *dict ) {
-#ifdef ID_ALLOW_TOOLS
-	if ( tool & EDITOR_SOUND ) {
-		SoundEditorInit( dict );
-	} else if ( tool & EDITOR_LIGHT ) {
-		LightEditorInit( dict );
-	} else if ( tool & EDITOR_PARTICLE ) {
-		ParticleEditorInit( dict );
-	} else if ( tool & EDITOR_AF ) {
-		AFEditorInit( dict );
-	}
-#endif
 }
 
 /*
@@ -1192,57 +1100,6 @@ int	idCommonLocal::KeyState( int key ) {
 
 //============================================================================
 
-#ifdef ID_ALLOW_TOOLS
-/*
-==================
-Com_Editor_f
-
-  we can start the editor dynamically, but we won't ever get back
-==================
-*/
-static void Com_Editor_f( const idCmdArgs &args ) {
-	RadiantInit();
-}
-
-/*
-=============
-Com_ScriptDebugger_f
-=============
-*/
-static void Com_ScriptDebugger_f( const idCmdArgs &args ) {
-	// Make sure it wasnt on the command line
-	if ( !( com_editors & EDITOR_DEBUGGER ) ) {
-		
-		//start debugger server if needed
-		if ( !com_enableDebuggerServer.GetBool() )
-			com_enableDebuggerServer.SetBool( true );
-
-		//start debugger client.
-		DebuggerClientLaunch();
-
-	}
-}
-
-/*
-=============
-Com_EditGUIs_f
-=============
-*/
-static void Com_EditGUIs_f( const idCmdArgs &args ) {
-	GUIEditorInit();
-}
-
-/*
-=============
-Com_MaterialEditor_f
-=============
-*/
-static void Com_MaterialEditor_f( const idCmdArgs &args ) {
-	// Turn off sounds
-	soundSystem->SetMute( true );
-	MaterialEditorInit();
-}
-#endif // ID_ALLOW_TOOLS
 
 /*
 ============
@@ -1283,65 +1140,6 @@ static void PrintMemInfo_f( const idCmdArgs &args ) {
 
 	fileSystem->CloseFile( f );
 }
-
-#ifdef ID_ALLOW_TOOLS
-/*
-==================
-Com_EditLights_f
-==================
-*/
-static void Com_EditLights_f( const idCmdArgs &args ) {
-	LightEditorInit( NULL );
-	cvarSystem->SetCVarInteger( "g_editEntityMode", 1 );
-}
-
-/*
-==================
-Com_EditSounds_f
-==================
-*/
-static void Com_EditSounds_f( const idCmdArgs &args ) {
-	SoundEditorInit( NULL );
-	cvarSystem->SetCVarInteger( "g_editEntityMode", 2 );
-}
-
-/*
-==================
-Com_EditDecls_f
-==================
-*/
-static void Com_EditDecls_f( const idCmdArgs &args ) {
-	DeclBrowserInit( NULL );
-}
-
-/*
-==================
-Com_EditAFs_f
-==================
-*/
-static void Com_EditAFs_f( const idCmdArgs &args ) {
-	AFEditorInit( NULL );
-}
-
-/*
-==================
-Com_EditParticles_f
-==================
-*/
-static void Com_EditParticles_f( const idCmdArgs &args ) {
-	ParticleEditorInit( NULL );
-}
-
-/*
-==================
-Com_EditScripts_f
-==================
-*/
-static void Com_EditScripts_f( const idCmdArgs &args ) {
-	ScriptEditorInit( NULL );
-}
-
-#endif // ID_ALLOW_TOOLS
 
 /*
 ==================
@@ -2345,22 +2143,6 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "roq", RoQFileEncode_f, CMD_FL_TOOL, "encodes a roq file" );
 #endif
 
-#ifdef ID_ALLOW_TOOLS
-	// editors
-	cmdSystem->AddCommand( "editor", Com_Editor_f, CMD_FL_TOOL, "launches the level editor Radiant" );
-	cmdSystem->AddCommand( "editLights", Com_EditLights_f, CMD_FL_TOOL, "launches the in-game Light Editor" );
-	cmdSystem->AddCommand( "editSounds", Com_EditSounds_f, CMD_FL_TOOL, "launches the in-game Sound Editor" );
-	cmdSystem->AddCommand( "editDecls", Com_EditDecls_f, CMD_FL_TOOL, "launches the in-game Declaration Editor" );
-	cmdSystem->AddCommand( "editAFs", Com_EditAFs_f, CMD_FL_TOOL, "launches the in-game Articulated Figure Editor" );
-	cmdSystem->AddCommand( "editParticles", Com_EditParticles_f, CMD_FL_TOOL, "launches the in-game Particle Editor" );
-	cmdSystem->AddCommand( "editScripts", Com_EditScripts_f, CMD_FL_TOOL, "launches the in-game Script Editor" );
-	cmdSystem->AddCommand( "editGUIs", Com_EditGUIs_f, CMD_FL_TOOL, "launches the GUI Editor" );
-	cmdSystem->AddCommand( "debugger", Com_ScriptDebugger_f, CMD_FL_TOOL, "launches the Script Debugger" );
-
-	//BSM Nerve: Add support for the material editor
-	cmdSystem->AddCommand( "materialEditor", Com_MaterialEditor_f, CMD_FL_TOOL, "launches the Material Editor" );
-#endif
-
 	cmdSystem->AddCommand( "printMemInfo", PrintMemInfo_f, CMD_FL_SYSTEM, "prints memory debugging data" );
 
 	// idLib commands
@@ -2497,28 +2279,19 @@ void idCommonLocal::Frame( void ) {
 		// set idLib frame number for frame based memory dumps
 		idLib::frameNumber = com_frameNumber;
 
-#if defined(_WIN32) && defined(ID_ALLOW_TOOLS)
-		// DG: when Radiant is open (unsure about other editors), sleeping here until
-		//   the next frame start somehow makes camera updates (in 2D and 3D windows) crawl?!
-		//   Doesn't *really* make sense (the editor updates run before common->Frame()),
-		//   but what can you do.. maybe MFC just doesn't like sleeping, maybe too many events pile up?
-		if ( com_editors == 0 )
-#endif
-		{
-			if ( com_timescale.GetFloat() == 1.0f && GLimp_GetSwapInterval() != 0
-				&& fabsf(60.0f - GLimp_GetDisplayRefresh()) < 1.0f ) {
-				// if we're using vsync and the display is running at about 60Hz, start next tic
-				// immediately so our internal tic time and vsync don't drift apart
-				double now = Sys_MillisecondsPrecise();
-				if ( nextTicTime > now ) {
-					nextTicTime = now;
-				} // else a new tic is started anyway (which often means that this frame was too long)
-			}
-			else if ( com_ticNumber == ticNumAtStart ) {
-				Com_WaitForNextTicStart();
-			}
-			// else the com_ticNumber has already been updated and it's past time to start the next frame
+		if ( com_timescale.GetFloat() == 1.0f && GLimp_GetSwapInterval() != 0
+			&& fabsf(60.0f - GLimp_GetDisplayRefresh()) < 1.0f ) {
+			// if we're using vsync and the display is running at about 60Hz, start next tic
+			// immediately so our internal tic time and vsync don't drift apart
+			double now = Sys_MillisecondsPrecise();
+			if ( nextTicTime > now ) {
+				nextTicTime = now;
+			} // else a new tic is started anyway (which often means that this frame was too long)
 		}
+		else if ( com_ticNumber == ticNumAtStart ) {
+			Com_WaitForNextTicStart();
+		}
+		// else the com_ticNumber has already been updated and it's past time to start the next frame
 
 		D3P_FRAMEMARK // tell profiler (tracy) that this is the end of a frame
 	}

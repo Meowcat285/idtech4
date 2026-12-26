@@ -15,7 +15,6 @@ add_library(engine_viewport OBJECT
 	${src_core}
 	${src_sys_base}
 	${src_viewport_sys}
-	tools/edit_stub.cpp
 	${src_debuggerServer}
 	tools/viewport/ViewportEngine.h
 	tools/viewport/ViewportEngine.cpp

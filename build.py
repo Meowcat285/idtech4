@@ -286,7 +286,6 @@ def build(args, targets):
 	if WINDOWS:
 		# otherwise it could find another compiler, like MinGW
 		options += ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
-		options.append(f"-DTOOLS={'ON' if args.tools else 'OFF'}")
 	if viewport:
 		qt = find_qt()
 		if WINDOWS and qt is None:
@@ -371,10 +370,6 @@ def parse_arguments(arguments):
 	parser.add_argument("--yes", action="store_true", help="install and download what is missing without asking")
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
-	if WINDOWS:
-		parser.add_argument("--tools", action="store_true", help="also build the old editors, needs MFC")
-	else:
-		parser.set_defaults(tools=False)
 	args = parser.parse_args(arguments)
 	if args.project and args.command != "run":
 		parser.error(f"{args.command} doesn't need a project")
