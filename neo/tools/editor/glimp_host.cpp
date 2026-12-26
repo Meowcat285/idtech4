@@ -34,8 +34,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "renderer/tr_local.h"
 
-#include "tools/viewport/ViewportEngine.h"
-#include "tools/viewport/glimp_host.h"
+#include "tools/editor/ViewportEngine.h"
+#include "tools/editor/glimp_host.h"
 
 static idViewportHost *	host = NULL;
 static int				swapInterval = 0;

@@ -69,6 +69,10 @@ If you have questions concerning this license or the applicable additional terms
 // this is defined by CMake for the dedicated server
 //#define ID_DEDICATED
 
+// this is defined by CMake for the editor. Classes must look the same with and without it,
+// because the game library is only built once and works with both
+//#define ID_EDITOR
+
 #define ID_ENFORCE_KEY 0
 
 #ifndef ID_ENFORCE_KEY

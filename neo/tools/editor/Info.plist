@@ -5,9 +5,9 @@
 	<key>CFBundleExecutable</key>
 	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.idtech4.qtviewport</string>
+	<string>org.idtech4.editor</string>
 	<key>CFBundleName</key>
-	<string>Engine Viewport</string>
+	<string>Editor</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
