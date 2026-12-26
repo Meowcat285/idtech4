@@ -66,7 +66,12 @@ jobs:
         name: qtviewport-macos-arm64
         path: qtviewport-macos.zip
     - name: Self test
-      run: build/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest
+      run: |
+        build/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest &
+        PID=$!
+        # if it hangs, show where
+        ( sleep 90; sample $PID 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; kill $PID ) &
+        wait $PID
       timeout-minutes: 5
     - name: Picture of the whole screen
       if: always()

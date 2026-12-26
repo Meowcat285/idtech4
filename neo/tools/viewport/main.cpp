@@ -661,6 +661,9 @@ main
 ================
 */
 int main( int argc, char **argv ) {
+	// show the engine's output right away, also when it goes to a file or a build log
+	setvbuf( stdout, NULL, _IONBF, 0 );
+
 	// The renderer uses fixed function OpenGL and ARB assembly programs. Only a context without
 	// a core profile has those, and on macOS that means exactly version 2.1.
 	QSurfaceFormat format;
