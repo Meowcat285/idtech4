@@ -167,7 +167,6 @@ void ListSounds_f( const idCmdArgs &args ) {
 	int	totalSounds = 0;
 	int totalSamples = 0;
 	int totalMemory = 0;
-	int totalPCMMemory = 0;
 	for( i = 0; i < soundSystemLocal.soundCache->GetNumObjects(); i++ ) {
 		const idSoundSample *sample = soundSystemLocal.soundCache->GetObject(i);
 		if ( !sample ) {
@@ -189,8 +188,6 @@ void ListSounds_f( const idCmdArgs &args ) {
 
 		if ( !sample->purged ) {
 			totalSamples += sample->objectSize;
-			if ( info.wFormatTag != WAVE_FORMAT_TAG_OGG )
-				totalPCMMemory += sample->objectMemSize;
 			if ( !sample->hardwareBuffer )
 				totalMemory += sample->objectMemSize;
 		}

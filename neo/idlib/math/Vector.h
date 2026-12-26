@@ -333,7 +333,6 @@ public:
 	float			operator[]( const int index ) const;
 	float &			operator[]( const int index );
 	idVec3			operator-() const;
-	idVec3 &		operator=( const idVec3 &a );		// required because of a msvc 6 & 7 bug
 	float			operator*( const idVec3 &a ) const;
 	idVec3			operator*( const float a ) const;
 	idVec3			operator/( const float a ) const;
@@ -423,13 +422,6 @@ ID_INLINE void idVec3::Zero( void ) {
 
 ID_INLINE idVec3 idVec3::operator-() const {
 	return idVec3( -x, -y, -z );
-}
-
-ID_INLINE idVec3 &idVec3::operator=( const idVec3 &a ) {
-	x = a.x;
-	y = a.y;
-	z = a.z;
-	return *this;
 }
 
 ID_INLINE idVec3 idVec3::operator-( const idVec3 &a ) const {
@@ -1939,7 +1931,6 @@ public:
 	float			operator[]( const int index ) const;
 	float &			operator[]( const int index );
 	idPolar3		operator-() const;
-	idPolar3 &		operator=( const idPolar3 &a );
 
 	idVec3			ToVec3( void ) const;
 };
@@ -1971,13 +1962,6 @@ ID_INLINE float &idPolar3::operator[]( const int index ) {
 
 ID_INLINE idPolar3 idPolar3::operator-() const {
 	return idPolar3( radius, -theta, -phi );
-}
-
-ID_INLINE idPolar3 &idPolar3::operator=( const idPolar3 &a ) {
-	radius = a.radius;
-	theta = a.theta;
-	phi = a.phi;
-	return *this;
 }
 
 ID_INLINE idVec3 idPolar3::ToVec3( void ) const {

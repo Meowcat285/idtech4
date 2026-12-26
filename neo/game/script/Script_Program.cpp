@@ -652,7 +652,6 @@ idVarDef::SetObject
 */
 void idVarDef::SetObject( idScriptObject *object ) {
 	assert( typeDef );
-	initialized = initialized;
 	assert( typeDef->Inherits( &type_object ) );
 	*value.objectPtrPtr = object;
 }

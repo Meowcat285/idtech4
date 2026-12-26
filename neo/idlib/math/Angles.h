@@ -66,7 +66,6 @@ public:
 	float			operator[]( int index ) const;
 	float &			operator[]( int index );
 	idAngles		operator-() const;			// negate angles, in general not the inverse rotation
-	idAngles &		operator=( const idAngles &a );
 	idAngles		operator+( const idAngles &a ) const;
 	idAngles &		operator+=( const idAngles &a );
 	idAngles		operator-( const idAngles &a ) const;
@@ -142,13 +141,6 @@ ID_INLINE float &idAngles::operator[]( int index ) {
 
 ID_INLINE idAngles idAngles::operator-() const {
 	return idAngles( -pitch, -yaw, -roll );
-}
-
-ID_INLINE idAngles &idAngles::operator=( const idAngles &a ) {
-	pitch	= a.pitch;
-	yaw		= a.yaw;
-	roll	= a.roll;
-	return *this;
 }
 
 ID_INLINE idAngles idAngles::operator+( const idAngles &a ) const {

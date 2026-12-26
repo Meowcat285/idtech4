@@ -83,7 +83,7 @@ typedef enum {
 #endif
 
 struct version_s {
-			version_s( void ) { sprintf( string, "%s.%d%s %s-%s %s %s", ENGINE_VERSION, BUILD_NUMBER, BUILD_DEBUG, BUILD_OS, D3_ARCH, ID__DATE__, ID__TIME__ ); }
+			version_s( void ) { D3_snprintfC99( string, sizeof( string ), "%s.%d%s %s-%s %s %s", ENGINE_VERSION, BUILD_NUMBER, BUILD_DEBUG, BUILD_OS, D3_ARCH, ID__DATE__, ID__TIME__ ); }
 	char	string[256];
 } version;
 
@@ -438,7 +438,7 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 		if ( com_timestampPrints.GetInteger() == 1 ) {
 			t /= 1000;
 		}
-		sprintf( msg, "[%i]", t );
+		idStr::snPrintf( msg, sizeof( msg ), "[%i]", t );
 		timeLength = strlen( msg );
 	} else {
 		timeLength = 0;
@@ -1261,9 +1261,8 @@ This prints out memory debugging data
 ============
 */
 static void PrintMemInfo_f( const idCmdArgs &args ) {
-	MemInfo_t mi;
+	MemInfo_t mi = MemInfo_t();
 
-	memset( &mi, 0, sizeof( mi ) );
 	mi.filebase = session->GetCurrentMapName();
 
 	renderSystem->PrintMemInfo( &mi );			// textures and models
@@ -1470,10 +1469,6 @@ void Com_SetMachineSpec_f( const idCmdArgs &args ) {
 Com_ExecMachineSpecs_f
 =================
 */
-#ifdef MACOS_X
-void OSX_GetVideoCard( int& outVendorId, int& outDeviceId );
-bool OSX_GetCPUIdentification( int& cpuId, bool& oldArchitecture );
-#endif
 void Com_ExecMachineSpec_f( const idCmdArgs &args ) {
 	// DG: add an optional "nores" argument for "don't change the resolution" (r_mode)
 	bool nores = args.Argc() > 1 && idStr::Icmp( args.Argv(1), "nores" ) == 0;
@@ -1574,17 +1569,7 @@ void Com_ExecMachineSpec_f( const idCmdArgs &args ) {
 	cvarSystem->SetCVarBool( "g_muzzleFlash", true, CVAR_ARCHIVE );
 
 #if MACOS_X
-	// On low settings, G4 systems & 64MB FX5200/NV34 Systems should default shadows off
-	bool oldArch;
-	int vendorId, deviceId, cpuId;
-	OSX_GetVideoCard( vendorId, deviceId );
-	OSX_GetCPUIdentification( cpuId, oldArch );
-	bool isFX5200 = vendorId == 0x10DE && ( deviceId & 0x0FF0 ) == 0x0320;
-	if ( oldArch && ( com_machineSpec.GetInteger() == 0 ) ) {
-		cvarSystem->SetCVarBool( "r_shadows", false, CVAR_ARCHIVE );
-	} else {
-		cvarSystem->SetCVarBool( "r_shadows", true, CVAR_ARCHIVE );
-	}
+	cvarSystem->SetCVarBool( "r_shadows", true, CVAR_ARCHIVE );
 #endif
 }
 

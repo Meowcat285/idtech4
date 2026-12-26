@@ -212,7 +212,7 @@ GLenum idImage::SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, in
 									 textureDepth_t minimumDepth ) const {
 	int		i, c;
 	const byte	*scan;
-	int		rgbOr, rgbAnd, aOr, aAnd;
+	int		aOr, aAnd;
 	int		rgbDiffer, rgbaDiffer;
 
 	// TODO: or always use BC7 if available? do textures take longer to load then?
@@ -225,8 +225,6 @@ GLenum idImage::SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, in
 	c = width*height;
 	rgbDiffer = 0;
 	rgbaDiffer = 0;
-	rgbOr = 0;
-	rgbAnd = -1;
 	aOr = 0;
 	aAnd = -1;
 
@@ -244,8 +242,6 @@ GLenum idImage::SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, in
 			// if rgb are all the same, the or and and will match
 			rgbDiffer |= ( cor ^ cand );
 
-			rgbOr |= cor;
-			rgbAnd &= cand;
 
 			cor |= scan[3];
 			cand &= scan[3];
@@ -323,7 +319,6 @@ GLenum idImage::SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, in
 		// prevents any of the more compact forms
 		rgbDiffer = 1;
 		rgbaDiffer = 1;
-		rgbAnd = 0;
 	}
 
 	// cases without alpha
@@ -345,16 +340,6 @@ GLenum idImage::SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, in
 		}
 		return GL_INTENSITY8;	// single byte for all channels
 	}
-
-#if 0
-	// we don't support alpha textures any more, because there
-	// is a discrepancy in the definition of TEX_ENV_COMBINE that
-	// causes them to be treated as 0 0 0 A, instead of 1 1 1 A as
-	// normal texture modulation treats them
-	if ( rgbAnd == 255 ) {
-		return GL_ALPHA8;		// single byte, only alpha
-	}
-#endif
 
 	if ( minimumDepth == TD_HIGH_QUALITY ) {
 		return GL_RGBA8;	// four bytes
@@ -1720,7 +1705,6 @@ void	idImage::ActuallyLoadImage( bool checkForPrecompressed, bool fromBackEnd ) 
 		imageHash = MD4_BlockChecksum( pic, width * height * 4 );
 
 		GenerateImage( pic, width, height, filter, allowDownSize, repeat, depth );
-		timestamp = timestamp;
 		precompressedFile = false;
 
 		R_StaticFree( pic );

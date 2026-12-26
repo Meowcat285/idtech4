@@ -1096,7 +1096,7 @@ void idSoundWorldLocal::ForegroundUpdate( int current44kHzTime ) {
 					float	min = chan->parms.minDistance;
 					float	max = chan->parms.maxDistance;
 					const char	*defaulted = chan->leadinSample->defaultSound ? "(DEFAULTED)" : "";
-					sprintf( text, "%s (%i/%i %i/%i)%s", chan->soundShader->GetName(), (int)def->distance,
+					idStr::snPrintf( text, sizeof( text ), "%s (%i/%i %i/%i)%s", chan->soundShader->GetName(), (int)def->distance,
 						(int)def->realDistance, (int)min, (int)max, defaulted );
 					rw->DrawText( text, textPos, 0.1f, idVec4(1,0,0,1), listenerAxis );
 					textPos[2] += 8;

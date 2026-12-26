@@ -454,9 +454,11 @@ private:
 	addonInfo_t *			ParseAddonDef( const char *buf, const int len );
 	void					FollowAddonDependencies( pack_t *pak );
 
+#ifdef ID_ENABLE_CURL
 	static size_t			CurlWriteFunction( void *ptr, size_t size, size_t nmemb, void *stream );
 							// curl_progress_callback in curl.h
-	static int				CurlProgressFunction( void *clientp, double dltotal, double dlnow, double ultotal, double ulnow );
+	static int				CurlProgressFunction( void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow );
+#endif
 };
 
 idCVar	idFileSystemLocal::fs_restrict( "fs_restrict", "", CVAR_SYSTEM | CVAR_INIT | CVAR_BOOL, "" );
@@ -2130,7 +2132,7 @@ void idFileSystemLocal::LoadProject( void ) {
 	if ( path.Length() ) {
 		idStr extension;
 		path.ExtractFileExtension( extension );
-		if ( !extension.Icmp( PROJECT_FILE_EXTENSION + 1 ) ) {
+		if ( !extension.Icmp( &PROJECT_FILE_EXTENSION[1] ) ) {
 			projectFile = path;
 		} else if ( !FindProjectFile( path, projectFile ) ) {
 			common->FatalError( "Couldn't find a project in '%s'", path.c_str() );
@@ -3376,6 +3378,7 @@ back ground loading
 =================================================================================
 */
 
+#ifdef ID_ENABLE_CURL
 /*
 =================
 idFileSystemLocal::CurlWriteFunction
@@ -3398,7 +3401,7 @@ size_t idFileSystemLocal::CurlWriteFunction( void *ptr, size_t size, size_t nmem
 idFileSystemLocal::CurlProgressFunction
 =================
 */
-int idFileSystemLocal::CurlProgressFunction( void *clientp, double dltotal, double dlnow, double ultotal, double ulnow ) {
+int idFileSystemLocal::CurlProgressFunction( void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow ) {
 	backgroundDownload_t *bgl = (backgroundDownload_t *)clientp;
 	if ( bgl->url.status == DL_ABORTING ) {
 		return 1;
@@ -3407,6 +3410,7 @@ int idFileSystemLocal::CurlProgressFunction( void *clientp, double dltotal, doub
 	bgl->url.dlnow = dlnow;
 	return 0;
 }
+#endif
 
 /*
 ===================
@@ -3435,10 +3439,15 @@ int BackgroundDownloadThread( void *pexit ) {
 		if ( bgl->opcode == DLTYPE_FILE ) {
 			// use the low level read function, because fread may allocate memory
 			#if defined(WIN32)
-				_read( _fileno(static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr()), bgl->file.buffer, bgl->file.length );
+				int length = _read( _fileno(static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr()), bgl->file.buffer, bgl->file.length );
 			#else
-				fread(  bgl->file.buffer, bgl->file.length, 1, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr() );
+				int length = fread( bgl->file.buffer, 1, bgl->file.length, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr() );
 			#endif
+			// don't leave random memory in the buffer if the file is too short or can't be read
+			length = Max( length, 0 );
+			if ( length < bgl->file.length ) {
+				memset( (byte *)bgl->file.buffer + length, 0, bgl->file.length - length );
+			}
 			bgl->completed = true;
 		} else {
 #ifdef ID_ENABLE_CURL
@@ -3468,7 +3477,7 @@ int BackgroundDownloadThread( void *pexit ) {
 				bgl->completed = true;
 				continue;
 			}
-			ret = curl_easy_setopt( session, CURLOPT_FAILONERROR, 1 );
+			ret = curl_easy_setopt( session, CURLOPT_FAILONERROR, 1L );
 			if ( ret ) {
 				bgl->url.dlstatus = ret;
 				bgl->url.status = DL_FAILED;
@@ -3489,21 +3498,21 @@ int BackgroundDownloadThread( void *pexit ) {
 				bgl->completed = true;
 				continue;
 			}
-			ret = curl_easy_setopt( session, CURLOPT_NOPROGRESS, 0 );
+			ret = curl_easy_setopt( session, CURLOPT_NOPROGRESS, 0L );
 			if ( ret ) {
 				bgl->url.dlstatus = ret;
 				bgl->url.status = DL_FAILED;
 				bgl->completed = true;
 				continue;
 			}
-			ret = curl_easy_setopt( session, CURLOPT_PROGRESSFUNCTION, idFileSystemLocal::CurlProgressFunction );
+			ret = curl_easy_setopt( session, CURLOPT_XFERINFOFUNCTION, idFileSystemLocal::CurlProgressFunction );
 			if ( ret ) {
 				bgl->url.dlstatus = ret;
 				bgl->url.status = DL_FAILED;
 				bgl->completed = true;
 				continue;
 			}
-			ret = curl_easy_setopt( session, CURLOPT_PROGRESSDATA, bgl );
+			ret = curl_easy_setopt( session, CURLOPT_XFERINFODATA, bgl );
 			if ( ret ) {
 				bgl->url.dlstatus = ret;
 				bgl->url.status = DL_FAILED;

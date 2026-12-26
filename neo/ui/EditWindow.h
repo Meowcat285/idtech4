@@ -81,7 +81,6 @@ private:
 	idSliderWindow *	scroller;
 	idList<int>			breaks;
 	float				sizeBias;
-	int					textIndex;
 	int					lastTextLength;
 	bool				forceScroll;
 	idWinBool			password;

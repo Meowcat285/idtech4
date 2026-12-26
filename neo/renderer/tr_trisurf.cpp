@@ -732,7 +732,6 @@ R_CreateSilRemap
 =================
 */
 static int *R_CreateSilRemap( const srfTriangles_t *tri ) {
-	int		c_removed, c_unique;
 	int		*remap;
 	int		i, j, hashKey;
 	const idDrawVert *v1, *v2;
@@ -748,8 +747,6 @@ static int *R_CreateSilRemap( const srfTriangles_t *tri ) {
 
 	idHashIndex		hash( 1024, tri->numVerts );
 
-	c_removed = 0;
-	c_unique = 0;
 	for ( i = 0 ; i < tri->numVerts ; i++ ) {
 		v1 = &tri->verts[i];
 
@@ -760,13 +757,11 @@ static int *R_CreateSilRemap( const srfTriangles_t *tri ) {
 			if ( v2->xyz[0] == v1->xyz[0]
 				&& v2->xyz[1] == v1->xyz[1]
 				&& v2->xyz[2] == v1->xyz[2] ) {
-				c_removed++;
 				remap[i] = j;
 				break;
 			}
 		}
 		if ( j < 0 ) {
-			c_unique++;
 			remap[i] = i;
 			hash.Add( hashKey, i );
 		}
@@ -1035,7 +1030,7 @@ int	c_totalSilEdges;
 void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 	int		i;
 	int		numTris;
-	int		shared, single;
+	int		single;
 
 	omitCoplanarEdges = false;	// optimization doesn't work for some reason
 
@@ -1127,13 +1122,10 @@ void R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges ) {
 	// a perfectly built model should only have shared
 	// edges, but most models will have some interpenetration
 	// and dangling edges
-	shared = 0;
 	single = 0;
 	for ( i = 0 ; i < numSilEdges ; i++ ) {
 		if ( silEdges[i].p2 == numPlanes ) {
 			single++;
-		} else {
-			shared++;
 		}
 	}
 
@@ -1194,17 +1186,12 @@ typedef struct {
 
 static void	R_DeriveFaceTangents( const srfTriangles_t *tri, faceTangents_t *faceTangents ) {
 	int		i;
-	int			c_textureDegenerateFaces;
-	int			c_positive, c_negative;
 	faceTangents_t	*ft;
 	idDrawVert	*a, *b, *c;
 
 	//
 	// calculate tangent vectors for each face in isolation
 	//
-	c_positive = 0;
-	c_negative = 0;
-	c_textureDegenerateFaces = 0;
 	for ( i = 0 ; i < tri->numIndexes ; i+=3 ) {
 		float	area;
 		idVec3	temp;
@@ -1234,15 +1221,12 @@ static void	R_DeriveFaceTangents( const srfTriangles_t *tri, faceTangents_t *fac
 			ft->degenerate = true;
 			ft->tangents[0].Zero();
 			ft->tangents[1].Zero();
-			c_textureDegenerateFaces++;
 			continue;
 		}
 		if ( area > 0.0f ) {
 			ft->negativePolarity = false;
-			c_positive++;
 		} else {
 			ft->negativePolarity = true;
-			c_negative++;
 		}
 		ft->degenerate = false;
 
@@ -1482,15 +1466,6 @@ void R_DeriveTangentsWithoutNormals( srfTriangles_t *tri ) {
 	tri->tangentsCalculated = true;
 
 	Mem_FreeA( faceTangents, faceTangentsOnStack );
-}
-
-static ID_INLINE void VectorNormalizeFast2( const idVec3 &v, idVec3 &out) {
-	float	ilength;
-
-	ilength = idMath::RSqrt( v[0]*v[0] + v[1]*v[1] + v[2]*v[2] );
-	out[0] = v[0] * ilength;
-	out[1] = v[1] * ilength;
-	out[2] = v[2] * ilength;
 }
 
 /*

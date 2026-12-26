@@ -1013,17 +1013,19 @@ void idWindow::DebugDraw(int time, float x, float y) {
 			str = text.c_str();
 
 			if (str.Length()) {
-				sprintf(buff, "%s\n", str.c_str());
+				idStr::snPrintf(buff, sizeof( buff ), "%s\n", str.c_str());
+			} else {
+				buff[0] = '\0';
 			}
 
-			sprintf(out, "Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", rect.x(), rect.y(), rect.w(), rect.h());
-			strcat(buff, out);
-			sprintf(out, "Draw Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", drawRect.x, drawRect.y, drawRect.w, drawRect.h);
-			strcat(buff, out);
-			sprintf(out, "Client Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", clientRect.x, clientRect.y, clientRect.w, clientRect.h);
-			strcat(buff, out);
-			sprintf(out, "Cursor: %0.1f : %0.1f\n", gui->CursorX(), gui->CursorY());
-			strcat(buff, out);
+			idStr::snPrintf(out, sizeof( out ), "Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", rect.x(), rect.y(), rect.w(), rect.h());
+			idStr::Append(buff, sizeof(buff), out);
+			idStr::snPrintf(out, sizeof( out ), "Draw Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", drawRect.x, drawRect.y, drawRect.w, drawRect.h);
+			idStr::Append(buff, sizeof(buff), out);
+			idStr::snPrintf(out, sizeof( out ), "Client Rect: %0.1f, %0.1f, %0.1f, %0.1f\n", clientRect.x, clientRect.y, clientRect.w, clientRect.h);
+			idStr::Append(buff, sizeof(buff), out);
+			idStr::snPrintf(out, sizeof( out ), "Cursor: %0.1f : %0.1f\n", gui->CursorX(), gui->CursorY());
+			idStr::Append(buff, sizeof(buff), out);
 
 
 			//idRectangle tempRect = textRect;

@@ -125,7 +125,6 @@ const int MAXSIZE				=	8;
 const int MINSIZE				=	4;
 
 const int ROQ_FILE				= 0x1084;
-const int ROQ_QUAD				= 0x1000;
 const int ROQ_QUAD_INFO			= 0x1001;
 const int ROQ_CODEBOOK			= 0x1002;
 const int ROQ_QUAD_VQ			= 0x1011;

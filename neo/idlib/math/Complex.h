@@ -54,7 +54,6 @@ public:
 	float &				operator[]( int index );
 
 	idComplex			operator-() const;
-	idComplex &			operator=( const idComplex &a );
 
 	idComplex			operator*( const idComplex &a ) const;
 	idComplex			operator/( const idComplex &a ) const;
@@ -129,12 +128,6 @@ ID_INLINE float& idComplex::operator[]( int index ) {
 
 ID_INLINE idComplex idComplex::operator-() const {
 	return idComplex( -r, -i );
-}
-
-ID_INLINE idComplex &idComplex::operator=( const idComplex &a ) {
-	r = a.r;
-	i = a.i;
-	return *this;
 }
 
 ID_INLINE idComplex idComplex::operator*( const idComplex &a ) const {

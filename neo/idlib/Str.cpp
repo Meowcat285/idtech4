@@ -264,13 +264,13 @@ Several metacharacter may be used in the filter.
 */
 bool idStr::Filter( const char *filter, const char *name, bool casesensitive ) {
 	idStr buf;
-	int i, found, index;
+	int found, index;
 
 	while(*filter) {
 		if (*filter == '*') {
 			filter++;
 			buf.Empty();
-			for (i = 0; *filter; i++) {
+			while (*filter) {
 				if ( *filter == '*' || *filter == '?' || (*filter == '[' && *(filter+1) != '[') ) {
 					break;
 				}
@@ -1619,7 +1619,7 @@ char *va( const char *fmt, ... ) {
 	index = (index + 1) & 3;
 
 	va_start( argptr, fmt );
-	vsprintf( buf, fmt, argptr );
+	idStr::vsnPrintf( buf, sizeof( string[0] ), fmt, argptr );
 	va_end( argptr );
 
 	return buf;

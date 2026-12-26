@@ -132,7 +132,7 @@ private:
 
 	bool				incoming_net;	// set to true while new servers are fed through AddServer
 	bool				incoming_useTimeout;
-	int					incoming_lastTime;
+	unsigned int			incoming_lastTime;
 
 	int					lan_pingtime;	// holds the time of LAN scan
 
@@ -156,7 +156,7 @@ private:
 	idStr				screenshot;
 	int					challenge;			// challenge for current scan
 
-	int					endWaitTime;		// when to stop waiting on a port init
+	unsigned int			endWaitTime;		// when to stop waiting on a port init
 
 private:
 	void				LocalClear( );		// we need to clear some internal data as well

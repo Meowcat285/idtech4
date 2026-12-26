@@ -522,7 +522,6 @@ static bool SampleHighMesh( const renderBump_t *rb,
 	float	dist, bestDist;
 	int		block[3];
 	float	maxDist;
-	int		c_hits;
 	int		i;
 	idVec3	normal;
 
@@ -539,7 +538,6 @@ static bool SampleHighMesh( const renderBump_t *rb,
 
 	sampledNormal = vec3_origin;
 
-	c_hits = 0;
 
 	// this is a pretty damn lazy way to walk through a 3D grid, and has a (very slight)
 	// chance of missing a triangle in a corner crossing case
@@ -579,7 +577,6 @@ static bool SampleHighMesh( const renderBump_t *rb,
 				continue;
 			}
 
-			c_hits++;
 			// continue looking for a better match
 			bestDist = dist;
 		}

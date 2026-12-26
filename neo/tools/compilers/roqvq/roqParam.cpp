@@ -41,7 +41,6 @@ void roqParam::InitFromFile( const char *fileName )
 {
 	idParser *src;
 	idToken token;
-	int readarg;
 
 
 	src = new idParser( fileName, LEXFL_NOSTRINGCONCAT | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWPATHNAMES );
@@ -84,46 +83,39 @@ void roqParam::InitFromFile( const char *fileName )
 			break;
 		}
 
-		readarg = 0;
 // input dir
 		if (token.Icmp( "input_dir") == 0) {
 			src->ReadToken( &token );
 			addPath = true;
 			currentPath = token;
 //			common->Printf("  + input directory is %s\n", currentPath );
-			readarg++;
 			continue;
 		}
 // input dir
 		if (token.Icmp( "scale_down") == 0) {
 			scaleDown = true;
 //			common->Printf("  + scaling down input\n" );
-			readarg++;
 			continue;
 		}
 // full search
 		if (token.Icmp( "fullsearch") == 0) {
 			normalframesize += normalframesize/2;
 			fullSearch = true;
-			readarg++;
 			continue;
 		}
 // scaleable
 		if (token.Icmp( "scaleable") == 0) {
 			isScaleable = true;
-			readarg++;
 			continue;
 		}
 // input dir
 		if (token.Icmp( "no_alpha") == 0) {
 			noAlphaAtAll = true;
 //			common->Printf("  + scaling down input\n" );
-			readarg++;
 			continue;
 		}
 		if (token.Icmp( "24_fps_in_30_fps_out") == 0) {
 			twentyFourToThirty = true;
-			readarg++;
 			continue;
 		}
 // video in
@@ -158,7 +150,6 @@ void roqParam::InitFromFile( const char *fileName )
 			src->ReadToken( &token );
 			outputFilename = token;
 //			common->Printf("  + output file is %s\n", outputFilename );
-			readarg++;
 			continue;
 		}
 // starting palette
@@ -167,7 +158,6 @@ void roqParam::InitFromFile( const char *fileName )
 			sprintf(startPal, "/LocalLibrary/vdxPalettes/%s", token.c_str());
 //			common->Error("  + starting palette is %s\n", startPal );
 			startPalette = true;
-			readarg++;
 			continue;
 		}
 // ending palette
@@ -176,7 +166,6 @@ void roqParam::InitFromFile( const char *fileName )
 			sprintf(endPal, "/LocalLibrary/vdxPalettes/%s", token.c_str());
 //			common->Printf("  + ending palette is %s\n", endPal );
 			endPalette = true;
-			readarg++;
 			continue;
 		}
 // fixed palette
@@ -185,14 +174,12 @@ void roqParam::InitFromFile( const char *fileName )
 			sprintf(startPal, "/LocalLibrary/vdxPalettes/%s", token.c_str());
 //			common->Printf("  + fixed palette is %s\n", startPal );
 			fixedPalette = true;
-			readarg++;
 			continue;
 		}
 // these are screen shots
 		if (token.Icmp( "screenshot") == 0) {
 //			common->Printf("  + shooting screen shots\n" );
 			screenShots = true;
-			readarg++;
 			continue;
 		}
 //	key_color	r g b
@@ -202,7 +189,6 @@ void roqParam::InitFromFile( const char *fileName )
 			keyB = src->ParseInt();
 			keyColor = true;
 //			common->Printf("  + key color is %03d %03d %03d\n", keyR, keyG, keyB );
-			readarg++;
 			continue;
 		}
 // only want deltas
@@ -210,37 +196,31 @@ void roqParam::InitFromFile( const char *fileName )
 //			common->Printf("  + outputting deltas in the night\n" );
 //			justDelta = true;
 //			justDeltaFlag = true;
-			readarg++;
 			continue;
 		}
 // doing 3DO
 		if (token.Icmp( "3DO") == 0) {
 			make3DO = true;
-			readarg++;
 			continue;
 		}
 // makes codebook vector tables
 		if (token.Icmp( "codebook") == 0) {
 			makeVectors = true;
-			readarg++;
 			continue;
 		}
 // set first frame size
 		if (token.Icmp( "firstframesize") == 0) {
 			firstframesize = src->ParseInt();
-			readarg++;
 			continue;
 		}
 // set normal frame size
 		if (token.Icmp( "normalframesize") == 0) {
 			normalframesize = src->ParseInt();
-			readarg++;
 			continue;
 		}
 // set normal frame size
 		if (token.Icmp( "stillframequality") == 0) {
 			jpegDefault = src->ParseInt();
-			readarg++;
 			continue;
 		}
 		if (token.Icmp( "input") == 0) {
@@ -361,7 +341,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 		strcpy( left, file[myfield] );
 		strp = strstr( left, "*" );
 		*strp++ = 0;
-		sprintf(right, "%s", strp);
+		idStr::snPrintf(right, sizeof( right ), "%s", strp);
 
 		if ( startnum[myfield] <= endnum[myfield] ) {
 			index = startnum[myfield] + ((n-i)*skipnum[myfield]);
@@ -378,7 +358,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 				sprintf(fileName,"%s%.02d%.02d/%.02d%.02d%.02d%.02d%s",left,hrs,mins,hrs,mins,secs,frs,right);
 			}
 			else  {
-				sprintf(tempfile, "%032d", index );
+				idStr::snPrintf(tempfile, sizeof( tempfile ), "%032d", index );
 				sprintf(fileName, "%s%s%s", left, &tempfile[ 32-numpadding[myfield] ], right );
 			}
 		} else {
@@ -398,7 +378,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 		strcpy( left, file[myfield] );
 		strp = strstr( left, "*" );
 		*strp++ = 0;
-		sprintf(right, "%s", strp);
+		idStr::snPrintf(right, sizeof( right ), "%s", strp);
 
 		if ( startnum[myfield] <= endnum[myfield] ) {
 			index = startnum[myfield] + ((n-i)*skipnum[myfield]);
@@ -407,7 +387,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 		}
 
 		if ( padding[myfield] == true ) {
-			sprintf(tempfile, "%032d", index );
+			idStr::snPrintf(tempfile, sizeof( tempfile ), "%032d", index );
 			sprintf(fileName, "%s%s%s", left, &tempfile[ 32-numpadding[myfield] ], right );
 		} else {
 			sprintf(fileName, "%s%d%s", left, index, right );
@@ -416,7 +396,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 		strcpy( left, file2[myfield] );
 		strp = strstr( left, "*" );
 		*strp++ = 0;
-		sprintf(right, "%s", strp);
+		idStr::snPrintf(right, sizeof( right ), "%s", strp);
 
 		if ( startnum2[myfield] <= endnum2[myfield] ) {
 			index = startnum2[myfield] + ((n-i)*skipnum2[myfield]);
@@ -425,7 +405,7 @@ void roqParam::GetNthInputFileName( idStr &fileName, int n ) {
 		}
 
 		if ( padding2[myfield] == true ) {
-			sprintf(tempfile, "%032d", index );
+			idStr::snPrintf(tempfile, sizeof( tempfile ), "%032d", index );
 			fileName += va( "\n%s%s%s", left, &tempfile[ 32-numpadding2[myfield] ], right );
 		} else {
 			fileName += va( "\n%s%d%s", left, index, right );

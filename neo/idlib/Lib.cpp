@@ -352,6 +352,7 @@ ID_INLINE static void RevBytesSwap( void *bp, int elsize, int elcount ) {
 	}
 }
 
+#if SDL_BYTEORDER != SDL_LIL_ENDIAN
 /*
  =====================================================================
  RevBytesSwap
@@ -383,6 +384,7 @@ ID_INLINE static void RevBitFieldSwap( void *bp, int elsize) {
 		*p++ = t;
 	}
 }
+#endif
 
 /*
 ================
@@ -397,6 +399,7 @@ ID_INLINE static void SixtetsForIntLittle( byte *out, int src) {
 	out[3] = b[2] & 0x3f;
 }
 
+#if SDL_BYTEORDER != SDL_LIL_ENDIAN
 /*
 ================
 SixtetsForIntBig
@@ -409,6 +412,7 @@ ID_INLINE static void SixtetsForIntBig( byte *out, int src) {
 		src >>= 6;
 	}
 }
+#endif
 
 /*
 ================
@@ -427,6 +431,7 @@ ID_INLINE static int IntForSixtetsLittle( byte *in ) {
 	return ret;
 }
 
+#if SDL_BYTEORDER != SDL_LIL_ENDIAN
 /*
 ================
 IntForSixtetsBig
@@ -441,6 +446,7 @@ ID_INLINE static int IntForSixtetsBig( byte *in ) {
 	ret |= in[3] << 3*6;
 	return ret;
 }
+#endif
 
 /*
 ==========

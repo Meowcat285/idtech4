@@ -3955,7 +3955,7 @@ idAFConstraint_Suspension::Evaluate
 ================
 */
 void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
-	float velocity, suspensionLength, springLength, compression, dampingForce, springForce;
+	float suspensionLength, springLength, compression, dampingForce, springForce;
 	idVec3 origin, start, end, vel1, vel2, springDir, r, frictionDir, motorDir;
 	idMat3 axis;
 	idRotation rotation;
@@ -4003,7 +4003,6 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 	J1.SubVec6(0).SubVec3(1) = r.Cross( trace.c.normal );
 	c1.SetSize( 2 );
 	c1[0] = 0.0f;
-	velocity = J1.SubVec6(0).SubVec3(0) * body1->GetLinearVelocity() + J1.SubVec6(0).SubVec3(1) * body1->GetAngularVelocity();
 
 	if ( body2 ) {
 		r = trace.c.point - body2->GetWorldOrigin();
@@ -4012,10 +4011,9 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 		J2.SubVec6(0).SubVec3(1) = r.Cross( -trace.c.normal );
 		c2.SetSize( 2 );
 		c2[0] = 0.0f;
-		velocity += J2.SubVec6(0).SubVec3(0) * body2->GetLinearVelocity() + J2.SubVec6(0).SubVec3(1) * body2->GetAngularVelocity();
 	}
 
-	c1[0] = -compression;		// + 0.5f * -velocity;
+	c1[0] = -compression;
 
 	e[0] = 1e-4f;
 	lo[0] = 0.0f;
@@ -6618,7 +6616,7 @@ idPhysics_AF::idPhysics_AF( void ) {
 	forceTotalMass = -1.0f;
 
 	suspendVelocity.Set( SUSPEND_LINEAR_VELOCITY, SUSPEND_ANGULAR_VELOCITY );
-	suspendAcceleration.Set( SUSPEND_LINEAR_ACCELERATION, SUSPEND_LINEAR_ACCELERATION );
+	suspendAcceleration.Set( SUSPEND_LINEAR_ACCELERATION, SUSPEND_ANGULAR_ACCELERATION );
 	noMoveTime = NO_MOVE_TIME;
 	noMoveTranslation = NO_MOVE_TRANSLATION_TOLERANCE;
 	noMoveRotation = NO_MOVE_ROTATION_TOLERANCE;

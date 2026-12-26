@@ -80,10 +80,10 @@ static NSString *getApplicationName(void)
 @end
 #endif
 
-@interface NSApplication (SDLApplication)
+@interface D3Application : NSApplication
 @end
 
-@implementation NSApplication (SDLApplication)
+@implementation D3Application
 /* Invoked from the Quit menu item */
 - (void)terminate:(id)sender
 {
@@ -222,7 +222,7 @@ static void CustomApplicationMain (int argc, char **argv)
     SDLMain				*sdlMain;
 
     /* Ensure the application object is initialised */
-    [NSApplication sharedApplication];
+    [D3Application sharedApplication];
 
 #ifdef SDL_USE_CPS
     {
@@ -231,7 +231,7 @@ static void CustomApplicationMain (int argc, char **argv)
         if (!CPSGetCurrentProcess(&PSN))
             if (!CPSEnableForegroundOperation(&PSN,0x03,0x3C,0x2C,0x1103))
                 if (!CPSSetFrontProcess(&PSN))
-                    [NSApplication sharedApplication];
+                    [D3Application sharedApplication];
     }
 #endif /* SDL_USE_CPS */
 

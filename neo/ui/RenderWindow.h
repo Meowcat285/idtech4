@@ -60,7 +60,6 @@ private:
 	renderLight_t rLight;
 	const idMD5Anim *modelAnim;
 
-	qhandle_t	worldModelDef;
 	qhandle_t	lightDef;
 	qhandle_t   modelDef;
 	idWinStr modelName;

@@ -108,14 +108,12 @@ bool R_PreciseCullSurface( const drawSurf_t *drawSurf, idBounds &ndcBounds ) {
 	const srfTriangles_t *tri;
 	idPlane clip, eye;
 	int i, j;
-	unsigned int pointOr;
 	unsigned int pointAnd;
 	idVec3 localView;
 	idFixedWinding w;
 
 	tri = drawSurf->geo;
 
-	pointOr = 0;
 	pointAnd = (unsigned int)~0;
 
 	// get an exact bounds of the triangles for scissor cropping
@@ -138,7 +136,6 @@ bool R_PreciseCullSurface( const drawSurf_t *drawSurf, idBounds &ndcBounds ) {
 		}
 
 		pointAnd &= pointFlags;
-		pointOr |= pointFlags;
 	}
 
 	// trivially reject

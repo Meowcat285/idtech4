@@ -98,7 +98,6 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 	vertRef_t	*vref, **vrefs, *vrefTable;
 	int			numVerts;
 	int			v1, v2;
-	int			c_starts;
 	//int			c_cost;
 
 	if ( !r_orderIndexes.GetBool() ) {
@@ -139,7 +138,6 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 
 	// generate new indexes
 	numIndexes = 0;
-	c_starts = 0;
 	while ( numIndexes != numOldIndexes ) {
 		// find a triangle that hasn't been used
 		for ( tri = 0 ; tri < numTris ; tri++ ) {
@@ -150,8 +148,6 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 		if ( tri == numTris ) {
 			common->Error( "R_OrderIndexes: ran out of unused tris" );
 		}
-
-		c_starts++;
 
 		do {
 			// emit this tri

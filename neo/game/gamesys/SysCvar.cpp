@@ -51,7 +51,7 @@ const char *si_gameTypeArgs[]		= { "singleplayer", "multiplayer", NULL };
 
 
 struct gameVersion_s {
-	gameVersion_s( void ) { sprintf( string, "%s.%d%s %s-%s %s %s", ENGINE_VERSION, BUILD_NUMBER, BUILD_DEBUG, BUILD_OS, D3_ARCH, ID__DATE__, ID__TIME__ ); }
+	gameVersion_s( void ) { D3_snprintfC99( string, sizeof( string ), "%s.%d%s %s-%s %s %s", ENGINE_VERSION, BUILD_NUMBER, BUILD_DEBUG, BUILD_OS, D3_ARCH, ID__DATE__, ID__TIME__ ); }
 	char	string[256];
 } gameVersion;
 

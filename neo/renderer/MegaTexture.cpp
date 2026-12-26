@@ -131,7 +131,7 @@ bool idMegaTexture::InitFromMegaFile( const char *fileBase ) {
 		tileOffset += level->tilesWide * level->tilesHigh;
 
 		char	str[1024];
-		sprintf( str, "MEGA_%s_%i", fileBase, numLevels );
+		idStr::snPrintf( str, sizeof( str ), "MEGA_%s_%i", fileBase, numLevels );
 
 		// give each level a default fill color
 		for (int i = 0 ; i < 4 ; i++ ) {
