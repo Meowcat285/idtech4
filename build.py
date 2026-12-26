@@ -51,7 +51,7 @@ APT_SDL_SOURCE = """
 	libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
 """.split()
 
-# package manager: how to check for a package, how to install, packages, packages for the Qt viewport
+# package manager: how to check for a package, how to install, packages, packages for the editor
 LINUX_PACKAGES = {
 	"apt-get": (
 		["dpkg", "-s"],
@@ -135,7 +135,7 @@ def prepare_linux(args):
 		return
 	check, install_command, packages, qt_packages = LINUX_PACKAGES[manager]
 	packages = list(packages)
-	if args.command == "viewport":
+	if args.command == "editor":
 		packages += qt_packages
 	if manager == "apt-get":
 		packages += ["libsdl3-dev"] if output(["apt-cache", "show", "libsdl3-dev"]) else APT_SDL_SOURCE
@@ -158,7 +158,7 @@ def prepare_macos(args):
 			os.environ["PATH"] += os.pathsep + directory
 
 	missing = [tool for tool in ("cmake", "ninja") if not shutil.which(tool)]
-	if args.command == "viewport" and not find_qt():
+	if args.command == "editor" and not find_qt():
 		missing.append("qtbase")
 	if missing:
 		if not shutil.which("brew"):
@@ -231,7 +231,7 @@ def qt_version(path):
 def download_qt(args):
 	target = BUILD / "qt" / QT_VERSION
 	if not confirm(f"Download Qt {QT_VERSION} (46 MB) into {target}?", args):
-		raise BuildError("The viewport needs Qt 6. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
+		raise BuildError("The editor needs Qt 6. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
 
 	# only gets its final name when it's complete
 	partial = target.with_name(target.name + ".partial")
@@ -265,7 +265,8 @@ def prepare(args):
 
 
 def preset(args):
-	return "debug" if args.debug else "release"
+	# the editor has a build of its own, so that the game never gets anything from it
+	return ("editor-" if args.command == "editor" else "") + ("debug" if args.debug else "release")
 
 
 def build_directory(args):
@@ -282,12 +283,11 @@ def program(args, name):
 def build(args, targets):
 	prepare(args)
 
-	viewport = "qtviewport" in targets
-	options = [f"-DQT_VIEWPORT={'ON' if viewport else 'OFF'}"]
+	options = []
 	if WINDOWS:
 		# otherwise it could find another compiler, like MinGW
 		options += ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
-	if viewport:
+	if args.command == "editor":
 		qt = find_qt()
 		if WINDOWS and qt is None:
 			qt = download_qt(args)
@@ -335,18 +335,18 @@ def command_run(args):
 	return start([program(args, "dhewm3"), "+set", "fs_project", project] + args.arguments)
 
 
-def command_viewport(args):
-	build(args, ["qtviewport"])
+def command_editor(args):
+	build(args, ["editor"])
 	if args.no_run:
 		return 0
-	return start([program(args, "qtviewport")] + args.arguments)
+	return start([program(args, "editor")] + args.arguments)
 
 
 def command_clean(args):
-	directory = build_directory(args)
-	if directory.is_dir():
-		say(f"Deleting {directory}")
-		shutil.rmtree(directory)
+	for directory in (build_directory(args), BUILD / f"editor-{preset(args)}"):
+		if directory.is_dir():
+			say(f"Deleting {directory}")
+			shutil.rmtree(directory)
 	return 0
 
 
@@ -362,12 +362,12 @@ def parse_arguments(arguments):
 		description="Builds and runs the engine.",
 		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
 	)
-	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "viewport", "clean"],
-		help="build the engine (default), build and run a project, build and run the Qt viewport, or delete the build")
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "clean"],
+		help="build the engine (default), build and run a project, build and run the editor, or delete both builds")
 	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
-	parser.add_argument("--no-run", action="store_true", help="only build the viewport")
+	parser.add_argument("--no-run", action="store_true", help="only build the editor")
 	parser.add_argument("--yes", action="store_true", help="install and download what is missing without asking")
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
@@ -378,8 +378,8 @@ def parse_arguments(arguments):
 	args = parser.parse_args(arguments)
 	if args.project and args.command != "run":
 		parser.error(f"{args.command} doesn't need a project")
-	if args.command == "viewport" and args.arch == "x86":
-		parser.error("there is no 32 bit version of Qt 6 for the viewport")
+	if args.command == "editor" and args.arch == "x86":
+		parser.error("there is no 32 bit version of Qt 6 for the editor")
 	args.arguments = extra
 	return args
 
@@ -388,7 +388,7 @@ def main():
 	if sys.version_info < (3, 8):
 		sys.exit("Python 3.8 or newer is needed")
 	args = parse_arguments(sys.argv[1:])
-	commands = {"build": command_build, "run": command_run, "viewport": command_viewport, "clean": command_clean}
+	commands = {"build": command_build, "run": command_run, "editor": command_editor, "clean": command_clean}
 	try:
 		return commands[args.command](args)
 	except BuildError as error:
