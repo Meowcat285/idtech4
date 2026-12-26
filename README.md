@@ -75,6 +75,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
 | `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
+| `./build.py rendertest` | `build rendertest` | build and run the [prototype of the new renderer](neo/tools/rendertest/README.md) |
 
 If something is missing, like CMake or a compiler, it shows the command that installs it and asks before
 running it. The game and the editor are separate builds, in `build/release/` and `build/editor-release/`. Only the
@@ -86,7 +87,7 @@ More options:
 - `--dedicated` also builds the dedicated server
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
-- `./build.py clean` deletes the builds of the game and the editor, with `--debug` the ones for debugging
+- `./build.py clean` deletes the builds of the game, the editor and the renderer test, with `--debug` the ones for debugging
 - `./build.py --help` lists everything
 
 The programs end up in `build/release/` or `build/debug/`. You can also start them from there, for example with
@@ -147,6 +148,35 @@ same for the project's C++ code. Art, sounds and other assets can generally keep
 ADDITIONAL TERMS:  The Doom 3 GPL Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU GPL which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
 
 EXCLUDED CODE:  The code described below and contained in the Doom 3 GPL Source Code release is not part of the Program covered by the GPL and is expressly excluded from its terms.  You are solely responsible for obtaining from the copyright holder a license for such code and complying with the applicable license terms.
+
+## NVRHI device and swap chain
+
+neo/tools/rendertest/GraphicsDevice_VK.cpp, neo/tools/rendertest/GraphicsDevice_DX12.cpp
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2021, NVIDIA CORPORATION. All rights reserved.
+Copyright (C) 2022 Stephen Pridham (id Tech 4x integration)
+Copyright (C) 2023 Stephen Saunders (id Tech 4x integration)
+Copyright (C) 2023 Robert Beckebans (id Tech 4x integration)
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ## Dear ImGui
 

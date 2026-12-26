@@ -1,0 +1,84 @@
+name: Renderer test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'neo/tools/rendertest/**'
+      - 'build.py'
+      - '.github/workflows/rendertest.yml'
+concurrency:
+  group: ${{github.workflow}}-${{github.head_ref || github.sha}}
+  cancel-in-progress: true
+permissions:
+  contents: read
+# None of these machines has a graphics card, so this only shows that everything works, not how fast it is
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v6
+    - name: Hashes
+      run: |
+        for i in windows-x86_64 macos-aarch64 linux-aarch64 linux-x86_64; do
+          curl -sSfL https://github.com/shader-slang/slang/releases/download/v2026.23.1/slang-2026.23.1-$i.zip | sha256sum | sed "s/-$/$i/"
+        done
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb openbox mesa-vulkan-drivers vulkan-validationlayers
+    - name: Build
+      run: ./build.py rendertest --yes --no-run
+    - name: Self test
+      run: |
+        xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 2; build/rendertest-release/rendertest --validation --selftest selftest'
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-linux
+        path: selftest
+
+  macos:
+    runs-on: macos-26
+    steps:
+    - uses: actions/checkout@v6
+    - name: Build
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: ./build.py rendertest --yes --no-run
+    - name: Self test
+      run: |
+        otool -L build/rendertest-release/rendertest.app/Contents/Frameworks/*.dylib
+        build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --selftest selftest &
+        PID=$!
+        # if it hangs, show where
+        ( sleep 200; sample rendertest 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill rendertest ) &
+        wait $PID
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-macos
+        path: selftest
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - name: Build
+      shell: cmd
+      run: build.bat rendertest --yes --no-run
+    - name: Self test
+      # with Microsoft's software renderer
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        build/rendertest-release/rendertest.exe --api d3d12 --software --validation --selftest selftest
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: rendertest-windows
+        path: selftest
