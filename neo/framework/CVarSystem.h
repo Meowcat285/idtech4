@@ -263,6 +263,9 @@ public:
 							// Moves CVars to and from dictionaries.
 	virtual const idDict *	MoveCVarsToDict( int flags ) const = 0;
 	virtual void			SetCVarsFromDict( const idDict &dict ) = 0;
+
+							// Resets a variable, or removes it if no code has declared it yet.
+	virtual void			ResetCVar( const char *name ) = 0;
 };
 
 extern idCVarSystem *		cvarSystem;

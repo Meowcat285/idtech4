@@ -39,12 +39,6 @@ If you have questions concerning this license or the applicable additional terms
 //#define ID_DEBUG_MEMORY
 //#define ID_DEBUG_UNINITIALIZED_MEMORY
 
-// if enabled, the console won't toggle upon ~, unless you start the binary with +set com_allowConsole 1
-// Ctrl+Alt+~ will always toggle the console no matter what
-#ifndef ID_CONSOLE_LOCK
-	#define ID_CONSOLE_LOCK 0
-#endif
-
 // useful for network debugging, turns off 'LAN' checks, all IPs are classified 'internet'
 #ifndef ID_NOLANADDRESS
 	#define ID_NOLANADDRESS 0

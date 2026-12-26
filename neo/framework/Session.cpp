@@ -268,9 +268,6 @@ void idSessionLocal::Clear() {
 
 	bytesNeededForMapLoad = 0;
 
-#if ID_CONSOLE_LOCK
-	emptyDrawCount = 0;
-#endif
 	ClearWipe();
 
 	loadGameList.Clear();
@@ -429,9 +426,6 @@ void idSessionLocal::CompleteWipe() {
 		return;
 	}
 	while ( Sys_Milliseconds() < wipeStopTime ) {
-#if ID_CONSOLE_LOCK
-		emptyDrawCount = 0;
-#endif
 		UpdateScreen( true );
 	}
 }
@@ -2426,35 +2420,11 @@ void idSessionLocal::Draw() {
 			renderSystem->WriteDemoPics();
 		}
 	} else {
-#if ID_CONSOLE_LOCK
-		if ( com_allowConsole.GetBool() ) {
-			console->Draw( true );
-		} else {
-			emptyDrawCount++;
-			if ( emptyDrawCount > 5 ) {
-				// it's best if you can avoid triggering the watchgod by doing the right thing somewhere else
-				assert( false );
-				common->Warning( "idSession: triggering mainmenu watchdog" );
-				emptyDrawCount = 0;
-				StartMenu();
-			}
-			renderSystem->SetColor4( 0, 0, 0, 1 );
-			renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
-		}
-#else
 		// draw the console full screen - this should only ever happen in developer builds
 		console->Draw( true );
-#endif
 		fullConsole = true;
 	}
 
-#if ID_CONSOLE_LOCK
-	if ( !fullConsole && emptyDrawCount ) {
-		common->DPrintf( "idSession: %d empty frame draws\n", emptyDrawCount );
-		emptyDrawCount = 0;
-	}
-	fullConsole = false;
-#endif
 
 	// draw the wipe material on top of this if it hasn't completed yet
 	DrawWipeModel();

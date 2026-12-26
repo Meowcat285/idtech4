@@ -76,6 +76,11 @@ public:
 	virtual void			SetupReloadEngine( const idCmdArgs &args );
 	virtual bool			PostReloadEngine( void );
 
+	virtual void			SetExcluded( const idStrList &names ) { excluded = names; }
+	virtual bool			IsExcluded( const char *name ) const;
+	virtual bool			IsExcludedCommand( const idCmdArgs &args ) const;
+	virtual void			BufferUserText( cmdExecution_t exec, const char *text );
+
 	void					SetWait( int numFrames ) { wait = numFrames; }
 	commandDef_t *			GetCommands( void ) const { return commands; }
 
@@ -91,6 +96,8 @@ private:
 	idStr					completionString;
 	idStrList				completionParms;
 
+	idStrList				excluded;
+
 	// piggybacks on the text buffer, avoids tokenize again and screwing it up
 	idList<idCmdArgs>		tokenizedCmds;
 
@@ -98,6 +105,7 @@ private:
 	idCmdArgs				postReload;
 
 private:
+	static int				FindCommandEnd( const char *text, int length );
 	void					ExecuteTokenizedString( const idCmdArgs &args );
 	void					ExecuteCommandText( const char *text );
 	void					InsertCommandText( const char *text );
@@ -151,6 +159,9 @@ void idCmdSystemLocal::ListByFlags( const idCmdArgs &args, cmdFlags_t flags ) {
 			continue;
 		}
 		if ( match.Length() && idStr( cmd->name ).Filter( match, false ) == 0 ) {
+			continue;
+		}
+		if ( cmdSystemLocal.IsExcluded( cmd->name ) ) {
 			continue;
 		}
 
@@ -245,7 +256,7 @@ void idCmdSystemLocal::Exec_f( const idCmdArgs &args ) {
 	}
 	common->Printf( "execing %s\n", args.Argv(1) );
 
-	cmdSystemLocal.BufferCommandText( CMD_EXEC_INSERT, f );
+	cmdSystemLocal.BufferUserText( CMD_EXEC_INSERT, f );
 
 	fileSystem->FreeFile( f );
 }
@@ -267,7 +278,7 @@ void idCmdSystemLocal::Vstr_f( const idCmdArgs &args ) {
 
 	v = cvarSystem->GetCVarString( args.Argv( 1 ) );
 
-	cmdSystemLocal.BufferCommandText( CMD_EXEC_APPEND, va( "%s\n", v ) );
+	cmdSystemLocal.BufferUserText( CMD_EXEC_APPEND, va( "%s\n", v ) );
 }
 
 /*
@@ -359,6 +370,7 @@ void idCmdSystemLocal::Shutdown( void ) {
 	completionParms.Clear();
 	tokenizedCmds.Clear();
 	postReload.Clear();
+	excluded.Clear();
 }
 
 /*
@@ -438,7 +450,9 @@ void idCmdSystemLocal::CommandCompletion( void(*callback)( const char *s ) ) {
 	commandDef_t *cmd;
 
 	for ( cmd = commands; cmd; cmd = cmd->next ) {
-		callback( cmd->name );
+		if ( !IsExcluded( cmd->name ) ) {
+			callback( cmd->name );
+		}
 	}
 }
 
@@ -452,6 +466,10 @@ void idCmdSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( co
 	idCmdArgs args;
 
 	args.TokenizeString( cmdString, false );
+
+	if ( IsExcluded( args.Argv( 0 ) ) ) {
+		return;
+	}
 
 	for ( cmd = commands; cmd; cmd = cmd->next ) {
 		if ( !cmd->argCompletion ) {
@@ -621,13 +639,108 @@ void idCmdSystemLocal::BufferCommandArgs( cmdExecution_t exec, const idCmdArgs &
 
 /*
 ============
+idCmdSystemLocal::IsExcluded
+============
+*/
+bool idCmdSystemLocal::IsExcluded( const char *name ) const {
+	for ( int i = 0; i < excluded.Num(); i++ ) {
+		if ( idStr::Filter( excluded[ i ], name, false ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+============
+idCmdSystemLocal::IsExcludedCommand
+============
+*/
+bool idCmdSystemLocal::IsExcludedCommand( const idCmdArgs &args ) const {
+	static const char *	cvarCommands[] = { "set", "sets", "setu", "sett", "seta", "toggle", "reset", "vstr", NULL };
+	const char *		name = args.Argv( 0 );
+
+	if ( !excluded.Num() || !args.Argc() ) {
+		return false;
+	}
+	if ( IsExcluded( name ) ) {
+		return true;
+	}
+	for ( int i = 0; cvarCommands[ i ]; i++ ) {
+		if ( !idStr::Icmp( name, cvarCommands[ i ] ) ) {
+			return IsExcluded( args.Argv( 1 ) );
+		}
+	}
+	return false;
+}
+
+/*
+============
+idCmdSystemLocal::BufferUserText
+============
+*/
+void idCmdSystemLocal::BufferUserText( cmdExecution_t exec, const char *text ) {
+	idCmdArgs	args;
+	idStr		allowed;
+
+	if ( !excluded.Num() ) {
+		BufferCommandText( exec, text );
+		return;
+	}
+
+	int length = strlen( text );
+	while ( length > 0 ) {
+		// CMD_EXEC_NOW runs all of the text as one command
+		int end = ( exec == CMD_EXEC_NOW ) ? length : FindCommandEnd( text, length );
+		int next = Min( end + 1, length );
+
+		args.TokenizeString( idStr( text, 0, end ), false );
+		if ( IsExcludedCommand( args ) ) {
+			common->Printf( "'%s' isn't available in this game\n", args.Args( 0, 1 ) );
+		} else {
+			allowed.Append( text, next );
+		}
+		text += next;
+		length -= next;
+	}
+	if ( allowed.Length() ) {
+		BufferCommandText( exec, allowed );
+	}
+}
+
+/*
+============
+idCmdSystemLocal::FindCommandEnd
+
+Returns the position of the first \n, \r or ; that isn't inside a quoted string
+============
+*/
+int idCmdSystemLocal::FindCommandEnd( const char *text, int length ) {
+	int i;
+	int quotes = 0;
+
+	for ( i = 0; i < length; i++ ) {
+		if ( text[i] == '"' ) {
+			quotes++;
+		}
+		if ( !( quotes & 1 ) &&  text[i] == ';' ) {
+			break;	// don't break if inside a quoted string
+		}
+		if ( text[i] == '\n' || text[i] == '\r' ) {
+			break;
+		}
+	}
+	return i;
+}
+
+/*
+============
 idCmdSystemLocal::ExecuteCommandBuffer
 ============
 */
 void idCmdSystemLocal::ExecuteCommandBuffer( void ) {
 	int			i;
 	char *		text;
-	int			quotes;
 	idCmdArgs	args;
 
 	while( textLength ) {
@@ -641,18 +754,7 @@ void idCmdSystemLocal::ExecuteCommandBuffer( void ) {
 		// find a \n or ; line break
 		text = (char *)textBuf;
 
-		quotes = 0;
-		for ( i = 0; i < textLength; i++ ) {
-			if ( text[i] == '"' ) {
-				quotes++;
-			}
-			if ( !( quotes & 1 ) &&  text[i] == ';' ) {
-				break;	// don't break if inside a quoted string
-			}
-			if ( text[i] == '\n' || text[i] == '\r' ) {
-				break;
-			}
-		}
+		i = FindCommandEnd( text, textLength );
 
 		text[i] = 0;
 

@@ -57,7 +57,7 @@ idExportDialog::idExportDialog( const QString &name, const QString &file, const 
 	setWindowTitle( QString( "Export %1" ).arg( name ) );
 
 	shippingButton = new QRadioButton( "Shipping: for players" );
-	testButton = new QRadioButton( "Testing: with the console and debug information" );
+	testButton = new QRadioButton( "Testing: with debug information and all commands" );
 	const bool test = QSettings().value( "exportTest" ).toBool();
 	shippingButton->setChecked( !test );
 	testButton->setChecked( test );

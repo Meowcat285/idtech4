@@ -108,6 +108,22 @@ projectInfo_t LoadProjectInfo( const QString &path ) {
 
 /*
 ================
+MakeShippingProject
+================
+*/
+bool MakeShippingProject( const QString &file, QByteArray &text, QString &error ) {
+	idProjectFile project;
+
+	if ( !ReadProjectFile( file, project, error ) ) {
+		return false;
+	}
+	project.SetString( "shipping", "1" );
+	text = project.Write();
+	return true;
+}
+
+/*
+================
 FindEnginePath
 
 Looks in the folders above the program, like the engine does, so that builds work

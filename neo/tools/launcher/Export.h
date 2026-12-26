@@ -58,7 +58,7 @@ If you have questions concerning this license or the applicable additional terms
 
 typedef enum {
 	EXPORT_SHIPPING,			// for players
-	EXPORT_TEST					// with the console, and debug information if there is any
+	EXPORT_TEST					// with everything that "shippingExclude" leaves out, and debug information if there is any
 } exportType_t;
 
 typedef struct exportJob_s {

@@ -187,11 +187,11 @@ static void TestWindow( const QString &location, const QDir &pictures ) {
 ================
 StartsWithProject
 
-Runs an exported game until it says in its log which project it loaded. That happens before it needs
-OpenGL, which build machines may not have
+Runs an exported game until it says in its log which project it loaded and that noclip is excluded, if it should be.
+That happens before it needs OpenGL, which build machines may not have
 ================
 */
-static bool StartsWithProject( const exportJob_t &job, const QString &name ) {
+static bool StartsWithProject( const exportJob_t &job, const QString &name, bool excluded ) {
 	QString program = job.target + "/" + job.program;
 	QString log;
 	QProcess game;
@@ -208,7 +208,7 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name ) {
 	}
 	QFile::remove( log );
 	game.setStandardInputFile( QProcess::nullDevice() );
-	game.start( program, { "+quit" } );
+	game.start( program, { "+noclip", "+quit" } );
 	game.waitForStarted();
 
 	bool	found = false;
@@ -221,6 +221,8 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name ) {
 			// only the end of the path, because the system can have another name for the temporary folder
 			const int start = text.indexOf( QString( "Project '%1' from " ).arg( name ) );
 			found = start >= 0 && text.mid( start ).section( '\n', 0, 0 ).contains( "/exports/" + QFileInfo( job.target ).fileName() + "/" );
+			// this line comes right before the first one of the declaration manager
+			found = found && text.indexOf( "Initializing Decls", start ) >= 0 && text.contains( "'noclip' isn't available" ) == excluded;
 		}
 		if ( ended ) {
 			break;
@@ -259,6 +261,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	WriteFile( location + "/Space Game/content/.hidden", "x" );
 	WriteFile( location + "/Space Game/content/maps/start.map.bak", "x" );
 	WriteFile( location + "/Space Game/content/maps/other.map", "x" );
+	WriteFile( file, "project 1 {\n\t\"name\" \"Space Game\"\n\t\"startMap\" \"start\"\n\t\"shippingExclude\" \"god noc*\"\n}\n" );
 
 	Check( "no export into the project", !PrepareExport( file, program, location + "/Space Game/export", EXPORT_SHIPPING, job, error ) );
 	Check( "no export without an engine", !PrepareExport( file, QString(), exports, EXPORT_SHIPPING, job, error ) );
@@ -268,7 +271,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	ok = ok && RunExport( job, filesDone, cancel, error );
 	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
 	Check( "export for shipping", ok && IsOldExport( job.target ) );
-	Check( "the exported game finds its project", ok && StartsWithProject( job, "Space Game" ) );
+	Check( "the exported game finds its project and leaves out a command", ok && StartsWithProject( job, "Space Game", true ) );
 	bool clean = true;
 	for ( const QPair<QString, QString> &entry : job.files ) {
 		clean &= !entry.second.endsWith( ".hidden" ) && !entry.second.endsWith( ".bak" );
@@ -278,7 +281,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 
 	ok = PrepareExport( file, program, exports, EXPORT_TEST, job, error ) && RunExport( job, filesDone, cancel, error );
 	Check( "export for testing", ok && job.target.endsWith( "(Test)" ) );
-	Check( "the exported test version finds its project", ok && StartsWithProject( job, "Space Game" ) );
+	Check( "the exported test version finds its project and has all commands", ok && StartsWithProject( job, "Space Game", false ) );
 
 	cancel = true;
 	PrepareExport( file, program, exports + "/canceled", EXPORT_SHIPPING, job, error );

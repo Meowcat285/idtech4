@@ -56,6 +56,9 @@ typedef struct projectInfo_s {
 							// path is a project file or the folder it is in
 projectInfo_t				LoadProjectInfo( const QString &path );
 
+							// the text of the project file for a shipping version
+bool						MakeShippingProject( const QString &file, QByteArray &text, QString &error );
+
 							// the folder that contains base/ and templates/, empty if there is none
 QString						FindEnginePath();
 							// templates that new projects can be made from
