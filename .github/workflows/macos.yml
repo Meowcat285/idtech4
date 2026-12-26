@@ -42,15 +42,13 @@ jobs:
         export PKGDIR="dhewm3-macos-$(git rev-parse --short HEAD)"
         echo "pkgname=$PKGDIR" >> $GITHUB_ENV
         mkdir -p publish/$PKGDIR/base
-        mkdir publish/$PKGDIR/d3xp
         # Copy release assets
         cd build
         cp -r dhewm3.app ../publish/$PKGDIR/
-        cp base.dylib d3xp.dylib ../publish/$PKGDIR/
+        cp base.dylib ../publish/$PKGDIR/
         cd ..
         # Copy misc assets
         cp base/gamepad.cfg publish/$PKGDIR/base/
-        cp base/gamepad-d3xp.cfg publish/$PKGDIR/d3xp/
         cp COPYING.txt publish/$PKGDIR/
         cp README.md publish/$PKGDIR/README.txt
         cp Changelog.md publish/$PKGDIR/Changelog.txt
