@@ -40,11 +40,6 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-// only used by camera animations, models and their animations are glTF
-#define MD5_VERSION_STRING		"MD5Version"
-#define MD5_CAMERA_EXT			"md5camera"
-#define MD5_VERSION				10
-
 // using shorts for triangle indexes can save a significant amount of traffic, but
 // to support the large models that renderBump loads, they need to be 32 bits
 #if 1

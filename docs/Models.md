@@ -53,10 +53,37 @@ writes the skin if only the armature is exported.
 The first key is frame 1. The frame rate is the lowest of 24, 25, 30, 48, 50, 60 and 120 at which all keys are on a
 frame, or 60 if there is none.
 
+## Cameras
+
+Camera animations are glTF files too, and `md5camera` files are no longer supported. Entities with the
+spawnclass `idCameraAnim` name the file and the animation the same way as models do:
+
+    "anim"          "intro"
+    "anim intro"    "cameras/intro.glb:flyby"
+
+The engine uses the camera that is moved by the animation, or the first camera of the file if there is none. A file
+without animations is a camera that stands still. Only perspective cameras work.
+
+The vertical field of view is the one of the glTF camera. The width depends on the shape of the player's screen. An
+animated field of view needs the glTF extension `KHR_animation_pointer`.
+
+Between frames the camera moves smoothly. To cut to another shot instead, do one of these:
+
+- Use keys with `STEP` interpolation.
+- Give the camera a custom property called `cuts`, a list of integers with the first frame of every new shot. The first
+  key of the animation is frame 1.
+
+Blender's glTF exporter needs these settings:
+
+| For | Setting |
+|---|---|
+| Cameras at all | Include > Cameras |
+| The `cuts` property | Include > Custom Properties, and add the property to the camera object, not to its data |
+| An animated focal length | Animation mode "Scene", without splitting by object, and animation pointers turned on |
+
 ## Limits
 
 - Joints can't be scaled by animations.
 - Morph targets are ignored.
 - Draco and meshopt compression aren't supported. Turn compression off when exporting.
 - Skinned models always get smooth normals, even if the file has hard edges. Static models use the normals of the file.
-- Camera animations still use the `md5camera` format.

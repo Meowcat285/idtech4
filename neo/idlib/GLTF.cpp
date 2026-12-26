@@ -316,6 +316,7 @@ idGLTFNode::idGLTFNode() {
 	parent = -1;
 	mesh = -1;
 	skin = -1;
+	camera = -1;
 	inScene = false;
 	hasMatrix = false;
 	matrix.Identity();
@@ -383,6 +384,7 @@ void idGLTF::Clear( void ) {
 	meshes.Clear();
 	skins.Clear();
 	animations.Clear();
+	cameras.Clear();
 	materials.Clear();
 }
 
@@ -841,7 +843,9 @@ bool idGLTF::ParseDocument( const byte *binaryChunk, int binaryLength, bool load
 
 		// Quantized vertexes need no special handling. Materials and textures
 		// come from material declarations, so their extensions don't matter.
+		// Animation pointers are only used for the field of view of cameras.
 		if ( idStr::Cmp( extension, "KHR_mesh_quantization" ) != 0
+				&& idStr::Cmp( extension, "KHR_animation_pointer" ) != 0
 				&& idStr::Cmpn( extension, "KHR_materials_", 14 ) != 0
 				&& idStr::Cmpn( extension, "KHR_texture_", 12 ) != 0
 				&& idStr::Cmpn( extension, "EXT_texture_", 12 ) != 0 ) {
@@ -857,6 +861,7 @@ bool idGLTF::ParseDocument( const byte *binaryChunk, int binaryLength, bool load
 	if ( loadBuffers && !ParseBuffers( binaryChunk, binaryLength ) ) {
 		return false;
 	}
+	ParseCameras();
 	return ParseAccessors() && ParseMeshes() && ParseSkins() && ParseNodes() && LinkNodes() && ParseAnimations();
 }
 
@@ -1043,6 +1048,20 @@ bool idGLTF::ParseSkins( void ) {
 
 /*
 ================
+idGLTF::ParseCameras
+================
+*/
+void idGLTF::ParseCameras( void ) {
+	int i, value;
+
+	cameras.SetNum( NumElements( 0, "cameras" ) );
+	for ( i = 0, value = FirstElement( 0, "cameras" ); value >= 0; i++, value = json[ value ].next ) {
+		cameras[ i ] = GetFloat( FindMember( FindMember( value, "perspective" ), "yfov" ) );
+	}
+}
+
+/*
+================
 idGLTF::ParseNodes
 ================
 */
@@ -1061,6 +1080,16 @@ bool idGLTF::ParseNodes( void ) {
 		node.skin = GetInt( value, "skin", -1 );
 		if ( node.mesh >= meshes.Num() || node.skin >= skins.Num() ) {
 			return Fail( "node '%s' has an invalid mesh or skin", node.name.c_str() );
+		}
+		node.camera = GetInt( value, "camera", -1 );
+		if ( node.camera >= cameras.Num() ) {
+			return Fail( "node '%s' has an invalid camera", node.name.c_str() );
+		}
+		for ( child = FirstElement( FindMember( value, "extras" ), "cuts" ); child >= 0; child = json[ child ].next ) {
+			const double number = json[ child ].type == JSON_NUMBER ? json[ child ].number : 0.0;
+			if ( number >= 1.0 && number <= 2147483647.0 ) {
+				node.cuts.Append( (int)number );
+			}
 		}
 
 		for ( child = FirstElement( value, "children" ); child >= 0; child = json[ child ].next ) {
@@ -1175,10 +1204,19 @@ bool idGLTF::ParseAnimations( void ) {
 			idGLTFChannel channel;
 
 			channel.node = GetInt( target, "node", -1 );
-			if ( channel.node < 0 ) {
+			if ( idStr::Cmp( path, "pointer" ) == 0 ) {
+				const int extension = FindMember( FindMember( target, "extensions" ), "KHR_animation_pointer" );
+				const char *pointer = GetString( extension, "pointer", "" );
+				int length = 0;
+
+				if ( sscanf( pointer, "/cameras/%d/perspective/yfov%n", &channel.node, &length ) != 1
+						|| length == 0 || pointer[ length ] != '\0' ) {
+					continue;		// anything else that is animated isn't used
+				}
+				channel.path = GLTF_PATH_FOV;
+			} else if ( channel.node < 0 ) {
 				continue;		// the target is defined by an extension
-			}
-			if ( idStr::Cmp( path, "translation" ) == 0 ) {
+			} else if ( idStr::Cmp( path, "translation" ) == 0 ) {
 				channel.path = GLTF_PATH_TRANSLATION;
 			} else if ( idStr::Cmp( path, "rotation" ) == 0 ) {
 				channel.path = GLTF_PATH_ROTATION;
@@ -1187,7 +1225,7 @@ bool idGLTF::ParseAnimations( void ) {
 			} else {
 				continue;		// morph target weights
 			}
-			if ( channel.node >= nodes.Num() || sampler < 0 || sampler >= samplers.Num() ) {
+			if ( channel.node < 0 || channel.node >= ( channel.path == GLTF_PATH_FOV ? cameras.Num() : nodes.Num() ) || sampler < 0 || sampler >= samplers.Num() ) {
 				return Fail( "animation '%s' has an invalid channel", anim.name.c_str() );
 			}
 
@@ -1601,6 +1639,70 @@ int idGLTF::FindAnimation( const char *animName ) const {
 
 /*
 ================
+NumChannelComponents
+================
+*/
+static int NumChannelComponents( const idGLTFChannel &channel ) {
+	switch( channel.path ) {
+		case GLTF_PATH_ROTATION:
+			return 4;
+		case GLTF_PATH_FOV:
+			return 1;
+		default:
+			return 3;
+	}
+}
+
+/*
+================
+idGLTF::AffectsNode
+
+Returns true if the channel moves the node or one of its parents, or if it
+changes the camera of the node
+================
+*/
+bool idGLTF::AffectsNode( const idGLTFChannel &channel, int node ) const {
+	if ( channel.path == GLTF_PATH_FOV ) {
+		return channel.node == nodes[ node ].camera;
+	}
+	for ( ; node >= 0; node = nodes[ node ].parent ) {
+		if ( channel.node == node ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idGLTF::FindCamera
+================
+*/
+int idGLTF::FindCamera( int anim ) const {
+	int first = -1;
+
+	for ( int i = 0; i < nodes.Num(); i++ ) {
+		// orthographic cameras have no field of view
+		if ( !nodes[ i ].inScene || nodes[ i ].camera < 0 || cameras[ nodes[ i ].camera ] <= 0.0f ) {
+			continue;
+		}
+		if ( first < 0 ) {
+			first = i;
+		}
+		if ( anim < 0 ) {
+			break;
+		}
+		for ( int j = 0; j < animations[ anim ].channels.Num(); j++ ) {
+			if ( AffectsNode( animations[ anim ].channels[ j ], i ) ) {
+				return i;
+			}
+		}
+	}
+	return first;
+}
+
+/*
+================
 idGLTF::LoadAnimation
 ================
 */
@@ -1612,7 +1714,7 @@ bool idGLTF::LoadAnimation( int anim ) {
 	}
 	for ( int i = 0; i < animation.channels.Num(); i++ ) {
 		idGLTFChannel &channel = animation.channels[ i ];
-		const int numComponents = ( channel.path == GLTF_PATH_ROTATION ) ? 4 : 3;
+		const int numComponents = NumChannelComponents( channel );
 		const int valuesPerKey = ( channel.lerp == GLTF_LERP_CUBICSPLINE ) ? 3 : 1;
 
 		if ( !ReadFloats( channel.input, 1, channel.times ) || !ReadFloats( channel.output, numComponents, channel.values )
@@ -1713,7 +1815,7 @@ SampleChannel
 ================
 */
 static void SampleChannel( const idGLTFChannel &channel, float time, float *result ) {
-	const int	numComponents = ( channel.path == GLTF_PATH_ROTATION ) ? 4 : 3;
+	const int	numComponents = NumChannelComponents( channel );
 	const int	valuesPerKey = ( channel.lerp == GLTF_LERP_CUBICSPLINE ) ? 3 : 1;
 	const int	stride = numComponents * valuesPerKey;
 	const float *values = channel.values.Ptr() + ( valuesPerKey == 3 ? numComponents : 0 );	// skip the first in tangent
@@ -1784,6 +1886,9 @@ void idGLTF::SampleAnimation( int anim, float time, idList<gltfTransform_t> &tra
 	}
 	for ( i = 0; i < animation.channels.Num(); i++ ) {
 		const idGLTFChannel &channel = animation.channels[ i ];
+		if ( channel.path == GLTF_PATH_FOV ) {
+			continue;
+		}
 		gltfTransform_t &transform = transforms[ channel.node ];
 
 		SampleChannel( channel, time, value );
@@ -1798,8 +1903,56 @@ void idGLTF::SampleAnimation( int anim, float time, idList<gltfTransform_t> &tra
 			case GLTF_PATH_SCALE:
 				transform.scale.Set( value[ 0 ], value[ 1 ], value[ 2 ] );
 				break;
+			default:
+				break;
 		}
 	}
+}
+
+/*
+================
+idGLTF::GetCameraFov
+================
+*/
+float idGLTF::GetCameraFov( int node, int anim, float time ) const {
+	const int camera = nodes[ node ].camera;
+	float value[ 4 ];
+
+	if ( anim >= 0 ) {
+		const idGLTFAnimation &animation = animations[ anim ];
+		for ( int i = 0; i < animation.channels.Num(); i++ ) {
+			if ( animation.channels[ i ].path == GLTF_PATH_FOV && animation.channels[ i ].node == camera ) {
+				SampleChannel( animation.channels[ i ], time, value );
+				return value[ 0 ];
+			}
+		}
+	}
+	return cameras[ camera ];
+}
+
+/*
+================
+idGLTF::IsCameraCut
+================
+*/
+bool idGLTF::IsCameraCut( int node, int anim, float from, float to ) const {
+	const idGLTFAnimation &animation = animations[ anim ];
+	float a[ 4 ], b[ 4 ];
+
+	for ( int i = 0; i < animation.channels.Num(); i++ ) {
+		const idGLTFChannel &channel = animation.channels[ i ];
+		if ( channel.lerp != GLTF_LERP_STEP || !AffectsNode( channel, node ) ) {
+			continue;
+		}
+		SampleChannel( channel, from, a );
+		SampleChannel( channel, to, b );
+		for ( int j = 0; j < NumChannelComponents( channel ); j++ ) {
+			if ( a[ j ] != b[ j ] ) {
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 /*

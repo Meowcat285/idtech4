@@ -94,7 +94,8 @@ A camera which follows a path defined by an animation.
 typedef struct {
 	idCQuat				q;
 	idVec3				t;
-	float				fov;
+	float				fov;				// horizontal, for a 4:3 view
+	bool				cut;				// first frame of a new shot
 } cameraFrame_t;
 
 class idCameraAnim : public idCamera {
@@ -117,7 +118,6 @@ private:
 	int						frameRate;
 	int						starttime;
 	int						cycle;
-	idList<int>				cameraCuts;
 	idList<cameraFrame_t>	camera;
 	idEntityPtr<idEntity>	activator;
 
