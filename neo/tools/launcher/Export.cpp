@@ -292,12 +292,12 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	// engineProgram is dhewm3.app/Contents/MacOS/dhewm3
 	const QString app = QDir::cleanPath( QFileInfo( engineProgram ).path() + "/../.." );
 	const QString programPath = QFileInfo( app ).path();
-	const QString contents = name + ".app/Contents/";
-	if ( !app.endsWith( ".app" ) ) {
+	const QString contents = name + PROGRAM_SUFFIX + "/Contents/";
+	if ( !app.endsWith( PROGRAM_SUFFIX ) ) {
 		error = "The engine has to be an app.";
 		return false;
 	}
-	AddFolder( job, app, name + ".app" );
+	AddFolder( job, app, name + PROGRAM_SUFFIX );
 	for ( int i = job.files.size() - 1; i >= 0; i-- ) {
 		if ( job.files[ i ].second.startsWith( contents + "_CodeSignature/" ) ) {
 			job.files.removeAt( i );
@@ -305,7 +305,7 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 			job.files[ i ].second = contents + "MacOS/" + name;
 		}
 	}
-	job.program = name + ".app";
+	job.program = name + PROGRAM_SUFFIX;
 	job.bundleName = info.name;
 	// only letters, digits, - and . are allowed
 	job.bundleIdentifier = "org.idtech4.game." + QString( info.folder ).replace( '_', '-' );
