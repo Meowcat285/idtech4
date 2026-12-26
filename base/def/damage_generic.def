@@ -1,0 +1,4 @@
+// used when nothing more specific is known
+entityDef damage_generic {
+	"damage"					"20"
+}

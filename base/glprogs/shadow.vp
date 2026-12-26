@@ -1,0 +1,24 @@
+!!ARBvp1.0
+
+# Stencil shadow volumes. Vertexes with w = 1 stay where they are, the ones
+# with w = 0 are projected away from the light to infinity
+#
+# env 4		light origin in object space
+
+TEMP	pos;
+
+PARAM	mvp[4] = { state.matrix.mvp };
+
+# w = 1: position, w = 0: position - light
+SUB		pos, vertex.position, program.env[4];
+MAD		pos.xyz, vertex.position.w, program.env[4], pos;
+MOV		pos.w, vertex.position.w;
+
+DP4		result.position.x, mvp[0], pos;
+DP4		result.position.y, mvp[1], pos;
+DP4		result.position.z, mvp[2], pos;
+DP4		result.position.w, mvp[3], pos;
+
+MOV		result.color, vertex.color;
+
+END

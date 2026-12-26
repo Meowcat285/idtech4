@@ -246,6 +246,8 @@ void idSessionLocal::SetMainMenuGuiVars( void ) {
 	// key bind names
 	guiMainMenu->SetKeyBindingNames();
 
+	guiMainMenu->SetStateString( "project_name", fileSystem->GetProject().GetName() );
+
 	// flag for in-game menu
 	if ( mapSpawned ) {
 		guiMainMenu->SetStateString( "inGame", IsMultiplayer() ? "2" : "1" );

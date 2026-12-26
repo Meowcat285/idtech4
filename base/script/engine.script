@@ -1,0 +1,11 @@
+/***********************************************************************
+
+engine.script
+
+Everything that the engine brings for scripts. The main.script of a project
+should include this first.
+
+***********************************************************************/
+
+#include "script/player.script"
+#include "script/ai.script"

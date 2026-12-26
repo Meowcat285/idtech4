@@ -366,7 +366,7 @@ public:
 	virtual const idDict *	GetMapDecl( int i );
 	virtual void			FindMapScreenshot( const char *path, char *buf, int len );
 	virtual bool			FilenameCompare( const char *s1, const char *s2 ) const;
-	virtual const idProject &	GetProject( void ) const { return project; }
+	virtual const idProject &	GetProject( void ) const { return *project; }
 
 	static void				Dir_f( const idCmdArgs &args );
 	static void				DirTree_f( const idCmdArgs &args );
@@ -387,7 +387,7 @@ private:
 
 	idDict					mapDict;			// for GetMapDecl
 
-	idProject				project;
+	idProject *				project;			// allocated because its strings have to be gone before idLib shuts down
 
 	static idCVar			fs_debug;
 	static idCVar			fs_restrict;
@@ -497,6 +497,7 @@ idFileSystemLocal::idFileSystemLocal( void ) {
 	memset( &backgroundThread, 0, sizeof( backgroundThread ) );
 	backgroundThread_exit = false;
 	addonPaks = NULL;
+	project = NULL;
 }
 
 /*
@@ -834,9 +835,9 @@ const char *idFileSystemLocal::OSPathToRelativePath( const char *OSPath ) {
 	const char *s, *base;
 
 	// the content folder of the project can be anywhere, so match the full path
-	if ( project.IsLoaded() ) {
+	if ( project->IsLoaded() ) {
 		idStr path = OSPath;
-		idStr content = project.GetRootPath();
+		idStr content = project->GetRootPath();
 		path.BackSlashesToSlashes();
 		content += "/" PROJECT_CONTENT_FOLDER "/";
 		if ( !path.Icmpn( content, content.Length() ) ) {
@@ -915,10 +916,10 @@ idFileSystemLocal::BuildWritePath
 */
 const char *idFileSystemLocal::BuildWritePath( const char *relativePath, const char *basePath ) {
 	const char *path = cvarSystem->GetCVarString( basePath );
-	if ( project.IsLoaded() ) {
+	if ( project->IsLoaded() ) {
 		// only user data goes to the save folder, the rest belongs to the project
 		if ( idStr::Icmp( basePath, "fs_savepath" ) && idStr::Icmp( basePath, "fs_configpath" ) ) {
-			return BuildOSPath( project.GetRootPath(), PROJECT_CONTENT_FOLDER, relativePath );
+			return BuildOSPath( project->GetRootPath(), PROJECT_CONTENT_FOLDER, relativePath );
 		}
 	}
 	if ( !path[0] ) {
@@ -935,7 +936,7 @@ idFileSystemLocal::RemoveFile
 void idFileSystemLocal::RemoveFile( const char *relativePath ) {
 	idStr OSPath;
 
-	if ( project.IsLoaded() || fs_devpath.GetString()[0] ) {
+	if ( project->IsLoaded() || fs_devpath.GetString()[0] ) {
 		OSPath = BuildWritePath( relativePath, "fs_devpath" );
 		remove( OSPath );
 	}
@@ -2074,20 +2075,20 @@ The folders of the project go in front of the engine folder
 ================
 */
 void idFileSystemLocal::SetupProjectDirectories( void ) {
-	if ( !project.IsLoaded() ) {
+	if ( !project->IsLoaded() ) {
 		return;
 	}
 
-	AddGameDirectory( project.GetRootPath(), PROJECT_CONTENT_FOLDER );
+	AddGameDirectory( project->GetRootPath(), PROJECT_CONTENT_FOLDER );
 
 	if ( fs_savepath.GetString()[0] ) {
-		AddGameDirectory( fs_savepath.GetString(), project.GetFolder() );
+		AddGameDirectory( fs_savepath.GetString(), project->GetFolder() );
 	}
 	if ( fs_configpath.GetString()[0] ) {
-		AddGameDirectory( fs_configpath.GetString(), project.GetFolder() );
+		AddGameDirectory( fs_configpath.GetString(), project->GetFolder() );
 	}
 
-	gameFolder = project.GetFolder();
+	gameFolder = project->GetFolder();
 }
 
 /*
@@ -2118,7 +2119,8 @@ idFileSystemLocal::LoadProject
 void idFileSystemLocal::LoadProject( void ) {
 	idStr	path, projectFile;
 
-	project.Clear();
+	delete project;
+	project = new idProject;
 	fs_game.SetString( "" );
 
 	path = fs_project.GetString();
@@ -2145,12 +2147,12 @@ void idFileSystemLocal::LoadProject( void ) {
 		}
 	}
 
-	if ( !project.Load( projectFile ) ) {
-		common->FatalError( "Couldn't load the project: %s", project.GetError() );
+	if ( !project->Load( projectFile ) ) {
+		common->FatalError( "Couldn't load the project: %s", project->GetError() );
 	}
 
-	fs_game.SetString( project.GetFolder() );
-	common->Printf( "Project '%s' from %s\n", project.GetName(), projectFile.c_str() );
+	fs_game.SetString( project->GetFolder() );
+	common->Printf( "Project '%s' from %s\n", project->GetName(), projectFile.c_str() );
 }
 
 /*
@@ -2750,6 +2752,9 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
 	Sys_TriggerEvent();
 	Sys_DestroyThread(backgroundThread);
 	backgroundThread_exit = false;
+
+	delete project;
+	project = NULL;
 
 	gameFolder.Clear();
 

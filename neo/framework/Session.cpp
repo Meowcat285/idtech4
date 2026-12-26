@@ -2819,6 +2819,15 @@ void idSessionLocal::RunGameTic() {
 
 /*
 ===============
+FindOptionalGui
+===============
+*/
+static idUserInterface *FindOptionalGui( const char *name ) {
+	return uiManager->CheckGui( name ) ? uiManager->FindGui( name, true, false, true ) : NULL;
+}
+
+/*
+===============
 idSessionLocal::Init
 
 Called in an orderly fashion at system startup,
@@ -2884,11 +2893,13 @@ void idSessionLocal::Init() {
 	guiMainMenu_MapList = uiManager->AllocListGUI();
 	guiMainMenu_MapList->Config( guiMainMenu, "mapList" );
 	idAsyncNetwork::client.serverList.GUIConfig( guiMainMenu, "serverList" );
-	guiRestartMenu = uiManager->FindGui( "guis/restart.gui", true, false, true );
-	guiGameOver = uiManager->FindGui( "guis/gameover.gui", true, false, true );
 	guiMsg = uiManager->FindGui( "guis/msg.gui", true, false, true );
-	guiTakeNotes = uiManager->FindGui( "guis/takeNotes.gui", true, false, true );
-	guiIntro = uiManager->FindGui( "guis/intro.gui", true, false, true );
+
+	// these are up to the project
+	guiRestartMenu = FindOptionalGui( "guis/restart.gui" );
+	guiGameOver = FindOptionalGui( "guis/gameover.gui" );
+	guiTakeNotes = FindOptionalGui( "guis/takeNotes.gui" );
+	guiIntro = FindOptionalGui( "guis/intro.gui" );
 
 	whiteMaterial = declManager->FindMaterial( "_white" );
 

@@ -1,0 +1,6 @@
+// brush faces with this are removed, but still block
+material textures/common/nodraw {
+	qer_editorimage	textures/editor/nodraw.tga
+	noshadows
+	forceOpaque
+}

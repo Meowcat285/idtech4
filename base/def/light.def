@@ -1,0 +1,14 @@
+entityDef light {
+	"editor_color"				"0 1 0"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"Point or projected light."
+	"editor_light"				"1"
+	"editor_mat texture"		"light material"
+	"editor_color _color"		"color of the light"
+	"editor_bool start_off"		"starts turned off, trigger it to turn it on"
+	"editor_bool noshadows"		"the light doesn't cast shadows"
+	"editor_bool nospecular"	"the light doesn't make highlights"
+
+	"spawnclass"				"idLight"
+}

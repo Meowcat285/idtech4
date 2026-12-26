@@ -69,12 +69,7 @@ If you have questions concerning this license or the applicable additional terms
 #define SOURCE_CODE_BASE_FOLDER			"neo"
 
 
-// default idnet host address
-#ifndef IDNET_HOST
-	#define IDNET_HOST					"idnet.ua-corp.com"
-#endif
-
-// default idnet master port
+// default master server port
 #ifndef IDNET_MASTER_PORT
 	#define IDNET_MASTER_PORT			"27650"
 #endif
@@ -110,10 +105,5 @@ If you have questions concerning this license or the applicable additional terms
 
 // win32 info
 #define WIN32_CONSOLE_CLASS				"dhewm 3 WinConsole"
-
-// Linux info
-#ifndef LINUX_DEFAULT_PATH // allow overriding it from the build system with -DLINUX_DEFAULT_PATH="/bla/foo/whatever"
-#define LINUX_DEFAULT_PATH				"/usr/local/games/doom3"
-#endif
 
 #define CONFIG_SPEC						"config.spec"

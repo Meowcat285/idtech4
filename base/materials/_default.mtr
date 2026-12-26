@@ -1,0 +1,11 @@
+// used in place of materials and images that can't be found
+material _default {
+	{
+		blend	diffusemap
+		map		_default
+	}
+	{
+		blend	bumpmap
+		map		_flat
+	}
+}

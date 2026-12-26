@@ -1,0 +1,9 @@
+material lights/round {
+	lightFalloffImage	makeintensity( lights/falloff )
+	{
+		forceHighQuality
+		map		lights/round
+		colored
+		zeroClamp
+	}
+}

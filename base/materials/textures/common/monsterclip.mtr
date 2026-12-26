@@ -1,0 +1,6 @@
+material textures/common/monsterclip {
+	qer_editorimage	textures/editor/monsterclip.tga
+	noshadows
+	nonsolid
+	monsterclip
+}

@@ -3095,7 +3095,12 @@ void idCommonLocal::Init( int argc, char **argv ) {
 
 		if ( !AddStartupCommands() ) {
 			// if the user didn't give any commands, run default action
-			session->StartMenu( true );
+			const idProject &project = fileSystem->GetProject();
+			if ( !project.GetMainMenu()[0] && project.GetStartMap()[0] ) {
+				cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "map %s\n", project.GetStartMap() ) );
+			} else {
+				session->StartMenu( true );
+			}
 		}
 
 		// print all warnings queued during initialization

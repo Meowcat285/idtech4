@@ -208,23 +208,8 @@ bool Sys_GetPath(sysPath_t type, idStr &path) {
 			if (stat(testPath.c_str(), &st) != -1 && S_ISDIR(st.st_mode)) {
 				common->Warning("using path of executable: %s", path.c_str());
 				return true;
-			} else {
-				idStr testPath = path + "/demo/demo00.pk4";
-				if(stat(testPath.c_str(), &st) != -1 && S_ISREG(st.st_mode)) {
-					common->Warning("using path of executable (seems to contain demo game data): %s", path.c_str());
-					return true;
-				} else {
-					path.Clear();
-				}
 			}
-		}
-
-		// fallback to vanilla doom3 install
-		if (stat(LINUX_DEFAULT_PATH, &st) != -1 && S_ISDIR(st.st_mode)) {
-			common->Warning("using hardcoded default base path: " LINUX_DEFAULT_PATH);
-
-			path = LINUX_DEFAULT_PATH;
-			return true;
+			path.Clear();
 		}
 
 		return false;
@@ -408,13 +393,11 @@ main
 ===============
 */
 int main(int argc, char **argv) {
-	// Prevent running Doom 3 as root
+	// Prevent running the engine as root
 	// Borrowed from Yamagi Quake II
 	if (getuid() == 0) {
-		printf("Doom 3 shouldn't be run as root! Backing out to save your ass. If\n");
-		printf("you really know what you're doing, edit neo/sys/linux/main.cpp and remove\n");
-		printf("this check. But don't complain if an imp kills your bunny afterwards!:)\n");
-
+		printf( "The engine shouldn't be run as root. If you really know what you're doing,\n" );
+		printf( "edit neo/sys/linux/main.cpp and remove this check.\n" );
 		return 1;
 	}
 	// fallback path to the binary for systems without /proc

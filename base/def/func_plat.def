@@ -1,0 +1,11 @@
+entityDef func_plat {
+	"editor_color"				"0 0.5 0.8"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"A lift that goes up when something stands on it. Build it in the top position."
+	"editor_float height"		"how far it goes down, by default its own height minus lip"
+	"editor_float speed"		"units per second"
+	"editor_float wait"			"seconds it stays up"
+
+	"spawnclass"				"idPlat"
+}

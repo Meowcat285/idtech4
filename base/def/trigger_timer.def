@@ -1,0 +1,14 @@
+entityDef trigger_timer {
+	"editor_color"				"0.5 0.5 0.5"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"Activates its targets again and again. Trigger it to turn it on or off."
+	"editor_float wait"			"seconds between activations"
+	"editor_float random"		"random seconds that are added or taken off"
+	"editor_bool start_on"		"starts turned on"
+	"editor_var call"			"script function to call"
+
+	"spawnclass"				"idTrigger_Timer"
+	"wait"						"1"
+	"random"					"0"
+}
