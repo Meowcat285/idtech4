@@ -44,6 +44,14 @@ jobs:
     - name: Self test
       run: |
         otool -L build/rendertest-release/rendertest.app/Contents/Frameworks/*.dylib
+        cat > probe.swift <<'EOF'
+        import Metal
+        for d in MTLCopyAllDevices() {
+          print(d.name, "Apple7:", d.supportsFamily(.apple7), "Metal3:", d.supportsFamily(.metal3), "Metal4:", d.supportsFamily(.metal4))
+        }
+        EOF
+        swift probe.swift
+        export VK_LOADER_DEBUG=error,warn,driver
         build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --selftest selftest &
         PID=$!
         # if it hangs, show where

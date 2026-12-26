@@ -90,9 +90,9 @@ struct fullscreen_t {
 };
 
 [shader( "vertex" )]
-fullscreen_t PostVertex( uint id : SV_VertexID ) {
+fullscreen_t PostVertex( float3 position : POSITION ) {
 	fullscreen_t output;
-	output.position = float4( id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0 );
+	output.position = float4( position, 1.0 );
 	return output;
 }
 

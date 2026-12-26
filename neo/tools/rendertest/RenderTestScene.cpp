@@ -301,6 +301,10 @@ bool idTestScene::Init( idGraphicsDevice &graphics, idShaderCompiler &shaderComp
 		vertex.weights[0] = 255 - vertex.weights[1];
 	} );
 
+	// covers the whole view, already in clip coordinates. SV_VertexID would need no vertexes, but Slang
+	// makes it depend on a feature that some Vulkan drivers don't have
+	AddGrid( screen, 1, 1, []( float u, float v, vertex_t &vertex ) { vertex.position = { u * 2.0f - 1.0f, v * 2.0f - 1.0f, 0.0f }; } );
+
 	nvrhi::BufferDesc bufferDesc;
 	bufferDesc.keepInitialState = true;
 	bufferDesc.byteSize = vertexes.size() * sizeof( vertexes[0] );
@@ -759,6 +763,7 @@ nvrhi::ICommandList *idTestScene::Draw( idTestView &view, const testCamera_t &ca
 	nvrhi::GraphicsPipelineHandle &tonemapPipeline = tonemapPipelines[info.colorFormats[0]];
 	if ( !tonemapPipeline ) {
 		nvrhi::GraphicsPipelineDesc desc;
+		desc.inputLayout = inputLayout;
 		desc.VS = postVertexShader;
 		desc.PS = tonemapPixelShader;
 		desc.bindingLayouts = { tonemapLayout };
@@ -771,8 +776,10 @@ nvrhi::ICommandList *idTestScene::Draw( idTestView &view, const testCamera_t &ca
 	postState.framebuffer = target;
 	postState.viewport.addViewportAndScissorRect( info.getViewport() );
 	postState.bindings = { view.tonemapBindings };
+	postState.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ) };
+	postState.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
 	commandList->setGraphicsState( postState );
-	commandList->draw( nvrhi::DrawArguments().setVertexCount( 3 ) );
+	commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( screen.numIndexes ).setStartIndexLocation( screen.firstIndex ) );
 	view.drawCalls++;
 	commandList->endMarker();
 	commandList->endTimerQuery( view.timers[timer] );

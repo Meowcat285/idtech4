@@ -186,6 +186,7 @@ private:
 	mesh_t								sphere;
 	mesh_t								torus;
 	mesh_t								column;
+	mesh_t								screen;
 	nvrhi::BufferHandle					vertexBuffer;
 	nvrhi::BufferHandle					indexBuffer;
 	nvrhi::BufferHandle					viewBuffer;

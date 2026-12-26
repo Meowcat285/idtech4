@@ -331,7 +331,7 @@ bool idGraphicsDevice_VK::CreateDevice( std::string &error ) {
 
 	enum { REQUIRED, RENDERER, LATER };
 
-	// what NVRHI and the shaders need, what RBDOOM-3-BFG's renderer turns on, and what might be useful later
+	// what NVRHI needs, what RBDOOM-3-BFG's renderer turns on, and what might be useful later
 	const struct {
 		const char *					name;
 		vk::Bool32						has;
@@ -342,7 +342,7 @@ bool idGraphicsDevice_VK::CreateDevice( std::string &error ) {
 		{ "dynamicRendering", has13.dynamicRendering, &use13.dynamicRendering, REQUIRED },
 		{ "timelineSemaphore", has12.timelineSemaphore, &use12.timelineSemaphore, REQUIRED },
 		// for SV_VertexID in Slang
-		{ "shaderDrawParameters", has11.shaderDrawParameters, &use11.shaderDrawParameters, REQUIRED },
+		{ "shaderDrawParameters", has11.shaderDrawParameters, &use11.shaderDrawParameters, RENDERER },
 		{ "samplerAnisotropy", has.features.samplerAnisotropy, &use.features.samplerAnisotropy, RENDERER },
 		{ "textureCompressionBC", has.features.textureCompressionBC, &use.features.textureCompressionBC, RENDERER },
 		{ "imageCubeArray", has.features.imageCubeArray, &use.features.imageCubeArray, RENDERER },

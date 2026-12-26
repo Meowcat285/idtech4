@@ -616,7 +616,7 @@ void idRenderTestWindow::MeasureAndCompare() {
 			show();
 		};
 		connect( process, &QProcess::finished, this, ended );
-		connect( process, &QProcess::errorOccurred, this, [process, ended]( QProcess::ProcessError error ) {
+		connect( process, &QProcess::errorOccurred, this, [ended]( QProcess::ProcessError error ) {
 			if ( error == QProcess::FailedToStart ) {
 				ended();
 			}
@@ -707,7 +707,7 @@ static int SelfTest( idRenderTestWindow &window, idTestScene &scene, const QStri
 		printf( "%s %s\n", ok ? "ok    " : "FAILED", qPrintable( what ) );
 		problems += !ok;
 	};
-	auto run = [&window]( int milliseconds ) {
+	auto run = []( int milliseconds ) {
 		QElapsedTimer timer;
 		timer.start();
 		while ( timer.elapsed() < milliseconds ) {
