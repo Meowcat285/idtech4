@@ -300,7 +300,7 @@ void idAsyncNetwork::SpawnServer_f( const idCmdArgs &args ) {
 
 	// don't let a server spawn with singleplayer game type - it will crash
 	if ( idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "singleplayer" ) == 0 ) {
-		cvarSystem->SetCVarString( "si_gameType", "deathmatch" );
+		cvarSystem->SetCVarString( "si_gameType", "multiplayer" );
 	}
 	// make sure the current system state is compatible with net_serverDedicated
 	switch ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) ) {
@@ -489,21 +489,3 @@ void idAsyncNetwork::UpdateUI_f( const idCmdArgs &args ) {
 	server.UpdateUI( clientNum );
 }
 
-/*
-===============
-idAsyncNetwork::BuildInvalidKeyMsg
-===============
-*/
-void idAsyncNetwork::BuildInvalidKeyMsg( idStr &msg, bool valid[ 2 ] ) {
-	if ( !valid[ 0 ] ) {
-		msg += common->GetLanguageDict()->GetString( "#str_07194" );
-	}
-	if ( fileSystem->HasD3XP() && !valid[ 1 ] ) {
-		if ( msg.Length() ) {
-			msg += "\n";
-		}
-		msg += common->GetLanguageDict()->GetString( "#str_07195" );
-	}
-	msg += "\n";
-	msg += common->GetLanguageDict()->GetString( "#str_04304" );
-}

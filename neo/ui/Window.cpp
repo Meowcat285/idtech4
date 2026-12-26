@@ -38,14 +38,11 @@ If you have questions concerning this license or the applicable additional terms
 #include "ui/BindWindow.h"
 #include "ui/ListWindow.h"
 #include "ui/RenderWindow.h"
-#include "ui/MarkerWindow.h"
 #include "ui/FieldWindow.h"
-#include "ui/GameSSDWindow.h"
-#include "ui/GameBearShootWindow.h"
-#include "ui/GameBustOutWindow.h"
 //  gui editor is more integrated into the window now
 #include "tools/guied/GEWindowWrapper.h"
 
+#include "framework/Session.h"
 #include "ui/Window.h"
 
 bool idWindow::registerIsTemporary[MAX_EXPRESSION_REGISTERS];		// statics to assist during parsing
@@ -2379,17 +2376,6 @@ bool idWindow::Parse( idParser *src, bool rebuild) {
 			dwt.win = win;
 			drawWindows.Append(dwt);
 		}
-		else if ( token == "markerDef" ) {
-			idMarkerWindow *win = new idMarkerWindow(dc, gui);
-			SaveExpressionParseState();
-			win->Parse(src, rebuild);
-			RestoreExpressionParseState();
-			AddChild(win);
-			win->SetParent(this);
-			dwt.simp = NULL;
-			dwt.win = win;
-			drawWindows.Append(dwt);
-		}
 		else if ( token == "bindDef" ) {
 			idBindWindow *win = new idBindWindow(dc, gui);
 			SaveExpressionParseState();
@@ -2425,39 +2411,6 @@ bool idWindow::Parse( idParser *src, bool rebuild) {
 		}
 		else if ( token == "renderDef" ) {
 			idRenderWindow *win = new idRenderWindow(dc, gui);
-			SaveExpressionParseState();
-			win->Parse(src, rebuild);
-			RestoreExpressionParseState();
-			AddChild(win);
-			win->SetParent(this);
-			dwt.simp = NULL;
-			dwt.win = win;
-			drawWindows.Append(dwt);
-		}
-		else if ( token == "gameSSDDef" ) {
-			idGameSSDWindow *win = new idGameSSDWindow(dc, gui);
-			SaveExpressionParseState();
-			win->Parse(src, rebuild);
-			RestoreExpressionParseState();
-			AddChild(win);
-			win->SetParent(this);
-			dwt.simp = NULL;
-			dwt.win = win;
-			drawWindows.Append(dwt);
-		}
-		else if ( token == "gameBearShootDef" ) {
-			idGameBearShootWindow *win = new idGameBearShootWindow(dc, gui);
-			SaveExpressionParseState();
-			win->Parse(src, rebuild);
-			RestoreExpressionParseState();
-			AddChild(win);
-			win->SetParent(this);
-			dwt.simp = NULL;
-			dwt.win = win;
-			drawWindows.Append(dwt);
-		}
-		else if ( token == "gameBustOutDef" ) {
-			idGameBustOutWindow *win = new idGameBustOutWindow(dc, gui);
 			SaveExpressionParseState();
 			win->Parse(src, rebuild);
 			RestoreExpressionParseState();

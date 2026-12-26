@@ -112,7 +112,6 @@ const idEventDef EV_Thread_DebugArrow( "debugArrow", "vvvdf" );
 const idEventDef EV_Thread_DebugCircle( "debugCircle", "vvvfdf" );
 const idEventDef EV_Thread_DebugBounds( "debugBounds", "vvvf" );
 const idEventDef EV_Thread_DrawText( "drawText", "svfvdf" );
-const idEventDef EV_Thread_InfluenceActive( "influenceActive", NULL, 'd' );
 
 CLASS_DECLARATION( idClass, idThread )
 	EVENT( EV_Thread_Execute,				idThread::Event_Execute )
@@ -192,7 +191,6 @@ CLASS_DECLARATION( idClass, idThread )
 	EVENT( EV_Thread_DebugCircle,			idThread::Event_DebugCircle )
 	EVENT( EV_Thread_DebugBounds,			idThread::Event_DebugBounds )
 	EVENT( EV_Thread_DrawText,				idThread::Event_DrawText )
-	EVENT( EV_Thread_InfluenceActive,		idThread::Event_InfluenceActive )
 END_CLASS
 
 idThread			*idThread::currentThread = NULL;
@@ -1824,22 +1822,6 @@ idThread::Event_DrawText
 */
 void idThread::Event_DrawText( const char *text, const idVec3 &origin, float scale, const idVec3 &color, const int align, const float lifetime ) {
 	gameRenderWorld->DrawText( text, origin, scale, idVec4( color.x, color.y, color.z, 0.0f ), gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), align, SEC2MS( lifetime ) );
-}
-
-/*
-================
-idThread::Event_InfluenceActive
-================
-*/
-void idThread::Event_InfluenceActive( void ) {
-	idPlayer *player;
-
-	player = gameLocal.GetLocalPlayer();
-	if ( player && player->GetInfluenceLevel() ) {
-		idThread::ReturnInt( true );
-	} else {
-		idThread::ReturnInt( false );
-	}
 }
 
 int idGameEditExt::ThreadGetNum(const idThread* thread) const

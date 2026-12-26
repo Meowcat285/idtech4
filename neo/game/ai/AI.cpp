@@ -3394,10 +3394,6 @@ void idAI::Killed( idEntity *inflictor, idEntity *attacker, int damage, const id
 		gameLocal.SpawnEntityDef( args );
 		kv = spawnArgs.MatchPrefix( "def_drops", kv );
 	}
-
-	if ( ( attacker && attacker->IsType( idPlayer::Type ) ) && ( inflictor && !inflictor->IsType( idSoulCubeMissile::Type ) ) ) {
-		static_cast< idPlayer* >( attacker )->AddAIKill();
-	}
 }
 
 /***********************************************************************
@@ -4344,29 +4340,8 @@ bool idAI::AttackMelee( const char *meleeDefName ) {
 		return false;
 	}
 
-	// check for the "saving throw" automatic melee miss on lethal blow
-	// stupid place for this.
-	bool forceMiss = false;
-	if ( enemyEnt->IsType( idPlayer::Type ) && g_skill.GetInteger() < 2 ) {
-		int	damage, armor;
-		idPlayer *player = static_cast<idPlayer*>( enemyEnt );
-		player->CalcDamagePoints( this, this, meleeDef, 1.0f, INVALID_JOINT, &damage, &armor );
-
-		if ( enemyEnt->health <= damage ) {
-			int	t = gameLocal.time - player->lastSavingThrowTime;
-			if ( t > SAVING_THROW_TIME ) {
-				player->lastSavingThrowTime = gameLocal.time;
-				t = 0;
-			}
-			if ( t < 1000 ) {
-				gameLocal.Printf( "Saving throw.\n" );
-				forceMiss = true;
-			}
-		}
-	}
-
 	// make sure the trace can actually hit the enemy
-	if ( forceMiss || !TestMelee() ) {
+	if ( !TestMelee() ) {
 		// missed
 		p = meleeDef->GetString( "snd_miss" );
 		if ( p && *p ) {

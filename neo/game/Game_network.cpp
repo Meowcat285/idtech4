@@ -251,18 +251,13 @@ idGameLocal::ServerAllowClient
 allowReply_t idGameLocal::ServerAllowClient( int numClients, const char *IP, const char *guid, const char *password, char reason[ MAX_STRING_CHARS ] ) {
 	reason[0] = '\0';
 
-	if ( serverInfo.GetInt( "si_pure" ) && !mpGame.IsPureReady() ) {
-		idStr::snPrintf( reason, MAX_STRING_CHARS, "#str_07139" );
-		return ALLOW_NOTYET;
-	}
-
 	if ( !serverInfo.GetInt( "si_maxPlayers" ) ) {
-		idStr::snPrintf( reason, MAX_STRING_CHARS, "#str_07140" );
+		idStr::snPrintf( reason, MAX_STRING_CHARS, "The server does not allow any players" );
 		return ALLOW_NOTYET;
 	}
 
 	if ( numClients >= serverInfo.GetInt( "si_maxPlayers" ) ) {
-		idStr::snPrintf( reason, MAX_STRING_CHARS, "#str_07141" );
+		idStr::snPrintf( reason, MAX_STRING_CHARS, "The server is full" );
 		return ALLOW_NOTYET;
 	}
 
@@ -273,9 +268,8 @@ allowReply_t idGameLocal::ServerAllowClient( int numClients, const char *IP, con
 	const char *pass = cvarSystem->GetCVarString( "g_password" );
 	if ( pass[ 0 ] == '\0' ) {
 		common->Warning( "si_usepass is set but g_password is empty" );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "say si_usepass is set but g_password is empty" );
 		// avoids silent misconfigured state
-		idStr::snPrintf( reason, MAX_STRING_CHARS, "#str_07142" );
+		idStr::snPrintf( reason, MAX_STRING_CHARS, "The server is misconfigured" );
 		return ALLOW_NOTYET;
 	}
 
@@ -283,7 +277,7 @@ allowReply_t idGameLocal::ServerAllowClient( int numClients, const char *IP, con
 		return ALLOW_YES;
 	}
 
-	idStr::snPrintf( reason, MAX_STRING_CHARS, "#str_07143" );
+	idStr::snPrintf( reason, MAX_STRING_CHARS, "Invalid password" );
 	Printf( "Rejecting client %s from IP %s: invalid password\n", guid, IP );
 	return ALLOW_BADPASS;
 }
@@ -300,7 +294,6 @@ void idGameLocal::ServerClientConnect( int clientNum, const char *guid ) {
 		delete entities[ clientNum ];
 	}
 	userInfo[ clientNum ].Clear();
-	mpGame.ServerClientConnect( clientNum );
 	Printf( "client %d connected.\n", clientNum );
 }
 
@@ -324,9 +317,6 @@ void idGameLocal::ServerClientBegin( int clientNum ) {
 
 	// spawn the player
 	SpawnPlayer( clientNum );
-	if ( clientNum == localClientNum ) {
-		mpGame.EnterGame( clientNum );
-	}
 
 	// send message to spawn the player at the clients
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
@@ -369,9 +359,6 @@ void idGameLocal::ServerClientDisconnect( int clientNum ) {
 
 	// delete the player entity
 	delete entities[ clientNum ];
-
-	mpGame.DisconnectClient( clientNum );
-
 }
 
 /*
@@ -426,8 +413,6 @@ void idGameLocal::ServerWriteInitialReliableMessages( int clientNum ) {
 		outMsg.WriteBits( gameRenderWorld->GetPortalState( (qhandle_t) (i+1) ) , NUM_RENDER_PORTAL_BITS );
 	}
 	networkSystem->ServerSendReliableMessage( clientNum, outMsg );
-
-	mpGame.ServerWriteInitialReliableMessages( clientNum );
 }
 
 /*
@@ -527,8 +512,6 @@ void idGameLocal::WriteGameStateToSnapshot( idBitMsgDelta &msg ) const {
 	for( i = 0; i < MAX_GLOBAL_SHADER_PARMS; i++ ) {
 		msg.WriteFloat( globalShaderParms[i] );
 	}
-
-	mpGame.WriteToSnapshot( msg );
 }
 
 /*
@@ -542,8 +525,6 @@ void idGameLocal::ReadGameStateFromSnapshot( const idBitMsgDelta &msg ) {
 	for( i = 0; i < MAX_GLOBAL_SHADER_PARMS; i++ ) {
 		globalShaderParms[i] = msg.ReadFloat();
 	}
-
-	mpGame.ReadFromSnapshot( msg );
 }
 
 /*
@@ -555,7 +536,7 @@ idGameLocal::ServerWriteSnapshot
 */
 void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *clientInPVS, int numPVSClients ) {
 	int i, msgSize, msgWriteBit;
-	idPlayer *player, *spectated = NULL;
+	idPlayer *player;
 	idEntity *ent;
 	pvsHandle_t pvsHandle;
 	idBitMsgDelta deltaMsg;
@@ -567,12 +548,6 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	if ( !player ) {
 		return;
 	}
-	if ( player->spectating && player->spectator != clientNum && entities[ player->spectator ] ) {
-		spectated = static_cast< idPlayer * >( entities[ player->spectator ] );
-	} else {
-		spectated = player;
-	}
-
 	// free too old snapshots
 	FreeSnapshotsOlderThanSequence( clientNum, sequence - 64 );
 
@@ -586,7 +561,7 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 
 	// get PVS for this player
 	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->BoundsInAreas( spectated->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
+	numSourceAreas = gameRenderWorld->BoundsInAreas( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
 	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
 
 #if ASYNC_WRITE_TAGS
@@ -680,11 +655,7 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	newBase->state.Init( newBase->stateBuf, sizeof( newBase->stateBuf ) );
 	newBase->state.BeginWriting();
 	deltaMsg.Init( base ? &base->state : NULL, &newBase->state, &msg );
-	if ( player->spectating && player->spectator != player->entityNumber && gameLocal.entities[ player->spectator ] && gameLocal.entities[ player->spectator ]->IsType( idPlayer::Type ) ) {
-		static_cast< idPlayer * >( gameLocal.entities[ player->spectator ] )->WritePlayerStateToSnapshot( deltaMsg );
-	} else {
-		player->WritePlayerStateToSnapshot( deltaMsg );
-	}
+	player->WritePlayerStateToSnapshot( deltaMsg );
 	WriteGameStateToSnapshot( deltaMsg );
 
 	// copy the client PVS string
@@ -764,27 +735,6 @@ void idGameLocal::ServerProcessEntityNetworkEventQueue( void ) {
 
 /*
 ================
-idGameLocal::ServerSendChatMessage
-================
-*/
-void idGameLocal::ServerSendChatMessage( int to, const char *name, const char *text ) {
-	idBitMsg outMsg;
-	byte msgBuf[ MAX_GAME_MESSAGE_SIZE ];
-
-	outMsg.Init( msgBuf, sizeof( msgBuf ) );
-	outMsg.BeginWriting();
-	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_CHAT );
-	outMsg.WriteString( name );
-	outMsg.WriteString( text, -1, false );
-	networkSystem->ServerSendReliableMessage( to, outMsg );
-
-	if ( to == -1 || to == localClientNum ) {
-		mpGame.AddChatLine( "%s^0: %s\n", name, text );
-	}
-}
-
-/*
-================
 idGameLocal::ServerProcessReliableMessage
 ================
 */
@@ -793,48 +743,6 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 
 	id = msg.ReadByte();
 	switch( id ) {
-		case GAME_RELIABLE_MESSAGE_CHAT:
-		case GAME_RELIABLE_MESSAGE_TCHAT: {
-			char name[128];
-			char text[128];
-
-			msg.ReadString( name, sizeof( name ) );
-			msg.ReadString( text, sizeof( text ) );
-
-			mpGame.ProcessChatMessage( clientNum, id == GAME_RELIABLE_MESSAGE_TCHAT, name, text, NULL );
-
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_VCHAT: {
-			int index = msg.ReadInt();
-			bool team = msg.ReadBits( 1 ) != 0;
-			mpGame.ProcessVoiceChat( clientNum, team, index );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_KILL: {
-			mpGame.WantKilled( clientNum );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_DROPWEAPON: {
-			mpGame.DropWeapon( clientNum );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_CALLVOTE: {
-			mpGame.ServerCallVote( clientNum, msg );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_CASTVOTE: {
-			bool vote = ( msg.ReadByte() != 0 );
-			mpGame.CastVote( clientNum, vote );
-			break;
-		}
-#if 0
-		// uncomment this if you want to track when players are in a menu
-		case GAME_RELIABLE_MESSAGE_MENU: {
-			bool menuUp = ( msg.ReadBits( 1 ) != 0 );
-			break;
-		}
-#endif
 		case GAME_RELIABLE_MESSAGE_EVENT: {
 			entityNetEvent_t *event;
 
@@ -964,7 +872,7 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	int				i, typeNum, entityDefNumber, numBitsRead;
 	idTypeInfo		*typeInfo;
 	idEntity		*ent;
-	idPlayer		*player, *spectated;
+	idPlayer		*player;
 	pvsHandle_t		pvsHandle;
 	idDict			args;
 	const char		*classname;
@@ -973,7 +881,6 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	entityState_t	*base, *newBase;
 	int				spawnId;
 	int				numSourceAreas, sourceAreas[ idEntity::MAX_PVS_AREAS ];
-	idWeapon		*weap;
 
 	if ( net_clientLagOMeter.GetBool() && renderSystem ) {
 		UpdateLagometer( aheadOfServer, dupeUsercmds );
@@ -1109,15 +1016,9 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	// if prediction is off, enable local client smoothing
 	player->SetSelfSmooth( dupeUsercmds > 2 );
 
-	if ( player->spectating && player->spectator != clientNum && entities[ player->spectator ] ) {
-		spectated = static_cast< idPlayer * >( entities[ player->spectator ] );
-	} else {
-		spectated = player;
-	}
-
 	// get PVS for this player
 	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->BoundsInAreas( spectated->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
+	numSourceAreas = gameRenderWorld->BoundsInAreas( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
 	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
 
 	// read the PVS from the snapshot
@@ -1220,17 +1121,7 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	newBase->state.Init( newBase->stateBuf, sizeof( newBase->stateBuf ) );
 	newBase->state.BeginWriting();
 	deltaMsg.Init( base ? &base->state : NULL, &newBase->state, &msg );
-	if ( player->spectating && player->spectator != player->entityNumber && gameLocal.entities[ player->spectator ] && gameLocal.entities[ player->spectator ]->IsType( idPlayer::Type ) ) {
-		static_cast< idPlayer * >( gameLocal.entities[ player->spectator ] )->ReadPlayerStateFromSnapshot( deltaMsg );
-		weap = static_cast< idPlayer * >( gameLocal.entities[ player->spectator ] )->weapon.GetEntity();
-		if ( weap && ( weap->GetRenderEntity()->bounds[0] == weap->GetRenderEntity()->bounds[1] ) ) {
-			// update the weapon's viewmodel bounds so that the model doesn't flicker in the spectator's view
-			weap->GetAnimator()->GetBounds( gameLocal.time, weap->GetRenderEntity()->bounds );
-			weap->UpdateVisuals();
-		}
-	} else {
-		player->ReadPlayerStateFromSnapshot( deltaMsg );
-	}
+	player->ReadPlayerStateFromSnapshot( deltaMsg );
 	ReadGameStateFromSnapshot( deltaMsg );
 
 	// visualize the snapshot
@@ -1298,9 +1189,7 @@ idGameLocal::ClientProcessReliableMessage
 ================
 */
 void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &msg ) {
-	int			id, line;
-	idPlayer	*p;
-	idDict		backupSI;
+	int			id;
 
 	InitLocalClient( clientNum );
 
@@ -1348,36 +1237,6 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			delete entPtr.GetEntity();
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_CHAT:
-		case GAME_RELIABLE_MESSAGE_TCHAT: { // (client should never get a TCHAT though)
-			char name[128];
-			char text[128];
-			msg.ReadString( name, sizeof( name ) );
-			msg.ReadString( text, sizeof( text ) );
-			mpGame.AddChatLine( "%s^0: %s\n", name, text );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_SOUND_EVENT: {
-			snd_evt_t snd_evt = (snd_evt_t)msg.ReadByte();
-			mpGame.PlayGlobalSound( -1, snd_evt );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_SOUND_INDEX: {
-			int index = gameLocal.ClientRemapDecl( DECL_SOUND, msg.ReadInt() );
-			if ( index >= 0 && index < declManager->GetNumDecls( DECL_SOUND ) ) {
-				const idSoundShader *shader = declManager->SoundByIndex( index );
-				mpGame.PlayGlobalSound( -1, SND_COUNT, shader->GetName() );
-			}
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_DB: {
-			idMultiplayerGame::msg_evt_t msg_evt = (idMultiplayerGame::msg_evt_t)msg.ReadByte();
-			int parm1, parm2;
-			parm1 = msg.ReadByte( );
-			parm2 = msg.ReadByte( );
-			mpGame.PrintMessageEvent( -1, msg_evt, parm1, parm2 );
-			break;
-		}
 		case GAME_RELIABLE_MESSAGE_EVENT: {
 			entityNetEvent_t *event;
 
@@ -1410,29 +1269,6 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			MapRestart();
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_TOURNEYLINE: {
-			line = msg.ReadByte( );
-			p = static_cast< idPlayer * >( entities[ clientNum ] );
-			if ( !p ) {
-				break;
-			}
-			p->tourneyLine = line;
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_STARTVOTE: {
-			char voteString[ MAX_STRING_CHARS ];
-			int clientNum = msg.ReadByte( );
-			msg.ReadString( voteString, sizeof( voteString ) );
-			mpGame.ClientStartVote( clientNum, voteString );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_UPDATEVOTE: {
-			int result = msg.ReadByte( );
-			int yesCount = msg.ReadByte( );
-			int noCount = msg.ReadByte( );
-			mpGame.ClientUpdateVote( (idMultiplayerGame::vote_result_t)result, yesCount, noCount );
-			break;
-		}
 		case GAME_RELIABLE_MESSAGE_PORTALSTATES: {
 			int numPortals = msg.ReadInt();
 			assert( numPortals == gameRenderWorld->NumPortals() );
@@ -1446,14 +1282,6 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			int blockingBits = msg.ReadBits( NUM_RENDER_PORTAL_BITS );
 			assert( portal > 0 && portal <= gameRenderWorld->NumPortals() );
 			gameRenderWorld->SetPortalState( portal, blockingBits );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_STARTSTATE: {
-			mpGame.ClientReadStartState( msg );
-			break;
-		}
-		case GAME_RELIABLE_MESSAGE_WARMUPTIME: {
-			mpGame.ClientReadWarmupTime( msg );
 			break;
 		}
 		default: {

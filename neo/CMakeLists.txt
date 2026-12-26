@@ -694,7 +694,6 @@ set(src_framework
 	framework/DeclFX.cpp
 	framework/DeclManager.cpp
 	framework/DeclParticle.cpp
-	framework/DeclPDA.cpp
 	framework/DeclSkin.cpp
 	framework/DeclTable.cpp
 	framework/Dhewm3SettingsMenu.cpp
@@ -811,13 +810,9 @@ set(src_ui
 	ui/DeviceContext.cpp
 	ui/EditWindow.cpp
 	ui/FieldWindow.cpp
-	ui/GameBearShootWindow.cpp
-	ui/GameBustOutWindow.cpp
-	ui/GameSSDWindow.cpp
 	ui/GuiScript.cpp
 	ui/ListGUI.cpp
 	ui/ListWindow.cpp
-	ui/MarkerWindow.cpp
 	ui/RegExp.cpp
 	ui/RenderWindow.cpp
 	ui/SimpleWindow.cpp
@@ -921,24 +916,19 @@ set(src_game
 	game/GameEdit.cpp
 	game/Game_local.cpp
 	game/Game_network.cpp
-	game/Item.cpp
 	game/IK.cpp
 	game/Light.cpp
 	game/Misc.cpp
 	game/Mover.cpp
 	game/Moveable.cpp
-	game/MultiplayerGame.cpp
 	game/Player.cpp
-	game/PlayerIcon.cpp
 	game/PlayerView.cpp
 	game/Projectile.cpp
 	game/Pvs.cpp
-	game/SecurityCamera.cpp
 	game/SmokeParticles.cpp
 	game/Sound.cpp
 	game/Target.cpp
 	game/Trigger.cpp
-	game/Weapon.cpp
 	game/WorldSpawn.cpp
 	game/ai/AAS.cpp
 	game/ai/AAS_debug.cpp
@@ -947,7 +937,6 @@ set(src_game
 	game/ai/AI.cpp
 	game/ai/AI_events.cpp
 	game/ai/AI_pathing.cpp
-	game/ai/AI_Vagary.cpp
 	game/gamesys/DebugGraph.cpp
 	game/gamesys/Class.cpp
 	game/gamesys/Event.cpp
@@ -1047,9 +1036,6 @@ if (TOOLS AND MFC_FOUND AND MSVC)
 	# Particle Editor
 	file(GLOB src_particleeditor "tools/particle/*.cpp")
 	add_globbed_headers(src_particleeditor "tools/particle")
-	# PDA editor
-	file(GLOB src_pdaeditor "tools/pda/*.cpp")
-	add_globbed_headers(src_pdaeditor "tools/pda")
 	# Radiant ( Map editor )
 	file(GLOB src_map_editor "tools/radiant/*.cpp")
 	add_globbed_headers(src_map_editor "tools/radiant")
@@ -1088,7 +1074,6 @@ if (TOOLS AND MFC_FOUND AND MSVC)
 		${src_gui_editor}
 		${src_materialeditor}
 		${src_particleeditor}
-		${src_pdaeditor}
 		${src_map_editor}
 		${src_script_editor}
 		${src_sound_editor}

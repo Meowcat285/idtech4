@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/TypeInfo.h"
 #include "gamesys/SysCvar.h"
 #include "script/Script_Thread.h"
+#include "Light.h"
 #include "ai/AI.h"
 #include "anim/Anim_Testmodel.h"
 #include "Entity.h"
@@ -284,95 +285,26 @@ Give items to a client
 ==================
 */
 void Cmd_Give_f( const idCmdArgs &args ) {
-	const char *name;
-	int			i;
-	bool		give_all;
 	idPlayer	*player;
+	int			count;
 
 	player = gameLocal.GetLocalPlayer();
 	if ( !player || !gameLocal.CheatsOk() ) {
 		return;
 	}
 
-	name = args.Argv( 1 );
-
-	if ( idStr::Icmp( name, "all" ) == 0 ) {
-		give_all = true;
-	} else {
-		give_all = false;
-	}
-
-	if ( give_all || ( idStr::Cmpn( name, "weapon", 6 ) == 0 ) ) {
-		if ( gameLocal.world->spawnArgs.GetBool( "no_Weapons" ) ) {
-			gameLocal.world->spawnArgs.SetBool( "no_Weapons", false );
-			for( i = 0; i < gameLocal.numClients; i++ ) {
-				if ( gameLocal.entities[ i ] ) {
-					gameLocal.entities[ i ]->PostEventSec( &EV_Player_SelectWeapon, 0.5f, gameLocal.entities[ i ]->spawnArgs.GetString( "def_weapon1" ) );
-				}
-			}
-		}
-	}
-
-	if ( ( idStr::Cmpn( name, "weapon_", 7 ) == 0 ) || ( idStr::Cmpn( name, "item_", 5 ) == 0 ) || ( idStr::Cmpn( name, "ammo_", 5 ) == 0 ) ) {
-		player->GiveItem( name );
+	if ( args.Argc() < 2 ) {
+		gameLocal.Printf( "usage: give health | give <item name> [count]\n" );
 		return;
 	}
 
-	if ( give_all || idStr::Icmp( name, "health" ) == 0 )	{
-		player->health = player->inventory.maxHealth;
-		if ( !give_all ) {
-			return;
-		}
-	}
-
-	if ( give_all || idStr::Icmp( name, "weapons" ) == 0 ) {
-		player->inventory.weapons = BIT( MAX_WEAPONS ) - 1;
-		player->CacheWeapons();
-
-		if ( !give_all ) {
-			return;
-		}
-	}
-
-	if ( give_all || idStr::Icmp( name, "ammo" ) == 0 ) {
-		for ( i = 0 ; i < AMMO_NUMTYPES; i++ ) {
-			player->inventory.ammo[ i ] = player->inventory.MaxAmmoForAmmoClass( player, idWeapon::GetAmmoNameForNum( ( ammo_t )i ) );
-		}
-		if ( !give_all ) {
-			return;
-		}
-	}
-
-	if ( give_all || idStr::Icmp( name, "armor" ) == 0 ) {
-		player->inventory.armor = player->inventory.maxarmor;
-		if ( !give_all ) {
-			return;
-		}
-	}
-
-	if ( idStr::Icmp( name, "berserk" ) == 0 ) {
-		player->GivePowerUp( BERSERK, SEC2MS( 30.0f ) );
+	if ( idStr::Icmp( args.Argv( 1 ), "health" ) == 0 ) {
+		player->health = player->maxHealth;
 		return;
 	}
 
-	if ( idStr::Icmp( name, "invis" ) == 0 ) {
-		player->GivePowerUp( INVISIBILITY, SEC2MS( 30.0f ) );
-		return;
-	}
-
-	if ( idStr::Icmp( name, "pda" ) == 0 ) {
-		player->GivePDA( args.Argv(2), NULL );
-		return;
-	}
-
-	if ( idStr::Icmp( name, "video" ) == 0 ) {
-		player->GiveVideo( args.Argv(2), NULL );
-		return;
-	}
-
-	if ( !give_all && !player->Give( args.Argv(1), args.Argv(2) ) ) {
-		gameLocal.Printf( "unknown item\n" );
-	}
+	count = ( args.Argc() > 2 ) ? atoi( args.Argv( 2 ) ) : 1;
+	player->GiveItem( args.Argv( 1 ), count );
 }
 
 /*
@@ -488,29 +420,24 @@ Cmd_Kill_f
 void Cmd_Kill_f( const idCmdArgs &args ) {
 	idPlayer	*player;
 
+	if ( gameLocal.isClient ) {
+		gameLocal.Printf( "kill is a server command\n" );
+		return;
+	}
+
 	if ( gameLocal.isMultiplayer ) {
-		if ( gameLocal.isClient ) {
-			idBitMsg	outMsg;
-			byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
-			outMsg.Init( msgBuf, sizeof( msgBuf ) );
-			outMsg.WriteByte( GAME_RELIABLE_MESSAGE_KILL );
-			networkSystem->ClientSendReliableMessage( outMsg );
-		} else {
-			player = gameLocal.GetClientByCmdArgs( args );
-			if ( !player ) {
-				common->Printf( "kill <client nickname> or kill <client index>\n" );
-				return;
-			}
-			player->Kill( false, false );
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "say killed client %d '%s^0'\n", player->entityNumber, gameLocal.userInfo[ player->entityNumber ].GetString( "ui_name" ) ) );
+		player = gameLocal.GetClientByCmdArgs( args );
+		if ( !player ) {
+			common->Printf( "kill <client nickname> or kill <client index>\n" );
+			return;
 		}
 	} else {
 		player = gameLocal.GetLocalPlayer();
 		if ( !player ) {
 			return;
 		}
-		player->Kill( false, false );
 	}
+	player->Kill();
 }
 
 /*
@@ -544,89 +471,6 @@ void Cmd_PlayerModel_f( const idCmdArgs &args ) {
 
 /*
 ==================
-Cmd_Say
-==================
-*/
-static void Cmd_Say( bool team, const idCmdArgs &args ) {
-	const char *name;
-	idStr text;
-	const char *cmd = team ? "sayTeam" : "say" ;
-
-	if ( !gameLocal.isMultiplayer ) {
-		gameLocal.Printf( "%s can only be used in a multiplayer game\n", cmd );
-		return;
-	}
-
-	if ( args.Argc() < 2 ) {
-		gameLocal.Printf( "usage: %s <text>\n", cmd );
-		return;
-	}
-
-	text = args.Args();
-	if ( text.Length() == 0 ) {
-		return;
-	}
-
-	if ( text[ text.Length() - 1 ] == '\n' ) {
-		text[ text.Length() - 1 ] = '\0';
-	}
-	name = "player";
-
-	idPlayer *	player;
-
-	// here we need to special case a listen server to use the real client name instead of "server"
-	// "server" will only appear on a dedicated server
-	if ( gameLocal.isClient || cvarSystem->GetCVarInteger( "net_serverDedicated" ) == 0 ) {
-		player = gameLocal.localClientNum >= 0 ? static_cast<idPlayer *>( gameLocal.entities[ gameLocal.localClientNum ] ) : NULL;
-		if ( player ) {
-			name = player->GetUserInfo()->GetString( "ui_name", "player" );
-		}
-	} else {
-		name = "server";
-	}
-
-	if ( gameLocal.isClient ) {
-		idBitMsg	outMsg;
-		byte		msgBuf[ 256 ];
-		outMsg.Init( msgBuf, sizeof( msgBuf ) );
-		outMsg.WriteByte( team ? GAME_RELIABLE_MESSAGE_TCHAT : GAME_RELIABLE_MESSAGE_CHAT );
-		outMsg.WriteString( name );
-		outMsg.WriteString( text, -1, false );
-		networkSystem->ClientSendReliableMessage( outMsg );
-	} else {
-		gameLocal.mpGame.ProcessChatMessage( gameLocal.localClientNum, team, name, text, NULL );
-	}
-}
-
-/*
-==================
-Cmd_Say_f
-==================
-*/
-static void Cmd_Say_f( const idCmdArgs &args ) {
-	Cmd_Say( false, args );
-}
-
-/*
-==================
-Cmd_SayTeam_f
-==================
-*/
-static void Cmd_SayTeam_f( const idCmdArgs &args ) {
-	Cmd_Say( true, args );
-}
-
-/*
-==================
-Cmd_AddChatLine_f
-==================
-*/
-static void Cmd_AddChatLine_f( const idCmdArgs &args ) {
-	gameLocal.mpGame.AddChatLine( "%s", args.Argv( 1 ) );
-}
-
-/*
-==================
 Cmd_Kick_f
 ==================
 */
@@ -648,7 +492,6 @@ static void Cmd_Kick_f( const idCmdArgs &args ) {
 		gameLocal.Printf( "usage: kick <client nickname> or kick <client index>\n" );
 		return;
 	}
-	cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "say kicking out client %d '%s^0'\n", player->entityNumber, gameLocal.userInfo[ player->entityNumber ].GetString( "ui_name" ) ) );
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "kick %d\n", player->entityNumber ) );
 }
 
@@ -1508,9 +1351,9 @@ static void Cmd_TestDamage_f( const idCmdArgs &args ) {
 
 	// give the player full health before and after
 	// running the damage
-	player->health = player->inventory.maxHealth;
+	player->health = player->maxHealth;
 	player->Damage( NULL, NULL, dir, damageDefName, 1.0f, INVALID_JOINT );
-	player->health = player->inventory.maxHealth;
+	player->health = player->maxHealth;
 }
 
 /*
@@ -1536,47 +1379,6 @@ static void Cmd_TestBoneFx_f( const idCmdArgs &args ) {
 	bone = args.Argv( 2 );
 
 	player->StartFxOnBone( fx, bone );
-}
-
-/*
-==================
-Cmd_TestDamage_f
-==================
-*/
-static void Cmd_TestDeath_f( const idCmdArgs &args ) {
-	idPlayer *player;
-
-	player = gameLocal.GetLocalPlayer();
-	if ( !player || !gameLocal.CheatsOk() ) {
-		return;
-	}
-
-	idVec3 dir;
-	idMath::SinCos( DEG2RAD( 45.0f ), dir[1], dir[0] );
-	dir[2] = 0;
-
-	g_testDeath.SetBool( 1 );
-	player->Damage( NULL, NULL, dir, "damage_triggerhurt_1000", 1.0f, INVALID_JOINT );
-	if ( args.Argc() >= 2) {
-		player->SpawnGibs( dir, "damage_triggerhurt_1000" );
-	}
-
-}
-
-/*
-==================
-Cmd_WeaponSplat_f
-==================
-*/
-static void Cmd_WeaponSplat_f( const idCmdArgs &args ) {
-	idPlayer *player;
-
-	player = gameLocal.GetLocalPlayer();
-	if ( !player || !gameLocal.CheatsOk() ) {
-		return;
-	}
-
-	player->weapon.GetEntity()->BloodSplat( 2.0f );
 }
 
 /*
@@ -2292,7 +2094,7 @@ void Cmd_TestId_f( const idCmdArgs &args ) {
 	if ( idStr::Cmpn( id, STRTABLE_ID, STRTABLE_ID_LENGTH ) != 0 ) {
 		id = STRTABLE_ID + id;
 	}
-	gameLocal.mpGame.AddChatLine( common->GetLanguageDict()->GetString( id ), "<nothing>", "<nothing>", "<nothing>" );
+	common->Printf( "%s\n", common->GetLanguageDict()->GetString( id ) );
 }
 
 /*
@@ -2314,9 +2116,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );
 	cmdSystem->AddCommand( "listMonsters",			idAI::List_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"lists monsters" );
 	cmdSystem->AddCommand( "listSpawnArgs",			Cmd_ListSpawnArgs_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"list the spawn args of an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "say",					Cmd_Say_f,					CMD_FL_GAME,				"text chat" );
-	cmdSystem->AddCommand( "sayTeam",				Cmd_SayTeam_f,				CMD_FL_GAME,				"team text chat" );
-	cmdSystem->AddCommand( "addChatLine",			Cmd_AddChatLine_f,			CMD_FL_GAME,				"internal use - core to game chat lines" );
 	cmdSystem->AddCommand( "gameKick",				Cmd_Kick_f,					CMD_FL_GAME,				"same as kick, but recognizes player names" );
 	cmdSystem->AddCommand( "give",					Cmd_Give_f,					CMD_FL_GAME|CMD_FL_CHEAT,	"gives one or more items" );
 	cmdSystem->AddCommand( "centerview",			Cmd_CenterView_f,			CMD_FL_GAME,				"centers the view" );
@@ -2346,7 +2145,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "testLight",				Cmd_TestLight_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a light" );
 	cmdSystem->AddCommand( "testPointLight",		Cmd_TestPointLight_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"tests a point light" );
 	cmdSystem->AddCommand( "popLight",				Cmd_PopLight_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes the last created light" );
-	cmdSystem->AddCommand( "testDeath",				Cmd_TestDeath_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests death" );
 	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
 	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
 	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );
@@ -2368,7 +2166,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listAnims",				Cmd_ListAnims_f,			CMD_FL_GAME,				"lists all animations" );
 	cmdSystem->AddCommand( "aasStats",				Cmd_AASStats_f,				CMD_FL_GAME,				"shows AAS stats" );
 	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a damage def", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
-	cmdSystem->AddCommand( "weaponSplat",			Cmd_WeaponSplat_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"projects a blood splat on the player weapon" );
 	cmdSystem->AddCommand( "saveSelected",			Cmd_SaveSelected_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves the selected entity to the .map file" );
 	cmdSystem->AddCommand( "deleteSelected",		Cmd_DeleteSelected_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"deletes selected entity" );
 	cmdSystem->AddCommand( "saveMoveables",			Cmd_SaveMoveables_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"save all moveables to the .map file" );
@@ -2386,18 +2183,9 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "closeViewNotes",		Cmd_CloseViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"close the view showing any notes for this map" );
 	cmdSystem->AddCommand( "exportmodels",			Cmd_ExportModels_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"exports models", ArgCompletion_DefFile );
 
-	// multiplayer client commands ( replaces old impulses stuff )
-	cmdSystem->AddCommand( "clientDropWeapon",		idMultiplayerGame::DropWeapon_f, CMD_FL_GAME,			"drop current weapon" );
-	cmdSystem->AddCommand( "clientMessageMode",		idMultiplayerGame::MessageMode_f, CMD_FL_GAME,			"ingame gui message mode" );
-	// FIXME: implement
-//	cmdSystem->AddCommand( "clientVote",			idMultiplayerGame::Vote_f,	CMD_FL_GAME,				"cast your vote: clientVote yes | no" );
-//	cmdSystem->AddCommand( "clientCallVote",		idMultiplayerGame::CallVote_f,	CMD_FL_GAME,			"call a vote: clientCallVote si_.. proposed_value" );
-	cmdSystem->AddCommand( "clientVoiceChat",		idMultiplayerGame::VoiceChat_f,	CMD_FL_GAME,			"voice chats: clientVoiceChat <sound shader>" );
-	cmdSystem->AddCommand( "clientVoiceChatTeam",	idMultiplayerGame::VoiceChatTeam_f,	CMD_FL_GAME,		"team voice chats: clientVoiceChat <sound shader>" );
 
 	// multiplayer server commands
 	cmdSystem->AddCommand( "serverMapRestart",		idGameLocal::MapRestart_f,	CMD_FL_GAME,				"restart the current game" );
-	cmdSystem->AddCommand( "serverForceReady",	idMultiplayerGame::ForceReady_f,CMD_FL_GAME,				"force all players ready" );
 	cmdSystem->AddCommand( "serverNextMap",			idGameLocal::NextMap_f,		CMD_FL_GAME,				"change to the next map" );
 
 	// localization help commands

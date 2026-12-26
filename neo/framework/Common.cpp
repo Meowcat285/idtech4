@@ -1154,7 +1154,6 @@ void idCommonLocal::WriteConfiguration( void ) {
 	com_developer.SetBool( false );
 
 	WriteConfigToFile( CONFIG_FILE );
-	session->WriteCDKey( );
 
 	// restore the developer cvar
 	com_developer.SetBool( developer );
@@ -1352,14 +1351,6 @@ static void Com_EditScripts_f( const idCmdArgs &args ) {
 	ScriptEditorInit( NULL );
 }
 
-/*
-==================
-Com_EditPDAs_f
-==================
-*/
-static void Com_EditPDAs_f( const idCmdArgs &args ) {
-	PDAEditorInit( NULL );
-}
 #endif // ID_ALLOW_TOOLS
 
 /*
@@ -1969,25 +1960,10 @@ bool TestGuiParm(const char* parm, const char* value, idStrList& excludeList) {
 	return true;
 }
 
-void GetFileList(const char* dir, const char* ext, idStrList& list) {
-
-	//Recurse Subdirectories
-	idStrList dirList;
-	Sys_ListFiles(dir, "/", dirList);
-	for(int i = 0; i < dirList.Num(); i++) {
-		if(dirList[i] == "." || dirList[i] == "..") {
-			continue;
-		}
-		idStr fullName = va("%s/%s", dir, dirList[i].c_str());
-		GetFileList(fullName, ext, list);
-	}
-
-	idStrList fileList;
-	Sys_ListFiles(dir, ext, fileList);
-	for(int i = 0; i < fileList.Num(); i++) {
-		idStr fullName = va("%s/%s", dir, fileList[i].c_str());
-		list.Append(fullName);
-	}
+void GetFileList( const char *dir, const char *ext, idStrList &list ) {
+	idFileList *files = fileSystem->ListFilesTree( dir, ext, true );
+	list = files->GetList();
+	fileSystem->FreeFileList( files );
 }
 
 int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, idStrList& excludeList, bool writeFile) {
@@ -2122,10 +2098,9 @@ void Com_LocalizeMaps_f( const idCmdArgs &args ) {
 		strCount += LocalizeMap(args.Argv(2), strTable, listHash, excludeList, write);
 	} else {
 		idStrList files;
-		//wow, what now? a hardcoded path?
-		GetFileList("z:/d3xp/d3xp/maps/game", "*.map", files);
+		GetFileList( "maps", ".map", files );
 		for ( int i = 0; i < files.Num(); i++ ) {
-			idStr file =  fileSystem->OSPathToRelativePath(files[i]);
+			idStr file = files[i];
 			strCount += LocalizeMap(file, strTable, listHash, excludeList, write);
 		}
 	}
@@ -2177,7 +2152,7 @@ void Com_LocalizeGuis_f( const idCmdArgs &args ) {
 		if(game.Length()) {
 			files = fileSystem->ListFilesTree( "guis", "*.pd", true, game );
 		} else {
-			files = fileSystem->ListFilesTree( "guis", "*.pd", true, "d3xp" );
+			files = fileSystem->ListFilesTree( "guis", "*.pd", true );
 		}
 
 		for ( int i = 0; i < files->GetNumFiles(); i++ ) {
@@ -2202,14 +2177,14 @@ void Com_LocalizeGuiParmsTest_f( const idCmdArgs &args ) {
 	LoadGuiParmExcludeList(excludeList);
 
 	idStrList files;
-	GetFileList("z:/d3xp/d3xp/maps/game", "*.map", files);
+	GetFileList( "maps", ".map", files );
 
 	for ( int i = 0; i < files.Num(); i++ ) {
 
 		common->Printf("Testing Map '%s'\n", files[i].c_str());
 		idMapFile map;
 
-		idStr file =  fileSystem->OSPathToRelativePath(files[i]);
+		idStr file = files[i];
 		if ( map.Parse(file, false, false ) ) {
 			int count = map.GetNumEntities();
 			for ( int j = 0; j < count; j++ ) {
@@ -2249,14 +2224,14 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 	idFile *localizeFile = fileSystem->OpenFileWrite( "map_localize.csv" );
 
 	idStrList files;
-	GetFileList("z:/d3xp/d3xp/maps/game", "*.map", files);
+	GetFileList( "maps", ".map", files );
 
 	for ( int i = 0; i < files.Num(); i++ ) {
 
 		common->Printf("Testing Map '%s'\n", files[i].c_str());
 		idMapFile map;
 
-		idStr file =  fileSystem->OSPathToRelativePath(files[i]);
+		idStr file = files[i];
 		if ( map.Parse(file, false, false ) ) {
 			int count = map.GetNumEntities();
 			for ( int j = 0; j < count; j++ ) {
@@ -2357,13 +2332,9 @@ void Com_Help_f( const idCmdArgs &args ) {
 	common->Printf( "  gameKick         - kick a client by name.\n" );
 	common->Printf( "  serverNextMap    - immediately load next map.\n" );
 	common->Printf( "  serverMapRestart - restart the current map.\n" );
-	common->Printf( "  serverForceReady - force all players to ready status.\n" );
 	common->Printf( "\nCommonly used variables:\n" );
 	common->Printf( "  si_name          - server name (change requires a restart to see)\n" );
 	common->Printf( "  si_gametype      - type of game.\n" );
-	common->Printf( "  si_fragLimit     - max kills to win (or lives in Last Man Standing).\n" );
-	common->Printf( "  si_timeLimit     - maximum time a game will last.\n" );
-	common->Printf( "  si_warmup        - do pre-game warmup.\n" );
 	common->Printf( "  si_pure          - pure server.\n" );
 	common->Printf( "  g_mapCycle       - name of .scriptcfg file for cycling maps.\n" );
 	common->Printf( "See mapcycle.scriptcfg for an example of a mapcyle script.\n\n" );
@@ -2408,7 +2379,6 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "editParticles", Com_EditParticles_f, CMD_FL_TOOL, "launches the in-game Particle Editor" );
 	cmdSystem->AddCommand( "editScripts", Com_EditScripts_f, CMD_FL_TOOL, "launches the in-game Script Editor" );
 	cmdSystem->AddCommand( "editGUIs", Com_EditGUIs_f, CMD_FL_TOOL, "launches the GUI Editor" );
-	cmdSystem->AddCommand( "editPDAs", Com_EditPDAs_f, CMD_FL_TOOL, "launches the in-game PDA Editor" );
 	cmdSystem->AddCommand( "debugger", Com_ScriptDebugger_f, CMD_FL_TOOL, "launches the Script Debugger" );
 
 	//BSM Nerve: Add support for the material editor
@@ -2431,7 +2401,6 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "localizeMaps", Com_LocalizeMaps_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "localize maps" );
 	cmdSystem->AddCommand( "reloadLanguage", Com_ReloadLanguage_f, CMD_FL_SYSTEM, "reload language dict" );
 
-	//D3XP Localization
 	cmdSystem->AddCommand( "localizeGuiParmsTest", Com_LocalizeGuiParmsTest_f, CMD_FL_SYSTEM, "Create test files that show gui parms localized and ignored." );
 	cmdSystem->AddCommand( "localizeMapsTest", Com_LocalizeMapsTest_f, CMD_FL_SYSTEM, "Create test files that shows which strings will be localized." );
 
@@ -3143,12 +3112,7 @@ void idCommonLocal::Init( int argc, char **argv ) {
 		// game specific initialization
 		InitGame();
 
-		// don't add startup commands if no CD key is present
-#if ID_ENFORCE_KEY
-		if ( !session->CDKeysAreValid( false ) || !AddStartupCommands() ) {
-#else
 		if ( !AddStartupCommands() ) {
-#endif
 			// if the user didn't give any commands, run default action
 			session->StartMenu( true );
 		}

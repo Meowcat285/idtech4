@@ -236,7 +236,6 @@ void idGameLocal::Clear( void ) {
 	playerConnectedAreas.h = (unsigned int)-1;
 	gamestate = GAMESTATE_UNINITIALIZED;
 	skipCinematic = false;
-	influenceActive = false;
 
 	localClientNum = 0;
 	isMultiplayer = false;
@@ -326,7 +325,6 @@ void idGameLocal::Init( void ) {
 	declManager->RegisterDeclFolder( "fx",				".fx",				DECL_FX );
 	declManager->RegisterDeclFolder( "particles",		".prt",				DECL_PARTICLE );
 	declManager->RegisterDeclFolder( "af",				".af",				DECL_AF );
-	declManager->RegisterDeclFolder( "newpdas",			".pda",				DECL_PDA );
 
 	cmdSystem->AddCommand( "listModelDefs", idListDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "lists model defs" );
 	cmdSystem->AddCommand( "printModelDefs", idPrintDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "prints a model def", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
@@ -383,8 +381,6 @@ void idGameLocal::Shutdown( void ) {
 	}
 
 	Printf( "----- Game Shutdown -----\n" );
-
-	mpGame.Shutdown();
 
 	MapShutdown();
 
@@ -617,7 +613,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 
 	// gamestate
 
-	savegame.WriteBool( influenceActive );
 	savegame.WriteInt( nextGibTime );
 
 	// spawnSpots
@@ -831,11 +826,6 @@ const idDict* idGameLocal::SetUserInfo( int clientNum, const idDict &userInfo, b
 
 		if ( entities[ clientNum ] && entities[ clientNum ]->IsType( idPlayer::Type ) ) {
 			modifiedInfo |= static_cast<idPlayer *>( entities[ clientNum ] )->UserInfoChanged( canModify );
-		}
-
-		if ( !isClient ) {
-			// now mark this client in game
-			mpGame.EnterGame( clientNum );
 		}
 	}
 
@@ -1091,7 +1081,6 @@ void idGameLocal::MapRestart( ) {
 			networkSystem->ServerSendReliableMessage( -1, outMsg );
 
 			LocalMapRestart();
-			mpGame.MapRestart();
 		}
 	}
 }
@@ -1124,7 +1113,7 @@ bool idGameLocal::NextMap( void ) {
 	int					i;
 
 	if ( !g_mapCycle.GetString()[0] ) {
-		Printf( "%s", common->GetLanguageDict()->GetString( "#str_04294" ) );
+		Printf( "%s", "g_mapCycle is not set\n" );
 		return false;
 	}
 	if ( fileSystem->ReadFile( g_mapCycle.GetString(), NULL, NULL ) < 0 ) {
@@ -1193,8 +1182,8 @@ void idGameLocal::MapPopulate( void ) {
 	// mark location entities in all connected areas
 	SpreadLocations();
 
-	// prepare the list of randomized initial spawn spots
-	RandomizeInitialSpawns();
+	// prepare the list of multiplayer spawn spots
+	FindSpawnSpots();
 
 	// spawnCount - 1 is the number of entities spawned into the map, their indexes started at MAX_CLIENTS (included)
 	// mapSpawnCount is used as the max index of map entities, it's the first index of non-map entities
@@ -1234,10 +1223,6 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 	InitScriptForMap();
 
 	MapPopulate();
-
-	mpGame.Reset();
-
-	mpGame.Precache();
 
 	// free up any unused animations
 	animationLib.FlushUnusedAnims();
@@ -1322,7 +1307,7 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	g_skill.SetInteger( i );
 
 	// precache the player
-	FindEntityDef( "player_doommarine", false );
+	FindEntityDef( g_playerDef.GetString(), false );
 
 	// precache any media specified in the map
 	for ( i = 0; i < mapFile->GetNumEntities(); i++ ) {
@@ -1467,7 +1452,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	// gamestate is restored after restoring everything else
 
-	savegame.ReadBool( influenceActive );
 	savegame.ReadInt( nextGibTime );
 
 	// spawnSpots
@@ -1481,10 +1465,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	idEvent::Restore( &savegame );
 
 	savegame.RestoreObjects();
-
-	mpGame.Reset();
-
-	mpGame.Precache();
 
 	// free up any unused animations
 	animationLib.FlushUnusedAnims();
@@ -1612,18 +1592,12 @@ void idGameLocal::DumpOggSounds( void ) {
 					continue;
 				}
 
-				// if not voice over or combat chatter
-				if (	soundName.Find( "/vo/", false ) == -1 &&
-						soundName.Find( "/combat_chatter/", false ) == -1 &&
-						soundName.Find( "/bfgcarnage/", false ) == -1 &&
-						soundName.Find( "/enpro/", false ) == - 1 &&
-						soundName.Find( "/soulcube/energize_01.wav", false ) == -1 ) {
+				// if not voice over
+				if ( soundName.Find( "/vo/", false ) == -1 ) {
 					// don't OGG weapon sounds
 					if (	soundName.Find( "weapon", false ) != -1 ||
 							soundName.Find( "gun", false ) != -1 ||
-							soundName.Find( "bullet", false ) != -1 ||
-							soundName.Find( "bfg", false ) != -1 ||
-							soundName.Find( "plasma", false ) != -1 ) {
+							soundName.Find( "bullet", false ) != -1 ) {
 						weaponSounds.AddUnique( soundName );
 						continue;
 					}
@@ -1765,8 +1739,7 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
 			if ( !idStr::Icmp( kv->GetKey(), "gui_noninteractive" )
-				|| !idStr::Icmpn( kv->GetKey(), "gui_parm", 8 )
-				|| !idStr::Icmp( kv->GetKey(), "gui_inventory" ) ) {
+				|| !idStr::Icmpn( kv->GetKey(), "gui_parm", 8 ) ) {
 				// unfortunate flag names, they aren't actually a gui
 			} else {
 				declManager->MediaPrint( "Precaching gui %s\n", kv->GetValue().c_str() );
@@ -1849,30 +1822,6 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 		}
 		kv = dict->MatchPrefix( "def", kv );
 	}
-
-	kv = dict->MatchPrefix( "pda_name", NULL );
-	while( kv ) {
-		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_PDA, kv->GetValue().c_str(), false );
-		}
-		kv = dict->MatchPrefix( "pda_name", kv );
-	}
-
-	kv = dict->MatchPrefix( "video", NULL );
-	while( kv ) {
-		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_VIDEO, kv->GetValue().c_str(), false );
-		}
-		kv = dict->MatchPrefix( "video", kv );
-	}
-
-	kv = dict->MatchPrefix( "audio", NULL );
-	while( kv ) {
-		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_AUDIO, kv->GetValue().c_str(), false );
-		}
-		kv = dict->MatchPrefix( "audio", kv );
-	}
 }
 
 /*
@@ -1911,7 +1860,7 @@ void idGameLocal::SpawnPlayer( int clientNum ) {
 
 	args.SetInt( "spawn_entnum", clientNum );
 	args.Set( "name", va( "player%d", clientNum + 1 ) );
-	args.Set( "classname", isMultiplayer ? "player_doommarine_mp" : "player_doommarine" );
+	args.Set( "classname", g_playerDef.GetString() );
 	if ( !SpawnEntityDef( args, &ent ) || !entities[ clientNum ] ) {
 		Error( "Failed to spawn player as '%s'", args.GetString( "classname" ) );
 	}
@@ -1924,8 +1873,6 @@ void idGameLocal::SpawnPlayer( int clientNum ) {
 	if ( clientNum >= numClients ) {
 		numClients = clientNum + 1;
 	}
-
-	mpGame.SpawnPlayer( clientNum );
 }
 
 /*
@@ -2391,11 +2338,6 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		// free the player pvs
 		FreePlayerPVS();
 
-		// do multiplayer related stuff
-		if ( isMultiplayer ) {
-			mpGame.Run();
-		}
-
 		// display how long it took to calculate the current game frame
 		if ( g_frametime.GetBool() ) {
 			Printf( "game %d: all:%u th:%u ev:%u %d ents \n",
@@ -2409,17 +2351,6 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 
 		if ( !isMultiplayer && player ) {
 			ret.health = player->health;
-			ret.heartRate = player->heartRate;
-			ret.stamina = idMath::FtoiFast( player->stamina );
-			// combat is a 0-100 value based on lastHitTime and lastDmgTime
-			// each make up 50% of the time spread over 10 seconds
-			ret.combat = 0;
-			if ( player->lastDmgTime > 0 && time < player->lastDmgTime + 10000 ) {
-				ret.combat += 50.0f * (float) ( time - player->lastDmgTime ) / 10000;
-			}
-			if ( player->lastHitTime > 0 && time < player->lastHitTime + 10000 ) {
-				ret.combat += 50.0f * (float) ( time - player->lastHitTime ) / 10000;
-			}
 		}
 
 		// see if a target_sessionCommand has forced a changelevel
@@ -2539,10 +2470,6 @@ makes rendering and sound system calls
 ================
 */
 bool idGameLocal::Draw( int clientNum ) {
-	if ( isMultiplayer ) {
-		return mpGame.Draw( clientNum );
-	}
-
 	idPlayer *player = static_cast<idPlayer *>(entities[ clientNum ]);
 
 	if ( !player ) {
@@ -2561,11 +2488,6 @@ idGameLocal::HandleESC
 ================
 */
 escReply_t idGameLocal::HandleESC( idUserInterface **gui ) {
-	if ( isMultiplayer ) {
-		*gui = StartMenu();
-		// we may set the gui back to NULL to hide it
-		return ESC_GUI;
-	}
 	idPlayer *player = GetLocalPlayer();
 	if ( player ) {
 		if ( player->HandleESC() ) {
@@ -2583,10 +2505,7 @@ idGameLocal::StartMenu
 ================
 */
 idUserInterface* idGameLocal::StartMenu( void ) {
-	if ( !isMultiplayer ) {
-		return NULL;
-	}
-	return mpGame.StartMenu();
+	return NULL;
 }
 
 /*
@@ -2595,10 +2514,7 @@ idGameLocal::HandleGuiCommands
 ================
 */
 const char* idGameLocal::HandleGuiCommands( const char *menuCommand ) {
-	if ( !isMultiplayer ) {
-		return NULL;
-	}
-	return mpGame.HandleGuiCommands( menuCommand );
+	return NULL;
 }
 
 /*
@@ -3221,21 +3137,6 @@ bool idGameLocal::InhibitEntitySpawn( idDict &spawnArgs ) {
 		spawnArgs.GetBool( "not_hard", "0", result );
 	}
 
-	const char *name;
-	if ( g_skill.GetInteger() == 3 ) {
-		name = spawnArgs.GetString( "classname" );
-		if ( idStr::Icmp( name, "item_medkit" ) == 0 || idStr::Icmp( name, "item_medkit_small" ) == 0 ) {
-			result = true;
-		}
-	}
-
-	if ( gameLocal.isMultiplayer ) {
-		name = spawnArgs.GetString( "classname" );
-		if ( idStr::Icmp( name, "weapon_bfg" ) == 0 || idStr::Icmp( name, "weapon_soulcube" ) == 0 ) {
-			result = true;
-		}
-	}
-
 	return result;
 }
 
@@ -3589,14 +3490,11 @@ bool idGameLocal::RequirementMet( idEntity *activator, const idStr &requires, in
 	if ( requires.Length() ) {
 		if ( activator->IsType( idPlayer::Type ) ) {
 			idPlayer *player = static_cast<idPlayer *>(activator);
-			idDict *item = player->FindInventoryItem( requires );
-			if ( item ) {
-				if ( removeItem ) {
-					player->RemoveInventoryItem( item );
-				}
-				return true;
-			} else {
+			if ( player->GetItemCount( requires ) <= 0 ) {
 				return false;
+			}
+			if ( removeItem ) {
+				player->RemoveItem( requires, 1 );
 			}
 		}
 	}
@@ -4186,59 +4084,29 @@ int idGameLocal::sortSpawnPoints( const void *ptr1, const void *ptr2 ) {
 
 /*
 ===========
-idGameLocal::RandomizeInitialSpawns
-randomize the order of the initial spawns
-prepare for a sequence of initial player spawns
+idGameLocal::FindSpawnSpots
+collect the places where players can spawn in a multiplayer game
 ============
 */
-void idGameLocal::RandomizeInitialSpawns( void ) {
+void idGameLocal::FindSpawnSpots( void ) {
 	spawnSpot_t	spot;
-	int i, j;
-	idEntity *ent;
 
 	if ( !isMultiplayer || isClient ) {
 		return;
 	}
 	spawnSpots.Clear();
-	initialSpots.Clear();
 	spot.dist = 0;
-	spot.ent = FindEntityUsingDef( NULL, "info_player_deathmatch" );
+	spot.ent = FindEntityUsingDef( NULL, "info_player_spawn" );
 	while( spot.ent ) {
 		spawnSpots.Append( spot );
-		if ( spot.ent->spawnArgs.GetBool( "initial" ) ) {
-			initialSpots.Append( spot.ent );
-		}
-		spot.ent = FindEntityUsingDef( spot.ent, "info_player_deathmatch" );
+		spot.ent = FindEntityUsingDef( spot.ent, "info_player_spawn" );
 	}
-	if ( !spawnSpots.Num() ) {
-		common->Warning( "no info_player_deathmatch in map" );
-		return;
-	}
-	common->Printf( "%d spawns (%d initials)\n", spawnSpots.Num(), initialSpots.Num() );
-	// if there are no initial spots in the map, consider they can all be used as initial
-	if ( !initialSpots.Num() ) {
-		common->Warning( "no info_player_deathmatch entities marked initial in map" );
-		for ( i = 0; i < spawnSpots.Num(); i++ ) {
-			initialSpots.Append( spawnSpots[ i ].ent );
-		}
-	}
-	for ( i = 0; i < initialSpots.Num(); i++ ) {
-		j = random.RandomInt( initialSpots.Num() );
-		ent = initialSpots[ i ];
-		initialSpots[ i ] = initialSpots[ j ];
-		initialSpots[ j ] = ent;
-	}
-	// reset the counter
-	currentInitialSpot = 0;
 }
 
 /*
 ===========
 idGameLocal::SelectInitialSpawnPoint
-spectators are spawned randomly anywhere
-in-game clients are spawned based on distance to active players (randomized on the first half)
-upon map restart, initial spawns are used (randomized ordered list of spawns flagged "initial")
-  if there are more players than initial spots, overflow to regular spawning
+clients are spawned based on distance to active players (randomized on the first half)
 ============
 */
 idEntity *idGameLocal::SelectInitialSpawnPoint( idPlayer *player ) {
@@ -4255,50 +4123,42 @@ idEntity *idGameLocal::SelectInitialSpawnPoint( idPlayer *player ) {
 		}
 		return spot.ent;
 	}
-	if ( player->spectating ) {
-		// plain random spot, don't bother
-		return spawnSpots[ random.RandomInt( spawnSpots.Num() ) ].ent;
-	} else if ( player->useInitialSpawns && currentInitialSpot < initialSpots.Num() ) {
-		return initialSpots[ currentInitialSpot++ ];
-	} else {
-		// check if we are alone in map
-		alone = true;
-		for ( j = 0; j < MAX_CLIENTS; j++ ) {
-			if ( entities[ j ] && entities[ j ] != player ) {
-				alone = false;
-				break;
-			}
+	// check if we are alone in map
+	alone = true;
+	for ( j = 0; j < MAX_CLIENTS; j++ ) {
+		if ( entities[ j ] && entities[ j ] != player ) {
+			alone = false;
+			break;
 		}
-		if ( alone ) {
-			// don't do distance-based
-			return spawnSpots[ random.RandomInt( spawnSpots.Num() ) ].ent;
-		}
-
-		// find the distance to the closest active player for each spawn spot
-		for( i = 0; i < spawnSpots.Num(); i++ ) {
-			pos = spawnSpots[ i ].ent->GetPhysics()->GetOrigin();
-			spawnSpots[ i ].dist = 0x7fffffff;
-			for( j = 0; j < MAX_CLIENTS; j++ ) {
-				if ( !entities[ j ] || !entities[ j ]->IsType( idPlayer::Type )
-					|| entities[ j ] == player
-					|| static_cast< idPlayer * >( entities[ j ] )->spectating ) {
-					continue;
-				}
-
-				dist = ( pos - entities[ j ]->GetPhysics()->GetOrigin() ).LengthSqr();
-				if ( dist < spawnSpots[ i ].dist ) {
-					spawnSpots[ i ].dist = dist;
-				}
-			}
-		}
-
-		// sort the list
-		qsort( ( void * )spawnSpots.Ptr(), spawnSpots.Num(), sizeof( spawnSpot_t ), ( int (*)(const void *, const void *) )sortSpawnPoints );
-
-		// choose a random one in the top half
-		which = random.RandomInt( spawnSpots.Num() / 2 );
-		spot = spawnSpots[ which ];
 	}
+	if ( alone ) {
+		// don't do distance-based
+		return spawnSpots[ random.RandomInt( spawnSpots.Num() ) ].ent;
+	}
+
+	// find the distance to the closest active player for each spawn spot
+	for( i = 0; i < spawnSpots.Num(); i++ ) {
+		pos = spawnSpots[ i ].ent->GetPhysics()->GetOrigin();
+		spawnSpots[ i ].dist = 0x7fffffff;
+		for( j = 0; j < MAX_CLIENTS; j++ ) {
+			if ( !entities[ j ] || !entities[ j ]->IsType( idPlayer::Type )
+				|| entities[ j ] == player ) {
+				continue;
+			}
+
+			dist = ( pos - entities[ j ]->GetPhysics()->GetOrigin() ).LengthSqr();
+			if ( dist < spawnSpots[ i ].dist ) {
+				spawnSpots[ i ].dist = dist;
+			}
+		}
+	}
+
+	// sort the list
+	qsort( ( void * )spawnSpots.Ptr(), spawnSpots.Num(), sizeof( spawnSpot_t ), ( int (*)(const void *, const void *) )sortSpawnPoints );
+
+	// choose a random one in the top half
+	which = random.RandomInt( ( spawnSpots.Num() + 1 ) / 2 );
+	spot = spawnSpots[ which ];
 	return spot.ent;
 }
 
@@ -4308,25 +4168,10 @@ idGameLocal::UpdateServerInfoFlags
 ================
 */
 void idGameLocal::UpdateServerInfoFlags() {
-	gameType = GAME_SP;
-	if ( ( idStr::Icmp( serverInfo.GetString( "si_gameType" ), "deathmatch" ) == 0 ) ) {
-		gameType = GAME_DM;
-	} else if ( ( idStr::Icmp( serverInfo.GetString( "si_gameType" ), "Tourney" ) == 0 ) ) {
-		gameType = GAME_TOURNEY;
-	} else if ( ( idStr::Icmp( serverInfo.GetString( "si_gameType" ), "Team DM" ) == 0 ) ) {
-		gameType = GAME_TDM;
-	} else if ( ( idStr::Icmp( serverInfo.GetString( "si_gameType" ), "Last Man" ) == 0 ) ) {
-		gameType = GAME_LASTMAN;
-	}
-	if ( gameType == GAME_LASTMAN ) {
-		if ( !serverInfo.GetInt( "si_warmup" ) ) {
-			common->Warning( "Last Man Standing - forcing warmup on" );
-			serverInfo.SetInt( "si_warmup", 1 );
-		}
-		if ( serverInfo.GetInt( "si_fraglimit" ) <= 0 ) {
-			common->Warning( "Last Man Standing - setting fraglimit 1" );
-			serverInfo.SetInt( "si_fraglimit", 1 );
-		}
+	if ( idStr::Icmp( serverInfo.GetString( "si_gameType" ), "singleplayer" ) == 0 ) {
+		gameType = GAME_SP;
+	} else {
+		gameType = GAME_MP;
 	}
 }
 
@@ -4364,7 +4209,6 @@ idGameLocal::ThrottleUserInfo
 ================
 */
 void idGameLocal::ThrottleUserInfo( void ) {
-	mpGame.ThrottleUserInfo();
 }
 
 /*
@@ -4425,7 +4269,7 @@ idGameLocal::GetClientStats
 ================
 */
 void idGameLocal::GetClientStats( int clientNum, char *data, const int len ) {
-	mpGame.PlayerStats( clientNum, data, len );
+	data[ 0 ] = 0;
 }
 
 
@@ -4442,16 +4286,7 @@ void idGameLocal::SwitchTeam( int clientNum, int team ) {
 	if ( !player )
 		return;
 
-	int oldTeam = player->team;
-
-	// Put in spectator mode
-	if ( team == -1 ) {
-		static_cast< idPlayer * >( entities[ clientNum ] )->Spectate( true );
-	}
-	// Switch to a team
-	else {
-		mpGame.SwitchToTeam ( clientNum, oldTeam, team );
-	}
+	player->team = team;
 }
 
 /*
