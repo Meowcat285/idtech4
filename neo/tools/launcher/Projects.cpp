@@ -100,6 +100,9 @@ projectInfo_t LoadProjectInfo( const QString &path ) {
 	}
 	info.name = QString::fromUtf8( project.GetString( "name" ) );
 	info.description = QString::fromUtf8( project.GetString( "description" ) );
+	info.folder = QString::fromUtf8( project.GetFolder() );
+	info.startMap = QString::fromUtf8( project.GetString( "startMap" ) );
+	info.gameLibrary = QString::fromUtf8( project.GetString( "gameLibrary" ) );
 	return info;
 }
 

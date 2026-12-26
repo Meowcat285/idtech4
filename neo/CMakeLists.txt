@@ -9,6 +9,9 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "Oldest version of macOS that 
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
 
 project(dhewm3 C CXX)
+if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+	message(FATAL_ERROR "32-bit Windows isn't supported. Use a 64-bit compiler, for example from Visual Studio's x64 command prompt")
+endif()
 if(MSVC AND CMAKE_VERSION VERSION_LESS 3.25)
 	message(FATAL_ERROR "CMake 3.25 or newer is needed on Windows. The one that comes with Visual Studio 2022 is new enough if Visual Studio is up to date")
 endif()
@@ -682,7 +685,6 @@ set(src_idlib
 	idlib/math/Simd_Generic.cpp
 	idlib/math/Simd_AltiVec.cpp
 	idlib/math/Simd_MMX.cpp
-	idlib/math/Simd_3DNow.cpp
 	idlib/math/Simd_SSE.cpp
 	idlib/math/Simd_SSE2.cpp
 	idlib/math/Simd_SSE3.cpp

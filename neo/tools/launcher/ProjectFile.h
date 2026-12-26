@@ -64,6 +64,8 @@ public:
 
 							// an empty string if the key doesn't exist
 	const char *			GetString( const char *key ) const;
+							// the name of the save folder, which can be made from the project's name
+	const char *			GetFolder() const;
 	void					SetString( const char *key, const char *value );
 	void					Delete( const char *key );
 							// call this after changing keys

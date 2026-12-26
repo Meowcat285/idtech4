@@ -111,10 +111,6 @@ If you have questions concerning this license or the applicable additional terms
   #define D3_ARCH "x86_64"
 #elif defined(_M_ARM64)
   #define D3_ARCH "arm64"
-#elif defined(_M_ARM)
-  #define D3_ARCH "arm"
-#elif defined(_M_IX86)
-  #define D3_ARCH "x86"
 #else
   // if you're not targeting one of the aforementioned architectures,
   // check https://learn.microsoft.com/en-us/cpp/preprocessor/predefined-macros

@@ -26,27 +26,49 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#ifndef __MATH_SIMD_3DNOW_H__
-#define __MATH_SIMD_3DNOW_H__
+#ifndef __EXPORTDIALOG_H__
+#define __EXPORTDIALOG_H__
 
-#include "idlib/math/Simd_MMX.h"
+#include <QtWidgets/QDialog>
+
+#include "tools/launcher/Export.h"
+
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QRadioButton;
 
 /*
 ===============================================================================
 
-	3DNow! implementation of idSIMDProcessor
+	Asks where to and for what a project should be exported, and exports it.
 
 ===============================================================================
 */
 
-class idSIMD_3DNow : public idSIMD_MMX {
-#if defined(_MSC_VER) && defined(_M_IX86)
+class idExportDialog : public QDialog {
 public:
-	virtual const char * VPCALL GetName( void ) const;
+							idExportDialog( const QString &name, const QString &file, const QString &program, QWidget *parent );
 
-	virtual void VPCALL Memcpy( void *dst,			const void *src,		const int count );
+	virtual void			accept() override;
 
-#endif
+	QLineEdit *				locationEdit;
+	QRadioButton *			testButton;
+
+private:
+	QString					projectName;
+	QString					projectFile;
+	QString					engineProgram;
+	QRadioButton *			shippingButton;
+	QLabel *				message;
+	QPushButton *			exportButton;
+
+	QString					Location() const;
+	exportType_t			Type() const;
+	void					Browse();
+	void					UpdateState();
+	bool					RunWithProgress( const exportJob_t &job );
+	void					ShowResult( const exportJob_t &job );
 };
 
-#endif /* !__MATH_SIMD_3DNOW_H__ */
+#endif /* !__EXPORTDIALOG_H__ */

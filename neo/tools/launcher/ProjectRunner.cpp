@@ -120,7 +120,7 @@ bool idProjectRunner::Run( const QString &projectFile, QString &error ) {
 	process->setStandardInputFile( QProcess::nullDevice() );
 	process->setStandardOutputFile( logFile );
 	process->setWorkingDirectory( QFileInfo( projectFile ).path() );
-	process->start( program, { "+set", "fs_project", projectFile } );
+	process->start( program, { "+set", "fs_project", projectFile, "+set", "com_allowConsole", "1" } );
 	if ( !process->waitForStarted() ) {
 		error = QString( "Couldn't start %1: %2" ).arg( QDir::toNativeSeparators( program ), process->errorString() );
 		delete process;

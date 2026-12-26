@@ -31,7 +31,7 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
-| Project launcher | works, see [its README](./neo/tools/launcher/README.md). It runs projects, because there is no editor to open them in yet |
+| Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
 | AngelScript for entities and map rules | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for actors and decls, hot reload, savegames with scripts | in progress |
 | Editor | a prototype that only shows the engine's view in a Qt window |
@@ -85,7 +85,6 @@ More options:
 
 - `--debug` builds without optimizations and with assertions
 - `--dedicated` also builds the dedicated server
-- `--arch x86` builds for 32 bit Windows
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
 - `./build.py clean` deletes the build

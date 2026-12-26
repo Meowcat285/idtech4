@@ -2396,7 +2396,7 @@ void idCommonLocal::LoadGameDLLbyName( const char *dll, idStr& s ) {
 
 		// if not found in the bundle's directory, try in the bundle itself
 		if (!gameDLL && Sys_GetPath(PATH_EXE, s)) {
-			s.AppendPath("Contents/MacOS/base");
+			s.AppendPath("Contents/Frameworks");
 			s.AppendPath(dll);
 			gameDLL = sys->DLL_Load(s);
 		}
@@ -2772,9 +2772,6 @@ void idCommonLocal::Init( int argc, char **argv ) {
 
 		// override cvars from command line
 		StartupVariable( NULL, false );
-
-		// set fpu double extended precision
-		Sys_FPU_SetPrecision();
 
 		// initialize processor specific SIMD implementation
 		InitSIMD();

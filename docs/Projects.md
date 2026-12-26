@@ -31,6 +31,9 @@ MyGame.idproject
 content/
 ```
 
+On macOS all of that is inside the app: the game library in `Contents/Frameworks/`, the rest in `Contents/Resources/`.
+The [launcher](../neo/tools/launcher/README.md#exporting-a-game) makes these folders with *Export*.
+
 ## The project file
 
 ```
