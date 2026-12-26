@@ -82,7 +82,7 @@ jobs:
       if: matrix.os == 'macos'
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: brew install sdl2 openal-soft ninja dylibbundler
+      run: brew install sdl3 openal-soft ninja dylibbundler
 
     - name: Restore libraries (Windows)
       if: matrix.os == 'windows'
@@ -109,8 +109,9 @@ jobs:
 
     - name: Build (macOS)
       if: matrix.os == 'macos'
+      # SDL3, because Homebrew's SDL2 is a wrapper that loads SDL3 at runtime, which can't be packaged easily
       run: |
-        cmake -G Ninja $CCACHE_LAUNCHER -DCMAKE_BUILD_TYPE=RelWithDebInfo -S neo -B build \
+        cmake -G Ninja $CCACHE_LAUNCHER -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSDL2=OFF -DSDL3=ON -S neo -B build \
           -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
           -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
         cmake --build build
@@ -131,6 +132,7 @@ jobs:
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"
 
     - name: Check that the package starts
+      timeout-minutes: 2
       # only shows the command line help, because there is no game data here
       run: |
         # the game's exit code is always 1 after showing the help
