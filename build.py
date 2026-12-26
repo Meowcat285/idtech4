@@ -74,6 +74,9 @@ LINUX_PACKAGES = {
 	),
 }
 
+# the oldest Vulkan SDK for macOS that has a fast enough KosmicKrisp driver
+VULKAN_SDK_VERSION = [1, 4, 363]
+
 # commands that need Qt
 QT_COMMANDS = ("editor", "launcher", "rendertest")
 
@@ -235,12 +238,13 @@ def find_qt():
 
 def find_vulkan():
 	"""The Vulkan loader and the KosmicKrisp driver for macOS, or None."""
-	candidates = []
-	if os.environ.get("VULKAN_SDK"):
-		candidates.append((Path(os.environ["VULKAN_SDK"]), Path(os.environ["VULKAN_SDK"])))
-	# LunarG's SDK before Homebrew's, because its driver also runs on computers without Homebrew
 	sdks = sorted(Path.home().glob("VulkanSDK/*/macOS"), key=qt_version, reverse=True)
-	candidates += [(sdk, sdk) for sdk in sdks]
+	if os.environ.get("VULKAN_SDK"):
+		sdks.insert(0, Path(os.environ["VULKAN_SDK"]))
+	# Older drivers are very slow with many draw calls. If the version isn't in the path, it was set by hand
+	sdks = [sdk for sdk in sdks if qt_version(sdk) == [0] or qt_version(sdk) >= VULKAN_SDK_VERSION]
+	# LunarG's SDK before Homebrew's, because its driver also runs on computers without Homebrew
+	candidates = [(sdk, sdk) for sdk in sdks]
 	candidates.append((Path(output(["brew", "--prefix", "vulkan-loader"])), Path(output(["brew", "--prefix", "mesa"]))))
 	for loader, driver in candidates:
 		files = (loader / "lib" / "libvulkan.1.dylib", driver / "lib" / "libvulkan_kosmickrisp.dylib")

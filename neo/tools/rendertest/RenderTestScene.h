@@ -117,6 +117,13 @@ typedef enum {
 	NUM_MODELS
 } testModel_t;
 
+// different ways to draw the cubes, to find out what takes the time
+typedef enum {
+	DRAW_SEPARATE,				// a draw call with its own constants for each
+	DRAW_SAME_CONSTANTS,		// a draw call for each, but they are all in the same place
+	DRAW_INSTANCED				// one draw call for all of them, also in the same place
+} testDrawMode_t;
+
 class idTestScene {
 public:
 	static const int					MAX_OBJECTS = 4096;
@@ -130,6 +137,7 @@ public:
 	idGraphicsDevice &					GetGraphics() const { return *graphics; }
 
 	std::unique_ptr<idTestView>			CreateView();
+	void								SetDrawMode( testDrawMode_t mode ) { drawMode = mode; }
 										// returns the closed command list for the frame. The time is in milliseconds
 	nvrhi::ICommandList *				Draw( idTestView &view, const testCamera_t &camera, int numObjects, int time, nvrhi::IFramebuffer *target );
 										// draws without a window. The pixels are four bytes, from the top
@@ -189,6 +197,7 @@ private:
 	idGraphicsDevice *					graphics = NULL;
 	nvrhi::DeviceHandle					device;
 	idShaderCompiler *					compiler = NULL;
+	testDrawMode_t						drawMode = DRAW_SEPARATE;
 
 	mesh_t								floor;
 	mesh_t								cube;

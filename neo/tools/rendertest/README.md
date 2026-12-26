@@ -14,10 +14,10 @@ It doesn't use any engine code. It will be deleted once the engine's own rendere
 On Windows it's `build rendertest`. The computer needs:
 
 - Windows: a graphics driver with DirectX 12 or Vulkan 1.3. The program starts with DirectX 12, and `build rendertest -- --api vulkan` uses Vulkan.
-- macOS: macOS 26 and Apple silicon. If [LunarG's Vulkan SDK](https://vulkan.lunarg.com/sdk/home) is installed, `build.py` uses its KosmicKrisp driver. Otherwise it offers to install Homebrew's `mesa` and `vulkan-loader`.
+- macOS: macOS 26 and Apple silicon. If [LunarG's Vulkan SDK](https://vulkan.lunarg.com/sdk/home) 1.4.363 or newer is installed, `build.py` uses its KosmicKrisp driver. Otherwise it offers to install Homebrew's `mesa` and `vulkan-loader`.
 - Linux: a graphics driver with Vulkan 1.3.
 
-"Measure and copy report" takes about 10 seconds and puts the results in the clipboard. On Windows it measures
+"Measure and copy report" takes about 20 seconds and puts the results in the clipboard. On Windows it measures
 DirectX 12 and Vulkan, one after the other.
 
 Drag in a viewport to orbit and scroll to zoom. The top view can be undocked.
@@ -35,10 +35,18 @@ the driver features and texture formats that RBDOOM-3-BFG uses and the driver do
 
 `--selftest <directory>` tests all of this, saves pictures and quits. `--validation` checks every graphics call.
 
+The report measures the cubes in several ways: with a draw call and constants for each, with a draw call each but
+the same constants, and with one instanced draw call. It also shows where the time of a frame goes. Drivers
+without timers still get a GPU time from "one frame at a time", where it's the time for waiting.
+
+KosmicKrisp got much faster in 2026. The driver of Vulkan SDK 1.4.341 (February) creates a Metal heap and a buffer
+for every draw call whose constants change, and only does so in `vkQueueSubmit`. Since May it takes that memory from a
+pool. `build.py` doesn't use SDKs from before 1.4.363.
+
 ## When a driver doesn't answer
 
 NVRHI's functions for waiting have no time limit, and its `getTimerQueryTime` loops until the driver has a
-result. With Homebrew's KosmicKrisp on an M5 Pro, the window froze in that loop. So the prototype uses none of
+result. The KosmicKrisp driver of Vulkan SDK 1.4.341 doesn't have timers yet, and the window froze in that loop. So the prototype uses none of
 them. It waits for the GPU for 10 seconds at most, only asks for timings that are ready, and shows an error when
 the device is lost. If a call into the driver doesn't return at all, the program prints which one it was and ends
 after 15 seconds.

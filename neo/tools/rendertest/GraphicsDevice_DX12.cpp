@@ -255,7 +255,7 @@ idGraphicsDevice_DX12::Execute
 ================
 */
 uint64_t idGraphicsDevice_DX12::Execute( nvrhi::ICommandList *commandList ) {
-	idWatchedStep step( "ExecuteCommandLists" );
+	idWatchedStep step( "submit" );
 	device->executeCommandList( commandList );
 	queue->Signal( fence, ++fenceValue );
 	return fenceValue;
@@ -429,7 +429,7 @@ idGraphicsViewport_DX12::EndFrame
 void idGraphicsViewport_DX12::EndFrame( nvrhi::ICommandList *commandList ) {
 	FinishFrame( dx12, commandList );
 
-	idWatchedStep step( "Present" );
+	idWatchedStep step( "present" );
 	const HRESULT result = swapChain->Present( waitForDisplay ? 1 : 0, 0 );
 	if ( FAILED( result ) ) {
 		dx12.Fail( "Can't show the image, " + HResultString( result ) );

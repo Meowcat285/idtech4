@@ -650,7 +650,17 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 	state.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ) };
 	state.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
 
+	int numCubes = 0;
 	for ( const object_t &object : objects ) {
+		numCubes += object.mesh == &cube;
+	}
+	bool firstCube = true;
+
+	for ( const object_t &object : objects ) {
+		const bool repeated = drawMode != DRAW_SEPARATE && object.mesh == &cube;
+		if ( repeated && !firstCube && drawMode == DRAW_INSTANCED ) {
+			break;		// the cubes are the last objects
+		}
 		drawConstants_t constants = object.constants;
 		if ( shadowLight >= 0 ) {
 			constants.parms[3] = (float)shadowLight;
@@ -658,10 +668,14 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 			state.pipeline = models[object.model].pipeline;
 			state.bindings = { sceneBindings, models[object.model].bindings };
 		}
-		view.commandList->writeBuffer( drawBuffer, &constants, sizeof( constants ) );
+		if ( !repeated || firstCube ) {
+			view.commandList->writeBuffer( drawBuffer, &constants, sizeof( constants ) );
+		}
 		view.commandList->setGraphicsState( state );
-		view.commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( object.mesh->numIndexes ).setStartIndexLocation( object.mesh->firstIndex ) );
+		view.commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( object.mesh->numIndexes ).setStartIndexLocation( object.mesh->firstIndex )
+											.setInstanceCount( repeated && drawMode == DRAW_INSTANCED ? numCubes : 1 ) );
 		view.drawCalls++;
+		firstCube = firstCube && !repeated;
 	}
 }
 

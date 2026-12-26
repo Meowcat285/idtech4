@@ -465,7 +465,7 @@ idGraphicsDevice_VK::Execute
 ================
 */
 uint64_t idGraphicsDevice_VK::Execute( nvrhi::ICommandList *commandList ) {
-	idWatchedStep step( "vkQueueSubmit" );
+	idWatchedStep step( "submit" );
 	return device->executeCommandList( commandList );
 }
 
@@ -475,7 +475,7 @@ idGraphicsDevice_VK::WaitForValue
 ================
 */
 bool idGraphicsDevice_VK::WaitForValue( uint64_t value ) {
-	idWatchedStep step( "vkWaitSemaphores for an old frame" );
+	idWatchedStep step( "wait for the GPU" );
 	const vk::Semaphore semaphore = nvrhiDevice->getQueueSemaphore( nvrhi::CommandQueue::Graphics );
 	const vk::SemaphoreWaitInfo info( {}, semaphore, value );
 	const vk::Result result = Simulates( "gpu-hang" ) ? vk::Result::eTimeout : vulkanDevice.waitSemaphores( &info, MAX_WAIT_SECONDS * 1000000000ull );
@@ -698,7 +698,7 @@ nvrhi::IFramebuffer *idGraphicsViewport_VK::BeginFrame( int width, int height, b
 			return NULL;
 		}
 		const vk::Semaphore semaphore = acquired[frameNum % ( FRAMES_IN_FLIGHT + 1 )];
-		idWatchedStep step( "vkAcquireNextImageKHR" );
+		idWatchedStep step( "next image" );
 		const vk::Result result = vulkan.vulkanDevice.acquireNextImageKHR( swapChain, timeout, semaphore, nullptr, &imageIndex );
 		if ( result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR ) {
 			vulkan.nvrhiDevice->queueWaitForSemaphore( nvrhi::CommandQueue::Graphics, semaphore, 0 );
@@ -729,7 +729,7 @@ void idGraphicsViewport_VK::EndFrame( nvrhi::ICommandList *commandList ) {
 	FinishFrame( vulkan, commandList );
 
 	const vk::PresentInfoKHR info( rendered, swapChain, imageIndex );
-	idWatchedStep step( "vkQueuePresentKHR" );
+	idWatchedStep step( "present" );
 	const vk::Result result = vulkan.queue.presentKHR( &info );
 	if ( result == vk::Result::eErrorOutOfDateKHR ) {
 		outdated = true;

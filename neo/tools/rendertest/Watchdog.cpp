@@ -28,9 +28,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Watchdog.h"
 
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -42,6 +42,7 @@ static int									stepMaxSeconds = 0;
 static std::chrono::steady_clock::time_point	stepStart;
 static bool									stepWarned = false;
 static std::string							systemReport;
+static std::map<std::string, double>		stepTimes;
 
 /*
 ================
@@ -103,6 +104,18 @@ void Watchdog_SetReport( const std::string &report ) {
 
 /*
 ================
+Watchdog_TakeTime
+================
+*/
+double Watchdog_TakeTime( const std::string &name ) {
+	std::lock_guard<std::mutex> lock( watchMutex );
+	const double milliseconds = stepTimes[name];
+	stepTimes[name] = 0.0;
+	return milliseconds;
+}
+
+/*
+================
 idWatchedStep::idWatchedStep
 ================
 */
@@ -111,6 +124,7 @@ idWatchedStep::idWatchedStep( const char *name, int maxSeconds ) {
 	oldName = stepName;
 	oldMaxSeconds = stepMaxSeconds;
 	SetStep( name, maxSeconds );
+	start = stepStart;
 }
 
 /*
@@ -120,5 +134,6 @@ idWatchedStep::~idWatchedStep
 */
 idWatchedStep::~idWatchedStep() {
 	std::lock_guard<std::mutex> lock( watchMutex );
+	stepTimes[stepName] += std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
 	SetStep( oldName, oldMaxSeconds );
 }

@@ -34,11 +34,16 @@ If you have questions concerning this license or the applicable additional terms
 	notices that, writes down which call it is, and ends the program if it doesn't return.
 */
 
+#include <chrono>
 #include <string>
 
 void	Watchdog_Start();
 		// printed if the program gets stuck
 void	Watchdog_SetReport( const std::string &report );
+
+		// Milliseconds that the main thread spent in the steps with this name since the last call.
+		// Includes the steps inside of them
+double	Watchdog_TakeTime( const std::string &name );
 
 // The main thread is inside of this step as long as the object exists. They can be nested.
 class idWatchedStep {
@@ -52,6 +57,7 @@ public:
 private:
 	const char *		oldName;
 	int					oldMaxSeconds;
+	std::chrono::steady_clock::time_point	start;
 };
 
 #endif /* !__WATCHDOG_H__ */

@@ -133,6 +133,10 @@ public:
 											// "no-timings", "gpu-hang", "device-lost" or "stuck-call"
 	bool									Simulates( const char *problem ) const { return simulate == problem; }
 
+											// One frame at a time, so that the time for waiting is the time that the GPU needs.
+											// For drivers without working timers
+	bool									waitAfterSubmit = false;
+
 											// errors from NVRHI, the driver and the validation layers
 	static int								GetErrorCount();
 

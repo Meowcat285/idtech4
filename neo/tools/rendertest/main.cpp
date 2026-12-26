@@ -70,10 +70,15 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QVulkanInstance>
 #endif
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -373,8 +378,11 @@ public:
 
 private:
 	struct step_t {
+		const char *			name;
 		int						numObjects;
-		bool					vsync;
+		bool					vsync = false;
+		testDrawMode_t			drawMode = DRAW_SEPARATE;
+		bool					waitAfterSubmit = false;
 	};
 
 	idGraphicsDevice &			device;
@@ -399,6 +407,7 @@ private:
 	// since the numbers were shown the last time
 	qint64						speedStart = 0;
 	int							speedFrames = 0;
+	double						speedProcessorTime = 0.0;
 	double						cpuTime = 0.0;
 	double						gpuTime = 0.0;
 	int							gpuTimings = 0;
@@ -592,6 +601,8 @@ void idRenderTestWindow::Frame() {
 	const bool measuring = currentStep < steps.size();
 	const int numObjects = measuring ? steps[currentStep].numObjects : objectSlider->value();
 	const bool vsync = measuring ? steps[currentStep].vsync : vsyncBox->isChecked();
+	scene.SetDrawMode( measuring ? steps[currentStep].drawMode : DRAW_SEPARATE );
+	device.waitAfterSubmit = measuring && steps[currentStep].waitAfterSubmit;
 	bool drawn = false;
 	for ( idRenderWindow *window : { perspective, top } ) {
 		if ( window->Render( numObjects, (int)sceneTime, vsync ) ) {
@@ -604,9 +615,28 @@ void idRenderTestWindow::Frame() {
 			}
 		}
 	}
+	scene.SetDrawMode( DRAW_SEPARATE );
 	speedFrames += drawn;
 	SpeedTick( clock.nsecsElapsed() );
 	inFrame = false;
+}
+
+/*
+================
+GetProcessorTime
+
+Milliseconds that all threads of the program together have run
+================
+*/
+static double GetProcessorTime() {
+#ifdef _WIN32
+	FILETIME created, ended, kernel, user;
+	GetProcessTimes( GetCurrentProcess(), &created, &ended, &kernel, &user );
+	auto milliseconds = []( const FILETIME &time ) { return ( ( (uint64_t)time.dwHighDateTime << 32 ) + time.dwLowDateTime ) * 0.0001; };
+	return milliseconds( kernel ) + milliseconds( user );
+#else
+	return std::clock() * 1000.0 / CLOCKS_PER_SEC;
+#endif
 }
 
 /*
@@ -627,13 +657,21 @@ void idRenderTestWindow::SpeedTick( qint64 now ) {
 								.arg( cpuTime / frames, 0, 'f', 2 ).arg( gpu );
 	speedLabel->setText( text );
 
+	// where the main thread was. The processor time also has the threads of the driver
+	const double processorTime = GetProcessorTime();
+	QString details;
+	for ( const char *name : { "record the frame", "submit", "wait for the GPU", "next image", "present" } ) {
+		details += QString( "%1 %2, " ).arg( name ).arg( Watchdog_TakeTime( name ) / frames, 0, 'f', 2 );
+	}
+	details += QString( "processor time of all threads %1" ).arg( ( processorTime - speedProcessorTime ) / frames, 0, 'f', 2 );
+
 	if ( measuring ) {
 		if ( warmup ) {
 			warmup = false;
 		} else {
 			const step_t &step = steps[currentStep];
 			const int draws = perspective->GetView().GetDrawCalls() + top->GetView().GetDrawCalls();
-			measured += QString( "%1 draw calls, %2: %3\n" ).arg( draws, 5 ).arg( step.vsync ? "vsync   " : "no vsync", text );
+			measured += QString( "%1 draw calls, %2: %3\n        ms per frame: %4\n" ).arg( draws, 5 ).arg( step.name, text, details );
 			warmup = true;
 			if ( ++currentStep == steps.size() || device.HasFailed() ) {
 				steps.clear();
@@ -644,6 +682,7 @@ void idRenderTestWindow::SpeedTick( qint64 now ) {
 		}
 	}
 	speedStart = now;
+	speedProcessorTime = processorTime;
 	speedFrames = 0;
 	cpuTime = 0.0;
 	gpuTime = 0.0;
@@ -659,7 +698,16 @@ idRenderTestWindow::Measure
 void idRenderTestWindow::Measure( std::function<void( const QString & )> done ) {
 	measureDone = done;
 	measured.clear();
-	steps = { { 500, true }, { 500, false }, { 2000, false }, { idTestScene::MAX_OBJECTS, false } };
+	steps = {
+		{ "with vsync", 500, true },
+		{ "without vsync", 500 },
+		{ "more cubes", 2000 },
+		{ "most cubes", idTestScene::MAX_OBJECTS },
+		{ "most cubes, same constants for all", idTestScene::MAX_OBJECTS, false, DRAW_SAME_CONSTANTS },
+		{ "most cubes, instanced", idTestScene::MAX_OBJECTS, false, DRAW_INSTANCED },
+		{ "one frame at a time", 500, false, DRAW_SEPARATE, true },
+		{ "most cubes, one frame at a time", idTestScene::MAX_OBJECTS, false, DRAW_SEPARATE, true },
+	};
 	currentStep = 0;
 	warmup = true;
 	speedStart = clock.nsecsElapsed();

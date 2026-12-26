@@ -101,7 +101,11 @@ idGraphicsViewport::FinishFrame
 ================
 */
 void idGraphicsViewport::FinishFrame( idGraphicsDevice &owner, nvrhi::ICommandList *commandList ) {
-	frameValues[frameNum % FRAMES_IN_FLIGHT] = owner.Execute( commandList );
+	const uint64_t value = owner.Execute( commandList );
+	if ( owner.waitAfterSubmit ) {
+		owner.WaitForValue( value );
+	}
+	frameValues[frameNum % FRAMES_IN_FLIGHT] = value;
 	frameNum++;
 }
 
