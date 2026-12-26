@@ -60,12 +60,6 @@ idCVar	idSessionLocal::com_disableAutoSaves( "com_disableAutoSaves", "0", CVAR_S
 idSessionLocal		sessLocal;
 idSession			*session = &sessLocal;
 
-// these must be kept up to date with window Levelshot in guis/mainmenu.gui
-const int PREVIEW_X = 211;
-const int PREVIEW_Y = 31;
-const int PREVIEW_WIDTH = 398;
-const int PREVIEW_HEIGHT = 298;
-
 void RandomizeStack( void ) {
 	// attempt to force uninitialized stack memory bugs
 	int		bytes = 4000000;
@@ -457,7 +451,7 @@ void idSessionLocal::ShowLoadingGui() {
 	// introduced in D3XP code. don't think it actually fixes anything, but doesn't hurt either
 #if 1
 	// Try and prevent the while loop from being skipped over (long hitch on the main thread?)
-	int stop = Sys_Milliseconds() + 1000;
+	unsigned int stop = Sys_Milliseconds() + 1000;
 	int force = 10;
 	while ( Sys_Milliseconds() < stop || force-- > 0 ) {
 		Com_UpdateFrameTime(); // DG: put updating com_frameTime into a function
@@ -519,7 +513,7 @@ static idStr FindUnusedFileName( const char *format ) {
 	char	filename[1024];
 
 	for ( i = 0 ; i < 999 ; i++ ) {
-		sprintf( filename, format, i );
+		idStr::snPrintf( filename, sizeof( filename ), format, i );
 		int len = fileSystem->ReadFile( filename, NULL, NULL );
 		if ( len <= 0 ) {
 			return filename;	// file doesn't exist

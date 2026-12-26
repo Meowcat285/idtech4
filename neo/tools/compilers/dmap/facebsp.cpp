@@ -187,7 +187,7 @@ int SelectSplitPlaneNum( node_t *node, bspface_t *list ) {
 	bspface_t	*split;
 	bspface_t	*check;
 	bspface_t	*bestSplit;
-	int			splits, facing, front, back;
+	int			splits, facing;
 	int			side;
 	idPlane		*mapPlane;
 	int			value, bestValue;
@@ -242,8 +242,6 @@ int SelectSplitPlaneNum( node_t *node, bspface_t *list ) {
 		mapPlane = &dmapGlobals.mapPlanes[ split->planenum ];
 		splits = 0;
 		facing = 0;
-		front = 0;
-		back = 0;
 		for ( check = list ; check ; check = check->next ) {
 			if ( check->planenum == split->planenum ) {
 				facing++;
@@ -253,13 +251,9 @@ int SelectSplitPlaneNum( node_t *node, bspface_t *list ) {
 			side = check->w->PlaneSide( *mapPlane );
 			if ( side == SIDE_CROSS ) {
 				splits++;
-			} else if ( side == SIDE_FRONT ) {
-				front++;
-			} else if ( side == SIDE_BACK ) {
-				back++;
 			}
 		}
-		value =  5*facing - 5*splits; // - abs(front-back);
+		value =  5*facing - 5*splits;
 		if ( mapPlane->Type() < PLANETYPE_TRUEAXIAL ) {
 			value+=5;		// axial is better
 		}

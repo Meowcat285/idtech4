@@ -224,10 +224,8 @@ public:
 	virtual idBounds			Bounds( const struct renderEntity_s *ent ) const;
 
 private:
-	int							index;			// model = tr.models[model->index]
 	int							dataSize;		// just for listing purposes
 	struct md3Header_s *		md3;			// only if type == MOD_MESH
-	int							numLods;
 	idList<const idMaterial*>	shaders;		// DG: md3Shader_t::shaderIndex indexes into this array
 
 	// DG: added the following so we can generate/store sil edges for shadows

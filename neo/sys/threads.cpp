@@ -74,7 +74,7 @@ static bool			signaled[MAX_TRIGGER_EVENTS] = { };
 static bool			waiting[MAX_TRIGGER_EVENTS] = { };
 
 static xthreadInfo	*thread[MAX_THREADS] = { };
-static size_t		thread_count = 0;
+static int			thread_count = 0;
 
 static bool mainThreadIDset = false;
 static SDL_threadID mainThreadID = -1;

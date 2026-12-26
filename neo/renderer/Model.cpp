@@ -582,7 +582,6 @@ Extends the bounds of deformed surfaces so they don't cull incorrectly at screen
 */
 void idRenderModelStatic::FinishSurfaces() {
 	int			i;
-	int			totalVerts, totalIndexes;
 
 	purged = false;
 
@@ -605,10 +604,6 @@ void idRenderModelStatic::FinishSurfaces() {
 
 		return;
 	}
-
-	// cleanup all the final surfaces, but don't create sil edges
-	totalVerts = 0;
-	totalIndexes = 0;
 
 	// decide if we are going to merge all the surfaces into one shadower
 	int	numOriginalSurfaces = surfaces.Num();
@@ -652,14 +647,11 @@ void idRenderModelStatic::FinishSurfaces() {
 	}
 
 	// clean the surfaces
+	// cleanup all the final surfaces, but don't create sil edges
 	for ( i = 0 ; i < surfaces.Num() ; i++ ) {
 		const modelSurface_t	*surf = &surfaces[i];
 
 		R_CleanupTriangles( surf->geometry, surf->geometry->generateNormals, true, surf->shader->UseUnsmoothedTangents() );
-		if ( surf->shader->SurfaceCastsShadow() ) {
-			totalVerts += surf->geometry->numVerts;
-			totalIndexes += surf->geometry->numIndexes;
-		}
 	}
 
 	// add up the total surface area for development information

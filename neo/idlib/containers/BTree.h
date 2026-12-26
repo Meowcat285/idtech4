@@ -496,6 +496,7 @@ ID_INLINE void idBTree<objType,keyType,maxChildrenPerNode>::CheckTree_r( idBTree
 	}
 	// the number of children should equal the number of linked children
 	assert( numChildren == node->numChildren );
+	(void)numChildren;		// not used without asserts
 }
 
 template< class objType, class keyType, int maxChildrenPerNode >

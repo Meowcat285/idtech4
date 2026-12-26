@@ -553,8 +553,6 @@ private:
 ===============================================================================
 */
 
-class idRenderModelLiquid;
-
 class idLiquid : public idEntity {
 public:
 	CLASS_PROTOTYPE( idLiquid );
@@ -566,9 +564,6 @@ public:
 
 private:
 	void				Event_Touch( idEntity *other, trace_t *trace );
-
-
-	idRenderModelLiquid *model;
 };
 
 

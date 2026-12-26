@@ -426,7 +426,7 @@ bool rvDebuggerClient::WaitFor ( EDebuggerMessage msg, int time )
 	start    = Sys_Milliseconds ( );
 	mWaitFor = msg;
 
-	while ( mWaitFor != DBMSG_UNKNOWN && Sys_Milliseconds()-start < time )
+	while ( mWaitFor != DBMSG_UNKNOWN && (int)( Sys_Milliseconds()-start ) < time )
 	{
 		ProcessMessages ( );
 		Sleep ( 0 );

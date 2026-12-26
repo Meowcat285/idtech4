@@ -102,10 +102,10 @@ int idWinding::Split( const idPlane &plane, const float epsilon, idWinding **fro
 	idWinding *		f, *b;
 	int				maxpts;
 
-	assert( this && numPoints > 0);
+	assert( numPoints > 0);
 
 	// DG: unlikely, but makes sure we don't use uninitialized memory below
-	if ( numPoints == 0 ) {
+	if ( numPoints <= 0 ) {
 		return 0; // it's not like the callers check the return value anyway..
 	}
 
@@ -250,10 +250,10 @@ idWinding *idWinding::Clip( const idPlane &plane, const float epsilon, const boo
 	idVec5		mid;
 	int			maxpts;
 
-	assert( this && numPoints > 0 );
+	assert( numPoints > 0 );
 
 	// DG: this shouldn't happen, probably, but if it does we'd use uninitialized memory below
-	if ( numPoints == 0 ) {
+	if ( numPoints <= 0 ) {
 		delete this;
 		return NULL;
 	}

@@ -657,7 +657,7 @@ void R_LoadARBProgram( int progIndex ) {
 			}
 		}
 
-		assert( curLen + strlen( extraLines ) <= fullLen );
+		assert( curLen + (int)strlen( extraLines ) <= fullLen );
 
 		// now add extraLines that calculate and set a gamma-corrected result.color
 		// strcat() should be safe because fullLen was calculated taking all parts into account

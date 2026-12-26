@@ -83,6 +83,7 @@ private:
 	}				pushed[MAX_GENTITIES];	// pushed entities
 	int				numPushed;				// number of pushed entities
 
+#ifdef NEW_PUSH
 	struct pushedGroup_s {
 		idEntity *	ent;
 		float		fraction;
@@ -90,6 +91,7 @@ private:
 		bool		test;
 	}				pushedGroup[MAX_GENTITIES];
 	int				pushedGroupSize;
+#endif
 
 private:
 	void			SaveEntityPosition( idEntity *ent );

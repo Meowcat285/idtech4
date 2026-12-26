@@ -125,8 +125,8 @@ void codec::Segment( int *alist, float *flist, int numElements, float rmse)
 
 	doopen = false;
 
-	sprintf( tempcb, "%s.cb", theRoQ->CurrentFilename());
-	sprintf( temptb, "%s.tb", theRoQ->CurrentFilename());
+	idStr::snPrintf( tempcb, sizeof( tempcb ), "%s.cb", theRoQ->CurrentFilename());
+	idStr::snPrintf( temptb, sizeof( temptb ), "%s.tb", theRoQ->CurrentFilename());
 
 	onf = 0;
 	len = (int)strlen(tempcb);

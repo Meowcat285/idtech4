@@ -10,4 +10,9 @@
 #endif
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API // we're using the pulldata API
+#ifdef __clang__
+// set_file_offset() checks for a pointer overflow in a way that clang optimizes away
+#pragma clang diagnostic ignored "-Wtautological-compare"
+#endif
+
 #include "stb_vorbis.h"

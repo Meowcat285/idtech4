@@ -286,15 +286,11 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 	int			numIndexes;
 	glIndex_t	*indexes;
 	srfTriangles_t	*newTri;
-	int			c_backfaced;
-	int			c_distance;
 	idBounds	bounds;
 	bool		includeBackFaces;
 	int			faceNum;
 
 	tr.pc.c_createLightTris++;
-	c_backfaced = 0;
-	c_distance = 0;
 
 	numIndexes = 0;
 	indexes = NULL;
@@ -347,7 +343,6 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 			const byte *facing = cullInfo.facing;
 			for ( faceNum = i = 0; i < tri->numIndexes; i += 3, faceNum++ ) {
 				if ( !facing[ faceNum ] ) {
-					c_backfaced++;
 					continue;
 				}
 				indexes[numIndexes+0] = tri->indexes[i+0];
@@ -381,7 +376,6 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 			if ( !includeBackFaces ) {
 				// back face cull
 				if ( !facing[ faceNum ] ) {
-					c_backfaced++;
 					continue;
 				}
 			}
@@ -393,7 +387,6 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 			// fast cull outside the frustum
 			// if all three points are off one plane side, it definately isn't visible
 			if ( cullBits[i1] & cullBits[i2] & cullBits[i3] ) {
-				c_distance++;
 				continue;
 			}
 

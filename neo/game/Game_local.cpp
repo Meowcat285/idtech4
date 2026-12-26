@@ -2298,15 +2298,12 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		// remove any entities that have stopped thinking
 		if ( numEntitiesToDeactivate ) {
 			idEntity *next_ent;
-			int c = 0;
 			for( ent = activeEntities.Next(); ent != NULL; ent = next_ent ) {
 				next_ent = ent->activeNode.Next();
 				if ( !ent->thinkFlags ) {
 					ent->activeNode.Remove();
-					c++;
 				}
 			}
-			//assert( numEntitiesToDeactivate == c );
 			numEntitiesToDeactivate = 0;
 		}
 

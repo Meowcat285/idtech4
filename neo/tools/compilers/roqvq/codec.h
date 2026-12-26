@@ -88,7 +88,6 @@ private:
 	int					dxMean;
 	int					dyMean;
 	int					codebooksize;
-	int					index2[256];
 	int					overAmount;
 	int					pixelsWide;
 	int					pixelsHigh;

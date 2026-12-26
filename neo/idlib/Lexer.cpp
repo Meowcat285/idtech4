@@ -227,7 +227,7 @@ void idLexer::Error( const char *str, ... ) {
 	}
 
 	va_start(ap, str);
-	vsprintf(text, str, ap);
+	idStr::vsnPrintf(text, sizeof( text ), str, ap);
 	va_end(ap);
 
 	if ( idLexer::flags & LEXFL_NOFATALERRORS ) {
@@ -251,7 +251,7 @@ void idLexer::Warning( const char *str, ... ) {
 	}
 
 	va_start( ap, str );
-	vsprintf( text, str, ap );
+	idStr::vsnPrintf( text, sizeof( text ), str, ap );
 	va_end( ap );
 	idLib::common->Warning( "file %s, line %d: %s", idLexer::filename.c_str(), idLexer::line, text );
 }
@@ -359,7 +359,7 @@ idLexer::ReadEscapeCharacter
 ================
 */
 int idLexer::ReadEscapeCharacter( char *ch ) {
-	int c, val, i;
+	int c, val;
 
 	// step over the leading '\\'
 	idLexer::script_p++;
@@ -379,7 +379,7 @@ int idLexer::ReadEscapeCharacter( char *ch ) {
 		case 'x':
 		{
 			idLexer::script_p++;
-			for (i = 0, val = 0; ; i++, idLexer::script_p++) {
+			for (val = 0; ; idLexer::script_p++) {
 				c = *idLexer::script_p;
 				if (c >= '0' && c <= '9')
 					c = c - '0';
@@ -404,7 +404,7 @@ int idLexer::ReadEscapeCharacter( char *ch ) {
 			if (*idLexer::script_p < '0' || *idLexer::script_p > '9') {
 				idLexer::Error("unknown escape char");
 			}
-			for (i = 0, val = 0; ; i++, idLexer::script_p++) {
+			for (val = 0; ; idLexer::script_p++) {
 				c = *idLexer::script_p;
 				if (c >= '0' && c <= '9')
 					c = c - '0';

@@ -1044,13 +1044,6 @@ struct BindingEntry {
 
 };
 
-const idDict* GetEntityDefDict( const char* name )
-{
-	const idDecl* decl = declManager->FindType( DECL_ENTITYDEF, name, false );
-	const idDeclEntityDef* entDef = static_cast<const idDeclEntityDef*>( decl );
-	return (entDef != nullptr) ? &entDef->dict : nullptr;
-}
-
 static idList<BindingEntry> bindingEntries;
 static int firstObscureEntryIndex = 0;
 static bool bindingsMenuAlreadyOpen = false;

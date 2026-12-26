@@ -76,7 +76,9 @@ If you have questions concerning this license or the applicable additional terms
 #define PATH_MAX 4096
 #endif
 
+#ifndef ID_VIEWPORT_HOST
 static char path_argv[PATH_MAX];
+#endif
 static char path_exe[PATH_MAX];
 static char save_path[PATH_MAX];
 
@@ -85,6 +87,7 @@ const char* Posix_GetSavePath()
 	return save_path;
 }
 
+#ifndef ID_VIEWPORT_HOST
 static void SetSavePath()
 {
 	const char* s = getenv("XDG_DATA_HOME");
@@ -93,12 +96,14 @@ static void SetSavePath()
 	else
 		D3_snprintfC99(save_path, sizeof(save_path), "%s/.local/share/dhewm3", getenv("HOME"));
 }
+#endif
 
 const char* Posix_GetExePath()
 {
 	return path_exe;
 }
 
+#ifndef ID_VIEWPORT_HOST
 static void SetExecutablePath(char* exePath)
 {
 	// !!! this assumes that exePath can hold PATH_MAX chars !!!
@@ -183,6 +188,7 @@ static void SetExecutablePath(char* exePath)
 
 #endif
 }
+#endif
 
 bool Sys_GetPath(sysPath_t type, idStr &path) {
 	const char *s;

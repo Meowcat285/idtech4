@@ -39,7 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 ***********************************************************************/
 
 // DG: added constructor to make sure all members are initialized
-idRenderModelMD3::idRenderModelMD3() : index(-1), dataSize(0), md3(NULL), numLods(0)
+idRenderModelMD3::idRenderModelMD3() : dataSize(0), md3(NULL)
 {}
 
 // DG: added destructor to clean up the newly added silInfos (and md3 which used to leak)

@@ -49,8 +49,6 @@ private:
 	const idMapFile *		mapFile;
 	idAASFileLocal *		file;
 	int						numReachabilities;
-	bool					allowSwimReachabilities;
-	bool					allowFlyReachabilities;
 
 private:	// reachability
 	void					FlagReachableAreas( idAASFileLocal *file );
