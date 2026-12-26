@@ -7,23 +7,12 @@ It isn't the editor. Once the editor has its own viewport, this folder can go.
 
 ## Build and run
 
-You need CMake, Qt 6, SDL2 or SDL3, and OpenAL Soft. Run the commands from the repository's folder.
+    ./build.py viewport
 
-macOS:
+On Windows it's `build viewport`. This also offers to install or download Qt if there is none. Set `QT_DIR` to use a Qt
+of your own, for example `C:\Qt\6.8.3\msvc2022_64`. `--no-run` only builds it.
 
-    brew install cmake ninja qtbase sdl3 openal-soft
-    cmake -G Ninja -S neo -B build-viewport -DQT_VIEWPORT=ON -DCORE=OFF -DGAME=OFF \
-        -DSDL2=OFF -DSDL3=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase);$(brew --prefix sdl3)" \
-        -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
-        -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
-    cmake --build build-viewport
-    build-viewport/qtviewport.app/Contents/MacOS/qtviewport
-
-Linux: install `qt6-base-dev libsdl2-dev libopenal-dev`, then use the same commands without the options after `-DGAME=OFF`.
-The program is `build-viewport/qtviewport`.
-
-Windows: the workflow `.github/workflows/qtviewport.yml` has the commands. It also uploads a ready-made
-Windows program and macOS app with every run.
+The workflow `.github/workflows/qtviewport.yml` uploads a ready-made Windows program and macOS app with every run.
 
 `qtviewport --selftest <directory>` checks rendering, a second view, a Qt control, selecting, resizing, undocking
 and hiding, saves pictures of each and returns 0 if everything passed.

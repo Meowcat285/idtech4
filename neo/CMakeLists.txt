@@ -1,5 +1,28 @@
-cmake_minimum_required(VERSION 2.6...3.22 FATAL_ERROR)
-project(dhewm3)
+cmake_minimum_required(VERSION 3.22...3.31)
+
+# has to be set before project(), so that it's also used for the libraries.
+# Current versions of libc++ don't support older ones, and Qt 6 needs at least this
+set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "Oldest version of macOS that the engine runs on")
+
+# Visual Studio: put debug information into the object files, because ccache can't cache them
+# otherwise. The linker still creates the usual .pdb files
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+
+project(dhewm3 C CXX)
+if(MSVC AND CMAKE_VERSION VERSION_LESS 3.25)
+	message(FATAL_ERROR "CMake 3.25 or newer is needed on Windows. The one that comes with Visual Studio 2022 is new enough if Visual Studio is up to date")
+endif()
+if(APPLE)
+	enable_language(OBJC OBJCXX)
+endif()
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+	set(CMAKE_BUILD_TYPE "RelWithDebInfo")
+endif()
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/sys/cmake")
+
+include(Dependencies)
 
 # TODO
 
@@ -16,19 +39,7 @@ project(dhewm3)
 # LIBC_MALLOC		-DUSE_LIBC_MALLOC=0
 # ID_NOLANADDRESS	-DID_NOLANADDRESS
 
-# fallback for cmake versions without add_compile_options
-if(NOT COMMAND add_compile_options)
-	function(add_compile_options)
-		foreach(arg ${ARGN})
-			set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${arg}" PARENT_SCOPE)
-			set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${arg}" PARENT_SCOPE)
-		endforeach()
-	endfunction()
-endif()
-
 option(LINUX_RELEASE_BINS "Set RPATH to \$ORIGIN/libs/ for Linux binary releases" OFF)
-
-set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/sys/cmake")
 
 if(LINUX_RELEASE_BINS)
 	message(STATUS "Setting RPATH to \$ORIGIN/libs/ so you can put dependencies in there")
@@ -44,20 +55,17 @@ endif()
 set(DHEWM3BINARY "dhewm3")
 
 include(CheckCXXCompilerFlag)
-include(GNUInstallDirs OPTIONAL RESULT_VARIABLE GNUINSTALLDIRS)
-include(TestBigEndian)
+include(GNUInstallDirs)
 
 option(CORE			"Build the core" ON)
 option(GAME			"Build the game framework library" ON)
 if(MSVC)
-	option(TOOLS		"Build the tools game code (Visual Studio+SDL2/SDL3 only)" OFF)
+	option(TOOLS		"Build the tools game code (Visual Studio only)" OFF)
 endif()
 option(DEDICATED	"Build the dedicated server" OFF)
 option(QT_VIEWPORT	"Build the prototype of the engine's view in a Qt window (requires Qt 6)" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
-option(SDL2			"Use SDL2 instead of SDL1.2" ON)
-option(SDL3			"Use SDL3 instead of SDL2 or SDL1.2" OFF)
-option(IMGUI		"Build with Dear ImGui integration - requires SDL2/SDL3 and C++11" ON)
+option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
 
 option(TRACY		"Build and integrate the Tracy profiler, requires HARDLINK_GAME" OFF)
@@ -86,13 +94,8 @@ endif()
 # target cpu
 set(cpu ${CMAKE_SYSTEM_PROCESSOR})
 
-# Originally, ${CMAKE_SYSTEM_PROCESSOR} was supposed to contain the *target* CPU, according to CMake's documentation.
-# As far as I can tell this has always been broken (always returns host CPU) at least on Windows
-# (see e.g. https://cmake.org/pipermail/cmake-developers/2014-September/011405.html) and wasn't reliable on
-# other systems either, for example on Linux with 32bit userland but 64bit kernel it returned the kernel CPU type
-# (e.g. x86_64 instead of i686). Instead of fixing this, CMake eventually updated their documentation in 3.20,
-# now it's officially the same as CMAKE_HOST_SYSTEM_PROCESSOR except when cross-compiling (where it's explicitly set)
-# So we gotta figure out the actual target CPU type ourselves.. (why am I sticking to this garbage buildsystem?)
+# CMAKE_SYSTEM_PROCESSOR is the CPU of the host, unless CMake is cross-compiling.
+# So we gotta figure out the actual target CPU type ourselves.
 if(NOT (CMAKE_SYSTEM_PROCESSOR STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR))
 	# special case: cross-compiling, here CMAKE_SYSTEM_PROCESSOR should be correct, hopefully
 	# (just leave cpu at ${CMAKE_SYSTEM_PROCESSOR})
@@ -118,9 +121,7 @@ else() # not MSVC and not cross-compiling, assume GCC or clang (-compatible), se
 	endif()
 endif()
 
-if(cpu STREQUAL "powerpc")
-	set(cpu "ppc")
-elseif(cpu STREQUAL "aarch64")
+if(cpu STREQUAL "aarch64")
 	# "arm64" is more obvious, and some operating systems (like macOS) use it instead of "aarch64"
 	set(cpu "arm64")
 elseif(cpu MATCHES "i.86")
@@ -162,68 +163,8 @@ else()
 	endif()
 endif()
 
-# build type
-if(NOT CMAKE_BUILD_TYPE)
-	set(CMAKE_BUILD_TYPE "RelWithDebInfo")
-endif()
-
-# precompiled libraries from the dhewm3-libs repo
-if(DHEWM3LIBS)
-	if(CMAKE_CROSSCOMPILING)
-		set(CMAKE_FIND_ROOT_PATH ${DHEWM3LIBS})
-	else()
-		set(ENV{CMAKE_PREFIX_PATH} ${DHEWM3LIBS})
-	endif()
-
-	# these are too stupid, give them a hint
-	set(ENV{OPENALDIR} ${DHEWM3LIBS})
-	set(ENV{SDLDIR} ${DHEWM3LIBS})
-	set(ENV{SDL2DIR} ${DHEWM3LIBS})
-endif()
-
-if(CMAKE_MAJOR_VERSION LESS 3 OR ( CMAKE_MAJOR_VERSION EQUAL 3 AND CMAKE_MINOR_VERSION LESS 8 ))
-	# cmake < 3.8 doesn't support source_group(TREE ...) so replace it with a dummy
-	# (it's only cosmetical anyway, to make source files show up properly in Visual Studio)
-	function(source_group)
-	endfunction()
-	message(STATUS "Using CMake < 3.8, doesn't support source_group(TREE ...), replacing it with a dummy")
-	message(STATUS "  (this is only relevants for IDEs, doesn't matter for just compiling dhewm3)")
-#else()
-#	message(STATUS "Using CMake >= 3.8, supports source_group(TREE ...)")
-endif()
-
-# libs
-find_package(OpenAL REQUIRED)
-include_directories(${OPENAL_INCLUDE_DIR})
-
-if (SDL3)
-	if(SDL2)
-		message(WARNING "You enabled both SDL2 and SDL3. Only one can be used at a time, disabling SDL2")
-		set(SDL2 OFF CACHE BOOL "Use SDL2 (make sure SDL3 is disabled!)" FORCE)
-	endif()
-	# 1. Look for a SDL3 package,
-	# 2. look for the SDL3-shared component, and
-	# 3. fail if the shared component cannot be found.
-	find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3-shared)
-	# TODO: include dirs?
-	set(SDLx_LIBRARY SDL3::SDL3)
-	add_definitions(-DD3_SDL3=1)
-elseif (SDL2)
-	# skip SDL2main
-	if(APPLE OR WIN32)
-		set(SDL2_BUILDING_LIBRARY TRUE)
-	endif()
-	find_package(SDL2 REQUIRED)
-	include_directories(${SDL2_INCLUDE_DIR})
-	set(SDLx_LIBRARY ${SDL2_LIBRARY})
-else()
-	# skip SDLmain
-	if(APPLE OR WIN32)
-		set(SDL_BUILDING_LIBRARY TRUE)
-	endif()
-	find_package(SDL REQUIRED)
-	include_directories(${SDL_INCLUDE_DIR})
-	set(SDLx_LIBRARY ${SDL_LIBRARY})
+if(ID_ENABLE_CURL)
+	set(curl_lib CURL::libcurl)
 endif()
 
 if(REPRODUCIBLE_BUILD)
@@ -232,79 +173,41 @@ if(REPRODUCIBLE_BUILD)
 endif()
 
 if(IMGUI)
-	if(SDL2 OR SDL3)
-		# we need C++11 for ImGui
-		set (CMAKE_CXX_STANDARD 11)
-		message(STATUS "Dear ImGui integration enabled")
-		if(AROS)
-			add_definitions(-DIMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
-		endif()
-	else()
-		message(WARNING "Disabling IMGUI because SDL1.2 is used - it needs SDL2 or SDL3!")
-		set(IMGUI OFF)
-		add_definitions(-DIMGUI_DISABLE)
-	endif()
+	message(STATUS "Dear ImGui integration enabled")
 else()
 	message(STATUS "Dear ImGui integration disabled")
 	add_definitions(-DIMGUI_DISABLE)
 endif()
 
-if(NOT IMGUI)
-	# without ImGui C++98 should suffices, preserves compatibility
-	# with vintage system like PPC Macs
-	set (CMAKE_CXX_STANDARD 98)
-endif()
-
-if(DEFINED ENV{MSYSTEM})
-	message(STATUS "Detected MSYS or similar environment. Using alternate curl path")
-	set(CURL_NO_CURL_CMAKE ON)
-endif()
-
-find_package(CURL QUIET)
-if(CURL_FOUND)
-	set(ID_ENABLE_CURL ON)
-	include_directories(${CURL_INCLUDE_DIR})
-	message(STATUS "libcurl found and enabled")
-else()
-	message(WARNING "libcurl not found, server downloads won't be available (apart from that dhewm3 will work)")
-	set(ID_ENABLE_CURL OFF)
-	set(CURL_LIBRARY "")
-endif()
+set(CMAKE_CXX_STANDARD 11)
 
 if(TRACY)
-	if(CMAKE_MAJOR_VERSION LESS 3 OR ( CMAKE_MAJOR_VERSION EQUAL 3 AND CMAKE_MINOR_VERSION LESS 11 ))
-		message(WARNING "To build with support for Tracy, CMake 3.11 or newer is required (for the FetchContent module)!")
-		unset(TRACY)
-	else()
-		add_definitions(-DTRACY_ENABLE=1)
-		# on demand has some overhead per sample, but when it's disabled and dhewm3 is started
-		# without the viewer it'll cache all the measurement data until the viewer connects
-		# which will eat lots of RAM (growing the longer the game runs)
-		add_definitions(-DTRACY_ON_DEMAND=1)
-		option(TRACY_ENABLE "" ON)
-		include(FetchContent)
-		FetchContent_Declare(
-			tracy
-			GIT_REPOSITORY https://github.com/wolfpld/tracy.git
-			GIT_TAG v0.12.2
-			#GIT_TAG master
-			GIT_SHALLOW TRUE
-			GIT_PROGRESS TRUE
-		)
-		FetchContent_MakeAvailable(tracy)
+	add_definitions(-DTRACY_ENABLE=1)
+	# on demand has some overhead per sample, but when it's disabled and dhewm3 is started
+	# without the viewer it'll cache all the measurement data until the viewer connects
+	# which will eat lots of RAM (growing the longer the game runs)
+	add_definitions(-DTRACY_ON_DEMAND=1)
+	option(TRACY_ENABLE "" ON)
+	FetchContent_Declare(
+		tracy
+		GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+		GIT_TAG v0.12.2
+		#GIT_TAG master
+		GIT_SHALLOW TRUE
+		GIT_PROGRESS TRUE
+	)
+	FetchContent_MakeAvailable(tracy)
 
-		# make sure tracy/Tracy.hpp can be included everywhere, not just in dhewm3(ded) source
-		FetchContent_GetProperties(tracy SOURCE_DIR tracy_src)
-		include_directories("${tracy_src}/public")
+	# make sure tracy/Tracy.hpp can be included everywhere, not just in dhewm3(ded) source
+	FetchContent_GetProperties(tracy SOURCE_DIR tracy_src)
+	include_directories("${tracy_src}/public")
 
-		# link it into the executables
-		set(sys_libs ${sys_libs} TracyClient)
+	# link it into the executables
+	set(sys_libs ${sys_libs} TracyClient)
 
-		# to get calltraces for every sampled "zone" (expensive!)
-		#add_definitions(-DTRACY_CALLSTACK=10)
-	endif()
+	# to get calltraces for every sampled "zone" (expensive!)
+	#add_definitions(-DTRACY_CALLSTACK=10)
 endif()
-
 
 set(D3_COMPILER_IS_CLANG FALSE)
 set(D3_COMPILER_IS_GCC_OR_CLANG FALSE)
@@ -351,8 +254,7 @@ unset(compiler_id_lower)
 
 endif() # not MSVC
 
-TEST_BIG_ENDIAN(is_big_endian)
-if(is_big_endian)
+if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
 	message(STATUS "Detected Big Endian architecture, setting -DD3_IS_BIG_ENDIAN=1")
 	add_definitions(-DD3_IS_BIG_ENDIAN=1)
 else()
@@ -427,7 +329,7 @@ if(D3_COMPILER_IS_GCC_OR_CLANG)
 		set(sys_libs ${sys_libs} -fsanitize=undefined)
 	endif()
 
-	if(NOT AROS AND NOT WIN32)
+	if(NOT WIN32)
 		CHECK_CXX_COMPILER_FLAG("-fvisibility=hidden" cxx_has_fvisibility)
 		if(NOT cxx_has_fvisibility)
 			message(FATAL_ERROR "Compiler does not support -fvisibility")
@@ -462,43 +364,8 @@ if(D3_COMPILER_IS_GCC_OR_CLANG)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c++20-compat")
 	endif()
 
-	if(AROS)
-		set(CMAKE_SHARED_LIBRARY_SUFFIX ".aros-${cpu}")
-		add_definitions(-DIOAPI_NO_64)
-	elseif(APPLE)
+	if(APPLE)
 		add_definitions(-DMACOS_X=1)
-
-		# current versions of libc++ don't support older ones, and Qt 6 needs at least this
-		set(MACOS_MIN_VERSION 13.0)
-
-		if(cpu STREQUAL "x86_64")
-			add_compile_options(-arch x86_64 -mmacosx-version-min=${MACOS_MIN_VERSION})
-			set(ldflags "${ldflags} -arch x86_64 -mmacosx-version-min=${MACOS_MIN_VERSION}")
-		elseif(cpu STREQUAL "arm64")
-			add_compile_options(-arch arm64 -mmacosx-version-min=${MACOS_MIN_VERSION})
-			set(ldflags "${ldflags} -arch arm64 -mmacosx-version-min=${MACOS_MIN_VERSION}")
-		elseif(cpu STREQUAL "x86")
-			CHECK_CXX_COMPILER_FLAG("-arch i386" cxx_has_arch_i386)
-			if(cxx_has_arch_i386)
-				add_compile_options(-arch i386)
-				set(ldflags "${ldflags} -arch i386")
-			endif()
-
-			add_compile_options(-mmacosx-version-min=10.4)
-			set(ldflags "${ldflags} -mmacosx-version-min=10.4")
-		elseif(cpu STREQUAL "ppc")
-			CHECK_CXX_COMPILER_FLAG("-arch ppc" cxx_has_arch_ppc)
-			if(cxx_has_arch_ppc)
-				add_compile_options(-arch ppc -mone-byte-bool)
-				set(ldflags "${ldflags} -arch ppc -mone-byte-bool")
-			endif()
-
-			add_compile_options(-mmacosx-version-min=10.4)
-			set(ldflags "${ldflags} -mmacosx-version-min=10.4")
-		else()
-			message(FATAL_ERROR "Unsupported CPU architecture for OSX")
-		endif()
-
 		set(sys_libs ${sys_libs} "-framework Carbon -framework Cocoa -framework IOKit")
 	elseif(WIN32)
 		# use 8MB stack instead of 1MB, so big models don't overflow it with _alloca()
@@ -527,16 +394,11 @@ elseif(MSVC)
 	add_compile_options(/wd4068) # unknown pragma
 	add_compile_options(/wd4458) # declaration of 'variable' hides class member
 	add_definitions(-D_ALLOW_KEYWORD_MACROS) # because of the "#define private public" and "#define protected public" in TypeInfo.cpp
-	set(CMAKE_C_FLAGS_DEBUG "-D_DEBUG /Od /Zi /MDd")
+	# the debug information is set by CMAKE_MSVC_DEBUG_INFORMATION_FORMAT above
+	set(CMAKE_C_FLAGS_DEBUG "-D_DEBUG /Od /MDd")
 	set(CMAKE_C_FLAGS_RELEASE "/Ox /Oy /MD")
-	set(CMAKE_C_FLAGS_RELWITHDEBINFO "/Ox /Oy /Zi /MD")
+	set(CMAKE_C_FLAGS_RELWITHDEBINFO "/Ox /Oy /MD")
 	set(CMAKE_C_FLAGS_MINSIZEREL "/Ox /Oy /Os /MD")
-	if(CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache")
-		# ccache can't cache objects whose debug info goes into a shared .pdb,
-		# so put it in the object files. The linker still creates the usual .pdb files
-		string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-		string(REPLACE "/Zi" "/Z7" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
-	endif()
 	# use 8MB stack instead of 1MB, so big models don't overflow it with _alloca()
 	set(ldflags "${ldflags} /STACK:8388608")
 else()
@@ -557,51 +419,20 @@ if(WIN32)
 	set(sys_libs ${sys_libs}
 		winmm
 		iphlpapi
-		wsock32
+		ws2_32
 		ole32
 	)
 endif()
 
 # optimize this source file even in debug builds, to make speed (esp. loading times) more bearable
 # used for libs integrated here like stb_* and miniz(ip)
-if(CMAKE_MAJOR_VERSION LESS 3 OR ( CMAKE_MAJOR_VERSION EQUAL 3 AND CMAKE_MINOR_VERSION LESS 11 ))
-	function(always_optimize_sourcefile srcfilename)
-		if(MSVC)
-			set_source_files_properties(${srcfilename} PROPERTIES COMPILE_FLAGS "/Ox")
-		else()
-			set_source_files_properties(${srcfilename} PROPERTIES COMPILE_FLAGS "-O2")
-		endif()
-	endfunction()
-else()
-	function(always_optimize_sourcefile srcfilename)
-		if(MSVC)
-			set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "/Ox")
-		else()
-			set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "-O2")
-		endif()
-	endfunction()
-endif()
-
-# fallback for cmake versions without GNUInstallDirs
-if(GNUINSTALLDIRS MATCHES "NOTFOUND")
-	set(CMAKE_INSTALL_BINDIR		"bin"
-		CACHE PATH "user executables (bin)")
-	set(CMAKE_INSTALL_LIBDIR		"lib${LIB_SUFFIX}"
-		CACHE PATH "object code libraries (lib${LIB_SUFFIX})")
-	set(CMAKE_INSTALL_DATAROOTDIR	"share"
-		CACHE PATH "read-only architecture-independent data root (share)")
-	set(CMAKE_INSTALL_DATADIR		"${CMAKE_INSTALL_DATAROOTDIR}"
-		CACHE PATH "read-only architecture-independent data (DATAROOTDIR)")
-
-	mark_as_advanced(CMAKE_INSTALL_BINDIR CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_DATAROOTDIR CMAKE_INSTALL_DATADIR)
-	foreach(dir BINDIR LIBDIR DATAROOTDIR DATADIR)
-		if(NOT IS_ABSOLUTE ${CMAKE_INSTALL_${dir}})
-			set(CMAKE_INSTALL_FULL_${dir} "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_${dir}}")
-		else()
-			set(CMAKE_INSTALL_FULL_${dir} "${CMAKE_INSTALL_${dir}}")
-		endif()
-	endforeach()
-endif()
+function(always_optimize_sourcefile srcfilename)
+	if(MSVC)
+		set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "/Ox")
+	else()
+		set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "-O2")
+	endif()
+endfunction()
 
 set(bindir		"${CMAKE_INSTALL_FULL_BINDIR}")
 set(libdir		"${CMAKE_INSTALL_FULL_LIBDIR}/dhewm3")
@@ -889,13 +720,8 @@ add_globbed_headers(src_idlib "idlib")
 
 if(IMGUI)
 
-	if(SDL3)
-		set(src_imgui libs/imgui/backends/imgui_impl_sdl3.cpp)
-	else()
-		set(src_imgui libs/imgui/backends/imgui_impl_sdl2.cpp)
-	endif()
-
-set(src_imgui ${src_imgui}
+set(src_imgui
+	libs/imgui/backends/imgui_impl_sdl3.cpp
 	libs/imgui/backends/imgui_impl_opengl2.cpp
 	
 	libs/imgui/imgui.h
@@ -1100,27 +926,7 @@ else()
 endif()
 
 
-if(AROS)
-	set(DHEWM3BINARY "ADoom3")
-	set(sys_libs ${sys_libs} dynmod)
-
-	set(src_sys_base
-		sys/cpu.cpp
-		sys/threads.cpp
-		sys/events.cpp
-		sys/sys_local.cpp
-		sys/aros/aros_net.cpp
-		sys/aros/aros_signal.cpp
-		sys/aros/aros_main.cpp
-		 sys/aros/aros_dynmodcommon.cpp
-		sys/aros/aros_support.cpp
-		sys/aros/aros_dos.cpp
-	)
-
-	set(src_sys_core
-		sys/glimp.cpp
-	)
-elseif(APPLE)
+if(APPLE)
 	set(OSX_RESOURCE_FILES
 		"${CMAKE_SOURCE_DIR}/sys/osx/Doom3.icns"
 		"${CMAKE_SOURCE_DIR}/sys/osx/Doom 3.rsrc"
@@ -1157,11 +963,6 @@ elseif(WIN32)
 		sys/win32/win_shared.cpp
 		sys/win32/win_syscon.cpp
 	)
-
-	if(NOT SDL2 AND NOT SDL3)
-		# only SDL1.2 still uses SDL_win32_main.c
-		set(src_sys_base ${src_sys_base} sys/win32/SDL_win32_main.c)
-	endif()
 
 	# adding the few relevant headers in sys/ manually..
 	set(src_sys_base ${src_sys_base}
@@ -1203,19 +1004,9 @@ include_directories(${CMAKE_BINARY_DIR})
 include_directories(${CMAKE_SOURCE_DIR})
 
 add_library(idlib STATIC ${src_idlib})
-if(SDL3)
-	target_link_libraries(idlib SDL3::Headers) # so it can use SDL_Endian.h
-endif()
-if (AROS)
-	if(CMAKE_SYSTEM_PROCESSOR STREQUAL "i386")
-		set(AROS_ARCH "x86")
-	else()
-		set(AROS_ARCH ${CMAKE_SYSTEM_PROCESSOR})
-	endif()
-else()
-	if(D3_COMPILER_IS_GCC_OR_CLANG AND NOT MINGW)
-		set_target_properties(idlib PROPERTIES COMPILE_FLAGS "-fPIC")
-	endif()
+target_link_libraries(idlib SDL3::Headers) # so it can use SDL_Endian.h
+if(D3_COMPILER_IS_GCC_OR_CLANG AND NOT MINGW)
+	set_target_properties(idlib PROPERTIES COMPILE_FLAGS "-fPIC")
 endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
@@ -1236,10 +1027,8 @@ if(CORE)
 		${src_editor_tools}
 	)
 	
-	if(MSVC AND CMAKE_MAJOR_VERSION GREATER 3 OR ( CMAKE_MAJOR_VERSION EQUAL 3 AND CMAKE_MINOR_VERSION GREATER_EQUAL 6 ))
-		# CMake >= 3.6 supports setting the default project started for debugging (instead of trying to launch ALL_BUILD ...)
-		set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${DHEWM3BINARY})
-	endif()
+	# the project that Visual Studio starts for debugging (instead of trying to launch ALL_BUILD ...)
+	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${DHEWM3BINARY})
 
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui} ${src_editor_tools})
 
@@ -1256,9 +1045,9 @@ endif()
 
 	target_link_libraries(${DHEWM3BINARY}
 		idlib
-		${OPENAL_LIBRARY}
-		${CURL_LIBRARY}
-		${SDLx_LIBRARY}
+		OpenAL::OpenAL
+		${curl_lib}
+		SDL3::SDL3
 		${sys_libs}
 	)
 
@@ -1289,10 +1078,12 @@ else()
 	set_target_properties(${DHEWM3BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED;__DOOM_DLL__")
 endif()
 	set_target_properties(${DHEWM3BINARY}ded PROPERTIES LINK_FLAGS "${ldflags}")
+	# it only needs OpenAL's headers, the functions are in the stub
+	target_include_directories(${DHEWM3BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
 	target_link_libraries(${DHEWM3BINARY}ded
 		idlib
-		${CURL_LIBRARY}
-		${SDLx_LIBRARY}
+		${curl_lib}
+		SDL3::SDL3
 		${sys_libs}
 	)
 
@@ -1310,13 +1101,7 @@ if(QT_VIEWPORT)
 endif()
 
 if(GAME AND NOT HARDLINK_GAME)
-	if (AROS)
-		add_executable(game ${src_game} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
-		target_link_libraries(game idlib dynmodglue)
-		set_target_properties(game PROPERTIES OUTPUT_NAME "game.aros-${AROS_ARCH}")
-	else()
-		add_library(game SHARED ${src_game})
-	endif()
+	add_library(game SHARED ${src_game})
 	
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
 	
@@ -1325,11 +1110,7 @@ if(GAME AND NOT HARDLINK_GAME)
 	target_include_directories(game PRIVATE "${CMAKE_SOURCE_DIR}/game")
 	set_target_properties(game PROPERTIES LINK_FLAGS "${ldflags}")
 	set_target_properties(game PROPERTIES INSTALL_NAME_DIR "@executable_path")
-	if (AROS)
-		target_link_libraries(game idlib dynmod)
-	else()
-		target_link_libraries(game idlib)
-	endif()
+	target_link_libraries(game idlib)
 
 	if(NOT APPLE AND NOT WIN32)
 		install(TARGETS game

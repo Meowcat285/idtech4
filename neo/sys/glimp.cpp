@@ -28,15 +28,10 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/sys_sdl.h"
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-  // backwards-compat with SDL2
-  #define SDL_WINDOW_ALLOW_HIGHDPI SDL_WINDOW_HIGH_PIXEL_DENSITY
-  #define SDL_GL_DeleteContext SDL_GL_DestroyContext
-  typedef SDL_WindowFlags My_SDL_WindowFlags;
-#else // SDL1.2 or SDL2
-  // for compat with SDL3 - unfortunately SDL2 also has a SDL_WindowFlags type, but it's an enum
-  typedef Uint32 My_SDL_WindowFlags;
-#endif
+// backwards-compat with SDL2
+#define SDL_WINDOW_ALLOW_HIGHDPI SDL_WINDOW_HIGH_PIXEL_DENSITY
+#define SDL_GL_DeleteContext SDL_GL_DestroyContext
+typedef SDL_WindowFlags My_SDL_WindowFlags;
 
 #include "sys/platform.h"
 #include "framework/Licensee.h"
@@ -49,9 +44,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/win32/win_local.h"
 
 // SDL3 doesn't have SDL_syswm.h
-#if ! SDL_VERSION_ATLEAST(3, 0, 0)
-  #include <SDL_syswm.h>
-#endif
 
 // from SDL_windowsopengl.h (internal SDL2 header)
 #ifndef WGL_ARB_pixel_format
@@ -113,16 +105,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #endif // _WIN32 and ID_ALLOW_TOOLS
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 static SDL_Window *window = NULL;
 static SDL_GLContext context = NULL;
-#else
-static SDL_Surface *window = NULL;
-#define SDL_WINDOW_OPENGL SDL_OPENGL
-#define SDL_WINDOW_FULLSCREEN SDL_FULLSCREEN
-#endif
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 
 extern idCVar in_grabKeyboard;
 
@@ -138,41 +123,6 @@ static void SetSDLIcon()
 	SDL_DestroySurface(icon);
 }
 
-#else // SDL2 and SDL1.2
-
-static void SetSDLIcon()
-{
-	Uint32 rmask, gmask, bmask, amask;
-
-	// ok, the following is pretty stupid.. SDL_CreateRGBSurfaceFrom() pretends to use a void* for the data,
-	// but it's really treated as endian-specific Uint32* ...
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-	rmask = 0xff000000;
-	gmask = 0x00ff0000;
-	bmask = 0x0000ff00;
-	amask = 0x000000ff;
-#else
-	rmask = 0x000000ff;
-	gmask = 0x0000ff00;
-	bmask = 0x00ff0000;
-	amask = 0xff000000;
-#endif
-
-	#include "doom_icon.h" // contains the struct d3_icon
-
-	SDL_Surface* icon = SDL_CreateRGBSurfaceFrom((void*)d3_icon.pixel_data, d3_icon.width, d3_icon.height,
-			d3_icon.bytes_per_pixel*8, d3_icon.bytes_per_pixel*d3_icon.width,
-			rmask, gmask, bmask, amask);
-
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-	SDL_SetWindowIcon(window, icon);
-#else
-	SDL_WM_SetIcon(icon, NULL);
-#endif
-
-	SDL_FreeSurface(icon);
-}
-#endif // SDL2 and SDL1.2
 
 /*
 ===================
@@ -188,23 +138,16 @@ bool GLimp_Init(glimpParms_t parms) {
 
 	if (parms.fullScreen == 1)
 	{
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		// in SDL3 windows with SDL_WINDOW_FULLSCREEN set are fullscreen-desktop by default
 		// and for exclusive fullscreen SDL_SetWindowFullscreenMode() must be called
 		// after creating the window, so only set the flag if we want fullscreen-desktop mode
 		if(parms.fullScreen && parms.fullScreenDesktop) {
 			flags |= SDL_WINDOW_FULLSCREEN;
 		}
-#elif SDL_VERSION_ATLEAST(2, 0, 0)
-		flags |= parms.fullScreenDesktop ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
-#else // SDL1.2
-		flags |= SDL_WINDOW_FULLSCREEN;
-#endif
 
 	}
 
 	r_windowResizable.ClearModified();
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 
 	if ( r_windowResizable.GetBool() ) {
@@ -233,11 +176,8 @@ bool GLimp_Init(glimpParms_t parms) {
 	 *       I don't enable this hack by default. If r_fillWindowAlphaChan == 1, it's enabled
 	 *       when creating the window, though.
 	 */
-  #ifdef SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY
+#ifdef SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY
 	SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "1");
-  #elif SDL_MAJOR_VERSION == 2 // little hack so this works if the SDL2 version used for building is older than runtime version
-	SDL_SetHint("SDL_VIDEO_EGL_ALLOW_TRANSPARENCY", "1");
-  #endif
 #endif
 
 	int colorbits = 24;
@@ -322,7 +262,6 @@ try_again:
 		SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, (multisamples > 1) ? 1 : 0);
 		SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, multisamples);
 
-#if SDL_VERSION_ATLEAST(2, 0, 0) // SDL2 and SDL3 window creation
 
 		if ( r_glDebugContext.GetBool() ) {
 			common->Printf( "Requesting an OpenGL Debug Context (r_glDebugContext is enabled)\n" );
@@ -338,17 +277,11 @@ try_again:
 		}
 
 		Uint32 selectedDisplay = 0;
-	#if SDL_VERSION_ATLEAST(2, 0, 4)
 		// try to put the window on the display the mousecursor currently is on
 		{
-		#if SDL_VERSION_ATLEAST(3, 0, 0)
 			float x, y;
 			int numDisplays = 0;
 			SDL_DisplayID* displayIDs = SDL_GetDisplays(&numDisplays);
-		#else // SDL2
-			int numDisplays = SDL_GetNumVideoDisplays();
-			int x, y;
-		#endif
 
 			SDL_GetGlobalMouseState(&x, &y);
 
@@ -356,7 +289,6 @@ try_again:
 			bool found = false;
 			for ( int j=0; j<numDisplays; ++j ) {
 				SDL_Rect rect;
-		#if SDL_VERSION_ATLEAST(3, 0, 0)
 				SDL_DisplayID displayId_x = displayIDs[j];
 				int numModes = 0;
 				SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(displayId_x, &numModes);
@@ -369,12 +301,6 @@ try_again:
 				if ( SDL_GetDisplayBounds(displayId_x, &rect) ) {
 					common->Printf("  Currently: %dx%d at (%d, %d) to (%d, %d)\n", rect.w, rect.h,
 					               rect.x, rect.y, rect.x+rect.w, rect.y+rect.h);
-		#else // SDL2
-				int displayId_x = j;
-				if (SDL_GetDisplayBounds(displayId_x, &rect) == 0) {
-					common->Printf(" %d: %dx%d at (%d, %d) to (%d, %d)\n", j, rect.w, rect.h,
-					               rect.x, rect.y, rect.x+rect.w, rect.y+rect.h);
-		#endif
 					if ( !found && x >= rect.x && x < rect.x + rect.w
 						&& y >= rect.y && y < rect.y + rect.h )
 					{
@@ -383,7 +309,6 @@ try_again:
 					}
 				}
 			}
-		#if SDL_VERSION_ATLEAST(3, 0, 0)
 			if(displayIDs != NULL) {
 				SDL_DisplayID displayID = displayIDs[selectedDisplay];
 				common->Printf("Will use display %u (%u) because mouse cursor is at (%g, %g).\n",
@@ -391,14 +316,8 @@ try_again:
 				selectedDisplay = displayID;
 				SDL_free(displayIDs);
 			}
-		#else // SDL2
-			common->Printf("Will use display %u because mouse cursor is at (%d, %d).\n",
-			               selectedDisplay, x, y);
-		#endif
 		}
-	#endif // SDL_VERSION_ATLEAST(2, 0, 4)
 
-	#if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_PropertiesID props = SDL_CreateProperties();
 		SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, ENGINE_VERSION);
 		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_UNDEFINED_DISPLAY(selectedDisplay));
@@ -477,101 +396,6 @@ try_again:
 			return false; // trying other color depth etc is unlikely to help with this issue
 		}
 
-	#else // SDL2
-		window = SDL_CreateWindow(ENGINE_VERSION,
-									SDL_WINDOWPOS_UNDEFINED_DISPLAY(selectedDisplay),
-									SDL_WINDOWPOS_UNDEFINED_DISPLAY(selectedDisplay),
-									parms.width, parms.height, flags);
-
-		if (!window) {
-			common->Warning("Couldn't set GL mode %d/%d/%d with %dx MSAA: %s",
-							channelcolorbits, tdepthbits, tstencilbits, multisamples, SDL_GetError());
-
-			// before trying to reduce color channel size or whatever, first try reducing MSAA, if possible
-			if(multisamples > 1) {
-				multisamples = (multisamples <= 2) ? 0 : (multisamples/2);
-
-				// using goto because enhancing that logic which reduces attributes
-				// based on i (so it'd first try reducing MSAA) would be too painful
-				goto try_again;
-			}
-
-			continue;
-		} else {
-			// creating the window succeeded, so adjust r_multiSamples to the value that was actually used
-			parms.multiSamples = multisamples;
-			r_multiSamples.SetInteger(multisamples);
-		}
-
-		/* Check if we're really in the requested display mode. There is
-		   (or was) an SDL bug were SDL switched into the wrong mode
-		   without giving an error code. See the bug report for details:
-		   https://bugzilla.libsdl.org/show_bug.cgi?id=4700 */
-		if ((flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) == SDL_WINDOW_FULLSCREEN)
-		{
-			SDL_DisplayMode real_mode;
-			if (SDL_GetWindowDisplayMode(window, &real_mode) != 0)
-			{
-				SDL_DestroyWindow(window);
-				window = NULL;
-				common->Warning("Can't get display mode: %s\n", SDL_GetError());
-				return false; // trying other color depth etc is unlikely to help with this issue
-			}
-			if ((real_mode.w != parms.width) || (real_mode.h != parms.height))
-			{
-				common->Warning("Current display mode isn't requested display mode\n");
-				common->Warning("Likely SDL bug #4700, trying to work around it..\n");
-				int dIdx = SDL_GetWindowDisplayIndex(window);
-				if(dIdx != selectedDisplay) {
-					common->Warning("Window's display index is %d, but we wanted %d!\n", dIdx, selectedDisplay);
-				}
-
-				/* Mkay, try to hack around that. */
-				SDL_DisplayMode wanted_mode = {};
-
-				wanted_mode.w = parms.width;
-				wanted_mode.h = parms.height;
-
-				if (SDL_SetWindowDisplayMode(window, &wanted_mode) != 0)
-				{
-					SDL_DestroyWindow(window);
-					window = NULL;
-
-					common->Warning("Can't force resolution to %ix%i: %s\n", parms.width, parms.height, SDL_GetError());
-
-					return false; // trying other color depth etc is unlikely to help with this issue
-				}
-
-				/* The SDL doku says, that SDL_SetWindowSize() shouldn't be
-				   used on fullscreen windows. But at least in my test with
-				   SDL 2.0.9 the subsequent SDL_GetWindowDisplayMode() fails
-				   if I don't call it. */
-				SDL_SetWindowSize(window, wanted_mode.w, wanted_mode.h);
-
-				if (SDL_GetWindowDisplayMode(window, &real_mode) != 0)
-				{
-					SDL_DestroyWindow(window);
-					window = NULL;
-
-					common->Warning("Can't get display mode: %s\n", SDL_GetError());
-
-					return false; // trying other color depth etc is unlikely to help with this issue
-				}
-
-				if ((real_mode.w != parms.width) || (real_mode.h != parms.height))
-				{
-					SDL_DestroyWindow(window);
-					window = NULL;
-
-					common->Warning("Still in wrong display mode: %ix%i instead of %ix%i\n",
-					                real_mode.w, real_mode.h, parms.width, parms.height);
-
-					return false; // trying other color depth etc is unlikely to help with this issue
-				}
-				common->Warning("Now we have the requested resolution (%d x %d)\n", parms.width, parms.height);
-			}
-		}
-	#endif // SDL2
 
 		context = SDL_GL_CreateContext(window);
 
@@ -592,73 +416,19 @@ try_again:
 		} else {
 			common->Printf( "Got a %swindow with resolution %g x %g\n", fsStr, glConfig.winWidth, glConfig.winHeight );
 		}
-#else // SDL1.2 window creation
-		SDL_WM_SetCaption(ENGINE_VERSION, ENGINE_VERSION);
-
-		SetSDLIcon(); // for SDL1.2  this must be done before creating the window
-
-		if (SDL_GL_SetAttribute(SDL_GL_SWAP_CONTROL, r_swapInterval.GetInteger()) < 0)
-			common->Warning("SDL_GL_SWAP_CONTROL not supported");
-
-		if ( r_glDebugContext.GetBool() ) {
-			common->Warning( "r_glDebugContext is set, but not supported by SDL1.2!\n" );
-		}
-
-		r_swapInterval.ClearModified();
-
-		window = SDL_SetVideoMode(parms.width, parms.height, colorbits, flags);
-		if (!window) {
-			common->DPrintf("Couldn't set GL mode %d/%d/%d: %s",
-							channelcolorbits, tdepthbits, tstencilbits, SDL_GetError());
-
-			// before trying to reduce color channel size or whatever, first try reducing MSAA, if possible
-			if(multisamples > 1) {
-				multisamples = (multisamples <= 2) ? 0 : (multisamples/2);
-
-				// using goto because enhancing that logic which reduces attributes
-				// based on i (so it'd first try reducing MSAA) would be too painful
-				goto try_again;
-			}
-
-			continue;
-		} else {
-			// creating the window succeeded, so adjust r_multiSamples to the value that was actually used
-			parms.multiSamples = multisamples;
-			r_multiSamples.SetInteger(multisamples);
-		}
-
-		glConfig.vidWidth = window->w;
-		glConfig.vidHeight = window->h;
-
-		glConfig.isFullscreen = (window->flags & SDL_FULLSCREEN) == SDL_FULLSCREEN;
-#endif
 
 #if defined(_WIN32) && defined(ID_ALLOW_TOOLS)
 
-#if ! SDL_VERSION_ATLEAST(2, 0, 0)
-	#error "dhewm3 only supports the tools with SDL2, not SDL1!"
-#endif
 
 		// The tools are Win32 specific.  If building the tools
 		// then we know we are win32 and we have to include this
 		// config to get the editors to work.
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		HWND hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
 		HDC hdc = (HDC)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HDC_POINTER, NULL);
 		if ( hwnd && hdc ) {
 			win32.hWnd = hwnd;
 			win32.hDC = hdc;
-#else // SDL2
-		// Get the HWND for later use.
-		SDL_SysWMinfo sdlinfo;
-		SDL_version sdlver;
-		SDL_VERSION(&sdlver);
-		sdlinfo.version = sdlver;
-		if (SDL_GetWindowWMInfo(window, &sdlinfo) && sdlinfo.subsystem == SDL_SYSWM_WINDOWS) {
-			win32.hWnd = sdlinfo.info.win.window;
-			win32.hDC = sdlinfo.info.win.hdc;
-#endif
 			// NOTE: hInstance is set in main()
 			win32.hGLRC = qwglGetCurrentContext();
 
@@ -774,24 +544,14 @@ try_again:
 		// for r_fillWindowAlphaChan -1, see also the big comment above
 		glConfig.shouldFillWindowAlpha = false;
 		glConfig.isWayland = false;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 		const char* videoDriver = SDL_GetCurrentVideoDriver();
 		if (idStr::Icmp(videoDriver, "wayland") == 0) {
-	#if SDL_MAJOR_VERSION == 2 // don't enable this hack by default with SDL3
-			glConfig.shouldFillWindowAlpha = true;
-	#endif
 			glConfig.isWayland = true;
 		}
-#endif
 
 		glConfig.haveDebugContext = false;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 		int cflags = 0;
-	#if SDL_VERSION_ATLEAST(3, 0, 0)
 		if ( SDL_GL_GetAttribute( SDL_GL_CONTEXT_FLAGS, &cflags ) ) {
-	#else // SDL2
-		if ( SDL_GL_GetAttribute( SDL_GL_CONTEXT_FLAGS, &cflags ) == 0 ) {
-	#endif
 			glConfig.haveDebugContext = (cflags & SDL_GL_CONTEXT_DEBUG_FLAG) != 0;
 			if ( glConfig.haveDebugContext )
 				common->Printf( "Got a debug context!\n" );
@@ -799,7 +559,6 @@ try_again:
 				common->Warning( "Requested a debug context, but didn't get one!\n" );
 			}
 		}
-#endif
 		break;
 	}
 
@@ -808,10 +567,7 @@ try_again:
 		return false;
 	}
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-	// SDL1.2 has no context, and is not supported by ImGui anyway
 	D3::ImGuiHooks::Init(window, context);
-#endif
 
 	return true;
 }
@@ -822,7 +578,6 @@ GLimp_SetScreenParms
 ===================
 */
 bool GLimp_SetScreenParms(glimpParms_t parms) {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	glimpParms_t curState = GLimp_GetCurState();
 
 	if( parms.multiSamples != -1 && parms.multiSamples != curState.multiSamples ) {
@@ -840,20 +595,14 @@ bool GLimp_SetScreenParms(glimpParms_t parms) {
 
 	if ( !parms.fullScreen ) { // we want windowed mode
 		if ( curState.fullScreen &&
-	#if SDL_VERSION_ATLEAST(3, 0, 0)
 			SDL_SetWindowFullscreen( window, 0 ) == false
-	#else
-			SDL_SetWindowFullscreen( window, 0 ) != 0
-	#endif
 		) {
 			common->Warning( "GLimp_SetScreenParms(): Couldn't switch to windowed mode, SDL error: %s\n", SDL_GetError() );
 			return false;
 		}
 		SDL_RestoreWindow( window ); // make sure we're not maximized, then setting the size wouldn't work
 		SDL_SetWindowSize( window, parms.width, parms.height );
-  #if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_SyncWindow( window );
-  #endif
 	} else { // we want some kind of fullscreen mode
 
 		// it's probably safest to first switch to windowed mode
@@ -861,7 +610,6 @@ bool GLimp_SetScreenParms(glimpParms_t parms) {
 			SDL_SetWindowFullscreen( window, 0 );
 		}
 
-	#if SDL_VERSION_ATLEAST(3, 0, 0)
 		if ( wantFullscreenDesktop ) {
 			SDL_SetWindowFullscreenMode( window, NULL ); // setting it to NULL enables fullscreen desktop mode
 			SDL_SetWindowFullscreen( window, true );
@@ -914,59 +662,12 @@ bool GLimp_SetScreenParms(glimpParms_t parms) {
 			}
 		}
 
-	#else // SDL2
-		if ( wantFullscreenDesktop ) {
-			if ( SDL_SetWindowFullscreen( window, SDL_WINDOW_FULLSCREEN_DESKTOP ) != 0 ) {
-				common->Warning( "GLimp_SetScreenParms(): Couldn't switch to fullscreen desktop mode, SDL error: %s\n", SDL_GetError() );
-				return false;
-			}
-		} else { // want real fullscreen
-			SDL_DisplayMode wanted_mode = {};
-
-			wanted_mode.w = parms.width;
-			wanted_mode.h = parms.height;
-
-			// TODO: refresh rate? parms.displayHz should probably try to get most similar mode before trying to set it?
-
-			if ( SDL_SetWindowDisplayMode( window, &wanted_mode ) != 0 )
-			{
-				common->Warning("GLimp_SetScreenParms(): Can't set fullscreen resolution to %ix%i: %s\n", wanted_mode.w, wanted_mode.h, SDL_GetError());
-				return false;
-			}
-
-			SDL_SetWindowFullscreen( window, SDL_WINDOW_FULLSCREEN );
-
-			/* The SDL doku says, that SDL_SetWindowSize() shouldn't be
-			   used on fullscreen windows. But at least in my test with
-			   SDL 2.0.9 the subsequent SDL_GetWindowDisplayMode() fails
-			   if I don't call it. */
-			SDL_SetWindowSize( window, wanted_mode.w, wanted_mode.h );
-
-			SDL_DisplayMode real_mode = {};
-			if ( SDL_GetWindowDisplayMode( window, &real_mode ) != 0 )
-			{
-				common->Warning( "GLimp_SetScreenParms(): Can't get display mode: %s\n", SDL_GetError() );
-				return false; // trying other color depth etc is unlikely to help with this issue
-			}
-
-			if ( (real_mode.w != wanted_mode.w) || (real_mode.h != wanted_mode.h) )
-			{
-				common->Warning( "GLimp_SetScreenParms(): Still in wrong display mode: %ix%i instead of %ix%i\n",
-				                 real_mode.w, real_mode.h, wanted_mode.w, wanted_mode.h );
-
-				return false;
-			}
-		}
-	#endif // SDL2
 	}
 
 	glConfig.isFullscreen = (SDL_GetWindowFlags( window ) & SDL_WINDOW_FULLSCREEN) != 0;
 
 	return true;
 
-#else // SDL1.2 - I don't feel like implementing this for old SDL, just do a full vid_restart, like before
-	return false;
-#endif
 }
 
 float GLimp_GetDisplayRefresh()
@@ -974,7 +675,6 @@ float GLimp_GetDisplayRefresh()
 	if ( window == NULL ) {
 		return -1.0f; // TODO: or 0? this is special though and ideally shouldn't happen
 	}
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	My_SDL_WindowFlags winFlags = SDL_GetWindowFlags( window );
 	bool isFullscreen = (winFlags & SDL_WINDOW_FULLSCREEN) != 0;
 	if ( isFullscreen ) {
@@ -999,31 +699,6 @@ float GLimp_GetDisplayRefresh()
 		return 0.0f;
 	}
 	return mode->refresh_rate;
-#elif SDL_VERSION_ATLEAST(2, 0, 0)
-	My_SDL_WindowFlags winFlags = SDL_GetWindowFlags( window );
-	bool isFullScreen = (winFlags & SDL_WINDOW_FULLSCREEN) != 0;
-	bool isFullScreenDesktop = (winFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
-	if ( isFullScreen && !isFullScreenDesktop ) { // I think SDL_GetWindowDisplayMode() is only for "real" fullscreen?
-		SDL_DisplayMode real_mode = {};
-		if ( SDL_GetWindowDisplayMode( window, &real_mode ) == 0 ) {
-			return real_mode.refresh_rate;
-		} else {
-			common->Warning( "GLimp_GetDisplayRefresh(): Can't get display mode: %s\n", SDL_GetError() );
-		}
-	}
-	// if we get here, it's windowed mode or fullscreen desktop
-	SDL_DisplayMode real_mode = {};
-	int displayIndex = SDL_GetWindowDisplayIndex( window );
-	if ( displayIndex < 0 ) {
-		common->Warning( "GLimp_GetDisplayRefresh(): Can't get display index for window, falling back to first one: %s\n", SDL_GetError() );
-		displayIndex = 0;
-	}
-	if ( SDL_GetDesktopDisplayMode(displayIndex, &real_mode) == 0 ) {
-		return real_mode.refresh_rate;
-	}
-#endif
-	// NOTE: SDL1.2 doesn't support querying (nor setting) this, as far as I can tell
-	return 0.0f;
 }
 
 // sets a glimpParms_t based on the current true state (according to SDL)
@@ -1033,12 +708,10 @@ glimpParms_t GLimp_GetCurState()
 {
 	glimpParms_t ret = {};
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	My_SDL_WindowFlags winFlags = SDL_GetWindowFlags( window );
 	ret.fullScreen = (winFlags & SDL_WINDOW_FULLSCREEN) != 0;
 	int curMultiSamples = 0;
 
-  #if SDL_VERSION_ATLEAST(3, 0, 0)
 	if ( SDL_GL_GetAttribute( SDL_GL_MULTISAMPLEBUFFERS, &curMultiSamples ) && curMultiSamples > 0 ) {
 		if ( ! SDL_GL_GetAttribute( SDL_GL_MULTISAMPLESAMPLES, &curMultiSamples ) ) {
 			curMultiSamples = 0; // SDL_GL_GetAttribute() call failed, assume no MSAA
@@ -1059,27 +732,6 @@ glimpParms_t GLimp_GetCurState()
 			ret.fullScreenDesktop = true;
 		}
 	}
-  #else // SDL2
-	if ( SDL_GL_GetAttribute( SDL_GL_MULTISAMPLEBUFFERS, &curMultiSamples ) == 0 && curMultiSamples > 0 ) {
-		if ( SDL_GL_GetAttribute( SDL_GL_MULTISAMPLESAMPLES, &curMultiSamples ) != 0 ) {
-			curMultiSamples = 0; // SDL_GL_GetAttribute() call failed, assume no MSAA
-		}
-	} else {
-		curMultiSamples = 0; // SDL_GL_GetAttribute() call failed, assume no MSAA
-	}
-
-	ret.fullScreenDesktop = (winFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
-	if ( ret.fullScreen && !ret.fullScreenDesktop ) { // I think SDL_GetWindowDisplayMode() is only for "real" fullscreen?
-		SDL_DisplayMode real_mode = {};
-		if ( SDL_GetWindowDisplayMode( window, &real_mode ) == 0 ) {
-			ret.width = real_mode.w;
-			ret.height = real_mode.h;
-			ret.displayHz = real_mode.refresh_rate;
-		} else {
-			common->Warning( "GLimp_GetCurState(): Can't get display mode: %s\n", SDL_GetError() );
-		}
-	}
-  #endif
 
 	ret.multiSamples = curMultiSamples;
 
@@ -1094,9 +746,6 @@ glimpParms_t GLimp_GetCurState()
 	assert( ret.width == glConfig.winWidth && ret.height == glConfig.winHeight );
 	assert( ret.fullScreen == glConfig.isFullscreen );
 
-#else
-	assert( 0 && "Don't use GLimp_GetCurState() with SDL1.2 !" );
-#endif
 
 	return ret;
 }
@@ -1112,7 +761,6 @@ void GLimp_Shutdown() {
 
 	common->Printf("Shutting down OpenGL subsystem\n");
 
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	if (context) {
 		SDL_GL_DeleteContext(context);
 		context = NULL;
@@ -1122,7 +770,6 @@ void GLimp_Shutdown() {
 		SDL_DestroyWindow(window);
 		window = NULL;
 	}
-#endif
 }
 
 /*
@@ -1132,24 +779,13 @@ GLimp_SwapBuffers
 */
 void GLimp_SwapBuffers() {
 	D3P_BeginCPUSample(SDL_GL_SwapWindow);
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	SDL_GL_SwapWindow(window);
-#else
-	SDL_GL_SwapBuffers();
-#endif
 	D3P_EndCPUSample(SDL_GL_SwapWindow);
 
 	D3P_NAMED_FRAMEMARK("Render Frame");
 }
 
 // SDL3 doesn't support hardware gamma
-#if ! SDL_VERSION_ATLEAST(3, 0, 0)
-static bool gammaOrigError = false;
-static bool gammaOrigSet = false;
-static unsigned short gammaOrigRed[256];
-static unsigned short gammaOrigGreen[256];
-static unsigned short gammaOrigBlue[256];
-#endif
 
 /*
 =================
@@ -1157,37 +793,10 @@ GLimp_SetGamma
 =================
 */
 void GLimp_SetGamma(unsigned short red[256], unsigned short green[256], unsigned short blue[256]) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if ( ! r_gammaInShader.GetBool() ) {
 		common->Warning( "This build of dhewm3 uses SDL3, which does not support hardware gamma." );
 		common->Warning( "If you want to adjust gamma or brightness, enable r_gammaInShader" );
 	}
-#else // SDL2 and SDL1.2
-	if (!window) {
-		common->Warning("GLimp_SetGamma called without window");
-		return;
-	}
-
-	if ( !gammaOrigSet ) {
-		gammaOrigSet = true;
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-		if ( SDL_GetWindowGammaRamp( window, gammaOrigRed, gammaOrigGreen, gammaOrigBlue ) == -1 ) {
-#else
-		if ( SDL_GetGammaRamp( gammaOrigRed, gammaOrigGreen, gammaOrigBlue ) == -1 ) {
-#endif
-			gammaOrigError = true;
-			common->Warning( "Failed to get Gamma Ramp: %s\n", SDL_GetError() );
-		}
-	}
-
-
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-	if (SDL_SetWindowGammaRamp(window, red, green, blue))
-#else
-	if (SDL_SetGammaRamp(red, green, blue))
-#endif
-		common->Warning("Couldn't set gamma ramp: %s", SDL_GetError());
-#endif // SDL2 and SDL1.2
 }
 
 /*
@@ -1198,21 +807,6 @@ Restore original system gamma setting
 =================
 */
 void GLimp_ResetGamma() {
-#if ! SDL_VERSION_ATLEAST(3, 0, 0) // only for SDL2 and SDL1.2
-	if( gammaOrigError ) {
-		common->Warning( "Can't reset hardware gamma because getting the Gamma Ramp at startup failed!\n" );
-		common->Warning( "You might have to restart the game for gamma/brightness in shaders to work properly.\n" );
-		return;
-	}
-
-	if( gammaOrigSet ) {
-  #if SDL_VERSION_ATLEAST(2, 0, 0)
-		SDL_SetWindowGammaRamp( window, gammaOrigRed, gammaOrigGreen, gammaOrigBlue );
-  #else
-		SDL_SetGammaRamp( gammaOrigRed, gammaOrigGreen, gammaOrigBlue );
-  #endif
-	}
-#endif // ! SDL_VERSION_ATLEAST(3, 0, 0)
 }
 
 
@@ -1250,7 +844,6 @@ void GLimp_GrabInput(int flags) {
 		common->Warning("GLimp_GrabInput called without window");
 		return;
 	}
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (flags & GRAB_HIDECURSOR) {
 		SDL_HideCursor();
 	} else {
@@ -1269,43 +862,18 @@ void GLimp_GrabInput(int flags) {
 	} else {
 		SDL_StopTextInput( window );
 	}
-#elif SDL_VERSION_ATLEAST(2, 0, 0)
-	SDL_ShowCursor( (flags & GRAB_HIDECURSOR) ? SDL_DISABLE : SDL_ENABLE );
-	SDL_SetRelativeMouseMode( (flags & GRAB_RELATIVEMOUSE) ? SDL_TRUE : SDL_FALSE );
-	SDL_SetWindowGrab( window, (flags & GRAB_GRABMOUSE) ? SDL_TRUE : SDL_FALSE );
-	if (flags & GRAB_ENABLETEXTINPUT) {
-		SDL_StartTextInput();
-	} else {
-		SDL_StopTextInput();
-	}
-#else
-	SDL_ShowCursor( (flags & GRAB_HIDECURSOR) ? SDL_DISABLE : SDL_ENABLE );
-	// ignore GRAB_GRABMOUSE, SDL1.2 doesn't support grabbing without relative mode
-	// so only grab if we want relative mode
-	SDL_WM_GrabInput( (flags & GRAB_RELATIVEMOUSE) ? SDL_GRAB_ON : SDL_GRAB_OFF );
-#endif
 }
 
 static int cur_swapInterval = 0;
 bool GLimp_SetSwapInterval( int swapInterval )
 {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
-  #if SDL_VERSION_ATLEAST(3, 0, 0)
 	if ( ! SDL_GL_SetSwapInterval( swapInterval ) ) {
-  #elif SDL_VERSION_ATLEAST(2, 0, 0)
-	if ( SDL_GL_SetSwapInterval( swapInterval ) < 0 ) {
-  #endif
 		common->Warning( "SDL_GL_SetSwapInterval( %d ) not supported", swapInterval );
 		cur_swapInterval = 0;
 		return false;
 	}
 	cur_swapInterval = swapInterval;
 	return true;
-#else
-	common->Warning( "SDL1.2 does not support changing the swapinterval (vsync) on-the-fly!" );
-	cur_swapInterval = 0;
-	return false;
-#endif
 }
 
 int GLimp_GetSwapInterval()
@@ -1315,24 +883,14 @@ int GLimp_GetSwapInterval()
 
 bool GLimp_SetWindowResizable( bool enableResizable )
 {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_SetWindowResizable( window, enableResizable );
 	return true;
-#elif SDL_VERSION_ATLEAST(2, 0, 5)
-	SDL_SetWindowResizable( window, (SDL_bool)enableResizable );
-	return true;
-#else
-	common->Warning( "dhewm3 must be built with SDL 2.0.5 or newer to change resizability of existing windows!" );
-	return false;
-#endif
 }
 
 void GLimp_UpdateWindowSize()
 {
-#if SDL_VERSION_ATLEAST(2, 0, 0)
 	My_SDL_WindowFlags winFlags = SDL_GetWindowFlags( window );
 
-  #if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_GetWindowSizeInPixels( window, &glConfig.vidWidth, &glConfig.vidHeight );
 
 	const SDL_DisplayMode* fullscreenMode = SDL_GetWindowFullscreenMode( window );
@@ -1340,31 +898,10 @@ void GLimp_UpdateWindowSize()
 		glConfig.winWidth = fullscreenMode->w;
 		glConfig.winHeight = fullscreenMode->h;
 	}
-  #else // SDL2
-	SDL_GL_GetDrawableSize( window, &glConfig.vidWidth, &glConfig.vidHeight );
-	if ( (winFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN ) {
-		// real fullscreen mode => must use SDL_GetWindowDisplayMode()
-		// TODO: well, theoretically SDL_GetWindowSize() should work for fullscreen mode as well,
-		//       but not in all SDL versions, I think?
-		//  And in fact it seems like with "real" fullscreen windows on XWayland SDL_GetWindowSize()
-		//  returns the correct values and SDL_GetWindowDisplayMode() doesn't, when the fullscreen
-		//  resolution is lower than the desktop resolution.. it's kind of messy.
-		SDL_DisplayMode dm = {};
-		if ( SDL_GetWindowDisplayMode( window, &dm ) == 0 ) {
-			glConfig.winWidth = dm.w;
-			glConfig.winHeight = dm.h;
-			int ww=0, wh=0;
-			SDL_GetWindowSize( window, &ww, &wh );
-		} else {
-			common->Warning( "GLimp_UpdateWindowSize(): SDL_GetWindowDisplayMode() failed: %s\n", SDL_GetError() );
-		}
-	}
-  #endif // SDL2
 	  else {
 		int ww=0, wh=0;
 		SDL_GetWindowSize( window, &ww, &wh );
 		glConfig.winWidth = ww;
 		glConfig.winHeight = wh;
 	}
-#endif
 }

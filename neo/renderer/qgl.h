@@ -42,11 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 	#endif
 #endif
 
-#ifdef D3_SDL3
   #include <SDL3/SDL_opengl.h>
-#else // SDL1.2 or SDL2
-  #include <SDL_opengl.h>
-#endif
 
 #if defined( ID_DEDICATED ) && defined( _WIN32 )
 // restore WINGDIAPI
@@ -100,10 +96,6 @@ extern	void ( APIENTRY *qglColorTableEXT)( int, int, int, int, int, const void *
 extern	PFNGLACTIVESTENCILFACEEXTPROC	qglActiveStencilFaceEXT;
 
 // DG: couldn't find any extension for this, it's supported in GL2.0 and newer, incl OpenGL ES2.0
-// SE: work around missing function definition on legacy Mac OS X versions
-#if defined(OSX_TIGER) || defined(OSX_LEOPARD)
-typedef void (APIENTRYP PFNGLSTENCILOPSEPARATEPROC) (GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass);
-#endif
 extern PFNGLSTENCILOPSEPARATEPROC qglStencilOpSeparate;
 
 // ARB_texture_compression

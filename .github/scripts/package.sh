@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Creates the downloadable package(s) from a finished build, in build/packages/
 # usage: package.sh <linux|macos|windows> <arch> <version>
-# On Windows, LIBS_DIR must point to the dhewm3-libs directory for the architecture.
 set -euo pipefail
 
 os="$1"
@@ -11,7 +10,10 @@ version="$3"
 cd "$(dirname "$0")/../.."
 
 name="dhewm3-$version-$os-$arch"
-bin=build
+bin=build/release
+if [ "$os-$arch" = windows-x86 ]; then
+	bin=build/release-x86
+fi
 staging=build/staging
 packages=build/packages
 pkg="$staging/$name"
@@ -22,8 +24,8 @@ case "$os" in
 	linux)
 		exe=
 		lib=.so
-		notes="Needs SDL2, OpenAL Soft and libcurl from your distribution, on Debian and Ubuntu:
-  sudo apt install libsdl2-2.0-0 libopenal1 libcurl4"
+		notes="Needs OpenAL Soft and libcurl from your distribution, on Debian and Ubuntu:
+  sudo apt install libopenal1 libcurl4"
 		;;
 	macos)
 		exe=.app
@@ -54,6 +56,15 @@ cp "$bin/game$lib" "$pkg/"
 cp -R base samples "$pkg/"
 
 cp COPYING.txt "$pkg/"
+# licenses of the libraries that are a part of the executables
+mkdir "$pkg/licenses"
+for library in sdl3 openal curl; do
+	if [ -d "$bin/_deps/$library-src" ]; then
+		cat "$bin/_deps/$library-src"/{LICENSE.txt,COPYING} 2> /dev/null > "$pkg/licenses/$library.txt" || true
+		# fails if there was neither of these files
+		[ -s "$pkg/licenses/$library.txt" ]
+	fi
+done
 cp Changelog.md "$pkg/Changelog.txt"
 cp Configuration.md "$pkg/Configuration.txt"
 {
@@ -71,24 +82,15 @@ case "$os" in
 		;;
 	macos)
 		app="$pkg/dhewm3.app"
-		# put the Homebrew libraries into the app, so it runs without Homebrew
-		dylibbundler -b -cd -x "$app/Contents/MacOS/dhewm3" \
-			-d "$app/Contents/Frameworks" -p @executable_path/../Frameworks
-		# Homebrew's SDL2 is a wrapper that loads SDL3 at runtime, so dylibbundler doesn't see it.
-		# SDL2 first looks for SDL3 in its own directory
-		cp -L "$(brew --prefix sdl3)/lib/libSDL3.dylib" "$app/Contents/Frameworks/"
-		chmod u+w "$app/Contents/Frameworks/libSDL3.dylib"
-		install_name_tool -id @executable_path/../Frameworks/libSDL3.dylib "$app/Contents/Frameworks/libSDL3.dylib"
 		codesign --force --deep --sign - "$app"
 		codesign --verify --deep --strict "$app"
 		if find "$pkg" -type f \( -name '*.dylib' -o -name dhewm3 \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
-			echo "the package still needs the Homebrew libraries above" >&2
+			echo "the package needs the Homebrew libraries above" >&2
 			exit 1
 		fi
 		ditto -c -k --keepParent "$pkg" "$packages/$name.zip"
 		;;
 	windows)
-		cp "$LIBS_DIR"/bin/{OpenAL32,SDL2,libcurl-4}.dll "$pkg/"
 		mkdir "$staging/$name-debugsyms"
 		cp "$bin"/*.pdb "$staging/$name-debugsyms/"
 		cd "$staging"

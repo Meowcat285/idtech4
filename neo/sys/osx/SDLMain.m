@@ -10,16 +10,12 @@
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-#ifdef D3_SDL3
-  #include <SDL3/SDL.h>
-  // as SDL.h doesn't implicitly include SDL_main.h anymore,
-  // declare SDL_main() here. I think it's the only part of SDL_main.h we used,
-  // we implement it in DOOMController.mm an call it here in applicationDidFinishLaunching
-  // (this is plain Objective-C, so no extern "C" here)
-  extern int SDL_main( int argc, char *argv[] );
-#else // SDL2 and SDL1.2
-  #include "SDL.h"
-#endif
+#include <SDL3/SDL.h>
+// as SDL.h doesn't implicitly include SDL_main.h anymore,
+// declare SDL_main() here. I think it's the only part of SDL_main.h we used,
+// we implement it in DOOMController.mm an call it here in applicationDidFinishLaunching
+// (this is plain Objective-C, so no extern "C" here)
+extern int SDL_main( int argc, char *argv[] );
 #include "SDLMain.h"
 #include <sys/param.h> /* for MAXPATHLEN */
 #include <unistd.h>
@@ -90,11 +86,7 @@ static NSString *getApplicationName(void)
     /* Post a SDL_QUIT event */
     SDL_Event event;
     SDL_memset(&event, 0, sizeof(event));
-#ifdef D3_SDL3
     event.type = SDL_EVENT_QUIT;
-#else
-    event.type = SDL_QUIT;
-#endif
     SDL_PushEvent(&event);
 }
 @end

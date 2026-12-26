@@ -3,35 +3,25 @@
 
 #include "sys_sdl.h"
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-  // compat with SDL2
-  #define SDL_TEXTINPUT SDL_EVENT_TEXT_INPUT
-  #define SDL_CONTROLLERAXISMOTION SDL_EVENT_GAMEPAD_AXIS_MOTION
-  #define SDL_CONTROLLERBUTTONDOWN SDL_EVENT_GAMEPAD_BUTTON_DOWN
-  #define SDL_MOUSEBUTTONDOWN SDL_EVENT_MOUSE_BUTTON_DOWN
-  #define SDL_MOUSEMOTION SDL_EVENT_MOUSE_MOTION
-  #define SDL_MOUSEWHEEL SDL_EVENT_MOUSE_WHEEL
-  #define SDL_KEYDOWN SDL_EVENT_KEY_DOWN
-#endif
+// compat with SDL2
+#define SDL_TEXTINPUT SDL_EVENT_TEXT_INPUT
+#define SDL_CONTROLLERAXISMOTION SDL_EVENT_GAMEPAD_AXIS_MOTION
+#define SDL_CONTROLLERBUTTONDOWN SDL_EVENT_GAMEPAD_BUTTON_DOWN
+#define SDL_MOUSEBUTTONDOWN SDL_EVENT_MOUSE_BUTTON_DOWN
+#define SDL_MOUSEMOTION SDL_EVENT_MOUSE_MOTION
+#define SDL_MOUSEWHEEL SDL_EVENT_MOUSE_WHEEL
+#define SDL_KEYDOWN SDL_EVENT_KEY_DOWN
 
 
 #include "sys_imgui.h"
 
 #include "../libs/imgui/backends/imgui_impl_opengl2.h"
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-  #include "../libs/imgui/backends/imgui_impl_sdl3.h"
-  #define ImGui_ImplSDLx_InitForOpenGL ImGui_ImplSDL3_InitForOpenGL
-  #define ImGui_ImplSDLx_Shutdown ImGui_ImplSDL3_Shutdown
-  #define ImGui_ImplSDLx_NewFrame ImGui_ImplSDL3_NewFrame
-  #define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL3_ProcessEvent
-#else
-  #include "../libs/imgui/backends/imgui_impl_sdl2.h"
-  #define ImGui_ImplSDLx_InitForOpenGL ImGui_ImplSDL2_InitForOpenGL
-  #define ImGui_ImplSDLx_Shutdown ImGui_ImplSDL2_Shutdown
-  #define ImGui_ImplSDLx_NewFrame ImGui_ImplSDL2_NewFrame
-  #define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL2_ProcessEvent
-#endif
+#include "../libs/imgui/backends/imgui_impl_sdl3.h"
+#define ImGui_ImplSDLx_InitForOpenGL ImGui_ImplSDL3_InitForOpenGL
+#define ImGui_ImplSDLx_Shutdown ImGui_ImplSDL3_Shutdown
+#define ImGui_ImplSDLx_NewFrame ImGui_ImplSDL3_NewFrame
+#define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL3_ProcessEvent
 
 #include "framework/Common.h"
 #include "framework/KeyInput.h"
@@ -178,11 +168,7 @@ static float GetDefaultScale()
 		return 1.0f;
 	}
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	float ret = SDL_GetWindowDisplayScale( sdlWindow );
-#else
-	float ret = ImGui_ImplSDL2_GetContentScaleForWindow( sdlWindow );
-#endif
 
 	// Validate that the reported scale is a reasonable size
 	// For example: if xrandr fails to read the EDID of the display,
@@ -235,7 +221,7 @@ bool Init(void* _sdlWindow, void* sdlGlContext)
 	iniPath += "/imgui.ini";
 	io.IniFilename = iniPath.c_str();
 
-  // Setup styles
+// Setup styles
 	SetImGuiStyle( Style::Dhewm3 );
 	userStyle = ImGui::GetStyle(); // set dhewm3 style as default, in case the user style is missing values
 	if ( DG::ReadImGuiStyle( userStyle, GetUserStyleFilename() ) && imgui_style.GetInteger() == 2 ) {
@@ -437,11 +423,7 @@ bool ProcessEvent(const void* sdlEvent)
 					return true;
 				case SDL_KEYDOWN:
 				//case SDL_KEYUP: NOTE: see above why key up events are passed to the engine
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 					if ( ev->key.key < SDLK_F1 || ev->key.key > SDLK_F12) {
-#else
-					if ( ev->key.keysym.sym < SDLK_F1 || ev->key.keysym.sym > SDLK_F12) {
-#endif
 						// F1 - F12 are passed to the engine so its shortcuts
 						// (like quickload or screenshot) still work
 						// Doom3's menu does the same

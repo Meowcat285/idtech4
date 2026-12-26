@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Builds and runs the engine with one command, see "Compiling" in README.md.
+
+Only needs Python itself. The compiling is done by CMake, with the presets in
+neo/CMakePresets.json. This script finds the compiler, CMake and the libraries, offers to
+install what is missing, and calls CMake with the right options.
+"""
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SOURCE = ROOT / "neo"
+BUILD = ROOT / "build"
+
+WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
+
+# Qt for Windows, from the repository that Qt's own installer uses.
+# The hashes are of the files that were tested with this version of the engine
+QT_VERSION = "6.12.1"
+QT_URL = (
+	"https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/"
+	"qt.qt6.6121.win64_msvc2022_64/6.12.1-0-202611180427"
+)
+QT_ARCHIVES = [
+	(
+		"qtbase-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z",
+		"7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e",
+		".",
+	),
+	# Mesa's software renderer, for computers without a usable OpenGL driver
+	(
+		"opengl32sw-64-mesa_11_2_2-signed_sha256.7z",
+		"0a3913ba2b7472043a5eb7cbb5d081cf8753ae76fea92856545e9b54c8a8b9ea",
+		"bin",
+	),
+]
+
+# What SDL3 needs to be built from source on Debian and Ubuntu, which only have it since
+# Debian 13 and Ubuntu 25.04
+APT_SDL_SOURCE = """
+	pkg-config libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev
+	libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libegl1-mesa-dev libgles-dev libdrm-dev
+	libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
+""".split()
+
+# package manager: how to check for a package, how to install, packages, packages for the Qt viewport
+LINUX_PACKAGES = {
+	"apt-get": (
+		["dpkg", "-s"],
+		["apt-get", "install"],
+		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev", "libcurl4-openssl-dev"],
+		["qt6-base-dev"],
+	),
+	"dnf": (
+		["rpm", "-q", "--whatprovides"],
+		["dnf", "install"],
+		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel", "libcurl-devel"],
+		["qt6-qtbase-devel"],
+	),
+	"pacman": (
+		["pacman", "-Qq"],
+		["pacman", "-S", "--needed"],
+		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal", "curl"],
+		["qt6-base"],
+	),
+}
+
+
+class BuildError(Exception):
+	pass
+
+
+def say(text):
+	print(f"== {text}", flush=True)
+
+
+def run(command, **options):
+	"""Runs a command that has to succeed."""
+	command = [str(part) for part in command]
+	say(" ".join(command))
+	result = subprocess.run(command, **options).returncode
+	if result:
+		raise BuildError(f"{Path(command[0]).name} failed with exit code {result}, see above")
+
+
+def succeeds(command):
+	try:
+		return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+	except OSError:
+		return False
+
+
+def output(command):
+	"""What a command printed, or an empty string if it failed."""
+	try:
+		result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+	except OSError:
+		return ""
+	return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def confirm(question, args):
+	"""Nothing gets installed or downloaded to the system without asking."""
+	if args.yes:
+		return True
+	if not sys.stdin.isatty():
+		return False
+	return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def install(what, command, args):
+	say(f"Missing: {what}")
+	line = " ".join(command)
+	if not confirm(f"Install it with this command?\n  {line}\n", args):
+		raise BuildError(f"{what} is needed. You can install it with:\n  {line}")
+	run(command)
+
+
+# ---------------------------------------------------------------------------------------------
+# finding and installing what the build needs
+
+
+def prepare_linux(args):
+	manager = next((name for name in LINUX_PACKAGES if shutil.which(name)), None)
+	if manager is None:
+		say("Unknown Linux distribution. See README.md for the libraries, if something is missing")
+		return
+	check, install_command, packages, qt_packages = LINUX_PACKAGES[manager]
+	packages = list(packages)
+	if args.command == "viewport":
+		packages += qt_packages
+	if manager == "apt-get":
+		packages += ["libsdl3-dev"] if output(["apt-cache", "show", "libsdl3-dev"]) else APT_SDL_SOURCE
+	missing = [package for package in packages if not succeeds(check + [package])]
+	if missing:
+		sudo = [] if os.geteuid() == 0 else ["sudo"]
+		# apt-get asks again before it installs, unless it's told not to
+		assume_yes = ["-y"] if args.yes and manager != "pacman" else []
+		install(", ".join(missing), sudo + install_command + assume_yes + missing, args)
+
+
+def prepare_macos(args):
+	if not succeeds(["xcode-select", "-p"]):
+		subprocess.run(["xcode-select", "--install"])
+		raise BuildError("Apple's command line tools are needed. Install them in the window that opened, then try again")
+
+	# Homebrew isn't in the PATH of every shell
+	for directory in ("/opt/homebrew/bin", "/usr/local/bin", "/Applications/CMake.app/Contents/bin"):
+		if directory not in os.environ["PATH"].split(os.pathsep):
+			os.environ["PATH"] += os.pathsep + directory
+
+	missing = [tool for tool in ("cmake", "ninja") if not shutil.which(tool)]
+	if args.command == "viewport" and not find_qt():
+		missing.append("qtbase")
+	if missing:
+		if not shutil.which("brew"):
+			raise BuildError(f"{', '.join(missing)} is needed. Install Homebrew from https://brew.sh, then try again")
+		install(", ".join(missing), ["brew", "install"] + missing, args)
+
+
+def prepare_windows(args):
+	program_files = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+	vswhere = Path(program_files, "Microsoft Visual Studio", "Installer", "vswhere.exe")
+	component = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+	find = [str(vswhere), "-latest", "-products", "*", "-requires", component, "-property", "installationPath"]
+
+	visual_studio = output(find)
+	if not visual_studio:
+		install("Visual Studio with C++", [
+			"winget", "install", "--id", "Microsoft.VisualStudio.2022.BuildTools", "--exact", "--override",
+			"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended",
+		], args)
+		visual_studio = output(find)
+		if not visual_studio:
+			raise BuildError("Visual Studio was installed, but its C++ compiler can't be found")
+
+	# the compiler only works with the environment variables that this script sets
+	vcvarsall = Path(visual_studio, "VC", "Auxiliary", "Build", "vcvarsall.bat")
+	marker = "--environment--"
+	# not a list, because cmd.exe has its own rules for quotes
+	result = subprocess.run(
+		f'cmd.exe /d /s /c ""{vcvarsall}" {args.arch} && echo {marker}&& set"',
+		stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace",
+	)
+	text, found, variables = result.stdout.partition(marker)
+	if result.returncode or not found:
+		raise BuildError(f"{vcvarsall} failed:\n{result.stdout}")
+	for line in variables.splitlines():
+		name, separator, value = line.partition("=")
+		if name and separator:
+			os.environ[name] = value
+
+	# these come with Visual Studio
+	tools = Path(visual_studio, "Common7", "IDE", "CommonExtensions", "Microsoft", "CMake")
+	os.environ["PATH"] += os.pathsep + str(tools / "CMake" / "bin") + os.pathsep + str(tools / "Ninja")
+	for tool, package in (("cmake", "Kitware.CMake"), ("ninja", "Ninja-build.Ninja")):
+		if not shutil.which(tool):
+			install(tool, ["winget", "install", "--id", package, "--exact"], args)
+			raise BuildError(f"{tool} was installed. Open a new terminal, so that it can be found, and try again")
+
+
+def find_qt():
+	"""The directory of Qt, or None. On Linux CMake finds it by itself."""
+	candidates = []
+	if os.environ.get("QT_DIR"):
+		candidates.append(Path(os.environ["QT_DIR"]))
+	if MACOS:
+		candidates += [Path(prefix) for prefix in (output(["brew", "--prefix", "qtbase"]), output(["brew", "--prefix", "qt"])) if prefix]
+		candidates += sorted(Path.home().glob("Qt/6.*/macos"), key=qt_version, reverse=True)
+	if WINDOWS:
+		candidates += sorted(Path("C:/Qt").glob("6.*/msvc*_64"), key=qt_version, reverse=True)
+		candidates.append(BUILD / "qt" / QT_VERSION)
+	for candidate in candidates:
+		if (candidate / "lib" / "cmake" / "Qt6" / "Qt6Config.cmake").is_file():
+			return candidate
+	return None
+
+
+def qt_version(path):
+	return [int(part) if part.isdigit() else 0 for part in path.parent.name.split(".")]
+
+
+def download_qt(args):
+	target = BUILD / "qt" / QT_VERSION
+	if not confirm(f"Download Qt {QT_VERSION} (46 MB) into {target}?", args):
+		raise BuildError("The viewport needs Qt 6. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
+
+	# only gets its final name when it's complete
+	partial = target.with_name(target.name + ".partial")
+	shutil.rmtree(partial, ignore_errors=True)
+	for name, sha256, directory in QT_ARCHIVES:
+		say(f"Downloading {name}")
+		archive = partial / name
+		(partial / "files" / directory).mkdir(parents=True, exist_ok=True)
+		with urllib.request.urlopen(QT_URL + name) as source, archive.open("wb") as file:
+			shutil.copyfileobj(source, file)
+		if hashlib.sha256(archive.read_bytes()).hexdigest() != sha256:
+			raise BuildError(f"{name} isn't the file that was expected, so it wasn't used. Try again later")
+		# CMake can extract 7z archives, Python can't
+		run(["cmake", "-E", "tar", "xf", archive], cwd=partial / "files" / directory)
+	(partial / "files").rename(target)
+	shutil.rmtree(partial)
+	return target
+
+
+def prepare(args):
+	if WINDOWS:
+		prepare_windows(args)
+	elif MACOS:
+		prepare_macos(args)
+	else:
+		prepare_linux(args)
+
+
+# ---------------------------------------------------------------------------------------------
+# commands
+
+
+def preset(args):
+	return "debug" if args.debug else "release"
+
+
+def build_directory(args):
+	name = preset(args)
+	return BUILD / (f"{name}-{args.arch}" if WINDOWS and args.arch != "x64" else name)
+
+
+def program(args, name):
+	if MACOS:
+		return build_directory(args) / f"{name}.app" / "Contents" / "MacOS" / name
+	return build_directory(args) / (f"{name}.exe" if WINDOWS else name)
+
+
+def build(args, targets):
+	prepare(args)
+
+	viewport = "qtviewport" in targets
+	options = [f"-DQT_VIEWPORT={'ON' if viewport else 'OFF'}"]
+	if WINDOWS:
+		# otherwise it could find another compiler, like MinGW
+		options += ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
+		options.append(f"-DTOOLS={'ON' if args.tools else 'OFF'}")
+	if viewport:
+		qt = find_qt()
+		if WINDOWS and qt is None:
+			qt = download_qt(args)
+		if qt:
+			options.append(f"-DCMAKE_PREFIX_PATH={qt.as_posix()}")
+			if WINDOWS:
+				os.environ["PATH"] = str(qt / "bin") + os.pathsep + os.environ["PATH"]
+	if args.dedicated:
+		options.append("-DDEDICATED=ON")
+		targets.append("dhewm3ded")
+	options += [f"-D{option}" for option in args.define]
+
+	directory = build_directory(args)
+	run(["cmake", "--preset", preset(args), "-B", directory] + options, cwd=SOURCE)
+	run(["cmake", "--build", directory, "--target"] + targets)
+
+
+def start(command):
+	say(" ".join(str(part) for part in command))
+	try:
+		return subprocess.run([str(part) for part in command]).returncode
+	except KeyboardInterrupt:
+		return 0
+
+
+def find_project(name):
+	path = Path(name).resolve()
+	if path.is_dir() and any(path.glob("*.idproject")):
+		return path
+	if path.is_file() and path.suffix == ".idproject":
+		return path
+	raise BuildError(f"{path} isn't a project. It has to be a folder with an .idproject file in it, or that file")
+
+
+def command_build(args):
+	build(args, ["dhewm3", "game"])
+	say(f"Built {program(args, 'dhewm3')}")
+	return 0
+
+
+def command_run(args):
+	# before building, so that a typing mistake shows up right away
+	project = find_project(args.project or ROOT / "samples" / "relay")
+	build(args, ["dhewm3", "game"])
+	return start([program(args, "dhewm3"), "+set", "fs_project", project] + args.arguments)
+
+
+def command_viewport(args):
+	build(args, ["qtviewport"])
+	if args.no_run:
+		return 0
+	return start([program(args, "qtviewport")] + args.arguments)
+
+
+def command_clean(args):
+	directory = build_directory(args)
+	if directory.is_dir():
+		say(f"Deleting {directory}")
+		shutil.rmtree(directory)
+	return 0
+
+
+def parse_arguments(arguments):
+	# everything after -- is for the program that gets started
+	extra = []
+	if "--" in arguments:
+		index = arguments.index("--")
+		arguments, extra = arguments[:index], arguments[index + 1:]
+
+	parser = argparse.ArgumentParser(
+		prog="build",
+		description="Builds and runs the engine.",
+		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
+	)
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "viewport", "clean"],
+		help="build the engine (default), build and run a project, build and run the Qt viewport, or delete the build")
+	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
+	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
+	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
+	parser.add_argument("--no-run", action="store_true", help="only build the viewport")
+	parser.add_argument("--yes", action="store_true", help="install and download what is missing without asking")
+	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
+		help="option for CMake, can be used more than once")
+	if WINDOWS:
+		parser.add_argument("--arch", choices=["x64", "x86"], default="x64", help="64 bit (default) or 32 bit")
+		parser.add_argument("--tools", action="store_true", help="also build the old editors, needs MFC")
+	else:
+		parser.set_defaults(arch="", tools=False)
+	args = parser.parse_args(arguments)
+	if args.project and args.command != "run":
+		parser.error(f"{args.command} doesn't need a project")
+	if args.command == "viewport" and args.arch == "x86":
+		parser.error("there is no 32 bit version of Qt 6 for the viewport")
+	args.arguments = extra
+	return args
+
+
+def main():
+	if sys.version_info < (3, 8):
+		sys.exit("Python 3.8 or newer is needed")
+	args = parse_arguments(sys.argv[1:])
+	commands = {"build": command_build, "run": command_run, "viewport": command_viewport, "clean": command_clean}
+	try:
+		return commands[args.command](args)
+	except BuildError as error:
+		print(f"\nerror: {error}", file=sys.stderr)
+	except OSError as error:
+		print(f"\nerror: {error}", file=sys.stderr)
+	except KeyboardInterrupt:
+		print()
+	return 1
+
+
+if __name__ == "__main__":
+	sys.exit(main())
