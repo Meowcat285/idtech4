@@ -371,8 +371,6 @@ bool idWinding::ClipInPlace( const idPlane &plane, const float epsilon, const bo
 	idVec5		mid;
 	int			maxpts;
 
-	assert( this );
-
 	dists = (float *) _alloca( (numPoints+4) * sizeof( float ) );
 	sides = (byte *) _alloca( (numPoints+4) * sizeof( byte ) );
 

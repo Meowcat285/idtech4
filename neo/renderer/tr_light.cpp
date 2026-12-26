@@ -1070,12 +1070,8 @@ R_IssueEntityDefCallback
 */
 bool R_IssueEntityDefCallback( idRenderEntityLocal *def ) {
 	bool update;
-	idBounds	oldBounds;
+	const idBounds oldBounds = def->referenceBounds;
 	const bool checkBounds = r_checkBounds.GetBool();
-
-	if ( checkBounds ) {
-		oldBounds = def->referenceBounds;
-	}
 
 	def->archived = false;		// will need to be written to the demo file
 	tr.pc.c_entityDefCallbacks++;
