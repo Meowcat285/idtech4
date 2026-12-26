@@ -54,8 +54,11 @@ If you have questions concerning this license or the applicable additional terms
 	#define ID__TIME__  __TIME__
 #endif
 
-// paths
+// folder with the content that comes with the engine
 #define	BASE_GAMEDIR					"base"
+
+// game library for projects that don't bring their own
+#define	GAME_LIBRARY					"game"
 
 // filenames
 #ifndef CONFIG_FILE

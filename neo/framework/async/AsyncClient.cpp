@@ -1054,7 +1054,7 @@ idAsyncClient::ProcessChallengeResponseMessage
 ==================
 */
 void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const idBitMsg &msg ) {
-	char serverGame[ MAX_STRING_CHARS ], serverGameBase[ MAX_STRING_CHARS ];
+	char serverGame[ MAX_STRING_CHARS ];
 
 	if ( clientState != CS_CHALLENGING ) {
 		common->Printf( "Unwanted challenge response received.\n" );
@@ -1063,20 +1063,12 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const 
 
 	serverChallenge = msg.ReadInt();
 	serverId = msg.ReadShort();
-	msg.ReadString( serverGameBase, MAX_STRING_CHARS );
 	msg.ReadString( serverGame, MAX_STRING_CHARS );
 
-	// the server is running a different game... we need to reload in the correct fs_game
-	// even pure pak checks would fail if we didn't, as there are files we may not even see atm
-	// NOTE: we could read the pure list from the server at the same time and set it up for the restart
-	// ( if the client can restart directly with the right pak order, then we avoid an extra reloadEngine later.. )
-	if ( idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), serverGameBase ) ||
-		idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame ) ) {
-		common->Printf( "The server is running a different mod (%s-%s). Restarting..\n", serverGameBase, serverGame );
-		cvarSystem->SetCVarString( "fs_game_base", serverGameBase );
-		cvarSystem->SetCVarString( "fs_game", serverGame );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reloadEngine" );
-		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
+	if ( idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame ) ) {
+		common->Printf( "The server is running a different project (%s)\n", serverGame );
+		session->MessageBox( MSG_OK, va( "The server is running a different project (%s).", serverGame ), "Can't connect", true );
+		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 		return;
 	}
 

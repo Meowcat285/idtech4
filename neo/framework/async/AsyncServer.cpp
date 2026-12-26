@@ -1515,7 +1515,6 @@ void idAsyncServer::ProcessChallengeMessage( const netadr_t from, const idBitMsg
 	outMsg.WriteString( "challengeResponse" );
 	outMsg.WriteInt( challenges[i].challenge );
 	outMsg.WriteShort( serverId );
-	outMsg.WriteString( cvarSystem->GetCVarString( "fs_game_base" ) );
 	outMsg.WriteString( cvarSystem->GetCVarString( "fs_game" ) );
 
 	serverPort.SendPacket( from, outMsg.GetData(), outMsg.GetSize() );

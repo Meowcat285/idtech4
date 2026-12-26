@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/AsyncNetwork.h"
 #include "framework/FileSystem.h"
 #include "framework/Console.h"
+#include "framework/Project.h"
 #include "framework/Game.h"
 #include "sound/sound.h"
 #include "ui/UserInterface.h"
@@ -58,7 +59,7 @@ idSessionLocal::StartMainMenu
 ==============
 */
 void idSessionLocal::StartMenu( bool playIntro ) {
-	if ( guiActive == guiMainMenu ) {
+	if ( !guiMainMenu || guiActive == guiMainMenu ) {
 		return;
 	}
 
@@ -149,7 +150,6 @@ void idSessionLocal::GetSaveGameList( idStrList &fileList, idList<fileTIME_T> &f
 	int i;
 	idFileList *files;
 
-	// NOTE: no fs_game_base for savegames
 	idStr game = cvarSystem->GetCVarString( "fs_game" );
 	if( game.Length() ) {
 		files = fileSystem->ListFiles( "savegames", ".save", false, false, game );
@@ -517,11 +517,16 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 
 		if ( !idStr::Icmp( cmd, "startGame" ) ) {
 			cvarSystem->SetCVarInteger( "g_skill", guiMainMenu->State().GetInt( "skill" ) );
-			if ( icmd >= args.Argc() ) {
-				common->Warning( "startGame: no map given" );
+			// without a map this starts on the first map of the project
+			const char *map = ( icmd < args.Argc() ) ? args.Argv( icmd++ ) : fileSystem->GetProject().GetStartMap();
+			if ( !map[0] ) {
+				common->Warning( "startGame: no map given and the project has no start map" );
 				continue;
 			}
-			StartNewGame( args.Argv( icmd++ ) );
+			StartNewGame( map );
+			if ( !guiIntro ) {
+				continue;
+			}
 			// need to do this here to make sure com_frameTime is correct or the gui activates with a time that
 			// is "however long map load took" time in the past
 			common->GUIFrame( false, false );

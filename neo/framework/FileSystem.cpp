@@ -47,6 +47,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclManager.h"
 
+#include "framework/Project.h"
 #include "framework/FileSystem.h"
 
 /*
@@ -84,16 +85,20 @@ the cd path, but can be overridden with a "+set fs_devpath c:\doom" on the comma
 If a user runs the game directly from a CD, the base path would be on the CD. This
 should still function correctly, but all file writes will fail (harmlessly).
 
-The "base game" is the directory under the paths where data comes from by default, and
-can be either "base" or "demo".
+The "engine folder" is the directory "base" under these paths. It holds the content that
+comes with the engine and that every project can use.
 
-The "current game" may be the same as the base game, or it may be the name of another
-directory under the paths that should be searched for files before looking in the base
-game. The game directory is set with "+set fs_game myaddon" on the command line. This is
-the basis for addons.
+The "project" is the game that runs. It is picked with "+set fs_project <path>" on the
+command line, where the path is a project file or the folder it is in, see Project.h. If
+there is no fs_project, a project file next to the executable is used, which is how a
+finished game ships. Without any project only the engine folder is available.
 
-No other directories outside of the base game and current game will ever be referenced by
-filesystem functions.
+Everything in the "content" folder of the project overrides the engine folder. Maps and
+other files that the tools write (basePath "fs_devpath") go to the content folder.
+Savegames, configs and screenshots go to a folder for the project below fs_savepath and
+fs_configpath. The name of that folder is in fs_game.
+
+No other directories will ever be referenced by filesystem functions.
 
 To save disk space and speed up file loading, directory trees can be collapsed into zip
 files. The files use a ".pk4" extension to prevent users from unzipping them accidentally,
@@ -101,19 +106,6 @@ but otherwise they are simply normal zip files. A game directory can have multip
 files of the form "pak0.pk4", "pak1.pk4", etc. Zip files are searched in decending order
 from the highest number to the lowest, and will always take precedence over the filesystem.
 This allows a pk4 distributed as a patch to override all existing data.
-
-Because we will have updated executables freely available online, there is no point to
-trying to restrict demo / oem versions of the game with code changes. Demo / oem versions
-should be exactly the same executables as release versions, but with different data that
-automatically restricts where game media can come from to prevent add-ons from working.
-
-After the paths are initialized, Doom will look for the product.txt file. If not found
-and verified, the game will run in restricted mode. In restricted mode, only files
-contained in demo/pak0.pk4 will be available for loading, and only if the zip header is
-verified to not have been modified. A single exception is made for DoomConfig.cfg. Files
-can still be written out in restricted mode, so screenshots and demos are allowed.
-Restricted mode can be tested by setting "+set fs_restrict 1" on the command line, even
-if there is a valid product.txt under the basepath or cdpath.
 
 If the "fs_copyfiles" cvar is set to 1, then every time a file is sourced from the cd
 path, it will be copied over to the save path. This is a development aid to help build
@@ -135,12 +127,12 @@ copied files may change casing when copied over.
 
 The relative path "sound/newstuff/test.wav" would be searched for in the following places:
 
-for save path, dev path, base path, cd path:
-	for current game, base game:
-		search directory
-		search zip files
+config path and save path of the project
+content folder of the project
+"base" in config path, save path, dev path, base path and cd path
 
-downloaded files, to be written to save path + current game's directory
+In each of them the directory is searched before its zip files. Downloaded files are
+written to the save path of the project.
 
 The filesystem can be safely shutdown and reinitialized with different
 basedir / cddir / game combinations, but all other subsystems that rely on it
@@ -159,11 +151,6 @@ the filesystem will warn when it catches bad directory situations (regardless of
 When bad casing in directories happen and "fs_caseSensitiveOS" is set, BuildOSPath will
 attempt to correct the situation by forcing the path to lowercase. This assumes the media
 is stored all lowercase.
-
-"additional mod path search":
-fs_game_base can be used to set an additional search path
-in search order, fs_game, fs_game_base, BASEGAME
-for instance to base a mod of D3 + D3XP assets, fs_game mymod, fs_game_base d3xp
 
 =============================================================================
 */
@@ -339,8 +326,6 @@ public:
 	virtual void			Shutdown( bool reloading );
 	virtual bool			IsInitialized( void ) const;
 	virtual bool			PerformingCopyFiles( void ) const;
-	virtual idModList *		ListMods( void );
-	virtual void			FreeModList( idModList *modList );
 	virtual idFileList *	ListFiles( const char *relativePath, const char *extension, bool sort = false, bool fullRelativePath = false, const char* gamedir = NULL );
 	virtual idFileList *	ListFilesTree( const char *relativePath, const char *extension, bool sort = false, const char* gamedir = NULL );
 	virtual void			FreeFileList( idFileList *fileList );
@@ -381,6 +366,7 @@ public:
 	virtual const idDict *	GetMapDecl( int i );
 	virtual void			FindMapScreenshot( const char *path, char *buf, int len );
 	virtual bool			FilenameCompare( const char *s1, const char *s2 ) const;
+	virtual const idProject &	GetProject( void ) const { return project; }
 
 	static void				Dir_f( const idCmdArgs &args );
 	static void				DirTree_f( const idCmdArgs &args );
@@ -401,6 +387,8 @@ private:
 
 	idDict					mapDict;			// for GetMapDecl
 
+	idProject				project;
+
 	static idCVar			fs_debug;
 	static idCVar			fs_restrict;
 	static idCVar			fs_copyfiles;
@@ -409,8 +397,8 @@ private:
 	static idCVar			fs_savepath;
 	static idCVar			fs_cdpath;
 	static idCVar			fs_devpath;
+	static idCVar			fs_project;
 	static idCVar			fs_game;
-	static idCVar			fs_game_base;
 	static idCVar			fs_caseSensitiveOS;
 	static idCVar			fs_searchAddons;
 	// DG: additional directory to search for game DLLs
@@ -447,6 +435,12 @@ private:
 	pack_t *				LoadZipFile( const char *zipfile );
 	void					AddGameDirectory( const char *path, const char *dir );
 	void					SetupGameDirectories( const char *gameName );
+	void					SetupProjectDirectories( void );
+	bool					FindProjectFile( const char *folder, idStr &projectFile );
+	void					LoadProject( void );
+	void					FindBasePath( void );
+							// full path for a file that is written to one of the path cvars
+	const char *			BuildWritePath( const char *relativePath, const char *basePath );
 	void					Startup( void );
 							// some files can be obtained from directories without compromising si_pure
 	bool					FileAllowedFromDir( const char *path );
@@ -473,8 +467,8 @@ idCVar	idFileSystemLocal::fs_configpath( "fs_configpath", "", CVAR_SYSTEM | CVAR
 idCVar	idFileSystemLocal::fs_savepath( "fs_savepath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_cdpath( "fs_cdpath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_devpath( "fs_devpath", "", CVAR_SYSTEM | CVAR_INIT, "" );
-idCVar	idFileSystemLocal::fs_game( "fs_game", "", CVAR_SYSTEM | CVAR_INIT | CVAR_SERVERINFO, "mod path" );
-idCVar  idFileSystemLocal::fs_game_base( "fs_game_base", "", CVAR_SYSTEM | CVAR_INIT | CVAR_SERVERINFO, "alternate mod path, searched after the main fs_game path, before the basedir" );
+idCVar	idFileSystemLocal::fs_project( "fs_project", "", CVAR_SYSTEM | CVAR_INIT, "project file to run, or the folder it is in" );
+idCVar	idFileSystemLocal::fs_game( "fs_game", "", CVAR_SYSTEM | CVAR_ROM | CVAR_SERVERINFO, "folder of the project below the save path, set by the file system" );
 #if defined(__AROS__) || defined(WIN32)
 idCVar	idFileSystemLocal::fs_caseSensitiveOS( "fs_caseSensitiveOS", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
 #else
@@ -839,49 +833,37 @@ const char *idFileSystemLocal::OSPathToRelativePath( const char *OSPath ) {
 	static char relativePath[MAX_STRING_CHARS];
 	const char *s, *base;
 
-	// skip a drive letter?
-
-	// search for anything with "base" in it
-	// Ase files from max may have the form of:
-	// "//Purgatory/purgatory/doom/base/models/mapobjects/bitch/hologirl.tga"
-	// which won't match any of our drive letter based search paths
-	// look for the first complete directory name
-	base = strstr( OSPath, BASE_GAMEDIR );
-	while ( base ) {
-		char c1 = '\0', c2;
-		if ( base > OSPath ) {
-			c1 = *(base - 1);
+	// the content folder of the project can be anywhere, so match the full path
+	if ( project.IsLoaded() ) {
+		idStr path = OSPath;
+		idStr content = project.GetRootPath();
+		path.BackSlashesToSlashes();
+		content += "/" PROJECT_CONTENT_FOLDER "/";
+		if ( !path.Icmpn( content, content.Length() ) ) {
+			idStr::Copynz( relativePath, path.c_str() + content.Length(), sizeof( relativePath ) );
+			return relativePath;
 		}
-		c2 = *( base + strlen( BASE_GAMEDIR ) );
-		if ( ( c1 == '/' || c1 == '\\' ) && ( c2 == '/' || c2 == '\\' ) ) {
-			break;
-		}
-		base = strstr( base + 1, BASE_GAMEDIR );
 	}
 
-	// fs_game and fs_game_base support - look for first complete name with a mod path
-	// ( fs_game searched before fs_game_base )
-	const char *fsgame = NULL;
-	int igame = 0;
-	for ( igame = 0; igame < 2; igame++ ) {
-		if ( igame == 0 ) {
-			fsgame = fs_game.GetString();
-		} else if ( igame == 1 ) {
-			fsgame = fs_game_base.GetString();
+	// look for the first complete directory name that is either the engine
+	// folder or the save folder of the project
+	base = NULL;
+	for ( int i = 0; i < 2 && base == NULL; i++ ) {
+		const char *folder = ( i == 0 ) ? BASE_GAMEDIR : fs_game.GetString();
+		if ( !folder[0] ) {
+			continue;
 		}
-		if ( base == NULL && fsgame && strlen( fsgame ) ) {
-			base = strstr( OSPath, fsgame );
-			while ( base ) {
-				char c1 = '\0', c2;
-				if ( base > OSPath ) {
-					c1 = *(base - 1);
-				}
-				c2 = *( base + strlen( fsgame ) );
-				if ( ( c1 == '/' || c1 == '\\' ) && ( c2 == '/' || c2 == '\\' ) ) {
-					break;
-				}
-				base = strstr( base + 1, fsgame );
+		base = strstr( OSPath, folder );
+		while ( base ) {
+			char c1 = '\0', c2;
+			if ( base > OSPath ) {
+				c1 = *(base - 1);
 			}
+			c2 = *( base + strlen( folder ) );
+			if ( ( c1 == '/' || c1 == '\\' ) && ( c2 == '/' || c2 == '\\' ) ) {
+				break;
+			}
+			base = strstr( base + 1, folder );
 		}
 	}
 
@@ -923,7 +905,22 @@ Returns a fully qualified path that can be used with stdio libraries
 =====================
 */
 const char *idFileSystemLocal::RelativePathToOSPath( const char *relativePath, const char *basePath ) {
+	return BuildWritePath( relativePath, basePath );
+}
+
+/*
+=====================
+idFileSystemLocal::BuildWritePath
+=====================
+*/
+const char *idFileSystemLocal::BuildWritePath( const char *relativePath, const char *basePath ) {
 	const char *path = cvarSystem->GetCVarString( basePath );
+	if ( project.IsLoaded() ) {
+		// only user data goes to the save folder, the rest belongs to the project
+		if ( idStr::Icmp( basePath, "fs_savepath" ) && idStr::Icmp( basePath, "fs_configpath" ) ) {
+			return BuildOSPath( project.GetRootPath(), PROJECT_CONTENT_FOLDER, relativePath );
+		}
+	}
 	if ( !path[0] ) {
 		path = fs_savepath.GetString();
 	}
@@ -938,12 +935,12 @@ idFileSystemLocal::RemoveFile
 void idFileSystemLocal::RemoveFile( const char *relativePath ) {
 	idStr OSPath;
 
-	if ( fs_devpath.GetString()[0] ) {
-		OSPath = BuildOSPath( fs_devpath.GetString(), gameFolder, relativePath );
+	if ( project.IsLoaded() || fs_devpath.GetString()[0] ) {
+		OSPath = BuildWritePath( relativePath, "fs_devpath" );
 		remove( OSPath );
 	}
 
-	OSPath = BuildOSPath( fs_savepath.GetString(), gameFolder, relativePath );
+	OSPath = BuildWritePath( relativePath, "fs_savepath" );
 	remove( OSPath );
 
 	ClearDirCache();
@@ -1697,102 +1694,6 @@ void idFileSystemLocal::FreeFileList( idFileList *fileList ) {
 
 /*
 ===============
-idFileSystemLocal::ListMods
-===============
-*/
-idModList *idFileSystemLocal::ListMods( void ) {
-	int			i;
-	const int	MAX_DESCRIPTION = 256;
-	char		desc[ MAX_DESCRIPTION ];
-
-	idStrList	dirs;
-	idStrList	pk4s;
-
-	idModList	*list = new idModList;
-
-	const char	*search[ 4 ];
-	int			isearch;
-
-	search[0] = fs_savepath.GetString();
-	search[1] = fs_devpath.GetString();
-	search[2] = fs_basepath.GetString();
-	search[3] = fs_cdpath.GetString();
-
-	for ( isearch = 0; isearch < 4; isearch++ ) {
-		// skip empty cdpath or such, so we don't search C:\ or / -_-
-		if ( search[ isearch ][ 0 ] == '\0' ) {
-			continue;
-		}
-
-		dirs.Clear();
-		pk4s.Clear();
-
-		// scan for directories
-		ListOSFiles( search[ isearch ], "/", dirs );
-
-		dirs.Remove( "." );
-		dirs.Remove( ".." );
-		dirs.Remove( "base" );
-		dirs.Remove( "pb" );
-
-		// see if there are any pk4 files in each directory
-		for( i = 0; i < dirs.Num(); i++ ) {
-			idStr gamepath = BuildOSPath( search[ isearch ], dirs[ i ], "" );
-			ListOSFiles( gamepath, ".pk4", pk4s );
-			if ( pk4s.Num() ) {
-				if ( !list->mods.Find( dirs[ i ] ) ) {
-					list->mods.Append( dirs[ i ] );
-				}
-			}
-		}
-	}
-
-	list->mods.Sort();
-
-	// read the descriptions for each mod - search all paths
-	for ( i = 0; i < list->mods.Num(); i++ ) {
-
-		for ( isearch = 0; isearch < 4; isearch++ ) {
-
-			idStr descfile = BuildOSPath( search[ isearch ], list->mods[ i ], "description.txt" );
-			FILE *f = OpenOSFile( descfile, "r" );
-			if ( f ) {
-				if ( fgets( desc, MAX_DESCRIPTION, f ) ) {
-					list->descriptions.Append( desc );
-					fclose( f );
-					break;
-				} else {
-					common->DWarning( "Error reading %s", descfile.c_str() );
-					fclose( f );
-					continue;
-				}
-			}
-		}
-
-		if ( isearch == 4 ) {
-			list->descriptions.Append( list->mods[ i ] );
-		}
-	}
-
-	list->mods.Insert( "" );
-	list->descriptions.Insert( "Doom 3 (base game)" );
-
-	assert( list->mods.Num() == list->descriptions.Num() );
-
-	return list;
-}
-
-/*
-===============
-idFileSystemLocal::FreeModList
-===============
-*/
-void idFileSystemLocal::FreeModList( idModList *modList ) {
-	delete modList;
-}
-
-/*
-===============
 idDEntry::Matches
 ===============
 */
@@ -2166,6 +2067,132 @@ void idFileSystemLocal::SetupGameDirectories( const char *gameName ) {
 }
 
 /*
+================
+idFileSystemLocal::SetupProjectDirectories
+
+The folders of the project go in front of the engine folder
+================
+*/
+void idFileSystemLocal::SetupProjectDirectories( void ) {
+	if ( !project.IsLoaded() ) {
+		return;
+	}
+
+	AddGameDirectory( project.GetRootPath(), PROJECT_CONTENT_FOLDER );
+
+	if ( fs_savepath.GetString()[0] ) {
+		AddGameDirectory( fs_savepath.GetString(), project.GetFolder() );
+	}
+	if ( fs_configpath.GetString()[0] ) {
+		AddGameDirectory( fs_configpath.GetString(), project.GetFolder() );
+	}
+
+	gameFolder = project.GetFolder();
+}
+
+/*
+================
+idFileSystemLocal::FindProjectFile
+================
+*/
+bool idFileSystemLocal::FindProjectFile( const char *folder, idStr &projectFile ) {
+	idStrList	list;
+
+	if ( Sys_ListFiles( folder, PROJECT_FILE_EXTENSION, list ) <= 0 ) {
+		return false;
+	}
+	if ( list.Num() > 1 ) {
+		common->FatalError( "There is more than one project file in '%s'. Set fs_project to one of them.", folder );
+	}
+
+	projectFile = folder;
+	projectFile.AppendPath( list[ 0 ] );
+	return true;
+}
+
+/*
+================
+idFileSystemLocal::LoadProject
+================
+*/
+void idFileSystemLocal::LoadProject( void ) {
+	idStr	path, projectFile;
+
+	project.Clear();
+	fs_game.SetString( "" );
+
+	path = fs_project.GetString();
+	path.BackSlashesToSlashes();
+	path.StripTrailing( '/' );
+
+	if ( path.Length() ) {
+		idStr extension;
+		path.ExtractFileExtension( extension );
+		if ( !extension.Icmp( PROJECT_FILE_EXTENSION + 1 ) ) {
+			projectFile = path;
+		} else if ( !FindProjectFile( path, projectFile ) ) {
+			common->FatalError( "Couldn't find a project in '%s'", path.c_str() );
+		}
+	} else {
+		// a finished game has its project file next to the executable
+		if ( !Sys_GetPath( PATH_EXE, path ) ) {
+			return;
+		}
+		path.StripFilename();
+		if ( !FindProjectFile( path, projectFile ) ) {
+			common->Printf( "No project set, only the engine content is available\n" );
+			return;
+		}
+	}
+
+	if ( !project.Load( projectFile ) ) {
+		common->FatalError( "Couldn't load the project: %s", project.GetError() );
+	}
+
+	fs_game.SetString( project.GetFolder() );
+	common->Printf( "Project '%s' from %s\n", project.GetName(), projectFile.c_str() );
+}
+
+/*
+================
+idFileSystemLocal::FindBasePath
+
+Checks the default base path for the engine folder. If it isn't there, looks
+in the folders above the executable, so builds work inside the source tree.
+================
+*/
+void idFileSystemLocal::FindBasePath( void ) {
+	idStr	path, exePath;
+	FILE *	f;
+
+	Sys_GetPath( PATH_BASE, path );
+	if ( path.Length() ) {
+		f = fopen( BuildOSPath( path, BASE_GAMEDIR, "default.cfg" ), "rb" );
+		if ( f ) {
+			fclose( f );
+			fs_basepath.SetString( path );
+			return;
+		}
+	}
+
+	if ( Sys_GetPath( PATH_EXE, exePath ) ) {
+		exePath.BackSlashesToSlashes();
+		while ( exePath.Last( '/' ) > 0 ) {
+			exePath.StripFilename();
+			f = fopen( BuildOSPath( exePath, BASE_GAMEDIR, "default.cfg" ), "rb" );
+			if ( f ) {
+				fclose( f );
+				fs_basepath.SetString( exePath );
+				return;
+			}
+		}
+	}
+
+	// it could still be in a pk4
+	fs_basepath.SetString( path );
+}
+
+/*
 ===============
 idFileSystemLocal::FollowDependencies
 ===============
@@ -2221,18 +2248,7 @@ void idFileSystemLocal::Startup( void ) {
 
 	SetupGameDirectories( BASE_GAMEDIR );
 
-	// fs_game_base override
-	if ( fs_game_base.GetString()[0] &&
-		 idStr::Icmp( fs_game_base.GetString(), BASE_GAMEDIR ) ) {
-		SetupGameDirectories( fs_game_base.GetString() );
-	}
-
-	// fs_game override
-	if ( fs_game.GetString()[0] &&
-		 idStr::Icmp( fs_game.GetString(), BASE_GAMEDIR ) &&
-		 idStr::Icmp( fs_game.GetString(), fs_game_base.GetString() ) ) {
-		SetupGameDirectories( fs_game.GetString() );
-	}
+	SetupProjectDirectories();
 
 	// currently all addons are in the search list - deal with filtering out and dependencies now
 	// scan through and deal with dependencies
@@ -2657,15 +2673,15 @@ void idFileSystemLocal::Init( void ) {
 	common->StartupVariable( "fs_savepath", false );
 	common->StartupVariable( "fs_cdpath", false );
 	common->StartupVariable( "fs_devpath", false );
-	common->StartupVariable( "fs_game", false );
-	common->StartupVariable( "fs_game_base", false );
+	common->StartupVariable( "fs_project", false );
 	common->StartupVariable( "fs_copyfiles", false );
 	common->StartupVariable( "fs_restrict", false );
 	common->StartupVariable( "fs_searchAddons", false );
 
 	idStr path;
-	if (fs_basepath.GetString()[0] == '\0' && Sys_GetPath(PATH_BASE, path))
-		fs_basepath.SetString(path);
+	if ( fs_basepath.GetString()[0] == '\0' ) {
+		FindBasePath();
+	}
 
 	if (fs_savepath.GetString()[0] == '\0' && Sys_GetPath(PATH_SAVE, path))
 		fs_savepath.SetString(path);
@@ -2681,6 +2697,8 @@ void idFileSystemLocal::Init( void ) {
 #endif
 	}
 
+	LoadProject();
+
 	// try to start up normally
 	Startup( );
 
@@ -2688,19 +2706,11 @@ void idFileSystemLocal::Init( void ) {
 	StartBackgroundDownloadThread();
 
 	if ( ReadFile( "default.cfg", NULL, NULL ) <= 0 ) {
-		// DG: the demo gamedata is in demo/ instead of base/. to make it "just work", add a fallback for that
-		if(fs_game.GetString()[0] == '\0' || idStr::Icmp(fs_game.GetString(), BASE_GAMEDIR) == 0) {
-			common->Warning("Couldn't find default.cfg in %s/, trying again with demo/\n", BASE_GAMEDIR);
-			fs_game.SetString("demo");
-			fs_game_base.SetString("demo");
-			Restart();
-		} else {
-			// if we can't find default.cfg, assume that the paths are
-			// busted and error out now, rather than getting an unreadable
-			// graphics screen when the font fails to load
-			// Dedicated servers can run with no outside files at all
-			common->FatalError( "Couldn't load default.cfg" );
-		}
+		// if we can't find default.cfg, assume that the paths are
+		// busted and error out now, rather than getting an unreadable
+		// graphics screen when the font fails to load
+		// Dedicated servers can run with no outside files at all
+		common->FatalError( "Couldn't load default.cfg. Is fs_basepath the folder that contains \"%s\"?", BASE_GAMEDIR );
 	}
 }
 
@@ -3184,7 +3194,6 @@ idFileSystemLocal::OpenFileWrite
 ===========
 */
 idFile *idFileSystemLocal::OpenFileWrite( const char *relativePath, const char *basePath ) {
-	const char *path;
 	idStr OSpath;
 	idFile_Permanent *f;
 
@@ -3192,12 +3201,7 @@ idFile *idFileSystemLocal::OpenFileWrite( const char *relativePath, const char *
 		common->FatalError( "Filesystem call made without initialization\n" );
 	}
 
-	path = cvarSystem->GetCVarString( basePath );
-	if ( !path[0] ) {
-		path = fs_savepath.GetString();
-	}
-
-	OSpath = BuildOSPath( path, gameFolder, relativePath );
+	OSpath = BuildWritePath( relativePath, basePath );
 
 	if ( fs_debug.GetInteger() ) {
 		common->Printf( "idFileSystem::OpenFileWrite: %s\n", OSpath.c_str() );
@@ -3298,7 +3302,6 @@ idFileSystemLocal::OpenFileAppend
 ===========
 */
 idFile *idFileSystemLocal::OpenFileAppend( const char *relativePath, bool sync, const char *basePath ) {
-	const char *path;
 	idStr OSpath;
 	idFile_Permanent *f;
 
@@ -3306,12 +3309,7 @@ idFile *idFileSystemLocal::OpenFileAppend( const char *relativePath, bool sync, 
 		common->FatalError( "Filesystem call made without initialization\n" );
 	}
 
-	path = cvarSystem->GetCVarString( basePath );
-	if ( !path[0] ) {
-		path = fs_savepath.GetString();
-	}
-
-	OSpath = BuildOSPath( path, gameFolder, relativePath );
+	OSpath = BuildWritePath( relativePath, basePath );
 	CreateOSPath( OSpath );
 
 	if ( fs_debug.GetInteger() ) {

@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/LangDict.h"
 #include "framework/async/AsyncNetwork.h"
 #include "framework/Console.h"
+#include "framework/Project.h"
 #include "framework/Game.h"
 #include "framework/EventLoop.h"
 #include "renderer/ModelManager.h"
@@ -295,7 +296,6 @@ idSessionLocal::idSessionLocal() {
 
 	menuSoundWorld = NULL;
 
-	demoversion=false;
 
 	Clear();
 }
@@ -2806,7 +2806,11 @@ void idSessionLocal::RunGameTic() {
 		} else if ( !idStr::Icmp( args.Argv(0), "died" ) ) {
 			// restart on the same map
 			UnloadMap();
-			SetGUI(guiRestartMenu, NULL);
+			if ( guiRestartMenu ) {
+				SetGUI( guiRestartMenu, NULL );
+			} else {
+				MoveToNewMap( idStr( mapSpawnData.serverInfo.GetString( "si_map" ) ) );
+			}
 		} else if ( !idStr::Icmp( args.Argv(0), "disconnect" ) ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "stoprecording ; disconnect" );
 		}
@@ -2875,11 +2879,8 @@ void idSessionLocal::Init() {
 	menuSoundWorld = soundSystem->AllocSoundWorld( rw );
 
 	// we have a single instance of the main menu
-	guiMainMenu = uiManager->FindGui( "guis/mainmenu.gui", true, false, true );
-	if (!guiMainMenu) {
-		guiMainMenu = uiManager->FindGui( "guis/demo_mainmenu.gui", true, false, true );
-		demoversion = (guiMainMenu != NULL);
-	}
+	const char *mainMenu = fileSystem->GetProject().GetMainMenu();
+	guiMainMenu = uiManager->FindGui( mainMenu[0] ? mainMenu : "guis/mainmenu.gui", true, false, true );
 	guiMainMenu_MapList = uiManager->AllocListGUI();
 	guiMainMenu_MapList->Config( guiMainMenu, "mapList" );
 	idAsyncNetwork::client.serverList.GUIConfig( guiMainMenu, "serverList" );

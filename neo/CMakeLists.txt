@@ -49,7 +49,7 @@ include(GNUInstallDirs OPTIONAL RESULT_VARIABLE GNUINSTALLDIRS)
 include(TestBigEndian)
 
 option(CORE			"Build the core" ON)
-option(BASE			"Build the base game code" ON)
+option(GAME			"Build the game framework library" ON)
 if(MSVC)
 	option(TOOLS		"Build the tools game code (Visual Studio+SDL2/SDL3 only)" OFF)
 endif()
@@ -701,6 +701,7 @@ set(src_framework
 	framework/EventLoop.cpp
 	framework/File.cpp
 	framework/FileSystem.cpp
+	framework/Project.cpp
 	framework/KeyInput.cpp
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp
@@ -1212,7 +1213,7 @@ endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
 if(HARDLINK_GAME)
-	if(BASE)
+	if(GAME)
 		set(src_core ${src_core} ${src_game})
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")
 	endif()
@@ -1296,30 +1297,30 @@ endif()
 	endif()
 endif()
 
-if(BASE AND NOT HARDLINK_GAME)
+if(GAME AND NOT HARDLINK_GAME)
 	if (AROS)
-		add_executable(base ${src_game} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
-		target_link_libraries(base idlib dynmodglue)
-		set_target_properties(base PROPERTIES OUTPUT_NAME "base.aros-${AROS_ARCH}")
+		add_executable(game ${src_game} sys/aros/aros_dynmodule.cpp sys/aros/aros_dynmodcommon.cpp)
+		target_link_libraries(game idlib dynmodglue)
+		set_target_properties(game PROPERTIES OUTPUT_NAME "game.aros-${AROS_ARCH}")
 	else()
-		add_library(base SHARED ${src_game})
+		add_library(game SHARED ${src_game})
 	endif()
 	
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
 	
-	set_target_properties(base PROPERTIES PREFIX "")
-	set_target_properties(base PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
-	target_include_directories(base PRIVATE "${CMAKE_SOURCE_DIR}/game")
-	set_target_properties(base PROPERTIES LINK_FLAGS "${ldflags}")
-	set_target_properties(base PROPERTIES INSTALL_NAME_DIR "@executable_path")
+	set_target_properties(game PROPERTIES PREFIX "")
+	set_target_properties(game PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
+	target_include_directories(game PRIVATE "${CMAKE_SOURCE_DIR}/game")
+	set_target_properties(game PROPERTIES LINK_FLAGS "${ldflags}")
+	set_target_properties(game PROPERTIES INSTALL_NAME_DIR "@executable_path")
 	if (AROS)
-		target_link_libraries(base idlib dynmod)
+		target_link_libraries(game idlib dynmod)
 	else()
-		target_link_libraries(base idlib)
+		target_link_libraries(game idlib)
 	endif()
 
 	if(NOT APPLE AND NOT WIN32)
-		install(TARGETS base
+		install(TARGETS game
 				RUNTIME DESTINATION "${bindir}"
 				LIBRARY DESTINATION "${libdir}"
 				ARCHIVE DESTINATION "${libdir}"

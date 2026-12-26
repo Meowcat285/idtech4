@@ -59,9 +59,9 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/sys_imgui.h"
 
 #include "framework/Common.h"
+#include "framework/Project.h"
 
 #include "GameCallbacks_local.h"
-#include "Session_local.h" // DG: For FT_IsDemo/isDemo() hack
 
 #define	MAX_PRINT_MSG_SIZE	4096
 #define MAX_WARNING_LIST	256
@@ -2680,7 +2680,6 @@ idCommonLocal::LoadGameDLL
 */
 void idCommonLocal::LoadGameDLL( void ) {
 #ifdef __DOOM_DLL__
-	const char		*fs_game;
 	char			dll[MAX_OSPATH];
 	idStr			s;
 
@@ -2688,35 +2687,20 @@ void idCommonLocal::LoadGameDLL( void ) {
 	gameExport_t	gameExport;
 	GetGameAPI_t	GetGameAPI;
 
-	fs_game = cvarSystem->GetCVarString("fs_game");
-	if (!fs_game || !fs_game[0])
-		fs_game = BASE_GAMEDIR;
-
 	gameDLL = 0;
 
-	sys->DLL_GetFileName(fs_game, dll, sizeof(dll));
-	LoadGameDLLbyName(dll, s);
-
-	// there was no gamelib for this mod, use default one from base game
-	if (!gameDLL) {
-		common->Printf( "\n" );
-
-		const char *fs_base = cvarSystem->GetCVarString("fs_game_base");
-		if (fs_base && fs_base[0]) {
-			common->Warning( "couldn't load mod-specific %s, defaulting to library of fs_game_base (%s)!\n", dll, fs_base);
-			sys->DLL_GetFileName(fs_base, dll, sizeof(dll));
-			LoadGameDLLbyName(dll, s);
-			if ( !gameDLL ) {
-				common->Warning( "couldn't load fs_game_base lib %s either, defaulting to base game's library!\n", dll);
-			}
-		} else {
-			common->Warning( "couldn't load mod-specific %s, defaulting to base game's library!\n", dll );
-		}
-
-		if ( !gameDLL ) {
-			sys->DLL_GetFileName(BASE_GAMEDIR, dll, sizeof(dll));
-			LoadGameDLLbyName(dll, s);
-		}
+	const idProject &project = fileSystem->GetProject();
+	if ( project.GetGameLibrary()[0] ) {
+		// a C++ project comes with its own library. Don't fall back to the
+		// default one, the project won't work without its entities
+		sys->DLL_GetFileName( project.GetGameLibrary(), dll, sizeof( dll ) );
+		s = project.GetRootPath();
+		s.AppendPath( PROJECT_BINARIES_FOLDER );
+		s.AppendPath( dll );
+		gameDLL = sys->DLL_Load( s );
+	} else {
+		sys->DLL_GetFileName( GAME_LIBRARY, dll, sizeof( dll ) );
+		LoadGameDLLbyName( dll, s );
 	}
 
 	if ( !gameDLL ) {
@@ -2898,12 +2882,9 @@ static bool checkForHelp(int argc, char **argv)
 
 				WriteString("\nSome interesting cvars:\n");
 				WriteString("+set fs_basepath <gamedata path>\n");
-				WriteString("  set path to your Doom3 game data (the directory base/ is in)\n");
-				WriteString("+set fs_game <modname>\n");
-				WriteString("  start the given addon/mod, e.g. +set fs_game d3xp\n");
-				WriteString("+set fs_game_base <base-modname>\n");
-				WriteString("  some mods are based on other mods, usually d3xp.\n");
-				WriteString("  This specifies the base mod e.g. +set fs_game d3le +set fs_game_base d3xp\n");
+				WriteString("  set path to the engine content (the directory base/ is in)\n");
+				WriteString("+set fs_project <path>\n");
+				WriteString("  run the given project, either the project file or the folder it is in\n");
 				WriteString("+set fs_gameDllPath <additional game lib path>");
 				WriteString("  sets a path to look for game/mod libs (.dll/.so/.dylib) in.");
 				WriteString("  It's searched before all the other default paths (like next to the executable");
@@ -3254,6 +3235,11 @@ void idCommonLocal::InitGame( void ) {
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec editor.cfg\n" );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec default.cfg\n" );
 
+	// defaults of the project, for example "set g_playerDef my_player"
+	if ( fileSystem->ReadFile( "project.cfg", NULL, NULL ) >= 0 ) {
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec project.cfg\n" );
+	}
+
 	// skip the config file if "safe" is on the command line
 	if ( !SafeMode() ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec " CONFIG_FILE "\n" );
@@ -3408,11 +3394,6 @@ bool idCommonLocal::SetCallback(idCommon::CallbackType cbt, idCommon::FunctionPo
 	}
 }
 
-static bool isDemo( void )
-{
-	return sessLocal.IsDemoVersion();
-}
-
 static bool updateDebugger( idInterpreter *interpreter, idProgram *program, int instructionPointer )
 {
 	if (com_editors & EDITOR_DEBUGGER) 
@@ -3439,11 +3420,6 @@ bool idCommonLocal::GetAdditionalFunction(idCommon::FunctionType ft, idCommon::F
 
 	switch(ft)
 	{
-		case idCommon::FT_IsDemo:
-			*out_fnptr = (idCommon::FunctionPointer)isDemo;
-			// don't set *out_userArg, this function takes no arguments
-			return true;
-
 		case idCommon::FT_UpdateDebugger:
 			*out_fnptr = (idCommon::FunctionPointer)updateDebugger;
 			com_debuggerSupported = true;
