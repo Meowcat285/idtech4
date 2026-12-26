@@ -1,0 +1,207 @@
+name: Build
+
+# Builds and packages every platform. Pushing a tag like v1.2.3 also publishes
+# the packages as a GitHub release, v1.2.3-beta1 publishes a prerelease.
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  # a new push to a pull request cancels its older build, other builds always finish
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CCACHE_LAUNCHER: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+  # version of https://github.com/dhewm/dhewm3-libs, the prebuilt libraries for Windows
+  WINDOWS_LIBS_COMMIT: 57c565984c41356e8b1c4d31f182e763b6ea210a
+
+jobs:
+  build:
+    name: ${{ matrix.os }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest Ubuntu available, so the binaries also run on older distributions
+          - { os: linux, arch: x86_64, runner: ubuntu-22.04 }
+          - { os: linux, arch: aarch64, runner: ubuntu-22.04-arm }
+          - { os: macos, arch: arm64, runner: macos-15 }
+          - { os: windows, arch: x64, runner: windows-2025, libs: x86_64-w64-mingw32 }
+          - { os: windows, arch: x86, runner: windows-2025, libs: i686-w64-mingw32 }
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set version
+      # the tag without the v for releases, otherwise the short commit hash
+      env:
+        COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        if [ "$GITHUB_REF_TYPE" = tag ]; then
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        else
+          echo "VERSION=${COMMIT:0:7}" >> "$GITHUB_ENV"
+        fi
+
+    - name: Compiler cache
+      uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+      with:
+        key: ${{ matrix.os }}-${{ matrix.arch }}
+        max-size: 300M
+        # only keep what this build used
+        evict-old-files: job
+        # other branches can't read the caches of a tag
+        save: ${{ github.ref_type != 'tag' }}
+
+    - name: Install dependencies (Linux)
+      if: matrix.os == 'linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libgl1-mesa-dev libsdl2-dev libopenal-dev libcurl4-openssl-dev ninja-build
+
+    - name: Install dependencies (macOS)
+      if: matrix.os == 'macos'
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: brew install sdl2 openal-soft ninja dylibbundler
+
+    - name: Restore libraries (Windows)
+      if: matrix.os == 'windows'
+      id: libs
+      uses: actions/cache@v6
+      with:
+        path: libs
+        key: dhewm3-libs-${{ matrix.libs }}-${{ env.WINDOWS_LIBS_COMMIT }}
+
+    - name: Download libraries (Windows)
+      if: matrix.os == 'windows' && steps.libs.outputs.cache-hit != 'true'
+      run: |
+        curl -fL --retry 3 -o "$RUNNER_TEMP/libs.zip" "https://codeload.github.com/dhewm/dhewm3-libs/zip/$WINDOWS_LIBS_COMMIT"
+        mkdir -p libs
+        # the tar that comes with Windows can read zip files
+        /c/Windows/System32/tar.exe -xf "$(cygpath -m "$RUNNER_TEMP/libs.zip")" -C libs --strip-components 1 \
+          "dhewm3-libs-$WINDOWS_LIBS_COMMIT/${{ matrix.libs }}"
+
+    - name: Build (Linux)
+      if: matrix.os == 'linux'
+      run: |
+        cmake -G Ninja $CCACHE_LAUNCHER -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDEDICATED=ON -S neo -B build
+        cmake --build build
+
+    - name: Build (macOS)
+      if: matrix.os == 'macos'
+      run: |
+        cmake -G Ninja $CCACHE_LAUNCHER -DCMAKE_BUILD_TYPE=RelWithDebInfo -S neo -B build \
+          -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
+          -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
+        cmake --build build
+
+    - name: Build (Windows)
+      if: matrix.os == 'windows'
+      shell: cmd
+      # Ninja, because CMake's Visual Studio generator can't use ccache
+      run: |
+        for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS_DIR=%%i"
+        call "%VS_DIR%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }} || exit /b 1
+        cmake -G Ninja %CCACHE_LAUNCHER% -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCURL_NO_CURL_CMAKE=ON -DDHEWM3LIBS="%GITHUB_WORKSPACE:\=/%/libs/${{ matrix.libs }}/" -DDEDICATED=ON -DTOOLS=ON -S neo -B build || exit /b 1
+        cmake --build build || exit /b 1
+
+    - name: Package
+      env:
+        LIBS_DIR: libs/${{ matrix.libs }}
+      run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"
+
+    - name: Check that the package starts
+      timeout-minutes: 2
+      # only shows the command line help, because the build machines may not have usable OpenGL
+      run: |
+        # the game's exit code is always 1 after showing the help
+        check() { { "$1" --help || true; } | grep "Commandline arguments"; }
+        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        case "${{ matrix.os }}" in
+          linux)
+            check ./dhewm3
+            check ./dhewm3ded
+            ;;
+          macos)
+            # hide Homebrew, to be sure that all libraries come from the package
+            sudo mv /opt/homebrew /opt/homebrew-hidden
+            trap 'sudo mv /opt/homebrew-hidden /opt/homebrew' EXIT
+            check dhewm3.app/Contents/MacOS/dhewm3
+            ;;
+          windows)
+            # shows the help in a window until that is closed, so it should still be running
+            for exe in dhewm3 dhewm3ded; do
+              result=0
+              timeout 10 "./$exe.exe" --help || result=$?
+              echo "$exe: exit code $result, 124 means it was still running"
+              [ $result = 124 ]
+            done
+            ;;
+        esac
+
+    - name: Upload package
+      uses: actions/upload-artifact@v7
+      with:
+        path: build/packages/dhewm3-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}.${{ matrix.os == 'linux' && 'tar.gz' || 'zip' }}
+        archive: false
+        if-no-files-found: error
+
+    - name: Upload debug symbols (Windows)
+      if: matrix.os == 'windows'
+      uses: actions/upload-artifact@v7
+      with:
+        path: build/packages/dhewm3-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}-debugsyms.zip
+        archive: false
+        if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        path: packages
+        merge-multiple: true
+        # the packages are zip files themselves, keep them that way
+        skip-decompress: true
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        ls -l packages
+        # the release already exists if the tag was created on GitHub's release page
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          gh release upload "$TAG" packages/* --clobber
+        else
+          options=(--verify-tag --title "$TAG" --generate-notes)
+          if [[ "$TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$TAG" packages/* "${options[@]}"
+        fi
