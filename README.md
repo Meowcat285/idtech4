@@ -31,7 +31,7 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
-| Project launcher | works, see [its README](./neo/tools/launcher/README.md). It runs projects, because there is no editor to open them in yet |
+| Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
 | AngelScript | in progress, projects still use _Doom 3_'s script language |
 | Editor | a prototype that only shows the engine's view in a Qt window |
 | C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |

@@ -10,9 +10,29 @@ On Windows it's `build launcher`. The launcher is part of the editor build. This
 - **New Project** copies a template from [templates/](../../../templates) and gives the project file the new name.
 - **Add Existing** adds an `.idproject` file to the list. Dropping a project folder on the window does the same.
 - **Open** runs the project in the engine, which is looked for next to the launcher and in the build folders beside it.
-  *Settings > Choose Engine* picks another one. If the engine stops with an error, the launcher shows it. On Windows the
+  *Settings > Choose Engine* picks another one. The key below Escape opens the console. If the engine stops with an error, the launcher shows it. On Windows the
   engine does that itself.
+- **Export** makes a folder with a finished game that runs without the engine or the project, see
+  [below](#exporting-a-game).
 - **Remove from List** never deletes any files.
+
+## Exporting a game
+
+The export is for the system that the launcher runs on, so build the Windows version of a game on Windows.
+
+- **Shipping** is for players. On Linux, the debug information is removed from the programs.
+- **Testing** can open the console, and has the `.pdb` files on Windows. `README.txt` in the export says where the log is.
+
+Maps have to be compiled first. The project's `source/` folder isn't exported. Neither are hidden files and backups in
+`content/`.
+
+The engine is under the GPL, so an export has its license and says which commit of the source it was made from. The
+launcher warns if that commit isn't pushed, or if there are changes that aren't committed. The address comes from the
+CMake option `ENGINE_SOURCE_URL`.
+
+On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft and libcurl. The macOS
+app is only signed for the computer it's built on, so macOS blocks it after downloading until it's signed and notarized
+with an Apple developer account.
 
 ## How it works
 
@@ -21,10 +41,11 @@ On Windows it's `build launcher`. The launcher is part of the editor build. This
 | `LauncherWindow` | the window with the list |
 | `NewProjectDialog` | the dialog for a new project |
 | `Projects` | creates projects, and keeps the list of known ones |
+| `Export`, `ExportDialog` | exports a game, and the dialog for it |
 | `ProjectRunner` | finds and starts the program that opens projects. This is what changes when there is an editor |
 | `ProjectFile` | boundary to `idProject` of the engine. Neither side sees the other's headers |
 
 The launcher contains `idLib` and `framework/Project.cpp`, but nothing else of the engine.
 
-`launcher --selftest <directory>` checks everything except starting the engine, saves pictures of the windows and
-returns 0 if everything passed. It doesn't touch the real list of projects.
+`launcher --selftest <directory>` checks everything except opening projects, saves pictures of the windows and
+returns 0 if everything passed. The engine has to be built, and on Linux it refuses to run as root. It doesn't touch the real list of projects.

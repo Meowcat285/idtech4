@@ -35,6 +35,7 @@ typedef SDL_WindowFlags My_SDL_WindowFlags;
 
 #include "sys/platform.h"
 #include "framework/Licensee.h"
+#include "framework/Project.h"
 
 #include "renderer/tr_local.h"
 
@@ -254,7 +255,8 @@ try_again:
 		}
 
 		SDL_PropertiesID props = SDL_CreateProperties();
-		SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, ENGINE_VERSION);
+		const char *title = fileSystem->GetProject().GetName();
+		SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title[0] ? title : ENGINE_VERSION);
 		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_UNDEFINED_DISPLAY(selectedDisplay));
 		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_UNDEFINED_DISPLAY(selectedDisplay));
 		SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, parms.width);
