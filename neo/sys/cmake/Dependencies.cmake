@@ -29,6 +29,7 @@ FetchContent_Declare(sdl3
 FetchContent_Declare(openal
 	URL https://openal-soft.org/openal-releases/openal-soft-1.25.2.tar.bz2
 	URL_HASH SHA256=1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089
+	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
 )
 FetchContent_Declare(curl
 	URL https://curl.se/download/curl-8.24.0.tar.xz
