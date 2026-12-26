@@ -28,11 +28,11 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/containers/VectorSet.h"
+#include "idlib/GLTF.h"
 #include "framework/DemoFile.h"
 #include "renderer/tr_local.h"
 #include "renderer/Model_local.h"
 #include "renderer/Model_ase.h"
-#include "renderer/Model_lwo.h"
 #include "renderer/Model_ma.h"
 #include "renderer/VertexCache.h"
 
@@ -290,8 +290,8 @@ void idRenderModelStatic::InitFromFile( const char *fileName ) {
 	if ( extension.Icmp( "ase" ) == 0 ) {
 		loaded		= LoadASE( name );
 		reloadable	= true;
-	} else if ( extension.Icmp( "lwo" ) == 0 ) {
-		loaded		= LoadLWO( name );
+	} else if ( idGLTF::IsGLTFName( name ) ) {
+		loaded		= LoadGLTF( name );
 		reloadable	= true;
 	} else if ( extension.Icmp( "flt" ) == 0 ) {
 		loaded		= LoadFLT( name );
@@ -1029,522 +1029,108 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 
 /*
 =================
-idRenderModelStatic::ConvertLWOToModelSurfaces
+idRenderModelStatic::ConvertGLTFToModelSurfaces
+
+Everything in the scene becomes part of the model, moved to where its node is
 =================
 */
-bool idRenderModelStatic::ConvertLWOToModelSurfaces( const struct st_lwObject *lwo ) {
-	const idMaterial *im1, *im2;
-	srfTriangles_t	*tri;
-	lwSurface *		lwoSurf;
-	int				numTVertexes;
-	int				i, j, k;
-	int				v, tv;
-	idVec3 *		vList;
-	int *			vRemap;
-	idVec2 *		tvList;
-	int *			tvRemap;
-	matchVert_t *	mvTable;	// all of the match verts
-	matchVert_t **	mvHash;		// points inside mvTable for each xyz index
-	matchVert_t *	lastmv;
-	matchVert_t *	mv;
-	idVec3			normal;
-	int *			mergeTo;
-	byte			color[4];
-	modelSurface_t	surf, *modelSurf;
+bool idRenderModelStatic::ConvertGLTFToModelSurfaces( const idGLTF &gltf ) {
+	idList<idMat4>	matrices;
+	idGLTFGeometry	geometry;
+	int				i, j;
 
-	if ( !lwo ) {
-		return false;
-	}
-	if ( lwo->surf == NULL ) {
-		return false;
-	}
+	timeStamp = gltf.Timestamp();
 
-	timeStamp = lwo->timeStamp;
+	gltf.GetNodeMatrices( matrices );
 
-	// count the number of surfaces
-	i = 0;
-	for ( lwoSurf = lwo->surf; lwoSurf; lwoSurf = lwoSurf->next ) {
-		i++;
-	}
+	for ( int nodeNum = 0; nodeNum < gltf.Nodes().Num(); nodeNum++ ) {
+		const idGLTFNode &node = gltf.Nodes()[ nodeNum ];
 
-	// the modeling programs can save out multiple surfaces with a common
-	// material, but we would like to merge them together where possible
-	mergeTo = (int *)_alloca( i * sizeof( mergeTo[0] ) );
-	memset( &surf, 0, sizeof( surf ) );
-
-	if ( !r_mergeModelSurfaces.GetBool() ) {
-		// don't merge any
-		for ( lwoSurf = lwo->surf, i = 0; lwoSurf; lwoSurf = lwoSurf->next, i++ ) {
-			mergeTo[i] = i;
-			surf.shader = declManager->FindMaterial( lwoSurf->name );
-			surf.id = this->NumSurfaces();
-			this->AddSurface( surf );
+		if ( !node.inScene || node.mesh < 0 ) {
+			continue;
 		}
-	} else {
-		// search for material matches
-		for ( lwoSurf = lwo->surf, i = 0; lwoSurf; lwoSurf = lwoSurf->next, i++ ) {
-			im1 = declManager->FindMaterial( lwoSurf->name );
-			if ( im1->IsDiscrete() ) {
-				// flares, autosprites, etc
-				j = this->NumSurfaces();
+
+		// the transform of the node doesn't apply to skinned meshes
+		const idMat4 matrix = ( node.skin >= 0 ) ? mat4_identity : matrices[ nodeNum ];
+
+		// normals need the inverse transpose, which is the matrix of cofactors apart from the scale
+		const idMat3 rows( matrix[ 0 ].ToVec3(), matrix[ 1 ].ToVec3(), matrix[ 2 ].ToVec3() );
+		const bool mirrored = ( rows.Determinant() < 0.0f );
+		idMat3 normalRows( rows[ 1 ].Cross( rows[ 2 ] ), rows[ 2 ].Cross( rows[ 0 ] ), rows[ 0 ].Cross( rows[ 1 ] ) );
+		if ( mirrored ) {
+			normalRows = -normalRows;
+		}
+
+		const idGLTFMesh &mesh = gltf.Meshes()[ node.mesh ];
+		for ( int primNum = 0; primNum < mesh.primitives.Num(); primNum++ ) {
+			const char *materialName = gltf.MaterialName( mesh.primitives[ primNum ].material );
+			const idMaterial *shader = materialName[ 0 ] ? declManager->FindMaterial( materialName ) : tr.defaultMaterial;
+
+			if ( !gltf.ReadGeometry( mesh.primitives[ primNum ], geometry ) ) {
+				continue;
+			}
+
+			srfTriangles_t *tri = R_AllocStaticTriSurf();
+
+			// completely ignore any explict normals on surfaces with a renderbump command
+			// which will guarantee the best contours and least vertexes.
+			const char *rb = shader->GetRenderBump();
+			tri->generateNormals = ( geometry.normals.Num() == 0 || ( rb && rb[ 0 ] ) );
+
+			tri->numVerts = geometry.xyz.Num();
+			R_AllocStaticTriSurfVerts( tri, tri->numVerts );
+			for ( i = 0; i < tri->numVerts; i++ ) {
+				idDrawVert &vert = tri->verts[ i ];
+
+				vert.Clear();
+				vert.xyz = matrix * geometry.xyz[ i ];
+				if ( geometry.st.Num() ) {
+					vert.st = geometry.st[ i ];
+				}
+				if ( geometry.normals.Num() ) {
+					for ( j = 0; j < 3; j++ ) {
+						vert.normal[ j ] = normalRows[ j ] * geometry.normals[ i ];
+					}
+					vert.normal.Normalize();
+					vert.normal.FixDegenerateNormal();
+				}
+				for ( j = 0; j < 4; j++ ) {
+					vert.color[ j ] = geometry.colors.Num() ? geometry.colors[ i * 4 + j ] : 255;
+				}
+			}
+
+			tri->numIndexes = geometry.indexes.Num();
+			R_AllocStaticTriSurfIndexes( tri, tri->numIndexes );
+			for ( i = 0; i < tri->numIndexes; i += 3 ) {
+				tri->indexes[ i + 0 ] = geometry.indexes[ i + 0 ];
+				tri->indexes[ i + 1 ] = geometry.indexes[ i + ( mirrored ? 2 : 1 ) ];
+				tri->indexes[ i + 2 ] = geometry.indexes[ i + ( mirrored ? 1 : 2 ) ];
+			}
+
+			// merge it with a previous surface of the same material where possible,
+			// but not flares, autosprites, etc
+			for ( j = 0; j < surfaces.Num(); j++ ) {
+				if ( r_mergeModelSurfaces.GetBool() && surfaces[ j ].shader == shader && !shader->IsDiscrete()
+						&& surfaces[ j ].geometry->generateNormals == tri->generateNormals ) {
+					break;
+				}
+			}
+			if ( j < surfaces.Num() ) {
+				srfTriangles_t *mergeTri = surfaces[ j ].geometry;
+				surfaces[ j ].geometry = R_MergeTriangles( mergeTri, tri );
+				surfaces[ j ].geometry->generateNormals = tri->generateNormals;
+				R_FreeStaticTriSurf( tri );
+				R_FreeStaticTriSurf( mergeTri );
 			} else {
-				for ( j = 0 ; j < this->NumSurfaces() ; j++ ) {
-					modelSurf = &this->surfaces[j];
-					im2 = modelSurf->shader;
-					if ( im1 == im2 ) {
-						// merge this
-						mergeTo[i] = j;
-						break;
-					}
-				}
-			}
-			if ( j == this->NumSurfaces() ) {
-				// didn't merge
-				mergeTo[i] = j;
-				surf.shader = im1;
-				surf.id = this->NumSurfaces();
-				this->AddSurface( surf );
+				modelSurface_t surf;
+				surf.id = surfaces.Num();
+				surf.shader = shader;
+				surf.geometry = tri;
+				surfaces.Append( surf );	// FinishSurfaces calculates the bounds
 			}
 		}
 	}
-
-	idVectorSubset<idVec3, 3> vertexSubset;
-	idVectorSubset<idVec2, 2> texCoordSubset;
-
-	// we only ever use the first layer
-	lwLayer *layer = lwo->layer;
-
-	// vertex positions
-	if ( layer->point.count <= 0 ) {
-		common->Warning( "ConvertLWOToModelSurfaces: model \'%s\' has bad or missing vertex data", name.c_str() );
-		return false;
-	}
-
-	vList = (idVec3 *)R_StaticAlloc( layer->point.count * sizeof( vList[0] ) );
-	for ( j = 0; j < layer->point.count; j++ ) {
-		vList[j].x = layer->point.pt[j].pos[0];
-		vList[j].y = layer->point.pt[j].pos[2];
-		vList[j].z = layer->point.pt[j].pos[1];
-	}
-
-	// vertex texture coords
-	numTVertexes = 0;
-
-	if ( layer->nvmaps ) {
-		for( lwVMap *vm = layer->vmap; vm; vm = vm->next ) {
-			if ( vm->type == LWID_('T','X','U','V') ) {
-				numTVertexes += vm->nverts;
-			}
-		}
-	}
-
-	if ( numTVertexes ) {
-		tvList = (idVec2 *)Mem_Alloc( numTVertexes * sizeof( tvList[0] ) );
-		int offset = 0;
-		for( lwVMap *vm = layer->vmap; vm; vm = vm->next ) {
-			if ( vm->type == LWID_('T','X','U','V') ) {
-				vm->offset = offset;
-				for ( k = 0; k < vm->nverts; k++ ) {
-					tvList[k + offset].x = vm->val[k][0];
-					tvList[k + offset].y = 1.0f - vm->val[k][1];	// invert the t
-				}
-				offset += vm->nverts;
-			}
-		}
-	} else {
-		common->Warning( "ConvertLWOToModelSurfaces: model \'%s\' has bad or missing uv data", name.c_str() );
-		numTVertexes = 1;
-		tvList = (idVec2 *)Mem_ClearedAlloc( numTVertexes * sizeof( tvList[0] ) );
-	}
-
-	// It seems like the tools our artists are using often generate
-	// verts and texcoords slightly separated that should be merged
-	// note that we really should combine the surfaces with common materials
-	// before doing this operation, because we can miss a slop combination
-	// if they are in different surfaces
-
-	vRemap = (int *)R_StaticAlloc( layer->point.count * sizeof( vRemap[0] ) );
-
-	if ( fastLoad ) {
-		// renderbump doesn't care about vertex count
-		for ( j = 0; j < layer->point.count; j++ ) {
-			vRemap[j] = j;
-		}
-	} else {
-		float vertexEpsilon = r_slopVertex.GetFloat();
-		float expand = 2 * 32 * vertexEpsilon;
-		idVec3 mins, maxs;
-
-		SIMDProcessor->MinMax( mins, maxs, vList, layer->point.count );
-		mins -= idVec3( expand, expand, expand );
-		maxs += idVec3( expand, expand, expand );
-		vertexSubset.Init( mins, maxs, 32, 1024 );
-		for ( j = 0; j < layer->point.count; j++ ) {
-			vRemap[j] = vertexSubset.FindVector( vList, j, vertexEpsilon );
-		}
-	}
-
-	tvRemap = (int *)R_StaticAlloc( numTVertexes * sizeof( tvRemap[0] ) );
-
-	if ( fastLoad ) {
-		// renderbump doesn't care about vertex count
-		for ( j = 0; j < numTVertexes; j++ ) {
-			tvRemap[j] = j;
-		}
-	} else {
-		float texCoordEpsilon = r_slopTexCoord.GetFloat();
-		float expand = 2 * 32 * texCoordEpsilon;
-		idVec2 mins, maxs;
-
-		SIMDProcessor->MinMax( mins, maxs, tvList, numTVertexes );
-		mins -= idVec2( expand, expand );
-		maxs += idVec2( expand, expand );
-		texCoordSubset.Init( mins, maxs, 32, 1024 );
-		for ( j = 0; j < numTVertexes; j++ ) {
-			tvRemap[j] = texCoordSubset.FindVector( tvList, j, texCoordEpsilon );
-		}
-	}
-
-	// build the surfaces
-	for ( lwoSurf = lwo->surf, i = 0; lwoSurf; lwoSurf = lwoSurf->next, i++ ) {
-		im1 = declManager->FindMaterial( lwoSurf->name );
-
-		bool normalsParsed = true;
-
-		// completely ignore any explict normals on surfaces with a renderbump command
-		// which will guarantee the best contours and least vertexes.
-		const char *rb = im1->GetRenderBump();
-		if ( rb && rb[0] ) {
-			normalsParsed = false;
-		}
-
-		// we need to find out how many unique vertex / texcoord combinations there are
-
-		// the maximum possible number of combined vertexes is the number of indexes
-		mvTable = (matchVert_t *)R_ClearedStaticAlloc( layer->polygon.count * 3 * sizeof( mvTable[0] ) );
-
-		// we will have a hash chain based on the xyz values
-		mvHash = (matchVert_t **)R_ClearedStaticAlloc( layer->point.count * sizeof( mvHash[0] ) );
-
-		// allocate triangle surface
-		tri = R_AllocStaticTriSurf();
-		tri->numVerts = 0;
-		tri->numIndexes = 0;
-		R_AllocStaticTriSurfIndexes( tri, layer->polygon.count * 3 );
-		tri->generateNormals = !normalsParsed;
-
-		// find all the unique combinations
-		float	normalEpsilon;
-		if ( fastLoad ) {
-			normalEpsilon = 1.0f;	// don't merge unless completely exact
-		} else {
-			normalEpsilon = 1.0f - r_slopNormal.GetFloat();
-		}
-		for ( j = 0; j < layer->polygon.count; j++ ) {
-			lwPolygon *poly = &layer->polygon.pol[j];
-
-			if ( poly->surf != lwoSurf ) {
-				continue;
-			}
-
-			if ( poly->nverts != 3 ) {
-				common->Warning( "ConvertLWOToModelSurfaces: model %s has too many verts for a poly! Make sure you triplet it down", name.c_str() );
-				continue;
-			}
-
-			for ( k = 0; k < 3; k++ ) {
-
-				v = vRemap[poly->v[k].index];
-
-				normal.x = poly->v[k].norm[0];
-				normal.y = poly->v[k].norm[2];
-				normal.z = poly->v[k].norm[1];
-
-				// LWO models aren't all that pretty when it comes down to the floating point values they store
-				normal.FixDegenerateNormal();
-
-				tv = 0;
-
-				color[0] = lwoSurf->color.rgb[0] * 255;
-				color[1] = lwoSurf->color.rgb[1] * 255;
-				color[2] = lwoSurf->color.rgb[2] * 255;
-				color[3] = 255;
-
-				// first set attributes from the vertex
-				lwPoint	*pt = &layer->point.pt[poly->v[k].index];
-				int nvm;
-				for ( nvm = 0; nvm < pt->nvmaps; nvm++ ) {
-					lwVMapPt *vm = &pt->vm[nvm];
-
-					if ( vm->vmap->type == LWID_('T','X','U','V') ) {
-						tv = tvRemap[vm->index + vm->vmap->offset];
-					}
-					if ( vm->vmap->type == LWID_('R','G','B','A') ) {
-						for ( int chan = 0; chan < 4; chan++ ) {
-							color[chan] = 255 * vm->vmap->val[vm->index][chan];
-						}
-					}
-				}
-
-				// then override with polygon attributes
-				for ( nvm = 0; nvm < poly->v[k].nvmaps; nvm++ ) {
-					lwVMapPt *vm = &poly->v[k].vm[nvm];
-
-					if ( vm->vmap->type == LWID_('T','X','U','V') ) {
-						tv = tvRemap[vm->index + vm->vmap->offset];
-					}
-					if ( vm->vmap->type == LWID_('R','G','B','A') ) {
-						for ( int chan = 0; chan < 4; chan++ ) {
-							color[chan] = 255 * vm->vmap->val[vm->index][chan];
-						}
-					}
-				}
-
-				// find a matching vert
-				for ( lastmv = NULL, mv = mvHash[v]; mv != NULL; lastmv = mv, mv = mv->next ) {
-					if ( mv->tv != tv ) {
-						continue;
-					}
-					if ( *(unsigned *)mv->color != *(unsigned *)color ) {
-						continue;
-					}
-					if ( !normalsParsed ) {
-						// if we are going to create the normals, just
-						// matching texcoords is enough
-						break;
-					}
-					if ( mv->normal * normal > normalEpsilon ) {
-						break;		// we already have this one
-					}
-				}
-				if ( !mv ) {
-					// allocate a new match vert and link to hash chain
-					mv = &mvTable[ tri->numVerts ];
-					mv->v = v;
-					mv->tv = tv;
-					mv->normal = normal;
-					*(unsigned *)mv->color = *(unsigned *)color;
-					mv->next = NULL;
-					if ( lastmv ) {
-						lastmv->next = mv;
-					} else {
-						mvHash[v] = mv;
-					}
-					tri->numVerts++;
-				}
-
-				tri->indexes[tri->numIndexes] = mv - mvTable;
-				tri->numIndexes++;
-			}
-		}
-
-		// allocate space for the indexes and copy them
-		if ( tri->numIndexes > layer->polygon.count * 3 ) {
-			common->FatalError( "ConvertLWOToModelSurfaces: index miscount in LWO file %s", name.c_str() );
-		}
-		if ( tri->numVerts > layer->polygon.count * 3 ) {
-			common->FatalError( "ConvertLWOToModelSurfaces: vertex miscount in LWO file %s", name.c_str() );
-		}
-
-		// now allocate and generate the combined vertexes
-		R_AllocStaticTriSurfVerts( tri, tri->numVerts );
-		for ( j = 0; j < tri->numVerts; j++ ) {
-			mv = &mvTable[j];
-			tri->verts[ j ].Clear();
-			tri->verts[ j ].xyz = vList[ mv->v ];
-			tri->verts[ j ].st = tvList[ mv->tv ];
-			tri->verts[ j ].normal = mv->normal;
-			*(unsigned *)tri->verts[j].color = *(unsigned *)mv->color;
-		}
-
-		R_StaticFree( mvTable );
-		R_StaticFree( mvHash );
-
-		// see if we need to merge with a previous surface of the same material
-		modelSurf = &this->surfaces[mergeTo[ i ]];
-		srfTriangles_t	*mergeTri = modelSurf->geometry;
-		if ( !mergeTri ) {
-			modelSurf->geometry = tri;
-		} else {
-			modelSurf->geometry = R_MergeTriangles( mergeTri, tri );
-			R_FreeStaticTriSurf( tri );
-			R_FreeStaticTriSurf( mergeTri );
-		}
-	}
-
-	R_StaticFree( tvRemap );
-	R_StaticFree( vRemap );
-	R_StaticFree( tvList );
-	R_StaticFree( vList );
-
-	return true;
-}
-
-/*
-=================
-idRenderModelStatic::ConvertLWOToASE
-=================
-*/
-struct aseModel_s *idRenderModelStatic::ConvertLWOToASE( const struct st_lwObject *obj, const char *fileName ) {
-	int j, k;
-	aseModel_t *ase;
-
-	if ( !obj ) {
-		return NULL;
-	}
-
-	// NOTE: using new operator because aseModel_t contains idList class objects
-	ase = new aseModel_t;
-	ase->timeStamp = obj->timeStamp;
-	ase->objects.Resize( obj->nlayers, obj->nlayers );
-
-	int materialRef = 0;
-
-	for ( lwSurface *surf = obj->surf; surf; surf = surf->next ) {
-
-		aseMaterial_t *mat = (aseMaterial_t *)Mem_ClearedAlloc( sizeof( *mat ) );
-		strcpy( mat->name, surf->name );
-		mat->uTiling = mat->vTiling = 1;
-		mat->angle = mat->uOffset = mat->vOffset = 0;
-		ase->materials.Append( mat );
-
-		lwLayer *layer = obj->layer;
-
-		aseObject_t *object = (aseObject_t *)Mem_ClearedAlloc( sizeof( *object ) );
-		object->materialRef = materialRef++;
-
-		aseMesh_t *mesh = &object->mesh;
-		ase->objects.Append( object );
-
-		mesh->numFaces = layer->polygon.count;
-		mesh->numTVFaces = mesh->numFaces;
-		mesh->faces = (aseFace_t *)Mem_Alloc( mesh->numFaces  * sizeof( mesh->faces[0] ) );
-
-		mesh->numVertexes = layer->point.count;
-		mesh->vertexes = (idVec3 *)Mem_Alloc( mesh->numVertexes * sizeof( mesh->vertexes[0] ) );
-
-		// vertex positions
-		if ( layer->point.count <= 0 ) {
-			common->Warning( "ConvertLWOToASE: model \'%s\' has bad or missing vertex data", name.c_str() );
-		}
-
-		for ( j = 0; j < layer->point.count; j++ ) {
-			mesh->vertexes[j].x = layer->point.pt[j].pos[0];
-			mesh->vertexes[j].y = layer->point.pt[j].pos[2];
-			mesh->vertexes[j].z = layer->point.pt[j].pos[1];
-		}
-
-		// vertex texture coords
-		mesh->numTVertexes = 0;
-
-		if ( layer->nvmaps ) {
-			for( lwVMap *vm = layer->vmap; vm; vm = vm->next ) {
-				if ( vm->type == LWID_('T','X','U','V') ) {
-					mesh->numTVertexes += vm->nverts;
-				}
-			}
-		}
-
-		if ( mesh->numTVertexes ) {
-			mesh->tvertexes = (idVec2 *)Mem_Alloc( mesh->numTVertexes * sizeof( mesh->tvertexes[0] ) );
-			int offset = 0;
-			for( lwVMap *vm = layer->vmap; vm; vm = vm->next ) {
-				if ( vm->type == LWID_('T','X','U','V') ) {
-					vm->offset = offset;
-					for ( k = 0; k < vm->nverts; k++ ) {
-						mesh->tvertexes[k + offset].x = vm->val[k][0];
-						mesh->tvertexes[k + offset].y = 1.0f - vm->val[k][1];	// invert the t
-					}
-					offset += vm->nverts;
-				}
-			}
-		} else {
-			common->Warning( "ConvertLWOToASE: model \'%s\' has bad or missing uv data", fileName );
-			mesh->numTVertexes = 1;
-			mesh->tvertexes = (idVec2 *)Mem_ClearedAlloc( mesh->numTVertexes * sizeof( mesh->tvertexes[0] ) );
-		}
-
-		mesh->normalsParsed = true;
-		mesh->colorsParsed = true;	// because we are falling back to the surface color
-
-		// triangles
-		int faceIndex = 0;
-		for ( j = 0; j < layer->polygon.count; j++ ) {
-			lwPolygon *poly = &layer->polygon.pol[j];
-
-			if ( poly->surf != surf ) {
-				continue;
-			}
-
-			if ( poly->nverts != 3 ) {
-				common->Warning( "ConvertLWOToASE: model %s has too many verts for a poly! Make sure you triplet it down", fileName );
-				continue;
-			}
-
-			mesh->faces[faceIndex].faceNormal.x = poly->norm[0];
-			mesh->faces[faceIndex].faceNormal.y = poly->norm[2];
-			mesh->faces[faceIndex].faceNormal.z = poly->norm[1];
-
-			for ( k = 0; k < 3; k++ ) {
-
-				mesh->faces[faceIndex].vertexNum[k] = poly->v[k].index;
-
-				mesh->faces[faceIndex].vertexNormals[k].x = poly->v[k].norm[0];
-				mesh->faces[faceIndex].vertexNormals[k].y = poly->v[k].norm[2];
-				mesh->faces[faceIndex].vertexNormals[k].z = poly->v[k].norm[1];
-
-				// complete fallbacks
-				mesh->faces[faceIndex].tVertexNum[k] = 0;
-
-				mesh->faces[faceIndex].vertexColors[k][0] = surf->color.rgb[0] * 255;
-				mesh->faces[faceIndex].vertexColors[k][1] = surf->color.rgb[1] * 255;
-				mesh->faces[faceIndex].vertexColors[k][2] = surf->color.rgb[2] * 255;
-				mesh->faces[faceIndex].vertexColors[k][3] = 255;
-
-				// first set attributes from the vertex
-				lwPoint	*pt = &layer->point.pt[poly->v[k].index];
-				int nvm;
-				for ( nvm = 0; nvm < pt->nvmaps; nvm++ ) {
-					lwVMapPt *vm = &pt->vm[nvm];
-
-					if ( vm->vmap->type == LWID_('T','X','U','V') ) {
-						mesh->faces[faceIndex].tVertexNum[k] = vm->index + vm->vmap->offset;
-					}
-					if ( vm->vmap->type == LWID_('R','G','B','A') ) {
-						for ( int chan = 0; chan < 4; chan++ ) {
-							mesh->faces[faceIndex].vertexColors[k][chan] = 255 * vm->vmap->val[vm->index][chan];
-						}
-					}
-				}
-
-				// then override with polygon attributes
-				for ( nvm = 0; nvm < poly->v[k].nvmaps; nvm++ ) {
-					lwVMapPt *vm = &poly->v[k].vm[nvm];
-
-					if ( vm->vmap->type == LWID_('T','X','U','V') ) {
-						mesh->faces[faceIndex].tVertexNum[k] = vm->index + vm->vmap->offset;
-					}
-					if ( vm->vmap->type == LWID_('R','G','B','A') ) {
-						for ( int chan = 0; chan < 4; chan++ ) {
-							mesh->faces[faceIndex].vertexColors[k][chan] = 255 * vm->vmap->val[vm->index][chan];
-						}
-					}
-				}
-			}
-
-			faceIndex++;
-		}
-
-		mesh->numFaces = faceIndex;
-		mesh->numTVFaces = faceIndex;
-
-		aseFace_t *newFaces = ( aseFace_t* )Mem_Alloc( mesh->numFaces * sizeof ( mesh->faces[0] ) );
-		memcpy( newFaces, mesh->faces, sizeof( mesh->faces[0] ) * mesh->numFaces );
-		Mem_Free( mesh->faces );
-		mesh->faces = newFaces;
-	}
-
-	return ase;
+	return ( surfaces.Num() > 0 );
 }
 
 /*
@@ -1897,24 +1483,17 @@ bool idRenderModelStatic::LoadASE( const char *fileName ) {
 
 /*
 =================
-idRenderModelStatic::LoadLWO
+idRenderModelStatic::LoadGLTF
 =================
 */
-bool idRenderModelStatic::LoadLWO( const char *fileName ) {
-	unsigned int failID;
-	int failPos;
-	lwObject *lwo;
+bool idRenderModelStatic::LoadGLTF( const char *fileName ) {
+	idGLTF gltf;
 
-	lwo = lwGetObject( fileName, &failID, &failPos );
-	if ( lwo == NULL ) {
+	if ( !gltf.LoadFile( fileName ) ) {
 		return false;
 	}
 
-	ConvertLWOToModelSurfaces( lwo );
-
-	lwFreeObject( lwo );
-
-	return true;
+	return ConvertGLTFToModelSurfaces( gltf );
 }
 
 /*

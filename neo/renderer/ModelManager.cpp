@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/GLTF.h"
 #include "framework/CVarSystem.h"
 #include "framework/Session.h"
 #include "renderer/RenderWorld.h"
@@ -291,14 +292,19 @@ idRenderModel *idRenderModelManagerLocal::GetModel( const char *modelName, bool 
 
 	canonical.ExtractFileExtension( extension );
 
-	if ( ( extension.Icmp( "ase" ) == 0 ) || ( extension.Icmp( "lwo" ) == 0 ) || ( extension.Icmp( "flt" ) == 0 ) ) {
+	if ( ( extension.Icmp( "ase" ) == 0 ) || ( extension.Icmp( "flt" ) == 0 ) ) {
 		model = new idRenderModelStatic;
 		model->InitFromFile( modelName );
 	} else if ( extension.Icmp( "ma" ) == 0 ) {
 		model = new idRenderModelStatic;
 		model->InitFromFile( modelName );
-	} else if ( extension.Icmp( MD5_MESH_EXT ) == 0 ) {
-		model = new idRenderModelMD5;
+	} else if ( idGLTF::IsGLTFName( canonical ) ) {
+		// the same format is used for models with and without joints
+		if ( idGLTF::HasSkeleton( modelName ) ) {
+			model = new idRenderModelSkinned;
+		} else {
+			model = new idRenderModelStatic;
+		}
 		model->InitFromFile( modelName );
 	} else if ( extension.Icmp( "md3" ) == 0 ) {
 		model = new idRenderModelMD3;
