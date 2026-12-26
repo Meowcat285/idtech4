@@ -40,12 +40,14 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-// shared between the renderer, game, and Maya export DLL
+// only used by camera animations, models and their animations are glTF
 #define MD5_VERSION_STRING		"MD5Version"
-#define MD5_MESH_EXT			"md5mesh"
-#define MD5_ANIM_EXT			"md5anim"
 #define MD5_CAMERA_EXT			"md5camera"
 #define MD5_VERSION				10
+
+// FIXME: these are only here for d3xp and can go together with it
+#define MD5_MESH_EXT			"md5mesh"
+#define MD5_ANIM_EXT			"md5anim"
 
 // using shorts for triangle indexes can save a significant amount of traffic, but
 // to support the large models that renderBump loads, they need to be 32 bits
@@ -269,7 +271,7 @@ public:
 	// reloadmodels
 	virtual bool				IsReloadable() const = 0;
 
-	// md3, md5, particles, etc
+	// md3, skinned models, particles, etc
 	virtual dynamicModel_t		IsDynamicModel() const = 0;
 
 	// if the load failed for any reason, this will return true
@@ -291,10 +293,10 @@ public:
 	// wasn't precached correctly.
 	virtual idRenderModel *		InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel ) = 0;
 
-	// Returns the number of joints or 0 if the model is not an MD5
+	// Returns the number of joints or 0 if the model is not skinned
 	virtual int					NumJoints( void ) const = 0;
 
-	// Returns the MD5 joints or NULL if the model is not an MD5
+	// Returns the joints or NULL if the model is not skinned
 	virtual const idMD5Joint *	GetJoints( void ) const = 0;
 
 	// Returns the handle for the joint with the given name.
@@ -303,7 +305,7 @@ public:
 	// Returns the name for the joint with the given handle.
 	virtual const char *		GetJointName( jointHandle_t handle ) const = 0;
 
-	// Returns the default animation pose or NULL if the model is not an MD5.
+	// Returns the default animation pose or NULL if the model is not skinned.
 	virtual const idJointQuat *	GetDefaultPose( void ) const = 0;
 
 	// Returns number of the joint nearest to the given triangle.

@@ -27,16 +27,17 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/GLTF.h"
 #include "framework/Session.h"
 #include "renderer/tr_local.h"
 
 #include "renderer/Model_local.h"
 
-static const char *MD5_SnapshotName = "_MD5_Snapshot_";
+static const char *skinnedSnapshotName = "_skinned_Snapshot_";
 
 /***********************************************************************
 
-	idMD5Mesh
+	idSkinnedMesh
 
 ***********************************************************************/
 
@@ -44,19 +45,12 @@ static int c_numVerts = 0;
 static int c_numWeights = 0;
 static int c_numWeightJoints = 0;
 
-typedef struct vertexWeight_s {
-	int							vert;
-	int							joint;
-	idVec3						offset;
-	float						jointWeight;
-} vertexWeight_t;
-
 /*
 ====================
-idMD5Mesh::idMD5Mesh
+idSkinnedMesh::idSkinnedMesh
 ====================
 */
-idMD5Mesh::idMD5Mesh() {
+idSkinnedMesh::idSkinnedMesh() {
 	scaledWeights	= NULL;
 	weightIndex		= NULL;
 	shader			= NULL;
@@ -67,10 +61,10 @@ idMD5Mesh::idMD5Mesh() {
 
 /*
 ====================
-idMD5Mesh::~idMD5Mesh
+idSkinnedMesh::~idSkinnedMesh
 ====================
 */
-idMD5Mesh::~idMD5Mesh() {
+idSkinnedMesh::~idSkinnedMesh() {
 	Mem_Free16( scaledWeights );
 	Mem_Free16( weightIndex );
 	if ( deformInfo ) {
@@ -81,147 +75,30 @@ idMD5Mesh::~idMD5Mesh() {
 
 /*
 ====================
-idMD5Mesh::ParseMesh
+idSkinnedMesh::InitFromGLTF
 ====================
 */
-void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints ) {
-	idToken		token;
-	idToken		name;
-	int			num;
-	int			count;
-	int			jointnum;
-	idStr		shaderName;
-	int			i, j;
-	idList<int>	tris;
-	idList<int>	firstWeightForVertex;
-	idList<int>	numWeightsForVertex;
-	int			maxweight;
-	idList<vertexWeight_t> tempWeights;
+void idSkinnedMesh::InitFromGLTF( const idGLTFSkinnedMesh &mesh, const idJointMat *joints ) {
+	int		i, j;
 
-	parser.ExpectTokenString( "{" );
-
-	//
-	// parse name
-	//
-	if ( parser.CheckTokenString( "name" ) ) {
-		parser.ReadToken( &name );
-	}
-
-	//
-	// parse shader
-	//
-	parser.ExpectTokenString( "shader" );
-
-	parser.ReadToken( &token );
-	shaderName = token;
-
-	shader = declManager->FindMaterial( shaderName );
-
-	//
-	// parse texture coordinates
-	//
-	parser.ExpectTokenString( "numverts" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %s", token.c_str() );
-	}
-
-	texCoords.SetNum( count );
-	firstWeightForVertex.SetNum( count );
-	numWeightsForVertex.SetNum( count );
-
-	numWeights = 0;
-	maxweight = 0;
-	for( i = 0; i < texCoords.Num(); i++ ) {
-		parser.ExpectTokenString( "vert" );
-		parser.ParseInt();
-
-		parser.Parse1DMatrix( 2, texCoords[ i ].ToFloatPtr() );
-
-		firstWeightForVertex[ i ]	= parser.ParseInt();
-		numWeightsForVertex[ i ]	= parser.ParseInt();
-
-		if ( !numWeightsForVertex[ i ] ) {
-			parser.Error( "Vertex without any joint weights." );
-		}
-
-		numWeights += numWeightsForVertex[ i ];
-		if ( numWeightsForVertex[ i ] + firstWeightForVertex[ i ] > maxweight ) {
-			maxweight = numWeightsForVertex[ i ] + firstWeightForVertex[ i ];
-		}
-	}
-
-	//
-	// parse tris
-	//
-	parser.ExpectTokenString( "numtris" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %d", count );
-	}
-
-	tris.SetNum( count * 3 );
-	numTris = count;
-	for( i = 0; i < count; i++ ) {
-		parser.ExpectTokenString( "tri" );
-		parser.ParseInt();
-
-		tris[ i * 3 + 0 ] = parser.ParseInt();
-		tris[ i * 3 + 1 ] = parser.ParseInt();
-		tris[ i * 3 + 2 ] = parser.ParseInt();
-	}
-
-	//
-	// parse weights
-	//
-	parser.ExpectTokenString( "numweights" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %d", count );
-	}
-
-	if ( maxweight > count ) {
-		parser.Warning( "Vertices reference out of range weights in model (%d of %d weights).", maxweight, count );
-	}
-
-	tempWeights.SetNum( count );
-
-	for( i = 0; i < count; i++ ) {
-		parser.ExpectTokenString( "weight" );
-		parser.ParseInt();
-
-		jointnum = parser.ParseInt();
-		if ( ( jointnum < 0 ) || ( jointnum >= numJoints ) ) {
-			parser.Error( "Joint Index out of range(%d): %d", numJoints, jointnum );
-		}
-
-		tempWeights[ i ].joint			= jointnum;
-		tempWeights[ i ].jointWeight	= parser.ParseFloat();
-
-		parser.Parse1DMatrix( 3, tempWeights[ i ].offset.ToFloatPtr() );
-	}
+	shader = mesh.material.Length() ? declManager->FindMaterial( mesh.material ) : tr.defaultMaterial;
+	texCoords = mesh.st;
+	numTris = mesh.indexes.Num() / 3;
+	numWeights = mesh.weights.Num();
 
 	// create pre-scaled weights and an index for the vertex/joint lookup
 	scaledWeights = (idVec4 *) Mem_Alloc16( numWeights * sizeof( scaledWeights[0] ) );
 	weightIndex = (int *) Mem_Alloc16( numWeights * 2 * sizeof( weightIndex[0] ) );
 	memset( weightIndex, 0, numWeights * 2 * sizeof( weightIndex[0] ) );
 
-	count = 0;
 	for( i = 0; i < texCoords.Num(); i++ ) {
-		num = firstWeightForVertex[i];
-		for( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
-			scaledWeights[count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
-			scaledWeights[count].w = tempWeights[num].jointWeight;
-			weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof( idJointMat );
+		for( j = mesh.firstWeight[i]; j < mesh.firstWeight[i + 1]; j++ ) {
+			scaledWeights[j].ToVec3() = mesh.weights[j].offset * mesh.weights[j].weight;
+			scaledWeights[j].w = mesh.weights[j].weight;
+			weightIndex[j * 2 + 0] = mesh.weights[j].joint * sizeof( idJointMat );
 		}
-		weightIndex[count * 2 - 1] = 1;
+		weightIndex[j * 2 - 1] = 1;
 	}
-
-	tempWeights.Clear();
-	numWeightsForVertex.Clear();
-	firstWeightForVertex.Clear();
-
-	parser.ExpectTokenString( "}" );
 
 	// update counters
 	c_numVerts += texCoords.Num();
@@ -243,27 +120,27 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 		verts[i].st = texCoords[i];
 	}
 	TransformVerts( verts, joints );
-	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, tris.Num(), tris.Ptr(), shader->UseUnsmoothedTangents() );
+	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, mesh.indexes.Num(), mesh.indexes.Ptr(), shader->UseUnsmoothedTangents() );
 	Mem_FreeA( verts, onStack );
 }
 
 /*
 ====================
-idMD5Mesh::TransformVerts
+idSkinnedMesh::TransformVerts
 ====================
 */
-void idMD5Mesh::TransformVerts( idDrawVert *verts, const idJointMat *entJoints ) {
+void idSkinnedMesh::TransformVerts( idDrawVert *verts, const idJointMat *entJoints ) {
 	SIMDProcessor->TransformVerts( verts, texCoords.Num(), entJoints, scaledWeights, weightIndex, numWeights );
 }
 
 /*
 ====================
-idMD5Mesh::TransformScaledVerts
+idSkinnedMesh::TransformScaledVerts
 
 Special transform to make the mesh seem fat or skinny.  May be used for zombie deaths
 ====================
 */
-void idMD5Mesh::TransformScaledVerts( idDrawVert *verts, const idJointMat *entJoints, float scale ) {
+void idSkinnedMesh::TransformScaledVerts( idDrawVert *verts, const idJointMat *entJoints, float scale ) {
 	idVec4 *tmpScaledWeights = (idVec4 *) _alloca16( numWeights * sizeof( scaledWeights[0] ) );
 	//SIMDProcessor->Mul( tmpScaledWeights[0].ToFloatPtr(), scale, this->scaledWeights[0].ToFloatPtr(), numWeights * 4 );
 	// DG: for this effect to work, we must scale x, y, z but not w (when also scaling w it just shrinks)
@@ -281,10 +158,10 @@ void idMD5Mesh::TransformScaledVerts( idDrawVert *verts, const idJointMat *entJo
 
 /*
 ====================
-idMD5Mesh::UpdateSurface
+idSkinnedMesh::UpdateSurface
 ====================
 */
-void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMat *entJoints, modelSurface_t *surf ) {
+void idSkinnedMesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMat *entJoints, modelSurface_t *surf ) {
 	int i, base;
 	srfTriangles_t *tri;
 
@@ -360,10 +237,10 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 
 /*
 ====================
-idMD5Mesh::CalcBounds
+idSkinnedMesh::CalcBounds
 ====================
 */
-idBounds idMD5Mesh::CalcBounds( const idJointMat *entJoints ) {
+idBounds idSkinnedMesh::CalcBounds( const idJointMat *entJoints ) {
 	idBounds	bounds;
 	bool onStack;
 	idDrawVert *verts = (idDrawVert*)Mem_MallocA( texCoords.Num()*sizeof(idDrawVert), onStack );
@@ -379,10 +256,10 @@ idBounds idMD5Mesh::CalcBounds( const idJointMat *entJoints ) {
 
 /*
 ====================
-idMD5Mesh::NearestJoint
+idSkinnedMesh::NearestJoint
 ====================
 */
-int idMD5Mesh::NearestJoint( int a, int b, int c ) const {
+int idSkinnedMesh::NearestJoint( int a, int b, int c ) const {
 	int i, bestJoint, vertNum, weightVertNum;
 	float bestWeight;
 
@@ -418,183 +295,131 @@ int idMD5Mesh::NearestJoint( int a, int b, int c ) const {
 
 /*
 ====================
-idMD5Mesh::NumVerts
+idSkinnedMesh::NumVerts
 ====================
 */
-int idMD5Mesh::NumVerts( void ) const {
+int idSkinnedMesh::NumVerts( void ) const {
 	return texCoords.Num();
 }
 
 /*
 ====================
-idMD5Mesh::NumTris
+idSkinnedMesh::NumTris
 ====================
 */
-int	idMD5Mesh::NumTris( void ) const {
+int	idSkinnedMesh::NumTris( void ) const {
 	return numTris;
 }
 
 /*
 ====================
-idMD5Mesh::NumWeights
+idSkinnedMesh::NumWeights
 ====================
 */
-int	idMD5Mesh::NumWeights( void ) const {
+int	idSkinnedMesh::NumWeights( void ) const {
 	return numWeights;
 }
 
 /***********************************************************************
 
-	idRenderModelMD5
+	idRenderModelSkinned
 
 ***********************************************************************/
 
 /*
 ====================
-idRenderModelMD5::ParseJoint
+idRenderModelSkinned::InitFromFile
 ====================
 */
-void idRenderModelMD5::ParseJoint( idLexer &parser, idMD5Joint *joint, idJointQuat *defaultPose ) {
-	idToken	token;
-	int		num;
-
-	//
-	// parse name
-	//
-	parser.ReadToken( &token );
-	joint->name = token;
-
-	//
-	// parse parent
-	//
-	num = parser.ParseInt();
-	if ( num < 0 ) {
-		joint->parent = NULL;
-	} else {
-		if ( num >= joints.Num() - 1 ) {
-			parser.Error( "Invalid parent for joint '%s'", joint->name.c_str() );
-		}
-		joint->parent = &joints[ num ];
-	}
-
-	//
-	// parse default pose
-	//
-	parser.Parse1DMatrix( 3, defaultPose->t.ToFloatPtr() );
-	parser.Parse1DMatrix( 3, defaultPose->q.ToFloatPtr() );
-	defaultPose->q.w = defaultPose->q.CalcW();
-}
-
-/*
-====================
-idRenderModelMD5::InitFromFile
-====================
-*/
-void idRenderModelMD5::InitFromFile( const char *fileName ) {
+void idRenderModelSkinned::InitFromFile( const char *fileName ) {
 	name = fileName;
 	LoadModel();
 }
 
 /*
 ====================
-idRenderModelMD5::LoadModel
+idRenderModelSkinned::LoadModel
 
 used for initial loads, reloadModel, and reloading the data of purged models
 Upon exit, the model will absolutely be valid, but possibly as a default model
 ====================
 */
-void idRenderModelMD5::LoadModel() {
-	int			version;
-	int			i;
-	int			num;
-	int			parentNum;
-	idToken		token;
-	idLexer		parser( LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS );
-	idJointQuat	*pose;
-	idMD5Joint	*joint;
-	idJointMat *poseMat3;
+void idRenderModelSkinned::LoadModel() {
+	idGLTF						gltf;
+	idGLTFSkeleton				skeleton;
+	idList<idGLTFSkinnedMesh>	gltfMeshes;
+	idList<idMat4>				nodeMatrices;
+	idList<idMat3>				axis;
+	idList<idVec3>				origin;
+	idJointMat *				poseMat;
+	int							i;
 
 	if ( !purged ) {
 		PurgeModel();
 	}
 	purged = false;
 
-	if ( !parser.LoadFile( name ) ) {
+	if ( !gltf.LoadFile( name ) || !skeleton.Init( gltf ) || !skeleton.BuildMeshes( gltf, gltfMeshes ) ) {
+		common->Warning( "Couldn't load model: '%s'", name.c_str() );
 		MakeDefaultModel();
 		return;
 	}
 
-	parser.ExpectTokenString( MD5_VERSION_STRING );
-	version = parser.ParseInt();
-
-	if ( version != MD5_VERSION ) {
-		parser.Error( "Invalid version %d.  Should be version %d\n", version, MD5_VERSION );
-	}
+	gltf.GetNodeMatrices( nodeMatrices );
+	skeleton.GetPose( nodeMatrices, axis, origin );
 
 	//
-	// skip commandline
+	// set up the joints, the default pose is relative to the parents
 	//
-	parser.ExpectTokenString( "commandline" );
-	parser.ReadToken( &token );
-
-	// parse num joints
-	parser.ExpectTokenString( "numJoints" );
-	num  = parser.ParseInt();
+	const int numJoints = skeleton.Joints().Num();
 	joints.SetGranularity( 1 );
-	joints.SetNum( num );
+	joints.SetNum( numJoints );
 	defaultPose.SetGranularity( 1 );
-	defaultPose.SetNum( num );
-	poseMat3 = ( idJointMat * )_alloca16( num * sizeof( *poseMat3 ) );
+	defaultPose.SetNum( numJoints );
+	poseMat = ( idJointMat * )Mem_Alloc16( numJoints * sizeof( *poseMat ) );
 
-	// parse num meshes
-	parser.ExpectTokenString( "numMeshes" );
-	num = parser.ParseInt();
-	if ( num < 0 ) {
-		parser.Error( "Invalid size: %d", num );
-	}
-	meshes.SetGranularity( 1 );
-	meshes.SetNum( num );
+	for( i = 0; i < numJoints; i++ ) {
+		const gltfJoint_t &joint = skeleton.Joints()[ i ];
 
-	//
-	// parse joints
-	//
-	parser.ExpectTokenString( "joints" );
-	parser.ExpectTokenString( "{" );
-	pose = defaultPose.Ptr();
-	joint = joints.Ptr();
-	for( i = 0; i < joints.Num(); i++, joint++, pose++ ) {
-		ParseJoint( parser, joint, pose );
-		poseMat3[ i ].SetRotation( pose->q.ToMat3() );
-		poseMat3[ i ].SetTranslation( pose->t );
-		if ( joint->parent ) {
-			parentNum = joint->parent - joints.Ptr();
-			pose->q = ( poseMat3[ i ].ToMat3() * poseMat3[ parentNum ].ToMat3().Transpose() ).ToQuat();
-			pose->t = ( poseMat3[ i ].ToVec3() - poseMat3[ parentNum ].ToVec3() ) * poseMat3[ parentNum ].ToMat3().Transpose();
+		joints[ i ].name = joint.name;
+		poseMat[ i ].SetRotation( axis[ i ] );
+		poseMat[ i ].SetTranslation( origin[ i ] );
+		if ( joint.parent < 0 ) {
+			joints[ i ].parent = NULL;
+			defaultPose[ i ].q = axis[ i ].ToQuat();
+			defaultPose[ i ].t = origin[ i ];
+		} else {
+			const idMat3 parentAxis = axis[ joint.parent ].Transpose();
+			joints[ i ].parent = &joints[ joint.parent ];
+			defaultPose[ i ].q = ( axis[ i ] * parentAxis ).ToQuat();
+			defaultPose[ i ].t = ( origin[ i ] - origin[ joint.parent ] ) * parentAxis;
 		}
 	}
-	parser.ExpectTokenString( "}" );
 
+	meshes.SetGranularity( 1 );
+	meshes.SetNum( gltfMeshes.Num() );
 	for( i = 0; i < meshes.Num(); i++ ) {
-		parser.ExpectTokenString( "mesh" );
-		meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
+		meshes[ i ].InitFromGLTF( gltfMeshes[ i ], poseMat );
 	}
 
 	//
 	// calculate the bounds of the model
 	//
-	CalculateBounds( poseMat3 );
+	CalculateBounds( poseMat );
+
+	Mem_Free16( poseMat );
 
 	// set the timestamp for reloadmodels
-	fileSystem->ReadFile( name, NULL, &timeStamp );
+	timeStamp = gltf.Timestamp();
 }
 
 /*
 ==============
-idRenderModelMD5::Print
+idRenderModelSkinned::Print
 ==============
 */
-void idRenderModelMD5::Print() const {
-	const idMD5Mesh	*mesh;
+void idRenderModelSkinned::Print() const {
+	const idSkinnedMesh	*mesh;
 	int			i;
 
 	common->Printf( "%s\n", name.c_str() );
@@ -619,12 +444,12 @@ void idRenderModelMD5::Print() const {
 
 /*
 ==============
-idRenderModelMD5::List
+idRenderModelSkinned::List
 ==============
 */
-void idRenderModelMD5::List() const {
+void idRenderModelSkinned::List() const {
 	int			i;
-	const idMD5Mesh	*mesh;
+	const idSkinnedMesh	*mesh;
 	int			totalTris = 0;
 	int			totalVerts = 0;
 
@@ -632,7 +457,7 @@ void idRenderModelMD5::List() const {
 		totalTris += mesh->numTris;
 		totalVerts += mesh->NumVerts();
 	}
-	common->Printf( " %4ik %3i %4i %4i %s(MD5)", Memory()/1024, meshes.Num(), totalVerts, totalTris, Name() );
+	common->Printf( " %4ik %3i %4i %4i %s(skinned)", Memory()/1024, meshes.Num(), totalVerts, totalTris, Name() );
 
 	if ( defaulted ) {
 		common->Printf( " (DEFAULTED)" );
@@ -643,12 +468,12 @@ void idRenderModelMD5::List() const {
 
 /*
 ====================
-idRenderModelMD5::CalculateBounds
+idRenderModelSkinned::CalculateBounds
 ====================
 */
-void idRenderModelMD5::CalculateBounds( const idJointMat *entJoints ) {
+void idRenderModelSkinned::CalculateBounds( const idJointMat *entJoints ) {
 	int			i;
-	idMD5Mesh	*mesh;
+	idSkinnedMesh	*mesh;
 
 	bounds.Clear();
 	for( mesh = meshes.Ptr(), i = 0; i < meshes.Num(); i++, mesh++ ) {
@@ -658,19 +483,19 @@ void idRenderModelMD5::CalculateBounds( const idJointMat *entJoints ) {
 
 /*
 ====================
-idRenderModelMD5::Bounds
+idRenderModelSkinned::Bounds
 
 This calculates a rough bounds by using the joint radii without
 transforming all the points
 ====================
 */
-idBounds idRenderModelMD5::Bounds( const renderEntity_t *ent ) const {
+idBounds idRenderModelSkinned::Bounds( const renderEntity_t *ent ) const {
 #if 0
 	// we can't calculate a rational bounds without an entity,
 	// because joints could be positioned to deform it into an
 	// arbitrarily large shape
 	if ( !ent ) {
-		common->Error( "idRenderModelMD5::Bounds: called without entity" );
+		common->Error( "idRenderModelSkinned::Bounds: called without entity" );
 	}
 #endif
 
@@ -684,24 +509,24 @@ idBounds idRenderModelMD5::Bounds( const renderEntity_t *ent ) const {
 
 /*
 ====================
-idRenderModelMD5::DrawJoints
+idRenderModelSkinned::DrawJoints
 ====================
 */
-void idRenderModelMD5::DrawJoints( const renderEntity_t *ent, const struct viewDef_s *view ) const {
+void idRenderModelSkinned::DrawJoints( const renderEntity_t *ent, const struct viewDef_s *view ) const {
 	int					i;
 	int					num;
 	idVec3				pos;
 	const idJointMat	*joint;
-	const idMD5Joint	*md5Joint;
+	const idMD5Joint	*modelJoint;
 	int					parentNum;
 
 	num = ent->numJoints;
 	joint = ent->joints;
-	md5Joint = joints.Ptr();
-	for( i = 0; i < num; i++, joint++, md5Joint++ ) {
+	modelJoint = joints.Ptr();
+	for( i = 0; i < num; i++, joint++, modelJoint++ ) {
 		pos = ent->origin + joint->ToVec3() * ent->axis;
-		if ( md5Joint->parent ) {
-			parentNum = md5Joint->parent - joints.Ptr();
+		if ( modelJoint->parent ) {
+			parentNum = modelJoint->parent - joints.Ptr();
 			session->rw->DebugLine( colorWhite, ent->origin + ent->joints[ parentNum ].ToVec3() * ent->axis, pos );
 		}
 
@@ -731,12 +556,12 @@ void idRenderModelMD5::DrawJoints( const renderEntity_t *ent, const struct viewD
 
 /*
 ====================
-idRenderModelMD5::InstantiateDynamicModel
+idRenderModelSkinned::InstantiateDynamicModel
 ====================
 */
-idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel ) {
+idRenderModel *idRenderModelSkinned::InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel ) {
 	int					i, surfaceNum;
-	idMD5Mesh			*mesh;
+	idSkinnedMesh			*mesh;
 	idRenderModelStatic	*staticModel;
 
 	if ( cachedModel && !r_useCachedDynamicModels.GetBool() ) {
@@ -750,11 +575,11 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 	}
 
 	if ( !ent->joints ) {
-		common->Printf( "idRenderModelMD5::InstantiateDynamicModel: NULL joints on renderEntity for '%s'\n", Name() );
+		common->Printf( "idRenderModelSkinned::InstantiateDynamicModel: NULL joints on renderEntity for '%s'\n", Name() );
 		delete cachedModel;
 		return NULL;
 	} else if ( ent->numJoints != joints.Num() ) {
-		common->Printf( "idRenderModelMD5::InstantiateDynamicModel: renderEntity has different number of joints than model for '%s'\n", Name() );
+		common->Printf( "idRenderModelSkinned::InstantiateDynamicModel: renderEntity has different number of joints than model for '%s'\n", Name() );
 		delete cachedModel;
 		return NULL;
 	}
@@ -763,11 +588,11 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 
 	if ( cachedModel ) {
 		assert( dynamic_cast<idRenderModelStatic *>(cachedModel) != NULL );
-		assert( idStr::Icmp( cachedModel->Name(), MD5_SnapshotName ) == 0 );
+		assert( idStr::Icmp( cachedModel->Name(), skinnedSnapshotName ) == 0 );
 		staticModel = static_cast<idRenderModelStatic *>(cachedModel);
 	} else {
 		staticModel = new idRenderModelStatic;
-		staticModel->InitEmpty( MD5_SnapshotName );
+		staticModel->InitEmpty( skinnedSnapshotName );
 	}
 
 	staticModel->bounds.Clear();
@@ -780,7 +605,7 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 
 		if ( r_showSkel.GetInteger() > 1 ) {
 			// turn off the model when showing the skeleton
-			staticModel->InitEmpty( MD5_SnapshotName );
+			staticModel->InitEmpty( skinnedSnapshotName );
 			return staticModel;
 		}
 	}
@@ -827,46 +652,46 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 
 /*
 ====================
-idRenderModelMD5::IsDynamicModel
+idRenderModelSkinned::IsDynamicModel
 ====================
 */
-dynamicModel_t idRenderModelMD5::IsDynamicModel() const {
+dynamicModel_t idRenderModelSkinned::IsDynamicModel() const {
 	return DM_CACHED;
 }
 
 /*
 ====================
-idRenderModelMD5::NumJoints
+idRenderModelSkinned::NumJoints
 ====================
 */
-int idRenderModelMD5::NumJoints( void ) const {
+int idRenderModelSkinned::NumJoints( void ) const {
 	return joints.Num();
 }
 
 /*
 ====================
-idRenderModelMD5::GetJoints
+idRenderModelSkinned::GetJoints
 ====================
 */
-const idMD5Joint *idRenderModelMD5::GetJoints( void ) const {
+const idMD5Joint *idRenderModelSkinned::GetJoints( void ) const {
 	return joints.Ptr();
 }
 
 /*
 ====================
-idRenderModelMD5::GetDefaultPose
+idRenderModelSkinned::GetDefaultPose
 ====================
 */
-const idJointQuat *idRenderModelMD5::GetDefaultPose( void ) const {
+const idJointQuat *idRenderModelSkinned::GetDefaultPose( void ) const {
 	return defaultPose.Ptr();
 }
 
 /*
 ====================
-idRenderModelMD5::GetJointHandle
+idRenderModelSkinned::GetJointHandle
 ====================
 */
-jointHandle_t idRenderModelMD5::GetJointHandle( const char *name ) const {
+jointHandle_t idRenderModelSkinned::GetJointHandle( const char *name ) const {
 	const idMD5Joint *joint;
 	int	i;
 
@@ -882,10 +707,10 @@ jointHandle_t idRenderModelMD5::GetJointHandle( const char *name ) const {
 
 /*
 =====================
-idRenderModelMD5::GetJointName
+idRenderModelSkinned::GetJointName
 =====================
 */
-const char *idRenderModelMD5::GetJointName( jointHandle_t handle ) const {
+const char *idRenderModelSkinned::GetJointName( jointHandle_t handle ) const {
 	if ( ( handle < 0 ) || ( handle >= joints.Num() ) ) {
 		return "<invalid joint>";
 	}
@@ -895,15 +720,15 @@ const char *idRenderModelMD5::GetJointName( jointHandle_t handle ) const {
 
 /*
 ====================
-idRenderModelMD5::NearestJoint
+idRenderModelSkinned::NearestJoint
 ====================
 */
-int idRenderModelMD5::NearestJoint( int surfaceNum, int a, int b, int c ) const {
+int idRenderModelSkinned::NearestJoint( int surfaceNum, int a, int b, int c ) const {
 	int i;
-	const idMD5Mesh *mesh;
+	const idSkinnedMesh *mesh;
 
 	if ( surfaceNum > meshes.Num() ) {
-		common->Error( "idRenderModelMD5::NearestJoint: surfaceNum > meshes.Num()" );
+		common->Error( "idRenderModelSkinned::NearestJoint: surfaceNum > meshes.Num()" );
 	}
 
 	for ( mesh = meshes.Ptr(), i = 0; i < meshes.Num(); i++, mesh++ ) {
@@ -916,15 +741,15 @@ int idRenderModelMD5::NearestJoint( int surfaceNum, int a, int b, int c ) const 
 
 /*
 ====================
-idRenderModelMD5::TouchData
+idRenderModelSkinned::TouchData
 
 models that are already loaded at level start time
 will still touch their materials to make sure they
 are kept loaded
 ====================
 */
-void idRenderModelMD5::TouchData() {
-	idMD5Mesh	*mesh;
+void idRenderModelSkinned::TouchData() {
+	idSkinnedMesh	*mesh;
 	int			i;
 
 	for( mesh = meshes.Ptr(), i = 0; i < meshes.Num(); i++, mesh++ ) {
@@ -934,13 +759,13 @@ void idRenderModelMD5::TouchData() {
 
 /*
 ===================
-idRenderModelMD5::PurgeModel
+idRenderModelSkinned::PurgeModel
 
 frees all the data, but leaves the class around for dangling references,
 which can regenerate the data with LoadModel()
 ===================
 */
-void idRenderModelMD5::PurgeModel() {
+void idRenderModelSkinned::PurgeModel() {
 	purged = true;
 	joints.Clear();
 	defaultPose.Clear();
@@ -949,10 +774,10 @@ void idRenderModelMD5::PurgeModel() {
 
 /*
 ===================
-idRenderModelMD5::Memory
+idRenderModelSkinned::Memory
 ===================
 */
-int	idRenderModelMD5::Memory() const {
+int	idRenderModelSkinned::Memory() const {
 	int		total, i;
 
 	total = sizeof( *this );
@@ -965,7 +790,7 @@ int	idRenderModelMD5::Memory() const {
 
 	// count up meshes
 	for ( i = 0 ; i < meshes.Num() ; i++ ) {
-		const idMD5Mesh *mesh = &meshes[i];
+		const idSkinnedMesh *mesh = &meshes[i];
 
 		total += mesh->texCoords.MemoryUsed() + mesh->numWeights * ( sizeof( mesh->scaledWeights[0] ) + sizeof( mesh->weightIndex[0] ) * 2 );
 

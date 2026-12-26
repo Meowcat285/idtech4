@@ -91,15 +91,13 @@ public:
 	void						MakeDefaultModel();
 
 	bool						LoadASE( const char *fileName );
-	bool						LoadLWO( const char *fileName );
+	bool						LoadGLTF( const char *fileName );
 	bool						LoadFLT( const char *fileName );
 	bool						LoadMA( const char *filename );
 
 	bool						ConvertASEToModelSurfaces( const struct aseModel_s *ase );
-	bool						ConvertLWOToModelSurfaces( const struct st_lwObject *lwo );
+	bool						ConvertGLTFToModelSurfaces( const class idGLTF &gltf );
 	bool						ConvertMAToModelSurfaces (const struct maModel_s *ma );
-
-	struct aseModel_s *			ConvertLWOToASE( const struct st_lwObject *obj, const char *fileName );
 
 	bool						DeleteSurfaceWithId( int id );
 	void						DeleteSurfacesWithNegativeId( void );
@@ -133,19 +131,19 @@ protected:
 /*
 ===============================================================================
 
-	MD5 animated model
+	Skinned model, animated by the game code
 
 ===============================================================================
 */
 
-class idMD5Mesh {
-	friend class				idRenderModelMD5;
+class idSkinnedMesh {
+	friend class				idRenderModelSkinned;
 
 public:
-								idMD5Mesh();
-								~idMD5Mesh();
+								idSkinnedMesh();
+								~idSkinnedMesh();
 
-	void						ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints );
+	void						InitFromGLTF( const class idGLTFSkinnedMesh &mesh, const idJointMat *joints );
 	void						UpdateSurface( const struct renderEntity_s *ent, const idJointMat *joints, modelSurface_t *surf );
 	idBounds					CalcBounds( const idJointMat *joints );
 	int							NearestJoint( int a, int b, int c ) const;
@@ -167,7 +165,7 @@ private:
 	void						TransformScaledVerts( idDrawVert *verts, const idJointMat *joints, float scale );
 };
 
-class idRenderModelMD5 : public idRenderModelStatic {
+class idRenderModelSkinned : public idRenderModelStatic {
 public:
 	virtual void				InitFromFile( const char *fileName );
 	virtual dynamicModel_t		IsDynamicModel() const;
@@ -189,12 +187,11 @@ public:
 private:
 	idList<idMD5Joint>			joints;
 	idList<idJointQuat>			defaultPose;
-	idList<idMD5Mesh>			meshes;
+	idList<idSkinnedMesh>			meshes;
 
 	void						CalculateBounds( const idJointMat *joints );
 	void						GetFrameBounds( const renderEntity_t *ent, idBounds &bounds ) const;
 	void						DrawJoints( const renderEntity_t *ent, const struct viewDef_s *view ) const;
-	void						ParseJoint( idLexer &parser, idMD5Joint *joint, idJointQuat *defaultPose );
 };
 
 /*

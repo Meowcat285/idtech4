@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "tools/edit_gui_common.h"
+#include "idlib/GLTF.h"
 
 
 #include "qe3.h"
@@ -112,7 +113,7 @@ void CPreviewDlg::BuildTree() {
 		AddStrList( "base", files->GetList(), GUIS );
 		fileSystem->FreeFileList( files );
 	} else if ( currentMode == MODELS ) {
-		files = fileSystem->ListFilesTree( "models", ".lwo" );
+		files = fileSystem->ListFilesTree( "models", ".gltf|.glb" );
 		AddStrList( "base", files->GetList(), MODELS );
 		fileSystem->FreeFileList( files );
 		files = fileSystem->ListFilesTree( "models", ".ase" );
@@ -345,7 +346,7 @@ void CPreviewDlg::OnTvnSelchangedTreeMedia(NMHDR *pNMHDR, LRESULT *pResult)
 			if ( modelMedia.Length() ) {
 				int size = fileSystem->ReadFile( modelMedia, NULL, NULL );
 				int lsize;
-				if ( strstr( modelMedia, ".lwo" ) ) {
+				if ( idGLTF::IsGLTFName( modelMedia ) ) {
 					lsize = 128 * 1024;
 				}
 				else {

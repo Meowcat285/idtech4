@@ -1668,9 +1668,9 @@ void Select_ToOBJ() {
 
 void Select_ToCM() {
 #if USE_COLLADA
-	CFileDialog dlgFile( FALSE, "lwo, ase, dae", NULL, 0, "(*.lwo)|*.lwo|(*.ase)|*.ase|(*.ma)|*.ma|(*.dae)|*.dae||", g_pParentWnd );
+	CFileDialog dlgFile( FALSE, "gltf, glb, ase, dae", NULL, 0, "(*.gltf;*.glb)|*.gltf;*.glb|(*.ase)|*.ase|(*.ma)|*.ma|(*.dae)|*.dae||", g_pParentWnd );
 #else
-	CFileDialog dlgFile(FALSE, "lwo, ase", NULL, 0, "(*.lwo)|*.lwo|(*.ase)|*.ase|(*.ma)|*.ma||", g_pParentWnd);
+	CFileDialog dlgFile(FALSE, "gltf, glb, ase", NULL, 0, "(*.gltf;*.glb)|*.gltf;*.glb|(*.ase)|*.ase|(*.ma)|*.ma||", g_pParentWnd);
 #endif
 
 	if ( dlgFile.DoModal() == IDOK ) {
