@@ -126,6 +126,8 @@ Open a terminal and follow these steps:
 When all steps are done and no errors occurred, you should be able to run the sample project right there:  
 `./dhewm3 +set fs_project ../samples/relay`
 
+On macOS the program is `dhewm3.app/Contents/MacOS/dhewm3`, and `fs_project` needs a full path.
+
 The engine finds its `base/` folder by itself as long as the build directory is inside the repository.
 Otherwise add `+set fs_basepath /path/to/repository`.
 

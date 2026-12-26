@@ -25,7 +25,7 @@ jobs:
     - name: Install build dependencies
       run: |
         brew update
-        brew install sdl2 openal-soft
+        brew install sdl3 openal-soft
         # not installing make and cmake, cmake is installed by default, make doesn't seem to be needed
         # when using cmake --build
     - name: Check out repository code
@@ -34,8 +34,17 @@ jobs:
       run: |
         mkdir build
         # Note: not building dedicated server because it's not supported on Macs
-        cmake -DOPENAL_LIBRARY="/opt/homebrew/opt/openal-soft/lib/libopenal.dylib" -DOPENAL_INCLUDE_DIR="/opt/homebrew/opt/openal-soft/include" -S neo/ -B build
+        cmake -DSDL2=OFF -DSDL3=ON -DOPENAL_LIBRARY="/opt/homebrew/opt/openal-soft/lib/libopenal.dylib" -DOPENAL_INCLUDE_DIR="/opt/homebrew/opt/openal-soft/include" -S neo/ -B build
         cmake --build build
+    - name: Start the sample project
+      # only shows how far it gets, the build machines may not have usable OpenGL
+      continue-on-error: true
+      run: |
+        build/dhewm3.app/Contents/MacOS/dhewm3 +set r_fullscreen 0 +set fs_project "$PWD/samples/relay" > sample.log 2>&1 & pid=$!
+        sleep 25
+        kill $pid || true
+        cat sample.log
+        grep "msec to load relay" sample.log
     - name: Create testbuild package
       run: |
         # Create release directory tree

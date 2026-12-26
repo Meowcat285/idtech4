@@ -15,7 +15,8 @@ MyGame/
 
 `dhewm3 +set fs_project /path/to/MyGame`
 
-The path can be the folder or the project file. Without `fs_project` the engine uses a project
+The path can be the folder or the project file. On macOS it has to be a full path, because the
+engine changes its working directory when it starts. Without `fs_project` the engine uses a project
 file next to the executable, so a finished game can ship as one folder:
 
 ```
