@@ -1,0 +1,79 @@
+// Original test materials for the viewport prototype
+
+// the renderer refuses to start without this one
+_default {
+	{
+		blend		diffusemap
+		map			_default
+	}
+}
+
+lights/defaultPointLight {
+	lightFalloffImage	_quadratic
+	{
+		map			textures/viewport/light.tga
+		colored
+		zeroClamp
+	}
+}
+
+viewport/grid {
+	unsmoothedTangents
+	diffusemap		textures/viewport/grid.tga
+	bumpmap			_flat
+	{
+		blend		specularmap
+		map			_white
+		rgb			0.15
+	}
+}
+
+viewport/orange {
+	unsmoothedTangents
+	bumpmap			_flat
+	{
+		blend		diffusemap
+		map			textures/viewport/panel.tga
+		red			1.0
+		green		0.5
+		blue		0.15
+	}
+	{
+		blend		specularmap
+		map			_white
+		rgb			0.3
+	}
+}
+
+viewport/blue {
+	unsmoothedTangents
+	bumpmap			_flat
+	{
+		blend		diffusemap
+		map			textures/viewport/panel.tga
+		red			0.25
+		green		0.5
+		blue		0.95
+	}
+	{
+		blend		specularmap
+		map			_white
+		rgb			0.3
+	}
+}
+
+viewport/green {
+	bumpmap			_flat
+	{
+		blend		diffusemap
+		map			_white
+		red			0.3
+		green		0.8
+		blue		0.4
+	}
+	{
+		blend		specularmap
+		map			_white
+		rgb			0.7
+	}
+}

@@ -53,6 +53,7 @@ if(MSVC)
 	option(TOOLS		"Build the tools game code (Visual Studio+SDL2/SDL3 only)" OFF)
 endif()
 option(DEDICATED	"Build the dedicated server" OFF)
+option(QT_VIEWPORT	"Build the prototype of the engine's view in a Qt window (requires Qt 6)" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
 option(SDL2			"Use SDL2 instead of SDL1.2" ON)
 option(SDL3			"Use SDL3 instead of SDL2 or SDL1.2" OFF)
@@ -1299,6 +1300,10 @@ endif()
 				ARCHIVE DESTINATION "${libdir}"
 		)
 	endif()
+endif()
+
+if(QT_VIEWPORT)
+	include(tools/viewport/viewport.cmake)
 endif()
 
 if(GAME AND NOT HARDLINK_GAME)

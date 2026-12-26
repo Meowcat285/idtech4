@@ -1,0 +1,19 @@
+!!ARBvp1.0
+
+# Shadow volumes for the viewport prototype.
+# Vertices with w = 1 stay in place, the ones with w = 0 are pushed away from the light to infinity.
+# env[4] is the local light origin with w = 0.
+
+TEMP	pos;
+PARAM	mvp[4] = { state.matrix.mvp };
+
+SUB		pos, vertex.position, program.env[4];
+MAD		pos, vertex.position.w, program.env[4], pos;
+
+DP4		result.position.x, mvp[0], pos;
+DP4		result.position.y, mvp[1], pos;
+DP4		result.position.z, mvp[2], pos;
+DP4		result.position.w, mvp[3], pos;
+MOV		result.color, 1.0;
+
+END

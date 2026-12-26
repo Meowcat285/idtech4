@@ -387,6 +387,7 @@ void idSysLocal::OpenURL( const char *url, bool quit ) {
 	sys->StartProcess( cmdline, quit );
 }
 
+#ifndef ID_VIEWPORT_HOST // the Qt host has its own main()
 /*
 ===============
 main
@@ -436,3 +437,4 @@ int main(int argc, char **argv) {
 	}
 	return 0;
 }
+#endif
