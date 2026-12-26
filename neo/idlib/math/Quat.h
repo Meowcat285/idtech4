@@ -62,7 +62,6 @@ public:
 	float			operator[]( int index ) const;
 	float &			operator[]( int index );
 	idQuat			operator-() const;
-	idQuat &		operator=( const idQuat &a );
 	idQuat			operator+( const idQuat &a ) const;
 	idQuat &		operator+=( const idQuat &a );
 	idQuat			operator-( const idQuat &a ) const;
@@ -123,15 +122,6 @@ ID_INLINE float& idQuat::operator[]( int index ) {
 
 ID_INLINE idQuat idQuat::operator-() const {
 	return idQuat( -x, -y, -z, -w );
-}
-
-ID_INLINE idQuat &idQuat::operator=( const idQuat &a ) {
-	x = a.x;
-	y = a.y;
-	z = a.z;
-	w = a.w;
-
-	return *this;
 }
 
 ID_INLINE idQuat idQuat::operator+( const idQuat &a ) const {
