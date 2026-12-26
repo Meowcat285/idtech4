@@ -51,7 +51,7 @@ APT_SDL_SOURCE = """
 	libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
 """.split()
 
-# package manager: how to check for a package, how to install, packages, packages for the editor
+# package manager: how to check for a package, how to install, packages, packages for Qt
 LINUX_PACKAGES = {
 	"apt-get": (
 		["dpkg", "-s"],
@@ -72,6 +72,9 @@ LINUX_PACKAGES = {
 		["qt6-base"],
 	),
 }
+
+# commands that need Qt
+QT_COMMANDS = ("editor", "launcher")
 
 
 class BuildError(Exception):
@@ -135,7 +138,7 @@ def prepare_linux(args):
 		return
 	check, install_command, packages, qt_packages = LINUX_PACKAGES[manager]
 	packages = list(packages)
-	if args.command == "editor":
+	if args.command in QT_COMMANDS:
 		packages += qt_packages
 	if manager == "apt-get":
 		packages += ["libsdl3-dev"] if output(["apt-cache", "show", "libsdl3-dev"]) else APT_SDL_SOURCE
@@ -158,7 +161,7 @@ def prepare_macos(args):
 			os.environ["PATH"] += os.pathsep + directory
 
 	missing = [tool for tool in ("cmake", "ninja") if not shutil.which(tool)]
-	if args.command == "editor" and not find_qt():
+	if args.command in QT_COMMANDS and not find_qt():
 		missing.append("qtbase")
 	if missing:
 		if not shutil.which("brew"):
@@ -231,7 +234,7 @@ def qt_version(path):
 def download_qt(args):
 	target = BUILD / "qt" / QT_VERSION
 	if not confirm(f"Download Qt {QT_VERSION} (46 MB) into {target}?", args):
-		raise BuildError("The editor needs Qt 6. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
+		raise BuildError("Qt 6 is needed. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
 
 	# only gets its final name when it's complete
 	partial = target.with_name(target.name + ".partial")
@@ -264,30 +267,29 @@ def prepare(args):
 # commands
 
 
-def preset(args):
-	# the editor has a build of its own, so that the game never gets anything from it
-	return ("editor-" if args.command == "editor" else "") + ("debug" if args.debug else "release")
+def preset(args, editor=False):
+	# the editor and the launcher have a build of their own, so that the game never gets anything from it
+	return ("editor-" if editor else "") + ("debug" if args.debug else "release")
 
 
-def build_directory(args):
-	name = preset(args)
+def build_directory(args, editor=False):
+	name = preset(args, editor)
 	return BUILD / (f"{name}-{args.arch}" if WINDOWS and args.arch != "x64" else name)
 
 
-def program(args, name):
+def program(args, name, editor=False):
+	directory = build_directory(args, editor)
 	if MACOS:
-		return build_directory(args) / f"{name}.app" / "Contents" / "MacOS" / name
-	return build_directory(args) / (f"{name}.exe" if WINDOWS else name)
+		return directory / f"{name}.app" / "Contents" / "MacOS" / name
+	return directory / (f"{name}.exe" if WINDOWS else name)
 
 
-def build(args, targets):
-	prepare(args)
-
+def build(args, targets, editor=False):
 	options = []
 	if WINDOWS:
 		# otherwise it could find another compiler, like MinGW
 		options += ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"]
-	if args.command == "editor":
+	if editor:
 		qt = find_qt()
 		if WINDOWS and qt is None:
 			qt = download_qt(args)
@@ -295,13 +297,13 @@ def build(args, targets):
 			options.append(f"-DCMAKE_PREFIX_PATH={qt.as_posix()}")
 			if WINDOWS:
 				os.environ["PATH"] = str(qt / "bin") + os.pathsep + os.environ["PATH"]
-	if args.dedicated:
+	if args.dedicated and not editor:
 		options.append("-DDEDICATED=ON")
 		targets.append("dhewm3ded")
 	options += [f"-D{option}" for option in args.define]
 
-	directory = build_directory(args)
-	run(["cmake", "--preset", preset(args), "-B", directory] + options, cwd=SOURCE)
+	directory = build_directory(args, editor)
+	run(["cmake", "--preset", preset(args, editor), "-B", directory] + options, cwd=SOURCE)
 	run(["cmake", "--build", directory, "--target"] + targets)
 
 
@@ -323,6 +325,7 @@ def find_project(name):
 
 
 def command_build(args):
+	prepare(args)
 	build(args, ["dhewm3", "game"])
 	say(f"Built {program(args, 'dhewm3')}")
 	return 0
@@ -331,19 +334,31 @@ def command_build(args):
 def command_run(args):
 	# before building, so that a typing mistake shows up right away
 	project = find_project(args.project or ROOT / "samples" / "relay")
+	prepare(args)
 	build(args, ["dhewm3", "game"])
 	return start([program(args, "dhewm3"), "+set", "fs_project", project] + args.arguments)
 
 
 def command_editor(args):
-	build(args, ["editor"])
+	prepare(args)
+	build(args, ["editor"], editor=True)
 	if args.no_run:
 		return 0
-	return start([program(args, "editor")] + args.arguments)
+	return start([program(args, "editor", editor=True)] + args.arguments)
+
+
+def command_launcher(args):
+	prepare(args)
+	# the launcher opens projects in the game build
+	build(args, ["dhewm3", "game"])
+	build(args, ["launcher"], editor=True)
+	if args.no_run:
+		return 0
+	return start([program(args, "launcher", editor=True)] + args.arguments)
 
 
 def command_clean(args):
-	for directory in (build_directory(args), BUILD / f"editor-{preset(args)}"):
+	for directory in (build_directory(args), build_directory(args, editor=True)):
 		if directory.is_dir():
 			say(f"Deleting {directory}")
 			shutil.rmtree(directory)
@@ -362,12 +377,12 @@ def parse_arguments(arguments):
 		description="Builds and runs the engine.",
 		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
 	)
-	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "clean"],
-		help="build the engine (default), build and run a project, build and run the editor, or delete both builds")
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "clean"],
+		help="build the engine (default), build and run a project, build and run the editor or the project launcher, or delete both builds")
 	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
-	parser.add_argument("--no-run", action="store_true", help="only build the editor")
+	parser.add_argument("--no-run", action="store_true", help="only build the editor or the launcher")
 	parser.add_argument("--yes", action="store_true", help="install and download what is missing without asking")
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
@@ -378,8 +393,10 @@ def parse_arguments(arguments):
 	args = parser.parse_args(arguments)
 	if args.project and args.command != "run":
 		parser.error(f"{args.command} doesn't need a project")
-	if args.command == "editor" and args.arch == "x86":
-		parser.error("there is no 32 bit version of Qt 6 for the editor")
+	if args.command in QT_COMMANDS and args.arch == "x86":
+		parser.error(f"there is no 32 bit version of Qt 6 for the {args.command}")
+	if args.dedicated and args.command == "editor":
+		parser.error("the dedicated server is part of the game build")
 	args.arguments = extra
 	return args
 
@@ -388,7 +405,7 @@ def main():
 	if sys.version_info < (3, 8):
 		sys.exit("Python 3.8 or newer is needed")
 	args = parse_arguments(sys.argv[1:])
-	commands = {"build": command_build, "run": command_run, "editor": command_editor, "clean": command_clean}
+	commands = {"build": command_build, "run": command_run, "editor": command_editor, "launcher": command_launcher, "clean": command_clean}
 	try:
 		return commands[args.command](args)
 	except BuildError as error:

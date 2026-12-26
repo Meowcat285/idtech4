@@ -1,0 +1,20 @@
+/***********************************************************************
+
+main.script
+
+Loaded by the engine at startup. Include the other scripts of the project
+here.
+
+***********************************************************************/
+
+#include "script/engine.script"
+
+/*
+=====================
+game_main
+
+Called once when a map starts
+=====================
+*/
+void game_main() {
+}

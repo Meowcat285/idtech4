@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'neo/tools/editor/**'
+      - 'neo/tools/launcher/**'
+      - 'neo/framework/Project.*'
+      - 'templates/**'
       - 'neo/renderer/**'
       - 'neo/sys/**'
       - 'neo/CMakeLists.txt'
@@ -34,6 +37,17 @@ jobs:
       with:
         name: editor-linux-selftest
         path: selftest
+    - name: Build the launcher
+      run: ./build.py launcher --yes --no-run
+    - name: Self test of the launcher
+      run: |
+        xvfb-run -a build/editor-release/launcher --selftest selftest-launcher
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: launcher-linux-selftest
+        path: selftest-launcher
 
   macos:
     runs-on: macos-15
@@ -76,6 +90,19 @@ jobs:
       with:
         name: editor-macos-selftest
         path: selftest
+    - name: Build the launcher
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+      run: ./build.py launcher --yes --no-run
+    - name: Self test of the launcher
+      run: |
+        build/editor-release/launcher.app/Contents/MacOS/launcher --selftest selftest-launcher
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: launcher-macos-selftest
+        path: selftest-launcher
 
   windows:
     runs-on: windows-latest
@@ -105,3 +132,15 @@ jobs:
       with:
         name: editor-windows-selftest
         path: selftest
+    - name: Build the launcher
+      shell: cmd
+      run: build.bat launcher --yes --no-run
+    - name: Self test of the launcher
+      run: |
+        build/editor-release/launcher.exe --selftest selftest-launcher
+      timeout-minutes: 5
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: launcher-windows-selftest
+        path: selftest-launcher
