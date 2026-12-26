@@ -2448,7 +2448,7 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 		}
 
 		// lookup the animation
-		md5anim = animationLib.GetAnim( token );
+		md5anim = animationLib.GetAnim( token, modelHandle ? modelHandle->Name() : NULL );
 		if ( !md5anim ) {
 			src.Warning( "Couldn't load anim '%s'", token.c_str() );
 			MakeDefault();
@@ -2552,10 +2552,23 @@ idDeclModelDef::Parse
 ================
 */
 bool idDeclModelDef::Parse( const char *text, const int textLength ) {
+	const bool ok = ParseText( text, textLength );
+
+	// all the animations have been loaded
+	animationLib.FreeSources();
+
+	return ok;
+}
+
+/*
+================
+idDeclModelDef::ParseText
+================
+*/
+bool idDeclModelDef::ParseText( const char *text, const int textLength ) {
 	int					i;
 	int					num;
 	idStr				filename;
-	idStr				extension;
 	const idMD5Joint	*md5joint;
 	const idMD5Joint	*md5joints;
 	idLexer				src;
@@ -2618,9 +2631,8 @@ bool idDeclModelDef::Parse( const char *text, const int textLength ) {
 				return false;
 			}
 			filename = token2;
-			filename.ExtractFileExtension( extension );
-			if ( extension != MD5_MESH_EXT ) {
-				src.Warning( "Invalid model for MD5 mesh" );
+			if ( !idGLTF::IsGLTFName( filename ) ) {
+				src.Warning( "Invalid model '%s', only glTF models can be animated", filename.c_str() );
 				MakeDefault();
 				return false;
 			}
@@ -4861,7 +4873,9 @@ idGameEdit::ANIM_GetAnim
 =====================
 */
 const idMD5Anim *idGameEdit::ANIM_GetAnim( const char *fileName ) {
-	return animationLib.GetAnim( fileName );
+	const idMD5Anim *anim = animationLib.GetAnim( fileName );
+	animationLib.FreeSources();
+	return anim;
 }
 
 /*
@@ -5005,7 +5019,7 @@ idRenderModel *idGameEdit::ANIM_CreateMeshForAnim( idRenderModel *model, const c
 			animname = args->GetString( va( "anim %s", animname ) );
 		}
 
-		md5anim = animationLib.GetAnim( animname );
+		md5anim = ANIM_GetAnim( animname );
 		offset.Zero();
 	}
 

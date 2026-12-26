@@ -197,11 +197,6 @@ finally expired.
 Note that this did not change the visual appearance of the game, and didn't seem to
 make a noticeable performance difference (on halfway-recent hardware) either.
 
-## MayaImport
-
-The code for our Maya export plugin is included, if you are a Maya licensee
-you can obtain the SDK from Autodesk.
-
 
 # LICENSE
 

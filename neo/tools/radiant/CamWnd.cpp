@@ -37,7 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <GL/glu.h>
 
 #include "../../renderer/tr_local.h"
-#include "../../renderer/model_local.h"	// for idRenderModelMD5
+#include "../../renderer/model_local.h"	// for idRenderModelSkinned
 
 
 // TODO: DG: could merge SteelStorm2 "new 3D view navigation" improvements
@@ -1331,7 +1331,7 @@ void CCamWnd::BuildEntityRenderState( entity_t *ent, bool update) {
 			// use the game's epair parsing code so
 			// we can use the same renderEntity generation
 			gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &refent );
-			idRenderModelMD5 *md5 = dynamic_cast<idRenderModelMD5 *>( refent.hModel );
+			idRenderModelSkinned *md5 = dynamic_cast<idRenderModelSkinned *>( refent.hModel );
 			if (md5) {
 				idStr str;
 				spawnArgs.GetString("anim", "idle", str);
@@ -1668,9 +1668,9 @@ void Select_ToOBJ() {
 
 void Select_ToCM() {
 #if USE_COLLADA
-	CFileDialog dlgFile( FALSE, "lwo, ase, dae", NULL, 0, "(*.lwo)|*.lwo|(*.ase)|*.ase|(*.ma)|*.ma|(*.dae)|*.dae||", g_pParentWnd );
+	CFileDialog dlgFile( FALSE, "gltf, glb, ase, dae", NULL, 0, "(*.gltf;*.glb)|*.gltf;*.glb|(*.ase)|*.ase|(*.ma)|*.ma|(*.dae)|*.dae||", g_pParentWnd );
 #else
-	CFileDialog dlgFile(FALSE, "lwo, ase", NULL, 0, "(*.lwo)|*.lwo|(*.ase)|*.ase|(*.ma)|*.ma||", g_pParentWnd);
+	CFileDialog dlgFile(FALSE, "gltf, glb, ase", NULL, 0, "(*.gltf;*.glb)|*.gltf;*.glb|(*.ase)|*.ase|(*.ma)|*.ma||", g_pParentWnd);
 #endif
 
 	if ( dlgFile.DoModal() == IDOK ) {

@@ -47,6 +47,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/Timer.h"
+#include "idlib/GLTF.h"
 #include "renderer/Model.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld.h"
@@ -3084,9 +3085,9 @@ cm_model_t *idCollisionModelManagerLocal::LoadRenderModel( const char *fileName 
 	bool collisionSurface;
 	idStr extension;
 
-	// only load ASE and LWO models
+	// only load static models
 	idStr( fileName ).ExtractFileExtension( extension );
-	if ( ( extension.Icmp( "ase" ) != 0 ) && ( extension.Icmp( "lwo" ) != 0 ) && ( extension.Icmp( "ma" ) != 0 ) ) {
+	if ( ( extension.Icmp( "ase" ) != 0 ) && !idGLTF::IsGLTFName( fileName ) && ( extension.Icmp( "ma" ) != 0 ) ) {
 		return NULL;
 	}
 
@@ -3095,6 +3096,11 @@ cm_model_t *idCollisionModelManagerLocal::LoadRenderModel( const char *fileName 
 	}
 
 	renderModel = renderModelManager->FindModel( fileName );
+
+	// skinned models have no surfaces until they are animated
+	if ( renderModel->IsDynamicModel() != DM_STATIC ) {
+		return NULL;
+	}
 
 	model = AllocModel();
 	model->name = fileName;
@@ -3645,7 +3651,7 @@ cmHandle_t idCollisionModelManagerLocal::LoadModel( const char *modelName, const
 		return 0;
 	}
 
-	// try to load a .ASE or .LWO model and convert it to a collision model
+	// try to load a static render model and convert it to a collision model
 	models[numModels] = LoadRenderModel( modelName );
 	if ( models[numModels] != NULL ) {
 		numModels++;

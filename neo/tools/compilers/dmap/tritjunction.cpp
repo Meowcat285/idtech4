@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/GLTF.h"
 #include "renderer/ModelManager.h"
 
 #include "tools/compilers/dmap/dmap.h"
@@ -598,7 +599,7 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 			if ( !modelName ) {
 				continue;
 			}
-			if ( !strstr( modelName, ".lwo" ) 
+			if ( !idGLTF::IsGLTFName( modelName ) 
 				&& !strstr( modelName, ".ase" ) 
 				&& !strstr( modelName, ".ma" ) 
 #if USE_COLLADA

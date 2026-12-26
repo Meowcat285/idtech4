@@ -67,6 +67,7 @@ it the place for default settings and key bindings of the game.
 | `def/` | `.def` files with entity definitions |
 | `materials/` | `.mtr` files with materials and tables |
 | `sound/` | `.sndshd` files with sound shaders, and the sounds |
+| `models/` | models and animations, in the glTF format |
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
 | `script/` | scripts, starting with `main.script` |
 | `maps/` | maps, each with an optional script of the same name |

@@ -637,11 +637,10 @@ set(src_renderer
 	renderer/Model_beam.cpp
 	renderer/Model_ase.cpp
 	renderer/Model_liquid.cpp
-	renderer/Model_lwo.cpp
 	renderer/Model_ma.cpp
 	renderer/Model_md3.cpp
-	renderer/Model_md5.cpp
 	renderer/Model_prt.cpp
+	renderer/Model_skinned.cpp
 	renderer/Model_sprite.cpp
 	renderer/RenderEntity.cpp
 	renderer/RenderSystem.cpp
@@ -866,6 +865,7 @@ set(src_idlib
 	idlib/math/Simd_SSE3.cpp
 	idlib/math/Vector.cpp
 	idlib/BitMsg.cpp
+	idlib/GLTF.cpp
 	idlib/LangDict.cpp
 	idlib/Lexer.cpp
 	idlib/Lib.cpp
@@ -952,7 +952,6 @@ set(src_game
 	game/gamesys/TypeInfo.cpp
 	game/anim/Anim.cpp
 	game/anim/Anim_Blend.cpp
-	game/anim/Anim_Import.cpp
 	game/anim/Anim_Testmodel.cpp
 	game/script/Script_Compiler.cpp
 	game/script/Script_Interpreter.cpp
