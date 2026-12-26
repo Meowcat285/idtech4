@@ -1,10 +1,9 @@
-name: Qt viewport prototype
-run-name: qtviewport
+name: Editor
 on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'neo/tools/viewport/**'
+      - 'neo/tools/editor/**'
       - 'neo/tools/launcher/**'
       - 'neo/framework/Project.*'
       - 'templates/**'
@@ -13,7 +12,7 @@ on:
       - 'neo/CMakeLists.txt'
       - 'build.py'
       - 'build.bat'
-      - '.github/workflows/qtviewport.yml'
+      - '.github/workflows/editor.yml'
 concurrency:
   group: ${{github.workflow}}-${{github.head_ref || github.sha}}
   cancel-in-progress: true
@@ -29,20 +28,20 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y xvfb openbox
     - name: Build
-      run: ./build.py viewport --yes --no-run
+      run: ./build.py editor --yes --no-run
     - name: Self test
       run: |
-        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/release/qtviewport --selftest selftest'
+        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest'
     - uses: actions/upload-artifact@v7
       if: always()
       with:
-        name: qtviewport-linux-selftest
+        name: editor-linux-selftest
         path: selftest
     - name: Build the launcher
       run: ./build.py launcher --yes --no-run
     - name: Self test of the launcher
       run: |
-        xvfb-run -a build/release/launcher --selftest selftest-launcher
+        xvfb-run -a build/editor-release/launcher --selftest selftest-launcher
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
@@ -57,39 +56,39 @@ jobs:
     - name: Build
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: ./build.py viewport --yes --no-run
+      run: ./build.py editor --yes --no-run
     - name: Package
       run: |
-        "$(brew --prefix qtbase)/bin/macdeployqt" build/release/qtviewport.app
-        codesign --force --deep --sign - build/release/qtviewport.app
-        ditto -c -k --keepParent build/release/qtviewport.app qtviewport-macos.zip
+        "$(brew --prefix qtbase)/bin/macdeployqt" build/editor-release/editor.app
+        codesign --force --deep --sign - build/editor-release/editor.app
+        ditto -c -k --keepParent build/editor-release/editor.app editor-macos.zip
     - uses: actions/upload-artifact@v7
       with:
-        name: qtviewport-macos-arm64
-        path: qtviewport-macos.zip
+        name: editor-macos-arm64
+        path: editor-macos.zip
     - name: Self test
       run: |
         # the software renderer of these machines doesn't draw the same every time, so one run says little
         for i in 1 2 3 4; do
-          build/release/qtviewport.app/Contents/MacOS/qtviewport --selftest selftest
+          build/editor-release/editor.app/Contents/MacOS/editor --selftest selftest
         done &
         PID=$!
         # if it hangs, show where
-        ( sleep 180; sample qtviewport 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill qtviewport ) &
+        ( sleep 180; sample editor 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill editor ) &
         wait $PID
       timeout-minutes: 5
     - name: Picture of the whole screen
       if: always()
       run: |
         mkdir -p selftest
-        build/release/qtviewport.app/Contents/MacOS/qtviewport &
+        build/editor-release/editor.app/Contents/MacOS/editor &
         sleep 6
         screencapture -x selftest/screen.png || true
         kill %1 || true
     - uses: actions/upload-artifact@v7
       if: always()
       with:
-        name: qtviewport-macos-selftest
+        name: editor-macos-selftest
         path: selftest
     - name: Build the launcher
       env:
@@ -97,7 +96,7 @@ jobs:
       run: ./build.py launcher --yes --no-run
     - name: Self test of the launcher
       run: |
-        build/release/launcher.app/Contents/MacOS/launcher --selftest selftest-launcher
+        build/editor-release/launcher.app/Contents/MacOS/launcher --selftest selftest-launcher
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
@@ -114,31 +113,31 @@ jobs:
     - uses: actions/checkout@v6
     - name: Build
       shell: cmd
-      run: build.bat viewport --yes --no-run
+      run: build.bat editor --yes --no-run
     - name: Package
       run: |
         mkdir -p package
-        cp -r build/release/qtviewport.exe build/release/base package/
-        build/qt/*/bin/windeployqt.exe --release package/qtviewport.exe
+        cp -r build/editor-release/editor.exe build/editor-release/base package/
+        build/qt/*/bin/windeployqt.exe --release package/editor.exe
     - uses: actions/upload-artifact@v7
       with:
-        name: qtviewport-windows-x64
+        name: editor-windows-x64
         path: package
     - name: Self test
       # these machines have no graphics card, so use the software renderer that comes with Qt
-      run: QT_OPENGL=software package/qtviewport.exe --selftest selftest
+      run: QT_OPENGL=software package/editor.exe --selftest selftest
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
       with:
-        name: qtviewport-windows-selftest
+        name: editor-windows-selftest
         path: selftest
     - name: Build the launcher
       shell: cmd
       run: build.bat launcher --yes --no-run
     - name: Self test of the launcher
       run: |
-        build/release/launcher.exe --selftest selftest-launcher
+        build/editor-release/launcher.exe --selftest selftest-launcher
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()

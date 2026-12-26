@@ -17,10 +17,28 @@
 			"generator": "Ninja",
 			"binaryDir": "${sourceDir}/../build/debug",
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+		},
+		{
+			"name": "editor-release",
+			"displayName": "Editor, Release",
+			"description": "The editor, needs Qt 6",
+			"inherits": "release",
+			"binaryDir": "${sourceDir}/../build/editor-release",
+			"cacheVariables": { "EDITOR": "ON" }
+		},
+		{
+			"name": "editor-debug",
+			"displayName": "Editor, Debug",
+			"description": "The editor with assertions, needs Qt 6",
+			"inherits": "debug",
+			"binaryDir": "${sourceDir}/../build/editor-debug",
+			"cacheVariables": { "EDITOR": "ON" }
 		}
 	],
 	"buildPresets": [
 		{ "name": "release", "configurePreset": "release" },
-		{ "name": "debug", "configurePreset": "debug" }
+		{ "name": "debug", "configurePreset": "debug" },
+		{ "name": "editor-release", "configurePreset": "editor-release" },
+		{ "name": "editor-debug", "configurePreset": "editor-debug" }
 	]
 }

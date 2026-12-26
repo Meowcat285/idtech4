@@ -1,5 +1,5 @@
 # The project launcher, see tools/launcher/README.md
-# Included by the main CMakeLists.txt if LAUNCHER is enabled.
+# Included by the main CMakeLists.txt if EDITOR is enabled.
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
