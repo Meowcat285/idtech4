@@ -1,0 +1,13 @@
+/***********************************************************************
+
+main.script
+
+Loaded by the engine at startup.
+
+***********************************************************************/
+
+#include "script/engine.script"
+#include "script/core.script"
+
+void game_main() {
+}

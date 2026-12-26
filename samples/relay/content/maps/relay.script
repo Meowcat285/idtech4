@@ -1,0 +1,82 @@
+/***********************************************************************
+
+relay.script
+
+Find three power cores to open the gate, then start the relay.
+
+***********************************************************************/
+
+#define NUM_CORES	3
+
+namespace map_relay {
+
+	/*
+	=====================
+	run_lift
+
+	Moves the lift up and down for as long as the map runs
+	=====================
+	*/
+	void run_lift() {
+		$lift.time( 2.5 );
+		$lift.accelTime( 0.5 );
+		$lift.decelTime( 0.5 );
+
+		while( 1 ) {
+			sys.wait( 1.5 );
+			$lift.move( UP, 136 );
+			sys.waitFor( $lift );
+			sys.wait( 1.5 );
+			$lift.move( DOWN, 136 );
+			sys.waitFor( $lift );
+		}
+	}
+
+	/*
+	=====================
+	watch_cores
+
+	Opens the gate as soon as the player has all cores
+	=====================
+	*/
+	void watch_cores() {
+		float	count;
+
+		do {
+			count = $player1.getItemCount( "core" );
+			$player1.setHudParm( "cores", "Cores: " + count + " / " + NUM_CORES );
+			sys.wait( 0.1 );
+		} while( count < NUM_CORES );
+
+		$player1.setHudParm( "objective", "The gate is open" );
+		$gate_light.setColor( 0.1, 1, 0.2 );
+		$gate.lock( 0 );
+		$gate.open();
+	}
+
+	/*
+	=====================
+	power_up
+
+	Called by the trigger around the relay
+	=====================
+	*/
+	void power_up() {
+		$ring.activate( $player1 );
+		$relay_light.On();
+		$relay_light.fadeInLight( 1 );
+		$player1.startSoundShader( "relay_powered", SND_CHANNEL_ITEM );
+		$player1.setHudParm( "objective", "The relay is running" );
+		$player1.hudEvent( "finished" );
+	}
+}
+
+void main() {
+	// let the player spawn first
+	sys.waitFrame();
+
+	$player1.setHudParm( "objective", "Find three power cores" );
+
+	thread map_relay::run_lift();
+	thread map_relay::watch_cores();
+}

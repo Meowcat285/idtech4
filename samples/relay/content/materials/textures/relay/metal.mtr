@@ -1,0 +1,6 @@
+material textures/relay/metal {
+	qer_editorimage	textures/relay/metal.tga
+	bumpmap			textures/relay/metal_local.tga
+	diffusemap		textures/relay/metal.tga
+	specularmap		textures/relay/metal_s.tga
+}
