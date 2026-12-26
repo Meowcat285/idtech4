@@ -1120,7 +1120,7 @@ static void RemoveDegenerateTriangles( srfTriangles_t *tri ) {
 	// this doesn't free the memory used by the unused verts
 
 	if ( c_removed ) {
-		common->Printf( "removed %i degenerate triangles from shadow\n", c_removed );
+		VerbosePrintf( "removed %i degenerate triangles from shadow\n", c_removed );
 	}
 }
 
@@ -1218,7 +1218,7 @@ lightShadow_t list is a further culling and optimization of the data.
 */
 srfTriangles_t *CreateLightShadow( optimizeGroup_t *shadowerGroups, const mapLight_t *light ) {;
 
-	common->Printf( "----- CreateLightShadow %p -----\n", light );
+	VerbosePrintf( "----- CreateLightShadow %p -----\n", light );
 
 	// optimize all the groups
 	OptimizeGroupList( shadowerGroups );

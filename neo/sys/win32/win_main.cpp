@@ -97,6 +97,13 @@ void Sys_Error( const char *error, ... ) {
 	vsprintf( text, error, argptr );
 	va_end( argptr);
 
+#ifdef ID_MAP_COMPILER
+	// a program for the command line must not open a window and wait for the user
+	fflush( stdout );
+	fprintf( stderr, "%s\n", text );
+	exit( 1 );
+#endif
+
 	if ( !hadError ) {
 		// if we had an error in another thread, printf() and OutputDebugString() has already been called for this
 		printf( "%s", text );
@@ -780,6 +787,7 @@ static void Win_InitTime() {
 	QueryPerformanceCounter(&firstCount);
 	firstCount.QuadPart -= 1.5 / perfCountToMS; // make sure Sys_MillisecondsPrecise() always returns value >= 1
 
+#ifndef ID_MAP_COMPILER // it never waits for an exact time
 	double before = Sys_MillisecondsPrecise();
 	for ( int i=0; i < 1000; ++i ) {
 		// volatile so the call isn't optimized away
@@ -815,7 +823,22 @@ static void Win_InitTime() {
 #else
 	printf( "Win_InitTime(): A call to Sys_MillisecondsPrecise() takes about %g nsecs\n", callDiff*1000.0 );
 #endif
+#endif
 }
+
+#ifdef ID_MAP_COMPILER
+/*
+================
+Sys_InitTool
+================
+*/
+void Sys_InitTool( const char *argv0 ) {
+	Win_InitTime();
+	win32.hInstance = GetModuleHandle( NULL );
+	// no abort/retry/fail errors
+	SetErrorMode( SEM_FAILCRITICALERRORS );
+}
+#endif
 
 /*
 =======================

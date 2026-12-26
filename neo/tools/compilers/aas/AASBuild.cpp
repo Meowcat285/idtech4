@@ -28,7 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "framework/FileSystem.h"
-#include "framework/Game.h"
+#include "framework/DeclEntityDef.h"
 #include "renderer/RenderWorld.h"
 
 #include "tools/compilers/aas/AASBuild_local.h"
@@ -875,10 +875,23 @@ int ParseOptions( const idCmdArgs &args, idAASSettings &settings ) {
 
 /*
 ============
-RunAAS_f
+FindEntityDefDict
 ============
 */
-void RunAAS_f( const idCmdArgs &args ) {
+static const idDict *FindEntityDefDict( const char *name ) {
+	const idDeclEntityDef *decl = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, name, false ) );
+	return decl ? &decl->dict : NULL;
+}
+
+/*
+============
+RunAAS
+
+Returns false if one of the AAS files couldn't be made
+============
+*/
+bool RunAAS( const idCmdArgs &args ) {
+	bool succeeded = true;
 	int i;
 	idAASBuild aas;
 	idAASSettings settings;
@@ -890,7 +903,7 @@ void RunAAS_f( const idCmdArgs &args ) {
 					"  -usePatches        = use bezier patches for collision detection.\n"
 					"  -writeBrushMap     = write a brush map with the AAS geometry.\n"
 					"  -playerFlood       = use player spawn points as valid AAS positions.\n" );
-		return;
+		return false;
 	}
 
 	common->ClearWarnings( "compiling AAS" );
@@ -898,16 +911,17 @@ void RunAAS_f( const idCmdArgs &args ) {
 	common->SetRefreshOnPrint( true );
 
 	// get the aas settings definitions
-	const idDict *dict = gameEdit->FindEntityDefDict( "aas_types", false );
+	const idDict *dict = FindEntityDefDict( "aas_types" );
 	if ( !dict ) {
 		common->Error( "Unable to find entityDef for 'aas_types'" );
 	}
 
 	const idKeyValue *kv = dict->MatchPrefix( "type" );
 	while( kv != NULL ) {
-		const idDict *settingsDict = gameEdit->FindEntityDefDict( kv->GetValue(), false );
+		const idDict *settingsDict = FindEntityDefDict( kv->GetValue() );
 		if ( !settingsDict ) {
 			common->Warning( "Unable to find '%s' in def/aas.def", kv->GetValue().c_str() );
+			succeeded = false;
 		} else {
 			settings.FromDict( kv->GetValue(), settingsDict );
 			i = ParseOptions( args, settings );
@@ -916,7 +930,9 @@ void RunAAS_f( const idCmdArgs &args ) {
 			if ( mapName.Icmpn( "maps/", 4 ) != 0 ) {
 				mapName = "maps/" + mapName;
 			}
-			aas.Build( mapName, &settings );
+			if ( !aas.Build( mapName, &settings ) ) {
+				succeeded = false;
+			}
 		}
 
 		kv = dict->MatchPrefix( "type", kv );
@@ -926,6 +942,17 @@ void RunAAS_f( const idCmdArgs &args ) {
 	}
 	common->SetRefreshOnPrint( false );
 	common->PrintWarnings();
+
+	return succeeded;
+}
+
+/*
+============
+RunAAS_f
+============
+*/
+void RunAAS_f( const idCmdArgs &args ) {
+	RunAAS( args );
 }
 
 /*
@@ -949,7 +976,7 @@ void RunAASDir_f( const idCmdArgs &args ) {
 	common->SetRefreshOnPrint( true );
 
 	// get the aas settings definitions
-	const idDict *dict = gameEdit->FindEntityDefDict( "aas_types", false );
+	const idDict *dict = FindEntityDefDict( "aas_types" );
 	if ( !dict ) {
 		common->Error( "Unable to find entityDef for 'aas_types'" );
 	}
@@ -965,7 +992,7 @@ void RunAASDir_f( const idCmdArgs &args ) {
 
 		const idKeyValue *kv = dict->MatchPrefix( "type" );
 		while( kv != NULL ) {
-			const idDict *settingsDict = gameEdit->FindEntityDefDict( kv->GetValue(), false );
+			const idDict *settingsDict = FindEntityDefDict( kv->GetValue() );
 			if ( !settingsDict ) {
 				common->Warning( "Unable to find '%s' in def/aas.def", kv->GetValue().c_str() );
 			} else {
@@ -1006,14 +1033,14 @@ void RunReach_f( const idCmdArgs &args ) {
 	common->SetRefreshOnPrint( true );
 
 	// get the aas settings definitions
-	const idDict *dict = gameEdit->FindEntityDefDict( "aas_types", false );
+	const idDict *dict = FindEntityDefDict( "aas_types" );
 	if ( !dict ) {
 		common->Error( "Unable to find entityDef for 'aas_types'" );
 	}
 
 	const idKeyValue *kv = dict->MatchPrefix( "type" );
 	while( kv != NULL ) {
-		const idDict *settingsDict = gameEdit->FindEntityDefDict( kv->GetValue(), false );
+		const idDict *settingsDict = FindEntityDefDict( kv->GetValue() );
 		if ( !settingsDict ) {
 			common->Warning( "Unable to find '%s' in def/aas.def", kv->GetValue().c_str() );
 		} else {

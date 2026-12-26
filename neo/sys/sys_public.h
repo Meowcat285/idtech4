@@ -141,6 +141,10 @@ void			Sys_Shutdown( void );
 void			Sys_Error( const char *error, ...);
 void			Sys_Quit( void );
 
+// sets up the time and the paths, for programs on the command line that don't use the
+// main function of the engine. Only exists in the map compiler
+void			Sys_InitTool( const char *argv0 );
+
 // note that this isn't journaled...
 char *			Sys_GetClipboardData( void );
 void			Sys_FreeClipboardData( char* data );

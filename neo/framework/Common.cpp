@@ -51,7 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderSystem.h"
 #include "renderer/tr_local.h" // to get swapinterval and refreshrate
 #include "tools/compilers/compiler_public.h"
-#include "tools/compilers/aas/AASFileManager.h"
+#include "aas/AASFileManager.h"
 #include "tools/edit_public.h"
 
 #include "sys/sys_imgui.h"
@@ -225,7 +225,7 @@ private:
 	void						FilterLangList( idStrList* list, idStr lang );
 
 	bool						com_fullyInitialized;
-	bool						com_refreshOnPrint;		// update the screen every print for dmap
+	bool						com_refreshOnPrint;		// update the screen every print for renderbump
 	int							com_errorEntered;		// 0, ERP_DROP, etc
 
 	char						errorMessage[MAX_PRINT_MSG_SIZE];
@@ -441,7 +441,7 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 
 	// don't trigger any updates if we are in the process of doing a fatal error
 	if ( com_errorEntered != ERP_FATAL ) {
-		// update the console if we are in a long-running command, like dmap
+		// update the console if we are in a long-running command, like renderbump
 		if ( com_refreshOnPrint ) {
 			session->UpdateScreen();
 		}
@@ -865,16 +865,15 @@ bool idCommonLocal::SafeMode( void ) {
 ==================
 idCommonLocal::CheckToolMode
 
-Check for "renderbump" or "dmap" on the command line,
-and force fullscreen off in those cases
+Check for "renderbump" on the command line,
+and force fullscreen off in that case
 ==================
 */
 void idCommonLocal::CheckToolMode( void ) {
 	int			i;
 
 	for ( i = 0 ; i < com_numConsoleLines ; i++ ) {
-		if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "renderbump" )
-			|| !idStr::Icmp( com_consoleLines[ i ].Argv(0), "dmap" ) ) {
+		if ( !idStr::Icmp( com_consoleLines[ i ].Argv(0), "renderbump" ) ) {
 			cvarSystem->SetCVarBool( "r_fullscreen", false );
 			return;
 		}
@@ -2134,13 +2133,9 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "dhewm3Settings", Com_Dhewm3Settings_f, CMD_FL_SYSTEM, "Toggles (opens/closes) the (advanced) dhewm3 settings menu" );
 
 #if	!defined( ID_DEDICATED )
-	// compilers
-	cmdSystem->AddCommand( "dmap", Dmap_f, CMD_FL_TOOL, "compiles a map", idCmdSystem::ArgCompletion_MapName );
+	// compilers, the ones for maps are in tools/compilers/mapcompiler
 	cmdSystem->AddCommand( "renderbump", RenderBump_f, CMD_FL_TOOL, "renders a bump map", idCmdSystem::ArgCompletion_ModelName );
 	cmdSystem->AddCommand( "renderbumpFlat", RenderBumpFlat_f, CMD_FL_TOOL, "renders a flat bump map", idCmdSystem::ArgCompletion_ModelName );
-	cmdSystem->AddCommand( "runAAS", RunAAS_f, CMD_FL_TOOL, "compiles an AAS file for a map", idCmdSystem::ArgCompletion_MapName );
-	cmdSystem->AddCommand( "runAASDir", RunAASDir_f, CMD_FL_TOOL, "compiles AAS files for all maps in a folder", idCmdSystem::ArgCompletion_MapName );
-	cmdSystem->AddCommand( "runReach", RunReach_f, CMD_FL_TOOL, "calculates reachability for an AAS file", idCmdSystem::ArgCompletion_MapName );
 	cmdSystem->AddCommand( "roq", RoQFileEncode_f, CMD_FL_TOOL, "encodes a roq file" );
 #endif
 

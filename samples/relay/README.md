@@ -18,4 +18,4 @@ Everything is made for this sample. The game logic is only in scripts:
 The map, textures and sounds are made by `source/make_content.py`. After changing the map there,
 run the script and compile the map:
 
-`dhewm3 +set fs_project /path/to/samples/relay +dmap relay +quit`
+`mapcompiler /path/to/samples/relay relay`

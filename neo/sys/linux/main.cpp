@@ -76,9 +76,6 @@ If you have questions concerning this license or the applicable additional terms
 #define PATH_MAX 4096
 #endif
 
-#ifndef ID_EDITOR
-static char path_argv[PATH_MAX];
-#endif
 static char path_exe[PATH_MAX];
 static char save_path[PATH_MAX];
 
@@ -187,6 +184,22 @@ static void SetExecutablePath(char* exePath)
 #warning "SetExecutablePath() is unimplemented on this platform"
 
 #endif
+}
+
+/*
+===============
+Posix_InitPaths
+===============
+*/
+void Posix_InitPaths( const char *argv0 ) {
+	SetExecutablePath( path_exe );
+	// fallback path to the binary for systems without /proc
+	// while not 100% reliable, its good enough
+	if ( path_exe[0] == '\0' && argv0 != NULL && !realpath( argv0, path_exe ) ) {
+		path_exe[0] = '\0';
+	}
+
+	SetSavePath();
 }
 #endif
 
@@ -393,7 +406,7 @@ void idSysLocal::OpenURL( const char *url, bool quit ) {
 	sys->StartProcess( cmdline, quit );
 }
 
-#ifndef ID_EDITOR // the editor has its own main()
+#if !defined( ID_EDITOR ) && !defined( ID_MAP_COMPILER ) // they have their own main()
 /*
 ===============
 main
@@ -407,21 +420,8 @@ int main(int argc, char **argv) {
 		printf( "edit neo/sys/linux/main.cpp and remove this check.\n" );
 		return 1;
 	}
-	// fallback path to the binary for systems without /proc
-	// while not 100% reliable, its good enough
-	if (argc > 0) {
-		if (!realpath(argv[0], path_argv))
-			path_argv[0] = 0;
-	} else {
-		path_argv[0] = 0;
-	}
 
-	SetExecutablePath(path_exe);
-	if (path_exe[0] == '\0') {
-		memcpy(path_exe, path_argv, sizeof(path_exe));
-	}
-
-	SetSavePath();
+	Posix_InitPaths( argc > 0 ? argv[0] : NULL );
 
 	// some ladspa-plugins (that may be indirectly loaded by doom3 if they're
 	// used by alsa) call setlocale(LC_ALL, ""); This sets LC_ALL to $LANG or

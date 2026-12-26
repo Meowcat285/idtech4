@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 #include "renderer/tr_local.h"
 #include "sys/sys_sdl.h"
+#include "tools/compilers/compiler_public.h"
 
 #include "tools/editor/ViewportEngine.h"
 #include "tools/editor/glimp_host.h"
@@ -316,6 +317,7 @@ void idViewportEngineLocal::InitSystems( const char *basePath, const char *saveP
 	console->Init();
 	fileSystem->Init();
 	declManager->Init();
+	MapCompiler_Init();
 	renderSystem->Init();
 	eventLoop->Init();
 	renderSystem->InitOpenGL();

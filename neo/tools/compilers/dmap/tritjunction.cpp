@@ -537,7 +537,7 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 	optimizeGroup_t	*group;
 	int			areaNum;
 
-	common->Printf( "----- FixGlobalTjunctions -----\n" );
+	VerbosePrintf( "----- FixGlobalTjunctions -----\n" );
 
 	// clear the hash tables
 	memset( hashVerts, 0, sizeof( hashVerts ) );

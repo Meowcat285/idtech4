@@ -9,4 +9,4 @@ They are normal projects, so they can also be run directly, for example with `./
 | --- | --- |
 | `basic` | a lit room with a player in it, made only with content of the engine |
 
-After changing the map, compile it again: `dhewm3 +set fs_project /path/to/templates/basic +dmap start +quit`
+After changing the map, compile it again: `mapcompiler /path/to/templates/basic start`
