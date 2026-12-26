@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "RenderTestScene.h"
+#include "Watchdog.h"
 
 #include <nvrhi/utils.h>
 
@@ -251,8 +252,9 @@ void idTestScene::CreateTexture( nvrhi::ICommandList *commandList ) {
 idTestScene::Init
 ================
 */
-bool idTestScene::Init( idGraphicsDevice &graphics, idShaderCompiler &shaderCompiler, std::string &error ) {
-	device = graphics.GetDevice();
+bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shaderCompiler, std::string &error ) {
+	graphics = &graphicsDevice;
+	device = graphicsDevice.GetDevice();
 	compiler = &shaderCompiler;
 
 	// AMD has no 24 bit depth, so nothing can depend on it
@@ -338,7 +340,7 @@ bool idTestScene::Init( idGraphicsDevice &graphics, idShaderCompiler &shaderComp
 	commandList->writeBuffer( indexBuffer, indexes.data(), indexes.size() * sizeof( indexes[0] ) );
 	CreateTexture( commandList );
 	commandList->close();
-	device->executeCommandList( commandList );
+	graphics->Execute( commandList );
 
 	nvrhi::TextureDesc shadowDesc;
 	shadowDesc.width = SHADOW_SIZE;
@@ -542,7 +544,7 @@ std::unique_ptr<idTestView> idTestScene::CreateView() {
 	view->commandList->open();
 	view->commandList->clearBufferUInt( view->exposure, 0 );
 	view->commandList->close();
-	device->executeCommandList( view->commandList );
+	graphics->Execute( view->commandList );
 	return view;
 }
 
@@ -665,6 +667,35 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 
 /*
 ================
+idTestScene::ReadTimer
+
+Never waits. The GPU has finished this frame, because fewer frames are in flight than there are timers, but
+KosmicKrisp doesn't always make the result available
+================
+*/
+void idTestScene::ReadTimer( idTestView &view, int timer ) {
+	if ( !view.timerStarted[timer] ) {
+		return;
+	}
+	idWatchedStep step( "read the GPU's timer" );
+	view.timersRead++;
+	view.gpuMilliseconds = 0.0;
+	if ( graphics->Simulates( "no-timings" ) || !device->pollTimerQuery( view.timers[timer] ) ) {
+		view.timersMissing++;
+	} else {
+		// with a start or an end of 0 the result is nonsense
+		const double seconds = device->getTimerQueryTime( view.timers[timer] );
+		if ( seconds > 0.0 && seconds < 5.0 ) {
+			view.gpuMilliseconds = seconds * 1000.0;
+		} else {
+			view.timersWrong++;
+		}
+	}
+	device->resetTimerQuery( view.timers[timer] );
+}
+
+/*
+================
 idTestScene::Draw
 ================
 */
@@ -708,11 +739,7 @@ nvrhi::ICommandList *idTestScene::Draw( idTestView &view, const testCamera_t &ca
 
 	nvrhi::ICommandList *commandList = view.commandList;
 	const int timer = view.frameNum++ % idTestView::NUM_TIMERS;
-	if ( view.timerStarted[timer] ) {
-		// done in all normal cases, because fewer frames are in flight
-		view.gpuMilliseconds = device->getTimerQueryTime( view.timers[timer] ) * 1000.0;
-		device->resetTimerQuery( view.timers[timer] );
-	}
+	ReadTimer( view, timer );
 	view.timerStarted[timer] = true;
 
 	commandList->open();
@@ -807,12 +834,14 @@ bool idTestScene::Capture( idTestView &view, const testCamera_t &camera, int num
 	const nvrhi::FramebufferHandle framebuffer = device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( target ) );
 	const nvrhi::StagingTextureHandle staging = device->createStagingTexture( desc, nvrhi::CpuAccessMode::Read );
 
-	device->executeCommandList( Draw( view, camera, numObjects, time, framebuffer ) );
+	graphics->Execute( Draw( view, camera, numObjects, time, framebuffer ) );
 	view.commandList->open();
 	view.commandList->copyTexture( staging, nvrhi::TextureSlice(), target, nvrhi::TextureSlice() );
 	view.commandList->close();
-	device->executeCommandList( view.commandList );
-	device->waitForIdle();
+	graphics->Execute( view.commandList );
+	if ( !graphics->WaitForIdle() ) {
+		return false;
+	}
 
 	size_t rowPitch = 0;
 	const uint8_t *data = (const uint8_t *)device->mapStagingTexture( staging, nvrhi::TextureSlice(), nvrhi::CpuAccessMode::Read, &rowPitch );

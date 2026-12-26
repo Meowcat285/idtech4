@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <nvrhi/nvrhi.h>
 
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -52,9 +53,12 @@ struct graphicsDeviceParms_t {
 	bool									d3d12 = false;				// otherwise Vulkan
 	bool									software = false;			// D3D12: use Microsoft's software renderer
 	bool									validation = false;
+	std::string								simulate;					// a problem to test, see idGraphicsDevice::Simulates
 	std::string								vulkanLibrary;				// empty for the system's default
 	std::vector<const char *>				vulkanInstanceExtensions;	// for createVulkanSurface
 };
+
+class idGraphicsDevice;
 
 /*
 ===============================================================================
@@ -80,12 +84,14 @@ protected:
 	static const int						FRAMES_IN_FLIGHT = 2;
 
 	nvrhi::DeviceHandle						device;
-	nvrhi::EventQueryHandle					frameQueries[FRAMES_IN_FLIGHT];
+	uint64_t								frameValues[FRAMES_IN_FLIGHT] = {};
 	int										frameNum = 0;
 
-											// waits until the GPU is less than FRAMES_IN_FLIGHT frames behind
-	void									WaitForOldFrame();
-	void									FinishFrame();
+											// Waits until the GPU is less than FRAMES_IN_FLIGHT frames behind.
+											// Returns false if that takes too long
+	bool									WaitForOldFrame( idGraphicsDevice &owner );
+											// executes the command list
+	void									FinishFrame( idGraphicsDevice &owner, nvrhi::ICommandList *commandList );
 };
 
 /*
@@ -109,13 +115,35 @@ public:
 	const std::string &						GetName() const { return name; }
 											// what the graphics card and its driver can do, one item per line
 	const std::string &						GetReport() const { return report; }
+
+	// NVRHI's own functions for waiting have no time limit, so they aren't used anywhere.
+
+											// Returns a value for WaitForValue
+	virtual uint64_t						Execute( nvrhi::ICommandList *commandList ) = 0;
+											// Both return false, and the device has failed, if the GPU doesn't finish in time
+	virtual bool							WaitForValue( uint64_t value ) = 0;
+	virtual bool							WaitForIdle() = 0;		// also for the window system's part
+
+											// After that nothing works any more, and nothing can be freed safely
+	void									Fail( const std::string &message );
+	bool									HasFailed() const { return !failure.empty(); }
+	const std::string &						GetFailure() const { return failure; }
+											// Vulkan-Hpp and NVRHI throw when the device is lost. Returns false if that happened
+	bool									Guard( const std::function<void()> &function );
+											// "no-timings", "gpu-hang", "device-lost" or "stuck-call"
+	bool									Simulates( const char *problem ) const { return simulate == problem; }
+
 											// errors from NVRHI, the driver and the validation layers
 	static int								GetErrorCount();
 
 protected:
+	static const int						MAX_WAIT_SECONDS = 10;
+
 	nvrhi::DeviceHandle						device;			// with the validation layer if that is enabled
 	std::string								name;
 	std::string								report;
+	std::string								failure;
+	std::string								simulate;
 
 	void									ReportFormats();
 };
@@ -123,12 +151,21 @@ protected:
 idGraphicsDevice *							CreateGraphicsDevice_VK( const graphicsDeviceParms_t &parms, std::string &error );
 idGraphicsDevice *							CreateGraphicsDevice_DX12( const graphicsDeviceParms_t &parms, std::string &error );
 
-// gets the messages of NVRHI, and of the validation layers
+// Gets the messages of NVRHI, of the driver and of the validation layers, from any thread
 class idGraphicsMessages : public nvrhi::IMessageCallback {
 public:
 	virtual void							message( nvrhi::MessageSeverity severity, const char *messageText ) override;
 
+	int										GetErrorCount();
+											// the first few different ones, one per line
+	std::string								GetTexts();
+
+private:
+	static const int						MAX_TEXTS = 10;
+
+	std::mutex								mutex;
 	int										errorCount = 0;
+	std::vector<std::string>				texts;
 };
 
 extern idGraphicsMessages					graphicsMessages;

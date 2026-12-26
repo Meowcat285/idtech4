@@ -35,6 +35,16 @@ the driver features and texture formats that RBDOOM-3-BFG uses and the driver do
 
 `--selftest <directory>` tests all of this, saves pictures and quits. `--validation` checks every graphics call.
 
+## When a driver doesn't answer
+
+NVRHI's functions for waiting have no time limit, and its `getTimerQueryTime` loops until the driver has a
+result. With Homebrew's KosmicKrisp on an M5 Pro, the window froze in that loop. So the prototype uses none of
+them. It waits for the GPU for 10 seconds at most, only asks for timings that are ready, and shows an error when
+the device is lost. If a call into the driver doesn't return at all, the program prints which one it was and ends
+after 15 seconds.
+
+`--simulate` with `no-timings`, `gpu-hang`, `device-lost` or `stuck-call` behaves like such a driver.
+
 ## Shader bindings
 
 NVRHI expects textures, samplers, constants and writable buffers at different binding numbers in Vulkan.

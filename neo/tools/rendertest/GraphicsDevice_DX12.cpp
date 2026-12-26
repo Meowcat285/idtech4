@@ -29,6 +29,7 @@
 */
 
 #include "GraphicsDevice.h"
+#include "Watchdog.h"
 
 #include <nvrhi/d3d12.h>
 #include <nvrhi/validation.h>
@@ -68,10 +69,8 @@ private:
 	int									currentWidth = 0;
 	int									currentHeight = 0;
 	bool								waitForDisplay = false;
-	RefCountPtr<ID3D12Fence>			fence;
-	uint64_t							fenceValue = 0;
 
-	void								DestroyImages();
+	bool								DestroyImages();
 	bool								CreateImages();
 };
 
@@ -89,6 +88,9 @@ public:
 
 	bool								Init( const graphicsDeviceParms_t &parms, std::string &error );
 	virtual idGraphicsViewport *		CreateViewport( const graphicsWindow_t &window, std::string &error ) override;
+	virtual uint64_t					Execute( nvrhi::ICommandList *commandList ) override;
+	virtual bool						WaitForValue( uint64_t value ) override;
+	virtual bool						WaitForIdle() override;
 
 	RefCountPtr<IDXGIFactory6>			factory;
 	RefCountPtr<ID3D12Device>			d3dDevice;
@@ -96,6 +98,9 @@ public:
 
 private:
 	RefCountPtr<ID3D12InfoQueue1>		infoQueue;
+	RefCountPtr<ID3D12Fence>			fence;
+	uint64_t							fenceValue = 0;
+	HANDLE								fenceEvent = NULL;
 };
 
 /*
@@ -137,9 +142,12 @@ idGraphicsDevice_DX12::~idGraphicsDevice_DX12
 */
 idGraphicsDevice_DX12::~idGraphicsDevice_DX12() {
 	if ( device ) {
-		device->waitForIdle();
+		WaitForIdle();
 	}
 	device = nullptr;
+	if ( fenceEvent ) {
+		CloseHandle( fenceEvent );
+	}
 }
 
 /*
@@ -195,6 +203,14 @@ bool idGraphicsDevice_DX12::Init( const graphicsDeviceParms_t &parms, std::strin
 		return false;
 	}
 
+	result = d3dDevice->CreateFence( 0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS( &fence ) );
+	fenceEvent = CreateEvent( NULL, FALSE, FALSE, NULL );
+	if ( FAILED( result ) || fenceEvent == NULL ) {
+		error = "Can't create a fence, " + HResultString( result );
+		return false;
+	}
+	simulate = parms.simulate;
+
 	nvrhi::d3d12::DeviceDesc desc;
 	desc.errorCB = &graphicsMessages;
 	desc.pDevice = d3dDevice;
@@ -231,6 +247,57 @@ idGraphicsDevice_DX12::CreateViewport
 idGraphicsViewport *idGraphicsDevice_DX12::CreateViewport( const graphicsWindow_t &window, std::string &error ) {
 	std::unique_ptr<idGraphicsViewport_DX12> viewport( new idGraphicsViewport_DX12( *this ) );
 	return viewport->Init( (HWND)window.handle, error ) ? viewport.release() : NULL;
+}
+
+/*
+================
+idGraphicsDevice_DX12::Execute
+================
+*/
+uint64_t idGraphicsDevice_DX12::Execute( nvrhi::ICommandList *commandList ) {
+	idWatchedStep step( "ExecuteCommandLists" );
+	device->executeCommandList( commandList );
+	queue->Signal( fence, ++fenceValue );
+	return fenceValue;
+}
+
+/*
+================
+idGraphicsDevice_DX12::WaitForValue
+================
+*/
+bool idGraphicsDevice_DX12::WaitForValue( uint64_t value ) {
+	idWatchedStep step( "wait for the GPU" );
+	const ULONGLONG end = GetTickCount64() + MAX_WAIT_SECONDS * 1000;
+	bool finished = !Simulates( "gpu-hang" );
+	// the event can also come from an earlier wait
+	while ( finished && fence->GetCompletedValue() < value ) {
+		const ULONGLONG now = GetTickCount64();
+		finished = now < end && SUCCEEDED( fence->SetEventOnCompletion( value, fenceEvent ) )
+				&& WaitForSingleObject( fenceEvent, (DWORD)( end - now ) ) == WAIT_OBJECT_0;
+	}
+	const HRESULT reason = d3dDevice->GetDeviceRemovedReason();
+	if ( FAILED( reason ) ) {
+		Fail( "The graphics device was lost, " + HResultString( reason ) );
+	} else if ( !finished ) {
+		Fail( "The GPU didn't finish a frame in " + std::to_string( MAX_WAIT_SECONDS ) + " seconds." );
+	}
+	return !HasFailed();
+}
+
+/*
+================
+idGraphicsDevice_DX12::WaitForIdle
+
+NVRHI's version doesn't know that Present also uses the queue
+================
+*/
+bool idGraphicsDevice_DX12::WaitForIdle() {
+	if ( HasFailed() ) {
+		return false;
+	}
+	queue->Signal( fence, ++fenceValue );
+	return WaitForValue( fenceValue );
 }
 
 /*
@@ -273,9 +340,6 @@ bool idGraphicsViewport_DX12::Init( HWND window, std::string &error ) {
 	if ( SUCCEEDED( result ) ) {
 		result = newSwapChain->QueryInterface( IID_PPV_ARGS( &swapChain ) );
 	}
-	if ( SUCCEEDED( result ) ) {
-		result = dx12.d3dDevice->CreateFence( 0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS( &fence ) );
-	}
 	if ( FAILED( result ) ) {
 		error = "Can't draw to the window, " + HResultString( result );
 		return false;
@@ -290,16 +354,15 @@ bool idGraphicsViewport_DX12::Init( HWND window, std::string &error ) {
 idGraphicsViewport_DX12::DestroyImages
 ================
 */
-void idGraphicsViewport_DX12::DestroyImages() {
-	device->waitForIdle();
-	// NVRHI doesn't know that Present also uses the queue
-	if ( fence && SUCCEEDED( dx12.queue->Signal( fence, ++fenceValue ) ) ) {
-		fence->SetEventOnCompletion( fenceValue, NULL );	// waits if there is no event
+bool idGraphicsViewport_DX12::DestroyImages() {
+	if ( !dx12.WaitForIdle() ) {
+		return false;
 	}
 	for ( nvrhi::FramebufferHandle &framebuffer : framebuffers ) {
 		framebuffer = nullptr;
 	}
 	device->runGarbageCollection();
+	return true;
 }
 
 /*
@@ -338,10 +401,14 @@ nvrhi::IFramebuffer *idGraphicsViewport_DX12::BeginFrame( int width, int height,
 		return NULL;
 	}
 	waitForDisplay = vsync;
-	WaitForOldFrame();
+	if ( !WaitForOldFrame( dx12 ) ) {
+		return NULL;
+	}
 
 	if ( width != currentWidth || height != currentHeight ) {
-		DestroyImages();
+		if ( !DestroyImages() ) {
+			return NULL;
+		}
 		currentWidth = width;
 		currentHeight = height;
 		const HRESULT result = swapChain->ResizeBuffers( NUM_IMAGES, width, height, DXGI_FORMAT_UNKNOWN, 0 );
@@ -360,11 +427,11 @@ idGraphicsViewport_DX12::EndFrame
 ================
 */
 void idGraphicsViewport_DX12::EndFrame( nvrhi::ICommandList *commandList ) {
-	device->executeCommandList( commandList );
-	FinishFrame();
+	FinishFrame( dx12, commandList );
 
+	idWatchedStep step( "Present" );
 	const HRESULT result = swapChain->Present( waitForDisplay ? 1 : 0, 0 );
 	if ( FAILED( result ) ) {
-		graphicsMessages.message( nvrhi::MessageSeverity::Error, ( "Can't show the image, " + HResultString( result ) ).c_str() );
+		dx12.Fail( "Can't show the image, " + HResultString( result ) );
 	}
 }

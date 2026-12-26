@@ -93,6 +93,7 @@ add_executable(rendertest MACOSX_BUNDLE
 	RenderTestScene.cpp
 	ShaderCompiler.h
 	ShaderCompiler.cpp
+	Watchdog.cpp
 )
 if(WIN32)
 	target_sources(rendertest PRIVATE GraphicsDevice_DX12.cpp)

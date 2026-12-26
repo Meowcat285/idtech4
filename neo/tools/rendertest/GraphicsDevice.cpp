@@ -28,6 +28,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "GraphicsDevice.h"
 
+#include "Watchdog.h"
+
+#include <algorithm>
 #include <cstdio>
 
 idGraphicsMessages graphicsMessages;
@@ -42,11 +45,39 @@ void idGraphicsMessages::message( nvrhi::MessageSeverity severity, const char *m
 		return;
 	}
 	const bool isError = severity != nvrhi::MessageSeverity::Warning;
+	const std::string text = std::string( isError ? "ERROR: " : "WARNING: " ) + messageText;
+
+	std::lock_guard<std::mutex> lock( mutex );
 	errorCount += isError;
 	// the same mistake is usually made in every frame
-	if ( errorCount <= 20 ) {
-		fprintf( stderr, "%s: %s\n", isError ? "ERROR" : "WARNING", messageText );
+	if ( texts.size() < MAX_TEXTS && std::find( texts.begin(), texts.end(), text ) == texts.end() ) {
+		texts.push_back( text );
+		fprintf( stderr, "%s\n", text.c_str() );
 	}
+}
+
+/*
+================
+idGraphicsMessages::GetErrorCount
+================
+*/
+int idGraphicsMessages::GetErrorCount() {
+	std::lock_guard<std::mutex> lock( mutex );
+	return errorCount;
+}
+
+/*
+================
+idGraphicsMessages::GetTexts
+================
+*/
+std::string idGraphicsMessages::GetTexts() {
+	std::lock_guard<std::mutex> lock( mutex );
+	std::string result;
+	for ( const std::string &text : texts ) {
+		result += text + "\n";
+	}
+	return result;
 }
 
 /*
@@ -54,15 +85,14 @@ void idGraphicsMessages::message( nvrhi::MessageSeverity severity, const char *m
 idGraphicsViewport::WaitForOldFrame
 ================
 */
-void idGraphicsViewport::WaitForOldFrame() {
-	nvrhi::EventQueryHandle &query = frameQueries[frameNum % FRAMES_IN_FLIGHT];
-	if ( query ) {
-		device->waitEventQuery( query );
-		device->resetEventQuery( query );
-	} else {
-		query = device->createEventQuery();
+bool idGraphicsViewport::WaitForOldFrame( idGraphicsDevice &owner ) {
+	const uint64_t value = frameValues[frameNum % FRAMES_IN_FLIGHT];
+	if ( value != 0 && !owner.WaitForValue( value ) ) {
+		return false;
 	}
+	idWatchedStep step( "free what the GPU has finished with" );
 	device->runGarbageCollection();
+	return true;
 }
 
 /*
@@ -70,9 +100,35 @@ void idGraphicsViewport::WaitForOldFrame() {
 idGraphicsViewport::FinishFrame
 ================
 */
-void idGraphicsViewport::FinishFrame() {
-	device->setEventQuery( frameQueries[frameNum % FRAMES_IN_FLIGHT], nvrhi::CommandQueue::Graphics );
+void idGraphicsViewport::FinishFrame( idGraphicsDevice &owner, nvrhi::ICommandList *commandList ) {
+	frameValues[frameNum % FRAMES_IN_FLIGHT] = owner.Execute( commandList );
 	frameNum++;
+}
+
+/*
+================
+idGraphicsDevice::Fail
+================
+*/
+void idGraphicsDevice::Fail( const std::string &message ) {
+	if ( failure.empty() ) {
+		failure = message;
+		graphicsMessages.message( nvrhi::MessageSeverity::Error, message.c_str() );
+	}
+}
+
+/*
+================
+idGraphicsDevice::Guard
+================
+*/
+bool idGraphicsDevice::Guard( const std::function<void()> &function ) {
+	try {
+		function();
+	} catch ( const std::exception &e ) {
+		Fail( std::string( "The graphics system stopped working: " ) + e.what() );
+	}
+	return !HasFailed();
 }
 
 /*
@@ -98,7 +154,7 @@ idGraphicsDevice::GetErrorCount
 ================
 */
 int idGraphicsDevice::GetErrorCount() {
-	return graphicsMessages.errorCount;
+	return graphicsMessages.GetErrorCount();
 }
 
 /*

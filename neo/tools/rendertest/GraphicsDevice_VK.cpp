@@ -29,6 +29,7 @@
 */
 
 #include "GraphicsDevice.h"
+#include "Watchdog.h"
 
 #include <nvrhi/vulkan.h>
 #include <nvrhi/validation.h>
@@ -84,7 +85,7 @@ private:
 	bool								outdated = true;
 
 	bool								CreateSwapChain();
-	void								DestroyImages();
+	bool								DestroyImages();
 };
 
 /*
@@ -101,6 +102,9 @@ public:
 
 	bool								Init( const graphicsDeviceParms_t &parms, std::string &error );
 	virtual idGraphicsViewport *		CreateViewport( const graphicsWindow_t &window, std::string &error ) override;
+	virtual uint64_t					Execute( nvrhi::ICommandList *commandList ) override;
+	virtual bool						WaitForValue( uint64_t value ) override;
+	virtual bool						WaitForIdle() override;
 
 	vk::Instance						instance;
 	vk::PhysicalDevice					physicalDevice;
@@ -174,8 +178,9 @@ idGraphicsDevice_VK::~idGraphicsDevice_VK
 */
 idGraphicsDevice_VK::~idGraphicsDevice_VK() {
 	if ( vulkanDevice ) {
-		(void)vulkanDevice.waitIdle();
+		WaitForIdle();
 	}
+	idWatchedStep step( "destroy the Vulkan device" );
 	device = nullptr;
 	nvrhiDevice = nullptr;
 	if ( vulkanDevice ) {
@@ -198,6 +203,7 @@ bool idGraphicsDevice_VK::Init( const graphicsDeviceParms_t &parms, std::string 
 	if ( !CreateInstance( parms, error ) || !ChooseDevice( error ) || !CreateDevice( error ) ) {
 		return false;
 	}
+	simulate = parms.simulate;
 	device = nvrhiDevice;
 	if ( parms.validation ) {
 		device = nvrhi::validation::createValidationLayer( nvrhiDevice );
@@ -236,12 +242,16 @@ bool idGraphicsDevice_VK::CreateInstance( const graphicsDeviceParms_t &parms, st
 		for ( const vk::LayerProperties &layer : vk::enumerateInstanceLayerProperties() ) {
 			if ( strcmp( layer.layerName, "VK_LAYER_KHRONOS_validation" ) == 0 ) {
 				layers.push_back( "VK_LAYER_KHRONOS_validation" );
-				extensions.push_back( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
 			}
 		}
 		if ( layers.empty() ) {
 			fprintf( stderr, "The Vulkan validation layer isn't installed, only NVRHI's own checks are used\n" );
 		}
+	}
+	// drivers also use it, for example to say why the device was lost
+	const bool hasMessages = !layers.empty() || HasExtension( available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
+	if ( hasMessages ) {
+		extensions.push_back( VK_EXT_DEBUG_UTILS_EXTENSION_NAME );
 	}
 	for ( const char *extension : extensions ) {
 		if ( layers.empty() && !HasExtension( available, extension ) ) {
@@ -259,10 +269,10 @@ bool idGraphicsDevice_VK::CreateInstance( const graphicsDeviceParms_t &parms, st
 	}
 	VULKAN_HPP_DEFAULT_DISPATCHER.init( instance );
 
-	if ( !layers.empty() ) {
+	if ( hasMessages ) {
 		using severity = vk::DebugUtilsMessageSeverityFlagBitsEXT;
 		using type = vk::DebugUtilsMessageTypeFlagBitsEXT;
-		const vk::DebugUtilsMessengerCreateInfoEXT messengerInfo( {}, severity::eError | severity::eWarning, type::eValidation, DebugMessage );
+		const vk::DebugUtilsMessengerCreateInfoEXT messengerInfo( {}, severity::eError | severity::eWarning, type::eGeneral | type::eValidation, DebugMessage );
 		messenger = instance.createDebugUtilsMessengerEXT( messengerInfo );
 	}
 	return true;
@@ -451,6 +461,64 @@ idGraphicsViewport *idGraphicsDevice_VK::CreateViewport( const graphicsWindow_t 
 
 /*
 ================
+idGraphicsDevice_VK::Execute
+================
+*/
+uint64_t idGraphicsDevice_VK::Execute( nvrhi::ICommandList *commandList ) {
+	idWatchedStep step( "vkQueueSubmit" );
+	return device->executeCommandList( commandList );
+}
+
+/*
+================
+idGraphicsDevice_VK::WaitForValue
+================
+*/
+bool idGraphicsDevice_VK::WaitForValue( uint64_t value ) {
+	idWatchedStep step( "vkWaitSemaphores for an old frame" );
+	const vk::Semaphore semaphore = nvrhiDevice->getQueueSemaphore( nvrhi::CommandQueue::Graphics );
+	const vk::SemaphoreWaitInfo info( {}, semaphore, value );
+	const vk::Result result = Simulates( "gpu-hang" ) ? vk::Result::eTimeout : vulkanDevice.waitSemaphores( &info, MAX_WAIT_SECONDS * 1000000000ull );
+	if ( result == vk::Result::eTimeout ) {
+		Fail( "The GPU didn't finish a frame in " + std::to_string( MAX_WAIT_SECONDS ) + " seconds." );
+	} else if ( result != vk::Result::eSuccess ) {
+		Fail( "Waiting for a frame failed: " + vk::to_string( result ) );
+	}
+	return !HasFailed();
+}
+
+/*
+================
+idGraphicsDevice_VK::WaitForIdle
+
+Like vkQueueWaitIdle, but with a time limit
+================
+*/
+bool idGraphicsDevice_VK::WaitForIdle() {
+	if ( HasFailed() ) {
+		return false;
+	}
+	idWatchedStep step( "wait until the GPU has nothing to do" );
+	vk::Fence fence;
+	const vk::FenceCreateInfo info;
+	vk::Result result = vulkanDevice.createFence( &info, NULL, &fence );
+	if ( result == vk::Result::eSuccess ) {
+		result = queue.submit( 0, nullptr, fence );
+	}
+	if ( result == vk::Result::eSuccess ) {
+		result = vulkanDevice.waitForFences( 1, &fence, VK_TRUE, MAX_WAIT_SECONDS * 1000000000ull );
+	}
+	if ( result != vk::Result::eSuccess ) {
+		// the fence can still be in use
+		Fail( "Waiting for the GPU failed: " + vk::to_string( result ) );
+		return false;
+	}
+	vulkanDevice.destroyFence( fence );
+	return true;
+}
+
+/*
+================
 idGraphicsViewport_VK::idGraphicsViewport_VK
 ================
 */
@@ -467,7 +535,10 @@ idGraphicsViewport_VK::~idGraphicsViewport_VK
 ================
 */
 idGraphicsViewport_VK::~idGraphicsViewport_VK() {
-	DestroyImages();
+	if ( !DestroyImages() ) {
+		return;
+	}
+	idWatchedStep step( "destroy the swap chain" );
 	if ( swapChain ) {
 		vulkan.vulkanDevice.destroySwapchainKHR( swapChain );
 	}
@@ -511,16 +582,18 @@ bool idGraphicsViewport_VK::ChooseFormat( std::string &error ) {
 idGraphicsViewport_VK::DestroyImages
 ================
 */
-void idGraphicsViewport_VK::DestroyImages() {
+bool idGraphicsViewport_VK::DestroyImages() {
 	// the GPU, and the part of the driver that shows the images, can still be using them
-	device->waitForIdle();
-	(void)vulkan.queue.waitIdle();
+	if ( !vulkan.WaitForIdle() ) {
+		return false;
+	}
 	for ( image_t &image : images ) {
 		image.framebuffer = nullptr;
 		vulkan.vulkanDevice.destroySemaphore( image.rendered );
 	}
 	images.clear();
 	device->runGarbageCollection();
+	return true;
 }
 
 /*
@@ -539,7 +612,10 @@ bool idGraphicsViewport_VK::CreateSwapChain() {
 		return false;
 	}
 
-	DestroyImages();
+	if ( !DestroyImages() ) {
+		return false;
+	}
+	idWatchedStep step( "create the swap chain" );
 
 	// eFifo waits for the display and is always supported
 	vk::PresentModeKHR mode = vk::PresentModeKHR::eFifo;
@@ -604,7 +680,9 @@ nvrhi::IFramebuffer *idGraphicsViewport_VK::BeginFrame( int width, int height, b
 		outdated = true;
 	}
 
-	WaitForOldFrame();
+	if ( !WaitForOldFrame( vulkan ) ) {
+		return NULL;
+	}
 
 #ifdef __APPLE__
 	// KosmicKrisp already waits up to a second before it looks at this. With more, it never returns if
@@ -620,6 +698,7 @@ nvrhi::IFramebuffer *idGraphicsViewport_VK::BeginFrame( int width, int height, b
 			return NULL;
 		}
 		const vk::Semaphore semaphore = acquired[frameNum % ( FRAMES_IN_FLIGHT + 1 )];
+		idWatchedStep step( "vkAcquireNextImageKHR" );
 		const vk::Result result = vulkan.vulkanDevice.acquireNextImageKHR( swapChain, timeout, semaphore, nullptr, &imageIndex );
 		if ( result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR ) {
 			vulkan.nvrhiDevice->queueWaitForSemaphore( nvrhi::CommandQueue::Graphics, semaphore, 0 );
@@ -630,7 +709,7 @@ nvrhi::IFramebuffer *idGraphicsViewport_VK::BeginFrame( int width, int height, b
 			return NULL;
 		}
 		if ( result != vk::Result::eErrorOutOfDateKHR ) {
-			graphicsMessages.message( nvrhi::MessageSeverity::Error, ( "Can't get the next image of the window: " + vk::to_string( result ) ).c_str() );
+			vulkan.Fail( "Can't get the next image of the window: " + vk::to_string( result ) );
 			return NULL;
 		}
 		outdated = true;
@@ -647,14 +726,14 @@ void idGraphicsViewport_VK::EndFrame( nvrhi::ICommandList *commandList ) {
 	const vk::Semaphore rendered = images[imageIndex].rendered;
 
 	vulkan.nvrhiDevice->queueSignalSemaphore( nvrhi::CommandQueue::Graphics, rendered, 0 );
-	device->executeCommandList( commandList );
-	FinishFrame();
+	FinishFrame( vulkan, commandList );
 
 	const vk::PresentInfoKHR info( rendered, swapChain, imageIndex );
+	idWatchedStep step( "vkQueuePresentKHR" );
 	const vk::Result result = vulkan.queue.presentKHR( &info );
 	if ( result == vk::Result::eErrorOutOfDateKHR ) {
 		outdated = true;
 	} else if ( result != vk::Result::eSuccess && result != vk::Result::eSuboptimalKHR ) {
-		graphicsMessages.message( nvrhi::MessageSeverity::Error, ( "Can't show the image: " + vk::to_string( result ) ).c_str() );
+		vulkan.Fail( "Can't show the image: " + vk::to_string( result ) );
 	}
 }

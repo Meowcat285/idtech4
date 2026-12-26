@@ -63,16 +63,21 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QVBoxLayout>
 
 #include "RenderTestScene.h"
+#include "Watchdog.h"
 
 #if !defined( _WIN32 ) && !defined( __APPLE__ )
 #define RENDERTEST_QT_VULKAN
 #include <QtGui/QVulkanInstance>
 #endif
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
+#include <stdexcept>
+#include <thread>
 
 #ifdef __APPLE__
 // in MetalLayer.mm. Returns the CAMetalLayer of an NSView
@@ -99,6 +104,7 @@ public:
 								// the swap chain has to go before the device
 	void						Shutdown();
 	const idTestView &			GetView() const { return *view; }
+	int							GetDrawnFrames() const { return drawnFrames; }
 	QSize						PixelSize() const { return size() * devicePixelRatio(); }
 
 	std::function<void()>		onExpose;
@@ -122,11 +128,13 @@ private:
 	QPointF						lastMouse;
 	bool						failed = false;
 	int							missedFrames = 0;
+	int							drawnFrames = 0;
 #ifdef RENDERTEST_QT_VULKAN
 	QVulkanInstance				vulkanInstance;
 #endif
 
 	bool						CreateViewport();
+	void						Stop( const QString &error );
 };
 
 /*
@@ -160,10 +168,32 @@ idRenderWindow::Shutdown
 ================
 */
 void idRenderWindow::Shutdown() {
-	viewport.reset();
-	if ( view ) {
-		device.GetDevice()->waitForIdle();
-		view.reset();
+	device.Guard( [this]() {
+		viewport.reset();
+		if ( view && device.WaitForIdle() ) {
+			view.reset();
+		}
+	} );
+	if ( device.HasFailed() ) {
+		// the driver can still be using them
+		(void)viewport.release();
+		(void)view.release();
+	}
+}
+
+/*
+================
+idRenderWindow::Stop
+
+Reports the error, and doesn't try to draw again
+================
+*/
+void idRenderWindow::Stop( const QString &error ) {
+	if ( !failed ) {
+		failed = true;
+		if ( onError ) {
+			onError( error );
+		}
 	}
 }
 
@@ -194,10 +224,7 @@ bool idRenderWindow::CreateViewport() {
 	viewport.reset( device.CreateViewport( window, error ) );
 	missedFrames = 0;
 	if ( !viewport ) {
-		failed = true;		// it would fail in every frame
-		if ( onError ) {
-			onError( QString::fromStdString( error ) );
-		}
+		Stop( QString::fromStdString( error ) );	// it would fail in every frame
 	}
 	return viewport != NULL;
 }
@@ -212,28 +239,44 @@ bool idRenderWindow::Render( int numObjects, int time, bool vsync ) {
 	if ( !isExposed() || pixels.isEmpty() || failed || !view ) {
 		return false;
 	}
-	if ( !viewport && !CreateViewport() ) {
-		return false;
-	}
-	nvrhi::IFramebuffer *framebuffer = viewport->BeginFrame( pixels.width(), pixels.height(), vsync );
-	if ( framebuffer == NULL ) {
-		// normal while the window changes, but it can also mean that the driver never has an image
-		if ( ++missedFrames == MAX_MISSED_FRAMES ) {
-			failed = true;
-			viewport.reset();
-			if ( onError ) {
-				QString error = QString( "The driver had no image for the window %1 times in a row." ).arg( MAX_MISSED_FRAMES );
-#ifdef __APPLE__
-				error += "\n" + QString::fromStdString( Sys_DescribeMetalLayer( (void *)winId() ) );
-#endif
-				onError( error );
+	bool drawn = false;
+	const bool ok = device.Guard( [&]() {
+		if ( !viewport && !CreateViewport() ) {
+			return;
+		}
+		nvrhi::IFramebuffer *framebuffer = viewport->BeginFrame( pixels.width(), pixels.height(), vsync );
+		if ( framebuffer == NULL ) {
+			missedFrames++;
+			return;
+		}
+		missedFrames = 0;
+
+		nvrhi::ICommandList *commandList;
+		{
+			idWatchedStep step( "record the frame" );
+			commandList = scene.Draw( *view, camera, numObjects, time, framebuffer );
+			if ( drawnFrames == 10 && device.Simulates( "stuck-call" ) ) {
+				std::this_thread::sleep_for( std::chrono::hours( 1 ) );
+			}
+			if ( drawnFrames == 10 && device.Simulates( "device-lost" ) ) {
+				throw std::runtime_error( "simulated ErrorDeviceLost" );
 			}
 		}
-		return false;
+		viewport->EndFrame( commandList );
+		drawnFrames++;
+		drawn = true;
+	} );
+	if ( !ok ) {
+		Stop( QString::fromStdString( device.GetFailure() ) );
+	} else if ( missedFrames == MAX_MISSED_FRAMES ) {
+		// a few are normal while the window changes, but it can also mean that the driver never has an image
+		QString error = QString( "The driver had no image for the window %1 times in a row." ).arg( MAX_MISSED_FRAMES );
+#ifdef __APPLE__
+		error += "\n" + QString::fromStdString( Sys_DescribeMetalLayer( (void *)winId() ) );
+#endif
+		Stop( error );
 	}
-	missedFrames = 0;
-	viewport->EndFrame( scene.Draw( *view, camera, numObjects, time, framebuffer ) );
-	return true;
+	return drawn;
 }
 
 /*
@@ -245,7 +288,7 @@ bool idRenderWindow::event( QEvent *event ) {
 	// docking and undocking can replace the window of the system
 	if ( event->type() == QEvent::PlatformSurface
 		&& static_cast<QPlatformSurfaceEvent *>( event )->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed ) {
-		viewport.reset();
+		device.Guard( [this]() { viewport.reset(); } );
 	}
 	return QWindow::event( event );
 }
@@ -325,7 +368,7 @@ public:
 	QDockWidget *				topDock;
 	QString						otherApi;			// for a comparison, empty if there is no other one
 	QString						shaderError;
-	QString						viewportError;
+	QString						viewportErrors;
 	bool						animate = true;
 
 private:
@@ -358,6 +401,8 @@ private:
 	int							speedFrames = 0;
 	double						cpuTime = 0.0;
 	double						gpuTime = 0.0;
+	int							gpuTimings = 0;
+	int							speedViews = 0;
 
 	std::vector<step_t>			steps;
 	size_t						currentStep = 0;
@@ -388,9 +433,15 @@ idRenderTestWindow::idRenderTestWindow( idGraphicsDevice &graphicsDevice, idTest
 	for ( idRenderWindow *window : { perspective, top } ) {
 		window->onExpose = [this]() { Frame(); };
 		window->onError = [this]( const QString &error ) {
-			viewportError = "The viewport doesn't work: " + error + "\n";
-			fprintf( stderr, "%s", qPrintable( viewportError ) );
-			ShowReport( GetSystemReport() );
+			const QString text = "The viewport doesn't work: " + error + "\n";
+			if ( viewportErrors.contains( text ) ) {
+				return;		// both viewports usually have the same problem
+			}
+			viewportErrors += text;
+			QTimer::singleShot( 0, this, [this]() {
+				ShowReport( GetSystemReport() );
+				fprintf( stderr, "\n%s\n", qPrintable( GetSystemReport() ) );
+			} );
 		};
 	}
 
@@ -510,7 +561,10 @@ idRenderTestWindow::ReloadModel
 */
 void idRenderTestWindow::ReloadModel() {
 	std::string error;
-	if ( scene.LoadModel( MODEL_PROJECT, error ) ) {
+	bool loaded = false;
+	idWatchedStep step( "compile a shader", 60 );
+	device.Guard( [&]() { loaded = scene.LoadModel( MODEL_PROJECT, error ); } );
+	if ( loaded ) {
 		shaderError.clear();
 		CreateFields();
 	} else {
@@ -542,8 +596,12 @@ void idRenderTestWindow::Frame() {
 	for ( idRenderWindow *window : { perspective, top } ) {
 		if ( window->Render( numObjects, (int)sceneTime, vsync ) ) {
 			drawn = true;
+			speedViews++;
 			cpuTime += window->GetView().GetCpuTime();
-			gpuTime += window->GetView().GetGpuTime();
+			if ( window->GetView().GetGpuTime() > 0.0 ) {
+				gpuTime += window->GetView().GetGpuTime();
+				gpuTimings++;
+			}
 		}
 	}
 	speedFrames += drawn;
@@ -563,8 +621,10 @@ void idRenderTestWindow::SpeedTick( qint64 now ) {
 		return;
 	}
 	const int frames = qMax( speedFrames, 1 );
-	const QString text = QString( "%1 frames per second, CPU %2 ms, GPU %3 ms" ).arg( speedFrames / seconds, 0, 'f', 1 )
-								.arg( cpuTime / frames, 0, 'f', 2 ).arg( gpuTime / frames, 0, 'f', 2 );
+	// of all viewports together. Some timings can be missing
+	const QString gpu = gpuTimings > 0 ? QString( "%1 ms" ).arg( gpuTime / gpuTimings * speedViews / frames, 0, 'f', 2 ) : QString( "time not available" );
+	const QString text = QString( "%1 frames per second, CPU %2 ms, GPU %3" ).arg( speedFrames / seconds, 0, 'f', 1 )
+								.arg( cpuTime / frames, 0, 'f', 2 ).arg( gpu );
 	speedLabel->setText( text );
 
 	if ( measuring ) {
@@ -575,7 +635,7 @@ void idRenderTestWindow::SpeedTick( qint64 now ) {
 			const int draws = perspective->GetView().GetDrawCalls() + top->GetView().GetDrawCalls();
 			measured += QString( "%1 draw calls, %2: %3\n" ).arg( draws, 5 ).arg( step.vsync ? "vsync   " : "no vsync", text );
 			warmup = true;
-			if ( ++currentStep == steps.size() ) {
+			if ( ++currentStep == steps.size() || device.HasFailed() ) {
 				steps.clear();
 				currentStep = 0;
 				// not from inside of a frame
@@ -587,6 +647,8 @@ void idRenderTestWindow::SpeedTick( qint64 now ) {
 	speedFrames = 0;
 	cpuTime = 0.0;
 	gpuTime = 0.0;
+	gpuTimings = 0;
+	speedViews = 0;
 }
 
 /*
@@ -666,8 +728,16 @@ QString idRenderTestWindow::GetSystemReport() const {
 		text += QString( "Viewport: %1 x %2 pixels at %3 Hz\n" ).arg( window->PixelSize().width() ).arg( window->PixelSize().height() )
 					.arg( window->screen()->refreshRate(), 0, 'f', 0 );
 	}
-	text += viewportError;
+	const char *names[] = { "Perspective", "Top" };
+	const idRenderWindow *windows[] = { perspective, top };
+	for ( int i = 0; i < 2; i++ ) {
+		const idTestView &view = windows[i]->GetView();
+		text += QString( "%1: %2 frames drawn, GPU timings: %3 read, %4 never had a result, %5 were impossible\n" ).arg( names[i] )
+					.arg( windows[i]->GetDrawnFrames() ).arg( view.GetTimersRead() ).arg( view.GetTimersMissing() ).arg( view.GetTimersWrong() );
+	}
+	text += viewportErrors;
 	text += QString( "Graphics errors: %1\n" ).arg( idGraphicsDevice::GetErrorCount() );
+	text += QString::fromStdString( graphicsMessages.GetTexts() );
 	return text;
 }
 
@@ -677,6 +747,7 @@ idRenderTestWindow::ShowReport
 ================
 */
 void idRenderTestWindow::ShowReport( const QString &text ) {
+	Watchdog_SetReport( text.toStdString() );
 	reportText->setPlainText( text );
 }
 
@@ -697,7 +768,9 @@ static QImage CaptureImage( idTestScene &scene, const testCamera_t &camera, int 
 	const QSize size( 960, 600 );
 	std::vector<uint8_t> pixels;
 	std::unique_ptr<idTestView> view = scene.CreateView();
-	if ( !scene.Capture( *view, camera, 600, time, size.width(), size.height(), pixels ) ) {
+	bool ok = false;
+	scene.GetGraphics().Guard( [&]() { ok = scene.Capture( *view, camera, 600, time, size.width(), size.height(), pixels ); } );
+	if ( !ok ) {
 		return QImage();
 	}
 	return QImage( pixels.data(), size.width(), size.height(), QImage::Format_RGBA8888 ).copy();
@@ -855,8 +928,9 @@ int main( int argc, char **argv ) {
 	const QCommandLineOption validationOption( "validation", "Check every graphics call, which is slower." );
 	const QCommandLineOption measureOption( "measure", "Measure the speed, print a report and quit." );
 	const QCommandLineOption selfTestOption( "selftest", "Test everything, save pictures in this directory and quit.", "directory" );
+	const QCommandLineOption simulateOption( "simulate", "Behave like a broken driver: no-timings, gpu-hang, device-lost or stuck-call.", "problem" );
 	const QCommandLineOption shadersOption( "shaders", "Directory with the shaders.", "directory" );
-	parser.addOptions( { apiOption, softwareOption, validationOption, measureOption, selfTestOption, shadersOption } );
+	parser.addOptions( { apiOption, softwareOption, validationOption, measureOption, selfTestOption, simulateOption, shadersOption } );
 #ifdef __APPLE__
 	const QCommandLineOption layerTestOption( "layertest", "Test if Metal can draw to two docked windows, without Vulkan, and quit." );
 	parser.addOption( layerTestOption );
@@ -868,6 +942,7 @@ int main( int argc, char **argv ) {
 	parms.d3d12 = parser.value( apiOption ) == "d3d12";
 	parms.software = parser.isSet( softwareOption );
 	parms.validation = parser.isSet( validationOption );
+	parms.simulate = parser.value( simulateOption ).toStdString();
 
 #if defined( __APPLE__ )
 	// the same places that an exported game would have them in
@@ -902,11 +977,29 @@ int main( int argc, char **argv ) {
 
 	// destroyed in the opposite order
 	std::string							error;
-	std::unique_ptr<idGraphicsDevice>	device( idGraphicsDevice::Create( parms, error ) );
+	std::unique_ptr<idGraphicsDevice>	device;
 	idShaderCompiler					compiler;
 	idTestScene							scene;
-	if ( !device || !compiler.Init( ( shaders + "/engine" ).toStdString(), ( shaders + "/project" ).toStdString(), parms.d3d12, error )
-		|| !scene.Init( *device, compiler, error ) ) {
+	bool								started = false;
+	Watchdog_Start();
+	{
+		idWatchedStep step( "start the graphics system", 60 );
+		device.reset( idGraphicsDevice::Create( parms, error ) );
+		if ( device ) {
+			const bool working = device->Guard( [&]() {
+				idWatchedStep shaderStep( "compile the shaders and load the scene", 60 );
+				if ( !compiler.Init( ( shaders + "/engine" ).toStdString(), ( shaders + "/project" ).toStdString(), parms.d3d12, error ) ) {
+					return;
+				}
+				started = scene.Init( *device, compiler, error );
+			} );
+			if ( !working ) {
+				started = false;
+				error = device->GetFailure();
+			}
+		}
+	}
+	if ( !started ) {
 		fprintf( stderr, "%s\n", error.c_str() );
 		if ( !parser.isSet( selfTestOption ) && !parser.isSet( measureOption ) ) {
 			QMessageBox::critical( NULL, "Renderer test", QString::fromStdString( error ) );
@@ -946,6 +1039,11 @@ int main( int argc, char **argv ) {
 		window.perspective->Shutdown();
 		window.top->Shutdown();
 	}
-	device->GetDevice()->waitForIdle();
+	fflush( stdout );
+	if ( !device->WaitForIdle() ) {
+		// the driver can still be using everything that would be freed here
+		fflush( stderr );
+		std::_Exit( 1 );
+	}
 	return result != 0 || idGraphicsDevice::GetErrorCount() > 0;
 }

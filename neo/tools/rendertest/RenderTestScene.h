@@ -72,7 +72,10 @@ class idTestView {
 public:
 	int									GetDrawCalls() const { return drawCalls; }
 	double								GetCpuTime() const { return cpuMilliseconds; }		// to record the last frame
-	double								GetGpuTime() const { return gpuMilliseconds; }		// of a frame shortly before
+	double								GetGpuTime() const { return gpuMilliseconds; }		// of a frame shortly before, or 0
+	int									GetTimersRead() const { return timersRead; }
+	int									GetTimersMissing() const { return timersMissing; }	// never had a result
+	int									GetTimersWrong() const { return timersWrong; }		// had an impossible one
 
 private:
 	friend class idTestScene;
@@ -89,6 +92,9 @@ private:
 	nvrhi::BindingSetHandle				tonemapBindings;
 	nvrhi::TimerQueryHandle				timers[NUM_TIMERS];
 	bool								timerStarted[NUM_TIMERS] = {};
+	int									timersRead = 0;
+	int									timersMissing = 0;
+	int									timersWrong = 0;
 	int									frameNum = 0;
 	int									lastTime = -1;
 
@@ -115,11 +121,13 @@ class idTestScene {
 public:
 	static const int					MAX_OBJECTS = 4096;
 
-	bool								Init( idGraphicsDevice &graphics, idShaderCompiler &shaderCompiler, std::string &error );
+	bool								Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shaderCompiler, std::string &error );
 										// compiles the material model again. The old one stays in use if there is an error
 	bool								LoadModel( testModel_t model, std::string &error );
 	const materialModel_t &				GetModel( testModel_t model ) const { return models[model].source; }
 	void								SetField( testModel_t model, int offset, float value ) { models[model].source.constants[offset] = value; }
+
+	idGraphicsDevice &					GetGraphics() const { return *graphics; }
 
 	std::unique_ptr<idTestView>			CreateView();
 										// returns the closed command list for the frame. The time is in milliseconds
@@ -178,6 +186,7 @@ private:
 		nvrhi::GraphicsPipelineHandle	pipeline;
 	};
 
+	idGraphicsDevice *					graphics = NULL;
 	nvrhi::DeviceHandle					device;
 	idShaderCompiler *					compiler = NULL;
 
@@ -228,6 +237,7 @@ private:
 	void								CreateTexture( nvrhi::ICommandList *commandList );
 	void								CreateObjects( int numObjects, int time );
 	void								CreateTargets( idTestView &view, int width, int height );
+	void								ReadTimer( idTestView &view, int timer );
 	void								DrawObjects( idTestView &view, nvrhi::GraphicsState &state, int shadowLight );
 };
 

@@ -27,6 +27,15 @@ jobs:
       run: |
         xvfb-run -a -s "-screen 0 1600x1000x24" sh -c 'openbox & sleep 2; build/rendertest-release/rendertest --validation --selftest selftest'
       timeout-minutes: 5
+    - name: Broken driver test
+      # each of these has to end by itself. The first one works, the others end with an error
+      run: |
+        run() { xvfb-run -a -s "-screen 0 1600x1000x24" sh -c "openbox & sleep 2; timeout 60 build/rendertest-release/rendertest --simulate $1 --measure" 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
+        run no-timings "GPU time not available"
+        run gpu-hang "didn't finish a frame in 10 seconds"
+        run device-lost "stopped working: simulated ErrorDeviceLost"
+        run stuck-call 'STUCK: "record the frame"'
+      timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
       with:
@@ -89,6 +98,14 @@ jobs:
         cp "$EDGE/vulkan-1.dll" build/rendertest-release/
         export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
         build/rendertest-release/rendertest.exe --api vulkan --validation --selftest selftest/vulkan
+      timeout-minutes: 5
+    - name: Broken driver test
+      run: |
+        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
+        run() { timeout 60 build/rendertest-release/rendertest.exe --api d3d12 --software --simulate $1 --measure 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
+        run no-timings "GPU time not available"
+        run gpu-hang "didn't finish a frame in 10 seconds"
+        run stuck-call 'STUCK: "record the frame"'
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
