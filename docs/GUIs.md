@@ -1,78 +1,50 @@
-# Doom3 GUIs and dhewm3's Extensions
+# GUIs
 
-Doom3 supports creating GUIs in their own scripting language.  
-They're used for menus like the main menu or the PDA, for the HUD and also for the interactive
-(and sometimes non-interactive) user interfaces you see in the game itself.
+GUIs are written in their own small language, in `.gui` files. The engine uses them for menus, the HUD and screens in
+the game world, such as a panel that opens a door.
 
-iddevnet has an introduction to Doom3 GUIs: https://iddevnet.dhewm3.org/doom3/guis.html
-The ModWiki has more information, see https://modwiki.dhewm3.org/GUI_scripting and the linked pages.  
-Apart from this, the .gui files shipped with Doom3 can be used as a reference.
+This page covers the basics, screens in the world, and how to make fullscreen GUIs that work with every aspect ratio. It
+isn't a full reference of the language. For that, see:
 
-[The DarkMod](https://www.thedarkmod.com) has excellent documentation on GUI scripting in their wiki,
-see https://wiki.thedarkmod.com/index.php?title=GUI_Scripting_Language and the articles linked there.
-Some of the information found there is specific to The DarkMod (due to their own changes
-and enhancements), but a lot of it applies to standard Doom3 and dhewm3 as well, and frankly I haven't
-seen any better or more comprehensive documentation of this topic yet.
+- [Doom 3 GUIs](https://iddevnet.dhewm3.org/doom3/guis.html) on iddevnet, an introduction by id Software
+- [GUI scripting](https://modwiki.dhewm3.org/GUI_scripting) on ModWiki
+- [GUI Scripting Language](https://wiki.thedarkmod.com/index.php?title=GUI_Scripting_Language) in the wiki of The Dark
+  Mod. It's the most complete one, but some of it only applies to that game
 
-You can find some tutorials at:
-* https://www.moddb.com/games/doom-iii/tutorials/doom-3-gui-scripting-tutorials
-* https://www.moddb.com/games/doom-iii/tutorials/creating-a-new-hud
-* https://www.moddb.com/games/doom-iii/tutorials/making-a-loading-screen
+They were written for _Doom 3_, so the files they mention aren't part of this engine. For working examples, see
+[`base/guis/mainmenu.gui`](../base/guis/mainmenu.gui) and the
+[HUD of the sample project](../samples/relay/content/guis/hud.gui).
 
-The primary purpose of **this article** is to document dhewm3's extensions/improvements to this system.
-For this it will also describe some basics, but it is *not* a good introduction to learn GUI scripting,
-for that check out the links above.
+GUIs of a project go into `content/guis/`. Its [project file](./Projects.md#the-project-file) sets the main menu, and
+its [player](./Projects.md#the-player) sets the HUD.
 
-## Doom3 GUIs
+## Testing a GUI
 
-The [iddevnet article](https://iddevnet.dhewm3.org/doom3/guis.html) says
+`testGUI guis/mygui.gui` in the [console](../Configuration.md#the-console) shows a GUI, and `Esc` closes it. After
+changing the file, `reloadGuis` loads it again without restarting the engine.
 
-> After working with the Doom 3 GUIs a while you will both love and hate them.
+The examples below use `gui/grid1` and `gui/grid2`, two transparent grids that don't come with the engine. Use your own
+textures in their place. A texture only repeats if it has a material. Without one, the engine uses the image file
+directly and shows it once:
 
-That is definitely true. On the one hand, Doom3's GUI system is quite powerful, but on the other
-hand it is really verbose (the Doom3 main menu script has over 22 thousand lines of code!) and has
-annoying limitations.
+```
+gui/grid1 {
+	{
+		blend	blend
+		map		gui/grid1.tga
+		colored
+	}
+}
+```
 
-The core limitation is that they use a fixed resolution of 640x480 internally, which kinda implies
-assuming that players screens have a 4:3 aspect ratio.  
-*Side note: On the one hand, hardcoding a 4:3 resolution in 2004 isn't that surprising, as back then
-most people had a 4:3 CRT display, or maybe a 5:4 LCD display (close enough to still look ok).
-On the other hand, [John Carmack already used a 1920x1080 widescreen display in 1995](https://www.themarysue.com/1995-john-carmack-quake-monitor/)
-so he could've known better...*
+## Coordinates
 
-First some **terminology**:
-- **screen:** This will refer to your **actual screen** (and its resolution) if you play in fullscreen mode,
-  **or the Doom3 (operating-system-level) window** if you play in windowed mode.  
-  So if you play in a 1680x1050 window, the *screen size* (as used in this article) is 1680x1050
-  physical pixels, even if your actual screen (display) is 1920x1200 or whatever. I call this
-  screen (size) instead of window (size) to avoid confusion between Doom3's window and the windows
-  *within* Doom3 that are created with GUI scripts.
-- **physical pixel:** One actual pixel on your display. If you play at FullHD resolution, Doom3 has
-  1920x1080 physical pixels. GUI scripts are completely unaware of physical pixels.
-- **virtual pixel:** (My word for) a virtual pixel within Doom3's 640x480 GUI coordinate system,
-  does (usually) not correspond to just one physical pixel. All coordinates and sizes of UI elements
-  in Doom3 GUIs are in virtual pixels.
-- **ingame GUI:** a GUI in the game, rendered onto ingame geometry, like panels that open doors.
-- **fullscreen GUI:** a GUI that's rendered "flatly" on the screen, not within the game world.
-  Examples: HUD, main menu, PDA, crosshair
-- **menu:** *Interactive* fullscreen GUI like the main menu or the PDA: Unlike *non-interactive*
-  fullscreen GUIs (like HUD, crosshair) you get a mouse cursor when they're shown, so you can click things.
+Every GUI is laid out on a grid of 640x480 **virtual pixels**, whatever the resolution of the screen. `(0, 0)` is the
+upper left corner and `(640, 480)` the lower right one. This doesn't make GUIs look coarse: images, lines and fonts are
+drawn at the real resolution, and coordinates can have decimals, like `20.5, 54.321`.
 
-640x480 does *not* mean that it's necessarily pixelly: You can use images with higher resolutions and
-when the GUI is scaled up for your display, the images (and lines and fonts) are rendered at the
-current resolution. And because the GUIs use floats to represent coordinates, you can position GUI
-elements at arbitrary (within 640x480 ...) positions like `20.5, 54.321`.
-
-*By the way:* The coordinate `(0, 0)` represents the upper left corner of the Doom3 window (or screen
-in fullscreen mode, or ingame display for ingame GUIs), and `(640, 480)` lower right corner.
-
-A `rect` represents a rectangle within the GUI, as `rect x_coordinate, y_coordinate, width, height`,
-relative to the parent windowDef.  
-So `rect 50, 30.5, 64, 42` is a rectangle that starts at *x coordinate `50`* (fifty virtual pixels to the right,
-from the parents upper left corner), *y coordinate `30.5`* (thirty and a half virtual pixels down)
-that is *`64` virtual pixels wide* and has a height of *`42` virtual pixels*.
-
-Example:
+A GUI is made of `windowDef` blocks inside each other. `rect x, y, width, height` sets the position and size of one,
+relative to the `windowDef` around it.
 
 ```c++
 // the outer windowDef is always called Desktop.
@@ -101,106 +73,55 @@ windowDef Desktop {
     }
 }
 ```
-This code results in the following GUI (open with `testGUI guis/example.gui`):
-![Test GUI 1024x768](img/d3gui-example-4_3.png)
 
-### Ingame User Interfaces
+![The example at 1024x768](img/d3gui-example-4_3.png)
 
-GUIs used ingame like *Super Turbo Turkey Puncher 3*, panels to open doors etc aren't too problematic,
-because their size doesn't change, **unlike** user's displays (used to be 4:3, now 16:9 or another
-widescreen format) or the Doom3 window size in general, which can be set to any resolution.  
+On this page, *screen* means the window of the engine if it isn't in fullscreen.
 
-Non-4:3 GUIs in the game are a bit of a PITA, but possible (and easy enough once you know how).
-Imagine you want to put an interactive 1:2 (portrait mode) display in your level.
+## Screens in the game world
 
-1. Set `rect 0, 0, 240, 480` in your GUI's `windowDef Desktop` and only use that area.
-2. In the level editor, create a brush with that aspect ratio (e.g. 64 units high and 32 units wide).
-3. On *one* face of that brush, set `textures/common/entityGui`.
-4. In the Surface Inspector, click "Fit" and check what values it shows for Horizontal and Vertical
-   Scale (e.g. 0.5 and 1).
-5. Replace the *Horizontal Scale* value with the value of itself multiplied with `640/240`
-  (e.g. `0.5 * 640/240 = 1.333`; I'll explain the value below).
-5. Convert the brush to `func_static`.
-6. In the Entity Inspector, add key `gui` and value `guis/myingamethingy.gui` (or however you called it).
-7. Done!
+A material with `guiSurf entity` shows the GUI of the entity it's on. Put it on one face of a brush that belongs to an
+entity, for example a `func_static`, and set the entity's `gui` key to the file, such as `guis/panel.gui`. An entity can
+have up to three GUIs: `guiSurf entity2` and `entity3` show the ones in the keys `gui2` and `gui3`.
 
-So, why is the horizontal scale multiplied with `640/240` (2.6667)?
+The texture coordinates of the face decide which part of the GUI it shows. From 0 to 1 in both directions is the whole
+640x480 area, so a face that isn't 4:3 would stretch it.
 
-The `entityGui` texture represents a full 640x480 GUI. So if a face is fully covered by that texture
-(but only once, without repetitions, like you get when clicking "Fit" in the Surface Inspector),
-the whole (virtual 640x480) GUI is shown on the face - and if that face doesn't have a 4:3 aspect ratio,
-the GUI will be stretched.
+To avoid that, use only a part of the area that has the shape of the face, and scale the texture so that this part
+covers it:
 
-But you want a 1:2 GUI and thus your `windowDef Desktop` only uses 240 of the 640 virtual pixels as
-width (`rect 0, 0, 240, 480`), because 480 * 1/2 = 240.  
-However, you want these 240/640 virtual pixels to cover the whole face, of course.  
-To achieve this, the `entityGui` texture must be stretched accordingly, and **the factor to stretch
-240 virtual pixels to 640 virtual pixels is 640/240**. So that's the factor the *Horizontal Scale*
-must be multiplied with.
+| Shape of the face | `rect` of the Desktop | Scale the texture by |
+| --- | --- | --- |
+| 1:2 | `0, 0, 240, 480` | 640/240 horizontally |
+| 2:3 | `0, 0, 320, 480` | 640/320 horizontally |
+| 16:9 | `0, 0, 640, 360` | 480/360 vertically |
 
-If you instead want a **2:3 GUI**, you'd use `rect 0, 0, 320, 480` (480 * 2/3 = 320) for your Desktop and,
-again after fitting the `entityGUI` texture to the face, multiply its *Horizontal Scale* with 320/640.
+The scale is relative to a texture that fits the face exactly once. For faces narrower than 4:3, keep the height of 480
+and reduce the width. For wider ones, keep the width of 640 and reduce the height.
 
-If on the other hand you want something **wider** than 4:3, you'd mess with the *vertical* sizes instead.
-For example, if you want a **16:9 GUI** in the game, you'd use `rect 0, 0, 640, 360`, because you
-want to use the full width (640) and instead decrease the height *(otherwise you'd have to reduce 
-both width and height, because you can't go higher than 640x480)*.  
-Height `360` because *640 * 9/16 = 360* (it's 9/16 instead of 16/9 because this time we're modifying
-the vertical resolution).  
-In the *Surface Inspector*, you'd again first click *Fit*, but this time you multiply the
-_**Vertical** Scale_ and you'd multiply it with *480/360* (the factor to stretch 360 vertical pixels
-to 480 vertical pixels).
+## Fullscreen GUIs and the shape of the screen
 
-Note that this should work with Vanilla Doom3 as well.
+Without further settings, a fullscreen GUI is stretched over the whole screen. On a wide screen, the example above looks
+like this. The blue area should be a square:
 
-### Fullscreen GUIs (Menus, HUD)
+![The example, stretched to 16:9](img/d3gui-example-16_9.png)
 
-Fullscreen GUIs like the main menu and the HUD cause more headaches. As mentioned before, Doom3
-assumes 4:3 resolutions, so when the screen *(or Doom3 window in windowed mode)* has a widescreen
-resolution, the menus get stretched.
+There are two ways to avoid that: black bars, or [anchors](#anchors) that place parts of the GUI relative to the edges
+of the screen.
 
-The example GUI shown above looks like this on a wide screen:  
-![](img/d3gui-example-16_9.png)  
-Note how the background grid is not square and neither is the blue `windowDef`, even though it
-has a size of 300x300 virtual pixels.
+### Black bars around menus
 
-You can't just create a widescreen GUI by using the trick described for ingame UIs, because you have
-no way to tell Doom3 how to scale the GUI - menus always assume 640x480 and if your desktop is
-smaller than that, the rest of the screen will remain black (and it is still stretched).  
-Besides, your 16:9 widescreen GUI would still only work with 16:9 screens (or windows), not with 4:3
-or 32:9, so what's the point...
+Fullscreen menus, which are GUIs with `menugui 1` in their Desktop, are shown in 4:3 with black bars on the sides, or
+above and below on tall screens. `r_scaleMenusTo43 0` turns that off for all menus.
 
-So with Classic Doom3 you're stuck with 4:3 menus that get stretched to whatever aspect ratio
-your screen uses.  
-Luckily, dhewm3 has some improvements :)
+![The example with black bars](img/d3gui-example-16_9-letterbox.png)
 
-## dhewm3 Extensions for the Doom3 GUI system
+`testGUI` doesn't show the bars.
 
-dhewm3 has several features to better support non-4:3 resolutions.
+Other fullscreen GUIs, like the HUD, are stretched, because effects such as a red tint have to cover the whole screen.
 
-### Scaling of Menus to 4:3 with Letter-Boxing
-
-*dhewm3* scales fullscreen menus like the main menu and the PDA to 4:3 regardless of the resolution,
-leaving **black bars on the left and the right**, or if you happen to use a portrait resolution like
-9:16, it will have black bars on top and bottom ("Pillar-boxing" or "Letter-boxing").
-This feature is controlled with the `r_scaleMenusTo43` CVar: If set to `1` (the default), fullscreen
-menus are scaled to 4:3, setting it to `0` restores the old behavior of stretching the menus over
-the whole screen.
-
-This is what the example GUI from above looks like when letter-boxed (or actually pillar-boxed):  
-![](img/d3gui-example-16_9-letterbox.png)  
-*Note: The `testGUI` console command does not support letterboxing, I had to replace the main menu
-with the test menu to take this screenshot.*
-
-For the HUD this unfortunately was not an option, because it also handles fullscreen effects like
-tinting the screen red when you're hit, with empty bars on the left/right that would look bad -
-so the HUD continued to be stretched *(except for the crosshair, it's a separate GUI that
-can be unstretched)*.
-
-It's possible to explicitly enable scaling to 4:3 for non-interactive fullscreen GUIs (even if it's
-not a Menu and thus is not scaled to 4:3 by default) by setting `scaleto43 1` in its `windowDef Desktop`.
-This can also be set through code (so I didn't have to ship a modified crosshair GUI script),
-like this:
+`scaleto43` in the Desktop of a GUI overrides this: `scaleto43 1` keeps any fullscreen GUI in 4:3, and `scaleto43 0`
+stretches a menu. C++ code can do the same, as `neo/game/Player.cpp` does for the cursor:
 
 ```c++
  idUserInterface* ui = ...; // wherever it comes from in your code
@@ -208,44 +129,21 @@ like this:
  ui->StateChanged(gameLocal.time);
 ```
 
-*Note* that you can not generally inject variables into GUIs from C++ like that, dhewm3 has
-special code to make the "scaleto43" case work.  
-Also note that most GUIs except for the main menu store things in savegames, for them this hack
-must also be applied after loading a savegame.
-See [commit 5070b8c7](https://github.com/dhewm/dhewm3-sdk/commit/5070b8c7ec6f3a8ba1cb4123de37732f9cd9437f)
-for a full example.
+This only works for `scaleto43`, not for other settings of a `windowDef`. If the GUI is stored in savegames, do it again
+after loading one.
 
-Since dhewm3 1.5.5 this also works the other way around: You can set `scaleto43 0` in a GUI's
-`windowDef Desktop` (or do it via code as shown above) to explicitly *disable* this scaling and 
-letter-boxing for a menu, even if that feature is generally enabled (`r_scaleMenusTo43 1`), so
-that particlar menu *is* stretched over the whole screen.
+## Anchors
 
-### Aspect-Ratio-Independent GUIs Covering the whole Screen, with CstDoom3's Anchors
+`cstAnchor` ties a `windowDef` to a point or an edge of the screen and keeps it from being stretched. Anchors come from
+[CstDoom3](https://www.moddb.com/mods/cstdoom3), and dhewm3 made them work in menus with buttons too.
 
-Also since dhewm3 1.5.5, the "HUD Aspect Correction" code from [CstDoom3 2.0](https://www.moddb.com/mods/cstdoom3)
-has been merged and more features were added to that like supporting menus (in CstDoom3 you
-couldn't properly click buttons in such a GUI, so it was only used for non-interactive fullscreen
-GUIs like the HUD).
+To use them:
 
-CstDoom3 introduced some new "Window Register" variables to windowDefs.  
-The most important one is **cstAnchor**. It allows "anchoring" windowDefs to specific points of the
-screen, so they stay there, no matter what resolution or aspect ratio the screen has.
-
-There are two types of anchors:
-1. Anchors that ensure that the windowDef is always rendered unstretched (like it would on 4:3 screens),
-   but at specific position of the screen (like top left corner or center)
-2. Anchors whose windowDefs are only stretched in one direction and keep their configured size *(as it
-   would be on 4:3 screen, it's still based on the 640x480 virtual pixel system)* in the other direction.
-   This allows, for example, to create a windowDef that is centered vertically with a height 120
-   virtual pixels, but is stretched over the whole screen horizontally.
-
-Both kinds of anchors will ensure that an anchored 640x480 `windowDef` always touches at least two
-opposing borders of the screen - either the right and left one, or the top and bottom one.
-Of course, they may (depending on the kind of anchor and screens aspect ratio) additionally touch
-one or both of the other borders as well.
-
-The full list from `_cst_anchor.pd`, note that when it says "scale to 4:3" it means
-*"if the windowDef was 640x480 virtual pixels, it'd always be scaled keep 4:3 aspect ratio".*
+- Create `content/guis/_cst_anchor.pd` in your project with the definitions below, because the engine doesn't come with
+  that file. Include it at the top of your GUI with `#include "guis/_cst_anchor.pd"`.
+- Set `scaleto43 0` in the Desktop, so that there are no black bars.
+- Set `cstAnchor` only in direct children of the Desktop, not in the Desktop itself. Everything inside them, such as
+  buttons and lists, follows the same anchor.
 
 ```c
 // don't anchor to anything, stretch over whole screen
@@ -265,7 +163,7 @@ The full list from `_cst_anchor.pd`, note that when it says "scale to 4:3" it me
 // anchor to the center of the screen, scale to 4:3
 // (if used with "rect 0, 0, 640, 480", that will always touch
 //  either the left/right or upper/lower window borders,
-//  depending on the aspect ratio of Doom3's current resolution)
+//  depending on the aspect ratio of the current resolution)
 #define CST_ANCHOR_CENTER_CENTER	4
 
 // anchor to the center of the right window border, scale to 4:3
@@ -293,24 +191,27 @@ The full list from `_cst_anchor.pd`, note that when it says "scale to 4:3" it me
 #define CST_ANCHOR_RIGHT			14
 ```
 
-What does this mean exactly/how does it look like?
+"Scale to 4:3" means that a `windowDef` of 640x480 virtual pixels keeps the shape of a 4:3 screen and is as large as
+fits. On a 4:3 screen it covers everything, whatever the anchor.
 
-#### Aspect-Ratio-Preserving Anchors
+You still place things in the 640x480 area. For a rectangle of 100x50 in the middle of the right edge, use
+`rect 540, 215, 100, 50` with `CST_ANCHOR_CENTER_RIGHT`: 540 is 640 - 100, and 215 is 480/2 - 50/2.
 
-Simple example:
+`cst_hudAdjustAspect 0` turns all anchors off. Anchored windowDefs are then stretched like any others.
+
+### Anchors that keep the shape
 
 ```c++
 // this include is needed for the CST_ANCHOR_* constants
 #include "guis/_cst_anchor.pd"
 windowDef Desktop {
     rect      0, 0, 640, 480
-    // this disables dhewm3's standard scaling of menus to 4:3
-    // so dhewm3 doesn't do letter-boxing the Desktop gets stretched
-    // over whole screen instead and we can place anchored stuff there.
+    // no black bars: the Desktop is stretched over the whole screen,
+    // so anchored windowDefs can use all of it
     scaleto43  0
 
     // add a grid background with natural scale
-    // to visualize what is and isn't distorted 
+    // to show what is and isn't distorted
     background "gui/grid1"
     naturalmatscale 1
 
@@ -319,11 +220,11 @@ windowDef Desktop {
         rect      0, 0, 640, 480      // cover the whole virtual area
         backcolor 0, 0, 1, 1          // blue background
         // again a grid with natural scale
-        // (but finer, to easier tell it apart from Desktop grid)
+        // (but finer, to tell it apart from the grid of the Desktop)
         background "gui/grid2"
         naturalmatscale 1
 
-        windowDef URCorner {
+        windowDef LRCorner {
             // just a yellow square in the lower right corner
             rect 580, 420, 50, 50
             backcolor 1, 1, 0, 1 // yellow
@@ -332,59 +233,37 @@ windowDef Desktop {
 }
 ```
 
-If the screen is tall, anchoring to top-left looks like this:  
-![](img/d3gui-cst-tl-high.png)
+On a tall screen, a wide screen and a 4:3 screen, this looks like:
 
-If the screen is wide, anchoring to top-left looks like this:  
-![](img/d3gui-cst-tl-wide.png)
+![Top left anchor on a tall screen](img/d3gui-cst-tl-high.png)
 
-If the screen has 4:3 aspect ratio, anchoring to top-left looks like this:  
-![](img/d3gui-cst-tl-43.png)
+![Top left anchor on a wide screen](img/d3gui-cst-tl-wide.png)
 
-Note how:
-* In non 4:3 modes the `Desktop` is stretched (=> its grid isn't square).
-* The `AnchorArea` retains its 4:3 aspect ratio and fills as much of the screen (or dhewm3 window)
-  as possible without stretching, staying at the *top* or *left* border of the screen, like the name 
-  `CST_ANCHOR_TOP_LEFT` suggests.
-* The mouse cursor is not stretched either.
-* The `URCorner` child of `AnchoredArea` always is where it should be (moves and scales with its parent).
-* When the screen has a 4:3 resolution, the `AnchoredArea` has the same size as the `Desktop`
-  and covers it completely.
-    - This is true for **all** anchor types: A 640x480 windowDef always covers the whole screen if the
-      screen has a 4:3 resolution.
+![Top left anchor on a 4:3 screen](img/d3gui-cst-tl-43.png)
 
-All aspect-ratio preserving anchors (as schematics):
+The grid of the Desktop is stretched, while the blue area keeps its shape and stays at the top left. The yellow square
+moves and scales with the blue area around it.
 
-* `CST_ANCHOR_TOP_LEFT`:  
-  ![](img/d3gui-cst-tl-high.svg) ![](img/d3gui-cst-tl-wide.svg)
-* `CST_ANCHOR_TOP_CENTER`:  
-  ![](img/d3gui-cst-tl-high.svg) ![](img/d3gui-cst-tc-wide.svg)
-* `CST_ANCHOR_TOP_RIGHT`:  
-  ![](img/d3gui-cst-tl-high.svg) ![](img/d3gui-cst-tr-wide.svg)
-* `CST_ANCHOR_CENTER_LEFT`:  
-  ![](img/d3gui-cst-cl-high.svg) ![](img/d3gui-cst-tl-wide.svg)
-* `CST_ANCHOR_CENTER_CENTER`:  
-  ![](img/d3gui-cst-cl-high.svg) ![](img/d3gui-cst-tc-wide.svg)
-* `CST_ANCHOR_CENTER_RIGHT`:  
-  ![](img/d3gui-cst-cl-high.svg) ![](img/d3gui-cst-tr-wide.svg)
-* `CST_ANCHOR_BOTTOM_LEFT`:  
-  ![](img/d3gui-cst-bl-high.svg) ![](img/d3gui-cst-tl-wide.svg)
-* `CST_ANCHOR_BOTTOM_CENTER`:  
-  ![](img/d3gui-cst-bl-high.svg) ![](img/d3gui-cst-tc-wide.svg)
-* `CST_ANCHOR_BOTTOM_RIGHT`:  
-  ![](img/d3gui-cst-bl-high.svg) ![](img/d3gui-cst-tr-wide.svg)
+| Anchor | Tall screen | Wide screen |
+| --- | --- | --- |
+| `CST_ANCHOR_TOP_LEFT` | ![](img/d3gui-cst-tl-high.svg) | ![](img/d3gui-cst-tl-wide.svg) |
+| `CST_ANCHOR_TOP_CENTER` | ![](img/d3gui-cst-tl-high.svg) | ![](img/d3gui-cst-tc-wide.svg) |
+| `CST_ANCHOR_TOP_RIGHT` | ![](img/d3gui-cst-tl-high.svg) | ![](img/d3gui-cst-tr-wide.svg) |
+| `CST_ANCHOR_CENTER_LEFT` | ![](img/d3gui-cst-cl-high.svg) | ![](img/d3gui-cst-tl-wide.svg) |
+| `CST_ANCHOR_CENTER_CENTER` | ![](img/d3gui-cst-cl-high.svg) | ![](img/d3gui-cst-tc-wide.svg) |
+| `CST_ANCHOR_CENTER_RIGHT` | ![](img/d3gui-cst-cl-high.svg) | ![](img/d3gui-cst-tr-wide.svg) |
+| `CST_ANCHOR_BOTTOM_LEFT` | ![](img/d3gui-cst-bl-high.svg) | ![](img/d3gui-cst-tl-wide.svg) |
+| `CST_ANCHOR_BOTTOM_CENTER` | ![](img/d3gui-cst-bl-high.svg) | ![](img/d3gui-cst-tc-wide.svg) |
+| `CST_ANCHOR_BOTTOM_RIGHT` | ![](img/d3gui-cst-bl-high.svg) | ![](img/d3gui-cst-tr-wide.svg) |
 
-#### Stretching Anchors
+### Anchors that stretch in one direction
 
-These anchors do *not* preserve the aspect ratio of a windowDef, but stretch it over the whole screen,
-either horizontally or vertically.  
-If it's stretched horizontally, then its height will be the same as it would for an unstretched counterpart
-and if it's stretched vertically, its width will be the same as it would be for an unstretched counterpart.
+`CST_ANCHOR_TOP`, `CST_ANCHOR_VCENTER` and `CST_ANCHOR_BOTTOM` stretch a `windowDef` over the whole width of the screen,
+and `CST_ANCHOR_LEFT`, `CST_ANCHOR_HCENTER` and `CST_ANCHOR_RIGHT` over the whole height. The size in the other direction
+is the same as with an anchor that keeps the shape.
 
-##### Horizontally Stretching Anchors
-
-Here's an example showing both a stretched `CST_ANCHOR_TOP` area and, for comparison, another area
-over it that's anchored to the top left corner (in an aspect-ratio preserving way).
+In this example, the blue area is anchored to the top and stretched. The half transparent yellow one is anchored to the
+top left and keeps its shape, for comparison. Where it covers the blue area, it looks green.
 
 ```c++
 #include "guis/_cst_anchor.pd"
@@ -405,8 +284,8 @@ windowDef Desktop {
         background "gui/grid2"  // again a grid (but finer, to easier tell it apart from Desktop grid)
         naturalmatscale 1       // again natural scale
 
-        windowDef URCorner {
-            // yellow square in lower right corner of this are
+        windowDef LRCorner {
+            // yellow square in lower right corner of this area
             // (well, it's square when this windowDef isn't stretched)
             rect 580, 420, 50, 50
             backcolor 1, 1, 0, 1 // yellow
@@ -415,202 +294,63 @@ windowDef Desktop {
 
     windowDef AnchoredAreaNotStretched {
         // half-translucent full-sized area anchored to top left corner,
-        // it's aspect ratio is preserved. will look green on the blue background
+        // its aspect ratio is preserved. will look green on the blue background
         cstAnchor CST_ANCHOR_TOP_LEFT
         rect 0, 0, 640, 480
         backcolor 1, 1, 0, 0.5 // it's half translucent yellow
-        // Note: this one doesn't have it's own grid, at this point you hopefully believe
-        //       that this kind of anchor preserves the aspect ratio ;)
     }
 }
 ```
 
-Here's what it looks like at different screen aspect ratios:
+![Top anchor on a wide screen](img/d3gui-cst-top-wide.png)
+![Top anchor on a tall screen](img/d3gui-cst-top-high.png)
+![Top anchor on a taller screen](img/d3gui-cst-top-higher.png)
+![Top anchor on a 4:3 screen](img/d3gui-cst-top-43.png)
 
-![](img/d3gui-cst-top-wide.png) 
-![](img/d3gui-cst-top-high.png) ![](img/d3gui-cst-top-higher.png) 
-![](img/d3gui-cst-top-43.png)
+On wide screens, `CST_ANCHOR_TOP` fills the screen, as if there were no anchor. On tall screens, it does the same as
+`CST_ANCHOR_TOP_LEFT`.
 
-The half-translucent yellow (and thus green) area is the unstretched comparison area that uses
-`CST_ANCHOR_TOP_LEFT`, the blue one with the grid (that looks green where covered by the former one)
-is the area that uses the stretching `CST_ANCHOR_TOP`.  
-As before, the grey area with the bigger grid is the `windowDef Desktop` area that's stretched over
-the whole screen.
+With `CST_ANCHOR_VCENTER` for the blue area and `CST_ANCHOR_CENTER_RIGHT` for the yellow one:
 
-Note how:
+![Vertical center anchor on a wide screen](img/d3gui-cst-center-wide.png)
+![Vertical center anchor on a tall screen](img/d3gui-cst-center-high.png)
 
-* For wide screen resolutions, `CST_ANCHOR_TOP` behaves just like using no anchor at all:
-  It gets stretched horizontally. That's why the grey background is not visible at all
-  on the wide screenshot (and the 4:3 screenshot).
-* For tall screen resolutions, `CST_ANCHOR_TOP` behaves just like `CST_ANCHOR_TOP_LEFT`
-  (or top center or top right): It's a 4:3 area filling the top of the screen (that's why the top area
-  is green on those screenshots: The half-translucent yellow area completely covers the blue area).
-* Like with all anchors, at 4:3 screen resolutions, a 640x480 `windowDef` using `CST_ANCHOR_TOP`
-  fills the whole screen.
+The anchors that stretch vertically work the other way around: they fill tall screens, and on wide ones they do the same
+as an anchor that keeps the shape. With `CST_ANCHOR_LEFT` for the blue area and `CST_ANCHOR_BOTTOM_LEFT` for the yellow
+one:
 
-When using `CST_ANCHOR_VCENTER` for the blue area (`AnchoredArea`) and `CST_ANCHOR_CENTER_RIGHT`
-for the yellow/green area (`AnchoredAreaNotStretched`), it looks like this:
+![Left anchor on a wide screen](img/d3gui-cst-left-wide.png)
+![Left anchor on a tall screen](img/d3gui-cst-left-high.png)
 
-![](img/d3gui-cst-center-wide.png) 
-![](img/d3gui-cst-center-high.png)
+### Moving from one anchor to another
 
-*(Note that the wide version looks a bit different because this time I anchored the unstretched
-yellow/green `windowDef` to the right instead of to the left.)*
+`cstAnchorTo` is the anchor to move to. `cstAnchorFactor` goes from `0.0` to `1.0` and sets how far the `windowDef` has
+moved there. When it has reached `1.0`, set `cstAnchor` to the new anchor and `cstAnchorTo` back to `CST_ANCHOR_NONE`,
+which is the default and turns this off.
 
-* For wide screen resolutions, `CST_ANCHOR_VCENTER` just fills the whole screen, stretched horizontally
-  (just like `CST_ANCHOR_TOP` and `CST_ANCHOR_BOTTOM` or no anchor at all).
-* For tall screen resolutions, `CST_ANCHOR_VCENTER` behaves just like `CST_ANCHOR_CENTER_RIGHT`
-  (or `CST_ANCHOR_CENTER_LEFT` or `CST_ANCHOR_CENTER_CENTER`): It's a 4:3 area that uses the full
-  width and the height that preserves the 4:3 aspect ratio for that width.
-* This means that `CST_ANCHOR_VCENTER` always has the same height and vertical position as the
- `CST_ANCHOR_CENTER_*` anchors *(if their `windowDef` has same the rect...)*, but may be wider.
-    - **Generally:** For the same screen resolution, all the aspect-ratio-preserving anchors and the
-      anchors that stretch horizontally have the same height if their windowDefs use the same rect.
+### Going beyond 640x480
 
-##### Vertically Stretching Anchors
+`cstNoClipBackground 1` lets a `windowDef` be larger than the one around it without being cut off. That makes it possible
+to fill the space beside the 640x480 area: a `windowDef` anchored to the left can use x coordinates above 640, and one
+anchored to the right can use negative ones. It doesn't work for the Desktop.
 
-The remaining anchors (`CST_ANCHOR_LEFT`, `CST_ANCHOR_HCENTER`, `CST_ANCHOR_RIGHT`) stretch vertically.
+Use it only for backgrounds and other things that can't be clicked, together with `noevents 1`. The position of the
+mouse cursor is wrong in such a `windowDef`.
 
-Example with `CST_ANCHOR_LEFT` for the blue area and `CST_ANCHOR_BOTTOM_LEFT` for the
-aspect-ratio preserving yellow/green area with the finer grid - *Note* that the *solid yellow square*
-is part/a child of the blue area, though!
+### Variables for the size of the screen
 
-![](img/d3gui-cst-left-wide.png) 
-![](img/d3gui-cst-left-high.png)
+In GUIs with `menugui 1`, the engine sets these variables when the GUI opens and when the size of the screen changes:
 
-Observations:
+| Variable | |
+| --- | --- |
+| `gui::cstAspectRatio` | width divided by height, for example 1.7777 for 16:9 |
+| `gui::cstWidth` | width of the screen in virtual pixels that aren't stretched. At least `640`, more on wide screens |
+| `gui::cstHeight` | the same for the height. At least `480`, more on tall screens |
+| `gui::cstHorPad` | space on the left and right of a centered 640x480 area, `0` on tall screens |
+| `gui::cstVertPad` | space above and below a centered 640x480 area, `0` on wide screens |
 
-* For wide resolutions, `CST_ANCHOR_LEFT` behaves the same as `CST_ANCHOR_BOTTOM_LEFT`
-  (or `CST_ANCHOR_CENTER_LEFT` or `CST_ANCHOR_TOP_LEFT`): A 4:3 area that uses the full height and 
-  the corresponding width that preserves the aspect ratio, aligned to the left border of the screen.
-* For tall resolutions, it has the same *width* as `CST_ANCHOR_BOTTOM_LEFT`, but the *height*
-  stretches over the whole screen, looking the same as using no anchor at all.
-
-**Generally:** `CST_ANCHOR_LEFT`, `CST_ANCHOR_HCENTER`, `CST_ANCHOR_RIGHT` use the same width as
-the aspect-ratio preserving anchors (that use the same `rect`), but their height is stretched to
-use the full height of the screen.
-
-As you probably already guessed, for tall screens `CST_ANCHOR_LEFT`, `CST_ANCHOR_HCENTER` and
-`CST_ANCHOR_RIGHT` behave the same, but for wide screen they're anchored to different horizontal
-positions (left border, right border or center).
-
-#### Summary for Basic Usage of CstDoom3 Anchors
-
-What has been presented so far already lets you place GUI elements (`windowDefs` or other widgets)
-on all parts of the screen, without them getting stretched (or only getting stretched in one direction).
-
-Keep in mind that you always operate in that 640x480 virtual pixel coordinate system, no matter
-where your `windowDef` is anchored.  
-This means for example that, just like in "classic" Doom3 GUIs, if you want to place a 100x50 rectangle
-centered at the right screen border, your `windowDef` needs to use `rect 540, 215, 100, 50`:
-
-* x position `540` because it should start 100 virtual pixels left of the right screen border, which
-  has x position 540 (640-100 = 540).
-* y position `215` because the virtual height is 480 virtual pixels, so center is at 240 pixels
-  and to center that rectangle with height 50 there you have to go 25 pixels up: 480/2 - 50/2 = 215
-
-It's just that, unlike in original Doom3, you can now anchor that to `CST_ANCHOR_CENTER_RIGHT`, so
-your rectangle is always at the center of the right border *with the correct aspect ratio*
-(i.e. unstretched), no matter what aspect ratio your screen uses.
-
-Some other basic things:
-
-* Don't forget to `#include "guis/_cst_anchor.pd"` at the beginning of your GUI script if you want
-  to use the anchors.
-    - This also means that you need to make sure you have that file in the first place ;)
-* In dhewm3, remember to set `scaleto43 0` in your `windowDef Desktop` if you want to use anchors,
-  so you can use the whole screen (no letterboxing).
-* You should only set `cstAnchor` in `windowDefs` that are direct children of `windowDef Desktop`.
-    - **But** not in the `Desktop` itself!
-* All child defs of an anchored `windowDef` (another `windowDef` or `listDef` or `choiceDef` etc)
-  are automatically anchored to the same point and scaled in the same way etc, so you can write them
-  just like you would in a "classic" Doom3 GUI.
-* The `cst_hudAdjustAspect` CVar enables/disables (all) anchoring. In CstDoom3 it's disabled (`0`) by
-  default, in dhewm3 it's enabled (`1`) by default. If anchoring is disabled, anchored windowDefs are
-  still rendered, but they'll be stretched and positioned just like they would if you hadn't set an anchor.
-* In CstDoom3 you can only use anchors for non-interactive GUIs (like the HUD), dhewm3 also allows
-  using anchors in fullscreen menus like that main menu, the PDA or the restart window.
-* You can easily test your GUIs by entering `testGUI guis/mygui.gui` in the console (adjust the path
-  and name of your GUI accordingly). Pressing `Esc` exits it.
-* If you have edited your GUI, you don't have to restart Doom3, you can just enter `reloadGuis` in
-  the console and they will be reloaded so you can test your latest changes.
-
-### More CstDoom3 Anchor Features
-
-CstDoom3 introduced two more features that I haven't mentioned yet.
-
-#### `cstAnchorTo` and `cstAnchorFactor` for Transitions between Anchors
-
-Two new Window Register variables I haven't mentioned yet are **`cstAnchorTo`** and **`cstAnchorFactor`**.  
-To be honest, I haven't used them myself yet so I'll just post the description that *fva*,
-the CstDoom3 author, sent us:
-
-> Besides `cstAnchor`, there are two other "Window Register" variables: `cstAnchorTo` and `cstAnchorFactor`.
-> These should be used if you want to transition a window smoothly from one anchor to another.
-> `cstAnchorTo` is the destination anchor and can be assigned any of the values that can be assigned
-> to `cstAnchor`.  
-> `cstAnchorFactor` is a number from 0.0 to 1.0 that controls the interpolation between `cstAnchor`
-> and `cstAnchorTo`. If `cstAnchorTo` is set to `CST_ANCHOR_NONE` (this is the default), then the
-> interpolation scheme is disabled. In CstDoom3, these variables are used to handle the hud
-> animations when picking up a pda or video disc, and when a new email is received (like when you
-> click on Download on those monitors in Mars City 1).  
-> After the interpolation is complete (that is, after you varied `cstAnchorFactor` from 0 to 1),
-> you should change `cstAnchor` to the destination value (that is, the value assigned to
-> `cstAnchorTo`) and then set `cstAnchorTo` to `CST_ANCHOR_NONE`.
-
-#### `cstNoClipBackground` to Break Out of Parent `windowDef`
-
-The **second** feature is that you can set **`cstNoClipBackground 1`** as "Window Register" variable
-of a `windowDef`.  
-It allows a `windowDef` to be bigger than its parent, without being cut off at the parent's borders.
-This even allows you to use more than 640x480 virtual pixels after all! (Not for the `Desktop` though.)
-
-Virtual pixels still have the same size as before, but for example if your `windowDef` is anchored
-to the left border, you could use X coordinates > 640 to render things that will only be visible
-in widescreen modes. In fact, it's even possible to use negative X coordinates to enhance the `windowDef`
-to the left (more useful when anchored to the right screen border or the center).
-
-**However** you should **_not_ use `cstNoClipBackground`** with windowDefs that
-**interact with the mousecursor!**  
-The cursor coordinates will be wonky and it probably won't work very well.  
-I'd suggest using `cstNoClipBackground 1` only together with `noevents 1`.
-
-I think it's still very useful for backgrounds and similar non-interactive elements of the GUI.
-In fact, what would be the point in using it for interactive ones - buttons etc tend to be a lot
-smaller and are better suited to be anchored to specific locations.
-
-But then again - this could be a lot more useful if we knew the aspect ratio or screen size, right?  
-This leads us to the next chapter..
-
-### dhewm3 Extensions for the Anchor System
-
-Two changes that don't need much explaining are that in dhewm3, unlike in CstDoom3, you can use
-anchors in interactive GUIs (that have clickable buttons etc) and that anchored renderDefs have the
-correct aspect-ratio.
-
-#### New GUI Variables for Anchoring
-
-Another change is that there are some new GUI variables that are set (and updated) from the engine
-code based on the current screen resolution:
-
-* `gui::cstAspectRatio`: The screen aspect ratio (for 16:9 it's 16/9 = 1.7777).
-* `gui::cstWidth`: The screen width in unstretched **virtual** pixels.
-    - For aspect ratios **wider** than 4:3, it's `480 * gui::cstAspectRatio`, otherwise just `640`.
-* `gui::cstHeight`: The screen height in unstretched **virtual** pixels.
-    - For aspect ratios **narrower** than 4:3, it's `640 / gui::cstAspectRatio`, otherwise just `480`.
-* `gui::cstHorPad`: The horizontal padding between the left or right screen border and a 640x480 
-  `windowDef` anchored to `CST_ANCHOR_CENTER_CENTER`. It's just `(gui::cstWidth - 640)/2`,
-  provided for convenience.
-    - For tall screen resolutions, it's `0`.
-* `gui::cstVertPad`: The vertical padding between the top or bottom screen border and a 640x480
-  `windowDef` anchored to `CST_ANCHOR_CENTER_CENTER`. It's just `(gui::cstHeight - 480)/2`,
-  provided for convenience.
-    - For widescreen resolutions, it's `0`.
-
-A nice thing about Doom3 GUIs is that you can use these variables in windowDefs, and those
-will be updated automatically when the variable changes (well, at least for the `rect`, didn't test
-it for anything else).  
-With this you can do neat things like this:
+A `rect` that uses them follows along. This GUI fills any screen with a texture that
+isn't stretched:
 
 ```c++
 #include "guis/_cst_anchor.pd"
@@ -623,8 +363,8 @@ windowDef Desktop {
     windowDef BackGround {
         cstAnchor  CST_ANCHOR_TOP_LEFT
         rect       0, 0, "gui::cstWidth", "gui::cstHeight"
-        cstNoClipBackground 1 // so this windowDef can actually be > 640x480..
-        noevents            1 // .. which means it should take no events
+        cstNoClipBackground 1 // so this windowDef can be larger than 640x480
+        noevents            1 // needed with cstNoClipBackground
 
         // set a texture that tiles (repeats endlessly and seamlessly in both directions)
         background "gui/grid1"
@@ -639,15 +379,9 @@ windowDef Desktop {
 }
 ```
 
-This sets an unstretched(!) background texture over the whole screen, repeating as often as
-necessary to fit the screen. Wouldn't have been possible without the new variables and CstDoom3's
-anchor system!
-
-Another usecase is to display things only in the "letter-box" bars, if you anchor the main part
-of your menu to the center (especially useful when modifying existing complex GUIs, like the Doom3
-mainmenu, to be widescreen-friendly). For example, if your existing menu has a half-translucent
-grey bar on the bottom of the centered area (kinda like the doom3 main menu...), and you want to
-continue that to the borders of the screen, you could add something like:
+You can also calculate with the variables. If the main part of a menu is centered and has a gray bar at the bottom, this
+continues the bar to the edges of the screen. On 4:3 and taller screens, the two windowDefs are invisible because
+`gui::cstHorPad` is `0`.
 
 ```c++
   windowDef LowerGreyBarLeft {
@@ -675,24 +409,8 @@ continue that to the borders of the screen, you could add something like:
   }
 ```
 
-If the screen has an aspect ratio of 4:3 or narrower (taller), `"gui::cstHorPad"` will be `0`
-and those windowDefs will be invisible.
-
-Also note how you can't only use the variable in the rect, but even do calculations with it,
-like `640 - "gui::cstHorPad"`! Pretty cool IMHO (and Doom3 already supported this, dhewm3 only
-added new variables).
-
-#### New Named Event CstScreenSizeChange
-
-Related to the new variables, dhewm3 adds a new Named Event `CstScreenSizeChange` that gets
-called whenever the variables are updated (i.e. the screen/Doom3 window has been resized or
-resolution switched).  
-Note that it does not get called before (or when) the GUI is opened/activated, but only if the
-screen size changes while the GUI is opened.  
-You can use it if you want to do specific things when the aspect ratio has changed, that can't be
-handled by just the automatically updated `windowDef` `rect` using the variables.
-
-Example:
+When the variables change while the GUI is open, the engine runs the named event `CstScreenSizeChange`. It doesn't run
+when the GUI opens.
 
 ```c++
   onNamedEvent CstScreenSizeChange {
@@ -701,17 +419,25 @@ Example:
   }
 ```
 
-#### Debug Printing from Scripts into Doom3 Console
+### Making an existing 4:3 menu fit wide screens
 
-Oh right, this **debug printing function** with `set "print"` has also been added to dhewm3, it will
-print lines like  
-`GUI debug: Called CstScreenSizeChange - Width: 768.000000 Height: 480.000000`  
-to the Doom3 Console (and dhewm3log.txt).
+- Put everything except the background into one `windowDef` that is anchored to `CST_ANCHOR_CENTER_CENTER`, and extend
+  only the background to the edges. If event handlers refer to things by name, moving those breaks the names. Then it's
+  easier to anchor each direct child of the Desktop instead.
+- If the mouse cursor looks stretched, add an empty anchored `windowDef` as the last one in the Desktop:
 
-It can be used in event handlers (all those `onWhatever` things like `onActivate`, `onAction` etc)
-and can have an arbitrary number of arguments of any kind (literals, variables,windowDef properties, ...)
-or type (strings, floats, rects, colors, vec4, ...).
-Example:
+```c++
+windowDef FakeDesktop {
+    rect 0, 0, 640, 480 // full size
+    cstAnchor	CST_ANCHOR_CENTER_CENTER // anchored
+    // otherwise empty
+}
+```
+
+## Printing to the console
+
+`set "print"` in an event handler, such as `onAction` or `onActivate`, prints its arguments to the console and to
+`dhewm3log.txt`. It takes any number of texts, numbers, variables and properties.
 
 ```c++
 #include "guis/_cst_anchor.pd"
@@ -744,43 +470,17 @@ windowDef Desktop {
 }
 ```
 
-Which, when clicking the button, prints something like:  
+Clicking the button prints something like this:
+
 `GUI debug: Just some string, now a number: 42 blue rect: 20 20 728 440 aspectratio: 1.600000 my color: 0.5 0.5 0.5 1`
 
-#### Using `naturalmatscale` with `matscalex` and `matscaley`
+## Repeating a texture
 
-So far one could only use *either* `naturalmatscale` *or* `matscalex`/`matscaley`.
+This needs a texture with a [material](#testing-a-gui).
 
-`"naturalmatscale 1"` lets a texture repeat in its native size, so if you have a 64x32 texture
-and a 320x160 windowDef, it will be repeated 5 times in each direction.  
-If you resize the windowDef to 384x160, it will repeat the texture 6 times horizontally
-(and still 5 times vertically).
+`naturalmatscale 1` repeats a texture at its own size. A texture of 64x32 in a `windowDef` of 320x160 is repeated 5 times
+in each direction.
 
-In dhewm3 1.5.5, `matscalex`/`matscaley` allow scaling that texture.  
-If both values are set to 2, (and `naturalmatscale` to `1`) the 64x32 texture in a 384x160 windowDef
-will be repeated 12 times horizontally and 10 times vertically, at half the size per direction.  
-*Without* `naturalmatscale` it would be repeated 2 times in each direction, no matter how big
-the windowDef is.
-
-### Hints for Making Existing GUIs Widescreen-Compatible
-
-* If you have a complex 4:3 GUI (like Doom3's main menu) it's quite possible that it would be
-  very hard to make it actually use the whole screenspace, especially interactive stuff like buttons.  
-  **Just anchor them to the center** (`CST_ANCHOR_CENTER_CENTER`) and extend only the background to the
-  sides (or top/bottom).  
-  It's easiest if you can just put everything (except for the background) in one new
-  `windowDef CenteredMainArea {...}` that's anchored to the center, but sometimes that's not really
-  feasible because for example event handlers interact with the background (or event handlers in the
-  Desktop interact with the stuff that are now in the new `windowDef CenteredMainArea`) and fixing
-  them all up to use the correct names (for example with `CenteredMainArea::` prepended) would
-  be too much work. In that case anchor the required top level ones individually.
-* If the **mouse cursor looks stretched** *(I think it can happen if the last windowDef isn't anchored?)*,
-  it helps to put an otherwise empty windowDef at the end of the GUI (last element of
-  the Desktop) and anchor it to the center (or some other aspect-ratio-preserving point), like:  
-  ```c++
-  windowDef FakeDesktop {
-      rect 0, 0, 640, 480 // full size
-      cstAnchor	CST_ANCHOR_CENTER_CENTER // anchored
-      // otherwise empty
-  }
-  ```
+`matscalex` and `matscaley` set how often it's repeated. Without `naturalmatscale`, a value of 2 repeats it twice,
+however large the `windowDef` is. With `naturalmatscale 1`, the values multiply: with both set to 2, the texture above is
+repeated 10 times in each direction, at half its size.
