@@ -83,7 +83,6 @@ More options:
 
 - `--debug` builds without optimizations and with assertions
 - `--dedicated` also builds the dedicated server
-- `--arch x86` builds for 32 bit Windows
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
 - `./build.py clean` deletes the build

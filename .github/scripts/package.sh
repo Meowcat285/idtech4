@@ -11,9 +11,6 @@ cd "$(dirname "$0")/../.."
 
 name="dhewm3-$version-$os-$arch"
 bin=build/release
-if [ "$os-$arch" = windows-x86 ]; then
-	bin=build/release-x86
-fi
 staging=build/staging
 packages=build/packages
 pkg="$staging/$name"
