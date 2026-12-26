@@ -185,7 +185,7 @@ int				Sys_ListFiles( const char *directory, const char *extension, idStrList &l
 
 #endif
 
-void			Sys_CreateThread( xthread_t function, void *parms, xthreadInfo &info, const char *name ) {}
+void			Sys_CreateThread( xthread_t function, void *parms, xthreadInfo &info, const char *name, int stackSize ) {}
 void			Sys_DestroyThread( xthreadInfo& info ) {}
 
 void			Sys_EnterCriticalSection( int index ) {}

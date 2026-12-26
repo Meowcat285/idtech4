@@ -531,6 +531,9 @@ set(src_framework
 	framework/File.cpp
 	framework/FileSystem.cpp
 	framework/Project.cpp
+	framework/ParallelJobList.cpp
+	framework/ParallelJobListTest.cpp
+	framework/Thread.cpp
 	framework/KeyInput.cpp
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp

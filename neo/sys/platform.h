@@ -210,6 +210,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <assert.h>
 #include <time.h>
 #include <ctype.h>
+#include <atomic>	// has to come before idlib/Str.h, because that defines strcmp etc as macros, which Visual Studio's version can't handle
 #include <cstddef>
 #include <typeinfo>
 #include <errno.h>

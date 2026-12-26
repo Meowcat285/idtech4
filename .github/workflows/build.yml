@@ -121,6 +121,28 @@ jobs:
             ;;
         esac
 
+    - name: Test the job system
+      timeout-minutes: 3
+      env:
+        # the build machines may not have a screen, and this doesn't need one
+        SDL_VIDEODRIVER: dummy
+      run: |
+        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        # there is no dedicated server for macOS, but net_serverDedicated makes the game act like one
+        case "${{ matrix.os }}" in
+          linux) exe=./dhewm3ded; dir="$PWD" ;;
+          macos) exe=dhewm3.app/Contents/MacOS/dhewm3; dir="$PWD" ;;
+          windows) exe=./dhewm3ded.exe; dir="$(cygpath -m "$PWD")" ;;
+        esac
+        result=0
+        "$exe" +set net_serverDedicated 1 +set fs_basepath "$dir" +set fs_project "$dir/samples/relay" \
+          +set fs_savepath "$dir/test" +testJobs +conDump testjobs.txt +quit || result=$?
+        # Windows programs with a window don't print to the terminal
+        echo "exit code $result"
+        log="$(find test -name testjobs.txt)"
+        cat "$log"
+        grep "testJobs passed" "$log"
+
     - name: Upload package
       uses: actions/upload-artifact@v7
       with:

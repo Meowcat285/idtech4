@@ -135,7 +135,13 @@ malicious server or player may be able to run code on your computer.
 
 [id Software](https://www.idsoftware.com) made id Tech 4 and released the source code of _Doom 3_ under the GPL.
 [dhewm3](https://dhewm3.org) and its contributors got that code working on current systems and added many features,
-which are listed in [Changelog.md](./Changelog.md). Neither is involved in this project.
+which are listed in [Changelog.md](./Changelog.md).
+
+The job system comes from [_Doom 3 BFG Edition_](https://github.com/id-Software/DOOM-3-BFG), also by id Software, and from
+[RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
+from it.
+
+None of them are involved in this project.
 
 Please don't send code from this repository to dhewm3. Parts of it were developed with the help of AI, and dhewm3 only
 accepts human-written code.
