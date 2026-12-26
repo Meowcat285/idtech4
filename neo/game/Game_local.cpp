@@ -37,7 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "gamesys/SysCvar.h"
 #include "gamesys/SysCmds.h"
-#include "script/Script_Thread.h"
 #include "ai/AI.h"
 #include "anim/Anim_Testmodel.h"
 #include "Camera.h"
@@ -202,7 +201,6 @@ void idGameLocal::Clear( void ) {
 	memset( globalShaderParms, 0, sizeof( globalShaderParms ) );
 	random.SetSeed( 0 );
 	world = NULL;
-	frameCommandThread = NULL;
 	testmodel = NULL;
 	testFx = NULL;
 	clip.Shutdown();
@@ -263,16 +261,6 @@ void idGameLocal::Clear( void ) {
 }
 
 
-static bool ( *updateDebuggerFnPtr )( idInterpreter *interpreter, idProgram *program, int instructionPointer ) = NULL;
-bool updateGameDebugger( idInterpreter *interpreter, idProgram *program, int instructionPointer ) {
-	bool ret = false;
-	if ( interpreter != NULL && program != NULL ) {
-		ret = updateDebuggerFnPtr ? updateDebuggerFnPtr( interpreter, program, instructionPointer ) : false;
-	}
-	return ret;
-}
-
-
 /*
 ===========
 idGameLocal::Init
@@ -326,7 +314,6 @@ void idGameLocal::Init( void ) {
 	InitConsoleCommands();
 
 	// load default scripts
-	program.Startup( SCRIPT_DEFAULT );
 	scriptSystem.Init();
 
 	smokeParticles = new idSmokeParticles;
@@ -351,8 +338,6 @@ void idGameLocal::Init( void ) {
 	Printf( "...%d aas types\n", aasList.Num() );
 
 
-	//debugger support
-	common->GetAdditionalFunction(idCommon::FT_UpdateDebugger,(idCommon::FunctionPointer*) &updateDebuggerFnPtr,NULL);
 }
 
 /*
@@ -390,8 +375,6 @@ void idGameLocal::Shutdown( void ) {
 	// clear list with forces
 	idForce::ClearForceList();
 
-	// free the program data
-	program.FreeData();
 	scriptSystem.Shutdown();
 
 	// delete the .map file
@@ -474,17 +457,9 @@ void idGameLocal::SaveGame( idFile *f ) {
 		}
 	}
 
-	idList<idThread *> threads;
-	threads = idThread::GetThreads();
-
-	for( i = 0; i < threads.Num(); i++ ) {
-		savegame.AddObject( threads[i] );
-	}
-
 	// write out complete object list
 	savegame.WriteObjectList();
 
-	program.Save( &savegame );
 
 	savegame.WriteInt( g_skill.GetInteger() );
 
@@ -529,7 +504,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 	}
 
 	savegame.WriteInt( random.GetSeed() );
-	savegame.WriteObject( frameCommandThread );
 
 	// clip
 	// push
@@ -687,18 +661,12 @@ idGameLocal::Warning
 void idGameLocal::Warning( const char *fmt, ... ) const {
 	va_list		argptr;
 	char		text[MAX_STRING_CHARS];
-	idThread *	thread;
 
 	va_start( argptr, fmt );
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
-	thread = idThread::CurrentThread();
-	if ( thread ) {
-		thread->Warning( "%s", text );
-	} else {
-		common->Warning( "%s", text );
-	}
+	common->Warning( "%s", text );
 }
 
 /*
@@ -709,7 +677,6 @@ idGameLocal::DWarning
 void idGameLocal::DWarning( const char *fmt, ... ) const {
 	va_list		argptr;
 	char		text[MAX_STRING_CHARS];
-	idThread *	thread;
 
 	if ( !developer.GetBool() ) {
 		return;
@@ -719,12 +686,7 @@ void idGameLocal::DWarning( const char *fmt, ... ) const {
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
-	thread = idThread::CurrentThread();
-	if ( thread ) {
-		thread->Warning( "%s", text );
-	} else {
-		common->DWarning( "%s", text );
-	}
+	common->DWarning( "%s", text );
 }
 
 /*
@@ -735,7 +697,6 @@ idGameLocal::Error
 void idGameLocal::Error( const char *fmt, ... ) const {
 	va_list		argptr;
 	char		text[MAX_STRING_CHARS];
-	idThread *	thread;
 
 	va_start( argptr, fmt );
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
@@ -743,12 +704,7 @@ void idGameLocal::Error( const char *fmt, ... ) const {
 
 	scriptSystem.ThrowError( text );
 
-	thread = idThread::CurrentThread();
-	if ( thread ) {
-		thread->Error( "%s", text );
-	} else {
-		common->Error( "%s", text );
-	}
+	common->Error( "%s", text );
 }
 
 /*
@@ -1013,11 +969,9 @@ void idGameLocal::LocalMapRestart( ) {
 
 	gamestate = GAMESTATE_STARTUP;
 
-	program.Restart();
 	scriptSystem.MapShutdown();
 	scriptSystem.MapStart();
 
-	InitScriptForMap();
 
 	MapPopulate();
 
@@ -1099,8 +1053,6 @@ idGameLocal::NextMap
 ===================
 */
 bool idGameLocal::NextMap( void ) {
-	const function_t	*func;
-	idThread			*thread;
 	idDict				newInfo;
 	const idKeyValue	*keyval, *keyval2;
 	int					i;
@@ -1109,28 +1061,10 @@ bool idGameLocal::NextMap( void ) {
 		Printf( "%s", "g_mapCycle is not set\n" );
 		return false;
 	}
-	if ( fileSystem->ReadFile( g_mapCycle.GetString(), NULL, NULL ) < 0 ) {
-		if ( fileSystem->ReadFile( va( "%s.scriptcfg", g_mapCycle.GetString() ), NULL, NULL ) < 0 ) {
-			Printf( "map cycle script '%s': not found\n", g_mapCycle.GetString() );
-			return false;
-		} else {
-			g_mapCycle.SetString( va( "%s.scriptcfg", g_mapCycle.GetString() ) );
-		}
-	}
-
-	Printf( "map cycle script: '%s'\n", g_mapCycle.GetString() );
-	func = program.FindFunction( "mapcycle::cycle" );
-	if ( !func ) {
-		program.CompileFile( g_mapCycle.GetString() );
-		func = program.FindFunction( "mapcycle::cycle" );
-	}
-	if ( !func ) {
-		Printf( "Couldn't find mapcycle::cycle\n" );
+	if ( !scriptSystem.StartFunction( g_mapCycle.GetString(), true ) ) {
+		Printf( "map cycle function '%s' not found\n", g_mapCycle.GetString() );
 		return false;
 	}
-	thread = new idThread( func );
-	thread->Start();
-	delete thread;
 
 	newInfo = *cvarSystem->MoveCVarsToDict( CVAR_SERVERINFO );
 	for ( i = 0; i < newInfo.GetNumKeyVals(); i++ ) {
@@ -1214,7 +1148,6 @@ void idGameLocal::InitFromNewMap( const char *mapName, idRenderWorld *renderWorl
 	LoadMap( mapName, randseed );
 
 	scriptSystem.MapStart();
-	InitScriptForMap();
 
 	MapPopulate();
 
@@ -1282,17 +1215,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	// Create the list of all objects in the game
 	savegame.CreateObjects();
-
-	// Load the idProgram, also checking to make sure scripting hasn't changed since the savegame
-	if ( program.Restore( &savegame ) == false ) {
-
-		// Abort the load process, and let the session know so that it can restart the level
-		// with the player persistent data.
-		savegame.DeleteObjects();
-		program.Restart();
-
-		return false;
-	}
 
 	// load the map needed for this savegame
 	LoadMap( mapName, 0 );
@@ -1375,7 +1297,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	savegame.ReadInt( i );
 	random.SetSeed( i );
 
-	savegame.ReadObject( reinterpret_cast<idClass *&>( frameCommandThread ) );
 
 	// clip
 	// push
@@ -1500,8 +1421,6 @@ void idGameLocal::MapClear( bool clearClients ) {
 		}
 	}
 
-	delete frameCommandThread;
-	frameCommandThread = NULL;
 
 	if ( editEntities ) {
 		delete editEntities;
@@ -1537,7 +1456,6 @@ void idGameLocal::MapShutdown( void ) {
 	MapClear( true );
 
 	// reset the script to the state it was before the map was started
-	program.Restart();
 	scriptSystem.MapShutdown();
 
 	if ( smokeParticles ) {
@@ -1820,28 +1738,6 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 			FindEntityDef( kv->GetValue().c_str(), false );
 		}
 		kv = dict->MatchPrefix( "def", kv );
-	}
-}
-
-/*
-===========
-idGameLocal::InitScriptForMap
-============
-*/
-void idGameLocal::InitScriptForMap( void ) {
-	// create a thread to run frame commands on
-	frameCommandThread = new idThread();
-	frameCommandThread->ManualDelete();
-	frameCommandThread->SetThreadName( "frameCommands" );
-
-	// run the main game script function (not the level specific main)
-	const function_t *func = program.FindFunction( SCRIPT_DEFAULTFUNC );
-	if ( func != NULL ) {
-		idThread *thread = new idThread( func );
-		if ( thread->Start() ) {
-			// thread has finished executing, so delete it
-			delete thread;
-		}
 	}
 }
 
@@ -2565,9 +2461,10 @@ const char *idGameLocal::GetMapName( void ) const {
 idGameLocal::CallFrameCommand
 ================
 */
-void idGameLocal::CallFrameCommand( idEntity *ent, const function_t *frameCommand ) {
-	frameCommandThread->CallFunction( ent, frameCommand, true );
-	frameCommandThread->Execute();
+void idGameLocal::CallFrameCommand( idEntity *ent, const char *frameCommand ) {
+	if ( !scriptSystem.StartFunction( frameCommand, true ) ) {
+		Warning( "Unknown function '%s' called for frame command on entity '%s'", frameCommand, ent->name.c_str() );
+	}
 }
 
 /*
@@ -2576,16 +2473,8 @@ idGameLocal::CallObjectFrameCommand
 ================
 */
 void idGameLocal::CallObjectFrameCommand( idEntity *ent, const char *frameCommand ) {
-	const function_t *func;
-
-	func = ent->scriptObject.GetFunction( frameCommand );
-	if ( !func ) {
-		if ( !ent->IsType( idTestModel::Type ) ) {
-			Error( "Unknown function '%s' called for frame command on entity '%s'", frameCommand, ent->name.c_str() );
-		}
-	} else {
-		frameCommandThread->CallFunction( ent, func, true );
-		frameCommandThread->Execute();
+	if ( !scriptSystem.StartEntityFunction( ent, frameCommand, true ) && !ent->IsType( idTestModel::Type ) ) {
+		Warning( "Unknown function '%s' called for frame command on entity '%s'", frameCommand, ent->name.c_str() );
 	}
 }
 
@@ -3090,13 +2979,10 @@ bool idGameLocal::SpawnEntityDef( const idDict &args, idEntity **ent, bool setDe
 	// check if we should call a script function to spawn
 	spawnArgs.GetString( "spawnfunc", NULL, &spawn );
 	if ( spawn ) {
-		const function_t *func = program.FindFunction( spawn );
-		if ( !func ) {
+		if ( !scriptSystem.StartFunction( spawn ) ) {
 			Warning( "Could not spawn '%s'.  Script function '%s' not found%s.", classname, spawn, error.c_str() );
 			return false;
 		}
-		idThread *thread = new idThread( func );
-		thread->DelayedStart( 0 );
 		return true;
 	}
 

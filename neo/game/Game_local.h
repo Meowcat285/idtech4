@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/containers/StrList.h"
 #include "idlib/containers/LinkList.h"
+#include "idlib/containers/StaticList.h"
 #include "idlib/BitMsg.h"
 #include "framework/Game.h"
 #include "ui/UserInterface.h"
@@ -40,7 +41,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SaveGame.h"
 #include "physics/Clip.h"
 #include "physics/Push.h"
-#include "script/Script_Program.h"
 #include "script/ScriptSystem.h"
 #include "ai/AAS.h"
 #include "anim/Anim.h"
@@ -77,7 +77,6 @@ class idTestModel;
 class idSmokeParticles;
 class idEntityFx;
 class idTypeInfo;
-class idThread;
 class idEditEntities;
 class idLocationEntity;
 
@@ -235,8 +234,6 @@ public:
 
 	idRandom				random;					// random number generator used throughout the game
 
-	idProgram				program;				// currently loaded script and data space
-	idThread *				frameCommandThread;
 	idScriptSystem			scriptSystem;			// runs the AngelScript code of the project
 
 	idClip					clip;					// collision detection
@@ -411,7 +408,7 @@ public:
 	void					ProjectDecal( const idVec3 &origin, const idVec3 &dir, float depth, bool parallel, float size, const char *material, float angle = 0 );
 	void					BloodSplat( const idVec3 &origin, const idVec3 &dir, float size, const char *material );
 
-	void					CallFrameCommand( idEntity *ent, const function_t *frameCommand );
+	void					CallFrameCommand( idEntity *ent, const char *frameCommand );
 	void					CallObjectFrameCommand( idEntity *ent, const char *frameCommand );
 
 	const idVec3 &			GetGravity( void ) const;
@@ -512,7 +509,6 @@ private:
 	void					ShowTargets( void );
 	void					RunDebugInfo( void );
 
-	void					InitScriptForMap( void );
 
 	void					InitConsoleCommands( void );
 	void					ShutdownConsoleCommands( void );
@@ -625,7 +621,7 @@ ID_INLINE int idEntityPtr<type>::GetEntityNum( void ) const {
 
 //
 // these defines work for all startsounds from all entity types
-// make sure to change script/engine_defs.script if you add any channels, or change their order
+// make sure to change script/Constants.as if you add any channels, or change their order
 //
 typedef enum {
 	SND_CHANNEL_ANY = SCHANNEL_ANY,

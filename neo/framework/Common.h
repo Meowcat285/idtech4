@@ -41,7 +41,6 @@ If you have questions concerning this license or the applicable additional terms
 
 typedef enum {
 	EDITOR_NONE					= 0,
-	EDITOR_DEBUGGER				= BIT(3),
 	EDITOR_LIGHT				= BIT(5),
 	EDITOR_SOUND				= BIT(6),
 	EDITOR_AF					= BIT(8),
@@ -65,7 +64,6 @@ extern idCVar		com_showAsyncStats;
 extern idCVar		com_showSoundDecoders;
 extern idCVar		com_makingBuild;
 extern idCVar		com_updateLoadSize;
-extern idCVar		com_enableDebuggerServer;
 extern idCVar		com_dbgClientAdr;
 extern idCVar		com_dbgServerAdr;
 
@@ -79,7 +77,6 @@ extern volatile int	com_ticNumber;			// 60 hz tics, incremented by async functio
 extern int			com_editors;			// current active editor(s)
 extern bool			com_editorActive;		// true if an editor has focus
 
-extern bool			com_debuggerSupported;	// only set to true when the updateDebugger function is set. see GetAdditionalFunction()
 
 struct MemInfo_t {
 	idStr			filebase;
@@ -101,8 +98,6 @@ struct MemInfo_t {
 };
 
 class idLangDict;
-class idInterpreter;
-class idProgram;
 
 class idCommon {
 public:
@@ -233,10 +228,6 @@ public:
 	 * idCommon::RegisterReloadImagesCallback(), and maybe other similar methods later, which
 	 * would break the ABI and API each time and all Mods would have to be adjusted, even if
 	 * they don't even need that functionality (because they never needed SourceHook or similar).
-	 *
-	 * Similar to SetCallback() I've also added GetAdditionalFunction() to get a function pointer
-	 * from dhewm3 that Mods can call (and that's not exported via the normal interface classes).
-	 * Right now it's only used for a Doom3 Demo specific hack only relevant for base.dll (not for Mods)
 	 */
 
 	typedef void* (*FunctionPointer)(void*); // needs to be cast to/from real type!
@@ -252,19 +243,6 @@ public:
 	// so you usually don't have to worry about that; but you can call this with cb = NULL
 	// and userArg = NULL to remove a callback manually (e.g. if userArg refers to an object you deleted)
 	virtual bool				SetCallback(CallbackType cbt, FunctionPointer cb, void* userArg) = 0;
-
-	enum FunctionType {
-		// the function's signature is bool fn(idInterpreter*, idProgram*, int) with arguments:
-		// idInterpreter *interpreter, idProgram *program, int instructionPointer
-		// it returns true if the game debugger is active.
-		// relevant for mods.
-		FT_UpdateDebugger,
-	};
-
-	// returns true if that function is available in this version of dhewm3
-	// *out_fnptr will be the function (you'll have to cast it probably)
-	// *out_userArg will be an argument you have to pass to the function, if appropriate (else NULL)
-	virtual bool				GetAdditionalFunction(FunctionType ft, FunctionPointer* out_fnptr, void** out_userArg) = 0;
 };
 
 extern idCommon *		common;

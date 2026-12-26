@@ -28,7 +28,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "Player.h"
 
 #include "Mover.h"
@@ -93,7 +92,7 @@ const idEventDef EV_IsRotating( "isRotating", NULL, 'd' );
 
 CLASS_DECLARATION( idEntity, idMover )
 	EVENT( EV_FindGuiTargets,		idMover::Event_FindGuiTargets )
-	EVENT( EV_Thread_SetCallback,	idMover::Event_SetCallback )
+	EVENT( EV_SetCallback,	idMover::Event_SetCallback )
 	EVENT( EV_TeamBlocked,			idMover::Event_TeamBlocked )
 	EVENT( EV_PartBlocked,			idMover::Event_PartBlocked )
 	EVENT( EV_ReachedPos,			idMover::Event_UpdateMove )
@@ -423,14 +422,14 @@ idMover::Event_SetCallback
 void idMover::Event_SetCallback( void ) {
 	if ( ( lastCommand == MOVER_ROTATING ) && !rotate_thread ) {
 		lastCommand	= MOVER_NONE;
-		rotate_thread = idThread::CurrentThreadNum();
-		idThread::ReturnInt( true );
+		rotate_thread = gameLocal.scriptSystem.CurrentThreadNum();
+		idScriptSystem::ReturnInt( true );
 	} else if ( ( lastCommand == MOVER_MOVING || lastCommand == MOVER_SPLINE ) && !move_thread ) {
 		lastCommand	= MOVER_NONE;
-		move_thread = idThread::CurrentThreadNum();
-		idThread::ReturnInt( true );
+		move_thread = gameLocal.scriptSystem.CurrentThreadNum();
+		idScriptSystem::ReturnInt( true );
 	} else {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	}
 }
 
@@ -615,7 +614,7 @@ void idMover::DoneMoving( void ) {
 	}
 
 	lastCommand	= MOVER_NONE;
-	idThread::ObjectMoveDone( move_thread, this );
+	gameLocal.scriptSystem.ObjectMoveDone( move_thread, this );
 	move_thread = 0;
 
 	StopSound( SND_CHANNEL_BODY, false );
@@ -702,7 +701,7 @@ void idMover::Event_UpdateMove( void ) {
 idMover::BeginMove
 ================
 */
-void idMover::BeginMove( idThread *thread ) {
+void idMover::BeginMove( void ) {
 	moveStage_t stage;
 	idVec3		org;
 	float		dist;
@@ -803,7 +802,7 @@ idMover::DoneRotating
 */
 void idMover::DoneRotating( void ) {
 	lastCommand	= MOVER_NONE;
-	idThread::ObjectMoveDone( rotate_thread, this );
+	gameLocal.scriptSystem.ObjectMoveDone( rotate_thread, this );
 	rotate_thread = 0;
 
 	StopSound( SND_CHANNEL_BODY, false );
@@ -907,7 +906,7 @@ void idMover::Event_UpdateRotation( void ) {
 idMover::BeginRotation
 ================
 */
-void idMover::BeginRotation( idThread *thread, bool stopwhendone ) {
+void idMover::BeginRotation( bool stopwhendone ) {
 	moveStage_t stage;
 	idAngles	ang;
 	int			at;
@@ -1071,7 +1070,7 @@ void idMover::Event_MoveTo( idEntity *ent ) {
 	}
 
 	dest_position = GetLocalCoordinates( ent->GetPhysics()->GetOrigin() );
-	BeginMove( idThread::CurrentThread() );
+	BeginMove();
 }
 
 /*
@@ -1081,7 +1080,7 @@ idMover::MoveToPos
 */
 void idMover::MoveToPos( const idVec3 &pos ) {
 	dest_position = GetLocalCoordinates( pos );
-	BeginMove( NULL );
+	BeginMove();
 }
 
 /*
@@ -1106,7 +1105,7 @@ void idMover::Event_MoveDir( float angle, float distance ) {
 	VectorForDir( angle, dir );
 	dest_position = org + dir * distance;
 
-	BeginMove( idThread::CurrentThread() );
+	BeginMove();
 }
 
 /*
@@ -1214,7 +1213,7 @@ void idMover::Event_RotateDownTo( int axis, float angle ) {
 		dest_angles[ axis ] -= 360;
 	}
 
-	BeginRotation( idThread::CurrentThread(), true );
+	BeginRotation( true );
 }
 
 /*
@@ -1236,7 +1235,7 @@ void idMover::Event_RotateUpTo( int axis, float angle ) {
 		dest_angles[ axis ] += 360;
 	}
 
-	BeginRotation( idThread::CurrentThread(), true );
+	BeginRotation( true );
 }
 
 /*
@@ -1246,7 +1245,7 @@ idMover::Event_RotateTo
 */
 void idMover::Event_RotateTo( idAngles &angles ) {
 	dest_angles = angles;
-	BeginRotation( idThread::CurrentThread(), true );
+	BeginRotation( true );
 }
 
 /*
@@ -1264,7 +1263,7 @@ void idMover::Event_Rotate( idAngles &angles ) {
 	physicsObj.GetLocalAngles( ang );
 	dest_angles = ang + angles * ( move_time - ( acceltime + deceltime ) / 2 ) * 0.001f;
 
-	BeginRotation( idThread::CurrentThread(), false );
+	BeginRotation( false );
 }
 
 /*
@@ -1282,7 +1281,7 @@ void idMover::Event_RotateOnce( idAngles &angles ) {
 	physicsObj.GetLocalAngles( ang );
 	dest_angles = ang + angles;
 
-	BeginRotation( idThread::CurrentThread(), true );
+	BeginRotation( true );
 }
 
 /*
@@ -1467,9 +1466,9 @@ idMover::Event_IsMoving
 */
 void idMover::Event_IsMoving( void ) {
 	if ( physicsObj.GetLinearExtrapolationType() == EXTRAPOLATION_NONE ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	} else {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	}
 }
 
@@ -1480,9 +1479,9 @@ idMover::Event_IsRotating
 */
 void idMover::Event_IsRotating( void ) {
 	if ( physicsObj.GetAngularExtrapolationType() == EXTRAPOLATION_NONE ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	} else {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	}
 }
 
@@ -1907,7 +1906,7 @@ void idElevator::Event_GotoFloor( int floor ) {
 idElevator::BeginMove
 ================
 */
-void idElevator::BeginMove( idThread *thread ) {
+void idElevator::BeginMove( void ) {
 	controlsDisabled = true;
 	CloseAllDoors();
 	DisableAllDoors();
@@ -1926,7 +1925,7 @@ void idElevator::BeginMove( idThread *thread ) {
 		kv = spawnArgs.MatchPrefix( "statusGui", kv );
 	}
 	SetGuiStates( ( pendingFloor == 1 ) ? guiBinaryMoverStates[3] : guiBinaryMoverStates[2] );
-	idMover::BeginMove( thread );
+	idMover::BeginMove();
 }
 
 /*
@@ -2078,7 +2077,7 @@ const idEventDef EV_Mover_Disable( "disable", NULL );
 
 CLASS_DECLARATION( idEntity, idMover_Binary )
 	EVENT( EV_FindGuiTargets,			idMover_Binary::Event_FindGuiTargets )
-	EVENT( EV_Thread_SetCallback,		idMover_Binary::Event_SetCallback )
+	EVENT( EV_SetCallback,		idMover_Binary::Event_SetCallback )
 	EVENT( EV_Mover_ReturnToPos1,		idMover_Binary::Event_ReturnToPos1 )
 	EVENT( EV_Activate,					idMover_Binary::Event_Use_BinaryMover )
 	EVENT( EV_ReachedPos,				idMover_Binary::Event_Reached_BinaryMover )
@@ -2385,10 +2384,10 @@ idMover_Binary::Event_SetCallback
 */
 void idMover_Binary::Event_SetCallback( void ) {
 	if ( ( moverState == MOVER_1TO2 ) || ( moverState == MOVER_2TO1 ) ) {
-		move_thread = idThread::CurrentThreadNum();
-		idThread::ReturnInt( true );
+		move_thread = gameLocal.scriptSystem.CurrentThreadNum();
+		idScriptSystem::ReturnInt( true );
 	} else {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	}
 }
 
@@ -2607,7 +2606,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 
 	if ( moverState == MOVER_1TO2 ) {
 		// reached pos2
-		idThread::ObjectMoveDone( move_thread, this );
+		gameLocal.scriptSystem.ObjectMoveDone( move_thread, this );
 		move_thread = 0;
 
 		if ( moveMaster == this ) {
@@ -2631,7 +2630,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 		SetBlocked(false);
 	} else if ( moverState == MOVER_2TO1 ) {
 		// reached pos1
-		idThread::ObjectMoveDone( move_thread, this );
+		gameLocal.scriptSystem.ObjectMoveDone( move_thread, this );
 		move_thread = 0;
 
 		SetMoverState( MOVER_POS1, gameLocal.time );
@@ -3893,7 +3892,7 @@ void idDoor::Event_IsOpen( void ) {
 	bool state;
 
 	state = IsOpen();
-	idThread::ReturnFloat( state );
+	idScriptSystem::ReturnFloat( state );
 }
 
 /*
@@ -3902,7 +3901,7 @@ idDoor::Event_Locked
 ================
 */
 void idDoor::Event_Locked( void ) {
-	idThread::ReturnFloat( spawnArgs.GetInt("locked") );
+	idScriptSystem::ReturnFloat( spawnArgs.GetInt("locked") );
 }
 
 /*

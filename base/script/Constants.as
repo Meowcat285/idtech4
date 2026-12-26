@@ -29,7 +29,7 @@ const int X_AXIS				= 0;
 const int Y_AXIS				= 1;
 const int Z_AXIS				= 2;
 
-// signals, for OnSignal()
+// signals, for SetSignal()
 const int SIG_TOUCH				= 0;		// object was touched
 const int SIG_USE				= 1;		// object was used
 const int SIG_TRIGGER			= 2;		// object was activated

@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "Light.h"
 #include "Player.h"
 #include "Mover.h"
@@ -851,33 +850,14 @@ idTarget_CallObjectFunction::Event_Activate
 ================
 */
 void idTarget_CallObjectFunction::Event_Activate( idEntity *activator ) {
-	int					i;
-	idEntity			*ent;
-	const function_t	*func;
-	const char			*funcName;
-	idThread			*thread;
+	int			i;
+	idEntity *	ent;
 
-	funcName = spawnArgs.GetString( "call" );
+	const char *functionName = spawnArgs.GetString( "call" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
-		if ( ent && gameLocal.scriptSystem.StartEntityFunction( ent, funcName ) ) {
-			continue;
-		}
-		if ( ent && ent->scriptObject.HasObject() ) {
-			func = ent->scriptObject.GetFunction( funcName );
-			if ( !func ) {
-				gameLocal.Error( "Function '%s' not found on entity '%s' for function call from '%s'", funcName, ent->name.c_str(), name.c_str() );
-			}
-			if ( func->type->NumParameters() != 1 ) {
-				gameLocal.Error( "Function '%s' on entity '%s' has the wrong number of parameters for function call from '%s'", funcName, ent->name.c_str(), name.c_str() );
-			}
-			if ( !ent->scriptObject.GetTypeDef()->Inherits( func->type->GetParmType( 0 ) ) ) {
-				gameLocal.Error( "Function '%s' on entity '%s' is the wrong type for function call from '%s'", funcName, ent->name.c_str(), name.c_str() );
-			}
-			// create a thread and call the function
-			thread = new idThread();
-			thread->CallFunction( ent, func, true );
-			thread->Start();
+		if ( ent && !gameLocal.scriptSystem.StartEntityFunction( ent, functionName ) ) {
+			gameLocal.Warning( "Function '%s' not found on entity '%s' for function call from '%s'", functionName, ent->name.c_str(), name.c_str() );
 		}
 	}
 }

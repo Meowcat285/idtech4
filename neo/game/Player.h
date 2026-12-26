@@ -91,23 +91,25 @@ public:
 	int						oldButtons;
 	int						oldFlags;
 
-	idScriptBool			AI_FORWARD;
-	idScriptBool			AI_BACKWARD;
-	idScriptBool			AI_STRAFE_LEFT;
-	idScriptBool			AI_STRAFE_RIGHT;
-	idScriptBool			AI_ATTACK_HELD;
-	idScriptBool			AI_JUMP;
-	idScriptBool			AI_CROUCH;
-	idScriptBool			AI_ONGROUND;
-	idScriptBool			AI_ONLADDER;
-	idScriptBool			AI_DEAD;
-	idScriptBool			AI_RUN;
-	idScriptBool			AI_PAIN;
-	idScriptBool			AI_HARDLANDING;
-	idScriptBool			AI_SOFTLANDING;
-	idScriptBool			AI_TELEPORT;
-	idScriptBool			AI_TURN_LEFT;
-	idScriptBool			AI_TURN_RIGHT;
+	bool					AI_FORWARD;
+	bool					AI_BACKWARD;
+	bool					AI_STRAFE_LEFT;
+	bool					AI_STRAFE_RIGHT;
+	bool					AI_ATTACK_HELD;
+	bool					AI_JUMP;
+	bool					AI_CROUCH;
+	bool					AI_ONGROUND;
+	bool					AI_ONLADDER;
+	bool					AI_DEAD;
+	bool					AI_RUN;
+	bool					AI_PAIN;
+	bool					AI_HARDLANDING;
+	bool					AI_SOFTLANDING;
+	bool					AI_TELEPORT;
+	bool					AI_TURN_LEFT;
+	bool					AI_TURN_RIGHT;
+
+	static const scriptBool_t scriptBools[];		// the ones above
 
 	idUserInterface *		hud;				// MP: is NULL if not local player
 	idUserInterface *		cursor;
@@ -148,7 +150,6 @@ public:
 	void					Init( void );
 	void					PrepareForRestart( void );
 	virtual void			Restart( void );
-	void					LinkScriptVariables( void );
 	void					SelectInitialSpawnPoint( idVec3 &origin, idAngles &angles );
 	void					SpawnFromSpawnSpot( void );
 	void					SpawnToPoint( const idVec3	&spawn_origin, const idAngles &spawn_angles );

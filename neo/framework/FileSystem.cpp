@@ -2841,7 +2841,6 @@ bool idFileSystemLocal::FileAllowedFromDir( const char *path ) {
 		|| !strcmp( path + l - 4, ".dll" )		// dynamic modules are handled a different way for pure
 		|| !strcmp( path + l - 3, ".so" )
 		|| ( l > 6 && !strcmp( path + l - 6, ".dylib" ) )
-		|| ( l > 10 && !strcmp( path + l - 10, ".scriptcfg" ) )	// configuration script, such as map cycle
 #if ID_PURE_ALLOWDDS
 		 || !strcmp( path + l - 4, ".dds" )
 #endif

@@ -82,7 +82,7 @@ protected:
 	} moverCommand_t;
 
 	//
-	// mover directions.  make sure to change script/engine_defs.script if you add any, or change their order
+	// mover directions.  make sure to change script/Constants.as if you add any, or change their order
 	//
 	typedef enum {
 		DIR_UP				= -1,
@@ -130,8 +130,8 @@ protected:
 
 	virtual void			DoneMoving( void );
 	virtual void			DoneRotating( void );
-	virtual void			BeginMove( idThread *thread = NULL );
-	virtual void			BeginRotation( idThread *thread, bool stopwhendone );
+	virtual void			BeginMove( void );
+	virtual void			BeginRotation( bool stopwhendone );
 	moveState_t				move;
 
 private:
@@ -231,7 +231,7 @@ public:
 
 protected:
 	virtual void			DoneMoving( void );
-	virtual void			BeginMove( idThread *thread = NULL );
+	virtual void			BeginMove( void );
 	void					SpawnTrigger( const idVec3 &pos );
 	void					GetLocalTriggerPosition();
 	void					Event_Touch( idEntity *other, trace_t *trace );

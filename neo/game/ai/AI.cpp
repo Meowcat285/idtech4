@@ -280,12 +280,41 @@ bool idAASFindAttackPosition::TestArea( const idAAS *aas, int areaNum ) {
 	return self->GetAimDir( fromPos, target, self, dir );
 }
 
+const scriptBool_t idAI::scriptBools[] = {
+	{ "AI_TALK",			static_cast<bool idEntity::*>( &idAI::AI_TALK ) },
+	{ "AI_DAMAGE",			static_cast<bool idEntity::*>( &idAI::AI_DAMAGE ) },
+	{ "AI_PAIN",			static_cast<bool idEntity::*>( &idAI::AI_PAIN ) },
+	{ "AI_DEAD",			static_cast<bool idEntity::*>( &idAI::AI_DEAD ) },
+	{ "AI_ENEMY_VISIBLE",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_VISIBLE ) },
+	{ "AI_ENEMY_IN_FOV",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_IN_FOV ) },
+	{ "AI_ENEMY_DEAD",		static_cast<bool idEntity::*>( &idAI::AI_ENEMY_DEAD ) },
+	{ "AI_MOVE_DONE",		static_cast<bool idEntity::*>( &idAI::AI_MOVE_DONE ) },
+	{ "AI_ONGROUND",		static_cast<bool idEntity::*>( &idAI::AI_ONGROUND ) },
+	{ "AI_ACTIVATED",		static_cast<bool idEntity::*>( &idAI::AI_ACTIVATED ) },
+	{ "AI_FORWARD",			static_cast<bool idEntity::*>( &idAI::AI_FORWARD ) },
+	{ "AI_JUMP",			static_cast<bool idEntity::*>( &idAI::AI_JUMP ) },
+	{ "AI_ENEMY_REACHABLE",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_REACHABLE ) },
+	{ "AI_BLOCKED",			static_cast<bool idEntity::*>( &idAI::AI_BLOCKED ) },
+	{ "AI_OBSTACLE_IN_PATH",	static_cast<bool idEntity::*>( &idAI::AI_OBSTACLE_IN_PATH ) },
+	{ "AI_DEST_UNREACHABLE",	static_cast<bool idEntity::*>( &idAI::AI_DEST_UNREACHABLE ) },
+	{ "AI_HIT_ENEMY",		static_cast<bool idEntity::*>( &idAI::AI_HIT_ENEMY ) },
+	{ "AI_PUSHED",			static_cast<bool idEntity::*>( &idAI::AI_PUSHED ) },
+	{ NULL, NULL }
+};
+
 /*
 =====================
 idAI::idAI
 =====================
 */
 idAI::idAI() {
+	int i;
+
+	for( i = 0; scriptBools[ i ].name; i++ ) {
+		this->*scriptBools[ i ].member = false;
+	}
+	AI_SPECIAL_DAMAGE	= 0;
+
 	aas					= NULL;
 	travelFlags			= TFL_WALK|TFL_AIR;
 
@@ -393,8 +422,6 @@ idAI::~idAI
 */
 idAI::~idAI() {
 	delete projectileClipModel;
-	DeconstructScriptObject();
-	scriptObject.Free();
 	if ( worldMuzzleFlashHandle != -1 ) {
 		gameRenderWorld->FreeLightDef( worldMuzzleFlashHandle );
 		worldMuzzleFlashHandle = -1;
@@ -513,6 +540,11 @@ void idAI::Save( idSaveGame *savefile ) const {
 	savefile->WriteVec3( lastVisibleReachableEnemyPos );
 	savefile->WriteVec3( lastReachableEnemyPos );
 	savefile->WriteBool( wakeOnFlashlight );
+
+	for( i = 0; scriptBools[ i ].name; i++ ) {
+		savefile->WriteBool( this->*scriptBools[ i ].member );
+	}
+	savefile->WriteInt( AI_SPECIAL_DAMAGE );
 
 	savefile->WriteAngles( eyeMin );
 	savefile->WriteAngles( eyeMax );
@@ -662,6 +694,11 @@ void idAI::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadBool( wakeOnFlashlight );
 
+	for( i = 0; scriptBools[ i ].name; i++ ) {
+		savefile->ReadBool( this->*scriptBools[ i ].member );
+	}
+	savefile->ReadInt( AI_SPECIAL_DAMAGE );
+
 	savefile->ReadAngles( eyeMin );
 	savefile->ReadAngles( eyeMax );
 
@@ -691,9 +728,6 @@ void idAI::Restore( idRestoreGame *savefile ) {
 	LinkCombat();
 
 	InitMuzzleFlash();
-
-	// Link the script variables back to the scriptobject
-	LinkScriptVariables();
 
 	if ( restorePhysics ) {
 		RestorePhysics( &physicsObj );
@@ -758,8 +792,6 @@ void idAI::Spawn( void ) {
 
 	spawnArgs.GetInt(	"num_cinematics",		"0",		num_cinematics );
 	current_cinematic = 0;
-
-	LinkScriptVariables();
 
 	fl.takedamage		= !spawnArgs.GetBool( "noDamage" );
 	enemy				= NULL;
@@ -985,10 +1017,10 @@ void idAI::List_f( const idCmdArgs &args ) {
 			continue;
 		}
 
-		if ( check->state ) {
-			statename = check->state->Name();
+		if ( check->state.Length() ) {
+			statename = check->state;
 		} else {
-			statename = "NULL state";
+			statename = "no state";
 		}
 
 		gameLocal.Printf( "%4i: %-20s %-20s %s  move: %d\n", e, check->GetEntityDefName(), check->name.c_str(), statename, check->allowMove );
@@ -1148,6 +1180,7 @@ void idAI::Think( void ) {
 */
 
 	UpdateMuzzleFlash();
+	UpdateShrivel();
 	UpdateAnimation();
 	UpdateParticles();
 	Present();
@@ -1160,32 +1193,6 @@ void idAI::Think( void ) {
 	AI script state management
 
 ***********************************************************************/
-
-/*
-=====================
-idAI::LinkScriptVariables
-=====================
-*/
-void idAI::LinkScriptVariables( void ) {
-	AI_TALK.LinkTo(				scriptObject, "AI_TALK" );
-	AI_DAMAGE.LinkTo(			scriptObject, "AI_DAMAGE" );
-	AI_PAIN.LinkTo(				scriptObject, "AI_PAIN" );
-	AI_SPECIAL_DAMAGE.LinkTo(	scriptObject, "AI_SPECIAL_DAMAGE" );
-	AI_DEAD.LinkTo(				scriptObject, "AI_DEAD" );
-	AI_ENEMY_VISIBLE.LinkTo(	scriptObject, "AI_ENEMY_VISIBLE" );
-	AI_ENEMY_IN_FOV.LinkTo(		scriptObject, "AI_ENEMY_IN_FOV" );
-	AI_ENEMY_DEAD.LinkTo(		scriptObject, "AI_ENEMY_DEAD" );
-	AI_MOVE_DONE.LinkTo(		scriptObject, "AI_MOVE_DONE" );
-	AI_ONGROUND.LinkTo(			scriptObject, "AI_ONGROUND" );
-	AI_ACTIVATED.LinkTo(		scriptObject, "AI_ACTIVATED" );
-	AI_FORWARD.LinkTo(			scriptObject, "AI_FORWARD" );
-	AI_JUMP.LinkTo(				scriptObject, "AI_JUMP" );
-	AI_BLOCKED.LinkTo(			scriptObject, "AI_BLOCKED" );
-	AI_DEST_UNREACHABLE.LinkTo( scriptObject, "AI_DEST_UNREACHABLE" );
-	AI_HIT_ENEMY.LinkTo(		scriptObject, "AI_HIT_ENEMY" );
-	AI_OBSTACLE_IN_PATH.LinkTo(	scriptObject, "AI_OBSTACLE_IN_PATH" );
-	AI_PUSHED.LinkTo(			scriptObject, "AI_PUSHED" );
-}
 
 /*
 =====================
@@ -1202,6 +1209,28 @@ void idAI::UpdateAIScript( void ) {
 		// update the animstate if we're not hidden
 		UpdateAnimState();
 	}
+}
+
+/*
+=====================
+idAI::UpdateShrivel
+=====================
+*/
+void idAI::UpdateShrivel( void ) {
+	if ( shrivel_rate <= 0.0f ) {
+		return;
+	}
+
+	const float t = Min( ( gameLocal.time - shrivel_start ) * shrivel_rate, 1.0f );
+	if ( t > 0.25f ) {
+		renderEntity.noShadow = true;
+	}
+	if ( t >= 1.0f ) {
+		shrivel_rate = 0.0f;
+	}
+
+	renderEntity.shaderParms[ SHADERPARM_MD5_SKINSCALE ] = 1.0f - t * 0.5f;
+	UpdateVisuals();
 }
 
 /***********************************************************************
@@ -3381,8 +3410,8 @@ void idAI::Killed( idEntity *inflictor, idEntity *attacker, int damage, const id
 
 	restartParticles = false;
 
-	state = GetScriptFunction( "state_Killed" );
-	SetState( state );
+	// without this function, the current state just ends
+	SetState( gameLocal.scriptSystem.HasEntityFunction( this, "state_Killed" ) ? "state_Killed" : "" );
 	SetWaitState( "" );
 
 	const idKeyValue *kv = spawnArgs.MatchPrefix( "def_drops", NULL );
