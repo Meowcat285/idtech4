@@ -177,7 +177,7 @@ jobs:
 
   release:
     name: Publish release
-    if: github.ref_type == 'tag'
+    if: always()
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -193,14 +193,14 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
-        TAG: ${{ github.ref_name }}
+        TAG: ci-test-draft
       run: |
         ls -l packages
         # the release already exists if the tag was created on GitHub's release page
         if gh release view "$TAG" > /dev/null 2>&1; then
           gh release upload "$TAG" packages/* --clobber
         else
-          options=(--verify-tag --title "$TAG" --generate-notes)
+          options=(--draft --title "$TAG" --generate-notes)
           if [[ "$TAG" == *-* ]]; then
             options+=(--prerelease)
           fi
