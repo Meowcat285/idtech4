@@ -61,7 +61,6 @@ void		Mem_GetFrameStats( memoryStats_t &allocs, memoryStats_t &frees );
 void		Mem_GetStats( memoryStats_t &stats );
 void		Mem_Dump_f( const class idCmdArgs &args );
 void		Mem_DumpCompressed_f( const class idCmdArgs &args );
-void		Mem_AllocDefragBlock( void );
 
 
 #ifndef ID_DEBUG_MEMORY

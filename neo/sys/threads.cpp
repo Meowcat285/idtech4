@@ -34,6 +34,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/sys_public.h"
 
+#include <thread>
+
 // the names that these had in SDL2
 #define SDL_mutex SDL_Mutex
 #define SDL_cond SDL_Condition
@@ -68,6 +70,34 @@ Sys_Sleep
 */
 void Sys_Sleep(int msec) {
 	SDL_Delay(msec);
+}
+
+/*
+==============
+Sys_Microseconds
+==============
+*/
+uint64_t Sys_Microseconds() {
+	return (uint64_t)(Sys_MillisecondsPrecise() * 1000.0);
+}
+
+/*
+==============
+Sys_Yield
+==============
+*/
+void Sys_Yield() {
+	std::this_thread::yield();
+}
+
+/*
+==============
+Sys_GetLogicalCpuCores
+==============
+*/
+int Sys_GetLogicalCpuCores() {
+	int cores = SDL_GetNumLogicalCPUCores();
+	return cores > 0 ? cores : 1;
 }
 
 /*
@@ -223,10 +253,16 @@ void Sys_TriggerEvent(int index) {
 Sys_CreateThread
 ==================
 */
-void Sys_CreateThread(xthread_t function, void *parms, xthreadInfo& info, const char *name) {
+void Sys_CreateThread(xthread_t function, void *parms, xthreadInfo& info, const char *name, int stackSize) {
 	Sys_EnterCriticalSection();
 
-	SDL_Thread *t = SDL_CreateThread(function, name, parms);
+	SDL_PropertiesID props = SDL_CreateProperties();
+	SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)function);
+	SDL_SetPointerProperty(props, SDL_PROP_THREAD_CREATE_USERDATA_POINTER, parms);
+	SDL_SetStringProperty(props, SDL_PROP_THREAD_CREATE_NAME_STRING, name);
+	SDL_SetNumberProperty(props, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, stackSize);
+	SDL_Thread *t = SDL_CreateThreadWithProperties(props);
+	SDL_DestroyProperties(props);
 
 	if (!t) {
 		common->Error("ERROR: SDL_thread for '%s' failed\n", name);
@@ -327,4 +363,151 @@ bool Sys_IsMainThread() {
 	// if this is called before mainThreadID is set, we haven't created
 	// any threads yet so it should be the main thread
 	return true;
+}
+
+/*
+======================================================
+mutexes and signals for idSysMutex and idSysSignal
+
+SDL's mutexes are recursive on every platform, like the critical sections of Windows
+======================================================
+*/
+
+/*
+==================
+Sys_MutexCreate
+==================
+*/
+sysMutex_t *Sys_MutexCreate() {
+	SDL_mutex *mutex = SDL_CreateMutex();
+	if (!mutex) {
+		Sys_Error("SDL_CreateMutex failed: %s", SDL_GetError());
+	}
+	return (sysMutex_t *)mutex;
+}
+
+/*
+==================
+Sys_MutexDestroy
+==================
+*/
+void Sys_MutexDestroy(sysMutex_t *mutex) {
+	SDL_DestroyMutex((SDL_mutex *)mutex);
+}
+
+/*
+==================
+Sys_MutexLock
+returns false if the mutex is locked by another thread and blocking is false
+==================
+*/
+bool Sys_MutexLock(sysMutex_t *mutex, bool blocking) {
+	if (!blocking)
+		return SDL_TryLockMutex((SDL_mutex *)mutex);
+
+	SDL_LockMutex((SDL_mutex *)mutex);
+	return true;
+}
+
+/*
+==================
+Sys_MutexUnlock
+==================
+*/
+void Sys_MutexUnlock(sysMutex_t *mutex) {
+	SDL_UnlockMutex((SDL_mutex *)mutex);
+}
+
+struct sysSignal_t {
+	SDL_mutex	*mutex;
+	SDL_cond	*cond;
+	bool		manualReset;	// stays raised until Sys_SignalClear(), otherwise until one thread waited for it
+	bool		raised;
+};
+
+/*
+==================
+Sys_SignalCreate
+==================
+*/
+sysSignal_t *Sys_SignalCreate(bool manualReset) {
+	sysSignal_t *signal = new sysSignal_t;
+	signal->mutex = SDL_CreateMutex();
+	signal->cond = SDL_CreateCond();
+	signal->manualReset = manualReset;
+	signal->raised = false;
+	if (!signal->mutex || !signal->cond) {
+		Sys_Error("Creating a signal failed: %s", SDL_GetError());
+	}
+	return signal;
+}
+
+/*
+==================
+Sys_SignalDestroy
+==================
+*/
+void Sys_SignalDestroy(sysSignal_t *signal) {
+	SDL_DestroyCond(signal->cond);
+	SDL_DestroyMutex(signal->mutex);
+	delete signal;
+}
+
+/*
+==================
+Sys_SignalRaise
+==================
+*/
+void Sys_SignalRaise(sysSignal_t *signal) {
+	SDL_LockMutex(signal->mutex);
+	signal->raised = true;
+	if (signal->manualReset) {
+		SDL_BroadcastCondition(signal->cond);
+	} else {
+		SDL_CondSignal(signal->cond);
+	}
+	SDL_UnlockMutex(signal->mutex);
+}
+
+/*
+==================
+Sys_SignalClear
+==================
+*/
+void Sys_SignalClear(sysSignal_t *signal) {
+	SDL_LockMutex(signal->mutex);
+	signal->raised = false;
+	SDL_UnlockMutex(signal->mutex);
+}
+
+/*
+==================
+Sys_SignalWait
+timeout is in milliseconds, negative waits forever. returns false if the signal wasn't raised in time
+==================
+*/
+bool Sys_SignalWait(sysSignal_t *signal, int timeout) {
+	Uint64 end = SDL_GetTicks() + Max(timeout, 0);
+
+	SDL_LockMutex(signal->mutex);
+
+	// waiting for a condition can end without a reason, so it has to be checked every time
+	while (!signal->raised) {
+		if (timeout < 0) {
+			SDL_CondWait(signal->cond, signal->mutex);
+			continue;
+		}
+		Uint64 now = SDL_GetTicks();
+		if (now >= end)
+			break;
+		SDL_WaitConditionTimeout(signal->cond, signal->mutex, (Sint32)(end - now));
+	}
+
+	bool raised = signal->raised;
+	if (raised && !signal->manualReset)
+		signal->raised = false;
+
+	SDL_UnlockMutex(signal->mutex);
+
+	return raised;
 }
