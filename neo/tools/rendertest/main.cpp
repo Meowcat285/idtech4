@@ -75,8 +75,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <memory>
 
 #ifdef __APPLE__
-// in MetalLayer.mm. Returns the CAMetalLayer of an NSView, after setting its size in pixels
-void *	Sys_GetMetalLayer( void *view, int width, int height );
+// in MetalLayer.mm. Returns the CAMetalLayer of an NSView
+void *		Sys_GetMetalLayer( void *view );
+std::string	Sys_DescribeMetalLayer( void *view );
+int			Sys_TestMetalLayer( void *view, int width, int height, int count );
 #endif
 
 /*
@@ -110,6 +112,8 @@ protected:
 	virtual void				wheelEvent( QWheelEvent *event ) override;
 
 private:
+	static const int			MAX_MISSED_FRAMES = 10;
+
 	idGraphicsDevice &			device;
 	idTestScene &				scene;
 	std::unique_ptr<idTestView>	view;
@@ -117,11 +121,12 @@ private:
 	testCamera_t				camera;
 	QPointF						lastMouse;
 	bool						failed = false;
+	int							missedFrames = 0;
 #ifdef RENDERTEST_QT_VULKAN
 	QVulkanInstance				vulkanInstance;
 #endif
 
-	bool						CreateViewport( const QSize &pixels );
+	bool						CreateViewport();
 };
 
 /*
@@ -167,12 +172,12 @@ void idRenderWindow::Shutdown() {
 idRenderWindow::CreateViewport
 ================
 */
-bool idRenderWindow::CreateViewport( const QSize &pixels ) {
+bool idRenderWindow::CreateViewport() {
 	graphicsWindow_t window;
 #if defined( _WIN32 )
 	window.handle = (void *)winId();
 #elif defined( __APPLE__ )
-	window.handle = Sys_GetMetalLayer( (void *)winId(), pixels.width(), pixels.height() );
+	window.handle = Sys_GetMetalLayer( (void *)winId() );
 #else
 	window.createVulkanSurface = [this]( void *instance ) -> uint64_t {
 		if ( !vulkanInstance.isValid() ) {
@@ -187,6 +192,7 @@ bool idRenderWindow::CreateViewport( const QSize &pixels ) {
 #endif
 	std::string error;
 	viewport.reset( device.CreateViewport( window, error ) );
+	missedFrames = 0;
 	if ( !viewport ) {
 		failed = true;		// it would fail in every frame
 		if ( onError ) {
@@ -206,16 +212,26 @@ bool idRenderWindow::Render( int numObjects, int time, bool vsync ) {
 	if ( !isExposed() || pixels.isEmpty() || failed || !view ) {
 		return false;
 	}
-	if ( !viewport && !CreateViewport( pixels ) ) {
+	if ( !viewport && !CreateViewport() ) {
 		return false;
 	}
-#ifdef __APPLE__
-	Sys_GetMetalLayer( (void *)winId(), pixels.width(), pixels.height() );
-#endif
 	nvrhi::IFramebuffer *framebuffer = viewport->BeginFrame( pixels.width(), pixels.height(), vsync );
 	if ( framebuffer == NULL ) {
+		// normal while the window changes, but it can also mean that the driver never has an image
+		if ( ++missedFrames == MAX_MISSED_FRAMES ) {
+			failed = true;
+			viewport.reset();
+			if ( onError ) {
+				QString error = QString( "The driver had no image for the window %1 times in a row." ).arg( MAX_MISSED_FRAMES );
+#ifdef __APPLE__
+				error += "\n" + QString::fromStdString( Sys_DescribeMetalLayer( (void *)winId() ) );
+#endif
+				onError( error );
+			}
+		}
 		return false;
 	}
+	missedFrames = 0;
 	viewport->EndFrame( scene.Draw( *view, camera, numObjects, time, framebuffer ) );
 	return true;
 }
@@ -241,9 +257,13 @@ idRenderWindow::exposeEvent
 */
 void idRenderWindow::exposeEvent( QExposeEvent *event ) {
 	// draw right away, so that resizing doesn't show old or empty contents until the next frame
+#ifndef __APPLE__
+	// On macOS this happens in the middle of a Core Animation transaction, where a driver that waits
+	// for an image would stop the whole program. There the timer draws the next frame
 	if ( isExposed() && onExpose ) {
 		onExpose();
 	}
+#endif
 }
 
 /*
@@ -305,6 +325,7 @@ public:
 	QDockWidget *				topDock;
 	QString						otherApi;			// for a comparison, empty if there is no other one
 	QString						shaderError;
+	QString						viewportError;
 	bool						animate = true;
 
 private:
@@ -366,7 +387,11 @@ idRenderTestWindow::idRenderTestWindow( idGraphicsDevice &graphicsDevice, idTest
 	top = new idRenderWindow( device, scene, topCamera );
 	for ( idRenderWindow *window : { perspective, top } ) {
 		window->onExpose = [this]() { Frame(); };
-		window->onError = [this]( const QString &error ) { ShowReport( "The viewport doesn't work: " + error ); };
+		window->onError = [this]( const QString &error ) {
+			viewportError = "The viewport doesn't work: " + error + "\n";
+			fprintf( stderr, "%s", qPrintable( viewportError ) );
+			ShowReport( GetSystemReport() );
+		};
 	}
 
 	QWidget *container = QWidget::createWindowContainer( perspective, this );
@@ -641,6 +666,7 @@ QString idRenderTestWindow::GetSystemReport() const {
 		text += QString( "Viewport: %1 x %2 pixels at %3 Hz\n" ).arg( window->PixelSize().width() ).arg( window->PixelSize().height() )
 					.arg( window->screen()->refreshRate(), 0, 'f', 0 );
 	}
+	text += viewportError;
 	text += QString( "Graphics errors: %1\n" ).arg( idGraphicsDevice::GetErrorCount() );
 	return text;
 }
@@ -765,12 +791,54 @@ static int SelfTest( idRenderTestWindow &window, idTestScene &scene, const QStri
 	return problems;
 }
 
+#ifdef __APPLE__
+/*
+================
+LayerTest
+
+GitHub's Macs have no graphics card that KosmicKrisp works with, but this part can be tested there
+================
+*/
+static int LayerTest() {
+	QMainWindow window;
+	QWindow *views[2];
+	for ( QWindow *&view : views ) {
+		view = new QWindow;
+		view->setSurfaceType( QSurface::MetalSurface );
+	}
+	window.setCentralWidget( QWidget::createWindowContainer( views[0] ) );
+	QDockWidget *dock = new QDockWidget;
+	dock->setWidget( QWidget::createWindowContainer( views[1] ) );
+	window.addDockWidget( Qt::RightDockWidgetArea, dock );
+	window.resize( 800, 500 );
+	window.show();
+
+	QElapsedTimer timer;
+	timer.start();
+	while ( timer.elapsed() < 1500 ) {
+		QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+	}
+	int problems = 0;
+	for ( QWindow *view : views ) {
+		const QSize pixels = view->size() * view->devicePixelRatio();
+		const int images = Sys_TestMetalLayer( (void *)view->winId(), pixels.width(), pixels.height(), 20 );
+		printf( "%d of 20 images, %s\n", images, Sys_DescribeMetalLayer( (void *)view->winId() ).c_str() );
+		problems += images != 20;
+	}
+	return problems;
+}
+#endif
+
 /*
 ================
 main
 ================
 */
 int main( int argc, char **argv ) {
+#ifdef __APPLE__
+	// Qt can hold back images until its own drawing is done, which a Vulkan driver doesn't know about
+	qputenv( "QT_MTL_NO_TRANSACTION", "1" );
+#endif
 	QApplication app( argc, argv );
 	app.setApplicationName( "rendertest" );
 
@@ -789,6 +857,10 @@ int main( int argc, char **argv ) {
 	const QCommandLineOption selfTestOption( "selftest", "Test everything, save pictures in this directory and quit.", "directory" );
 	const QCommandLineOption shadersOption( "shaders", "Directory with the shaders.", "directory" );
 	parser.addOptions( { apiOption, softwareOption, validationOption, measureOption, selfTestOption, shadersOption } );
+#ifdef __APPLE__
+	const QCommandLineOption layerTestOption( "layertest", "Test if Metal can draw to two docked windows, without Vulkan, and quit." );
+	parser.addOption( layerTestOption );
+#endif
 	parser.process( app );
 
 	const QString program = QCoreApplication::applicationDirPath();
@@ -821,6 +893,12 @@ int main( int argc, char **argv ) {
 		shaders = RENDERTEST_SOURCE_DIR "/shaders";
 	}
 	shaders = QDir( shaders ).absolutePath();
+
+#ifdef __APPLE__
+	if ( parser.isSet( layerTestOption ) ) {
+		return LayerTest();
+	}
+#endif
 
 	// destroyed in the opposite order
 	std::string							error;

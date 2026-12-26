@@ -429,6 +429,10 @@ idGraphicsViewport *idGraphicsDevice_VK::CreateViewport( const graphicsWindow_t 
 	result = instance.createWin32SurfaceKHR( &info, NULL, &surface );
 #elif defined( __APPLE__ )
 	const vk::MetalSurfaceCreateInfoEXT info( {}, (const CAMetalLayer *)window.handle );
+	if ( window.handle == NULL ) {
+		error = "The window has no Metal layer.";
+		return NULL;
+	}
 	result = instance.createMetalSurfaceEXT( &info, NULL, &surface );
 #else
 	surface = vk::SurfaceKHR( (VkSurfaceKHR)window.createVulkanSurface( (VkInstance)instance ) );
@@ -602,16 +606,28 @@ nvrhi::IFramebuffer *idGraphicsViewport_VK::BeginFrame( int width, int height, b
 
 	WaitForOldFrame();
 
+#ifdef __APPLE__
+	// KosmicKrisp already waits up to a second before it looks at this. With more, it never returns if
+	// the layer of the window can't have images
+	const uint64_t timeout = 0;
+#else
+	const uint64_t timeout = 1000000000;
+#endif
+
 	// the window can change its size at any time, also between these calls
 	for ( int attempt = 0; attempt < 2; attempt++ ) {
 		if ( outdated && !CreateSwapChain() ) {
 			return NULL;
 		}
 		const vk::Semaphore semaphore = acquired[frameNum % ( FRAMES_IN_FLIGHT + 1 )];
-		const vk::Result result = vulkan.vulkanDevice.acquireNextImageKHR( swapChain, UINT64_MAX, semaphore, nullptr, &imageIndex );
+		const vk::Result result = vulkan.vulkanDevice.acquireNextImageKHR( swapChain, timeout, semaphore, nullptr, &imageIndex );
 		if ( result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR ) {
 			vulkan.nvrhiDevice->queueWaitForSemaphore( nvrhi::CommandQueue::Graphics, semaphore, 0 );
 			return images[imageIndex].framebuffer;
+		}
+		if ( result == vk::Result::eNotReady || result == vk::Result::eTimeout ) {
+			fprintf( stderr, "vkAcquireNextImageKHR: %s\n", vk::to_string( result ).c_str() );
+			return NULL;
 		}
 		if ( result != vk::Result::eErrorOutOfDateKHR ) {
 			graphicsMessages.message( nvrhi::MessageSeverity::Error, ( "Can't get the next image of the window: " + vk::to_string( result ) ).c_str() );

@@ -44,14 +44,15 @@ jobs:
     - name: Self test
       run: |
         otool -L build/rendertest-release/rendertest.app/Contents/Frameworks/*.dylib
+        build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --layertest
+        # KosmicKrisp needs Metal 4. These machines are virtual, and might not have it
         cat > probe.swift <<'EOF'
         import Metal
-        for d in MTLCopyAllDevices() {
-          print(d.name, "Apple7:", d.supportsFamily(.apple7), "Metal3:", d.supportsFamily(.metal3), "Metal4:", d.supportsFamily(.metal4))
-        }
+        let device = MTLCreateSystemDefaultDevice()
+        print(device?.name ?? "no Metal device", device?.supportsFamily(.metal4) == true ? "has Metal 4" : "without it")
         EOF
-        swift probe.swift
-        export VK_LOADER_DEBUG=error,warn,driver
+        swift probe.swift | tee probe.txt
+        grep -q "has Metal 4" probe.txt || { echo "::notice::No Vulkan on this machine, so the rest of the self test was skipped"; exit 0; }
         build/rendertest-release/rendertest.app/Contents/MacOS/rendertest --selftest selftest &
         PID=$!
         # if it hangs, show where
