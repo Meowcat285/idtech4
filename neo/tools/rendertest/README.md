@@ -41,7 +41,19 @@ without timers still get a GPU time from "one frame at a time", where it's the t
 
 KosmicKrisp got much faster in 2026. The driver of Vulkan SDK 1.4.341 (February) creates a Metal heap and a buffer
 for every draw call whose constants change, and only does so in `vkQueueSubmit`. Since May it takes that memory from a
-pool. `build.py` doesn't use SDKs from before 1.4.363.
+pool. `build.py` doesn't use SDKs from before 1.4.363, or a Mesa from before 26.2.
+
+Frames per second on an M5 Pro, without waiting for the display:
+
+| Draw calls | SDK 1.4.341 | Mesa 26.3.3 |
+| --- | --- | --- |
+| 3,092 | 33 | 204 |
+| 12,092 | 9 | 171 |
+| 24,668 | 4 | 85 |
+| 24,668 with the same constants | not measured | 154 |
+| the same cubes instanced (98) | not measured | 210 |
+
+So the remaining cost of a draw call is mostly on the CPU, and most of that comes from giving each one its own constants.
 
 ## When a driver doesn't answer
 
@@ -74,7 +86,7 @@ These files, in the app:
 The app also has to set `VK_DRIVER_FILES` to that JSON file before it loads Vulkan, so that it doesn't pick up a
 driver that happens to be installed. Players don't have to install anything, but they need macOS 26 and Apple silicon.
 
-The driver has to come from LunarG's Vulkan SDK. It only depends on libraries that are part of macOS. Homebrew's
+The driver has to come from LunarG's Vulkan SDK 1.4.363 or newer. It only depends on libraries that are part of macOS. Homebrew's
 depends on other Homebrew libraries, so it only works on Macs that have those.
 
 ## Credits

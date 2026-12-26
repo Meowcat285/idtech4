@@ -74,8 +74,9 @@ LINUX_PACKAGES = {
 	),
 }
 
-# the oldest Vulkan SDK for macOS that has a fast enough KosmicKrisp driver
+# the oldest Vulkan SDK and Mesa for macOS that have a fast enough KosmicKrisp driver
 VULKAN_SDK_VERSION = [1, 4, 363]
+MESA_VERSION = [26, 2]
 
 # commands that need Qt
 QT_COMMANDS = ("editor", "launcher", "rendertest")
@@ -245,7 +246,10 @@ def find_vulkan():
 	sdks = [sdk for sdk in sdks if qt_version(sdk) == [0] or qt_version(sdk) >= VULKAN_SDK_VERSION]
 	# LunarG's SDK before Homebrew's, because its driver also runs on computers without Homebrew
 	candidates = [(sdk, sdk) for sdk in sdks]
-	candidates.append((Path(output(["brew", "--prefix", "vulkan-loader"])), Path(output(["brew", "--prefix", "mesa"]))))
+	# Homebrew's prefix is a link to a directory with the version as its name
+	mesa = Path(output(["brew", "--prefix", "mesa"])).resolve()
+	if qt_version(mesa / "lib") >= MESA_VERSION:
+		candidates.append((Path(output(["brew", "--prefix", "vulkan-loader"])), mesa))
 	for loader, driver in candidates:
 		files = (loader / "lib" / "libvulkan.1.dylib", driver / "lib" / "libvulkan_kosmickrisp.dylib")
 		if all(file.is_file() for file in files):
