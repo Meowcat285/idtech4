@@ -70,8 +70,8 @@ it the place for default settings and key bindings of the game.
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
-| `script/` | scripts, starting with `main.script` |
-| `maps/` | maps, each with an optional script of the same name |
+| `script/` | scripts |
+| `maps/` | maps and their scripts |
 | `guis/` | GUIs |
 | `strings/` | translated texts |
 
@@ -80,16 +80,11 @@ engine and the sample have one definition per file, in a file with the same name
 
 ## Scripts
 
-`script/main.script` is compiled at startup and includes the other scripts of the project. It has
-to have a `game_main` function. `script/engine.script` has the script objects of the framework.
+The rules of a game and its own kinds of entities are written in AngelScript, in `.as` files in `script/` and `maps/`.
+[Scripting.md](./Scripting.md) describes how.
 
-When a map starts, the `main` function in `maps/<name>.script` runs.
-
-Every event of the C++ code can be called from scripts without declaring it first.
-The `const idEventDef` lines in `neo/game/` show which ones there are.
-
-A new kind of entity is a script object together with an entity definition that uses it. In the
-sample, `def/relay_core.def` and `script/core.script` make a power core that can be picked up.
+A new kind of entity is a script class together with an entity definition that uses it. In the
+sample, `def/relay_core.def` and `script/RelayCore.as` make a power core that can be picked up.
 
 ### The player
 
@@ -105,12 +100,12 @@ entityDef player {
 }
 ```
 
-| Script event | |
+| Script function | |
 | --- | --- |
-| `giveItem( name, count )`, `removeItem( name, count )`, `getItemCount( name )` | the inventory |
-| `setHudParm( name, value )` | sets `gui::name` in the HUD |
-| `hudEvent( name )` | runs `onNamedEvent name` in the HUD |
-| `getButtons()`, `getMove()`, `getViewAngles()` | what the player is doing |
+| `GiveItem( name, count )`, `RemoveItem( name, count )`, `GetItemCount( name )` | the inventory |
+| `SetHudParm( name, value )` | sets `gui::name` in the HUD |
+| `HudEvent( name )` | runs `onNamedEvent name` in the HUD |
+| `GetButtons()`, `GetMove()`, `GetViewAngles()` | what the player is doing |
 
 The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::inventory_<item>`.
 
