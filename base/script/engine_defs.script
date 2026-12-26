@@ -1,0 +1,133 @@
+/***********************************************************************
+
+engine_defs.script
+
+Constants that match the ones in the game code. This file is included into
+every script. The events that scripts can call are declared by the engine, so
+there is no list of them here.
+
+***********************************************************************/
+
+#ifndef __ENGINE_DEFS__
+#define __ENGINE_DEFS__
+
+#define true					1
+#define false					0
+#define TRUE					1
+#define FALSE					0
+
+#define GAME_FPS				60
+#define GAME_FRAMETIME			0.016
+
+#define M_PI					3.1415926535
+
+// move directions, for sys.move() and the movedir key
+#define UP						-1
+#define DOWN					-2
+#define LEFT					-3
+#define RIGHT					-4
+#define FORWARD					-5
+#define BACK					-6
+#define REL_UP					-7
+#define REL_DOWN				-8
+#define REL_LEFT				-9
+#define REL_RIGHT				-10
+#define REL_FORWARD				-11
+#define REL_BACK				-12
+
+// axis
+#define X_AXIS					0
+#define Y_AXIS					1
+#define Z_AXIS					2
+
+// signals, for sys.onSignal()
+#define SIG_TOUCH				0		// object was touched
+#define SIG_USE					1		// object was used
+#define SIG_TRIGGER				2		// object was activated
+#define SIG_REMOVED				3		// object was removed from the game
+#define SIG_DAMAGE				4		// object was damaged
+#define SIG_BLOCKED				5		// object was blocked
+#define SIG_MOVER_POS1			6		// mover at position 1 (door closed)
+#define SIG_MOVER_POS2			7		// mover at position 2 (door open)
+#define SIG_MOVER_1TO2			8		// mover changing from position 1 to 2
+#define SIG_MOVER_2TO1			9		// mover changing from position 2 to 1
+
+// sound channels
+#define SND_CHANNEL_ANY			0
+#define SND_CHANNEL_VOICE		1
+#define SND_CHANNEL_VOICE2		2
+#define SND_CHANNEL_BODY		3
+#define SND_CHANNEL_BODY2		4
+#define SND_CHANNEL_BODY3		5
+#define SND_CHANNEL_WEAPON		6
+#define SND_CHANNEL_ITEM		7
+#define SND_CHANNEL_GUI			8
+#define SND_CHANNEL_MUSIC		9
+
+// animation channels
+#define ANIMCHANNEL_ALL			0
+#define ANIMCHANNEL_TORSO		1
+#define ANIMCHANNEL_LEGS		2
+#define ANIMCHANNEL_HEAD		3
+#define ANIMCHANNEL_EYELIDS		4
+
+// joint modifiers, for setJointPos() and setJointAngle()
+#define JOINTMOD_NONE			0		// no modification
+#define JOINTMOD_LOCAL			1		// modifies the joint in joint local space
+#define JOINTMOD_LOCAL_OVERRIDE	2		// sets the joint in joint local space
+#define JOINTMOD_WORLD			3		// modifies the joint in model space
+#define JOINTMOD_WORLD_OVERRIDE	4		// sets the joint in model space
+
+// contents, for traces and setContents()
+#define CONTENTS_SOLID			1		// an eye is never valid in a solid
+#define CONTENTS_OPAQUE			2		// blocks visibility for AI
+#define CONTENTS_WATER			4		// used for water
+#define CONTENTS_PLAYERCLIP		8		// solid to players
+#define CONTENTS_MONSTERCLIP	16		// solid to monsters
+#define CONTENTS_MOVEABLECLIP	32		// solid to moveable entities
+#define CONTENTS_IKCLIP			64		// solid to IK
+#define CONTENTS_BODY			256		// used for actors
+#define CONTENTS_PROJECTILE		512		// used for projectiles
+#define CONTENTS_CORPSE			1024	// used for dead bodies
+#define CONTENTS_RENDERMODEL	2048	// used for render models for collision detection
+#define CONTENTS_TRIGGER		4096	// used for triggers
+
+#define MASK_SOLID				( CONTENTS_SOLID )
+#define MASK_MONSTERSOLID		( CONTENTS_SOLID | CONTENTS_MONSTERCLIP | CONTENTS_BODY )
+#define MASK_PLAYERSOLID		( CONTENTS_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_BODY )
+#define MASK_WATER				( CONTENTS_WATER )
+#define MASK_OPAQUE				( CONTENTS_OPAQUE )
+#define MASK_SHOT_RENDERMODEL	( CONTENTS_SOLID | CONTENTS_RENDERMODEL )
+#define MASK_SHOT_BOUNDINGBOX	( CONTENTS_SOLID | CONTENTS_BODY )
+
+// getButtons() of the player
+#define BUTTON_ATTACK			1
+#define BUTTON_RUN				2
+#define BUTTON_ZOOM				4
+
+// AI move types
+#define MOVETYPE_DEAD			0
+#define MOVETYPE_ANIM			1
+#define MOVETYPE_SLIDE			2
+#define MOVETYPE_FLY			3
+#define MOVETYPE_STATIC			4
+
+// AI move status
+#define MOVE_STATUS_DONE				0
+#define MOVE_STATUS_MOVING				1
+#define MOVE_STATUS_WAITING				2
+#define MOVE_STATUS_DEST_NOT_FOUND		3
+#define MOVE_STATUS_DEST_UNREACHABLE	4
+#define MOVE_STATUS_BLOCKED_BY_WALL		5
+#define MOVE_STATUS_BLOCKED_BY_OBJECT	6
+#define MOVE_STATUS_BLOCKED_BY_ENEMY	7
+#define MOVE_STATUS_BLOCKED_BY_MONSTER	8
+
+// projectile states
+#define PROJECTILE_SPAWNED		0
+#define PROJECTILE_CREATED		1
+#define PROJECTILE_LAUNCHED		2
+#define PROJECTILE_FIZZLED		3
+#define PROJECTILE_EXPLODED		4
+
+#endif

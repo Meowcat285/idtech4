@@ -82,7 +82,7 @@ protected:
 	} moverCommand_t;
 
 	//
-	// mover directions.  make sure to change script/doom_defs.script if you add any, or change their order
+	// mover directions.  make sure to change script/engine_defs.script if you add any, or change their order
 	//
 	typedef enum {
 		DIR_UP				= -1,
@@ -411,7 +411,6 @@ private:
 	idStr					requires;
 	int						removeItem;
 	idStr					syncLock;
-	int						normalAxisIndex;		// door faces X or Y for spectator teleports
 	idDoor *				companionDoor;
 
 	void					SetAASAreaState( bool closed );
@@ -432,7 +431,6 @@ private:
 	void					Event_Lock( int f );
 	void					Event_IsOpen( void );
 	void					Event_Locked( void );
-	void					Event_SpectatorTouch( idEntity *other, trace_t *trace );
 	void					Event_OpenPortal( void );
 	void					Event_ClosePortal( void );
 };

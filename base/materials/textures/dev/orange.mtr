@@ -1,0 +1,5 @@
+material textures/dev/orange {
+	qer_editorimage	textures/dev/orange.tga
+	bumpmap		_flat
+	diffusemap	textures/dev/orange.tga
+}

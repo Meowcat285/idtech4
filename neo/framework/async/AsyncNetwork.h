@@ -168,7 +168,6 @@ public:
 	static idCVar			clientDownload;					// preferred download policy
 
 	// same message used for offline check and network reply
-	static void				BuildInvalidKeyMsg( idStr &msg, bool valid[ 2 ] );
 
 private:
 	static int				realTime;

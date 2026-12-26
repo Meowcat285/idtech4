@@ -47,14 +47,7 @@ idPlayerView::idPlayerView() {
 	memset( &view, 0, sizeof( view ) );
 	player = NULL;
 	dvMaterial = declManager->FindMaterial( "_scratch" );
-	tunnelMaterial = declManager->FindMaterial( "textures/decals/tunnel" );
-	armorMaterial = declManager->FindMaterial( "armorViewEffect" );
-	berserkMaterial = declManager->FindMaterial( "textures/decals/berserk" );
-	irGogglesMaterial = declManager->FindMaterial( "textures/decals/irblend" );
-	bloodSprayMaterial = declManager->FindMaterial( "textures/decals/bloodspray" );
-	bfgMaterial = declManager->FindMaterial( "textures/decals/bfgvision" );
 	lagoMaterial = declManager->FindMaterial( LAGO_MATERIAL, false );
-	bfgVision = false;
 	dvFinishTime = 0;
 	kickFinishTime = 0;
 	kickAngles.Zero();
@@ -98,14 +91,7 @@ void idPlayerView::Save( idSaveGame *savefile ) const {
 	savefile->WriteMaterial( dvMaterial );
 	savefile->WriteInt( kickFinishTime );
 	savefile->WriteAngles( kickAngles );
-	savefile->WriteBool( bfgVision );
 
-	savefile->WriteMaterial( tunnelMaterial );
-	savefile->WriteMaterial( armorMaterial );
-	savefile->WriteMaterial( berserkMaterial );
-	savefile->WriteMaterial( irGogglesMaterial );
-	savefile->WriteMaterial( bloodSprayMaterial );
-	savefile->WriteMaterial( bfgMaterial );
 	savefile->WriteFloat( lastDamageTime );
 
 	savefile->WriteVec4( fadeColor );
@@ -149,14 +135,7 @@ void idPlayerView::Restore( idRestoreGame *savefile ) {
 	savefile->ReadMaterial( dvMaterial );
 	savefile->ReadInt( kickFinishTime );
 	savefile->ReadAngles( kickAngles );
-	savefile->ReadBool( bfgVision );
 
-	savefile->ReadMaterial( tunnelMaterial );
-	savefile->ReadMaterial( armorMaterial );
-	savefile->ReadMaterial( berserkMaterial );
-	savefile->ReadMaterial( irGogglesMaterial );
-	savefile->ReadMaterial( bloodSprayMaterial );
-	savefile->ReadMaterial( bfgMaterial );
 	savefile->ReadFloat( lastDamageTime );
 
 	savefile->ReadVec4( fadeColor );
@@ -196,7 +175,6 @@ void idPlayerView::ClearEffects() {
 	}
 
 	fadeTime = 0;
-	bfgVision = false;
 }
 
 /*
@@ -229,7 +207,7 @@ void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDict *damageDef )
 		// double vision effect
 		//
 		if ( lastDamageTime > 0.0f && SEC2MS( lastDamageTime ) + IMPULSE_DELAY > gameLocal.time ) {
-			// keep shotgun from obliterating the view
+			// keep rapid hits from obliterating the view
 			return;
 		}
 
@@ -300,75 +278,6 @@ void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDict *damageDef )
 		//
 		lastDamageTime = MS2SEC( gameLocal.time );
 	}
-}
-
-/*
-==================
-idPlayerView::AddBloodSpray
-
-If we need a more generic way to add blobs then we can do that
-but having it localized here lets the material be pre-looked up etc.
-==================
-*/
-void idPlayerView::AddBloodSpray( float duration ) {
-/*
-	if ( duration <= 0 || bloodSprayMaterial == NULL || g_skipViewEffects.GetBool() ) {
-		return;
-	}
-	// visit this for chainsaw
-	screenBlob_t *blob = GetScreenBlob();
-	blob->startFadeTime = gameLocal.time;
-	blob->finishTime = gameLocal.time + ( duration * 1000 );
-	blob->material = bloodSprayMaterial;
-	blob->x = ( gameLocal.random.RandomInt() & 63 ) - 32;
-	blob->y = ( gameLocal.random.RandomInt() & 63 ) - 32;
-	blob->driftAmount = 0.5f + gameLocal.random.CRandomFloat() * 0.5;
-	float scale = ( 256 + ( ( gameLocal.random.RandomInt()&63 ) - 32 ) ) / 256.0f;
-	blob->w = 600 * g_blobSize.GetFloat() * scale;
-	blob->h = 480 * g_blobSize.GetFloat() * scale;
-	float s1 = 0.0f;
-	float t1 = 0.0f;
-	float s2 = 1.0f;
-	float t2 = 1.0f;
-	if ( blob->driftAmount < 0.6 ) {
-		s1 = 1.0f;
-		s2 = 0.0f;
-	} else if ( blob->driftAmount < 0.75 ) {
-		t1 = 1.0f;
-		t2 = 0.0f;
-	} else if ( blob->driftAmount < 0.85 ) {
-		s1 = 1.0f;
-		s2 = 0.0f;
-		t1 = 1.0f;
-		t2 = 0.0f;
-	}
-	blob->s1 = s1;
-	blob->t1 = t1;
-	blob->s2 = s2;
-	blob->t2 = t2;
-*/
-}
-
-/*
-==================
-idPlayerView::WeaponFireFeedback
-
-Called when a weapon fires, generates head twitches, etc
-==================
-*/
-void idPlayerView::WeaponFireFeedback( const idDict *weaponDef ) {
-	int		recoilTime;
-
-	recoilTime = weaponDef->GetInt( "recoilTime" );
-	// don't shorten a damage kick in progress
-	if ( recoilTime && kickFinishTime < gameLocal.time ) {
-		idAngles angles;
-		weaponDef->GetAngles( "recoilAngles", "5 0 0", angles );
-		kickAngles = angles;
-		int	finish = gameLocal.time + g_kickTime.GetFloat() * recoilTime;
-		kickFinishTime = finish;
-	}
-
 }
 
 /*
@@ -443,21 +352,12 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view ) 
 	// place the sound origin for the player
 	gameSoundWorld->PlaceListener( view->vieworg, view->viewaxis, player->entityNumber + 1, gameLocal.time, hud ? hud->State().GetString( "location" ) : "Undefined" );
 
-	// if the objective system is up, don't do normal drawing
-	if ( player->objectiveSystemOpen ) {
-		player->objectiveSystem->Redraw( gameLocal.time );
-		return;
-	}
-
 	// hack the shake in at the very last moment, so it can't cause any consistency problems
 	renderView_t	hackedView = *view;
 	hackedView.viewaxis = hackedView.viewaxis * ShakeAxis();
 
 	gameRenderWorld->RenderScene( &hackedView );
 
-	if ( player->spectating ) {
-		return;
-	}
 
 	// draw screen blobs
 	if ( !pm_thirdPerson.GetBool() && !g_skipViewEffects.GetBool() ) {
@@ -479,50 +379,6 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view ) 
 			}
 		}
 		player->DrawHUD( hud );
-
-		// armor impulse feedback
-		float	armorPulse = ( gameLocal.time - player->lastArmorPulse ) / 250.0f;
-
-		if ( armorPulse > 0.0f && armorPulse < 1.0f ) {
-			renderSystem->SetColor4( 1, 1, 1, 1.0 - armorPulse );
-			renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, armorMaterial );
-		}
-
-
-		// tunnel vision
-		float	health = 0.0f;
-		if ( g_testHealthVision.GetFloat() != 0.0f ) {
-			health = g_testHealthVision.GetFloat();
-		} else {
-			health = player->health;
-		}
-		float alpha = health / 100.0f;
-		if ( alpha < 0.0f ) {
-			alpha = 0.0f;
-		}
-		if ( alpha > 1.0f ) {
-			alpha = 1.0f;
-		}
-
-		if ( alpha < 1.0f  ) {
-			renderSystem->SetColor4( ( player->health <= 0.0f ) ? MS2SEC( gameLocal.time ) : lastDamageTime, 1.0f, 1.0f, ( player->health <= 0.0f ) ? 0.0f : alpha );
-			renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, tunnelMaterial );
-		}
-
-		if ( player->PowerUpActive(BERSERK) ) {
-			int berserkTime = player->inventory.powerupEndTime[ BERSERK ] - gameLocal.time;
-			if ( berserkTime > 0 ) {
-				// start fading if within 10 seconds of going away
-				alpha = (berserkTime < 10000) ? (float)berserkTime / 10000 : 1.0f;
-				renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, alpha );
-				renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, berserkMaterial );
-			}
-		}
-
-		if ( bfgVision ) {
-			renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
-			renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, bfgMaterial );
-		}
 
 	}
 
@@ -564,33 +420,11 @@ void idPlayerView::DoubleVision( idUserInterface *hud, const renderView_t *view,
 	renderSystem->CaptureRenderToImage( "_scratch" );
 	renderSystem->UnCrop();
 
-	// carry red tint if in berserk mode
-	idVec4 color(1, 1, 1, 1);
-	if ( gameLocal.time < player->inventory.powerupEndTime[ BERSERK ] ) {
-		color.y = 0;
-		color.z = 0;
-	}
-
-	renderSystem->SetColor4( color.x, color.y, color.z, 1.0f );
+	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
 	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, shift, 1, 1, 0, dvMaterial );
-	renderSystem->SetColor4( color.x, color.y, color.z, 0.5f );
+	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 0.5f );
 	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 1, 1-shift, 0, dvMaterial );
 }
-
-/*
-===================
-idPlayerView::BerserkVision
-===================
-*/
-void idPlayerView::BerserkVision( idUserInterface *hud, const renderView_t *view ) {
-	renderSystem->CropRenderSize( 512, 256, true );
-	SingleView( hud, view );
-	renderSystem->CaptureRenderToImage( "_scratch" );
-	renderSystem->UnCrop();
-	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
-	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 1, 1, 0, dvMaterial );
-}
-
 
 /*
 =================
@@ -669,36 +503,6 @@ void idPlayerView::ScreenFade() {
 
 /*
 ===================
-idPlayerView::InfluenceVision
-===================
-*/
-void idPlayerView::InfluenceVision( idUserInterface *hud, const renderView_t *view ) {
-
-	float distance = 0.0f;
-	float pct = 1.0f;
-	if ( player->GetInfluenceEntity() ) {
-		distance = ( player->GetInfluenceEntity()->GetPhysics()->GetOrigin() - player->GetPhysics()->GetOrigin() ).Length();
-		if ( player->GetInfluenceRadius() != 0.0f && distance < player->GetInfluenceRadius() ) {
-			pct = distance / player->GetInfluenceRadius();
-			pct = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, pct );
-		}
-	}
-	if ( player->GetInfluenceMaterial() ) {
-		SingleView( hud, view );
-		renderSystem->CaptureRenderToImage( "_currentRender" );
-		renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, pct );
-		renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, player->GetInfluenceMaterial() );
-	} else if ( player->GetInfluenceEntity() == NULL ) {
-		SingleView( hud, view );
-		return;
-	} else {
-		int offset =  25 + sinf( gameLocal.time );
-		DoubleVision( hud, view, pct * offset );
-	}
-}
-
-/*
-===================
 idPlayerView::RenderPlayerView
 ===================
 */
@@ -708,12 +512,8 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud ) {
 	if ( g_skipViewEffects.GetBool() ) {
 		SingleView( hud, view );
 	} else {
-		if ( player->GetInfluenceMaterial() || player->GetInfluenceEntity() ) {
-			InfluenceVision( hud, view );
-		} else if ( gameLocal.time < dvFinishTime ) {
+		if ( gameLocal.time < dvFinishTime ) {
 			DoubleVision( hud, view, dvFinishTime - gameLocal.time );
-		} else if ( player->PowerUpActive( BERSERK ) ) {
-			BerserkVision( hud, view );
 		} else {
 			SingleView( hud, view );
 		}

@@ -1,0 +1,4 @@
+entityDef damage_softfall {
+	"damage"					"5"
+	"knockback"					"0"
+}

@@ -1,0 +1,4 @@
+// surface of collision models that aren't made from a map or a model
+material _tracemodel {
+	collision
+}

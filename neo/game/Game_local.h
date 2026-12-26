@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/containers/LinkList.h"
 #include "idlib/BitMsg.h"
 #include "framework/Game.h"
+#include "ui/UserInterface.h"
 
 #include "gamesys/SaveGame.h"
 #include "physics/Clip.h"
@@ -43,7 +44,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "ai/AAS.h"
 #include "anim/Anim.h"
 #include "Pvs.h"
-#include "MultiplayerGame.h"
 
 #ifdef ID_DEBUG_UNINITIALIZED_MEMORY
 // This is real evil but allows the code to inspect arbitrary class variables.
@@ -127,26 +127,10 @@ enum {
 	GAME_RELIABLE_MESSAGE_REMAP_DECL,
 	GAME_RELIABLE_MESSAGE_SPAWN_PLAYER,
 	GAME_RELIABLE_MESSAGE_DELETE_ENT,
-	GAME_RELIABLE_MESSAGE_CHAT,
-	GAME_RELIABLE_MESSAGE_TCHAT,
-	GAME_RELIABLE_MESSAGE_SOUND_EVENT,
-	GAME_RELIABLE_MESSAGE_SOUND_INDEX,
-	GAME_RELIABLE_MESSAGE_DB,
-	GAME_RELIABLE_MESSAGE_KILL,
-	GAME_RELIABLE_MESSAGE_DROPWEAPON,
 	GAME_RELIABLE_MESSAGE_RESTART,
 	GAME_RELIABLE_MESSAGE_SERVERINFO,
-	GAME_RELIABLE_MESSAGE_TOURNEYLINE,
-	GAME_RELIABLE_MESSAGE_CALLVOTE,
-	GAME_RELIABLE_MESSAGE_CASTVOTE,
-	GAME_RELIABLE_MESSAGE_STARTVOTE,
-	GAME_RELIABLE_MESSAGE_UPDATEVOTE,
 	GAME_RELIABLE_MESSAGE_PORTALSTATES,
 	GAME_RELIABLE_MESSAGE_PORTAL,
-	GAME_RELIABLE_MESSAGE_VCHAT,
-	GAME_RELIABLE_MESSAGE_STARTSTATE,
-	GAME_RELIABLE_MESSAGE_MENU,
-	GAME_RELIABLE_MESSAGE_WARMUPTIME,
 	GAME_RELIABLE_MESSAGE_EVENT
 };
 
@@ -162,6 +146,11 @@ typedef struct {
 	idEntity	*ent;
 	int			dist;
 } spawnSpot_t;
+
+typedef enum {
+	GAME_SP,
+	GAME_MP
+} gameType_t;
 
 //============================================================================
 
@@ -257,7 +246,6 @@ public:
 
 	idStr					sessionCommand;			// a target_sessionCommand can set this to return something to the session
 
-	idMultiplayerGame		mpGame;					// handles rules for standard dm
 
 	idSmokeParticles *		smokeParticles;			// global smoke trails
 	idEditEntities *		editEntities;			// in game editing
@@ -444,7 +432,6 @@ public:
 
 	void					SetPortalState( qhandle_t portal, int blockingBits );
 	void					SaveEntityNetworkEvent( const idEntity *ent, int event, const idBitMsg *msg );
-	void					ServerSendChatMessage( int to, const char *name, const char *text );
 	int						ServerRemapDecl( int clientNum, declType_t type, int index );
 	int						ClientRemapDecl( declType_t type, int index );
 
@@ -485,7 +472,6 @@ private:
 
 	idVec3					gravity;				// global gravity vector
 	gameState_t				gamestate;				// keeps track of whether we're spawning, shutting down, or normal gameplay
-	bool					influenceActive;		// true when a phantasm is happening
 	int						nextGibTime;
 
 	idList<int>				clientDeclRemap[MAX_CLIENTS][DECL_MAX_TYPES];
@@ -500,8 +486,6 @@ private:
 	idEventQueue			savedEventQueue;
 
 	idStaticList<spawnSpot_t, MAX_GENTITIES> spawnSpots;
-	idStaticList<idEntity *, MAX_GENTITIES> initialSpots;
-	int						currentInitialSpot;
 
 	idDict					newInfo;
 
@@ -546,7 +530,7 @@ private:
 	void					ClientShowSnapshot( int clientNum ) const;
 							// call after any change to serverInfo. Will update various quick-access flags
 	void					UpdateServerInfoFlags( void );
-	void					RandomizeInitialSpawns( void );
+	void					FindSpawnSpots( void );
 	static int				sortSpawnPoints( const void *ptr1, const void *ptr2 );
 
 	void					DumpOggSounds( void );
@@ -639,7 +623,7 @@ ID_INLINE int idEntityPtr<type>::GetEntityNum( void ) const {
 
 //
 // these defines work for all startsounds from all entity types
-// make sure to change script/doom_defs.script if you add any channels, or change their order
+// make sure to change script/engine_defs.script if you add any channels, or change their order
 //
 typedef enum {
 	SND_CHANNEL_ANY = SCHANNEL_ANY,
@@ -650,10 +634,8 @@ typedef enum {
 	SND_CHANNEL_BODY3,
 	SND_CHANNEL_WEAPON,
 	SND_CHANNEL_ITEM,
-	SND_CHANNEL_HEART,
-	SND_CHANNEL_PDA,
-	SND_CHANNEL_DEMONIC,
-	SND_CHANNEL_RADIO,
+	SND_CHANNEL_GUI,
+	SND_CHANNEL_MUSIC,
 
 	// internal use only.  not exposed to script or framecommands.
 	SND_CHANNEL_AMBIENT,

@@ -45,7 +45,7 @@ class idRestoreGame;
 ===============================================================================
 */
 
-// screenBlob_t are for the on-screen damage claw marks, etc
+// screenBlob_t are for the on-screen damage marks, etc
 typedef struct {
 	const idMaterial *	material;
 	float				x, y, w, h;
@@ -70,8 +70,6 @@ public:
 
 	void				DamageImpulse( idVec3 localKickDir, const idDict *damageDef );
 
-	void				WeaponFireFeedback( const idDict *weaponDef );
-
 	idAngles			AngleOffset( void ) const;			// returns the current kick angle
 
 	idMat3				ShakeAxis( void ) const;			// returns the current shake angle
@@ -86,16 +84,9 @@ public:
 
 	void				Flash( idVec4 color, int time );
 
-	void				AddBloodSpray( float duration );
-
-	// temp for view testing
-	void				EnableBFGVision( bool b ) { bfgVision = b; };
-
 private:
 	void				SingleView( idUserInterface *hud, const renderView_t *view );
 	void				DoubleVision( idUserInterface *hud, const renderView_t *view, int offset );
-	void				BerserkVision( idUserInterface *hud, const renderView_t *view );
-	void				InfluenceVision( idUserInterface *hud, const renderView_t *view );
 	void				ScreenFade();
 
 	screenBlob_t *		GetScreenBlob();
@@ -108,16 +99,8 @@ private:
 	int					kickFinishTime;		// view kick will be stopped at this time
 	idAngles			kickAngles;
 
-	bool				bfgVision;			//
-
-	const idMaterial *	tunnelMaterial;		// health tunnel vision
-	const idMaterial *	armorMaterial;		// armor damage view effect
-	const idMaterial *	berserkMaterial;	// berserk effect
-	const idMaterial *	irGogglesMaterial;	// ir effect
-	const idMaterial *	bloodSprayMaterial; // blood spray
-	const idMaterial *	bfgMaterial;		// when targeted with BFG
 	const idMaterial *	lagoMaterial;		// lagometer drawing
-	float				lastDamageTime;		// accentuate the tunnel effect for a while
+	float				lastDamageTime;		// stops rapid hits from obliterating the view
 
 	idVec4				fadeColor;			// fade color
 	idVec4				fadeToColor;		// color to fade to

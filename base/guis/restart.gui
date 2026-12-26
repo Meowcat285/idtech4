@@ -1,0 +1,38 @@
+// Shown after the player died in a single player game
+
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	backcolor	0.1, 0.02, 0.02, 1
+	menugui		1
+
+	windowDef Label {
+		rect		60, 130, 520, 60
+		text		"You died"
+		textscale	0.7
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Restart {
+		rect		60, 230, 220, 30
+		text		"Try again"
+		textscale	0.4
+		textaligny	2
+		forecolor	0.8, 0.85, 0.9, 1
+		hovercolor	1, 0.7, 0.3, 1
+		onAction {
+			set "cmd" "restart" ;
+		}
+	}
+
+	windowDef Quit {
+		rect		60, 270, 220, 30
+		text		"Quit"
+		textscale	0.4
+		textaligny	2
+		forecolor	0.8, 0.85, 0.9, 1
+		hovercolor	1, 0.7, 0.3, 1
+		onAction {
+			set "cmd" "quit" ;
+		}
+	}
+}

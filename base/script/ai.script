@@ -1,0 +1,34 @@
+/***********************************************************************
+
+ai.script
+
+Base for the script objects of AI characters. The engine sets the variables
+every frame.
+
+***********************************************************************/
+
+#ifndef __AI_SCRIPT__
+#define __AI_SCRIPT__
+
+object ai_base {
+	boolean		AI_TALK;
+	boolean		AI_DAMAGE;
+	boolean		AI_PAIN;
+	float		AI_SPECIAL_DAMAGE;
+	boolean		AI_DEAD;
+	boolean		AI_ENEMY_VISIBLE;
+	boolean		AI_ENEMY_IN_FOV;
+	boolean		AI_ENEMY_DEAD;
+	boolean		AI_MOVE_DONE;
+	boolean		AI_ONGROUND;
+	boolean		AI_ACTIVATED;
+	boolean		AI_FORWARD;
+	boolean		AI_JUMP;
+	boolean		AI_BLOCKED;
+	boolean		AI_DEST_UNREACHABLE;
+	boolean		AI_HIT_ENEMY;
+	boolean		AI_OBSTACLE_IN_PATH;
+	boolean		AI_PUSHED;
+};
+
+#endif

@@ -3109,7 +3109,6 @@ CLASS_DECLARATION( idMover_Binary, idDoor )
 	EVENT( EV_Door_IsOpen,				idDoor::Event_IsOpen )
 	EVENT( EV_Door_IsLocked,			idDoor::Event_Locked )
 	EVENT( EV_ReachedPos,				idDoor::Event_Reached_BinaryMover )
-	EVENT( EV_SpectatorTouch,			idDoor::Event_SpectatorTouch )
 	EVENT( EV_Mover_OpenPortal,			idDoor::Event_OpenPortal )
 	EVENT( EV_Mover_ClosePortal,		idDoor::Event_ClosePortal )
 END_CLASS
@@ -3134,7 +3133,6 @@ idDoor::idDoor( void ) {
 	removeItem = 0;
 	syncLock.Clear();
 	companionDoor = NULL;
-	normalAxisIndex = 0;
 }
 
 /*
@@ -3171,7 +3169,6 @@ void idDoor::Save( idSaveGame *savefile ) const {
 	savefile->WriteString( requires );
 	savefile->WriteInt( removeItem );
 	savefile->WriteString( syncLock );
-	savefile->WriteInt( normalAxisIndex );
 
 	savefile->WriteClipModel( trigger );
 	savefile->WriteClipModel( sndTrigger );
@@ -3200,7 +3197,6 @@ void idDoor::Restore( idRestoreGame *savefile ) {
 	savefile->ReadString( requires );
 	savefile->ReadInt( removeItem );
 	savefile->ReadString( syncLock );
-	savefile->ReadInt( normalAxisIndex );
 
 	savefile->ReadClipModel( trigger );
 	savefile->ReadClipModel( sndTrigger );
@@ -3613,7 +3609,6 @@ void idDoor::CalcTriggerBounds( float size, idBounds &bounds ) {
 			best = i;
 		}
 	}
-	normalAxisIndex = best;
 	bounds[0][ best ] -= size;
 	bounds[1][ best ] += size;
 	bounds[0] -= GetPhysics()->GetOrigin();
@@ -3815,40 +3810,6 @@ void idDoor::Event_Touch( idEntity *other, trace_t *trace ) {
 			StartSound( "snd_locked", SND_CHANNEL_ANY, 0, false, NULL );
 			nextSndTriggerTime = gameLocal.time + 10000;
 		}
-	}
-}
-
-/*
-================
-idDoor::Event_SpectatorTouch
-================
-*/
-void idDoor::Event_SpectatorTouch( idEntity *other, trace_t *trace ) {
-	idVec3		contact, translate, normal;
-	idBounds	bounds;
-	idPlayer	*p;
-
-	assert( other && other->IsType( idPlayer::Type ) && static_cast< idPlayer * >( other )->spectating );
-
-	p = static_cast< idPlayer * >( other );
-	// avoid flicker when stopping right at clip box boundaries
-	if ( p->lastSpectateTeleport > gameLocal.time - 1000 ) {
-		return;
-	}
-	if ( trigger && !IsOpen() ) {
-		// teleport to the other side, center to the middle of the trigger brush
-		bounds = trigger->GetAbsBounds();
-		contact = trace->endpos - bounds.GetCenter();
-		translate = bounds.GetCenter();
-		normal.Zero();
-		normal[ normalAxisIndex ] = 1.0f;
-		if ( normal * contact > 0 ) {
-			translate[ normalAxisIndex ] += ( bounds[ 0 ][ normalAxisIndex ] - translate[ normalAxisIndex ] ) * 0.5f;
-		} else {
-			translate[ normalAxisIndex ] += ( bounds[ 1 ][ normalAxisIndex ] - translate[ normalAxisIndex ] ) * 0.5f;
-		}
-		p->SetOrigin( translate );
-		p->lastSpectateTeleport = gameLocal.time;
 	}
 }
 

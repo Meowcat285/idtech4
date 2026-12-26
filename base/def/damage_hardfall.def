@@ -1,0 +1,4 @@
+entityDef damage_hardfall {
+	"damage"					"25"
+	"knockback"					"0"
+}

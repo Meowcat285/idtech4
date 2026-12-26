@@ -54,8 +54,11 @@ If you have questions concerning this license or the applicable additional terms
 	#define ID__TIME__  __TIME__
 #endif
 
-// paths
+// folder with the content that comes with the engine
 #define	BASE_GAMEDIR					"base"
+
+// game library for projects that don't bring their own
+#define	GAME_LIBRARY					"game"
 
 // filenames
 #ifndef CONFIG_FILE
@@ -66,12 +69,7 @@ If you have questions concerning this license or the applicable additional terms
 #define SOURCE_CODE_BASE_FOLDER			"neo"
 
 
-// default idnet host address
-#ifndef IDNET_HOST
-	#define IDNET_HOST					"idnet.ua-corp.com"
-#endif
-
-// default idnet master port
+// default master server port
 #ifndef IDNET_MASTER_PORT
 	#define IDNET_MASTER_PORT			"27650"
 #endif
@@ -107,18 +105,5 @@ If you have questions concerning this license or the applicable additional terms
 
 // win32 info
 #define WIN32_CONSOLE_CLASS				"dhewm 3 WinConsole"
-
-// Linux info
-#ifndef LINUX_DEFAULT_PATH // allow overriding it from the build system with -DLINUX_DEFAULT_PATH="/bla/foo/whatever"
-#define LINUX_DEFAULT_PATH				"/usr/local/games/doom3"
-#endif
-
-// CD Key file info
-// goes into BASE_GAMEDIR whatever the fs_game is set to
-// two distinct files for easier win32 installer job
-#define CDKEY_FILE						"doomkey"
-#define XPKEY_FILE						"xpkey"
-#define CDKEY_TEXT						"\n// Do not give this file to ANYONE.\n" \
-										"// id Software or Zenimax will NEVER ask you to send this file to them.\n"
 
 #define CONFIG_SPEC						"config.spec"
