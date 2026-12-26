@@ -1,0 +1,48 @@
+# Qt viewport prototype
+
+Shows the engine's rendered view inside a Qt 6 window, to find out how the planned editor should do it.
+It needs no Doom 3 data and no game library: the scene is made in code and `base/` has a few original materials.
+
+It isn't the editor. Once the editor has its own viewport, this folder can go.
+
+## Build and run
+
+You need CMake, Qt 6, SDL2 and OpenAL Soft.
+
+macOS:
+
+    brew install cmake ninja qtbase sdl2 openal-soft
+    cmake -G Ninja -S neo -B build-viewport -DQT_VIEWPORT=ON -DCORE=OFF -DBASE=OFF -DD3XP=OFF \
+        -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase)" \
+        -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
+        -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
+    cmake --build build-viewport
+    build-viewport/qtviewport.app/Contents/MacOS/qtviewport
+
+Linux: install `qt6-base-dev libsdl2-dev libopenal-dev`, then use the same commands without the last three options.
+The program is `build-viewport/qtviewport`.
+
+Windows: the workflow `.github/workflows/qtviewport.yml` has the commands. It also uploads a ready-made
+Windows program and macOS app with every run.
+
+`qtviewport --selftest <directory>` checks rendering, a second view, a Qt control, selecting, resizing, undocking
+and hiding, saves pictures of each and returns 0 if everything passed.
+
+## How it works
+
+| File | Purpose |
+|---|---|
+| `main.cpp` | The Qt side: windows, input, the OpenGL context, the self test |
+| `ViewportEngine.h` | The boundary. Neither side sees the other's headers |
+| `ViewportEngine.cpp` | The engine side: starts the engine systems that rendering needs, makes the scene |
+| `glimp_host.cpp` | Replaces `sys/glimp.cpp`, so that the renderer uses the host's window and context |
+
+- Qt owns one OpenGL context, which every viewport shares. The engine's textures and buffers don't depend on any window.
+- Each viewport is a native child window (`QWindow` with `QWidget::createWindowContainer`), so the renderer draws to
+  `GL_BACK` as usual. `QOpenGLWidget` would redirect it to a framebuffer object, which the renderer's
+  `glDrawBuffer( GL_BACK )` and `glReadBuffer( GL_BACK )` calls don't support, and it loses its context when a dock
+  is moved to another window.
+- The context has to be OpenGL 2.1 without a core profile, because the renderer uses fixed functions and ARB programs.
+- SDL is only used for threads and timers. Its video part is never started.
+- `idCommon::Init()` can't be used, because it also loads the game library, starts a session and opens a window.
+  `InitSystems()` repeats the parts that rendering needs.

@@ -1,0 +1,93 @@
+!!ARBvp1.0
+OPTION ARB_position_invariant;
+
+# Light interaction for the viewport prototype.
+#
+# env[4]  local light origin		env[5]  local view origin
+# env[6]  light projection S		env[7]  light projection T
+# env[8]  light projection Q		env[9]  light falloff S
+# env[10] - env[15] bump, diffuse and specular texture matrices
+# env[16] vertex color modulate		env[17] vertex color add
+#
+# attrib[8] texture coordinates, attrib[9] and attrib[10] tangents, attrib[11] normal
+
+TEMP	toLight, toView;
+PARAM	center = { 0.5, 0.5, 0.0, 1.0 };
+
+SUB		toLight, program.env[4], vertex.position;
+SUB		toView, program.env[5], vertex.position;
+
+# both directions in tangent space
+DP3		result.texcoord[0].x, vertex.attrib[9], toLight;
+DP3		result.texcoord[0].y, vertex.attrib[10], toLight;
+DP3		result.texcoord[0].z, vertex.attrib[11], toLight;
+DP3		result.texcoord[6].x, vertex.attrib[9], toView;
+DP3		result.texcoord[6].y, vertex.attrib[10], toView;
+DP3		result.texcoord[6].z, vertex.attrib[11], toView;
+
+DP4		result.texcoord[1].x, vertex.attrib[8], program.env[10];
+DP4		result.texcoord[1].y, vertex.attrib[8], program.env[11];
+
+MOV		result.texcoord[2], center;
+DP4		result.texcoord[2].x, vertex.position, program.env[9];
+
+MOV		result.texcoord[3], center;
+DP4		result.texcoord[3].x, vertex.position, program.env[6];
+DP4		result.texcoord[3].y, vertex.position, program.env[7];
+DP4		result.texcoord[3].w, vertex.position, program.env[8];
+
+DP4		result.texcoord[4].x, vertex.attrib[8], program.env[12];
+DP4		result.texcoord[4].y, vertex.attrib[8], program.env[13];
+DP4		result.texcoord[5].x, vertex.attrib[8], program.env[14];
+DP4		result.texcoord[5].y, vertex.attrib[8], program.env[15];
+
+MAD		result.color, vertex.color, program.env[16], program.env[17];
+
+END
+
+!!ARBfp1.0
+OPTION ARB_precision_hint_fastest;
+
+# texture 1 normal map, 2 light falloff, 3 light projection, 4 diffuse map, 5 specular map
+# env[0] diffuse color, env[1] specular color
+
+PARAM	exponent = { 24.0, 24.0, 24.0, 24.0 };
+TEMP	light, falloff, normal, toLight, toView, halfway, diffuse, specular, amount;
+
+TXP		light, fragment.texcoord[3], texture[3], 2D;
+TEX		falloff, fragment.texcoord[2], texture[2], 2D;
+MUL		light, light, falloff;
+
+# the engine moves the red channel of normal maps to alpha
+TEX		normal, fragment.texcoord[1], texture[1], 2D;
+MOV		normal.x, normal.a;
+MAD		normal.xyz, normal, 2.0, -1.0;
+
+DP3		toLight.w, fragment.texcoord[0], fragment.texcoord[0];
+RSQ		toLight.w, toLight.w;
+MUL		toLight.xyz, fragment.texcoord[0], toLight.w;
+
+DP3		toView.w, fragment.texcoord[6], fragment.texcoord[6];
+RSQ		toView.w, toView.w;
+MUL		toView.xyz, fragment.texcoord[6], toView.w;
+
+ADD		halfway.xyz, toLight, toView;
+DP3		halfway.w, halfway, halfway;
+RSQ		halfway.w, halfway.w;
+MUL		halfway.xyz, halfway, halfway.w;
+
+DP3_SAT	amount.x, normal, toLight;
+DP3_SAT	amount.y, normal, halfway;
+POW		amount.y, amount.y, exponent.x;
+
+TEX		diffuse, fragment.texcoord[4], texture[4], 2D;
+MUL		diffuse, diffuse, program.env[0];
+TEX		specular, fragment.texcoord[5], texture[5], 2D;
+MUL		specular, specular, program.env[1];
+
+MAD		diffuse, specular, amount.y, diffuse;
+MUL		diffuse, diffuse, amount.x;
+MUL		diffuse, diffuse, light;
+MUL		result.color.xyz, diffuse, fragment.color;
+
+END

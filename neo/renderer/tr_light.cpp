@@ -1522,7 +1522,9 @@ void R_AddModelSurfaces( void ) {
 		float oldFloatTime = 0.0f;
 		int oldTime = 0;
 
-		game->SelectTimeGroup( vEntity->entityDef->parms.timeGroup );
+		if ( game ) {	// editors render without a game library
+			game->SelectTimeGroup( vEntity->entityDef->parms.timeGroup );
+		}
 
 		if ( vEntity->entityDef->parms.timeGroup ) {
 			oldFloatTime = tr.viewDef->floatTime;
