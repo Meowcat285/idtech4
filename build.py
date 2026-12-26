@@ -247,8 +247,8 @@ def find_vulkan():
 	# LunarG's SDK before Homebrew's, because its driver also runs on computers without Homebrew
 	candidates = [(sdk, sdk) for sdk in sdks]
 	# Homebrew's prefix is a link to a directory with the version as its name
-	mesa = Path(output(["brew", "--prefix", "mesa"])).resolve()
-	if qt_version(mesa / "lib") >= MESA_VERSION:
+	mesa = Path(output(["brew", "--prefix", "mesa"]))
+	if qt_version(mesa.resolve() / "lib") >= MESA_VERSION:
 		candidates.append((Path(output(["brew", "--prefix", "vulkan-loader"])), mesa))
 	for loader, driver in candidates:
 		files = (loader / "lib" / "libvulkan.1.dylib", driver / "lib" / "libvulkan_kosmickrisp.dylib")
