@@ -1,20 +1,22 @@
-# Qt viewport prototype
+# Editor
 
-Shows the engine's rendered view inside a Qt 6 window, to find out how the planned editor should do it.
+The editor is a build of its own: the same engine as in the game, plus Qt and the editor's code. The game never contains
+either of them. Code of the engine that only the editor needs goes behind `ID_EDITOR`, but classes have to look the same in
+both builds, because they share the game library.
+
+So far it's only the viewport prototype. It shows the engine's rendered view inside a Qt 6 window.
 It needs no Doom 3 data and no game library: the scene is made in code and `base/` has a few original materials.
-
-It isn't the editor. Once the editor has its own viewport, this folder can go.
 
 ## Build and run
 
-    ./build.py viewport
+    ./build.py editor
 
-On Windows it's `build viewport`. This also offers to install or download Qt if there is none. Set `QT_DIR` to use a Qt
+On Windows it's `build editor`. This also offers to install or download Qt if there is none. Set `QT_DIR` to use a Qt
 of your own, for example `C:\Qt\6.8.3\msvc2022_64`. `--no-run` only builds it.
 
-The workflow `.github/workflows/qtviewport.yml` uploads a ready-made Windows program and macOS app with every run.
+The workflow `.github/workflows/editor.yml` uploads a ready-made Windows program and macOS app with every run.
 
-`qtviewport --selftest <directory>` checks rendering, a second view, a Qt control, selecting, resizing, undocking
+`editor --selftest <directory>` checks rendering, a second view, a Qt control, selecting, resizing, undocking
 and hiding, saves pictures of each and returns 0 if everything passed.
 
 ## How it works

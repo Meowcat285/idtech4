@@ -39,8 +39,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "sys/sys_sdl.h"
 
-#include "tools/viewport/ViewportEngine.h"
-#include "tools/viewport/glimp_host.h"
+#include "tools/editor/ViewportEngine.h"
+#include "tools/editor/glimp_host.h"
 
 typedef struct sceneObject_s {
 	const char *			name;

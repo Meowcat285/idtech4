@@ -65,7 +65,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <cstdio>
 #include <functional>
 
-#include "tools/viewport/ViewportEngine.h"
+#include "tools/editor/ViewportEngine.h"
 
 /*
 ===============================================================================
@@ -335,7 +335,7 @@ idViewportMainWindow::idViewportMainWindow( idQtViewportHost &viewportHost ) : l
 	const viewportCamera_t perspectiveCamera = { { 0.0f, 0.0f, 60.0f }, 480.0f, 24.0f, 60.0f, 75.0f };
 	const viewportCamera_t topCamera = { { 0.0f, 0.0f, 0.0f }, 700.0f, 89.0f, 90.0f, 60.0f };
 
-	setWindowTitle( "Engine viewport prototype" );
+	setWindowTitle( "Editor" );
 	resize( 1280, 760 );
 	menuBar()->addMenu( "&File" )->addAction( "&Quit", QKeySequence::Quit, this, &QWidget::close );
 
@@ -645,7 +645,7 @@ Returns the directory that contains the prototype's base folder
 */
 static QString FindBasePath() {
 	const QString exe = QCoreApplication::applicationDirPath();
-	const QStringList paths = { exe, exe + "/../Resources", VIEWPORT_SOURCE_DIR };
+	const QStringList paths = { exe, exe + "/../Resources", EDITOR_SOURCE_DIR };
 
 	for ( const QString &path : paths ) {
 		if ( QFileInfo::exists( path + "/base/materials/viewport.mtr" ) ) {
@@ -681,7 +681,7 @@ int main( int argc, char **argv ) {
 	QSurfaceFormat::setDefaultFormat( format );
 
 	QApplication app( argc, argv );
-	app.setApplicationName( "engine-viewport" );
+	app.setApplicationName( "idtech4-editor" );
 
 	// Qt sets the user's locale on Unix, but the engine's parsers need a point in decimal numbers
 	setlocale( LC_NUMERIC, "C" );
@@ -711,7 +711,7 @@ int main( int argc, char **argv ) {
 	if ( !error.isEmpty() ) {
 		fprintf( stderr, "%s\n", qPrintable( error ) );
 		if ( !parser.isSet( selfTestOption ) ) {
-			QMessageBox::critical( NULL, "Engine viewport prototype", error );
+			QMessageBox::critical( NULL, "Editor", error );
 		}
 		return 1;
 	}
