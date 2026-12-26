@@ -31,6 +31,15 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/containers/List.h"
 #include "idlib/math/Vector.h"
 
+// what a rectangle does in one direction when the area around it gets larger
+// than the one it was laid out for
+typedef enum {
+	RECT_ANCHOR_CENTER,			// stay in the middle
+	RECT_ANCHOR_START,			// stay at the left or the top
+	RECT_ANCHOR_END,			// stay at the right or the bottom
+	RECT_ANCHOR_STRETCH			// grow by the same amount
+} rectAnchor_t;
+
 //
 // simple rectangle
 //
@@ -59,6 +68,15 @@ public:
 		return false;
 	}
 	void Empty() { x = y = w = h = 0.0; };
+
+	// growth is how much larger the surrounding area is than the one this was laid out for.
+	// Returns how much larger this rectangle has become
+	idVec2 Anchor( rectAnchor_t anchorX, rectAnchor_t anchorY, const idVec2 &growth ) {
+		idVec2 grown( 0.0f, 0.0f );
+		AnchorAxis( anchorX, growth.x, x, w, grown.x );
+		AnchorAxis( anchorY, growth.y, y, h, grown.y );
+		return grown;
+	}
 
 	void ClipAgainst(idRectangle r, bool sizeOnly) {
 		if (!sizeOnly) {
@@ -114,6 +132,23 @@ public:
 	char * String( void ) const;
 	const idVec4& ToVec4() const;
 
+private:
+	static void AnchorAxis( rectAnchor_t anchor, float growth, float &pos, float &size, float &grown ) {
+		switch ( anchor ) {
+			case RECT_ANCHOR_CENTER:
+				pos += growth * 0.5f;
+				break;
+			case RECT_ANCHOR_END:
+				pos += growth;
+				break;
+			case RECT_ANCHOR_STRETCH:
+				size += growth;
+				grown = growth;
+				break;
+			default:
+				break;
+		}
+	}
 };
 
 ID_INLINE const idVec4 &idRectangle::ToVec4() const {

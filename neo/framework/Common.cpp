@@ -2241,9 +2241,29 @@ void idCommonLocal::PrintLoadingMessage( const char *msg ) {
 		return;
 	}
 	renderSystem->BeginFrame( renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
-	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0, 1, 1, declManager->FindMaterial( "splashScreen" ) );
+
+	const float screenWidth = renderSystem->GetVirtualWidth();
+	const float screenHeight = renderSystem->GetVirtualHeight();
+	renderSystem->SetColor( colorBlack );
+	renderSystem->DrawStretchPic( 0, 0, screenWidth, screenHeight, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+
+	// show all of the picture without stretching it
+	const idMaterial *splash = declManager->FindMaterial( "splashScreen" );
+	float width = splash->GetImageWidth();
+	float height = splash->GetImageHeight();
+	if ( width > 0.0f && height > 0.0f ) {
+		const float scale = Min( screenWidth / width, screenHeight / height );
+		width *= scale;
+		height *= scale;
+	} else {
+		width = screenWidth;
+		height = screenHeight;
+	}
+	renderSystem->SetColor( colorWhite );
+	renderSystem->DrawStretchPic( ( screenWidth - width ) * 0.5f, ( screenHeight - height ) * 0.5f, width, height, 0, 0, 1, 1, splash );
+
 	int len = strlen( msg );
-	renderSystem->DrawSmallStringExt( ( 640 - len * SMALLCHAR_WIDTH ) / 2, 410, msg, idVec4( 0.0f, 0.81f, 0.94f, 1.0f ), true, declManager->FindMaterial( "textures/bigchars" ) );
+	renderSystem->DrawSmallStringExt( ( screenWidth - len * SMALLCHAR_WIDTH ) * 0.5f, screenHeight - 70, msg, idVec4( 0.0f, 0.81f, 0.94f, 1.0f ), true, declManager->FindMaterial( "textures/bigchars" ) );
 	renderSystem->EndFrame( NULL, NULL );
 }
 

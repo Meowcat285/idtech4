@@ -83,6 +83,8 @@ public:
 	void						SetBindHandler( idWindow *win ) { bindHandler = win; }
 	bool						Active() const { return active; }
 	int							GetTime() const { return time; }
+								// how much larger the screen is than the area that GUIs are laid out for
+	idVec2						GetScreenGrowth() const { return idVec2( screenWidth - SCREEN_WIDTH, screenHeight - SCREEN_HEIGHT ); }
 	void						SetTime( int _time ) { time = _time; }
 
 	void						ClearRefs() { refs = 0; }
@@ -116,16 +118,11 @@ private:
 
 	int							refs;
 
-	// DG: used so we can notify GUI scripts about changes in side padding.
-	//  Relevant if they use cstAnchor, so they can know how big padding on the left/right
-	//  or above/below a centered windowDef with full 640x480 size is.
-	//  Then they can adjust the sizes of windowDefs anchored to left/right or upper/lower borders
-	//  to fill up the gap
-	// if force=true, the variables are set no matter if the size has changed or not
-	// returns true if the windowSize has changed and thus the variables were updated, otherwise false
-	bool						MaybeSetCstWinRegs(bool force=false);
-	int							lastGlWidth;
-	int							lastGlHeight;
+	void						UpdateScreenSize( bool fullScreen );
+
+	bool						fullScreen;		// not on a surface in the world
+	float						screenWidth;	// size of the area this covers, in virtual coordinates
+	float						screenHeight;
 };
 
 class idUserInterfaceManagerLocal : public idUserInterfaceManager {
@@ -136,7 +133,6 @@ public:
 	virtual void				Shutdown();
 	virtual void				Touch( const char *name );
 	virtual void				WritePrecacheCommands( idFile *f );
-	virtual void				SetSize( float width, float height );
 	virtual void				BeginLevelLoad();
 	virtual void				EndLevelLoad();
 	virtual void				Reload( bool all );
@@ -150,7 +146,6 @@ public:
 	virtual void				FreeListGUI( idListGUI *listgui );
 
 private:
-	idRectangle					screenRect;
 	idDeviceContext				dc;
 
 	idList<idUserInterfaceLocal*> guis;

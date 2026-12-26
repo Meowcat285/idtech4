@@ -65,11 +65,8 @@ const int WIN_WANTENTER		= 0x01000000;
 
 const int WIN_DESKTOP		= 0x10000000;
 
-// DG: for the "scaleto43" window flag (=> scale window to 4:3 with "empty" bars left/right or above/below)
-const int WIN_SCALETO43		= 0x20000000;
-// DG: if a gui explicitly wants to be stretched despite r_scaleMenusTo43 1 it can set `scaleto43 0`
-//     (useful when using anchors in fullscreen menus)
-const int WIN_NO_SCALETO43	= 0x40000000;
+// the background image covers the window without being stretched
+const int WIN_MATCOVER		= 0x20000000;
 
 const char CAPTION_HEIGHT[] = "16.0";
 const char SCROLLER_SIZE[] = "16.0";
@@ -247,6 +244,7 @@ public:
 	void AddChild(idWindow *win);
 	void DebugDraw(int time, float x, float y);
 	void CalcClientRect(float xofs, float yofs);
+	void SetAnchors( rectAnchor_t x, rectAnchor_t y ) { anchorX = x; anchorY = y; }
 	void CommonInit();
 	void CleanUp();
 	void DrawBorderAndCaption(const idRectangle &drawRect);
@@ -370,6 +368,7 @@ protected:
 	bool ParseRegEntry(const char *name, idParser *src);
 	virtual bool ParseInternalVar(const char *name, idParser *src);
 	void ParseString(idParser *src, idStr &out);
+	rectAnchor_t ParseAnchor( const char *_name, const char *start, const char *end, idParser *src );
 	void ParseVec4(idParser *src, idVec4 &out);
 	void ConvertRegEntry(const char *name, idParser *src, idStr &out, int tabs);
 
@@ -381,12 +380,13 @@ protected:
 	idRectangle drawRect;			// overall rect
 	idRectangle clientRect;			// client area
 	idVec2	origin;
+	rectAnchor_t anchorX;			// what happens to rect if the parent is larger than it was laid out for
+	rectAnchor_t anchorY;			// ''
+	idVec2	growth;					// how much larger than rect this window is
 
 	int timeLine;					// time stamp used for various fx
 	float xOffset;
 	float yOffset;
-	float forceAspectWidth;
-	float forceAspectHeight;
 	float matScalex;
 	float matScaley;
 	float borderSize;
@@ -454,13 +454,6 @@ protected:
 	idRegisterList regList;
 
 	idWinBool	hideCursor;
-
-	//#modified-fva; BEGIN
-	idWinInt	cstAnchor;
-	idWinInt	cstAnchorTo;		// for anchor transitions
-	idWinFloat	cstAnchorFactor;	// for anchor transitions
-	bool		cstNoClipBackground;
-	//#modified-fva; END
 };
 
 ID_INLINE void idWindow::AddDefinedVar( idWinVar* var ) {

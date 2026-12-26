@@ -129,13 +129,6 @@ const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 			float cursorY = gui->CursorY();
 			if (Contains(gui->CursorX(), cursorY)) {
 
-				// DG: adjust cursorY for cst anchors
-				idVec2 scale, offset;
-				if ( idDeviceContext::CstGetParams( cstAnchor, cstAnchorTo, cstAnchorFactor, scale, offset ) ) {
-					cursorY -= offset.y;
-					cursorY /= scale.y;
-				}
-
 				int cur = ( int )( ( cursorY - actualY - pixelOffset ) / vert ) + top;
 				if ( cur >= 0 && cur < listItems.Num() ) {
 					if ( multipleSel && idKeyInput::IsDown( K_CTRL ) ) {
@@ -458,6 +451,11 @@ void idListWindow::InitScroller( bool horizontal )
 	}
 
 	scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat->GetName(), thumbImage, !horizontal, true);
+	if ( horizontal ) {
+		scroller->SetAnchors( RECT_ANCHOR_STRETCH, RECT_ANCHOR_END );
+	} else {
+		scroller->SetAnchors( RECT_ANCHOR_END, RECT_ANCHOR_STRETCH );
+	}
 	InsertChild(scroller, NULL);
 	scroller->SetBuddy(this);
 }

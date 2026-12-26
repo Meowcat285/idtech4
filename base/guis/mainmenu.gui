@@ -7,12 +7,15 @@ windowDef Desktop {
 
 	windowDef Shade {
 		rect		0, 0, 640, 480
+		anchorx		stretch
+		anchory		stretch
 		background	"textures/gui/menu_background"
 		matcolor	1, 1, 1, 1
 	}
 
 	windowDef Title {
 		rect		60, 90, 520, 60
+		anchorx		left
 		text		"gui::project_name"
 		textscale	0.7
 		forecolor	1, 1, 1, 1
@@ -20,6 +23,7 @@ windowDef Desktop {
 
 	windowDef Resume {
 		rect		60, 190, 220, 30
+		anchorx		left
 		visible		"gui::inGame"
 		text		"Resume"
 		textscale	0.4
@@ -33,6 +37,7 @@ windowDef Desktop {
 
 	windowDef NewGame {
 		rect		60, 230, 220, 30
+		anchorx		left
 		text		"New game"
 		textscale	0.4
 		textaligny	2
@@ -45,6 +50,7 @@ windowDef Desktop {
 
 	windowDef Quit {
 		rect		60, 270, 220, 30
+		anchorx		left
 		text		"Quit"
 		textscale	0.4
 		textaligny	2

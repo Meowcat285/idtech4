@@ -160,8 +160,6 @@ Configs and the `bind` command use these names:
 - `r_windowResizable`: `1` allows resizing the window (default).
 - `r_fillWindowAlphaChan`: `1` makes the window opaque at the end of every frame, which can be needed on Wayland. `0`
   doesn't, `-1` lets the engine decide (default).
-- `r_scaleMenusTo43`: `1` shows fullscreen menus in 4:3 with black bars (default), `0` stretches them. See
-  [docs/GUIs.md](./docs/GUIs.md#black-bars-around-menus).
 - `r_useSoftParticles`: `1` softens the edges where particles touch walls and other solid things (default). It can cost
   performance.
 - `r_enableDepthCapture`: `1` copies the depth buffer to a texture that materials can use as `_currentDepth`. `0`
