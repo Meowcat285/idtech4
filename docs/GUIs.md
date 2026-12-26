@@ -14,11 +14,7 @@ Some of the information found there is specific to The DarkMod (due to their own
 and enhancements), but a lot of it applies to standard Doom3 and dhewm3 as well, and frankly I haven't
 seen any better or more comprehensive documentation of this topic yet.
 
-dhewm3 includes a GUI editor (at least on Windows), but I think it doesn't even support all features
-of the original Doom3 GUIs, and it definitely doesn't support dhewm3s extensions. It might however
-still be useful to draft your GUI so you can later improve it by editing its script.
-
-Furthermore, you can find some tutorials at:
+You can find some tutorials at:
 * https://www.moddb.com/games/doom-iii/tutorials/doom-3-gui-scripting-tutorials
 * https://www.moddb.com/games/doom-iii/tutorials/creating-a-new-hud
 * https://www.moddb.com/games/doom-iii/tutorials/making-a-loading-screen
