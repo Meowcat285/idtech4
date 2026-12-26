@@ -31,7 +31,7 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
-| Project launcher | in progress |
+| Project launcher | works, see [its README](./neo/tools/launcher/README.md). It runs projects, because there is no editor to open them in yet |
 | AngelScript for entities and map rules | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for actors and decls, hot reload, savegames with scripts | in progress |
 | Editor | a prototype that only shows the engine's view in a Qt window |
@@ -50,12 +50,14 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
 - [samples/relay](./samples/relay) is a small sample project
+- `./build.py launcher` starts the [project launcher](./neo/tools/launcher/README.md), which creates and opens projects
 
 | Folder | |
 | --- | --- |
 | `neo/` | source code of the engine, `neo/game/` is the framework |
 | `base/` | content that every project can use: default materials, shaders, fonts, menus, entity definitions |
 | `samples/` | sample projects |
+| `templates/` | what new projects are made from |
 | `utils/` | tools to make the files in `base/` |
 
 To [compile](#compiling) the engine and run the sample: `./build.py run samples/relay`, or
@@ -63,8 +65,7 @@ To [compile](#compiling) the engine and run the sample: `./build.py run samples/
 
 ## Configuration
 
-See [Configuration.md](./Configuration.md) for the settings menu, the console and using gamepads. It was written for
-dhewm3, so parts of it are about _Doom 3_.
+See [Configuration.md](./Configuration.md) for the settings menu, the console, gamepads and the most useful settings.
 
 ## Compiling
 
@@ -74,6 +75,7 @@ dhewm3, so parts of it are about _Doom 3_.
 | --- | --- | --- |
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
+| `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 | `./build.py viewport` | `build viewport` | build and run the [Qt viewport](neo/tools/viewport/README.md) |
 
 If something is missing, like CMake or a compiler, it shows the command that installs it and asks before
