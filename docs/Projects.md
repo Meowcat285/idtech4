@@ -11,6 +11,11 @@ MyGame/
 	source/				source of that library, only for projects with C++ code
 ```
 
+## Making a project
+
+The [launcher](../neo/tools/launcher/README.md) creates, lists and opens projects: `./build.py launcher`, or
+`build launcher` on Windows. Without it, copy a folder from `templates/` and change the name in the project file.
+
 ## Running a project
 
 `dhewm3 +set fs_project /path/to/MyGame`

@@ -1,0 +1,5 @@
+project 1 {
+	"name"			"Basic"
+	"description"	"A lit room with a player in it"
+	"startMap"		"start"
+}
