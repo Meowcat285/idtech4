@@ -1,0 +1,6 @@
+// splits a map into areas. Put one into every doorway
+material textures/editor/visportal {
+	qer_editorimage	textures/editor/visportal.tga
+	areaportal
+	noshadows
+}

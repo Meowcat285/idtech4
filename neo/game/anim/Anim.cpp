@@ -34,7 +34,43 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "anim/Anim.h"
 
-bool idAnimManager::forceExport = false;
+
+/***********************************************************************
+
+	idAnimSource
+
+***********************************************************************/
+
+/*
+====================
+idAnimSource::Load
+====================
+*/
+bool idAnimSource::Load( const char *filename ) {
+	idList<idGLTFSkinnedMesh>	meshes;
+	int							i, j;
+
+	if ( !gltf.LoadFile( filename ) ) {
+		return false;
+	}
+	if ( !skeleton.Init( gltf ) ) {
+		gameLocal.Warning( "'%s' has no skin, export the skinned mesh together with the animations", filename );
+		return false;
+	}
+
+	jointBounds.SetNum( skeleton.Joints().Num() );
+	for( i = 0; i < jointBounds.Num(); i++ ) {
+		jointBounds[ i ].Clear();
+	}
+
+	hasMeshes = skeleton.BuildMeshes( gltf, meshes );
+	for( i = 0; i < meshes.Num(); i++ ) {
+		for( j = 0; j < meshes[ i ].weights.Num(); j++ ) {
+			jointBounds[ meshes[ i ].weights[ j ].joint ].AddPoint( meshes[ i ].weights[ j ].offset );
+		}
+	}
+	return true;
+}
 
 /***********************************************************************
 
@@ -53,6 +89,7 @@ idMD5Anim::idMD5Anim() {
 	numJoints	= 0;
 	frameRate	= 24;
 	animLength	= 0;
+	hasMeshes	= true;
 	totaldelta.Zero();
 }
 
@@ -155,138 +192,216 @@ size_t idMD5Anim::Allocated( void ) const {
 
 /*
 ====================
+idMD5Anim::AddBoundsModel
+====================
+*/
+void idMD5Anim::AddBoundsModel( const char *modelName ) {
+	idStr filename;
+
+	if ( hasMeshes || boundsModels.FindIndex( modelName ) >= 0 ) {
+		return;
+	}
+
+	boundsModels.Append( modelName );
+	filename = name;
+	LoadAnim( filename );
+}
+
+/*
+====================
+idMD5Anim::GetJointBounds
+====================
+*/
+void idMD5Anim::GetJointBounds( idAnimSource *source, idList<idBounds> &jointBounds ) const {
+	// used if there are no meshes at all
+	const float JOINT_SIZE = 8.0f;
+	int i, j;
+
+	jointBounds = source->jointBounds;
+	if ( source->hasMeshes ) {
+		return;
+	}
+
+	for( i = 0; i < jointBounds.Num(); i++ ) {
+		jointBounds[ i ].AddPoint( vec3_origin );
+		if ( !boundsModels.Num() ) {
+			jointBounds[ i ].ExpandSelf( JOINT_SIZE );
+		}
+	}
+	for( i = 0; i < boundsModels.Num(); i++ ) {
+		const idAnimSource *model = animationLib.GetSource( boundsModels[ i ] );
+		if ( !model || model->jointBounds.Num() != jointBounds.Num() ) {
+			continue;		// CheckModelHierarchy complains about it
+		}
+		for( j = 0; j < jointBounds.Num(); j++ ) {
+			if ( !model->jointBounds[ j ].IsCleared() ) {
+				jointBounds[ j ].AddBounds( model->jointBounds[ j ] );
+			}
+		}
+	}
+}
+
+/*
+====================
 idMD5Anim::LoadAnim
 ====================
 */
 bool idMD5Anim::LoadAnim( const char *filename ) {
-	int		version;
-	idLexer	parser( LEXFL_ALLOWPATHNAMES | LEXFL_NOSTRINGESCAPECHARS | LEXFL_NOSTRINGCONCAT );
-	idToken	token;
-	int		i, j;
-	int		num;
+	// allow translations and rotations to be a bit off, so that
+	// components that don't really change aren't stored for every frame
+	const float				TRANSLATION_EPSILON = 0.0005f;
+	const float				ROTATION_EPSILON = 0.00001f;
+	const int				MAX_FRAMES = 65536;
 
-	if ( !parser.LoadFile( filename ) ) {
+	idStr					file, clip;
+	idAnimSource			*source;
+	idList<gltfTransform_t>	transforms;
+	idList<idMat4>			nodeMatrices;
+	idList<idMat3>			axis;
+	idList<idVec3>			origin;
+	idList<idJointQuat>		pose;
+	idList<idBounds>		jointBounds;
+	idBounds				frameBounds;
+	float					start, end;
+	int						i, j, k, animNum;
+
+	// the name of the animation follows the name of the file
+	file = filename;
+	i = file.Find( GLTF_ANIM_SEPARATOR );
+	if ( i >= 0 ) {
+		clip = file.Right( file.Length() - i - 1 );
+		file.CapLength( i );
+	}
+
+	source = animationLib.GetSource( file );
+	if ( !source ) {
+		return false;
+	}
+
+	idGLTF &gltf = source->gltf;
+
+	if ( clip.Length() ) {
+		animNum = gltf.FindAnimation( clip );
+		if ( animNum < 0 ) {
+			gameLocal.Warning( "'%s' has no animation called '%s'", file.c_str(), clip.c_str() );
+			return false;
+		}
+	} else {
+		animNum = 0;
+		if ( gltf.NumAnimations() == 0 ) {
+			gameLocal.Warning( "'%s' has no animations", file.c_str() );
+			return false;
+		}
+		if ( gltf.NumAnimations() > 1 ) {
+			gameLocal.Warning( "'%s' has several animations, using '%s'", file.c_str(), gltf.AnimationName( 0 ) );
+		}
+	}
+
+	if ( !gltf.LoadAnimation( animNum ) ) {
+		return false;
+	}
+	if ( gltf.AnimatesScale( animNum ) ) {
+		gameLocal.Warning( "'%s' changes the scale of joints, which isn't supported", filename );
+	}
+
+	gltf.GetAnimationRange( animNum, start, end );
+	const int rate = gltf.GetAnimationFrameRate( animNum );
+	const float lastFrame = idMath::Ceil( ( end - start ) * rate - 0.02f );
+	if ( lastFrame >= MAX_FRAMES ) {
+		gameLocal.Warning( "'%s' is too long", filename );
 		return false;
 	}
 
 	Free();
 
 	name = filename;
+	hasMeshes = source->hasMeshes;
+	frameRate = rate;
+	numFrames = idMath::Ftoi( lastFrame ) + 1;
+	numJoints = source->skeleton.Joints().Num();
 
-	parser.ExpectTokenString( MD5_VERSION_STRING );
-	version = parser.ParseInt();
-	if ( version != MD5_VERSION ) {
-		parser.Error( "Invalid version %d.  Should be version %d\n", version, MD5_VERSION );
-	}
+	GetJointBounds( source, jointBounds );
 
-	// skip the commandline
-	parser.ExpectTokenString( "commandline" );
-	parser.ReadToken( &token );
-
-	// parse num frames
-	parser.ExpectTokenString( "numFrames" );
-	numFrames = parser.ParseInt();
-	if ( numFrames <= 0 ) {
-		parser.Error( "Invalid number of frames: %d", numFrames );
-	}
-
-	// parse num joints
-	parser.ExpectTokenString( "numJoints" );
-	numJoints = parser.ParseInt();
-	if ( numJoints <= 0 ) {
-		parser.Error( "Invalid number of joints: %d", numJoints );
-	}
-
-	// parse frame rate
-	parser.ExpectTokenString( "frameRate" );
-	frameRate = parser.ParseInt();
-	if ( frameRate < 0 ) {
-		parser.Error( "Invalid frame rate: %d", frameRate );
-	}
-
-	// parse number of animated components
-	parser.ExpectTokenString( "numAnimatedComponents" );
-	numAnimatedComponents = parser.ParseInt();
-	if ( ( numAnimatedComponents < 0 ) || ( numAnimatedComponents > numJoints * 6 ) ) {
-		parser.Error( "Invalid number of animated components: %d", numAnimatedComponents );
-	}
-
-	// parse the hierarchy
-	jointInfo.SetGranularity( 1 );
-	jointInfo.SetNum( numJoints );
-	parser.ExpectTokenString( "hierarchy" );
-	parser.ExpectTokenString( "{" );
-	for( i = 0; i < numJoints; i++ ) {
-		parser.ReadToken( &token );
-		jointInfo[ i ].nameIndex = animationLib.JointIndex( token );
-
-		// parse parent num
-		jointInfo[ i ].parentNum = parser.ParseInt();
-		if ( jointInfo[ i ].parentNum >= i ) {
-			parser.Error( "Invalid parent num: %d", jointInfo[ i ].parentNum );
-		}
-
-		if ( ( i != 0 ) && ( jointInfo[ i ].parentNum < 0 ) ) {
-			parser.Error( "Animations may have only one root joint" );
-		}
-
-		// parse anim bits
-		jointInfo[ i ].animBits = parser.ParseInt();
-		if ( jointInfo[ i ].animBits & ~63 ) {
-			parser.Error( "Invalid anim bits: %d", jointInfo[ i ].animBits );
-		}
-
-		// parse first component
-		jointInfo[ i ].firstComponent = parser.ParseInt();
-		if ( ( numAnimatedComponents > 0 ) && ( ( jointInfo[ i ].firstComponent < 0 ) || ( jointInfo[ i ].firstComponent >= numAnimatedComponents ) ) ) {
-			parser.Error( "Invalid first component: %d", jointInfo[ i ].firstComponent );
-		}
-	}
-
-	parser.ExpectTokenString( "}" );
-
-	// parse bounds
-	parser.ExpectTokenString( "bounds" );
-	parser.ExpectTokenString( "{" );
+	// get the joints relative to their parents and the bounds for every frame
 	bounds.SetGranularity( 1 );
 	bounds.SetNum( numFrames );
+	pose.SetGranularity( 1 );
+	pose.SetNum( numFrames * numJoints );
 	for( i = 0; i < numFrames; i++ ) {
-		parser.Parse1DMatrix( 3, bounds[ i ][ 0 ].ToFloatPtr() );
-		parser.Parse1DMatrix( 3, bounds[ i ][ 1 ].ToFloatPtr() );
-	}
-	parser.ExpectTokenString( "}" );
+		gltf.SampleAnimation( animNum, Min( start + ( float )i / frameRate, end ), transforms );
+		gltf.GetNodeMatrices( transforms, nodeMatrices );
+		source->skeleton.GetPose( nodeMatrices, axis, origin );
 
-	// parse base frame
+		bounds[ i ].Clear();
+		for( j = 0; j < numJoints; j++ ) {
+			const int parent = source->skeleton.Joints()[ j ].parent;
+			idJointQuat &joint = pose[ i * numJoints + j ];
+
+			if ( parent < 0 ) {
+				joint.q = axis[ j ].ToQuat();
+				joint.t = origin[ j ];
+			} else {
+				const idMat3 parentAxis = axis[ parent ].Transpose();
+				joint.q = ( axis[ j ] * parentAxis ).ToQuat();
+				joint.t = ( origin[ j ] - origin[ parent ] ) * parentAxis;
+			}
+			if ( joint.q.w < 0.0f ) {
+				// w isn't stored and always assumed to be positive
+				joint.q = -joint.q;
+			}
+
+			if ( !jointBounds[ j ].IsCleared() ) {
+				frameBounds.FromTransformedBounds( jointBounds[ j ], origin[ j ], axis[ j ] );
+				bounds[ i ].AddBounds( frameBounds );
+			}
+		}
+	}
+
+	// only store the components that change
+	jointInfo.SetGranularity( 1 );
+	jointInfo.SetNum( numJoints );
 	baseFrame.SetGranularity( 1 );
 	baseFrame.SetNum( numJoints );
-	parser.ExpectTokenString( "baseframe" );
-	parser.ExpectTokenString( "{" );
-	for( i = 0; i < numJoints; i++ ) {
-		idCQuat q;
-		parser.Parse1DMatrix( 3, baseFrame[ i ].t.ToFloatPtr() );
-		parser.Parse1DMatrix( 3, q.ToFloatPtr() );//baseFrame[ i ].q.ToFloatPtr() );
-		baseFrame[ i ].q = q.ToQuat();//.w = baseFrame[ i ].q.CalcW();
-	}
-	parser.ExpectTokenString( "}" );
+	numAnimatedComponents = 0;
+	for( j = 0; j < numJoints; j++ ) {
+		const gltfJoint_t &joint = source->skeleton.Joints()[ j ];
 
-	// parse frames
+		baseFrame[ j ] = pose[ j ];
+		jointInfo[ j ].nameIndex = animationLib.JointIndex( joint.name );
+		jointInfo[ j ].parentNum = joint.parent;
+		jointInfo[ j ].animBits = 0;
+		for( i = 1; i < numFrames; i++ ) {
+			const idJointQuat &frame = pose[ i * numJoints + j ];
+			for( k = 0; k < 3; k++ ) {
+				if ( idMath::Fabs( frame.t[ k ] - baseFrame[ j ].t[ k ] ) > TRANSLATION_EPSILON ) {
+					jointInfo[ j ].animBits |= ANIM_TX << k;
+				}
+				if ( idMath::Fabs( frame.q[ k ] - baseFrame[ j ].q[ k ] ) > ROTATION_EPSILON ) {
+					jointInfo[ j ].animBits |= ANIM_QX << k;
+				}
+			}
+		}
+		jointInfo[ j ].firstComponent = numAnimatedComponents;
+		for( k = 0; k < 6; k++ ) {
+			if ( jointInfo[ j ].animBits & BIT( k ) ) {
+				numAnimatedComponents++;
+			}
+		}
+	}
+
 	componentFrames.SetGranularity( 1 );
 	componentFrames.SetNum( numAnimatedComponents * numFrames );
 
 	float *componentPtr = componentFrames.Ptr();
 	for( i = 0; i < numFrames; i++ ) {
-		parser.ExpectTokenString( "frame" );
-		num = parser.ParseInt();
-		if ( num != i ) {
-			parser.Error( "Expected frame number %d", i );
+		for( j = 0; j < numJoints; j++ ) {
+			const idJointQuat &frame = pose[ i * numJoints + j ];
+			for( k = 0; k < 6; k++ ) {
+				if ( jointInfo[ j ].animBits & BIT( k ) ) {
+					*componentPtr++ = ( k < 3 ) ? frame.t[ k ] : frame.q[ k - 3 ];
+				}
+			}
 		}
-		parser.ExpectTokenString( "{" );
-
-		for( j = 0; j < numAnimatedComponents; j++, componentPtr++ ) {
-			*componentPtr = parser.ParseFloat();
-		}
-
-		parser.ExpectTokenString( "}" );
 	}
 
 	// get total move delta
@@ -943,6 +1058,7 @@ idAnimManager::Shutdown
 ====================
 */
 void idAnimManager::Shutdown( void ) {
+	FreeSources();
 	animations.DeleteContents();
 	jointnames.Clear();
 	jointnamesHash.Free();
@@ -951,9 +1067,11 @@ void idAnimManager::Shutdown( void ) {
 /*
 ====================
 idAnimManager::GetAnim
+
+The model is only needed for files that have nothing but joints and animations
 ====================
 */
-idMD5Anim *idAnimManager::GetAnim( const char *name ) {
+idMD5Anim *idAnimManager::GetAnim( const char *name, const char *modelName ) {
 	idMD5Anim **animptrptr;
 	idMD5Anim *anim;
 
@@ -962,11 +1080,13 @@ idMD5Anim *idAnimManager::GetAnim( const char *name ) {
 	if ( animations.Get( name, &animptrptr ) ) {
 		anim = *animptrptr;
 	} else {
-		idStr extension;
 		idStr filename = name;
+		idStr file = filename;
 
-		filename.ExtractFileExtension( extension );
-		if ( extension != MD5_ANIM_EXT ) {
+		if ( file.Find( GLTF_ANIM_SEPARATOR ) >= 0 ) {
+			file.CapLength( file.Find( GLTF_ANIM_SEPARATOR ) );
+		}
+		if ( !idGLTF::IsGLTFName( file ) ) {
 			return NULL;
 		}
 
@@ -979,7 +1099,41 @@ idMD5Anim *idAnimManager::GetAnim( const char *name ) {
 		animations.Set( filename, anim );
 	}
 
+	if ( anim && modelName ) {
+		anim->AddBoundsModel( modelName );
+	}
+
 	return anim;
+}
+
+/*
+====================
+idAnimManager::GetSource
+====================
+*/
+idAnimSource *idAnimManager::GetSource( const char *filename ) {
+	for( int i = 0; i < sources.Num(); i++ ) {
+		if ( idStr::Icmp( sources[ i ]->gltf.Name(), filename ) == 0 ) {
+			return sources[ i ];
+		}
+	}
+
+	idAnimSource *source = new idAnimSource();
+	if ( !source->Load( filename ) ) {
+		delete source;
+		return NULL;
+	}
+	sources.Append( source );
+	return source;
+}
+
+/*
+====================
+idAnimManager::FreeSources
+====================
+*/
+void idAnimManager::FreeSources( void ) {
+	sources.DeleteContents( true );
 }
 
 /*
@@ -991,12 +1145,17 @@ void idAnimManager::ReloadAnims( void ) {
 	int			i;
 	idMD5Anim	**animptr;
 
+	// make sure the files are read again
+	FreeSources();
+
 	for( i = 0; i < animations.Num(); i++ ) {
 		animptr = animations.GetIndex( i );
 		if ( animptr && *animptr ) {
 			( *animptr )->Reload();
 		}
 	}
+
+	FreeSources();
 }
 
 /*

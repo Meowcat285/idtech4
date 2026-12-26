@@ -101,10 +101,8 @@ Some notes:
     - `joy_dampenLook` if enabled (`1`), somehow reduced the speed of looking around, depending on
       `joy_deltaPerMSLook`.
 
-I created gamepad configs for the base game and d3xp (Resurrection of Evil), based on the standard bindings
-of Doom3 BFG, see gamepad.cfg and gamepad-d3xp.cfg in the [base/ directory](./base/).  
-Put them in your base/ folder, open the console and enter `exec gamepad.cfg` for the base game,
-or `exec gamepad-d3xp.cfg` for Resurrection of Evil (probably also works for Doom3: Lost Mission).
+There is a gamepad config based on the standard bindings of Doom3 BFG, see gamepad.cfg in the
+[base/ directory](./base/). To use it, open the console and enter `exec gamepad.cfg`.
 
 **Alternative gamepad configs** based on the layout of the Doom3 port for the original XBox
 are available [**here**](https://github.com/dhewm/dhewm3/issues/536#issuecomment-1928710201).

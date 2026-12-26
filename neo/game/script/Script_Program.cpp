@@ -1970,6 +1970,10 @@ void idProgram::Startup( const char *defaultScript ) {
 	// get ready for loading scripts
 	BeginCompilation();
 
+	// make the events of the game code available
+	idCompiler compiler;
+	compiler.DeclareEvents();
+
 	// load the default script
 	if ( defaultScript && *defaultScript ) {
 		CompileFile( defaultScript );

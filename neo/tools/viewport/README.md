@@ -8,19 +8,18 @@ It isn't the editor. Once the editor has its own viewport, this folder can go.
 ## Build and run
 
 You need CMake, Qt 6, SDL2 or SDL3, and OpenAL Soft. Run the commands from the repository's folder.
-If you already have it, get this branch first: `git fetch origin && git switch claude/project-thread-5lk939`
 
 macOS:
 
     brew install cmake ninja qtbase sdl3 openal-soft
-    cmake -G Ninja -S neo -B build-viewport -DQT_VIEWPORT=ON -DCORE=OFF -DBASE=OFF -DD3XP=OFF \
+    cmake -G Ninja -S neo -B build-viewport -DQT_VIEWPORT=ON -DCORE=OFF -DGAME=OFF \
         -DSDL2=OFF -DSDL3=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qtbase);$(brew --prefix sdl3)" \
         -DOPENAL_LIBRARY="$(brew --prefix openal-soft)/lib/libopenal.dylib" \
         -DOPENAL_INCLUDE_DIR="$(brew --prefix openal-soft)/include"
     cmake --build build-viewport
     build-viewport/qtviewport.app/Contents/MacOS/qtviewport
 
-Linux: install `qt6-base-dev libsdl2-dev libopenal-dev`, then use the same commands without the options after `-DD3XP=OFF`.
+Linux: install `qt6-base-dev libsdl2-dev libopenal-dev`, then use the same commands without the options after `-DGAME=OFF`.
 The program is `build-viewport/qtviewport`.
 
 Windows: the workflow `.github/workflows/qtviewport.yml` has the commands. It also uploads a ready-made

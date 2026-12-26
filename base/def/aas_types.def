@@ -1,0 +1,5 @@
+// Sizes that runAAS makes navigation files for. Add a type to a project by
+// overriding this file
+entityDef aas_types {
+	"type1"						"aas_humanoid"
+}

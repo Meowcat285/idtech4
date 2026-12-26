@@ -50,7 +50,9 @@ If you have questions concerning this license or the applicable additional terms
 	"fs_basepath"		path to local install, read-only
 	"fs_savepath"		path to config, save game, etc. files, read & write
 	"fs_cdpath"			path to cd, read-only
-	"fs_devpath"		path to files created during development, read & write
+	"fs_devpath"		path to files created during development, read & write.
+						If a project is loaded, its content folder is used instead
+	"fs_project"		project to run, see Project.h
 
 	The base path for file saving can be set to "fs_savepath" or "fs_devpath".
 
@@ -141,18 +143,7 @@ private:
 	idStrList				list;
 };
 
-// mod list
-class idModList {
-	friend class idFileSystemLocal;
-public:
-	int						GetNumMods( void ) const { return mods.Num(); }
-	const char *			GetMod( int index ) const { return mods[index]; }
-	const char *			GetDescription( int index ) const { return descriptions[index]; }
-
-private:
-	idStrList				mods;
-	idStrList				descriptions;
-};
+class idProject;
 
 class idFileSystem {
 public:
@@ -167,12 +158,6 @@ public:
 	virtual bool			IsInitialized( void ) const = 0;
 							// Returns true if we are doing an fs_copyfiles.
 	virtual bool			PerformingCopyFiles( void ) const = 0;
-							// Returns a list of mods found along with descriptions
-							// 'mods' contains the directory names to be passed to fs_game
-							// 'descriptions' contains a free form string to be used in the UI
-	virtual idModList *		ListMods( void ) = 0;
-							// Frees the given mod list
-	virtual void			FreeModList( idModList *modList ) = 0;
 							// Lists files with the given extension in the given directory.
 							// Directory should not have either a leading or trailing '/'
 							// The returned files will not include any directories or '/' unless fullRelativePath is set.
@@ -259,10 +244,6 @@ public:
 							// in some cases you may need to use this directly
 	virtual void			ClearDirCache( void ) = 0;
 
-							// is D3XP installed? even if not running it atm
-	virtual bool			HasD3XP( void ) = 0;
-							// are we using D3XP content ( through a real d3xp run or through a double mod )
-	virtual bool			RunningD3XP( void ) = 0;
 
 							// don't use for large copies - allocates a single memory block for the copy
 	virtual void			CopyFile( const char *fromOSPath, const char *toOSPath ) = 0;
@@ -287,6 +268,9 @@ public:
 
 							// ignore case and seperator char distinctions
 	virtual bool			FilenameCompare( const char *s1, const char *s2 ) const = 0;
+
+							// the project that is running, may not be loaded
+	virtual const idProject &	GetProject( void ) const = 0;
 };
 
 extern idFileSystem *		fileSystem;

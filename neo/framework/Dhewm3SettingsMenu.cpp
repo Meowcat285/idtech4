@@ -1097,9 +1097,6 @@ static void InitBindingEntries()
 		{ nullptr,          "Attack"     , "#str_02112" },
 
 		{ "_attack",        "Attack"     , "#str_02112" },
-		{ "_impulse13",     "Reload"     , "#str_02115" },
-		{ "_impulse15",     "Prev. Weapon" , "#str_02113" },
-		{ "_impulse14",     "Next Weapon"  , "#str_02114" },
 		{ "_zoom",          "Zoom View"    , "#str_02120" },
 		{ "clientDropWeapon", "Drop Weapon", "#str_04071" },
 
@@ -1110,18 +1107,12 @@ static void InitBindingEntries()
 	const BindingEntryTemplate betsOther[] = {
 		{ nullptr,          "Other"          , "#str_04064" }, // TODO: or "#str_02406"	"Misc"
 
-		{ "_impulse19",     "PDA / Score"    , "#str_04066" },
 		{ "dhewm3Settings", "dhewm3 settings menu", nullptr },
 		{ "savegame quick", "Quick Save"     , "#str_04067" },
 		{ "loadgame quick", "Quick Load"     , "#str_04068" },
 		{ "screenshot",     "Screenshot"     , "#str_04069" },
 		{ "clientMessageMode",   "Chat"      , "#str_02068" },
 		{ "clientMessageMode 1", "Team Chat" , "#str_02122" },
-		{ "_impulse20",     "Toggle Team"    , "#str_04070" },
-		{ "_impulse22",     "Spectate"       , "#str_02125" },
-		{ "_impulse17",     "Ready"          , "#str_02126" },
-		{ "_impulse28",     "Vote Yes"       , "#str_02127" },
-		{ "_impulse29",     "Vote No"        , "#str_02128" },
 		{ "_impulse40",     "Use Vehicle"    , nullptr },
 	};
 
@@ -1142,57 +1133,6 @@ static void InitBindingEntries()
 		bindingEntries.Append( BindingEntry( bet ) );
 	}
 
-	// player.def defines, in player_base, used by player_doommarine and player_doommarine_mp (and player_doommarine_ctf),
-	// "def_weapon0"  "weapon_fists", "def_weapon1"  "weapon_pistol" etc
-	// => get all those definitions (up to MAX_WEAPONS=16) from Player, and then
-	//    get the entities for the corresponding keys ("weapon_fists" etc),
-	//    which should have an entry like "inv_name"  "Pistol" (could also be #str_00100207 though!)
-
-	// hardcorps uses: idCVar pm_character("pm_character", "0", CVAR_GAME | CVAR_BOOL, "Change Player character. 1 = Scarlet. 0 = Doom Marine");
-	// but I guess (hope) they use the same weapons..
-	const idDict* playerDict = GetEntityDefDict( "player_doommarine" );
-	const idDict* playerDictMP = GetEntityDefDict( "player_doommarine_mp" );
-	bool impulse27used = false;
-	for ( int i = 0; i <= 13; ++i ) {
-		int weapNum = i;
-		int impulseNum = i;
-		if (i == 13) {
-			// Hack: D3XP uses def_weapon18 for (MP-only) weapon_chainsaw
-			//  and the corresponding impulse is _impulse27
-			// (otherwise def_weaponX corresponds to _impulseX)
-			weapNum = 18;
-			impulseNum = 27;
-		}
-
-		idStr defWeapName = idStr::Format( "def_weapon%d", weapNum );
-
-		const char* weapName = playerDict->GetString( defWeapName, nullptr );
-		if ( (weapName == nullptr || weapName[0] == '\0') && playerDictMP != nullptr ) {
-			weapName = playerDictMP->GetString( defWeapName, nullptr );
-		}
-
-		// TODO: could also handle weapontoggles, in playerDict(MP):
-		// "weapontoggle1"		"2,1" // _impulse1 toggles between def_weapon2 and def_weapon1
-		// "weapontoggle4"		"5,4" // _impulse4 toggles between def_weapon5 and def_weapon4
-
-		// note: weapon_PDA is skipped, because the generic open PDA action is _impulse19
-		if ( weapName != nullptr && weapName[0] != '\0'
-			 && idStr::Icmp( weapName, "weapon_pda" ) != 0 ) {
-			const idDict* weapDict = GetEntityDefDict( weapName );
-			if ( weapDict != nullptr ) {
-				const char* displayName = weapDict->GetString( "inv_name", nullptr );
-				if ( displayName == nullptr ) {
-					displayName = weapName;
-				} else if ( idStr::Cmpn( displayName, STRTABLE_ID, STRTABLE_ID_LENGTH ) == 0 ) {
-					displayName = GetLocalizedString( displayName, weapName );
-				}
-				bindingEntries.Append( BindingEntry( idStr::Format("_impulse%d", impulseNum), displayName ) );
-				if ( impulseNum == 27 )
-					impulse27used = true;
-			}
-		}
-	}
-
 	for ( const BindingEntryTemplate& bet : betsOther ) {
 		bindingEntries.Append( BindingEntry( bet ) );
 	}
@@ -1204,12 +1144,9 @@ static void InitBindingEntries()
 	// _impulse22 is "spectate", handled in "Other" section
 	bindingEntries.Append( BindingEntry( "_impulse23", "_impulse23" ) );
 	bindingEntries.Append( BindingEntry( "_impulse24", "_impulse24" ) );
-	bindingEntries.Append( BindingEntry( "_impulse25", "_impulse25",
-			"In RoE's Capture The Flag with si_midnight = 2, this appears to toggle some kind of light" ) );
+	bindingEntries.Append( BindingEntry( "_impulse25", "_impulse25" ) );
 	bindingEntries.Append( BindingEntry( "_impulse26", "_impulse26" ) );
-	if ( !impulse27used ) {
-		bindingEntries.Append( BindingEntry( "_impulse27", "_impulse27" ) );
-	}
+	bindingEntries.Append( BindingEntry( "_impulse27", "_impulse27" ) );
 	for ( int i=28; i <= 63; ++i ) {
 		if ( i == 40 ) // _impulse40 is "use vehicle", handled above in "Other" section
 			continue;
@@ -2329,8 +2266,6 @@ static CVarOption gameOptions[] = {
 	CVarOption( "in_toggleRun", "Toggle Run (Multiplayer-only by default)", OT_BOOL ),
 	CVarOption( "in_toggleCrouch", "Toggle Crouch", OT_BOOL ),
 	CVarOption( "in_toggleZoom", "Toggle Zoom", OT_BOOL ),
-	CVarOption( "ui_autoReload", "Auto Weapon Reload", OT_BOOL ),
-	CVarOption( "ui_autoSwitch", "Auto Weapon Switch", OT_BOOL ),
 	CVarOption( "Visual" ),
 	CVarOption( "g_showHud", "Show HUD", OT_BOOL ),
 	CVarOption( "com_showFPS", []( idCVar& cvar ) {
@@ -2342,7 +2277,6 @@ static CVarOption gameOptions[] = {
 		AddTooltip( "com_showFPS" );
 		AddDescrTooltip( cvar.GetDescription() );
 	} ),
-	CVarOption( "ui_showGun", "Show Gun Model", OT_BOOL ),
 	CVarOption( "g_decals", "Show Decals", OT_BOOL ),
 	CVarOption( "g_bloodEffects", "Show Blood and Gibs", OT_BOOL ),
 	CVarOption( "g_doubleVision", "Show Double Vision when Taking Damage", OT_BOOL ),

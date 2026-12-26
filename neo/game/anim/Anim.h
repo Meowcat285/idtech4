@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/containers/StrList.h"
 #include "idlib/containers/HashTable.h"
 #include "idlib/Dict.h"
+#include "idlib/GLTF.h"
 #include "renderer/Model.h"
 
 #include "physics/Clip.h"
@@ -43,7 +44,7 @@ const int ANIM_MaxAnimsPerChannel	= 3;
 const int ANIM_MaxSyncedAnims		= 3;
 
 //
-// animation channels.  make sure to change script/doom_defs.script if you add any channels, or change their order
+// animation channels.  make sure to change script/engine_defs.script if you add any channels, or change their order
 //
 const int ANIMCHANNEL_ALL			= 0;
 const int ANIMCHANNEL_TORSO			= 1;
@@ -86,7 +87,7 @@ typedef struct {
 } jointInfo_t;
 
 //
-// joint modifier modes.  make sure to change script/doom_defs.script if you add any, or change their order.
+// joint modifier modes.  make sure to change script/engine_defs.script if you add any, or change their order.
 //
 typedef enum {
 	JOINTMOD_NONE,				// no modification
@@ -183,37 +184,21 @@ typedef struct {
 /*
 ==============================================================================================
 
-	idModelExport
+	idAnimSource
+
+	A glTF file that animations are loaded from.
 
 ==============================================================================================
 */
 
-class idModelExport {
-private:
-	void					Reset( void );
-	bool					ParseOptions( idLexer &lex );
-	int						ParseExportSection( idParser &parser );
-
-	static bool				CheckMayaInstall( void );
-	static void				LoadMayaDll( void );
-
-	bool					ConvertMayaToMD5( void );
-	static bool				initialized;
-
+class idAnimSource {
 public:
-	idStr					commandLine;
-	idStr					src;
-	idStr					dest;
-	bool					force;
+	idGLTF					gltf;
+	idGLTFSkeleton			skeleton;
+	bool					hasMeshes;
+	idList<idBounds>		jointBounds;		// all vertexes that follow a joint, relative to the joint
 
-							idModelExport();
-
-	static void				Shutdown( void );
-
-	int						ExportDefFile( const char *filename );
-	bool					ExportModel( const char *model );
-	bool					ExportAnim( const char *anim );
-	int						ExportModels( const char *pathname, const char *extension );
+	bool					Load( const char *filename );
 };
 
 /*
@@ -237,7 +222,11 @@ private:
 	idList<float>			componentFrames;
 	idStr					name;
 	idVec3					totaldelta;
+	bool					hasMeshes;			// false if the file has only joints and animations
+	idStrList				boundsModels;		// used to calculate the bounds if there are no meshes
 	mutable int				ref_count;
+
+	void					GetJointBounds( idAnimSource *source, idList<idBounds> &jointBounds ) const;
 
 public:
 							idMD5Anim();
@@ -248,6 +237,8 @@ public:
 	size_t					Allocated( void ) const;
 	size_t					Size( void ) const { return sizeof( *this ) + Allocated(); };
 	bool					LoadAnim( const char *filename );
+							// makes sure that the bounds are large enough for this model
+	void					AddBoundsModel( const char *modelName );
 
 	void					IncreaseRefs( void ) const;
 	void					DecreaseRefs( void ) const;
@@ -362,6 +353,7 @@ public:
 
 private:
 	void						CopyDecl( const idDeclModelDef *decl );
+	bool						ParseText( const char *text, const int textLength );
 	bool						ParseAnim( idLexer &src, int numDefaultAnims );
 
 private:
@@ -607,10 +599,8 @@ public:
 								idAnimManager();
 								~idAnimManager();
 
-	static bool					forceExport;
-
 	void						Shutdown( void );
-	idMD5Anim *					GetAnim( const char *name );
+	idMD5Anim *					GetAnim( const char *name, const char *modelName = NULL );
 	void						ReloadAnims( void );
 	void						ListAnims( void ) const;
 	int							JointIndex( const char *name );
@@ -619,7 +609,13 @@ public:
 	void						ClearAnimsInUse( void );
 	void						FlushUnusedAnims( void );
 
+								// Files often have many animations, so they are kept
+								// until FreeSources is called. Returns NULL if it can't be loaded.
+	idAnimSource *				GetSource( const char *filename );
+	void						FreeSources( void );
+
 private:
+	idList<idAnimSource *>		sources;
 	idHashTable<idMD5Anim *>	animations;
 	idStrList					jointnames;
 	idHashIndex					jointnamesHash;

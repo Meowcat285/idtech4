@@ -39,18 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 
 idCVar gui_filter_password( "gui_filter_password", "0", CVAR_GUI | CVAR_INTEGER | CVAR_ARCHIVE, "Password filter" );
 idCVar gui_filter_players( "gui_filter_players", "0", CVAR_GUI | CVAR_INTEGER | CVAR_ARCHIVE, "Players filter" );
-idCVar gui_filter_gameType( "gui_filter_gameType", "0", CVAR_GUI | CVAR_INTEGER | CVAR_ARCHIVE, "Gametype filter" );
 idCVar gui_filter_idle( "gui_filter_idle", "0", CVAR_GUI | CVAR_INTEGER | CVAR_ARCHIVE, "Idle servers filter" );
-idCVar gui_filter_game( "gui_filter_game", "0", CVAR_GUI | CVAR_INTEGER | CVAR_ARCHIVE, "Game filter" );
-
-const char* l_gameTypes[] = {
-	"Deathmatch",
-	"Tourney",
-	"Team DM",
-	"Last Man",
-	"CTF",
-	NULL
-};
 
 static idServerScan *l_serverScan = NULL;
 
@@ -441,32 +430,6 @@ idServerScan::GUIAdd
 */
 void idServerScan::GUIAdd( int id, const networkServer_t server ) {
 	idStr name = server.serverInfo.GetString( "si_name", GAME_NAME " Server" );
-	bool d3xp = false;
-	bool mod = false;
-
-	if ( !idStr::Icmp( server.serverInfo.GetString( "fs_game" ), "d3xp" ) ||
-		 !idStr::Icmp( server.serverInfo.GetString( "fs_game_base" ), "d3xp" ) ) {
-		d3xp = true;
-	}
-	if ( server.serverInfo.GetString( "fs_game" )[ 0 ] != '\0' ) {
-		mod = true;
-	}
-
-	name += "\t";
-	if ( server.serverInfo.GetString( "sv_punkbuster" )[ 0 ] == '1' ) {
-		name += "mtr_PB";
-	}
-
-	name += "\t";
-	if ( d3xp ) {
-		// FIXME: even for a 'D3XP mod'
-		// could have a specific icon for this case
-		name += "mtr_doom3XPIcon";
-	} else if ( mod ) {
-		name += "mtr_doom3Mod";
-	} else {
-		name += "mtr_doom3Icon";
-	}
 	name += "\t";
 	name += va( "%i/%i\t", server.clients, server.serverInfo.GetInt( "si_maxPlayers" ) );
 	name += ( server.ping > -1 ) ? va( "%i\t", server.ping ) : "na\t";
@@ -507,7 +470,6 @@ idServerScan::IsFiltered
 ================
 */
 bool idServerScan::IsFiltered( const networkServer_t server ) {
-	int i;
 	const idKeyValue *keyval;
 
 	// password filter
@@ -532,40 +494,10 @@ bool idServerScan::IsFiltered( const networkServer_t server ) {
 			return true;
 		}
 	}
-	// gametype filter
-	keyval = server.serverInfo.FindKey( "si_gameType" );
-	if ( keyval && gui_filter_gameType.GetInteger() ) {
-		i = 0;
-		while ( l_gameTypes[ i ] ) {
-			if ( !keyval->GetValue().Icmp( l_gameTypes[ i ] ) ) {
-				break;
-			}
-			i++;
-		}
-		if ( l_gameTypes[ i ] && i != gui_filter_gameType.GetInteger() -1 ) {
-			return true;
-		}
-	}
 	// idle server filter
 	keyval = server.serverInfo.FindKey( "si_idleServer" );
 	if ( keyval && !gui_filter_idle.GetInteger() ) {
 		if ( !keyval->GetValue().Icmp( "1" ) ) {
-			return true;
-		}
-	}
-
-	// autofilter D3XP games if the user does not has the XP installed
-	if(!fileSystem->HasD3XP() && !idStr::Icmp(server.serverInfo.GetString( "fs_game" ), "d3xp")) {
-		return true;
-	}
-
-	// filter based on the game doom or XP
-	if(gui_filter_game.GetInteger() == 1) { //Only Doom
-		if(idStr::Icmp(server.serverInfo.GetString("fs_game"), "")) {
-			return true;
-		}
-	} else if(gui_filter_game.GetInteger() == 2) { //Only D3XP
-		if(idStr::Icmp(server.serverInfo.GetString("fs_game"), "d3xp")) {
 			return true;
 		}
 	}

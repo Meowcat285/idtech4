@@ -78,9 +78,6 @@ void	ParticleEditorRun( void );
 
 
 // in-game PDA Editor
-void	PDAEditorInit( const idDict *spawnArgs );
-void	PDAEditorShutdown( void );
-void	PDAEditorRun( void );
 
 
 // in-game Script Editor

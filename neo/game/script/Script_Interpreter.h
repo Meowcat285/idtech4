@@ -289,7 +289,8 @@ ID_INLINE idScriptObject *idInterpreter::GetScriptObject( int entnum ) const {
 	assert( entnum <= MAX_GENTITIES );
 	if ( ( entnum > 0 ) && ( entnum <= MAX_GENTITIES ) ) {
 		ent = gameLocal.entities[ entnum - 1 ];
-		if ( ent && ent->scriptObject.data ) {
+		// objects without variables have no data, but their functions can still be called
+		if ( ent && ent->scriptObject.HasObject() ) {
 			return &ent->scriptObject;
 		}
 	}

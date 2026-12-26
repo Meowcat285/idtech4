@@ -1,0 +1,12 @@
+// glows and pulses
+
+material textures/relay/core {
+	qer_editorimage	textures/dev/orange.tga
+	noshadows
+	{
+		map		_white
+		red		0.8 + 0.2 * sinTable[ time * 0.8 ]
+		green	0.4 + 0.15 * sinTable[ time * 0.8 ]
+		blue	0.1
+	}
+}

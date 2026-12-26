@@ -1185,11 +1185,6 @@ float idPush::ClipTranslationalPush( trace_t &results, idEntity *pusher, const i
 			}
 		}
 
-		// if the entity is a moveable item and gibs
-		if ( check->IsType( idMoveableItem::Type ) && check->spawnArgs.GetBool( "gib" ) ) {
-			check->ProcessEvent( &EV_Gib, "damage_Gib" );
-		}
-
 		// blocked
 		results = pushResults;
 		results.fraction = 0.0f;

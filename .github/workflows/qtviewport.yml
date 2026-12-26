@@ -16,7 +16,7 @@ permissions:
   contents: read
 env:
   QT_VERSION: 6.8.3
-  CMAKE_OPTIONS: -DQT_VIEWPORT=ON -DCORE=OFF -DBASE=OFF -DD3XP=OFF
+  CMAKE_OPTIONS: -DQT_VIEWPORT=ON -DCORE=OFF -DGAME=OFF
 jobs:
   linux:
     runs-on: ubuntu-24.04

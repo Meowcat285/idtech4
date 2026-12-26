@@ -1,0 +1,12 @@
+entityDef trigger_count {
+	"editor_color"				"0.5 0.5 0.5"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"Activates its targets after it was triggered a number of times."
+	"editor_var count"			"number of times"
+	"editor_bool repeat"		"starts over afterwards"
+	"editor_var call"			"script function to call"
+
+	"spawnclass"				"idTrigger_Count"
+	"count"						"2"
+}

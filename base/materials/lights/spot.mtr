@@ -1,0 +1,9 @@
+material lights/spot {
+	lightFalloffImage	makeintensity( lights/falloff_projected )
+	{
+		forceHighQuality
+		map		lights/spot
+		colored
+		zeroClamp
+	}
+}

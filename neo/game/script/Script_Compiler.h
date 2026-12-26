@@ -269,6 +269,7 @@ private:
 	void			ParseFunctionDef( idTypeDef *returnType, const char *name );
 	void			ParseVariableDef( idTypeDef *type, const char *name );
 	void			ParseEventDef( idTypeDef *type, const char *name );
+	void			DeclareEvent( const idEventDef *ev, idTypeDef &newtype );
 	void			ParseDefs( void );
 	void			ParseNamespace( idVarDef *newScope );
 
@@ -276,6 +277,7 @@ public :
 	static const opcode_t	opcodes[];
 
 					idCompiler();
+	void			DeclareEvents( void );
 	void			CompileFile( const char *text, const char *filename, bool console );
 };
 

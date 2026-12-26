@@ -2502,20 +2502,80 @@ void idCompiler::ParseEventDef( idTypeDef *returnType, const char *name ) {
 			Error( "Type mismatch on redefinition of '%s'", name );
 		}
 	} else {
-		type = gameLocal.program.AllocType( newtype );
-		type->def = gameLocal.program.AllocDef( type, name, &def_namespace, true );
+		DeclareEvent( ev, newtype );
+	}
+}
 
-		function_t &func	= gameLocal.program.AllocFunction( type->def );
-		func.eventdef		= ev;
-		func.parmSize.SetNum( num );
-		for( i = 0; i < num; i++ ) {
-			argType = newtype.GetParmType( i );
-			func.parmTotal		+= argType->Size();
-			func.parmSize[ i ]	= argType->Size();
+/*
+================
+idCompiler::DeclareEvent
+================
+*/
+void idCompiler::DeclareEvent( const idEventDef *ev, idTypeDef &newtype ) {
+	idTypeDef	*type;
+	idTypeDef	*argType;
+	int			i;
+	int			num;
+
+	type = gameLocal.program.AllocType( newtype );
+	type->def = gameLocal.program.AllocDef( type, ev->GetName(), &def_namespace, true );
+
+	num = newtype.NumParameters();
+
+	function_t &func	= gameLocal.program.AllocFunction( type->def );
+	func.eventdef		= ev;
+	func.parmSize.SetNum( num );
+	for( i = 0; i < num; i++ ) {
+		argType = newtype.GetParmType( i );
+		func.parmTotal		+= argType->Size();
+		func.parmSize[ i ]	= argType->Size();
+	}
+
+	// mark the parms as local
+	func.locals	= func.parmTotal;
+}
+
+/*
+================
+idCompiler::DeclareEvents
+
+Declares every event that scripts can use, so there is no list of them to keep
+in sync with the code. The events of a C++ project are picked up as well.
+================
+*/
+void idCompiler::DeclareEvents( void ) {
+	int				i, j;
+	const char		*format;
+	idTypeDef		*argType;
+
+	for( i = 0; i < idEventDef::NumEventCommands(); i++ ) {
+		const idEventDef *ev = idEventDef::GetEventCommand( i );
+
+		// events with a name in <> are only for the code
+		if ( ev->GetName()[ 0 ] == '<' || gameLocal.program.FindType( ev->GetName() ) ) {
+			continue;
 		}
 
-		// mark the parms as local
-		func.locals	= func.parmTotal;
+		argType = GetTypeForEventArg( ev->GetReturnType() );
+		if ( !argType ) {
+			continue;
+		}
+
+		idTypeDef newtype( ev_function, NULL, ev->GetName(), type_function.Size(), argType );
+
+		format = ev->GetArgFormat();
+		for( j = 0; format[ j ]; j++ ) {
+			argType = GetTypeForEventArg( format[ j ] );
+			if ( !argType || argType == &type_void ) {
+				break;
+			}
+			newtype.AddFunctionParm( argType, "" );
+		}
+
+		// skip the ones with a trace parm, scripts can't call those
+		if ( !format[ j ] ) {
+			DeclareEvent( ev, newtype );
+		}
 	}
 }
 

@@ -41,10 +41,10 @@ extern idCVar	r_aspectRatio;
 extern idCVar	g_monsters;
 extern idCVar	g_decals;
 extern idCVar	g_knockback;
+extern idCVar	g_playerDef;
 extern idCVar	g_skill;
 extern idCVar	g_gravity;
 extern idCVar	g_skipFX;
-extern idCVar	g_skipParticles;
 extern idCVar	g_bloodEffects;
 extern idCVar	g_projectileLights;
 extern idCVar	g_doubleVision;
@@ -56,19 +56,12 @@ extern idCVar	g_debugBounds;
 extern idCVar	g_debugAnim;
 extern idCVar	g_debugMove;
 extern idCVar	g_debugDamage;
-extern idCVar	g_debugWeapon;
 extern idCVar	g_debugScript;
 extern idCVar	g_debugMover;
 extern idCVar	g_debugTriggers;
 extern idCVar	g_debugCinematic;
 extern idCVar	g_stopTime;
-extern idCVar	g_armorProtection;
-extern idCVar	g_armorProtectionMP;
 extern idCVar	g_damageScale;
-extern idCVar	g_useDynamicProtection;
-extern idCVar	g_healthTakeTime;
-extern idCVar	g_healthTakeAmt;
-extern idCVar	g_healthTakeLimit;
 
 extern idCVar	g_showPVS;
 extern idCVar	g_showTargets;
@@ -105,12 +98,10 @@ extern idCVar	g_kickAmplitude;
 extern idCVar	g_blobTime;
 extern idCVar	g_blobSize;
 
-extern idCVar	g_testHealthVision;
 extern idCVar	g_editEntityMode;
 extern idCVar	g_dragEntity;
 extern idCVar	g_dragDamping;
 extern idCVar	g_dragShowSelection;
-extern idCVar	g_dropItemRotation;
 
 extern idCVar	g_vehicleVelocity;
 extern idCVar	g_vehicleForce;
@@ -167,14 +158,9 @@ extern idCVar	pm_crouchspeed;
 extern idCVar	pm_walkspeed;
 extern idCVar	pm_runspeed;
 extern idCVar	pm_noclipspeed;
-extern idCVar	pm_spectatespeed;
-extern idCVar	pm_spectatebbox;
 extern idCVar	pm_usecylinder;
 extern idCVar	pm_minviewpitch;
 extern idCVar	pm_maxviewpitch;
-extern idCVar	pm_stamina;
-extern idCVar	pm_staminathreshold;
-extern idCVar	pm_staminarate;
 extern idCVar	pm_crouchheight;
 extern idCVar	pm_crouchviewheight;
 extern idCVar	pm_normalheight;
@@ -198,21 +184,14 @@ extern idCVar	pm_thirdPersonClip;
 extern idCVar	pm_thirdPerson;
 extern idCVar	pm_thirdPersonDeath;
 extern idCVar	pm_modelView;
-extern idCVar	pm_airTics;
 
 extern idCVar	g_showPlayerShadow;
 extern idCVar	g_showHud;
-extern idCVar	g_showProjectilePct;
-extern idCVar	g_showBrass;
-extern idCVar	g_gun_x;
-extern idCVar	g_gun_y;
-extern idCVar	g_gun_z;
 extern idCVar	g_viewNodalX;
 extern idCVar	g_viewNodalZ;
 extern idCVar	g_fov;
 extern idCVar	g_testDeath;
 extern idCVar	g_skipViewEffects;
-extern idCVar   g_mpWeaponAngleScale;
 
 extern idCVar	g_testParticle;
 extern idCVar	g_testParticleName;
@@ -238,15 +217,10 @@ extern idCVar	aas_showPushIntoArea;
 
 extern idCVar	net_clientPredictGUI;
 
-extern idCVar	g_voteFlags;
 extern idCVar	g_mapCycle;
-extern idCVar	g_balanceTDM;
 
-extern idCVar	si_timeLimit;
-extern idCVar	si_fragLimit;
 extern idCVar	si_gameType;
 extern idCVar	si_map;
-extern idCVar	si_spectators;
 
 extern idCVar	net_clientSelfSmoothing;
 extern idCVar	net_clientLagOMeter;

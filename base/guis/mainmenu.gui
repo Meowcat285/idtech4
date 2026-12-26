@@ -1,0 +1,57 @@
+// Menu of projects that don't have their own, see "mainMenu" in Project.h
+
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	backcolor	0, 0, 0, 1
+	menugui		1
+
+	windowDef Shade {
+		rect		0, 0, 640, 480
+		background	"textures/gui/menu_background"
+		matcolor	1, 1, 1, 1
+	}
+
+	windowDef Title {
+		rect		60, 90, 520, 60
+		text		"gui::project_name"
+		textscale	0.7
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Resume {
+		rect		60, 190, 220, 30
+		visible		"gui::inGame"
+		text		"Resume"
+		textscale	0.4
+		textaligny	2
+		forecolor	0.8, 0.85, 0.9, 1
+		hovercolor	1, 0.7, 0.3, 1
+		onAction {
+			set "cmd" "close" ;
+		}
+	}
+
+	windowDef NewGame {
+		rect		60, 230, 220, 30
+		text		"New game"
+		textscale	0.4
+		textaligny	2
+		forecolor	0.8, 0.85, 0.9, 1
+		hovercolor	1, 0.7, 0.3, 1
+		onAction {
+			set "cmd" "startGame" ;
+		}
+	}
+
+	windowDef Quit {
+		rect		60, 270, 220, 30
+		text		"Quit"
+		textscale	0.4
+		textaligny	2
+		forecolor	0.8, 0.85, 0.9, 1
+		hovercolor	1, 0.7, 0.3, 1
+		onAction {
+			set "cmd" "quit" ;
+		}
+	}
+}

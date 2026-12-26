@@ -1,0 +1,4 @@
+entityDef damage_crush {
+	"damage"					"1000"
+	"knockback"					"0"
+}

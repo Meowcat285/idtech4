@@ -1,0 +1,8 @@
+material textures/bigchars {
+	{
+		blend	blend
+		colored
+		map		textures/bigchars.tga
+		noclamp
+	}
+}

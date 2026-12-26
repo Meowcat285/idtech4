@@ -33,7 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <GL/glu.h>
 
 #include "../../renderer/tr_local.h"
-#include "../../renderer/model_local.h"	// for idRenderModelMD5
+#include "../../renderer/model_local.h"	// for idRenderModelSkinned
 
 void	Brush_UpdateLightPoints(brush_t *b, const idVec3 &offset);
 void Brush_DrawCurve( brush_t *b, bool bSelected, bool cam );
@@ -2524,7 +2524,7 @@ bool Brush_ModelIntersect(brush_t *b, idVec3 origin, idVec3 dir,float &scale) {
 				if ( !model ) {
 					model = renderModelManager->DefaultModel();
 				}
-			} else if ( dynamic_cast<idRenderModelMD5*>(model) ) {
+			} else if ( dynamic_cast<idRenderModelSkinned*>(model) ) {
 				// take care of animated models
 				md5 = b->owner->eclass->entityModel;
 
@@ -4008,7 +4008,7 @@ void Brush_DrawModel( brush_t *b, bool camera, bool bSelected ) {
 				if ( !model2 ) {
 					common->Printf("CreateStaticModelForMD3() returned NULL!");
 				}
-			} else if ( dynamic_cast<idRenderModelMD5 *>( model ) ) {
+			} else if ( dynamic_cast<idRenderModelSkinned *>( model ) ) {
 				const char *classname = ValueForKey( b->owner, "classname" );
 				if (stricmp(classname, "func_static") == 0) {
 					classname = ValueForKey(b->owner, "animclass");

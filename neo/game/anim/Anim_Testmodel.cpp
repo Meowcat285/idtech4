@@ -537,25 +537,7 @@ void idTestModel::TestAnim( const idCmdArgs &args ) {
 	}
 
 	name = args.Argv( 1 );
-#if 0
-	const idAnim	*newanim = NULL;
-
-	if ( strstr( name, ".ma" ) || strstr( name, ".mb" ) ) {
-		const idMD5Anim	*md5anims[ ANIM_MaxSyncedAnims ];
-		idModelExport exporter;
-		exporter.ExportAnim( name );
-		name.SetFileExtension( MD5_ANIM_EXT );
-		md5anims[ 0 ] = animationLib.GetAnim( name );
-		if ( md5anims[ 0 ] ) {
-			customAnim.SetAnim( animator.ModelDef(), name, name, 1, md5anims );
-			newanim = &customAnim;
-		}
-	} else {
-		animNum = animator.GetAnim( name );
-	}
-#else
 	animNum = animator.GetAnim( name );
-#endif
 
 	if ( !animNum ) {
 		gameLocal.Printf( "Animation '%s' not found.\n", name.c_str() );
@@ -766,15 +748,9 @@ void idTestModel::TestModel_f( const idCmdArgs &args ) {
 			dict.Set( "model", name );
 		} else {
 			// allow map models with underscore prefixes to be tested during development
-			// without appending an ase
+			// without appending an extension
 			if ( name[ 0 ] != '_' ) {
-				name.DefaultFileExtension( ".ase" );
-			}
-
-			if ( strstr( name, ".ma" ) || strstr( name, ".mb" ) ) {
-				idModelExport exporter;
-				exporter.ExportModel( name );
-				name.SetFileExtension( MD5_MESH_EXT );
+				name.DefaultFileExtension( "." GLTF_BINARY_EXT );
 			}
 
 			if ( !renderModelManager->CheckModel( name ) ) {
@@ -809,7 +785,7 @@ void idTestModel::ArgCompletion_TestModel( const idCmdArgs &args, void(*callback
 	for ( i = 0; i < num; i++ ) {
 		callback( idStr( args.Argv( 0 ) ) + " " + declManager->DeclByIndex( DECL_MODELDEF, i , false )->GetName() );
 	}
-	cmdSystem->ArgCompletion_FolderExtension( args, callback, "models/", false, ".lwo", ".ase", ".md5mesh", ".ma", ".mb", NULL );
+	cmdSystem->ArgCompletion_FolderExtension( args, callback, "models/", false, ".gltf", ".glb", ".ase", ".ma", NULL );
 }
 
 /*

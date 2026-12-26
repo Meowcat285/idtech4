@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
-#include "Item.h"
 #include "Player.h"
 #include "SmokeParticles.h"
 
@@ -1117,9 +1116,6 @@ void idAFEntity_Gibbable::SpawnGibs( const idVec3 &dir, const char *damageDefNam
 
 	// spawn gib articulated figures
 	idAFEntity_Base::DropAFs( this, "gib", &list );
-
-	// spawn gib items
-	idMoveableItem::DropItems( this, "gib", &list );
 
 	// blow out the gibs in the given direction away from the center of the entity
 	entityCenter = GetPhysics()->GetAbsBounds().GetCenter();

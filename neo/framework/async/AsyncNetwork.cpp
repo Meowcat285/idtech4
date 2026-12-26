@@ -60,7 +60,7 @@ idCVar				idAsyncNetwork::clientMaxPrediction( "net_clientMaxPrediction", "1000"
 idCVar				idAsyncNetwork::clientUsercmdBackup( "net_clientUsercmdBackup", "5", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "number of usercmds to resend" );
 idCVar				idAsyncNetwork::clientRemoteConsoleAddress( "net_clientRemoteConsoleAddress", "localhost", CVAR_SYSTEM | CVAR_NOCHEAT, "remote console address" );
 idCVar				idAsyncNetwork::clientRemoteConsolePassword( "net_clientRemoteConsolePassword", "", CVAR_SYSTEM | CVAR_NOCHEAT, "remote console password" );
-idCVar				idAsyncNetwork::master0( "net_master0", IDNET_HOST ":" IDNET_MASTER_PORT, CVAR_SYSTEM | CVAR_ROM, "idnet master server address" );
+idCVar				idAsyncNetwork::master0( "net_master0", "", CVAR_SYSTEM | CVAR_ARCHIVE, "address of the main master server" );
 idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE, "1st master server address" );
 idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
 idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
@@ -300,7 +300,7 @@ void idAsyncNetwork::SpawnServer_f( const idCmdArgs &args ) {
 
 	// don't let a server spawn with singleplayer game type - it will crash
 	if ( idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "singleplayer" ) == 0 ) {
-		cvarSystem->SetCVarString( "si_gameType", "deathmatch" );
+		cvarSystem->SetCVarString( "si_gameType", "multiplayer" );
 	}
 	// make sure the current system state is compatible with net_serverDedicated
 	switch ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) ) {
@@ -489,21 +489,3 @@ void idAsyncNetwork::UpdateUI_f( const idCmdArgs &args ) {
 	server.UpdateUI( clientNum );
 }
 
-/*
-===============
-idAsyncNetwork::BuildInvalidKeyMsg
-===============
-*/
-void idAsyncNetwork::BuildInvalidKeyMsg( idStr &msg, bool valid[ 2 ] ) {
-	if ( !valid[ 0 ] ) {
-		msg += common->GetLanguageDict()->GetString( "#str_07194" );
-	}
-	if ( fileSystem->HasD3XP() && !valid[ 1 ] ) {
-		if ( msg.Length() ) {
-			msg += "\n";
-		}
-		msg += common->GetLanguageDict()->GetString( "#str_07195" );
-	}
-	msg += "\n";
-	msg += common->GetLanguageDict()->GetString( "#str_04304" );
-}
