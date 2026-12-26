@@ -92,7 +92,7 @@ jobs:
     - name: Install dependencies
       run: |
         curl -L -o libs.zip https://codeload.github.com/dhewm/dhewm3-libs/zip/refs/heads/master
-        unzip -q libs.zip "dhewm3-libs-master/x86_64-w64-mingw32/**" -x "dhewm3-libs-master/x86_64-w64-mingw32/share/**" -d "$RUNNER_TEMP"
+        /c/Windows/System32/tar.exe -xf libs.zip -C "$(cygpath -m "$RUNNER_TEMP")" "dhewm3-libs-master/x86_64-w64-mingw32"
         pip install aqtinstall
         python -m aqt install-qt windows desktop $QT_VERSION win64_msvc2022_64 -O "$RUNNER_TEMP/Qt"
         echo "LIBS_DIR=$(cygpath -m "$RUNNER_TEMP/dhewm3-libs-master/x86_64-w64-mingw32")" >> $GITHUB_ENV
