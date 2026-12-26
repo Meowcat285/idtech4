@@ -460,6 +460,7 @@ public:
 
 	virtual const idDict *	MoveCVarsToDict( int flags ) const;
 	virtual void			SetCVarsFromDict( const idDict &dict );
+	virtual void			ResetCVar( const char *name );
 
 	void					RegisterInternal( idCVar *cvar );
 	idInternalCVar *		FindInternal( const char *name ) const;
@@ -475,6 +476,8 @@ private:
 
 
 private:
+	bool					ResetInternal( int index );
+
 	static void				Toggle_f( const idCmdArgs &args );
 	static void				Set_f( const idCmdArgs &args );
 	static void				SetS_f( const idCmdArgs &args );
@@ -765,7 +768,9 @@ idCVarSystemLocal::CommandCompletion
 */
 void idCVarSystemLocal::CommandCompletion( void(*callback)( const char *s ) ) {
 	for( int i = 0; i < cvars.Num(); i++ ) {
-		callback( cvars[i]->GetName() );
+		if ( !cmdSystem->IsHidden( cvars[i]->GetName() ) ) {
+			callback( cvars[i]->GetName() );
+		}
 	}
 }
 
@@ -778,6 +783,10 @@ void idCVarSystemLocal::ArgCompletion( const char *cmdString, void(*callback)( c
 	idCmdArgs args;
 
 	args.TokenizeString( cmdString, false );
+
+	if ( cmdSystem->IsHidden( args.Argv( 0 ) ) ) {
+		return;
+	}
 
 	for( int i = 0; i < cvars.Num(); i++ ) {
 		if ( !cvars[i]->valueCompletion ) {
@@ -850,13 +859,14 @@ void idCVarSystemLocal::RemoveFlaggedAutoCompletion( int flags ) {
 idCVarSystemLocal::WriteFlaggedVariables
 
 Appends lines containing "set variable value" for all variables
-with the "flags" flag set to true.
+with the "flags" flag set to true. Leaves out hidden ones, because
+the line would be refused when the file is executed.
 ============
 */
 void idCVarSystemLocal::WriteFlaggedVariables( int flags, const char *setCmd, idFile *f ) const {
 	for( int i = 0; i < cvars.Num(); i++ ) {
 		idInternalCVar *cvar = cvars[i];
-		if ( cvar->GetFlags() & flags ) {
+		if ( ( cvar->GetFlags() & flags ) && !cmdSystem->IsHidden( cvar->GetName() ) ) {
 			f->Printf( "%s %s \"%s\"\n", setCmd, cvar->GetName(), cvar->GetString() );
 		}
 	}
@@ -891,6 +901,41 @@ void idCVarSystemLocal::SetCVarsFromDict( const idDict &dict ) {
 		internal = FindInternal( kv->GetKey() );
 		if ( internal ) {
 			internal->InternalServerSetString( kv->GetValue() );
+		}
+	}
+}
+
+/*
+============
+idCVarSystemLocal::ResetInternal
+
+Returns false if the variable was removed because only the user created it
+============
+*/
+bool idCVarSystemLocal::ResetInternal( int index ) {
+	idInternalCVar *cvar = cvars[index];
+
+	if ( !( cvar->flags & CVAR_STATIC ) ) {
+		int hash = cvarHash.GenerateKey( cvar->nameString, false );
+		delete cvar;
+		cvars.RemoveIndex( index );
+		cvarHash.RemoveIndex( hash, index );
+		return false;
+	}
+	cvar->Reset();
+	return true;
+}
+
+/*
+============
+idCVarSystemLocal::ResetCVar
+============
+*/
+void idCVarSystemLocal::ResetCVar( const char *name ) {
+	for ( int i = 0; i < cvars.Num(); i++ ) {
+		if ( cvars[i]->nameString.Icmp( name ) == 0 ) {
+			ResetInternal( i );
+			return;
 		}
 	}
 }
@@ -1112,6 +1157,9 @@ void idCVarSystemLocal::ListByFlags( const idCmdArgs &args, cvarFlags_t flags ) 
 		if ( match.Length() && !cvar->nameString.Filter( match, false ) ) {
 			continue;
 		}
+		if ( cmdSystem->IsHidden( cvar->GetName() ) ) {
+			continue;
+		}
 
 		cvarList.Append( cvar );
 	}
@@ -1235,7 +1283,7 @@ idCVarSystemLocal::Restart_f
 ============
 */
 void idCVarSystemLocal::Restart_f( const idCmdArgs &args ) {
-	int i, hash;
+	int i;
 	idInternalCVar *cvar;
 
 	for ( i = 0; i < localCVarSystem.cvars.Num(); i++ ) {
@@ -1246,16 +1294,14 @@ void idCVarSystemLocal::Restart_f( const idCmdArgs &args ) {
 			continue;
 		}
 
-		// throw out any variables the user created
-		if ( !( cvar->flags & CVAR_STATIC ) ) {
-			hash = localCVarSystem.cvarHash.GenerateKey( cvar->nameString, false );
-			delete cvar;
-			localCVarSystem.cvars.RemoveIndex( i );
-			localCVarSystem.cvarHash.RemoveIndex( hash, i );
-			i--;
+		// these keep the value that the project gave them
+		if ( cmdSystem->IsHidden( cvar->GetName() ) ) {
 			continue;
 		}
 
-		cvar->Reset();
+		// throw out any variables the user created
+		if ( !localCVarSystem.ResetInternal( i ) ) {
+			i--;
+		}
 	}
 }

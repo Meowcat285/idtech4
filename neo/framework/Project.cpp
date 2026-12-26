@@ -190,6 +190,30 @@ void idProject::Write( idStr &text ) const {
 
 /*
 ===============
+idProject::GetShippingHidden
+===============
+*/
+void idProject::GetShippingHidden( idStrList &names ) const {
+	idStr name;
+
+	names.Clear();
+	for ( const char *s = settings.GetString( "shippingHidden" ); ; s++ ) {
+		if ( s[ 0 ] > ' ' ) {
+			name += s[ 0 ];
+		} else {
+			if ( name.Length() ) {
+				names.Append( name );
+				name.Clear();
+			}
+			if ( !s[ 0 ] ) {
+				break;
+			}
+		}
+	}
+}
+
+/*
+===============
 idProject::Validate
 
 Checks the settings and works out the save folder

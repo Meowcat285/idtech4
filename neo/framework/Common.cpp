@@ -96,7 +96,6 @@ idCVar com_preciseTic( "com_preciseTic", "1", CVAR_BOOL|CVAR_SYSTEM, "run one ga
 idCVar com_asyncSound( "com_asyncSound", "1", CVAR_INTEGER|CVAR_SYSTEM, ASYNCSOUND_INFO, 0, 3 );
 idCVar com_forceGenericSIMD( "com_forceGenericSIMD", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_NOCHEAT, "force generic platform independent SIMD" );
 idCVar com_developer( "developer", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "developer mode" );
-idCVar com_allowConsole( "com_allowConsole", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_NOCHEAT, "allow toggling console with the tilde key" );
 idCVar com_speeds( "com_speeds", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show engine timings" );
 idCVar com_showFPS( "com_showFPS", "0", CVAR_INTEGER|CVAR_SYSTEM|CVAR_ARCHIVE|CVAR_NOCHEAT, "show frames rendered per second" );
 idCVar com_showMemoryUsage( "com_showMemoryUsage", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show total and per frame memory usage" );
@@ -212,6 +211,8 @@ private:
 	void						InitRenderSystem( void );
 	void						InitSIMD( void );
 	bool						AddStartupCommands( void );
+	void						RemoveHiddenStartupCommands( void );
+	void						CheckHidden( const idStrList &names );
 	void						ParseCommandLine( int argc, char **argv );
 	void						ClearCommandLine( void );
 	bool						SafeMode( void );
@@ -918,6 +919,54 @@ void idCommonLocal::StartupVariable( const char *match, bool once ) {
 			}
 		}
 		i++;
+	}
+}
+
+/*
+==================
+idCommonLocal::RemoveHiddenStartupCommands
+
+StartupVariable already applied the command line before the project was known,
+so this also resets the hidden cvars in it
+==================
+*/
+void idCommonLocal::RemoveHiddenStartupCommands( void ) {
+	for ( int i = 0; i < com_numConsoleLines; i++ ) {
+		idCmdArgs &args = com_consoleLines[ i ];
+		if ( !cmdSystem->IsHiddenCommand( args ) ) {
+			continue;
+		}
+		Printf( "'%s' is hidden in this game\n", args.Args( 0, 1 ) );
+		if ( !strcmp( args.Argv( 0 ), "set" ) ) {
+			cvarSystem->ResetCVar( args.Argv( 1 ) );
+		}
+		args.Clear();
+	}
+}
+
+/*
+==================
+idCommonLocal::CheckHidden
+
+Warns about names that match nothing, which are most likely typos
+==================
+*/
+static const char *	com_hiddenName;
+static bool			com_hiddenFound;
+
+static void FindHidden( const char *name ) {
+	com_hiddenFound |= idStr::Filter( com_hiddenName, name, false );
+}
+
+void idCommonLocal::CheckHidden( const idStrList &names ) {
+	for ( int i = 0; i < names.Num(); i++ ) {
+		com_hiddenName = names[ i ];
+		com_hiddenFound = false;
+		cmdSystem->CommandCompletion( FindHidden );
+		cvarSystem->CommandCompletion( FindHidden );
+		if ( !com_hiddenFound ) {
+			Warning( "\"shippingHidden\" of the project: there is no command or cvar '%s'", com_hiddenName );
+		}
 	}
 }
 
@@ -2895,6 +2944,13 @@ void idCommonLocal::InitGame( void ) {
 	// initialize the file system
 	fileSystem->Init();
 
+	// commands and cvars that players of a shipping version can't use
+	const bool	shipping = fileSystem->GetProject().IsShipping();
+	idStrList	hidden, none;
+	fileSystem->GetProject().GetShippingHidden( hidden );
+	cmdSystem->SetHidden( shipping ? hidden : none );
+	RemoveHiddenStartupCommands();
+
 	// initialize the declaration manager
 	declManager->Init();
 
@@ -2932,13 +2988,18 @@ void idCommonLocal::InitGame( void ) {
 
 	PrintLoadingMessage( common->GetLanguageDict()->GetString( "#str_04345" ) );
 
-	// exec the startup scripts
+	// exec the startup scripts, the project's own can use everything
+	cmdSystem->SetHidden( none );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec editor.cfg\n" );
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec default.cfg\n" );
 
 	// defaults of the project, for example "set g_playerDef my_player"
 	if ( fileSystem->ReadFile( "project.cfg", NULL, NULL ) >= 0 ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec project.cfg\n" );
+	}
+	cmdSystem->ExecuteCommandBuffer();
+	if ( shipping ) {
+		cmdSystem->SetHidden( hidden );
 	}
 
 	// skip the config file if "safe" is on the command line
@@ -3004,6 +3065,11 @@ void idCommonLocal::InitGame( void ) {
 
 	// init the session
 	session->Init();
+
+	// all commands and cvars exist now
+	if ( !shipping ) {
+		CheckHidden( hidden );
+	}
 
 	// have to do this twice.. first one sets the correct r_mode for the renderer init
 	// this time around the backend is all setup correct.. a bit fugly but do not want

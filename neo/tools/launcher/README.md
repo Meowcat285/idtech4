@@ -10,7 +10,7 @@ On Windows it's `build launcher`. The launcher is part of the editor build. This
 - **New Project** copies a template from [templates/](../../../templates) and gives the project file the new name.
 - **Add Existing** adds an `.idproject` file to the list. Dropping a project folder on the window does the same.
 - **Open** runs the project in the engine, which is looked for next to the launcher and in the build folders beside it.
-  *Settings > Choose Engine* picks another one. The key below Escape opens the console. If the engine stops with an error, the launcher shows it. On Windows the
+  *Settings > Choose Engine* picks another one. `Shift + Esc` opens the console. If the engine stops with an error, the launcher shows it. On Windows the
   engine does that itself.
 - **Export** makes a folder with a finished game that runs without the engine or the project, see
   [below](#exporting-a-game).
@@ -20,8 +20,12 @@ On Windows it's `build launcher`. The launcher is part of the editor build. This
 
 The export is for the system that the launcher runs on, so build the Windows version of a game on Windows.
 
-- **Shipping** is for players. On Linux, the debug information is removed from the programs.
-- **Testing** can open the console, and has the `.pdb` files on Windows. `README.txt` in the export says where the log is.
+- **Shipping** is for players. It hides the commands and CVars that the project lists in
+  [`shippingHidden`](../../../docs/Projects.md#shipping-versions), which are none by default. On Linux, the debug
+  information is removed from the programs.
+- **Testing** has all commands and CVars, and the `.pdb` files on Windows. `README.txt` in the export says where the log is.
+
+Both have the console, which `Shift + Esc` opens.
 
 Maps have to be compiled first. The project's `source/` folder isn't exported. Neither are hidden files and backups in
 `content/`.

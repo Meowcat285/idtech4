@@ -638,7 +638,7 @@ void idConsoleLocal::KeyDownEvent( int key ) {
 
 		common->Printf ( "]%s\n", consoleField.GetBuffer() );
 
-		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, consoleField.GetBuffer() );	// valid command
+		cmdSystem->BufferUserText( CMD_EXEC_APPEND, consoleField.GetBuffer() );	// valid command
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "\n" );
 
 		// copy line to history buffer, if it isn't the same as the last command
@@ -813,14 +813,6 @@ bool	idConsoleLocal::ProcessEvent( const sysEvent_t *event, bool forceAccept ) {
 		}
 	}
 
-#if ID_CONSOLE_LOCK
-	// If the console's not already down, and we have it turned off, check for ctrl+alt
-	if ( !keyCatching && !com_allowConsole.GetBool() ) {
-		if ( !idKeyInput::IsDown( K_CTRL ) || !idKeyInput::IsDown( K_ALT ) ) {
-			consoleKey = false;
-		}
-	}
-#endif
 
 	// we always catch the console key event
 	if ( !forceAccept && consoleKey ) {

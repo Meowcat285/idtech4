@@ -237,7 +237,7 @@ static QByteArray MakeReadme( const QString &name, const QString &source, export
 #else
 		const char *log = "~/.local/share/dhewm3/dhewm3log.txt";
 #endif
-		text += QString( "This is a test version. The key below Escape opens the console.\nThe log is in %1\n\n" ).arg( log );
+		text += QString( "This is a test version. Shift + Escape opens the console.\nThe log is in %1\n\n" ).arg( log );
 	}
 	text += QString( "The game runs on an engine that is free software under the GNU General Public License, see COPYING.txt and\n"
 						"the folder licenses. The source code of the engine:\n%1\n" ).arg( source );
@@ -344,23 +344,16 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 #endif
 
 	AddFolder( job, enginePath + "/base", root + "base" );
-	job.files.append( { projectFile, root + QFileInfo( projectFile ).fileName() } );
 	AddFolder( job, content, root + "content" );
-
-	if ( type == EXPORT_TEST ) {
-		// the engine runs this file at startup
-		const QString	configPath = root + "content/project.cfg";
-		QByteArray		config;
-		QFile			file( content + "/project.cfg" );
-		if ( file.open( QIODevice::ReadOnly ) ) {
-			config = file.readAll() + "\n";
+	if ( type == EXPORT_SHIPPING ) {
+		// tells the engine to hide what the project lists in "shippingHidden"
+		QByteArray text;
+		if ( !MakeShippingProject( projectFile, text, error ) ) {
+			return false;
 		}
-		for ( int i = job.files.size() - 1; i >= 0; i-- ) {
-			if ( job.files[ i ].second == configPath ) {
-				job.files.removeAt( i );
-			}
-		}
-		job.texts.append( { configPath, config + "// added to test versions by the launcher\nset com_allowConsole 1\n" } );
+		job.texts.append( { root + QFileInfo( projectFile ).fileName(), text } );
+	} else {
+		job.files.append( { projectFile, root + QFileInfo( projectFile ).fileName() } );
 	}
 
 	AddLicenses( job, enginePath, programPath );
