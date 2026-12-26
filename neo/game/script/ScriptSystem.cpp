@@ -193,6 +193,8 @@ void idScriptSystem::Init( void ) {
 
 	engine->SetMessageCallback( asFUNCTION( MessageCallback ), this, asCALL_CDECL );
 	engine->SetEngineProperty( asEP_MAX_CALL_STACK_SIZE, MAX_SCRIPT_CALLS );
+	// InitGlobalVars() does it
+	engine->SetEngineProperty( asEP_INIT_GLOBAL_VARS_AFTER_BUILD, false );
 	engine->SetTranslateAppExceptionCallback( asFUNCTION( TranslateException ), this, asCALL_CDECL );
 
 	Script_RegisterApi( engine );
@@ -216,6 +218,7 @@ void idScriptSystem::Shutdown( void ) {
 
 	FreeThreads();
 	FreeClasses();
+	console.Shutdown();
 	if ( module ) {
 		module->Discard();
 		module = NULL;
@@ -304,9 +307,9 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 		fileSystem->FreeFile( buffer );
 	}
 
-	const int result = newModule->Build();
+	const bool ok = ( newModule->Build() >= 0 && InitGlobalVars( newModule ) );
 	timer.Stop();
-	if ( result < 0 ) {
+	if ( !ok ) {
 		newModule->Discard();
 		common->Warning( "The scripts have errors%s", module ? ", still using the last version that worked" : "" );
 		return NULL;
@@ -314,6 +317,21 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 
 	gameLocal.Printf( "%d script files compiled in %u ms\n", files.Num(), timer.Milliseconds() );
 	return newModule;
+}
+
+/*
+================
+idScriptSystem::InitGlobalVars
+================
+*/
+bool idScriptSystem::InitGlobalVars( asIScriptModule *scriptModule ) {
+	lineCount = 0;
+	asIScriptContext *context = AllocContext();
+	console.BeginDeclarations();
+	const bool ok = ( scriptModule->ResetGlobalVars( context ) >= 0 );
+	console.EndDeclarations( ok );
+	FreeContext( context );
+	return ok;
 }
 
 /*
@@ -387,7 +405,7 @@ void idScriptSystem::MapStart( void ) {
 	if ( ( module && !FilesChanged() ) || !Compile() ) {
 		// a new module starts with new variables, but a map that is played again needs a reset
 		if ( module ) {
-			module->ResetGlobalVars();
+			InitGlobalVars( module );
 		}
 	}
 	nextFileCheck = 0;
@@ -728,6 +746,17 @@ Calls a function without parameters that can't wait. Returns false if it had an 
 bool idScriptSystem::CallFunction( asIScriptFunction *function, asIScriptObject *object ) {
 	idScriptCall call( function, object );
 	return Execute( call.context ) == asEXECUTION_FINISHED;
+}
+
+/*
+================
+idScriptSystem::CallCommand
+================
+*/
+void idScriptSystem::CallCommand( asIScriptFunction *function, const idCmdArgs &args ) {
+	idScriptCall call( function, NULL );
+	call.context->SetArgAddress( 0, const_cast<idCmdArgs *>( &args ) );
+	Execute( call.context );
 }
 
 /*
@@ -1213,11 +1242,40 @@ void idScriptSystem::WriteScriptApi_f( const idCmdArgs &args ) {
 	for( i = 0; i < self.engine->GetObjectTypeCount(); i++ ) {
 		const asITypeInfo *type = self.engine->GetObjectTypeByIndex( i );
 		text += va( "\n%s\n", type->GetName() );
+		for( j = 0; j < type->GetFactoryCount() + type->GetBehaviourCount(); j++ ) {
+			const asIScriptFunction *function;
+			asEBehaviours behaviour = asBEHAVE_FACTORY;
+			if ( j < type->GetFactoryCount() ) {
+				function = type->GetFactoryByIndex( j );
+			} else {
+				function = type->GetBehaviourByIndex( j - type->GetFactoryCount(), &behaviour );
+			}
+			if ( !( type->GetFlags() & asOBJ_TEMPLATE ) && ( behaviour == asBEHAVE_CONSTRUCT || j < type->GetFactoryCount() ) ) {
+				const char *parameters = strchr( function->GetDeclaration( false, false, true ), '(' );
+				text += va( "\t%s%s\n", type->GetName(), parameters );
+			}
+		}
 		for( j = 0; j < type->GetPropertyCount(); j++ ) {
 			text += va( "\t%s\n", type->GetPropertyDeclaration( j ) );
 		}
 		for( j = 0; j < type->GetMethodCount(); j++ ) {
 			text += va( "\t%s\n", type->GetMethodByIndex( j )->GetDeclaration( false, false, true ) );
+		}
+	}
+
+	for( i = 0; i < self.engine->GetEnumCount(); i++ ) {
+		const asITypeInfo *type = self.engine->GetEnumByIndex( i );
+		text += va( "\n%s\n", type->GetName() );
+		for( j = 0; j < type->GetEnumValueCount(); j++ ) {
+			text += va( "\t%s\n", type->GetEnumValueByIndex( j, NULL ) );
+		}
+	}
+
+	text += "\nTypes of functions\n==================\n\n";
+	for( i = 0; i < self.engine->GetFuncdefCount(); i++ ) {
+		const asITypeInfo *type = self.engine->GetFuncdefByIndex( i );
+		if ( !type->GetParentType() ) {
+			text += va( "%s\n", type->GetFuncdefSignature()->GetDeclaration( false, false, true ) );
 		}
 	}
 

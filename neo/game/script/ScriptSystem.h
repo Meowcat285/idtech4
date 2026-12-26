@@ -50,6 +50,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <exception>
 
+#include "script/ScriptConsole.h"
+
 class asIScriptContext;
 class asIScriptEngine;
 class asIScriptFunction;
@@ -158,6 +160,9 @@ public:
 	int						CurrentThreadNum( void ) const;
 	void					ObjectMoveDone( int threadNum, idEntity *ent );
 
+							// for console commands of scripts
+	void					CallCommand( asIScriptFunction *function, const idCmdArgs &args );
+
 	static void				ReloadScripts_f( const idCmdArgs &args );
 	static void				ScriptExec_f( const idCmdArgs &args );
 	static void				ListScriptThreads_f( const idCmdArgs &args );
@@ -167,6 +172,7 @@ public:
 	// ---------------------- used by the script system itself -------------------
 
 	asIScriptEngine *		GetEngine( void ) const { return engine; }
+	idScriptConsole &		GetConsole( void ) { return console; }
 	const idList<scriptMessage_t> &GetMessages( void ) const { return messages; }
 
 	asIScriptContext *		AllocContext( void );
@@ -197,6 +203,8 @@ private:
 	idList<idScriptClass *>	classes;
 	idStr					classSource;		// generated script classes
 
+	idScriptConsole			console;
+
 	idList<asIScriptContext *> freeContexts;
 	int						callDepth;
 	int						lineCount;			// lines that were executed, to find infinite loops
@@ -212,6 +220,8 @@ private:
 							// returns NULL if there are errors
 	asIScriptModule *		CompileModule( void );
 	void					SetModule( asIScriptModule *newModule );
+							// returns false after an error
+	bool					InitGlobalVars( asIScriptModule *scriptModule );
 	bool					Compile( void );
 	void					FreeClasses( void );
 	void					FindClasses( void );

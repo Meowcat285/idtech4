@@ -221,6 +221,10 @@ public:
 
 							// Registers a CVar.
 	virtual void			Register( idCVar *cvar ) = 0;
+							// Takes back a declaration, no idCVar with this name can be used anymore.
+							// If the variable has another value than its default, it stays like one that
+							// the user created, so that a new declaration gets the value.
+	virtual void			Unregister( const char *name ) = 0;
 
 							// Finds the CVar with the given name.
 							// Returns NULL if there is no CVar with the given name.
