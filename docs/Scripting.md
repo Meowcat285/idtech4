@@ -90,6 +90,85 @@ tells if it still exists.
 
 `GetKey`, `GetIntKey`, `GetFloatKey`, `GetVectorKey` and `GetEntityKey` read the keys of an entity.
 
+### Signals
+
+A script can react to an entity without having its class. `SetSignal` starts a function as a new thread each time
+something happens to the entity:
+
+```
+SetSignal( FindEntity( "gate" ), SIG_MOVER_POS2, threadFunc_t( this.OnGateOpen ) );
+```
+
+`script/Constants.as` has the list of signals. The function stays set until `ClearSignal( entity, signal )` or until
+the entity is removed.
+
+## Players and AI
+
+The script class of a player inherits from `idPlayer` and the one of a monster or another character from `idAI`. What
+these do is written as states, which are functions of the class without parameters:
+
+```
+class Guard : idAI {
+	void Spawn() {
+		SetState( "state_Idle" );
+	}
+	void state_Idle() {
+		AnimState( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
+		while( !AI_ENEMY_VISIBLE ) {
+			WaitFrame();
+		}
+		SetState( "state_Attack" );
+	}
+	void state_Attack() {
+		AnimState( ANIMCHANNEL_TORSO, "Torso_Attack", 4 );
+		WaitAction( "attack" );
+		SetState( "state_Idle" );
+	}
+	void state_Killed() {
+		Wait( 5 );
+		Remove();
+	}
+
+	void Torso_Idle() {
+		PlayCycle( ANIMCHANNEL_TORSO, "idle" );
+	}
+	void Torso_Attack() {
+		PlayAnim( ANIMCHANNEL_TORSO, "attack" );
+		while( !AnimDone( ANIMCHANNEL_TORSO, 4 ) ) {
+			WaitFrame();
+		}
+		FinishAction( "attack" );
+		AnimState( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
+	}
+}
+```
+
+A character has one state for what it does and one for each animation channel. Each runs in its own thread, but only
+while the character thinks, so it stops while a monster is far away from the player. States can wait.
+
+| Function | |
+| --- | --- |
+| `SetState( name )` | ends the current state right away and goes on with another one. An empty name only ends it |
+| `SetNextState( name )` | goes on with another state as soon as the current one waits or returns |
+| `AnimState( channel, name, blendFrames )` | the same as `SetState` for an animation channel |
+| `WaitAction( name )` | waits until something calls `FinishAction` with the same name. Only for AI |
+| `WaitMove()` | waits until the AI has arrived. Only for AI |
+
+`state_Killed` is the state that an AI gets when it dies. Players get the animation states `Legs_Death` and
+`Torso_Death`, and `impulse_20` runs when the player presses the key for impulse 20. All of these are optional. A
+player that respawns in multiplayer gets a new script object, so `Spawn` runs again and the variables start over.
+
+Variables like `AI_PAIN` and `AI_ONGROUND` tell what happens to the character. `writeScriptApi` lists them.
+
+Animations call functions with frame commands in the model declaration. `object_call` is for a function of the
+entity, and `call` is for one of the map or a global one:
+
+```
+anim attack models/guard.glb:attack {
+	frame 12 object_call Swing
+}
+```
+
 ## Maps
 
 The rules of a map are a script class for its worldspawn entity. The map sets it with the `spawnclass` key of the
@@ -182,5 +261,3 @@ its default value gets the new default, and one that was changed keeps its value
 
 - If the scripts changed after a game was saved, loading it works like changing them while the map runs, so a thread can
   start again.
-- Actors and their AI still use _Doom 3_'s script language. Its files end in `.script`, and `script/main.script` is
-  where they start.

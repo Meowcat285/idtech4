@@ -1051,17 +1051,6 @@ int idTypeInfoTools::WriteVariable_r( const void *varPtr, const char *varName, c
 		Write( varName, varType, scope, prefix, ".networkSync", flags->networkSync ? "true" : "false", NULL, 0 );
 		typeSize = sizeof( idEntity::entityFlags_s );
 
-	} else if ( token == "idScriptBool" ) {
-
-		typeSize = sizeof( idScriptBool );
-
-		const idScriptBool *scriptBool = ((idScriptBool *)varPtr);
-		if ( scriptBool->IsLinked() ) {
-			Write( varName, varType, scope, prefix, "", ( *scriptBool != 0 ) ? "true" : "false", varPtr, typeSize );
-		} else {
-			Write( varName, varType, scope, prefix, "", "<not linked>", varPtr, typeSize );
-		}
-
 	} else {
 
 		const classTypeInfo_t *classTypeInfo = FindClassInfo( scope + ( "::" + token ) );

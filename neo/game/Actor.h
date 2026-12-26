@@ -59,6 +59,9 @@ extern const idEventDef AI_GetBlendFrames;
 
 class idDeclParticle;
 
+// how often a character can go on to another state in one frame
+const int MAX_STATE_CHANGES = 20;
+
 class idAnimState {
 public:
 	bool					idleAnim;
@@ -91,7 +94,7 @@ public:
 private:
 	idActor *				self;
 	idAnimator *			animator;
-	idThread *				thread;
+	int						thread;						// number of the script thread, or 0
 	int						channel;
 	bool					disabled;
 };
@@ -144,11 +147,10 @@ public:
 
 							// script state management
 	void					ShutdownThreads( void );
-	virtual bool			ShouldConstructScriptObjectAtSpawn( void ) const;
-	virtual idThread *		ConstructScriptObject( void );
+							// starts again with a new script object
+	void					ResetScript( void );
 	void					UpdateScript( void );
-	const function_t		*GetScriptFunction( const char *funcname );
-	void					SetState( const function_t *newState );
+							// states are functions of the script class. An empty name ends the current state
 	void					SetState( const char *statename );
 
 							// vision testing
@@ -230,8 +232,8 @@ protected:
 	idList<copyJoints_t>		copyJoints;			// copied from the body animation to the head model
 
 	// state variables
-	const function_t		*state;
-	const function_t		*idealState;
+	idStr					state;
+	idStr					idealState;
 
 	// joint handles
 	jointHandle_t			leftEyeJoint;
@@ -250,7 +252,7 @@ protected:
 	int						blink_max;
 
 	// script variables
-	idThread *				scriptThread;
+	int						scriptThread;		// number of the thread that runs the state, or 0
 	idStr					waitState;
 	idAnimState				headAnim;
 	idAnimState				torsoAnim;
@@ -273,7 +275,6 @@ protected:
 
 private:
 	void					SyncAnimChannels( int channel, int syncToChannel, int blendFrames );
-	void					FinishSetup( void );
 	void					SetupHead( void );
 	void					PlayFootStepSound( void );
 

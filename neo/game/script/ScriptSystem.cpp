@@ -37,7 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 #include "WorldSpawn.h"
 #include "Game_local.h"
-#include "script/Script_Thread.h"
 #include "script/ScriptState.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptThread.h"
@@ -217,6 +216,7 @@ void idScriptSystem::Shutdown( void ) {
 	}
 
 	FreeThreads();
+	FreeSignals();
 	FreeClasses();
 	console.Shutdown();
 	if ( module ) {
@@ -421,6 +421,7 @@ void idScriptSystem::MapShutdown( void ) {
 		return;
 	}
 	FreeThreads();
+	FreeSignals();
 	engine->GarbageCollect();
 }
 
@@ -441,16 +442,8 @@ void idScriptSystem::RunFrame( void ) {
 
 	// threads that are started by another thread are added to the end, so they run in this frame too
 	for( i = 0; i < threads.Num(); i++ ) {
-		if ( threads[ i ]->IsReady() ) {
-			idScriptThread *previous = currentThread;
-			currentThread = threads[ i ];
-			try {
-				currentThread->Execute();
-			} catch( ... ) {
-				currentThread = previous;
-				throw;
-			}
-			currentThread = previous;
+		if ( !threads[ i ]->IsManual() && threads[ i ]->IsReady() ) {
+			ExecuteThread( threads[ i ] );
 		}
 	}
 
@@ -479,8 +472,9 @@ bool idScriptSystem::Reload( void ) {
 	}
 
 	if ( module ) {
-		idScriptStateWriter( module, &state ).Write( threads );
+		idScriptStateWriter( module, &state ).Write( threads, signals );
 		FreeThreads();
+		FreeSignals();
 		for( i = 0; i < MAX_GENTITIES; i++ ) {
 			idEntity *ent = gameLocal.entities[ i ];
 			if ( ent && ent->scriptInstance ) {
@@ -495,7 +489,7 @@ bool idScriptSystem::Reload( void ) {
 	const bool restore = ( module != NULL );
 	SetModule( newModule );
 	if ( restore ) {
-		idScriptStateReader( module, &state ).Read( threads, true );
+		idScriptStateReader( module, &state ).Read( threads, signals, true );
 	}
 	return true;
 }
@@ -510,7 +504,7 @@ void idScriptSystem::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteInt( threadCount );
 	if ( module ) {
-		idScriptStateWriter( module, &state ).Write( threads );
+		idScriptStateWriter( module, &state ).Write( threads, signals );
 	}
 	savefile->WriteInt( state.Length() );
 	savefile->Write( state.Ptr(), state.Length() );
@@ -532,7 +526,7 @@ void idScriptSystem::Restore( idRestoreGame *savefile ) {
 	}
 	savefile->Read( state.SetLength( length ), length );
 	if ( module ) {
-		idScriptStateReader( module, &state ).Read( threads, false );
+		idScriptStateReader( module, &state ).Read( threads, signals, false );
 	}
 }
 
@@ -893,6 +887,20 @@ void idScriptSystem::DetachEntity( idEntity *ent ) {
 
 /*
 ================
+idScriptSystem::ResetEntity
+================
+*/
+void idScriptSystem::ResetEntity( idEntity *ent ) {
+	const idScriptClass *scriptClass = FindClass( ent->spawnArgs.GetString( "spawnclass" ) );
+
+	DetachEntity( ent );
+	if ( scriptClass ) {
+		AttachEntity( ent, scriptClass );
+	}
+}
+
+/*
+================
 idScriptSystem::ThinkEntity
 ================
 */
@@ -958,26 +966,26 @@ bool idScriptSystem::ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t
 	}
 
 	if ( Script_EventReturnsBool( ev ) ) {
-		idThread::ReturnInt( call.context->GetReturnByte() );
+		ReturnInt( call.context->GetReturnByte() );
 		return true;
 	}
 	switch( ev->GetReturnType() ) {
 	case D_EVENT_INTEGER :
-		idThread::ReturnInt( call.context->GetReturnDWord() );
+		ReturnInt( call.context->GetReturnDWord() );
 		break;
 	case D_EVENT_FLOAT :
-		idThread::ReturnFloat( call.context->GetReturnFloat() );
+		ReturnFloat( call.context->GetReturnFloat() );
 		break;
 	case D_EVENT_VECTOR :
-		idThread::ReturnVector( *static_cast<idVec3 *>( call.context->GetReturnObject() ) );
+		ReturnVector( *static_cast<idVec3 *>( call.context->GetReturnObject() ) );
 		break;
 	case D_EVENT_STRING :
-		idThread::ReturnString( *static_cast<idStr *>( call.context->GetReturnObject() ) );
+		ReturnString( *static_cast<idStr *>( call.context->GetReturnObject() ) );
 		break;
 	case D_EVENT_ENTITY :
 	case D_EVENT_ENTITY_NULL : {
 		asIScriptObject *instance = static_cast<asIScriptObject *>( call.context->GetReturnObject() );
-		idThread::ReturnEntity( instance ? GetEntity( instance ) : NULL );
+		ReturnEntity( instance ? GetEntity( instance ) : NULL );
 		break;
 	}
 	}
@@ -1023,15 +1031,36 @@ bool idScriptSystem::HasFunction( const char *name ) const {
 idScriptSystem::StartFunction
 ================
 */
-bool idScriptSystem::StartFunction( const char *name ) {
+bool idScriptSystem::StartFunction( const char *name, bool now ) {
 	asIScriptObject *object;
 	asIScriptFunction *function = FindFunction( name, &object );
 
 	if ( !function ) {
 		return false;
 	}
-	StartThread( function, object, name );
+	const int threadNum = StartThread( function, object, name );
+	if ( now ) {
+		RunThread( threadNum );
+	}
 	return true;
+}
+
+/*
+================
+FindEntityFunction
+================
+*/
+static asIScriptFunction *FindEntityFunction( const idEntity *ent, const char *name ) {
+	return ent->scriptClass ? ent->scriptClass->type->GetMethodByDecl( va( "void %s()", name ), false ) : NULL;
+}
+
+/*
+================
+idScriptSystem::HasEntityFunction
+================
+*/
+bool idScriptSystem::HasEntityFunction( const idEntity *ent, const char *name ) const {
+	return FindEntityFunction( ent, name ) != NULL;
 }
 
 /*
@@ -1039,16 +1068,31 @@ bool idScriptSystem::StartFunction( const char *name ) {
 idScriptSystem::StartEntityFunction
 ================
 */
-bool idScriptSystem::StartEntityFunction( idEntity *ent, const char *name ) {
-	if ( !ent->scriptClass ) {
-		return false;
-	}
-	asIScriptFunction *function = ent->scriptClass->type->GetMethodByDecl( va( "void %s()", name ), false );
+bool idScriptSystem::StartEntityFunction( idEntity *ent, const char *name, bool now ) {
+	asIScriptFunction *function = FindEntityFunction( ent, name );
 	if ( !function ) {
 		return false;
 	}
-	StartThread( function, ent->scriptInstance, name );
+	const int threadNum = StartThread( function, ent->scriptInstance, name );
+	if ( now ) {
+		RunThread( threadNum );
+	}
 	return true;
+}
+
+/*
+================
+idScriptSystem::StartState
+================
+*/
+int idScriptSystem::StartState( idEntity *ent, const char *name ) {
+	asIScriptFunction *function = FindEntityFunction( ent, name );
+	if ( !function ) {
+		return 0;
+	}
+	const int threadNum = StartThread( function, ent->scriptInstance, va( "%s %s", ent->GetName(), name ) );
+	GetThread( threadNum )->SetManual( true );
+	return threadNum;
 }
 
 /*
@@ -1060,8 +1104,53 @@ int idScriptSystem::StartThread( asIScriptFunction *function, asIScriptObject *o
 	idEntity *owner = object ? GetEntity( object ) : NULL;
 
 	threadCount++;
-	threads.Append( new idScriptThread( -threadCount, function, object, owner ? gameLocal.GetSpawnId( owner ) : 0, name ) );
-	return -threadCount;
+	threads.Append( new idScriptThread( threadCount, function, object, owner ? gameLocal.GetSpawnId( owner ) : 0, name ) );
+	return threadCount;
+}
+
+/*
+================
+idScriptSystem::StartThread
+================
+*/
+int idScriptSystem::StartThread( asIScriptFunction *function ) {
+	if ( function->GetFuncType() != asFUNC_DELEGATE ) {
+		return StartThread( function, NULL, function->GetName() );
+	}
+	asIScriptFunction *target = function->GetDelegateFunction();
+	return StartThread( target, static_cast<asIScriptObject *>( function->GetDelegateObject() ), target->GetName() );
+}
+
+/*
+================
+idScriptSystem::ExecuteThread
+================
+*/
+void idScriptSystem::ExecuteThread( idScriptThread *thread ) {
+	idScriptThread *previous = currentThread;
+
+	currentThread = thread;
+	try {
+		thread->Execute();
+	} catch( ... ) {
+		currentThread = previous;
+		throw;
+	}
+	currentThread = previous;
+}
+
+/*
+================
+idScriptSystem::RunThread
+================
+*/
+bool idScriptSystem::RunThread( int threadNum ) {
+	idScriptThread *thread = GetThread( threadNum );
+	if ( !thread || !thread->IsReady() ) {
+		return false;
+	}
+	ExecuteThread( thread );
+	return true;
 }
 
 /*
@@ -1111,6 +1200,157 @@ idScriptSystem::FreeThreads
 */
 void idScriptSystem::FreeThreads( void ) {
 	threads.DeleteContents( true );
+}
+
+/*
+================
+idScriptSystem::FreeSignals
+================
+*/
+void idScriptSystem::FreeSignals( void ) {
+	int i;
+
+	for( i = 0; i < signals.Num(); i++ ) {
+		signals[ i ].function->Release();
+	}
+	signals.Clear();
+}
+
+/*
+================
+idScriptSystem::SetSignal
+
+An entity can have more than one function for the same signal
+================
+*/
+void idScriptSystem::SetSignal( idEntity *ent, signalNum_t signalnum, asIScriptFunction *function ) {
+	scriptSignal_t signal;
+
+	signal.entityId = gameLocal.GetSpawnId( ent );
+	signal.signalnum = signalnum;
+	signal.function = function;
+	function->AddRef();
+	signals.Append( signal );
+}
+
+/*
+================
+idScriptSystem::ClearSignal
+================
+*/
+void idScriptSystem::ClearSignal( idEntity *ent, signalNum_t signalnum ) {
+	int i;
+
+	const int entityId = gameLocal.GetSpawnId( ent );
+	for( i = signals.Num() - 1; i >= 0; i-- ) {
+		if ( signals[ i ].entityId == entityId && signals[ i ].signalnum == signalnum ) {
+			signals[ i ].function->Release();
+			signals.RemoveIndex( i );
+		}
+	}
+}
+
+/*
+================
+idScriptSystem::ClearSignals
+================
+*/
+void idScriptSystem::ClearSignals( idEntity *ent ) {
+	int i;
+
+	for( i = 0; i < NUM_SIGNALS && signals.Num(); i++ ) {
+		ClearSignal( ent, static_cast<signalNum_t>( i ) );
+	}
+}
+
+/*
+================
+idScriptSystem::HasSignal
+================
+*/
+bool idScriptSystem::HasSignal( const idEntity *ent, signalNum_t signalnum ) const {
+	int i;
+
+	for( i = 0; i < signals.Num(); i++ ) {
+		if ( signals[ i ].signalnum == signalnum && signals[ i ].entityId == gameLocal.GetSpawnId( ent ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idScriptSystem::Signal
+
+The functions run as new threads
+================
+*/
+void idScriptSystem::Signal( idEntity *ent, signalNum_t signalnum ) {
+	int i;
+
+	for( i = 0; i < signals.Num(); i++ ) {
+		if ( signals[ i ].signalnum == signalnum && signals[ i ].entityId == gameLocal.GetSpawnId( ent ) ) {
+			StartThread( signals[ i ].function );
+		}
+	}
+}
+
+/*
+================
+idScriptSystem::ReturnString
+================
+*/
+void idScriptSystem::ReturnString( const char *text ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->stringValue = text;
+	}
+}
+
+/*
+================
+idScriptSystem::ReturnFloat
+================
+*/
+void idScriptSystem::ReturnFloat( float value ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->floatValue = value;
+		idScriptEventReturn::current->intValue = static_cast<int>( value );
+	}
+}
+
+/*
+================
+idScriptSystem::ReturnInt
+================
+*/
+void idScriptSystem::ReturnInt( int value ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->floatValue = value;
+		idScriptEventReturn::current->intValue = value;
+	}
+}
+
+/*
+================
+idScriptSystem::ReturnVector
+================
+*/
+void idScriptSystem::ReturnVector( const idVec3 &vec ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->vectorValue = vec;
+	}
+}
+
+/*
+================
+idScriptSystem::ReturnEntity
+================
+*/
+void idScriptSystem::ReturnEntity( const idEntity *ent ) {
+	if ( idScriptEventReturn::current ) {
+		idScriptEventReturn::current->entityValue = Script_IdForEntity( ent );
+	}
 }
 
 /*
@@ -1180,7 +1420,7 @@ void idScriptSystem::ListScriptThreads_f( const idCmdArgs &args ) {
 	int i;
 
 	for( i = 0; i < threads.Num(); i++ ) {
-		gameLocal.Printf( "%4d: %-30s %s\n", -threads[ i ]->GetThreadNum(), threads[ i ]->GetName(), threads[ i ]->GetStatus().c_str() );
+		gameLocal.Printf( "%4d: %-30s %s\n", threads[ i ]->GetThreadNum(), threads[ i ]->GetName(), threads[ i ]->GetStatus().c_str() );
 	}
 	gameLocal.Printf( "%d script threads\n", threads.Num() );
 }

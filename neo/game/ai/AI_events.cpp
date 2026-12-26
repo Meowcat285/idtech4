@@ -86,7 +86,8 @@ const idEventDef AI_FaceEnemy( "faceEnemy" );
 const idEventDef AI_FaceEntity( "faceEntity", "E" );
 const idEventDef AI_GetCombatNode( "getCombatNode", NULL, 'e' );
 const idEventDef AI_EnemyInCombatCone( "enemyInCombatCone", "Ed", 'd' );
-const idEventDef AI_WaitMove( "waitMove" );
+const idEventDef AI_IsMoveDone( "isMoveDone", NULL, 'd' );
+const idEventDef AI_GetSpecialDamage( "getSpecialDamage", NULL, 'd' );
 const idEventDef AI_GetJumpVelocity( "getJumpVelocity", "vff", 'v' );
 const idEventDef AI_EntityInAttackCone( "entityInAttackCone", "E", 'd' );
 const idEventDef AI_CanSeeEntity( "canSee", "E", 'd' );
@@ -116,7 +117,8 @@ const idEventDef AI_ClearBurn( "clearBurn" );
 const idEventDef AI_PreBurn( "preBurn" );
 const idEventDef AI_SetSmokeVisibility( "setSmokeVisibility", "dd" );
 const idEventDef AI_NumSmokeEmitters( "numSmokeEmitters", NULL, 'd' );
-const idEventDef AI_WaitAction( "waitAction", "s" );
+const idEventDef AI_SetWaitState( "setWaitState", "s" );
+const idEventDef AI_IsWaitingForAction( "isWaitingForAction", NULL, 'd' );
 const idEventDef AI_StopThinking( "stopThinking" );
 const idEventDef AI_GetTurnDelta( "getTurnDelta", NULL, 'f' );
 const idEventDef AI_GetMoveType( "getMoveType", NULL, 'd' );
@@ -212,10 +214,12 @@ CLASS_DECLARATION( idActor, idAI )
 	EVENT( AI_FacingIdeal,						idAI::Event_FacingIdeal )
 	EVENT( AI_FaceEnemy,						idAI::Event_FaceEnemy )
 	EVENT( AI_FaceEntity,						idAI::Event_FaceEntity )
-	EVENT( AI_WaitAction,						idAI::Event_WaitAction )
+	EVENT( AI_SetWaitState,						idAI::Event_SetWaitState )
+	EVENT( AI_IsWaitingForAction,				idAI::Event_IsWaitingForAction )
 	EVENT( AI_GetCombatNode,					idAI::Event_GetCombatNode )
 	EVENT( AI_EnemyInCombatCone,				idAI::Event_EnemyInCombatCone )
-	EVENT( AI_WaitMove,							idAI::Event_WaitMove )
+	EVENT( AI_IsMoveDone,						idAI::Event_IsMoveDone )
+	EVENT( AI_GetSpecialDamage,					idAI::Event_GetSpecialDamage )
 	EVENT( AI_GetJumpVelocity,					idAI::Event_GetJumpVelocity )
 	EVENT( AI_EntityInAttackCone,				idAI::Event_EntityInAttackCone )
 	EVENT( AI_CanSeeEntity,						idAI::Event_CanSeeEntity )
@@ -339,13 +343,13 @@ void idAI::Event_FindEnemy( int useFOV ) {
 			}
 
 			if ( CanSee( actor, useFOV != 0 ) ) {
-				idThread::ReturnEntity( actor );
+				idScriptSystem::ReturnEntity( actor );
 				return;
 			}
 		}
 	}
 
-	idThread::ReturnEntity( NULL );
+	idScriptSystem::ReturnEntity( NULL );
 }
 
 /*
@@ -389,7 +393,7 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 	}
 
 	gameLocal.pvs.FreeCurrentPVS( pvs );
-	idThread::ReturnEntity( bestEnemy );
+	idScriptSystem::ReturnEntity( bestEnemy );
 }
 
 /*
@@ -406,7 +410,7 @@ void idAI::Event_FindEnemyInCombatNodes( void ) {
 
 	if ( !gameLocal.InPlayerPVS( this ) ) {
 		// don't locate the player when we're not in his PVS
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -430,13 +434,13 @@ void idAI::Event_FindEnemyInCombatNodes( void ) {
 
 			node = static_cast<idCombatNode *>( targetEnt );
 			if ( !node->IsDisabled() && node->EntityInView( actor, actor->GetPhysics()->GetOrigin() ) ) {
-				idThread::ReturnEntity( actor );
+				idScriptSystem::ReturnEntity( actor );
 				return;
 			}
 		}
 	}
 
-	idThread::ReturnEntity( NULL );
+	idScriptSystem::ReturnEntity( NULL );
 }
 
 /*
@@ -482,7 +486,7 @@ void idAI::Event_ClosestReachableEnemyOfEntity( idEntity *team_mate ) {
 		}
 	}
 
-	idThread::ReturnEntity( bestEnt );
+	idScriptSystem::ReturnEntity( bestEnt );
 }
 
 /*
@@ -498,12 +502,12 @@ void idAI::Event_HeardSound( int ignore_team ) {
 		idVec3 org = physicsObj.GetOrigin();
 		float dist = ( pos - org ).LengthSqr();
 		if ( dist < Square( AI_HEARING_RANGE ) ) {
-			idThread::ReturnEntity( actor );
+			idScriptSystem::ReturnEntity( actor );
 			return;
 		}
 	}
 
-	idThread::ReturnEntity( NULL );
+	idScriptSystem::ReturnEntity( NULL );
 }
 
 /*
@@ -554,7 +558,7 @@ void idAI::Event_CreateMissile( const char *jointname ) {
 
 	if ( !projectileDef ) {
 		gameLocal.Warning( "%s (%s) doesn't have a projectile specified", name.c_str(), GetEntityDefName() );
-		return idThread::ReturnEntity( NULL );
+		return idScriptSystem::ReturnEntity( NULL );
 	}
 
 	GetMuzzle( jointname, muzzle, axis );
@@ -566,7 +570,7 @@ void idAI::Event_CreateMissile( const char *jointname ) {
 			projectile.GetEntity()->BindToJoint( this, jointname, true );
 		}
 	}
-	idThread::ReturnEntity( projectile.GetEntity() );
+	idScriptSystem::ReturnEntity( projectile.GetEntity() );
 }
 
 /*
@@ -578,7 +582,7 @@ void idAI::Event_AttackMissile( const char *jointname ) {
 	idProjectile *proj;
 
 	proj = LaunchProjectile( jointname, enemy.GetEntity(), true );
-	idThread::ReturnEntity( proj );
+	idScriptSystem::ReturnEntity( proj );
 }
 
 /*
@@ -596,7 +600,7 @@ void idAI::Event_FireMissileAtTarget( const char *jointname, const char *targetn
 	}
 
 	proj = LaunchProjectile( jointname, aent, false );
-	idThread::ReturnEntity( proj );
+	idScriptSystem::ReturnEntity( proj );
 }
 
 /*
@@ -614,7 +618,7 @@ void idAI::Event_LaunchMissile( const idVec3 &org, const idAngles &ang ) {
 
 	if ( !projectileDef ) {
 		gameLocal.Warning( "%s (%s) doesn't have a projectile specified", name.c_str(), GetEntityDefName() );
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -645,7 +649,7 @@ void idAI::Event_LaunchMissile( const idVec3 &org, const idAngles &ang ) {
 	gameLocal.clip.Translation( tr, start, org, projClip, projClip->GetAxis(), MASK_SHOT_RENDERMODEL, this );
 
 	// launch the projectile
-	idThread::ReturnEntity( projectile.GetEntity() );
+	idScriptSystem::ReturnEntity( projectile.GetEntity() );
 	projectile.GetEntity()->Launch( tr.endpos, axis[ 0 ], vec3_origin );
 	projectile = NULL;
 
@@ -663,7 +667,7 @@ void idAI::Event_AttackMelee( const char *meleeDefName ) {
 	bool hit;
 
 	hit = AttackMelee( meleeDefName );
-	idThread::ReturnInt( hit );
+	idScriptSystem::ReturnInt( hit );
 }
 
 /*
@@ -707,7 +711,7 @@ void idAI::Event_RandomPath( void ) {
 	idPathCorner *path;
 
 	path = idPathCorner::RandomPath( this, NULL );
-	idThread::ReturnEntity( path );
+	idScriptSystem::ReturnEntity( path );
 }
 
 /*
@@ -758,12 +762,12 @@ void idAI::Event_MeleeAttackToJoint( const char *jointname, const char *meleeDef
 		hitEnt = gameLocal.GetTraceEntity( trace );
 		if ( hitEnt && hitEnt->IsType( idActor::Type ) ) {
 			DirectDamage( meleeDefName, hitEnt );
-			idThread::ReturnInt( true );
+			idScriptSystem::ReturnInt( true );
 			return;
 		}
 	}
 
-	idThread::ReturnInt( false );
+	idScriptSystem::ReturnInt( false );
 }
 
 /*
@@ -793,12 +797,12 @@ void idAI::Event_CanBecomeSolid( void ) {
 		}
 
 		if ( physicsObj.ClipContents( cm ) ) {
-			idThread::ReturnFloat( false );
+			idScriptSystem::ReturnFloat( false );
 			return;
 		}
 	}
 
-	idThread::ReturnFloat( true );
+	idScriptSystem::ReturnFloat( true );
 }
 
 /*
@@ -839,7 +843,7 @@ void idAI::Event_BecomeRagdoll( void ) {
 	bool result;
 
 	result = StartRagdoll();
-	idThread::ReturnInt( result );
+	idScriptSystem::ReturnInt( result );
 }
 
 /*
@@ -875,7 +879,7 @@ idAI::Event_GetHealth
 =====================
 */
 void idAI::Event_GetHealth( void ) {
-	idThread::ReturnFloat( health );
+	idScriptSystem::ReturnFloat( health );
 }
 
 /*
@@ -902,7 +906,7 @@ idAI::Event_GetCurrentYaw
 =====================
 */
 void idAI::Event_GetCurrentYaw( void ) {
-	idThread::ReturnFloat( current_yaw );
+	idScriptSystem::ReturnFloat( current_yaw );
 }
 
 /*
@@ -940,7 +944,7 @@ idAI::Event_MoveStatus
 =====================
 */
 void idAI::Event_MoveStatus( void ) {
-	idThread::ReturnInt( move.moveStatus );
+	idScriptSystem::ReturnInt( move.moveStatus );
 }
 
 /*
@@ -1062,7 +1066,7 @@ idAI::Event_FacingIdeal
 */
 void idAI::Event_FacingIdeal( void ) {
 	bool facing = FacingIdeal();
-	idThread::ReturnInt( facing );
+	idScriptSystem::ReturnInt( facing );
 }
 
 /*
@@ -1085,17 +1089,22 @@ void idAI::Event_FaceEntity( idEntity *ent ) {
 
 /*
 =====================
-idAI::Event_WaitAction
+idAI::Event_SetWaitState
+
+FinishAction() with the same name ends it, which animations call with a frame command
 =====================
 */
-void idAI::Event_WaitAction( const char *waitForState ) {
-	if ( idThread::BeginMultiFrameEvent( this, &AI_WaitAction ) ) {
-		SetWaitState( waitForState );
-	}
+void idAI::Event_SetWaitState( const char *waitForState ) {
+	SetWaitState( waitForState );
+}
 
-	if ( !WaitState() ) {
-		idThread::EndMultiFrameEvent( this, &AI_WaitAction );
-	}
+/*
+=====================
+idAI::Event_IsWaitingForAction
+=====================
+*/
+void idAI::Event_IsWaitingForAction( void ) {
+	idScriptSystem::ReturnInt( WaitState() != NULL );
 }
 
 /*
@@ -1114,14 +1123,14 @@ void idAI::Event_GetCombatNode( void ) {
 
 	if ( !targets.Num() ) {
 		// no combat nodes
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
 	if ( !enemyEnt || !EnemyPositionValid() ) {
 		// don't return a combat node if we don't have an enemy or
 		// if we can see he's not in the last place we saw him
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -1146,7 +1155,7 @@ void idAI::Event_GetCombatNode( void ) {
 		}
 	}
 
-	idThread::ReturnEntity( bestNode );
+	idScriptSystem::ReturnEntity( bestNode );
 }
 
 /*
@@ -1161,19 +1170,19 @@ void idAI::Event_EnemyInCombatCone( idEntity *ent, int use_current_enemy_locatio
 
 	if ( !targets.Num() ) {
 		// no combat nodes
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	if ( !enemyEnt ) {
 		// have to have an enemy
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	if ( !ent || !ent->IsType( idCombatNode::Type ) ) {
 		// not a combat node
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -1185,20 +1194,25 @@ void idAI::Event_EnemyInCombatCone( idEntity *ent, int use_current_enemy_locatio
 		result = node->EntityInView( enemyEnt, lastVisibleEnemyPos );
 	}
 
-	idThread::ReturnInt( result );
+	idScriptSystem::ReturnInt( result );
 }
 
 /*
 =====================
-idAI::Event_WaitMove
+idAI::Event_IsMoveDone
 =====================
 */
-void idAI::Event_WaitMove( void ) {
-	idThread::BeginMultiFrameEvent( this, &AI_WaitMove );
+void idAI::Event_IsMoveDone( void ) {
+	idScriptSystem::ReturnInt( MoveDone() );
+}
 
-	if ( MoveDone() ) {
-		idThread::EndMultiFrameEvent( this, &AI_WaitMove );
-	}
+/*
+=====================
+idAI::Event_GetSpecialDamage
+=====================
+*/
+void idAI::Event_GetSpecialDamage( void ) {
+	idScriptSystem::ReturnInt( AI_SPECIAL_DAMAGE );
 }
 
 /*
@@ -1215,7 +1229,7 @@ void idAI::Event_GetJumpVelocity( const idVec3 &pos, float speed, float max_heig
 	idEntity *enemyEnt = enemy.GetEntity();
 
 	if ( !enemyEnt ) {
-		idThread::ReturnVector( vec3_zero );
+		idScriptSystem::ReturnVector( vec3_zero );
 		return;
 	}
 
@@ -1234,9 +1248,9 @@ void idAI::Event_GetJumpVelocity( const idVec3 &pos, float speed, float max_heig
 
 	result = PredictTrajectory( start, end, speed, physicsObj.GetGravity(), physicsObj.GetClipModel(), MASK_MONSTERSOLID, max_height, this, enemyEnt, ai_debugMove.GetBool() ? 4000 : 0, dir );
 	if ( result ) {
-		idThread::ReturnVector( dir * speed );
+		idScriptSystem::ReturnVector( dir * speed );
 	} else {
-		idThread::ReturnVector( vec3_zero );
+		idScriptSystem::ReturnVector( vec3_zero );
 	}
 }
 
@@ -1252,7 +1266,7 @@ void idAI::Event_EntityInAttackCone( idEntity *ent ) {
 	float	relYaw;
 
 	if ( !ent ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -1270,9 +1284,9 @@ void idAI::Event_EntityInAttackCone( idEntity *ent ) {
 	attack_cone = spawnArgs.GetFloat( "attack_cone", "70" );
 	relYaw = idMath::AngleNormalize180( ideal_yaw - yaw );
 	if ( idMath::Fabs( relYaw ) < ( attack_cone * 0.5f ) ) {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	} else {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	}
 }
 
@@ -1283,12 +1297,12 @@ idAI::Event_CanSeeEntity
 */
 void idAI::Event_CanSeeEntity( idEntity *ent ) {
 	if ( !ent ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	bool cansee = CanSee( ent, false );
-	idThread::ReturnInt( cansee );
+	idScriptSystem::ReturnInt( cansee );
 }
 
 /*
@@ -1314,7 +1328,7 @@ idAI::Event_GetTalkTarget
 =====================
 */
 void idAI::Event_GetTalkTarget( void ) {
-	idThread::ReturnEntity( talkTarget.GetEntity() );
+	idScriptSystem::ReturnEntity( talkTarget.GetEntity() );
 }
 
 /*
@@ -1346,7 +1360,7 @@ void idAI::Event_EnemyRange( void ) {
 		dist = idMath::INFINITY;
 	}
 
-	idThread::ReturnFloat( dist );
+	idScriptSystem::ReturnFloat( dist );
 }
 
 /*
@@ -1365,7 +1379,7 @@ void idAI::Event_EnemyRange2D( void ) {
 		dist = idMath::INFINITY;
 	}
 
-	idThread::ReturnFloat( dist );
+	idScriptSystem::ReturnFloat( dist );
 }
 
 /*
@@ -1374,7 +1388,7 @@ idAI::Event_GetEnemy
 =====================
 */
 void idAI::Event_GetEnemy( void ) {
-	idThread::ReturnEntity( enemy.GetEntity() );
+	idScriptSystem::ReturnEntity( enemy.GetEntity() );
 }
 
 /*
@@ -1383,7 +1397,7 @@ idAI::Event_GetEnemyPos
 =====================
 */
 void idAI::Event_GetEnemyPos( void ) {
-	idThread::ReturnVector( lastVisibleEnemyPos );
+	idScriptSystem::ReturnVector( lastVisibleEnemyPos );
 }
 
 /*
@@ -1392,7 +1406,7 @@ idAI::Event_GetEnemyEyePos
 =====================
 */
 void idAI::Event_GetEnemyEyePos( void ) {
-	idThread::ReturnVector( lastVisibleEnemyPos + lastVisibleEnemyEyeOffset );
+	idScriptSystem::ReturnVector( lastVisibleEnemyPos + lastVisibleEnemyEyeOffset );
 }
 
 /*
@@ -1406,14 +1420,14 @@ void idAI::Event_PredictEnemyPos( float time ) {
 
 	// if no enemy set
 	if ( !enemyEnt ) {
-		idThread::ReturnVector( physicsObj.GetOrigin() );
+		idScriptSystem::ReturnVector( physicsObj.GetOrigin() );
 		return;
 	}
 
 	// predict the enemy movement
 	idAI::PredictPath( enemyEnt, aas, lastVisibleEnemyPos, enemyEnt->GetPhysics()->GetLinearVelocity(), SEC2MS( time ), SEC2MS( time ), ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
-	idThread::ReturnVector( path.endPos );
+	idScriptSystem::ReturnVector( path.endPos );
 }
 
 /*
@@ -1427,13 +1441,13 @@ void idAI::Event_CanHitEnemy( void ) {
 
 	idActor *enemyEnt = enemy.GetEntity();
 	if ( !AI_ENEMY_VISIBLE || !enemyEnt ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	// don't check twice per frame
 	if ( gameLocal.time == lastHitCheckTime ) {
-		idThread::ReturnInt( lastHitCheckResult );
+		idScriptSystem::ReturnInt( lastHitCheckResult );
 		return;
 	}
 
@@ -1458,7 +1472,7 @@ void idAI::Event_CanHitEnemy( void ) {
 		lastHitCheckResult = false;
 	}
 
-	idThread::ReturnInt( lastHitCheckResult );
+	idScriptSystem::ReturnInt( lastHitCheckResult );
 }
 
 /*
@@ -1478,13 +1492,13 @@ void idAI::Event_CanHitEnemyFromAnim( const char *animname ) {
 
 	idActor *enemyEnt = enemy.GetEntity();
 	if ( !AI_ENEMY_VISIBLE || !enemyEnt ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	anim = GetAnim( ANIMCHANNEL_LEGS, animname );
 	if ( !anim ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -1527,9 +1541,9 @@ void idAI::Event_CanHitEnemyFromAnim( const char *animname ) {
 	fromPos = tr.endpos;
 
 	if ( GetAimDir( fromPos, enemy.GetEntity(), this, dir ) ) {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	} else {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	}
 }
 
@@ -1547,13 +1561,13 @@ void idAI::Event_CanHitEnemyFromJoint( const char *jointname ) {
 
 	idActor *enemyEnt = enemy.GetEntity();
 	if ( !AI_ENEMY_VISIBLE || !enemyEnt ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	// don't check twice per frame
 	if ( gameLocal.time == lastHitCheckTime ) {
-		idThread::ReturnInt( lastHitCheckResult );
+		idScriptSystem::ReturnInt( lastHitCheckResult );
 		return;
 	}
 
@@ -1598,7 +1612,7 @@ void idAI::Event_CanHitEnemyFromJoint( const char *jointname ) {
 		lastHitCheckResult = false;
 	}
 
-	idThread::ReturnInt( lastHitCheckResult );
+	idScriptSystem::ReturnInt( lastHitCheckResult );
 }
 
 /*
@@ -1610,7 +1624,7 @@ void idAI::Event_EnemyPositionValid( void ) {
 	bool result;
 
 	result = EnemyPositionValid();
-	idThread::ReturnInt( result );
+	idScriptSystem::ReturnInt( result );
 }
 
 /*
@@ -1650,7 +1664,7 @@ void idAI::Event_TestChargeAttack( void ) {
 	idVec3 end;
 
 	if ( !enemyEnt ) {
-		idThread::ReturnFloat( 0.0f );
+		idScriptSystem::ReturnFloat( 0.0f );
 		return;
 	}
 
@@ -1672,9 +1686,9 @@ void idAI::Event_TestChargeAttack( void ) {
 	if ( ( path.endEvent == 0 ) || ( path.blockingEntity == enemyEnt ) ) {
 		idVec3 delta = end - physicsObj.GetOrigin();
 		float time = delta.LengthFast();
-		idThread::ReturnFloat( time );
+		idScriptSystem::ReturnFloat( time );
 	} else {
-		idThread::ReturnFloat( 0.0f );
+		idScriptSystem::ReturnFloat( 0.0f );
 	}
 }
 
@@ -1693,14 +1707,14 @@ void idAI::Event_TestAnimMoveTowardEnemy( const char *animname ) {
 
 	enemyEnt = enemy.GetEntity();
 	if ( !enemyEnt ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	anim = GetAnim( ANIMCHANNEL_LEGS, animname );
 	if ( !anim ) {
 		gameLocal.DWarning( "missing '%s' animation on '%s' (%s)", animname, name.c_str(), GetEntityDefName() );
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -1715,7 +1729,7 @@ void idAI::Event_TestAnimMoveTowardEnemy( const char *animname ) {
 		gameRenderWorld->DebugBounds( path.endEvent == 0 ? colorYellow : colorRed, physicsObj.GetBounds(), physicsObj.GetOrigin() + moveVec, gameLocal.msec );
 	}
 
-	idThread::ReturnInt( path.endEvent == 0 );
+	idScriptSystem::ReturnInt( path.endEvent == 0 );
 }
 
 /*
@@ -1731,7 +1745,7 @@ void idAI::Event_TestAnimMove( const char *animname ) {
 	anim = GetAnim( ANIMCHANNEL_LEGS, animname );
 	if ( !anim ) {
 		gameLocal.DWarning( "missing '%s' animation on '%s' (%s)", animname, name.c_str(), GetEntityDefName() );
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -1743,7 +1757,7 @@ void idAI::Event_TestAnimMove( const char *animname ) {
 		gameRenderWorld->DebugBounds( path.endEvent == 0 ? colorYellow : colorRed, physicsObj.GetBounds(), physicsObj.GetOrigin() + moveVec, gameLocal.msec );
 	}
 
-	idThread::ReturnInt( path.endEvent == 0 );
+	idScriptSystem::ReturnInt( path.endEvent == 0 );
 }
 
 /*
@@ -1764,7 +1778,7 @@ void idAI::Event_TestMoveToPosition( const idVec3 &position ) {
 		}
 	}
 
-	idThread::ReturnInt( path.endEvent == 0 );
+	idScriptSystem::ReturnInt( path.endEvent == 0 );
 }
 
 /*
@@ -1774,7 +1788,7 @@ idAI::Event_TestMeleeAttack
 */
 void idAI::Event_TestMeleeAttack( void ) {
 	bool result = TestMelee();
-	idThread::ReturnInt( result );
+	idScriptSystem::ReturnInt( result );
 }
 
 /*
@@ -1789,13 +1803,13 @@ void idAI::Event_TestAnimAttack( const char *animname ) {
 	anim = GetAnim( ANIMCHANNEL_LEGS, animname );
 	if ( !anim ) {
 		gameLocal.DWarning( "missing '%s' animation on '%s' (%s)", animname, name.c_str(), GetEntityDefName() );
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), animator.TotalMovementDelta( anim ), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
-	idThread::ReturnInt( path.blockingEntity && ( path.blockingEntity == enemy.GetEntity() ) );
+	idScriptSystem::ReturnInt( path.blockingEntity && ( path.blockingEntity == enemy.GetEntity() ) );
 }
 
 /*
@@ -1804,29 +1818,10 @@ idAI::Event_Shrivel
 =====================
 */
 void idAI::Event_Shrivel( float shrivel_time ) {
-	float t;
-
-	if ( idThread::BeginMultiFrameEvent( this, &AI_Shrivel ) ) {
-		if ( shrivel_time <= 0.0f ) {
-			idThread::EndMultiFrameEvent( this, &AI_Shrivel );
-			return;
-		}
-
+	if ( shrivel_time > 0.0f ) {
 		shrivel_rate = 0.001f / shrivel_time;
 		shrivel_start = gameLocal.time;
 	}
-
-	t = ( gameLocal.time - shrivel_start ) * shrivel_rate;
-	if ( t > 0.25f ) {
-		renderEntity.noShadow = true;
-	}
-	if ( t > 1.0f ) {
-		t = 1.0f;
-		idThread::EndMultiFrameEvent( this, &AI_Shrivel );
-	}
-
-	renderEntity.shaderParms[ SHADERPARM_MD5_SKINSCALE ] = 1.0f - t * 0.5f;
-	UpdateVisuals();
 }
 
 /*
@@ -1899,7 +1894,7 @@ idAI::Event_NumSmokeEmitters
 =====================
 */
 void idAI::Event_NumSmokeEmitters( void ) {
-	idThread::ReturnInt( particles.Num() );
+	idScriptSystem::ReturnInt( particles.Num() );
 }
 
 /*
@@ -1909,10 +1904,6 @@ idAI::Event_StopThinking
 */
 void idAI::Event_StopThinking( void ) {
 	BecomeInactive( TH_THINK );
-	idThread *thread = idThread::CurrentThread();
-	if ( thread ) {
-		thread->DoneProcessing();
-	}
 }
 
 /*
@@ -1925,9 +1916,9 @@ void idAI::Event_GetTurnDelta( void ) {
 
 	if ( turnRate ) {
 		amount = idMath::AngleNormalize180( ideal_yaw - current_yaw );
-		idThread::ReturnFloat( amount );
+		idScriptSystem::ReturnFloat( amount );
 	} else {
-		idThread::ReturnFloat( 0.0f );
+		idScriptSystem::ReturnFloat( 0.0f );
 	}
 }
 
@@ -1937,7 +1928,7 @@ idAI::Event_GetMoveType
 =====================
 */
 void idAI::Event_GetMoveType( void ) {
-	idThread::ReturnInt( move.moveType );
+	idScriptSystem::ReturnInt( move.moveType );
 }
 
 /*
@@ -2155,7 +2146,7 @@ void idAI::Event_GetClosestHiddenTarget( const char *type ) {
 
 	if ( !enemyEnt ) {
 		// no enemy to hide from
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -2163,11 +2154,11 @@ void idAI::Event_GetClosestHiddenTarget( const char *type ) {
 		ent = targets[ 0 ].GetEntity();
 		if ( ent && idStr::Cmp( ent->GetEntityDefName(), type ) == 0 ) {
 			if ( !EntityCanSeePos( enemyEnt, lastVisibleEnemyPos, ent->GetPhysics()->GetOrigin() ) ) {
-				idThread::ReturnEntity( ent );
+				idScriptSystem::ReturnEntity( ent );
 				return;
 			}
 		}
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -2186,7 +2177,7 @@ void idAI::Event_GetClosestHiddenTarget( const char *type ) {
 			}
 		}
 	}
-	idThread::ReturnEntity( bestEnt );
+	idScriptSystem::ReturnEntity( bestEnt );
 }
 
 /*
@@ -2213,12 +2204,12 @@ void idAI::Event_GetRandomTarget( const char *type ) {
 	}
 
 	if ( !num ) {
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
 	which = gameLocal.random.RandomInt( num );
-	idThread::ReturnEntity( ents[ which ] );
+	idScriptSystem::ReturnEntity( ents[ which ] );
 }
 
 /*
@@ -2230,7 +2221,7 @@ void idAI::Event_TravelDistanceToPoint( const idVec3 &pos ) {
 	float time;
 
 	time = TravelDistance( physicsObj.GetOrigin(), pos );
-	idThread::ReturnFloat( time );
+	idScriptSystem::ReturnFloat( time );
 }
 
 /*
@@ -2242,7 +2233,7 @@ void idAI::Event_TravelDistanceToEntity( idEntity *ent ) {
 	float time;
 
 	time = TravelDistance( physicsObj.GetOrigin(), ent->GetPhysics()->GetOrigin() );
-	idThread::ReturnFloat( time );
+	idScriptSystem::ReturnFloat( time );
 }
 
 /*
@@ -2254,7 +2245,7 @@ void idAI::Event_TravelDistanceBetweenPoints( const idVec3 &source, const idVec3
 	float time;
 
 	time = TravelDistance( source, dest );
-	idThread::ReturnFloat( time );
+	idScriptSystem::ReturnFloat( time );
 }
 
 /*
@@ -2268,7 +2259,7 @@ void idAI::Event_TravelDistanceBetweenEntities( idEntity *source, idEntity *dest
 	assert( source );
 	assert( dest );
 	time = TravelDistance( source->GetPhysics()->GetOrigin(), dest->GetPhysics()->GetOrigin() );
-	idThread::ReturnFloat( time );
+	idScriptSystem::ReturnFloat( time );
 }
 
 /*
@@ -2377,7 +2368,7 @@ idAI::Event_GetAngles
 ================
 */
 void idAI::Event_GetAngles( void ) {
-	idThread::ReturnVector( idVec3( 0.0f, current_yaw, 0.0f ) );
+	idScriptSystem::ReturnVector( idVec3( 0.0f, current_yaw, 0.0f ) );
 }
 
 /*
@@ -2466,7 +2457,7 @@ idAI::Event_GetObstacle
 ================
 */
 void idAI::Event_GetObstacle( void ) {
-	idThread::ReturnEntity( move.obstacle.GetEntity() );
+	idScriptSystem::ReturnEntity( move.obstacle.GetEntity() );
 }
 
 /*
@@ -2482,9 +2473,9 @@ void idAI::Event_PushPointIntoAAS( const idVec3 &pos ) {
 	if ( areaNum ) {
 		newPos = pos;
 		aas->PushPointIntoAreaNum( areaNum, newPos );
-		idThread::ReturnVector( newPos );
+		idScriptSystem::ReturnVector( newPos );
 	} else {
-		idThread::ReturnVector( pos );
+		idScriptSystem::ReturnVector( pos );
 	}
 }
 
@@ -2495,7 +2486,7 @@ idAI::Event_GetTurnRate
 ================
 */
 void idAI::Event_GetTurnRate( void ) {
-	idThread::ReturnFloat( turnRate );
+	idScriptSystem::ReturnFloat( turnRate );
 }
 
 /*
@@ -2563,12 +2554,12 @@ void idAI::Event_FindActorsInBounds( const idVec3 &mins, const idVec3 &maxs ) {
 	for( i = 0; i < numListedEntities; i++ ) {
 		ent = entityList[ i ];
 		if ( ent != this && !ent->IsHidden() && ( ent->health > 0 ) && ent->IsType( idActor::Type ) ) {
-			idThread::ReturnEntity( ent );
+			idScriptSystem::ReturnEntity( ent );
 			return;
 		}
 	}
 
-	idThread::ReturnEntity( NULL );
+	idScriptSystem::ReturnEntity( NULL );
 }
 
 /*
@@ -2584,9 +2575,9 @@ void idAI::Event_CanReachPosition( const idVec3 &pos ) {
 	toAreaNum = PointReachableAreaNum( pos );
 	areaNum	= PointReachableAreaNum( physicsObj.GetOrigin() );
 	if ( !toAreaNum || !PathToGoal( path, areaNum, physicsObj.GetOrigin(), toAreaNum, pos ) ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	} else {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	}
 }
 
@@ -2602,17 +2593,17 @@ void idAI::Event_CanReachEntity( idEntity *ent ) {
 	idVec3		pos;
 
 	if ( !ent ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	if ( move.moveType != MOVETYPE_FLY ) {
 		if ( !ent->GetFloorPos( 64.0f, pos ) ) {
-			idThread::ReturnInt( false );
+			idScriptSystem::ReturnInt( false );
 			return;
 		}
 		if ( ent->IsType( idActor::Type ) && static_cast<idActor *>( ent )->OnLadder() ) {
-			idThread::ReturnInt( false );
+			idScriptSystem::ReturnInt( false );
 			return;
 		}
 	} else {
@@ -2621,16 +2612,16 @@ void idAI::Event_CanReachEntity( idEntity *ent ) {
 
 	toAreaNum = PointReachableAreaNum( pos );
 	if ( !toAreaNum ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	const idVec3 &org = physicsObj.GetOrigin();
 	areaNum	= PointReachableAreaNum( org );
 	if ( !toAreaNum || !PathToGoal( path, areaNum, org, toAreaNum, pos ) ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	} else {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	}
 }
 
@@ -2648,13 +2639,13 @@ void idAI::Event_CanReachEnemy( void ) {
 
 	enemyEnt = enemy.GetEntity();
 	if ( !enemyEnt ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	if ( move.moveType != MOVETYPE_FLY ) {
 		if ( enemyEnt->OnLadder() ) {
-			idThread::ReturnInt( false );
+			idScriptSystem::ReturnInt( false );
 			return;
 		}
 		enemyEnt->GetAASLocation( aas, pos, toAreaNum );
@@ -2664,16 +2655,16 @@ void idAI::Event_CanReachEnemy( void ) {
 	}
 
 	if ( !toAreaNum ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	const idVec3 &org = physicsObj.GetOrigin();
 	areaNum	= PointReachableAreaNum( org );
 	if ( !PathToGoal( path, areaNum, org, toAreaNum, pos ) ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	} else {
-		idThread::ReturnInt( true );
+		idScriptSystem::ReturnInt( true );
 	}
 }
 
@@ -2689,11 +2680,11 @@ void idAI::Event_GetReachableEntityPosition( idEntity *ent ) {
 	if ( move.moveType != MOVETYPE_FLY ) {
 		if ( !ent->GetFloorPos( 64.0f, pos ) ) {
 			// NOTE: not a good way to return 'false'
-			return idThread::ReturnVector( vec3_zero );
+			return idScriptSystem::ReturnVector( vec3_zero );
 		}
 		if ( ent->IsType( idActor::Type ) && static_cast<idActor *>( ent )->OnLadder() ) {
 			// NOTE: not a good way to return 'false'
-			return idThread::ReturnVector( vec3_zero );
+			return idScriptSystem::ReturnVector( vec3_zero );
 		}
 	} else {
 		pos = ent->GetPhysics()->GetOrigin();
@@ -2704,5 +2695,5 @@ void idAI::Event_GetReachableEntityPosition( idEntity *ent ) {
 		aas->PushPointIntoAreaNum( toAreaNum, pos );
 	}
 
-	idThread::ReturnVector( pos );
+	idScriptSystem::ReturnVector( pos );
 }

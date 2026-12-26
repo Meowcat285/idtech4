@@ -27,7 +27,6 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
-#include "script/Script_Thread.h"
 #include "Player.h"
 
 #include "Trigger.h"
@@ -63,7 +62,6 @@ void idTrigger::DrawDebugInfo( void ) {
 	idEntity	*target;
 	int			i;
 	bool		show;
-	const function_t *func;
 
 	viewTextBounds.ExpandSelf( 128.0f );
 	viewBounds.ExpandSelf( 512.0f );
@@ -88,14 +86,8 @@ void idTrigger::DrawDebugInfo( void ) {
 			if ( viewTextBounds.IntersectsBounds( ent->GetPhysics()->GetAbsBounds() ) ) {
 				gameRenderWorld->DrawText( ent->name.c_str(), ent->GetPhysics()->GetAbsBounds().GetCenter(), 0.1f, colorWhite, axis, 1 );
 				gameRenderWorld->DrawText( ent->GetEntityDefName(), ent->GetPhysics()->GetAbsBounds().GetCenter() + up, 0.1f, colorWhite, axis, 1 );
-				if ( ent->IsType( idTrigger::Type ) ) {
-					func = static_cast<idTrigger *>( ent )->GetScriptFunction();
-				} else {
-					func = NULL;
-				}
-
-				if ( func ) {
-					gameRenderWorld->DrawText( va( "call script '%s'", func->Name() ), ent->GetPhysics()->GetAbsBounds().GetCenter() - up, 0.1f, colorWhite, axis, 1 );
+				if ( ent->IsType( idTrigger::Type ) && ent->spawnArgs.GetString( "call" )[ 0 ] ) {
+					gameRenderWorld->DrawText( va( "call script '%s'", ent->spawnArgs.GetString( "call" ) ), ent->GetPhysics()->GetAbsBounds().GetCenter() - up, 0.1f, colorWhite, axis, 1 );
 				}
 			}
 
@@ -140,53 +132,9 @@ idTrigger::CallScript
 ================
 */
 void idTrigger::CallScript( void ) const {
-	idThread *thread;
-
-	if ( scriptFunction ) {
-		thread = new idThread( scriptFunction );
-		thread->DelayedStart( 0 );
-	} else if ( spawnArgs.GetString( "call" )[ 0 ] ) {
-		gameLocal.scriptSystem.StartFunction( spawnArgs.GetString( "call" ) );
-	}
-}
-
-/*
-================
-idTrigger::GetScriptFunction
-================
-*/
-const function_t *idTrigger::GetScriptFunction( void ) const {
-	return scriptFunction;
-}
-
-/*
-================
-idTrigger::Save
-================
-*/
-void idTrigger::Save( idSaveGame *savefile ) const {
-	if ( scriptFunction ) {
-		savefile->WriteString( scriptFunction->Name() );
-	} else {
-		savefile->WriteString( "" );
-	}
-}
-
-/*
-================
-idTrigger::Restore
-================
-*/
-void idTrigger::Restore( idRestoreGame *savefile ) {
-	idStr funcname;
-	savefile->ReadString( funcname );
-	if ( funcname.Length() ) {
-		scriptFunction = gameLocal.program.FindFunction( funcname );
-		if ( scriptFunction == NULL ) {
-			gameLocal.Warning( "idTrigger_Multi '%s' at (%s) calls unknown function '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), funcname.c_str() );
-		}
-	} else {
-		scriptFunction = NULL;
+	const char *functionName = spawnArgs.GetString( "call" );
+	if ( functionName[ 0 ] ) {
+		gameLocal.scriptSystem.StartFunction( functionName );
 	}
 }
 
@@ -210,29 +158,15 @@ void idTrigger::Event_Disable( void ) {
 
 /*
 ================
-idTrigger::idTrigger
-================
-*/
-idTrigger::idTrigger() {
-	scriptFunction = NULL;
-}
-
-/*
-================
 idTrigger::Spawn
 ================
 */
 void idTrigger::Spawn( void ) {
 	GetPhysics()->SetContents( CONTENTS_TRIGGER );
 
-	idStr funcname = spawnArgs.GetString( "call", "" );
-	if ( funcname.Length() ) {
-		scriptFunction = gameLocal.program.FindFunction( funcname );
-		if ( scriptFunction == NULL && !gameLocal.scriptSystem.HasFunction( funcname ) ) {
-			gameLocal.Warning( "trigger '%s' at (%s) calls unknown function '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), funcname.c_str() );
-		}
-	} else {
-		scriptFunction = NULL;
+	const char *functionName = spawnArgs.GetString( "call" );
+	if ( functionName[ 0 ] && !IsType( idTrigger_Touch::Type ) && !gameLocal.scriptSystem.HasFunction( functionName ) ) {
+		gameLocal.Warning( "trigger '%s' at (%s) calls unknown function '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), functionName );
 	}
 }
 
@@ -1114,7 +1048,8 @@ void idTrigger_Touch::TouchEntities( void ) {
 	idBounds bounds;
 	idClipModel *cm, *clipModelList[ MAX_GENTITIES ];
 
-	if ( clipModel == NULL || scriptFunction == NULL ) {
+	const char *functionName = spawnArgs.GetString( "call" );
+	if ( clipModel == NULL || !functionName[ 0 ] ) {
 		return;
 	}
 
@@ -1141,9 +1076,10 @@ void idTrigger_Touch::TouchEntities( void ) {
 
 		ActivateTargets( entity );
 
-		idThread *thread = new idThread();
-		thread->CallFunction( entity, scriptFunction, false );
-		thread->DelayedStart( 0 );
+		// a function of the entity that touches it, or else one of the map
+		if ( !gameLocal.scriptSystem.StartEntityFunction( entity, functionName ) ) {
+			gameLocal.scriptSystem.StartFunction( functionName );
+		}
 	}
 }
 

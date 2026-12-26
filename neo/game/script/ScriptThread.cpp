@@ -46,6 +46,7 @@ idScriptThread::idScriptThread( int threadNum, asIScriptFunction *function, asIS
 	this->ownerId = ownerId;
 	this->object = NULL;
 	dying = false;
+	manual = false;
 	context = gameLocal.scriptSystem.AllocContext();
 	SetObject( object );
 	Start( function );
@@ -61,6 +62,7 @@ idScriptThread::idScriptThread( void ) {
 	ownerId = 0;
 	object = NULL;
 	dying = false;
+	manual = false;
 	waitingUntil = 0;
 	waitingForEntity = 0;
 	waitingForThread = 0;
@@ -76,6 +78,7 @@ void idScriptThread::Save( idScriptStateBuffer *file ) const {
 	file->WriteInt( threadNum );
 	file->WriteString( name );
 	file->WriteInt( ownerId );
+	file->WriteBool( manual );
 	file->WriteInt( waitingUntil );
 	file->WriteInt( waitingForEntity );
 	file->WriteInt( waitingForThread );
@@ -90,6 +93,7 @@ void idScriptThread::Restore( idScriptStateBuffer *file ) {
 	file->ReadInt( threadNum );
 	file->ReadString( name );
 	file->ReadInt( ownerId );
+	file->ReadBool( manual );
 	file->ReadInt( waitingUntil );
 	file->ReadInt( waitingForEntity );
 	file->ReadInt( waitingForThread );
@@ -142,6 +146,10 @@ idScriptThread::IsReady
 */
 bool idScriptThread::IsReady( void ) {
 	if ( dying || gameLocal.time < waitingUntil ) {
+		return false;
+	}
+	if ( context->GetState() == asEXECUTION_ACTIVE ) {
+		// it is running right now, and called something that wants to run it
 		return false;
 	}
 	if ( waitingForThread ) {

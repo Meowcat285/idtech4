@@ -36,7 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "physics/Physics_Parametric.h"
 #include "physics/Physics_Actor.h"
-#include "script/Script_Thread.h"
 #include "Fx.h"
 #include "AFEntity.h"
 #include "Player.h"
@@ -99,6 +98,8 @@ const idEventDef EV_SetShaderParms( "setShaderParms", "ffff" );
 const idEventDef EV_SetColor( "setColor", "fff" );
 const idEventDef EV_GetColor( "getColor", NULL, 'v' );
 const idEventDef EV_CacheSoundShader( "cacheSoundShader", "s" );
+// sent when a script wants to wait until the entity is done with what it does
+const idEventDef EV_SetCallback( "<script_setcallback>", NULL );
 const idEventDef EV_StartSoundShader( "startSoundShader", "sd", 'f' );
 const idEventDef EV_StartSound( "startSound", "sdd", 'f' );
 const idEventDef EV_StopSound( "stopSound", "dd" );
@@ -117,8 +118,6 @@ const idEventDef EV_UpdateCameraTarget( "<updateCameraTarget>", NULL );
 const idEventDef EV_DistanceTo( "distanceTo", "E", 'f' );
 const idEventDef EV_DistanceToPoint( "distanceToPoint", "v", 'f' );
 const idEventDef EV_StartFx( "startFx", "s" );
-const idEventDef EV_HasFunction( "hasFunction", "s", 'd' );
-const idEventDef EV_CallFunction( "callFunction", "s" );
 const idEventDef EV_SetNeverDormant( "setNeverDormant", "d" );
 
 ABSTRACT_DECLARATION( idClass, idEntity )
@@ -180,10 +179,6 @@ ABSTRACT_DECLARATION( idClass, idEntity )
 	EVENT( EV_DistanceTo,			idEntity::Event_DistanceTo )
 	EVENT( EV_DistanceToPoint,		idEntity::Event_DistanceToPoint )
 	EVENT( EV_StartFx,				idEntity::Event_StartFx )
-	EVENT( EV_Thread_WaitFrame,		idEntity::Event_WaitFrame )
-	EVENT( EV_Thread_Wait,			idEntity::Event_Wait )
-	EVENT( EV_HasFunction,			idEntity::Event_HasFunction )
-	EVENT( EV_CallFunction,			idEntity::Event_CallFunction )
 	EVENT( EV_SetNeverDormant,		idEntity::Event_SetNeverDormant )
 END_CLASS
 
@@ -425,7 +420,6 @@ idEntity::idEntity() {
 	bindBody		= -1;
 	teamMaster		= NULL;
 	teamChain		= NULL;
-	signals			= NULL;
 
 	memset( PVSAreas, 0, sizeof( PVSAreas ) );
 	numPVSAreas		= -1;
@@ -466,7 +460,6 @@ void idEntity::Spawn( void ) {
 	idMat3				axis;
 	const idKeyValue	*networkSync;
 	const char			*classname;
-	const char			*scriptObjectName;
 
 	gameLocal.RegisterEntity( this );
 
@@ -564,15 +557,6 @@ void idEntity::Spawn( void ) {
 	if ( refSound.shader && !refSound.waitfortrigger ) {
 		StartSoundShader( refSound.shader, SND_CHANNEL_ANY, 0, false, NULL );
 	}
-
-	// setup script object
-	if ( ShouldConstructScriptObjectAtSpawn() && spawnArgs.GetString( "scriptobject", NULL, &scriptObjectName ) ) {
-		if ( !scriptObject.SetType( scriptObjectName ) ) {
-			gameLocal.Error( "Script object '%s' not found on entity '%s'.", scriptObjectName, name.c_str() );
-		}
-
-		ConstructScriptObject();
-	}
 }
 
 /*
@@ -592,8 +576,6 @@ idEntity::~idEntity( void ) {
 		networkSystem->ServerSendReliableMessage( -1, msg );
 	}
 
-	DeconstructScriptObject();
-	scriptObject.Free();
 	gameLocal.scriptSystem.DetachEntity( this );
 
 	if ( thinkFlags ) {
@@ -602,6 +584,7 @@ idEntity::~idEntity( void ) {
 	activeNode.Remove();
 
 	Signal( SIG_REMOVED );
+	gameLocal.scriptSystem.ClearSignals( this );
 
 	// we have to set back the default physics object before unbinding because the entity
 	// specific physics object might be an entity variable and as such could already be destroyed.
@@ -619,9 +602,6 @@ idEntity::~idEntity( void ) {
 	delete renderView;
 	renderView = NULL;
 
-	delete signals;
-	signals = NULL;
-
 	FreeModelDef();
 	FreeSoundEmitter( false );
 
@@ -637,7 +617,7 @@ idEntity::Save
 ================
 */
 void idEntity::Save( idSaveGame *savefile ) const {
-	int i, j;
+	int i;
 
 	savefile->WriteInt( entityNumber );
 	savefile->WriteInt( entityDefNumber );
@@ -649,7 +629,6 @@ void idEntity::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteDict( &spawnArgs );
 	savefile->WriteString( name );
-	scriptObject.Save( savefile );
 
 	savefile->WriteInt( thinkFlags );
 	savefile->WriteInt( dormantStart );
@@ -685,19 +664,6 @@ void idEntity::Save( idSaveGame *savefile ) const {
 		savefile->WriteInt( PVSAreas[ i ] );
 	}
 
-	if ( !signals ) {
-		savefile->WriteBool( false );
-	} else {
-		savefile->WriteBool( true );
-		for( i = 0; i < NUM_SIGNALS; i++ ) {
-			savefile->WriteInt( signals->signal[ i ].Num() );
-			for( j = 0; j < signals->signal[ i ].Num(); j++ ) {
-				savefile->WriteInt( signals->signal[ i ][ j ].threadnum );
-				savefile->WriteString( signals->signal[ i ][ j ].function->Name() );
-			}
-		}
-	}
-
 	savefile->WriteInt( mpGUIState );
 }
 
@@ -707,9 +673,8 @@ idEntity::Restore
 ================
 */
 void idEntity::Restore( idRestoreGame *savefile ) {
-	int			i, j;
+	int			i;
 	int			num;
-	idStr		funcname;
 
 	savefile->ReadInt( entityNumber );
 	savefile->ReadInt( entityDefNumber );
@@ -722,8 +687,6 @@ void idEntity::Restore( idRestoreGame *savefile ) {
 	savefile->ReadDict( &spawnArgs );
 	savefile->ReadString( name );
 	SetName( name );
-
-	scriptObject.Restore( savefile );
 
 	savefile->ReadInt( thinkFlags );
 	savefile->ReadInt( dormantStart );
@@ -761,24 +724,6 @@ void idEntity::Restore( idRestoreGame *savefile ) {
 		savefile->ReadInt( PVSAreas[ i ] );
 	}
 
-	bool readsignals;
-	savefile->ReadBool( readsignals );
-	if ( readsignals ) {
-		signals = new signalList_t;
-		for( i = 0; i < NUM_SIGNALS; i++ ) {
-			savefile->ReadInt( num );
-			signals->signal[ i ].SetNum( num );
-			for( j = 0; j < num; j++ ) {
-				savefile->ReadInt( signals->signal[ i ][ j ].threadnum );
-				savefile->ReadString( funcname );
-				signals->signal[ i ][ j ].function = gameLocal.program.FindFunction( funcname );
-				if ( !signals->signal[ i ][ j ].function ) {
-					savefile->Error( "Function '%s' not found", funcname.c_str() );
-				}
-			}
-		}
-	}
-
 	savefile->ReadInt( mpGUIState );
 
 	// restore must retrieve modelDefHandle from the renderer
@@ -807,16 +752,11 @@ idEntity::SetName
 void idEntity::SetName( const char *newname ) {
 	if ( name.Length() ) {
 		gameLocal.RemoveEntityFromHash( name.c_str(), this );
-		gameLocal.program.SetEntity( name, NULL );
 	}
 
 	name = newname;
 	if ( name.Length() ) {
-		if ( ( name == "NULL" ) || ( name == "null_entity" ) ) {
-			gameLocal.Error( "Cannot name entity '%s'.  '%s' is reserved for script.", name.c_str(), name.c_str() );
-		}
 		gameLocal.AddEntityToHash( name.c_str(), this );
-		gameLocal.program.SetEntity( name, this );
 	}
 }
 
@@ -3126,176 +3066,11 @@ void idEntity::Killed( idEntity *inflictor, idEntity *attacker, int damage, cons
 
 /*
 ================
-idEntity::ShouldConstructScriptObjectAtSpawn
-
-Called during idEntity::Spawn to see if it should construct the script object or not.
-Overridden by subclasses that need to spawn the script object themselves.
-================
-*/
-bool idEntity::ShouldConstructScriptObjectAtSpawn( void ) const {
-	return true;
-}
-
-/*
-================
-idEntity::ConstructScriptObject
-
-Called during idEntity::Spawn.  Calls the constructor on the script object.
-Can be overridden by subclasses when a thread doesn't need to be allocated.
-================
-*/
-idThread *idEntity::ConstructScriptObject( void ) {
-	idThread *thread;
-	const function_t *constructor;
-
-	// init the script object's data
-	scriptObject.ClearObject();
-
-	// call script object's constructor
-	constructor = scriptObject.GetConstructor();
-	if ( constructor ) {
-		// start a thread that will initialize after Spawn is done being called
-		thread = new idThread();
-		thread->SetThreadName( name.c_str() );
-		thread->CallFunction( this, constructor, true );
-		thread->DelayedStart( 0 );
-	} else {
-		thread = NULL;
-	}
-
-	// clear out the object's memory
-	scriptObject.ClearObject();
-
-	return thread;
-}
-
-/*
-================
-idEntity::DeconstructScriptObject
-
-Called during idEntity::~idEntity.  Calls the destructor on the script object.
-Can be overridden by subclasses when a thread doesn't need to be allocated.
-Not called during idGameLocal::MapShutdown.
-================
-*/
-void idEntity::DeconstructScriptObject( void ) {
-	idThread		*thread;
-	const function_t *destructor;
-
-	// don't bother calling the script object's destructor on map shutdown
-	if ( gameLocal.GameState() == GAMESTATE_SHUTDOWN ) {
-		return;
-	}
-
-	// call script object's destructor
-	destructor = scriptObject.GetDestructor();
-	if ( destructor ) {
-		// start a thread that will run immediately and be destroyed
-		thread = new idThread();
-		thread->SetThreadName( name.c_str() );
-		thread->CallFunction( this, destructor, true );
-		thread->Execute();
-		delete thread;
-	}
-}
-
-/*
-================
 idEntity::HasSignal
 ================
 */
 bool idEntity::HasSignal( signalNum_t signalnum ) const {
-	if ( !signals ) {
-		return false;
-	}
-	assert( ( signalnum >= 0 ) && ( signalnum < NUM_SIGNALS ) );
-	return ( signals->signal[ signalnum ].Num() > 0 );
-}
-
-/*
-================
-idEntity::SetSignal
-================
-*/
-void idEntity::SetSignal( signalNum_t signalnum, idThread *thread, const function_t *function ) {
-	int			i;
-	int			num;
-	signal_t	sig;
-	int			threadnum;
-
-	assert( ( signalnum >= 0 ) && ( signalnum < NUM_SIGNALS ) );
-
-	if ( !signals ) {
-		signals = new signalList_t;
-	}
-
-	assert( thread );
-	threadnum = thread->GetThreadNum();
-
-	num = signals->signal[ signalnum ].Num();
-	for( i = 0; i < num; i++ ) {
-		if ( signals->signal[ signalnum ][ i ].threadnum == threadnum ) {
-			signals->signal[ signalnum ][ i ].function = function;
-			return;
-		}
-	}
-
-	if ( num >= MAX_SIGNAL_THREADS ) {
-		thread->Error( "Exceeded maximum number of signals per object" );
-	}
-
-	sig.threadnum = threadnum;
-	sig.function = function;
-	signals->signal[ signalnum ].Append( sig );
-}
-
-/*
-================
-idEntity::ClearSignal
-================
-*/
-void idEntity::ClearSignal( idThread *thread, signalNum_t signalnum ) {
-	assert( thread );
-	if ( ( signalnum < 0 ) || ( signalnum >= NUM_SIGNALS ) ) {
-		gameLocal.Error( "Signal out of range" );
-	}
-
-	if ( !signals ) {
-		return;
-	}
-
-	signals->signal[ signalnum ].Clear();
-}
-
-/*
-================
-idEntity::ClearSignalThread
-================
-*/
-void idEntity::ClearSignalThread( signalNum_t signalnum, idThread *thread ) {
-	int	i;
-	int	num;
-	int	threadnum;
-
-	assert( thread );
-
-	if ( ( signalnum < 0 ) || ( signalnum >= NUM_SIGNALS ) ) {
-		gameLocal.Error( "Signal out of range" );
-	}
-
-	if ( !signals ) {
-		return;
-	}
-
-	threadnum = thread->GetThreadNum();
-
-	num = signals->signal[ signalnum ].Num();
-	for( i = 0; i < num; i++ ) {
-		if ( signals->signal[ signalnum ][ i ].threadnum == threadnum ) {
-			signals->signal[ signalnum ].RemoveIndex( i );
-			return;
-		}
-	}
+	return gameLocal.scriptSystem.HasSignal( this, signalnum );
 }
 
 /*
@@ -3304,53 +3079,7 @@ idEntity::Signal
 ================
 */
 void idEntity::Signal( signalNum_t signalnum ) {
-	int			i;
-	int			num;
-	signal_t	sigs[ MAX_SIGNAL_THREADS ];
-	idThread	*thread;
-
-	assert( ( signalnum >= 0 ) && ( signalnum < NUM_SIGNALS ) );
-
-	if ( !signals ) {
-		return;
-	}
-
-	// we copy the signal list since each thread has the potential
-	// to end any of the threads in the list.  By copying the list
-	// we don't have to worry about the list changing as we're
-	// processing it.
-	num = signals->signal[ signalnum ].Num();
-	for( i = 0; i < num; i++ ) {
-		sigs[ i ] = signals->signal[ signalnum ][ i ];
-	}
-
-	// clear out the signal list so that we don't get into an infinite loop
-	signals->signal[ signalnum ].Clear();
-
-	for( i = 0; i < num; i++ ) {
-		thread = idThread::GetThread( sigs[ i ].threadnum );
-		if ( thread ) {
-			thread->CallFunction( this, sigs[ i ].function, true );
-			thread->Execute();
-		}
-	}
-}
-
-/*
-================
-idEntity::SignalEvent
-================
-*/
-void idEntity::SignalEvent( idThread *thread, signalNum_t signalnum ) {
-	if ( ( signalnum < 0 ) || ( signalnum >= NUM_SIGNALS ) ) {
-		gameLocal.Error( "Signal out of range" );
-	}
-
-	if ( !signals ) {
-		return;
-	}
-
-	Signal( signalnum );
+	gameLocal.scriptSystem.Signal( this, signalnum );
 }
 
 /***********************************************************************
@@ -3433,13 +3162,7 @@ bool idEntity::HandleGuiCommands( idEntity *entityGui, const char *cmds ) {
 					if ( gameLocal.scriptSystem.StartFunction( token2 ) ) {
 						continue;
 					}
-					const function_t *func = gameLocal.program.FindFunction( token2 );
-					if ( !func ) {
-						gameLocal.Error( "Can't find function '%s' for gui in entity '%s'", token2.c_str(), entityGui->name.c_str() );
-					} else {
-						idThread *thread = new idThread( func );
-						thread->DelayedStart( 0 );
-					}
+					gameLocal.Error( "Can't find function '%s' for gui in entity '%s'", token2.c_str(), entityGui->name.c_str() );
 				}
 				continue;
 			}
@@ -3744,7 +3467,7 @@ idEntity::Event_GetName
 ================
 */
 void idEntity::Event_GetName( void ) {
-	idThread::ReturnString( name.c_str() );
+	idScriptSystem::ReturnString( name.c_str() );
 }
 
 /*
@@ -3783,7 +3506,7 @@ idEntity::Event_NumTargets
 ================
 */
 void idEntity::Event_NumTargets( void ) {
-	idThread::ReturnFloat( targets.Num() );
+	idScriptSystem::ReturnFloat( targets.Num() );
 }
 
 /*
@@ -3796,9 +3519,9 @@ void idEntity::Event_GetTarget( float index ) {
 
 	i = ( int )index;
 	if ( ( i < 0 ) || i >= targets.Num() ) {
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 	} else {
-		idThread::ReturnEntity( targets[ i ].GetEntity() );
+		idScriptSystem::ReturnEntity( targets[ i ].GetEntity() );
 	}
 }
 
@@ -3815,7 +3538,7 @@ void idEntity::Event_RandomTarget( const char *ignore ) {
 
 	RemoveNullTargets();
 	if ( !targets.Num() ) {
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -3840,7 +3563,7 @@ void idEntity::Event_RandomTarget( const char *ignore ) {
 	}
 
 	ent = targets[ num ].GetEntity();
-	idThread::ReturnEntity( ent );
+	idScriptSystem::ReturnEntity( ent );
 }
 
 /*
@@ -4001,7 +3724,7 @@ void idEntity::Event_GetShaderParm( int parmnum ) {
 		gameLocal.Error( "shader parm index (%d) out of range", parmnum );
 	}
 
-	idThread::ReturnFloat( renderEntity.shaderParms[ parmnum ] );
+	idScriptSystem::ReturnFloat( renderEntity.shaderParms[ parmnum ] );
 }
 
 /*
@@ -4045,7 +3768,7 @@ void idEntity::Event_GetColor( void ) {
 	idVec3 out;
 
 	GetColor( out );
-	idThread::ReturnVector( out );
+	idScriptSystem::ReturnVector( out );
 }
 
 /*
@@ -4054,7 +3777,7 @@ idEntity::Event_IsHidden
 ================
 */
 void idEntity::Event_IsHidden( void ) {
-	idThread::ReturnInt( fl.hidden );
+	idScriptSystem::ReturnInt( fl.hidden );
 }
 
 /*
@@ -4094,14 +3817,14 @@ void idEntity::Event_StartSoundShader( const char *soundName, int channel ) {
 	//     to stop a playing sound. special-casing this to avoid playing beep sound (if s_playDefaultSound 1)
 	if ( soundName == NULL || soundName[0] == '\0' ) {
 		StopSound( (s_channelType)channel, false );
-		idThread::ReturnFloat( 0.0f );
+		idScriptSystem::ReturnFloat( 0.0f );
 		return;
 	}
 
 	int length;
 
 	StartSoundShader( declManager->FindSound( soundName ), (s_channelType)channel, 0, false, &length );
-	idThread::ReturnFloat( MS2SEC( length ) );
+	idScriptSystem::ReturnFloat( MS2SEC( length ) );
 }
 
 /*
@@ -4122,7 +3845,7 @@ void idEntity::Event_StartSound( const char *soundName, int channel, int netSync
 	int time;
 
 	StartSound( soundName, ( s_channelType )channel, 0, ( netSync != 0 ), &time );
-	idThread::ReturnFloat( MS2SEC( time ) );
+	idScriptSystem::ReturnFloat( MS2SEC( time ) );
 }
 
 /*
@@ -4142,7 +3865,7 @@ idEntity::Event_GetWorldOrigin
 ================
 */
 void idEntity::Event_GetWorldOrigin( void ) {
-	idThread::ReturnVector( GetPhysics()->GetOrigin() );
+	idScriptSystem::ReturnVector( GetPhysics()->GetOrigin() );
 }
 
 /*
@@ -4170,7 +3893,7 @@ idEntity::Event_GetOrigin
 ================
 */
 void idEntity::Event_GetOrigin( void ) {
-	idThread::ReturnVector( GetLocalCoordinates( GetPhysics()->GetOrigin() ) );
+	idScriptSystem::ReturnVector( GetLocalCoordinates( GetPhysics()->GetOrigin() ) );
 }
 
 /*
@@ -4189,7 +3912,7 @@ idEntity::Event_GetAngles
 */
 void idEntity::Event_GetAngles( void ) {
 	idAngles ang = GetPhysics()->GetAxis().ToAngles();
-	idThread::ReturnVector( idVec3( ang[0], ang[1], ang[2] ) );
+	idScriptSystem::ReturnVector( idVec3( ang[0], ang[1], ang[2] ) );
 }
 
 /*
@@ -4207,7 +3930,7 @@ idEntity::Event_GetLinearVelocity
 ================
 */
 void idEntity::Event_GetLinearVelocity( void ) {
-	idThread::ReturnVector( GetPhysics()->GetLinearVelocity() );
+	idScriptSystem::ReturnVector( GetPhysics()->GetLinearVelocity() );
 }
 
 /*
@@ -4225,7 +3948,7 @@ idEntity::Event_GetAngularVelocity
 ================
 */
 void idEntity::Event_GetAngularVelocity( void ) {
-	idThread::ReturnVector( GetPhysics()->GetAngularVelocity() );
+	idScriptSystem::ReturnVector( GetPhysics()->GetAngularVelocity() );
 }
 
 /*
@@ -4246,7 +3969,7 @@ void idEntity::Event_GetSize( void ) {
 	idBounds bounds;
 
 	bounds = GetPhysics()->GetBounds();
-	idThread::ReturnVector( bounds[1] - bounds[0] );
+	idScriptSystem::ReturnVector( bounds[1] - bounds[0] );
 }
 
 /*
@@ -4255,7 +3978,7 @@ idEntity::Event_GetMins
 ================
 */
 void idEntity::Event_GetMins( void ) {
-	idThread::ReturnVector( GetPhysics()->GetBounds()[0] );
+	idScriptSystem::ReturnVector( GetPhysics()->GetBounds()[0] );
 }
 
 /*
@@ -4264,7 +3987,7 @@ idEntity::Event_GetMaxs
 ================
 */
 void idEntity::Event_GetMaxs( void ) {
-	idThread::ReturnVector( GetPhysics()->GetBounds()[1] );
+	idScriptSystem::ReturnVector( GetPhysics()->GetBounds()[1] );
 }
 
 /*
@@ -4274,14 +3997,14 @@ idEntity::Event_Touches
 */
 void idEntity::Event_Touches( idEntity *ent ) {
 	if ( !ent ) {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
 	const idBounds &myBounds = GetPhysics()->GetAbsBounds();
 	const idBounds &entBounds = ent->GetPhysics()->GetAbsBounds();
 
-	idThread::ReturnInt( myBounds.IntersectsBounds( entBounds ) );
+	idScriptSystem::ReturnInt( myBounds.IntersectsBounds( entBounds ) );
 }
 
 /*
@@ -4332,9 +4055,9 @@ void idEntity::Event_GetNextKey( const char *prefix, const char *lastMatch ) {
 
 	kv = spawnArgs.MatchPrefix( prefix, previous );
 	if ( !kv ) {
-		idThread::ReturnString( "" );
+		idScriptSystem::ReturnString( "" );
 	} else {
-		idThread::ReturnString( kv->GetKey() );
+		idScriptSystem::ReturnString( kv->GetKey() );
 	}
 }
 
@@ -4356,7 +4079,7 @@ void idEntity::Event_GetKey( const char *key ) {
 	const char *value;
 
 	spawnArgs.GetString( key, "", &value );
-	idThread::ReturnString( value );
+	idScriptSystem::ReturnString( value );
 }
 
 /*
@@ -4370,7 +4093,7 @@ void idEntity::Event_GetIntKey( const char *key ) {
 	spawnArgs.GetInt( key, "0", value );
 
 	// scripts only support floats
-	idThread::ReturnFloat( value );
+	idScriptSystem::ReturnFloat( value );
 }
 
 /*
@@ -4382,7 +4105,7 @@ void idEntity::Event_GetFloatKey( const char *key ) {
 	float value;
 
 	spawnArgs.GetFloat( key, "0", value );
-	idThread::ReturnFloat( value );
+	idScriptSystem::ReturnFloat( value );
 }
 
 /*
@@ -4394,7 +4117,7 @@ void idEntity::Event_GetVectorKey( const char *key ) {
 	idVec3 value;
 
 	spawnArgs.GetVector( key, "0 0 0", value );
-	idThread::ReturnVector( value );
+	idScriptSystem::ReturnVector( value );
 }
 
 /*
@@ -4407,7 +4130,7 @@ void idEntity::Event_GetEntityKey( const char *key ) {
 	const char *entname;
 
 	if ( !spawnArgs.GetString( key, NULL, &entname ) ) {
-		idThread::ReturnEntity( NULL );
+		idScriptSystem::ReturnEntity( NULL );
 		return;
 	}
 
@@ -4416,7 +4139,7 @@ void idEntity::Event_GetEntityKey( const char *key ) {
 		gameLocal.Warning( "Couldn't find entity '%s' specified in '%s' key in entity '%s'", entname, key, name.c_str() );
 	}
 
-	idThread::ReturnEntity( ent );
+	idScriptSystem::ReturnEntity( ent );
 }
 
 /*
@@ -4499,10 +4222,10 @@ idEntity::Event_DistanceTo
 void idEntity::Event_DistanceTo( idEntity *ent ) {
 	if ( !ent ) {
 		// just say it's really far away
-		idThread::ReturnFloat( MAX_WORLD_SIZE );
+		idScriptSystem::ReturnFloat( MAX_WORLD_SIZE );
 	} else {
 		float dist = ( GetPhysics()->GetOrigin() - ent->GetPhysics()->GetOrigin() ).LengthFast();
-		idThread::ReturnFloat( dist );
+		idScriptSystem::ReturnFloat( dist );
 	}
 }
 
@@ -4513,7 +4236,7 @@ idEntity::Event_DistanceToPoint
 */
 void idEntity::Event_DistanceToPoint( const idVec3 &point ) {
 	float dist = ( GetPhysics()->GetOrigin() - point ).LengthFast();
-	idThread::ReturnFloat( dist );
+	idScriptSystem::ReturnFloat( dist );
 }
 
 /*
@@ -4523,81 +4246,6 @@ idEntity::Event_StartFx
 */
 void idEntity::Event_StartFx( const char *fx ) {
 	idEntityFx::StartFx( fx, NULL, NULL, this, true );
-}
-
-/*
-================
-idEntity::Event_WaitFrame
-================
-*/
-void idEntity::Event_WaitFrame( void ) {
-	idThread *thread;
-
-	thread = idThread::CurrentThread();
-	if ( thread ) {
-		thread->WaitFrame();
-	}
-}
-
-/*
-=====================
-idEntity::Event_Wait
-=====================
-*/
-void idEntity::Event_Wait( float time ) {
-	idThread *thread = idThread::CurrentThread();
-
-	if ( !thread ) {
-		gameLocal.Error( "Event 'wait' called from outside thread" );
-	}
-
-	thread->WaitSec( time );
-}
-
-/*
-=====================
-idEntity::Event_HasFunction
-=====================
-*/
-void idEntity::Event_HasFunction( const char *name ) {
-	const function_t *func;
-
-	func = scriptObject.GetFunction( name );
-	if ( func ) {
-		idThread::ReturnInt( true );
-	} else {
-		idThread::ReturnInt( false );
-	}
-}
-
-/*
-=====================
-idEntity::Event_CallFunction
-=====================
-*/
-void idEntity::Event_CallFunction( const char *funcname ) {
-	const function_t *func;
-	idThread *thread;
-
-	thread = idThread::CurrentThread();
-	if ( !thread ) {
-		gameLocal.Error( "Event 'callFunction' called from outside thread" );
-	}
-
-	func = scriptObject.GetFunction( funcname );
-	if ( !func ) {
-		gameLocal.Error( "Unknown function '%s' in '%s'", funcname, scriptObject.GetTypeName() );
-	}
-
-	if ( func->type->NumParameters() != 1 ) {
-		gameLocal.Error( "Function '%s' has the wrong number of parameters for 'callFunction'", funcname );
-	}
-	if ( !scriptObject.GetTypeDef()->Inherits( func->type->GetParmType( 0 ) ) ) {
-		gameLocal.Error( "Function '%s' is the wrong type for 'callFunction'", funcname );
-	}
-
-	// function args will be invalid after this call
-	thread->CallFunction( this, func, false );
 }
 
 /*
@@ -5353,7 +5001,7 @@ void idAnimatedEntity::Event_GetJointHandle( const char *jointname ) {
 	jointHandle_t joint;
 
 	joint = animator.GetJointHandle( jointname );
-	idThread::ReturnInt( joint );
+	idScriptSystem::ReturnInt( joint );
 }
 
 /*
@@ -5418,7 +5066,7 @@ void idAnimatedEntity::Event_GetJointPos( jointHandle_t jointnum ) {
 		gameLocal.Warning( "Joint # %d out of range on entity '%s'",  jointnum, name.c_str() );
 	}
 
-	idThread::ReturnVector( offset );
+	idScriptSystem::ReturnVector( offset );
 }
 
 /*
@@ -5438,5 +5086,5 @@ void idAnimatedEntity::Event_GetJointAngle( jointHandle_t jointnum ) {
 
 	idAngles ang = axis.ToAngles();
 	idVec3 vec( ang[ 0 ], ang[ 1 ], ang[ 2 ] );
-	idThread::ReturnVector( vec );
+	idScriptSystem::ReturnVector( vec );
 }

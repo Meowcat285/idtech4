@@ -29,7 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/GLTF.h"
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "Player.h"
 
 #include "Camera.h"
@@ -234,7 +233,7 @@ const idEventDef EV_Camera_Start( "start", NULL );
 const idEventDef EV_Camera_Stop( "stop", NULL );
 
 CLASS_DECLARATION( idCamera, idCameraAnim )
-	EVENT( EV_Thread_SetCallback,	idCameraAnim::Event_SetCallback )
+	EVENT( EV_SetCallback,	idCameraAnim::Event_SetCallback )
 	EVENT( EV_Camera_Stop,			idCameraAnim::Event_Stop )
 	EVENT( EV_Camera_Start,			idCameraAnim::Event_Start )
 	EVENT( EV_Activate,				idCameraAnim::Event_Activate )
@@ -521,7 +520,7 @@ void idCameraAnim::Stop( void ) {
 		BecomeInactive( TH_THINK );
 		gameLocal.SetCamera( NULL );
 		if ( threadNum ) {
-			idThread::ObjectMoveDone( threadNum, this );
+			gameLocal.scriptSystem.ObjectMoveDone( threadNum, this );
 			threadNum = 0;
 		}
 		ActivateTargets( activator.GetEntity() );
@@ -724,9 +723,9 @@ idCameraAnim::Event_SetCallback
 */
 void idCameraAnim::Event_SetCallback( void ) {
 	if ( ( gameLocal.GetCamera() == this ) && !threadNum ) {
-		threadNum = idThread::CurrentThreadNum();
-		idThread::ReturnInt( true );
+		threadNum = gameLocal.scriptSystem.CurrentThreadNum();
+		idScriptSystem::ReturnInt( true );
 	} else {
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 	}
 }

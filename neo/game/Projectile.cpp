@@ -30,7 +30,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "ai/AI.h"
 #include "Player.h"
 #include "Mover.h"
@@ -753,7 +752,7 @@ idProjectile::Event_RadiusDamage
 ================
 */
 void idProjectile::Event_GetProjectileState( void ) {
-	idThread::ReturnInt( state );
+	idScriptSystem::ReturnInt( state );
 }
 
 /*

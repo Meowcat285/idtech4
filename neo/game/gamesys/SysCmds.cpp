@@ -33,7 +33,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "gamesys/TypeInfo.h"
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "Light.h"
 #include "ai/AI.h"
 #include "anim/Anim_Testmodel.h"
@@ -142,58 +141,6 @@ void Cmd_ListSpawnArgs_f( const idCmdArgs &args ) {
 	for ( i = 0; i < ent->spawnArgs.GetNumKeyVals(); i++ ) {
 		const idKeyValue *kv = ent->spawnArgs.GetKeyVal( i );
 		gameLocal.Printf( "\"%s\"  " S_COLOR_WHITE "\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
-	}
-}
-
-/*
-===================
-Cmd_ReloadScript_f
-===================
-*/
-void Cmd_ReloadScript_f( const idCmdArgs &args ) {
-	// shutdown the map because entities may point to script objects
-	gameLocal.MapShutdown();
-
-	// recompile the scripts
-	gameLocal.program.Startup( SCRIPT_DEFAULT );
-
-	// error out so that the user can rerun the scripts
-	gameLocal.Error( "Exiting map to reload scripts" );
-}
-
-/*
-===================
-Cmd_Script_f
-===================
-*/
-void Cmd_Script_f( const idCmdArgs &args ) {
-	const char *	script;
-	idStr			text;
-	idStr			funcname;
-	static int		funccount = 0;
-	idThread *		thread;
-	const function_t *func;
-	idEntity		*ent;
-
-	if ( !gameLocal.CheatsOk() ) {
-		return;
-	}
-
-	sprintf( funcname, "ConsoleFunction_%d", funccount++ );
-
-	script = args.Args();
-	sprintf( text, "void %s() {%s;}\n", funcname.c_str(), script );
-	if ( gameLocal.program.CompileText( "console", text, true ) ) {
-		func = gameLocal.program.FindFunction( funcname );
-		if ( func ) {
-			// set all the entity names in case the user named one in the script that wasn't referenced in the default script
-			for( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-				gameLocal.program.SetEntity( ent->name, ent );
-			}
-
-			thread = new idThread( func );
-			thread->Start();
-		}
 	}
 }
 
@@ -1731,15 +1678,6 @@ static void Cmd_SaveParticles_f( const idCmdArgs &args ) {
 
 /*
 ==================
-Cmd_DisasmScript_f
-==================
-*/
-static void Cmd_DisasmScript_f( const idCmdArgs &args ) {
-	gameLocal.program.Disassemble();
-}
-
-/*
-==================
 Cmd_TestSave_f
 ==================
 */
@@ -2060,7 +1998,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
 	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
-	cmdSystem->AddCommand( "listThreads",			idThread::ListThreads_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"lists script threads" );
 	cmdSystem->AddCommand( "listEntities",			Cmd_EntityList_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"lists game entities" );
 	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );
 	cmdSystem->AddCommand( "listMonsters",			idAI::List_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"lists monsters" );
@@ -2106,8 +2043,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "nextFrame",				idTestModel::TestModelNextFrame_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows next animation frame on test model" );
 	cmdSystem->AddCommand( "prevFrame",				idTestModel::TestModelPrevFrame_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows previous animation frame on test model" );
 	cmdSystem->AddCommand( "testBlend",				idTestModel::TestBlend_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests animation blending" );
-	cmdSystem->AddCommand( "reloadScript",			Cmd_ReloadScript_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"reloads scripts" );
-	cmdSystem->AddCommand( "script",				Cmd_Script_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of script" );
 	cmdSystem->AddCommand( "listCollisionModels",	Cmd_ListCollisionModels_f,	CMD_FL_GAME,				"lists collision models" );
 	cmdSystem->AddCommand( "collisionModelInfo",	Cmd_CollisionModelInfo_f,	CMD_FL_GAME,				"shows collision model info" );
 	cmdSystem->AddCommand( "reloadanims",			Cmd_ReloadAnims_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"reloads animations" );
@@ -2125,7 +2060,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "clearLights",			Cmd_ClearLights_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"clears all lights" );
 	cmdSystem->AddCommand( "gameError",				Cmd_GameError_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"causes a game error" );
 
-	cmdSystem->AddCommand( "disasmScript",			Cmd_DisasmScript_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"disassembles script" );
 	cmdSystem->AddCommand( "recordViewNotes",		Cmd_RecordViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"record the current view position with notes" );
 	cmdSystem->AddCommand( "showViewNotes",			Cmd_ShowViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"show any view notes for the current map, successive calls will cycle to the next note" );
 	cmdSystem->AddCommand( "closeViewNotes",		Cmd_CloseViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"close the view showing any notes for this map" );

@@ -30,7 +30,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/FileSystem.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 
 #include "WorldSpawn.h"
 
@@ -53,42 +52,10 @@ idWorldspawn::Spawn
 ================
 */
 void idWorldspawn::Spawn( void ) {
-	idStr				scriptname;
-	idThread			*thread;
-	const function_t	*func;
-	const idKeyValue	*kv;
-
 	assert( gameLocal.world == NULL );
 	gameLocal.world = this;
 
 	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
-
-	// load script
-	scriptname = gameLocal.GetMapName();
-	scriptname.SetFileExtension( ".script" );
-	if ( fileSystem->ReadFile( scriptname, NULL, NULL ) > 0 ) {
-		gameLocal.program.CompileFile( scriptname );
-
-		// call the main function by default
-		func = gameLocal.program.FindFunction( "main" );
-		if ( func != NULL ) {
-			thread = new idThread( func );
-			thread->DelayedStart( 0 );
-		}
-	}
-
-	// call any functions specified in worldspawn
-	kv = spawnArgs.MatchPrefix( "call" );
-	while( kv != NULL ) {
-		func = gameLocal.program.FindFunction( kv->GetValue() );
-		if ( func == NULL ) {
-			gameLocal.Error( "Function '%s' not found in script for '%s' key on worldspawn", kv->GetValue().c_str(), kv->GetKey().c_str() );
-		}
-
-		thread = new idThread( func );
-		thread->DelayedStart( 0 );
-		kv = spawnArgs.MatchPrefix( "call", kv );
-	}
 }
 
 /*

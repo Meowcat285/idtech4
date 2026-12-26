@@ -29,11 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __GAMEBASE_H__
 #define	__GAMEBASE_H__
 
-// default scripts
-#define SCRIPT_DEFAULTDEFS		"script/engine_defs.script"
-#define SCRIPT_DEFAULT			"script/main.script"
-#define SCRIPT_DEFAULTFUNC		"game_main"
-
 #define LAGO_IMG_WIDTH			64
 #define LAGO_IMG_HEIGHT			64
 #define LAGO_WIDTH				64
