@@ -57,6 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/sys_imgui.h"
 
 #include "framework/Common.h"
+#include "framework/ParallelJobList.h"
 #include "framework/Project.h"
 
 #include "GameCallbacks_local.h"
@@ -2153,6 +2154,7 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "listDictKeys", idDict::ListKeys_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "lists all keys used by dictionaries" );
 	cmdSystem->AddCommand( "listDictValues", idDict::ListValues_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "lists all values used by dictionaries" );
 	cmdSystem->AddCommand( "testSIMD", idSIMD::Test_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "test SIMD code" );
+	cmdSystem->AddCommand( "testJobs", TestJobs_f, CMD_FL_SYSTEM, "test the parallel job lists, usage: testJobs [rounds]" );
 
 	// localization
 	cmdSystem->AddCommand( "localizeGuis", Com_LocalizeGuis_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "localize guis" );
@@ -2783,6 +2785,9 @@ void idCommonLocal::Init( int argc, char **argv ) {
 		config_compressor = idCompressor::AllocArithmetic();
 #endif
 
+		// start the threads that run jobs, the systems below can use them
+		parallelJobManager->Init();
+
 		// game specific initialization
 		InitGame();
 
@@ -2843,6 +2848,9 @@ void idCommonLocal::Shutdown( void ) {
 
 	// game specific shut down
 	ShutdownGame( false );
+
+	// stop the threads that run jobs
+	parallelJobManager->Shutdown();
 
 	// shut down non-portable system services
 	Sys_Shutdown();

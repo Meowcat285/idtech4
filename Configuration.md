@@ -199,4 +199,7 @@ Configs and the `bind` command use these names:
 
 - `fs_gameDllPath`: folder to look in first for the game library that comes with the engine. It has no effect on projects
   that have their own library. It can only be set when starting the engine.
+- `jobs_numThreads`: number of threads that spread jobs over the CPU cores. The default `-1` leaves one core
+  free and uses at most 8 threads. `0` runs everything on the main thread, which can help to find bugs. The console
+  command `testJobs` checks that the threads work correctly and shows how much faster they are.
 - `imgui_scale`: size of the settings menu, for example `1.5`. The default `-1` picks a size that fits the screen.
