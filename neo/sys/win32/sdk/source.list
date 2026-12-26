@@ -299,8 +299,8 @@ sys/scons/SConscript.game
 sys/scons/SConscript.idlib
 sys/scons/scons_utils.py
 sys/sys_public.h
-tools/compilers/aas/AASFile.h
-tools/compilers/aas/AASFileManager.h
+aas/AASFile.h
+aas/AASFileManager.h
 ui/ListGUI.h
 ui/UserInterface.h
 d3xp/Actor.cpp
