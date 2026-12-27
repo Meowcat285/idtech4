@@ -53,41 +53,40 @@ void idDeclEntityDef::FreeData( void ) {
 
 /*
 ================
+idDeclEntityDef::GetBlockFields
+
+The keys depend on the class that the entity has.
+================
+*/
+bool idDeclEntityDef::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	return !blockType[0] && GetType() == DECL_ENTITYDEF && gameEdit->GetEntityFields( GetName(), fields );
+}
+
+/*
+================
 idDeclEntityDef::Parse
 ================
 */
 bool idDeclEntityDef::Parse( const char *text, const int textLength ) {
-	idLexer src;
-	idToken	token, token2;
+	idDeclBlock	block;
+	int			i;
 
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
+	// scripts can read any key, so there is no check for unknown ones
+	if ( !block.ParseDecl( text, textLength, GetFileName(), GetLineNum() ) ) {
+		MakeDefault();
+		return false;
+	}
+	if ( block.NumBlocks() ) {
+		common->Warning( "file %s, line %d: an entityDef can't have blocks", GetFileName(), block.GetBlock( 0 ).GetLine() );
+	}
 
-	while (1) {
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
+	for( i = 0; i < block.NumValues(); i++ ) {
+		const declValue_t &value = block.GetValue( i );
 
-		if ( !token.Icmp( "}" ) ) {
-			break;
+		if ( dict.FindKey( value.key ) ) {
+			common->Warning( "file %s, line %d: '%s' is already set", GetFileName(), value.line, value.key.c_str() );
 		}
-		if ( token.type != TT_STRING ) {
-			src.Warning( "Expected quoted string, but found '%s'", token.c_str() );
-			MakeDefault();
-			return false;
-		}
-
-		if ( !src.ReadToken( &token2 ) ) {
-			src.Warning( "Unexpected end of file" );
-			MakeDefault();
-			return false;
-		}
-
-		if ( dict.FindKey( token ) ) {
-			src.Warning( "'%s' already defined", token.c_str() );
-		}
-		dict.Set( token, token2 );
+		dict.Set( value.key, value.value );
 	}
 
 	// we always automatically set a "classname" key to our name
@@ -109,7 +108,7 @@ bool idDeclEntityDef::Parse( const char *text, const int textLength ) {
 
 		const idDeclEntityDef *copy = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, kv->GetValue(), false ) );
 		if ( !copy ) {
-			src.Warning( "Unknown entityDef '%s' inherited by '%s'", kv->GetValue().c_str(), GetName() );
+			common->Warning( "Unknown entityDef '%s' inherited by '%s'", kv->GetValue().c_str(), GetName() );
 		} else {
 			defList.Append( copy );
 		}
