@@ -1,6 +1,6 @@
 # Levels
 
-A level is a list of prefabs. A prefab is a file with brushes, patches, models and entities, and it can contain
+A level is a list of prefabs. A prefab is a file with meshes, volumes, models and entities, and it can contain
 other prefabs:
 
 | File | |
@@ -70,11 +70,70 @@ The brush and the patch are shortened here. A brush needs at least four sides, a
 
 | Block | |
 | --- | --- |
+| `mesh` | anything that can be seen, made of polygons, see [Meshes](#meshes) |
+| `volume` | the shape of a trigger, water and the like, see [Volumes](#volumes) |
 | `brush` | each `side` has a plane (its normal, which points out of the brush, and its distance), the six numbers of the texture matrix, and a material |
 | `patch` | a curved surface: `material`, `size` with its width and height, each `vertex` with its position and texture coordinates, and optionally `subdivisions` |
-| `entity` | its keys, and brushes and patches if it has any. Those outside of an entity belong to the world |
+| `entity` | its keys, and meshes, volumes, brushes and patches if it has any. Those outside of an entity belong to the world |
 | `model` | a model without an entity, see [Placed models](#placed-models) |
 | `prefab` | another prefab, see below |
+
+Meshes and volumes will replace brushes and patches, which only still exist because the samples use them.
+
+### Meshes
+
+```
+mesh {
+	id	e6696dce9c3abedb
+	origin	256 0 0
+	material	1 textures/relay/wall
+	material	2 textures/relay/floor
+	vertex	1 0 0 0
+	vertex	2 128 0 0
+	vertex	3 128 0 128
+	vertex	4 0 0 128
+	face	1 1 0.0078125 0 0 0 0 0 -0.0078125 0 1 2 3 4
+}
+```
+
+| Key | |
+| --- | --- |
+| `origin`, `rotation` | where the mesh is. The rotation is a matrix with nine numbers |
+| `collision` | `auto`, `mesh`, `hull` or `none` |
+| `material` | a number, and the material |
+| `vertex` | a number, and the position relative to the origin |
+| `face` | a number, the number of the material, two texture axes with four numbers each, and the numbers of at least three vertices |
+| `uv` | the number of a face, and two texture coordinates for each of its corners |
+| `color` | the number of a face, and a color like `ff8000ff` for each of its corners |
+| `soft` | two vertices. The faces on both sides of this edge are shaded as one smooth surface |
+
+The vertices of a face are in counter-clockwise order when looking at its front. A face can be concave, but it can't have
+a hole. For an opening, go from the outer edge to the inner one and back, so that two vertices are in the list twice.
+A texture coordinate is the position of a vertex times the first three numbers of an axis, plus the fourth. A face with
+the word `uv` instead of the axes has a line `uv`.
+
+The numbers only need to be different from each other. They stay the same when the mesh is changed.
+
+With `auto` collision, a mesh that is closed and convex is solid. Anything else collides with its faces and has no inside,
+so something small and fast could end up behind them. That's also what `mesh` does. `hull` makes the mesh solid with the
+smallest convex shape around it. It can have up to 256 vertices. Things that move freely, like crates, have to be solid.
+
+### Volumes
+
+```
+volume {
+	material	textures/common/trigger
+	side	1 0 0 -64
+	side	-1 0 0 -64
+	side	0 1 0 -64
+	side	0 -1 0 -64
+	side	0 0 1 -128
+	side	0 0 -1 0
+}
+```
+
+A volume is a convex shape with one material, for things that aren't drawn as polygons of the level. Each side has its
+normal, which points outwards, and its distance.
 
 ## Placing prefabs
 
@@ -128,9 +187,9 @@ the next frame. In multiplayer the server decides.
 The entities of a disabled prefab are removed. When it's enabled again, they start from the beginning, except for
 those that the game had removed itself, such as an item that was picked up.
 
-Brushes and patches normally become a part of the world and can't be removed. If the prefab has the key `enabled`,
+Meshes and everything else without an entity normally become a part of the world and can't be removed. If the prefab has the key `enabled`,
 with `0` or `1`, they become an entity with the name `<prefab>/geometry` instead. They don't seal the level against
-[leaks](./Projects.md#levels) then. Without the key, disabling a prefab leaves its brushes in the level, and the console
+[leaks](./Projects.md#levels) then. Without the key, disabling a prefab leaves them in the level, and the console
 warns about it. [Rooms and doorways](#rooms-and-doorways) also stay when their prefab is disabled.
 
 `listPrefabs` shows all prefabs in the console, and `enablePrefab <name>` and `disablePrefab <name>` switch them.
@@ -180,24 +239,24 @@ entity room {
 	classname	room
 	origin		0 0 0
 	location	Generator hall
-	brush {
+	volume {
 		...
 	}
 }
 entity to_relay {
 	classname	doorway
 	origin		0 0 0
-	brush {
+	volume {
 		...
 	}
 }
 ```
 
-The brushes of a `room` fill its inside, up to the walls. Several brushes make a room with corners, and they can
+The volumes of a `room` fill its inside, up to the walls. Several volumes make a room with corners, and they can
 overlap. In a room inside another one, the smaller counts. Everything that is in no room, like the space around a
 building, is one big place of its own.
 
-A `doorway` has one brush in the opening between two rooms, or between a room and the space around it. It has to come
+A `doorway` has one volume in the opening between two rooms, or between a room and the space around it. It has to come
 within 16 units of both. Its shape matters for what can be seen through it, so it should fill the opening. Every opening
 of a room needs one, windows included. If one is missing, things behind it aren't sent to the players in the room.
 
@@ -216,7 +275,7 @@ A room without a doorway only gives the place a name as well.
 | `closed` | `1` if it starts closed |
 | `window` | `1` if it muffles sound until it's triggered, but can be seen through |
 
-The materials `textures/editor/room` and `textures/editor/doorway` are for these brushes. `g_showRooms 1` draws the
+The materials `textures/editor/room` and `textures/editor/doorway` are for these volumes. `g_showRooms 1` draws the
 rooms that can be seen from the player's room, and the doorways in green if they are open or orange if they are closed.
 Neither needs compiling.
 
@@ -231,7 +290,7 @@ Both are `0` normally, which means that there is no limit. Lights are always sen
 
 ## Ids
 
-Brushes, patches, models, entities and placed prefabs have an id that never changes, so tools can recognize them
+Meshes, volumes, models, entities and placed prefabs have an id that never changes, so tools can recognize them
 after they were renamed or moved. Entities refer to each other by name.
 
 If you write a file by hand, leave the ids out. Everything without one, or with one that something else in the
@@ -244,4 +303,5 @@ The engine doesn't load `.map` files. `mapcompiler` turns the ones of _Doom 3_ e
 `mapcompiler -import /path/to/old.map /path/to/MyGame start`
 
 This makes `maps/start.level` with one prefab, `maps/start/main.prefab`. It doesn't replace a level that already exists.
-Only the map is converted. The project needs its own materials, models and entity definitions.
+Brushes and patches become meshes, and brushes without a visible side become volumes. Those that only separated areas are
+left out. Only the map is converted. The project needs its own materials, models and entity definitions.

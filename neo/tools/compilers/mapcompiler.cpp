@@ -482,6 +482,51 @@ static bool CompileMap( const compilerArgs_t &args, const char *map ) {
 
 /*
 ================
+MeshOrVolume
+
+What a brush or patch is in a level. Those that something can be seen of are meshes, the others are volumes.
+Returns NULL for a brush that only separates areas, which nothing needs anymore
+================
+*/
+static idMapPrimitive *MeshOrVolume( const idMapPrimitive *primitive ) {
+	if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
+		return idMapMesh::FromPatch( *static_cast<const idMapPatch *>( primitive ) );
+	}
+
+	const idMapBrush *brush = static_cast<const idMapBrush *>( primitive );
+	const char *material = NULL;
+
+	for ( int i = 0; i < brush->GetNumSides(); i++ ) {
+		const char *name = brush->GetSide( i )->GetMaterial();
+		const idMaterial *side = declManager->FindMaterial( name );
+
+		if ( side->GetContentFlags() & CONTENTS_AREAPORTAL ) {
+			return NULL;
+		}
+		if ( side->IsDrawn() || side->SurfaceCastsShadow() ) {
+			return idMapMesh::FromBrush( *brush );
+		}
+		// a volume has the same material on all sides
+		if ( !material && ( side->GetContentFlags() & CONTENTS_REMOVE_UTIL ) ) {
+			material = name;
+		}
+	}
+	if ( !material ) {
+		return NULL;
+	}
+
+	idMapBrush *volume = new idMapBrush();
+	volume->id = brush->id;
+	volume->epairs = brush->epairs;
+	for ( int i = 0; i < brush->GetNumSides(); i++ ) {
+		volume->AddSide( new idMapBrushSide( *brush->GetSide( i ) ) );
+	}
+	volume->SetVolume( material );
+	return volume;
+}
+
+/*
+================
 ImportMap
 ================
 */
@@ -502,6 +547,34 @@ static bool ImportMap( const char *file, const char *map ) {
 		common->Warning( "couldn't read %s", file );
 		return false;
 	}
+
+	int numMeshes = 0;
+	int numVolumes = 0;
+	int numRemoved = 0;
+	for ( int i = 0; i < mapFile.GetNumEntities(); i++ ) {
+		idMapEntity *mapEnt = mapFile.GetEntity( i );
+
+		for ( int j = mapEnt->GetNumPrimitives() - 1; j >= 0; j-- ) {
+			idMapPrimitive *primitive = MeshOrVolume( mapEnt->GetPrimitive( j ) );
+
+			if ( primitive && primitive->GetType() == idMapPrimitive::TYPE_MESH && static_cast<idMapMesh *>( primitive )->GetNumFaces() == 0 ) {
+				delete primitive;
+				primitive = NULL;
+			}
+			if ( !primitive ) {
+				mapEnt->RemovePrimitive( j );
+				numRemoved++;
+				continue;
+			}
+			if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+				numMeshes++;
+			} else {
+				numVolumes++;
+			}
+			mapEnt->ReplacePrimitive( j, primitive );
+		}
+	}
+	common->Printf( "%d meshes, %d volumes, %d brushes without any use left out\n", numMeshes, numVolumes, numRemoved );
 	return mapFile.WriteNew( name );
 }
 

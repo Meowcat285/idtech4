@@ -152,7 +152,7 @@ hide something, and only if their material is opaque and has no `if` in its stag
 too. `r_showOcclusion 1` prints what was in view, what was skipped and how long that took, and `r_useOcclusionCulling 0`
 turns it off.
 
-A level can be played right after a change. If it isn't compiled, or its brushes or patches changed since then, the
+A level can be played right after a change. If it isn't compiled, or its geometry changed since then, the
 engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. It
 also builds the [navigation for AI](./Navigation.md) again, which makes loading slower.
 

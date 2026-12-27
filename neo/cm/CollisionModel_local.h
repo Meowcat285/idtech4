@@ -466,6 +466,7 @@ private:			// CollisionMap_load.cpp
 	void			CalculateEdgeNormals( cm_model_t *model, cm_node_t *node );
 	void			CreatePatchPolygons( cm_model_t *model, idSurface_Patch &mesh, const idMaterial *material, int primitiveNum );
 	void			ConvertPatch( cm_model_t *model, const idMapPatch *patch, int primitiveNum );
+	void			ConvertMeshFaces( cm_model_t *model, const idMapMesh *mesh, int primitiveNum );
 	void			ConvertBrushSides( cm_model_t *model, const idMapBrush *mapBrush, int primitiveNum );
 	void			ConvertBrush( cm_model_t *model, const idMapBrush *mapBrush, int primitiveNum );
 	void			PrintModelInfo( const cm_model_t *model );

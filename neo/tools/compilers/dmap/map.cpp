@@ -398,6 +398,49 @@ static void ParsePatch( const idMapPatch *patch, int primitiveNum ) {
 
 /*
 ================
+ParseMesh
+
+Has no inside, like a patch
+================
+*/
+static void ParseMesh( const idMapMesh *mesh ) {
+	idList<idDrawVert> verts;
+	idList<int> corners;
+
+	for ( int i = 0; i < mesh->GetNumFaces(); i++ ) {
+		const mapMeshFace_t &face = mesh->GetFace( i );
+		const idMaterial *material = declManager->FindMaterial( mesh->GetMaterial( face.material ) );
+
+		corners.SetNum( 0, false );
+		mesh->TriangulateFace( i, corners );
+		if ( corners.Num() == 0 || ( !material->IsDrawn() && !material->SurfaceCastsShadow() ) ) {
+			continue;
+		}
+		mesh->GetFaceVerts( i, verts );
+
+		primitive_t *prim = (primitive_t *)Mem_Alloc( sizeof( *prim ) );
+		memset( prim, 0, sizeof( *prim ) );
+		prim->next = uEntity->primitives;
+		uEntity->primitives = prim;
+
+		for ( int j = 0; j < corners.Num(); j += 3 ) {
+			mapTri_t *tri = AllocTri();
+
+			tri->v[0] = verts[ corners[j + 2] ];
+			tri->v[1] = verts[ corners[j + 1] ];
+			tri->v[2] = verts[ corners[j + 0] ];
+			tri->material = material;
+			if ( material->IsDiscrete() ) {
+				tri->mergeGroup = const_cast<mapMeshFace_t *>( &face );
+			}
+			tri->next = prim->tris;
+			prim->tris = tri;
+		}
+	}
+}
+
+/*
+================
 ProcessMapEntity
 ================
 */
@@ -418,6 +461,9 @@ static bool	ProcessMapEntity( idMapEntity *mapEnt ) {
 		}
 		else if ( prim->GetType() == idMapPrimitive::TYPE_PATCH ) {
 			ParsePatch( static_cast<idMapPatch*>(prim), entityPrimitive );
+		}
+		else if ( prim->GetType() == idMapPrimitive::TYPE_MESH ) {
+			ParseMesh( static_cast<idMapMesh*>(prim) );
 		}
 	}
 
