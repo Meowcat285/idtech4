@@ -1,7 +1,7 @@
 # Environments
 
 An environment says how the finished picture of a level looks: how bright it is, how much bright places glow, and its
-colors. Environments are [decls](./Decls.md) in `.decl` files in `environments/`. A level selects one in the
+colors. Environments are [decls](./Decls.md) usually in `environments/`. A level selects one in the
 `settings` of its [`.level` file](./Levels.md#level-files):
 
 ```

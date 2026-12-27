@@ -5,7 +5,7 @@ checked in, so this is only needed to change them:
 
 	python3 samples/physics/source/make_models.py
 
-The bodies and joints for the physics are in content/def/physics_ragdoll.def and physics_car.def.
+The bodies and joints for the physics are in content/def/physics_ragdoll.decl and physics_car.decl.
 """
 
 import base64

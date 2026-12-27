@@ -19,7 +19,7 @@ entityDef guard {
 }
 ```
 
-A size is a decl of the type `navigation`. A project adds more as files in `navigation/`, such as `navigation/large.nav`:
+A size is a decl of the type `navigation`. A project adds more as files in `navigation/`, such as `navigation/large.decl`:
 
 ```
 navigation large {
@@ -29,7 +29,7 @@ navigation large {
 }
 ```
 
-A project's own `navigation/humanoid.nav` replaces the one of the engine. These are the keys. Those that are left out have
+A project's own `navigation/humanoid.decl` replaces the one of the engine. These are the keys. Those that are left out have
 the values of `humanoid`:
 
 | Key | |

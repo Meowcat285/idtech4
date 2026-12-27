@@ -276,7 +276,7 @@ class WeaponDef : idDecl {
 }
 ```
 
-The decls are in `.decl` files in `decls/`, in the [common format](./Decls.md):
+The decls are in `.decl` files, usually in `decls/`, in the [common format](./Decls.md):
 
 ```
 WeaponDef pistol {
