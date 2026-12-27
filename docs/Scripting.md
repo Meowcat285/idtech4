@@ -125,7 +125,8 @@ class LoudDoor : idDoor {
 
 `Activate` runs when something triggers the entity and `Touch` when something touches it. All entities have these two.
 
-The console command `writeScriptApi` writes a list of all classes and functions to `script_api.txt` in the save folder.
+The console command `writeScriptApi` writes a list of all classes, functions and constants to `script_api.txt` in
+the save folder.
 
 ### References to entities
 
@@ -153,7 +154,7 @@ something happens to the entity:
 SetSignal( FindEntity( "gate" ), SIG_MOVER_POS2, threadFunc_t( this.OnGateOpen ) );
 ```
 
-`script/Constants.as` has the list of signals. The function stays set until `ClearSignal( entity, signal )` or until
+The command `writeScriptApi` lists the signals with the other constants. The function stays set until `ClearSignal( entity, signal )` or until
 the entity is removed.
 
 ## Players and AI
