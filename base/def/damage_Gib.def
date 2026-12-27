@@ -1,4 +1,0 @@
-entityDef damage_Gib {
-	"damage"					"1000"
-	"gib"						"1"
-}

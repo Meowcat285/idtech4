@@ -114,6 +114,9 @@ int							Fields_FindProperty( const asITypeInfo *type, const char *name );
 							// return NULL if it isn't a handle to a class of this kind
 asITypeInfo *				Fields_EntityClass( asIScriptEngine *engine, int typeId );
 asITypeInfo *				Fields_DeclClass( asIScriptEngine *engine, int typeId );
+							// Returns the decl type that the objects of a class belong to. That is the name of the class,
+							// unless it inherits from the class of a type that the engine has
+const char *				Fields_DeclTypeName( const asITypeInfo *type );
 bool						Fields_IsType( asIScriptEngine *engine, int typeId, const char *name );
 bool						Fields_IsEnum( const asITypeInfo *type );
 

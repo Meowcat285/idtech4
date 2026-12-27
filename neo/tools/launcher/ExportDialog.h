@@ -67,7 +67,7 @@ private:
 	exportType_t			Type() const;
 	void					Browse();
 	void					UpdateState();
-	bool					RunWithProgress( const exportJob_t &job );
+	bool					RunWithProgress( exportJob_t &job );
 	void					ShowResult( const exportJob_t &job );
 };
 

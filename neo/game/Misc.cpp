@@ -614,7 +614,7 @@ void idDamagable::Event_RestoreDamagable( void ) {
 */
 
 FIELD_TABLE( idExplodable )
-	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_explosion",		"damage of the explosion", "entityDef" )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"explosion",	"damage of the explosion", "damage" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idExplodable )
@@ -638,7 +638,7 @@ idExplodable::Event_Explode
 void idExplodable::Event_Explode( idEntity *activator ) {
 	const char *temp;
 
-	if ( spawnArgs.GetString( "def_damage", "damage_explosion", &temp ) ) {
+	if ( spawnArgs.GetString( "def_damage", "explosion", &temp ) ) {
 		gameLocal.RadiusDamage( GetPhysics()->GetOrigin(), activator, activator, this, this, temp );
 	}
 

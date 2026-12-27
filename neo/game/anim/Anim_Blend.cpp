@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Entity.h"
 #include "Fx.h"
 #include "Game_local.h"
+#include "DeclDamage.h"
 
 #include "anim/Anim.h"
 
@@ -524,8 +525,8 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 			return "Unexpected end of line";
 		}
 		fc.type = FC_MELEE;
-		if ( !gameLocal.FindEntityDef( token.c_str(), false ) ) {
-			return va( "Unknown entityDef '%s'", token.c_str() );
+		if ( !gameLocal.FindDamage( token, false ) ) {
+			return va( "Unknown damage '%s'", token.c_str() );
 		}
 		fc.string = new idStr( token );
 	} else if ( token == "direct_damage" ) {
@@ -533,8 +534,8 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 			return "Unexpected end of line";
 		}
 		fc.type = FC_DIRECTDAMAGE;
-		if ( !gameLocal.FindEntityDef( token.c_str(), false ) ) {
-			return va( "Unknown entityDef '%s'", token.c_str() );
+		if ( !gameLocal.FindDamage( token, false ) ) {
+			return va( "Unknown damage '%s'", token.c_str() );
 		}
 		fc.string = new idStr( token );
 	} else if ( token == "attack_begin" ) {
@@ -542,8 +543,8 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 			return "Unexpected end of line";
 		}
 		fc.type = FC_BEGINATTACK;
-		if ( !gameLocal.FindEntityDef( token.c_str(), false ) ) {
-			return va( "Unknown entityDef '%s'", token.c_str() );
+		if ( !gameLocal.FindDamage( token, false ) ) {
+			return va( "Unknown damage '%s'", token.c_str() );
 		}
 		fc.string = new idStr( token );
 	} else if ( token == "attack_end" ) {

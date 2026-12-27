@@ -216,6 +216,8 @@ private:
 
 #include "game/LevelPrefabs.h"
 
+class idDeclDamage;
+
 class idGameLocal : public idGame {
 	friend class			idLevelPrefabs;
 
@@ -296,6 +298,7 @@ public:
 	bool					isNewFrame;				// true if this is a new game frame, not a rerun due to prediction
 	float					clientSmoothing;		// smoothing of other clients in the view
 	int						entityDefBits;			// bits required to store an entity def number
+	int						damageBits;				// bits required to store the number of a damage decl
 
 	static const char *		sufaceTypeNames[ MAX_SURFACE_TYPES ];	// text names for surface types
 
@@ -383,6 +386,8 @@ public:
 
 	const idDeclEntityDef *	FindEntityDef( const char *name, bool makeDefault = true ) const;
 	const idDict *			FindEntityDefDict( const char *name, bool makeDefault = true ) const;
+							// Returns NULL if there is no such damage decl. In multiplayer games, one whose name ends with _mp comes first
+	const idDeclDamage *	FindDamage( const char *name, bool warn = true ) const;
 
 	void					RegisterEntity( idEntity *ent );
 	void					UnregisterEntity( idEntity *ent );

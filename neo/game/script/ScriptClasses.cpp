@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 #include "ai/AI.h"
 #include "Game_local.h"
+#include "DeclDamage.h"
 #include "script/ScriptSystem.h"
 
 /*
@@ -445,6 +446,7 @@ void Script_GenerateClasses( idStr &source ) {
 		"	__native::RadiusDamage( origin, __GetId( inflictor ), __GetId( attacker ), __GetId( ignore ), damageDef, power );\n"
 		"}\n"
 		"\n";
+	idDeclDamage::GenerateClass( source );
 
 	for( i = 0; i < idClass::GetNumTypes(); i++ ) {
 		const idTypeInfo *type = idClass::GetType( i );

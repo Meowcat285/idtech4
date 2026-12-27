@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "Moveable.h"
 #include "SmokeParticles.h"
+#include "DeclDamage.h"
 
 #include "ai/AI.h"
 
@@ -4164,35 +4165,27 @@ that the view kick and knockback should go
 =====================
 */
 void idAI::DirectDamage( const char *meleeDefName, idEntity *ent ) {
-	const idDict *meleeDef;
-	const char *p;
-	const idSoundShader *shader;
-
-	meleeDef = gameLocal.FindEntityDefDict( meleeDefName, false );
+	const idDeclDamage *meleeDef = gameLocal.FindDamage( meleeDefName, false );
 	if ( !meleeDef ) {
-		gameLocal.Error( "Unknown damage def '%s' on '%s'", meleeDefName, name.c_str() );
+		gameLocal.Error( "Unknown damage '%s' on '%s'", meleeDefName, name.c_str() );
 	}
 
 	if ( !ent->fl.takedamage ) {
-		const idSoundShader *shader = declManager->FindSound(meleeDef->GetString( "snd_miss" ));
-		StartSoundShader( shader, SND_CHANNEL_DAMAGE, 0, false, NULL );
+		if ( meleeDef->missSound.Length() ) {
+			StartSoundShader( declManager->FindSound( meleeDef->missSound ), SND_CHANNEL_DAMAGE, 0, false, NULL );
+		}
 		return;
 	}
 
 	//
 	// do the damage
 	//
-	p = meleeDef->GetString( "snd_hit" );
-	if ( p && *p ) {
-		shader = declManager->FindSound( p );
-		StartSoundShader( shader, SND_CHANNEL_DAMAGE, 0, false, NULL );
+	if ( meleeDef->hitSound.Length() ) {
+		StartSoundShader( declManager->FindSound( meleeDef->hitSound ), SND_CHANNEL_DAMAGE, 0, false, NULL );
 	}
 
-	idVec3	kickDir;
-	meleeDef->GetVector( "kickDir", "0 0 0", kickDir );
-
 	idVec3	globalKickDir;
-	globalKickDir = ( viewAxis * physicsObj.GetGravityAxis() ) * kickDir;
+	globalKickDir = ( viewAxis * physicsObj.GetGravityAxis() ) * meleeDef->kickDir;
 
 	ent->Damage( this, this, globalKickDir, meleeDefName, 1.0f, INVALID_JOINT );
 
@@ -4263,21 +4256,16 @@ that the view kick and knockback should go
 =====================
 */
 bool idAI::AttackMelee( const char *meleeDefName ) {
-	const idDict *meleeDef;
 	idActor *enemyEnt = enemy.GetEntity();
-	const char *p;
-	const idSoundShader *shader;
 
-	meleeDef = gameLocal.FindEntityDefDict( meleeDefName, false );
+	const idDeclDamage *meleeDef = gameLocal.FindDamage( meleeDefName, false );
 	if ( !meleeDef ) {
 		gameLocal.Error( "Unknown melee '%s'", meleeDefName );
 	}
 
 	if ( !enemyEnt ) {
-		p = meleeDef->GetString( "snd_miss" );
-		if ( p && *p ) {
-			shader = declManager->FindSound( p );
-			StartSoundShader( shader, SND_CHANNEL_DAMAGE, 0, false, NULL );
+		if ( meleeDef->missSound.Length() ) {
+			StartSoundShader( declManager->FindSound( meleeDef->missSound ), SND_CHANNEL_DAMAGE, 0, false, NULL );
 		}
 		return false;
 	}
@@ -4285,10 +4273,8 @@ bool idAI::AttackMelee( const char *meleeDefName ) {
 	// make sure the trace can actually hit the enemy
 	if ( !TestMelee() ) {
 		// missed
-		p = meleeDef->GetString( "snd_miss" );
-		if ( p && *p ) {
-			shader = declManager->FindSound( p );
-			StartSoundShader( shader, SND_CHANNEL_DAMAGE, 0, false, NULL );
+		if ( meleeDef->missSound.Length() ) {
+			StartSoundShader( declManager->FindSound( meleeDef->missSound ), SND_CHANNEL_DAMAGE, 0, false, NULL );
 		}
 		return false;
 	}
@@ -4296,17 +4282,12 @@ bool idAI::AttackMelee( const char *meleeDefName ) {
 	//
 	// do the damage
 	//
-	p = meleeDef->GetString( "snd_hit" );
-	if ( p && *p ) {
-		shader = declManager->FindSound( p );
-		StartSoundShader( shader, SND_CHANNEL_DAMAGE, 0, false, NULL );
+	if ( meleeDef->hitSound.Length() ) {
+		StartSoundShader( declManager->FindSound( meleeDef->hitSound ), SND_CHANNEL_DAMAGE, 0, false, NULL );
 	}
 
-	idVec3	kickDir;
-	meleeDef->GetVector( "kickDir", "0 0 0", kickDir );
-
 	idVec3	globalKickDir;
-	globalKickDir = ( viewAxis * physicsObj.GetGravityAxis() ) * kickDir;
+	globalKickDir = ( viewAxis * physicsObj.GetGravityAxis() ) * meleeDef->kickDir;
 
 	enemyEnt->Damage( this, this, globalKickDir, meleeDefName, 1.0f, INVALID_JOINT );
 

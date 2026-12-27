@@ -1,0 +1,5 @@
+damage telefrag {
+	damage 1000
+	noGod 1
+	knockback 0
+}

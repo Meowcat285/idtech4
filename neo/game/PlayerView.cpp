@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SaveGame.h"
 #include "GameBase.h"
 #include "Player.h"
+#include "DeclDamage.h"
 
 #include "PlayerView.h"
 
@@ -195,13 +196,45 @@ screenBlob_t *idPlayerView::GetScreenBlob() {
 
 /*
 ==============
+idPlayerView::KickView
+
+LocalKickDir is the direction of force in the player's coordinate system,
+which will determine the head kick direction
+==============
+*/
+void idPlayerView::KickView( const idVec3 &localKickDir, float kickTime, float kickAmplitude ) {
+	if ( !g_hitEffect.GetBool() || !kickTime ) {
+		return;
+	}
+
+	kickFinishTime = gameLocal.time + g_kickTime.GetFloat() * kickTime;
+
+	// forward / back kick will pitch view
+	kickAngles[0] = localKickDir[0];
+
+	// side kick will yaw view
+	kickAngles[1] = localKickDir[1] * 0.5f;
+
+	// up / down kick will pitch view
+	kickAngles[0] += localKickDir[2];
+
+	// roll will come from  side
+	kickAngles[2] = localKickDir[1];
+
+	if ( kickAmplitude ) {
+		kickAngles *= kickAmplitude;
+	}
+}
+
+/*
+==============
 idPlayerView::DamageImpulse
 
 LocalKickDir is the direction of force in the player's coordinate system,
 which will determine the head kick direction
 ==============
 */
-void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDict *damageDef ) {
+void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDeclDamage *damageDef ) {
 	if ( g_hitEffect.GetBool() ) {
 		//
 		// double vision effect
@@ -211,7 +244,7 @@ void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDict *damageDef )
 			return;
 		}
 
-		float	dvTime = damageDef->GetFloat( "dv_time" );
+		float	dvTime = damageDef->doubleVisionTime;
 		if ( dvTime ) {
 			if ( dvFinishTime < gameLocal.time ) {
 				dvFinishTime = gameLocal.time;
@@ -226,47 +259,26 @@ void idPlayerView::DamageImpulse( idVec3 localKickDir, const idDict *damageDef )
 		//
 		// head angle kick
 		//
-		float	kickTime = damageDef->GetFloat( "kick_time" );
-		if ( kickTime ) {
-			kickFinishTime = gameLocal.time + g_kickTime.GetFloat() * kickTime;
-
-			// forward / back kick will pitch view
-			kickAngles[0] = localKickDir[0];
-
-			// side kick will yaw view
-			kickAngles[1] = localKickDir[1] * 0.5f;
-
-			// up / down kick will pitch view
-			kickAngles[0] += localKickDir[2];
-
-			// roll will come from  side
-			kickAngles[2] = localKickDir[1];
-
-			float kickAmplitude = damageDef->GetFloat( "kick_amplitude" );
-			if ( kickAmplitude ) {
-				kickAngles *= kickAmplitude;
-			}
-		}
+		KickView( localKickDir, damageDef->kickTime, damageDef->kickAmplitude );
 
 		//
 		// screen blob
 		//
-		float	blobTime = damageDef->GetFloat( "blob_time" );
+		float	blobTime = damageDef->blobTime;
 		if ( blobTime ) {
 			screenBlob_t* blob = GetScreenBlob();
 			blob->startFadeTime = gameLocal.time;
 			blob->finishTime = gameLocal.time + blobTime * g_blobTime.GetFloat();
 
-			const char* materialName = damageDef->GetString( "mtr_blob" );
-			blob->material = declManager->FindMaterial( materialName );
-			blob->x = damageDef->GetFloat( "blob_x" );
+			blob->material = declManager->FindMaterial( damageDef->blobMaterial );
+			blob->x = damageDef->blobX;
 			blob->x += ( gameLocal.random.RandomInt() & 63 ) - 32;
-			blob->y = damageDef->GetFloat( "blob_y" );
+			blob->y = damageDef->blobY;
 			blob->y += ( gameLocal.random.RandomInt() & 63 ) - 32;
 
 			float scale = ( 256 + ( ( gameLocal.random.RandomInt() & 63 ) - 32 ) ) / 256.0f;
-			blob->w = damageDef->GetFloat( "blob_width" ) * g_blobSize.GetFloat() * scale;
-			blob->h = damageDef->GetFloat( "blob_height" ) * g_blobSize.GetFloat() * scale;
+			blob->w = damageDef->blobWidth * g_blobSize.GetFloat() * scale;
+			blob->h = damageDef->blobHeight * g_blobSize.GetFloat() * scale;
 			blob->s1 = 0;
 			blob->t1 = 0;
 			blob->s2 = 1;

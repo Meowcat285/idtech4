@@ -130,7 +130,7 @@ static void Net_WriteDecl( asIScriptObject *instance, idBitMsgDelta &msg ) {
 		const asITypeInfo *type = instance->GetObjectType();
 		const idDecl *decl = NULL;
 		const char *name = idDeclScript::GetInstanceName( instance );
-		const declType_t declType = declManager->GetDeclTypeFromName( type->GetName() );
+		const declType_t declType = declManager->GetDeclTypeFromName( Fields_DeclTypeName( type ) );
 		if ( name[ 0 ] && declType != DECL_MAX_TYPES ) {
 			decl = declManager->FindType( declType, name, false );
 		}
@@ -162,7 +162,7 @@ static asIScriptObject *Net_ReadDecl( const asIScriptModule *module, const idBit
 	if ( classNum < 0 || classNum >= (int)module->GetObjectTypeCount() ) {
 		return NULL;
 	}
-	const char *typeName = module->GetObjectTypeByIndex( classNum )->GetName();
+	const char *typeName = Fields_DeclTypeName( module->GetObjectTypeByIndex( classNum ) );
 	if ( !gameLocal.scriptSystem.FindDeclClass( typeName ) ) {
 		return NULL;
 	}

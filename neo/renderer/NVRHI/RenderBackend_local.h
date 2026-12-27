@@ -428,7 +428,7 @@ void					RB_CheckStaticVertexes();
 // Material_NVRHI.cpp
 extern idShaderCompiler &	shaderCompiler;
 						// starts it if it isn't running
-bool					RB_StartCompiler( bool d3d12, std::string &error );
+void					RB_StartCompiler( bool d3d12 );
 						// Lets a draw call draw this part of a material with a model. Returns false if that doesn't work
 bool					RB_SetMaterial( const drawSurf_t *surf, modelPass_t pass, drawCall_t &draw );
 						// what its shaders need, except for the matrix
