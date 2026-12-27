@@ -22,7 +22,17 @@ def bright_pixels(path):
 		sys.exit(f"{path} has an unexpected format")
 	print(f"screenshot with {width} x {height} pixels")
 	row = (width * 3 + 3) // 4 * 4
-	return sum(1 for y in range(abs(height)) for x in range(width) if max(data[start + y * row + x * 3:start + y * row + x * 3 + 3]) > 100)
+
+	def is_bright(x, y):
+		# the rows start at the bottom
+		pixel = start + (height - 1 - y) * row + x * 3
+		return max(data[pixel:pixel + 3]) > 100
+
+	# a rough picture for the log
+	for top in range(0, height, 16):
+		print("".join("#" if any(is_bright(x, y) for y in range(top, min(top + 16, height), 2) for x in range(left, min(left + 8, width), 2)) else "."
+			for left in range(0, width, 8)))
+	return sum(1 for y in range(height) for x in range(width) if is_bright(x, y))
 
 
 def main():
@@ -35,7 +45,7 @@ def main():
 		"+set", "r_graphicsApi", api, "+set", "r_graphicsValidation", os.environ.get("VALIDATION", "1"), "+set", "r_graphicsSoftware", "1",
 		"+exec", "test.cfg"]
 	(save / "relay").mkdir()
-	(save / "relay" / "test.cfg").write_text("r_screenshotFormat 1\nwait 60\nscreenshot hud.bmp\nconDump log.txt\nquit\n")
+	(save / "relay" / "test.cfg").write_text("r_screenshotFormat 1\nmap relay\nwait 60\nscreenshot hud.bmp\nconDump log.txt\nquit\n")
 	try:
 		result = subprocess.run([str(part) for part in command], timeout=120).returncode
 	except subprocess.TimeoutExpired:
