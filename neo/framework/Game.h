@@ -332,11 +332,12 @@ extern idGameEdit *				gameEdit;
 ===============================================================================
 */
 
-const int GAME_API_VERSION		= 20;
+// The build calculates GAME_API_VERSION from the headers that the engine and the game library share, see
+// sys/cmake/GameApiVersion.cmake. It's in GameApiVersion.h, which only the two files that need it include
 
 typedef struct {
 
-	int							version;				// API version
+	unsigned int				version;				// API version
 	idSys *						sys;					// non-portable system services
 	idCommon *					common;					// common
 	idCmdSystem *				cmdSystem;				// console command system
@@ -355,7 +356,7 @@ typedef struct {
 
 typedef struct {
 
-	int							version;				// API version
+	unsigned int				version;				// API version
 	idGame *					game;					// interface to run the game
 	idGameEdit *				gameEdit;				// interface for in-game editing
 

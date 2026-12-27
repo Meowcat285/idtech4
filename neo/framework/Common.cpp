@@ -62,6 +62,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Project.h"
 
 #include "GameCallbacks_local.h"
+#include "GameApiVersion.h"
 
 #define	MAX_PRINT_MSG_SIZE	4096
 #define MAX_WARNING_LIST	256
@@ -2525,7 +2526,10 @@ void idCommonLocal::LoadGameDLL( void ) {
 	if ( gameExport.version != GAME_API_VERSION ) {
 		Sys_DLL_Unload( gameDLL );
 		gameDLL = 0;
-		common->FatalError( "wrong game DLL API version" );
+		if ( project.GetGameLibrary()[0] ) {
+			common->FatalError( "the project's game library '%s' was built with another version of the engine. Build it again with ./build.py build %s", s.c_str(), project.GetRootPath() );
+		}
+		common->FatalError( "game library '%s' was built with another version of the engine", s.c_str() );
 		return;
 	}
 
