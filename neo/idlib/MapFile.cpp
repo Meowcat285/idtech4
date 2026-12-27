@@ -120,7 +120,12 @@ static idMat3 GetRotation( const idDict &epairs ) {
 	idMat3 rotation;
 
 	if ( !epairs.GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", rotation ) ) {
-		rotation = idAngles( 0.0f, epairs.GetFloat( "angle" ), 0.0f ).ToMat3();
+		// with doubles, because the last digit of a float sine isn't the same on every platform
+		const double yaw = DEG2RAD( (double)epairs.GetFloat( "angle" ) );
+		const float s = (float)sin( yaw );
+		const float c = (float)cos( yaw );
+
+		rotation = idMat3( c, s, 0.0f, -s, c, 0.0f, 0.0f, 0.0f, 1.0f );
 		sscanf( RotationToString( rotation ), "%f %f %f %f %f %f %f %f %f",
 				&rotation[0][0], &rotation[0][1], &rotation[0][2],
 				&rotation[1][0], &rotation[1][1], &rotation[1][2],
@@ -142,29 +147,29 @@ static void BlockWarning( const char *fileName, int line, const char *problem ) 
 =================
 ComputeAxisBase
 
-WARNING : special case behaviour of atan2(y,x) <-> atan(y/x) might not be the same everywhere when x == 0
-rotation by (0,RotY,RotZ) assigns X to normal
+Turns the texture axes (0,1,0) and (0,0,-1) of a side that faces along X to the given normal.
+Uses no trigonometry, whose last digit isn't the same on every platform. A compiled level has to
+match its map file on all of them.
 =================
 */
 static void ComputeAxisBase( const idVec3 &normal, idVec3 &texS, idVec3 &texT ) {
-	float RotY, RotZ;
-	idVec3 n;
+	double n[3];
 
 	// do some cleaning
-	n[0] = ( idMath::Fabs( normal[0] ) < 1e-6f ) ? 0.0f : normal[0];
-	n[1] = ( idMath::Fabs( normal[1] ) < 1e-6f ) ? 0.0f : normal[1];
-	n[2] = ( idMath::Fabs( normal[2] ) < 1e-6f ) ? 0.0f : normal[2];
+	for ( int i = 0; i < 3; i++ ) {
+		n[i] = ( idMath::Fabs( normal[i] ) < 1e-6f ) ? 0.0 : normal[i];
+	}
 
-	RotY = -atan2( n[2], idMath::Sqrt( n[1] * n[1] + n[0] * n[0]) );
-	RotZ = atan2( n[1], n[0] );
-	// rotate (0,1,0) and (0,0,1) to compute texS and texT
-	texS[0] = -sin(RotZ);
-	texS[1] = cos(RotZ);
-	texS[2] = 0;
+	const double lengthXY = sqrt( n[0] * n[0] + n[1] * n[1] );
+	const double length = sqrt( lengthXY * lengthXY + n[2] * n[2] );
+	const double cosZ = ( lengthXY > 0.0 ) ? n[0] / lengthXY : 1.0;
+	const double sinZ = ( lengthXY > 0.0 ) ? n[1] / lengthXY : 0.0;
+	const double cosY = ( length > 0.0 ) ? lengthXY / length : 1.0;
+	const double sinY = ( length > 0.0 ) ? n[2] / length : 0.0;
+
+	texS.Set( (float)-sinZ, (float)cosZ, 0.0f );
 	// the texT vector is along -Z ( T texture coorinates axis )
-	texT[0] = -sin(RotY) * cos(RotZ);
-	texT[1] = -sin(RotY) * sin(RotZ);
-	texT[2] = -cos(RotY);
+	texT.Set( (float)( sinY * cosZ ), (float)( sinY * sinZ ), (float)-cosY );
 }
 
 /*

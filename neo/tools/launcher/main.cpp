@@ -114,7 +114,7 @@ static void TestProjects( const QString &location ) {
 	const projectInfo_t info = LoadProjectInfo( file );
 	Check( "create a project", error.isEmpty() && file == QDir( location ).filePath( "Space Game/Space Game.idproject" ) );
 	Check( "the new project has its name and nothing from the template", info.error.isEmpty() && info.name == "Space Game" && info.description.isEmpty() );
-	Check( "the new project has content", QFileInfo::exists( location + "/Space Game/content/maps/start.proc" ) );
+	Check( "the new project has content", QFileInfo::exists( location + "/Space Game/content/maps/start.proc" ) && QFileInfo::exists( location + "/Space Game/content/maps/start/main.prefab" ) );
 	Check( "nothing else is left in the location", QDir( location ).entryList( QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot ).size() == 1 );
 	Check( "an existing folder isn't overwritten", CreateProject( templates[ 0 ], "Space Game", location, error ).isEmpty() && !error.isEmpty() );
 

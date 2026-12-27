@@ -1,4 +1,4 @@
-section main {
+prefab main {
 	version	1
 	brush {
 		id	e8e196fe86d5c65a

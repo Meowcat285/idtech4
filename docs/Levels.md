@@ -16,8 +16,8 @@ People can work on different parts of a level at the same time, because each one
 How a level is split up is up to you. A small one can have a single prefab.
 
 All of them are text files in the format of [decls](./Decls.md). [Relay](../samples/relay/content/maps/relay.level)
-has a prefab for each of its three rooms, and they use other prefabs for lamps and power cores. After a change the
-level has to be [compiled](./Projects.md#levels).
+has a prefab for each of its three rooms, and they use other prefabs for lamps and power cores. A changed level
+can be played right away, and [compiling](./Projects.md#levels) it makes it draw faster.
 
 ## Level files
 

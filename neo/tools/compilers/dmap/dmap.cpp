@@ -53,10 +53,42 @@ void VerbosePrintf( const char *fmt, ... ) {
 
 /*
 ============
+PrintLeak
+============
+*/
+static void PrintLeak( void ) {
+	common->Warning( "%s isn't closed. It can be played like this, but more of it than necessary is drawn", dmapGlobals.mapFileBase );
+}
+
+/*
+============
+IsUpToDate
+
+If the .proc file is already the one that compiling the level would make
+============
+*/
+static bool IsUpToDate( void ) {
+	levelChecksums_t	checksums;
+	idStr				fileName = va( "%s." PROC_FILE_EXT, dmapGlobals.mapFileBase );
+
+	if ( fileSystem->ReadFile( fileName, NULL, NULL ) < 0 ) {
+		return false;
+	}
+
+	idLexer src( fileName, LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
+	return src.IsLoaded() && LevelBuild_ParseProcHeader( src, checksums )
+			&& checksums.geometry == dmapGlobals.checksums.geometry
+			&& checksums.lights == dmapGlobals.checksums.lights
+			&& checksums.entities == dmapGlobals.checksums.entities
+			&& checksums.options == dmapGlobals.checksums.options;
+}
+
+/*
+============
 ProcessModel
 ============
 */
-bool ProcessModel( uEntity_t *e, bool floodFill ) {
+void ProcessModel( uEntity_t *e, bool floodFill ) {
 	bspface_t	*faces;
 
 	// build a bsp tree using all of the sides
@@ -77,14 +109,10 @@ bool ProcessModel( uEntity_t *e, bool floodFill ) {
 			// set the outside leafs to opaque
 			FillOutside( e );
 		} else {
-			common->Printf ( "**********************\n" );
-			common->Warning( "******* leaked *******" );
-			common->Printf ( "**********************\n" );
+			PrintLeak();
 			LeakFile( e->tree );
-			// bail out here.  If someone really wants to
-			// process a map that leaks, they should use
-			// -noFlood
-			return false;
+			// go on like with -noFlood. Everything outside is a part of the
+			// areas that it can be reached from
 		}
 	}
 
@@ -117,8 +145,6 @@ bool ProcessModel( uEntity_t *e, bool floodFill ) {
 
 	// now fix t junctions across areas
 	FixGlobalTjunctions( e );
-
-	return true;
 }
 
 /*
@@ -126,7 +152,7 @@ bool ProcessModel( uEntity_t *e, bool floodFill ) {
 ProcessModels
 ============
 */
-bool ProcessModels( void ) {
+void ProcessModels( void ) {
 	bool	oldVerbose;
 	uEntity_t	*entity;
 
@@ -141,10 +167,7 @@ bool ProcessModels( void ) {
 
 		VerbosePrintf( "############### entity %i ###############\n", dmapGlobals.entityNum );
 
-		// if we leaked, stop without any more processing
-		if ( !ProcessModel( entity, (bool)(dmapGlobals.entityNum == 0 ) ) ) {
-			return false;
-		}
+		ProcessModel( entity, (bool)(dmapGlobals.entityNum == 0 ) );
 
 		// we usually don't want to see output for submodels unless
 		// something strange is going on
@@ -154,8 +177,6 @@ bool ProcessModels( void ) {
 	}
 
 	dmapGlobals.verbose = oldVerbose;
-
-	return true;
 }
 
 /*
@@ -172,6 +193,7 @@ void DmapHelp( void ) {
 	"noCurves          = don't process curves\n"
 	"noCM              = don't create collision map\n"
 	"noAAS             = don't create AAS files\n"
+	"force             = also create the files that are up to date\n"
 
 	);
 }
@@ -183,6 +205,7 @@ ResetDmapGlobals
 */
 void ResetDmapGlobals( void ) {
 	dmapGlobals.mapFileBase[0] = '\0';
+	dmapGlobals.checksums.options.Clear();
 	dmapGlobals.dmapFile = NULL;
 	dmapGlobals.mapPlanes.Clear();
 	dmapGlobals.num_entities = 0;
@@ -219,7 +242,8 @@ bool Dmap( const idCmdArgs &args ) {
 	int			start, end;
 	char		path[1024];
 	idStr		passedName;
-	bool		leaked = false;
+	idStr		options;
+	bool		force = false;
 	bool		noCM = false;
 	bool		noAAS = false;
 	bool		succeeded = true;
@@ -301,6 +325,9 @@ bool Dmap( const idCmdArgs &args ) {
 		} else if ( !idStr::Icmp( s, "noAAS" ) ) {
 			noAAS = true;
 			common->Printf( "noAAS = true\n" );
+		} else if ( !idStr::Icmp( s, "force" ) ) {
+			force = true;
+			common->Printf( "force = true\n" );
 		} else {
 			break;
 		}
@@ -322,10 +349,9 @@ bool Dmap( const idCmdArgs &args ) {
 
 	passedName = stripped;
 
-	// delete any old line leak files
-	idStr::snPrintf( path, sizeof(path), "%s.lin", dmapGlobals.mapFileBase );
-	fileSystem->RemoveFile( path );
-
+	// the options that make a difference for the .proc file
+	options = va( "%d%d%d%d%d%d%d%d%d", dmapGlobals.noFlood, dmapGlobals.noLightCarve, dmapGlobals.noOptimize, dmapGlobals.noCurves,
+		dmapGlobals.noModelBrushes, dmapGlobals.noClipSides, dmapGlobals.fullCarve, dmapGlobals.shadowOptLevel, dmapGlobals.noTJunc );
 
 	//
 	// start from scratch
@@ -336,10 +362,24 @@ bool Dmap( const idCmdArgs &args ) {
 		return false;
 	}
 
-	if ( ProcessModels() ) {
-		WriteOutputFile();
+	LevelBuild_GetChecksums( *dmapGlobals.dmapFile, dmapGlobals.checksums );
+	dmapGlobals.checksums.options = options;
+
+	// the file with the line to the leak
+	idStr::snPrintf( path, sizeof( path ), "%s.lin", dmapGlobals.mapFileBase );
+
+	if ( !force && IsUpToDate() ) {
+		common->Printf( "%s." PROC_FILE_EXT " is up to date\n", dmapGlobals.mapFileBase );
+		if ( fileSystem->ReadFile( path, NULL, NULL ) >= 0 ) {
+			PrintLeak();
+		}
 	} else {
-		leaked = true;
+		fileSystem->RemoveFile( path );
+		ProcessModels();
+		WriteOutputFile();
+
+		// it is made with the .proc file
+		fileSystem->RemoveFile( va( "%s.cm", dmapGlobals.mapFileBase ) );
 	}
 
 	FreeDMapFile();
@@ -351,25 +391,22 @@ bool Dmap( const idCmdArgs &args ) {
 	common->Printf( "-----------------------\n" );
 	common->Printf( "%5.0f seconds for dmap\n", ( end - start ) * 0.001f );
 
-	if ( !leaked ) {
+	if ( !noCM ) {
 
-		if ( !noCM ) {
+		// create the collision map
+		start = Sys_Milliseconds();
 
-			// create the collision map
-			start = Sys_Milliseconds();
+		collisionModelManager->LoadMap( dmapGlobals.dmapFile );
+		collisionModelManager->FreeMap();
 
-			collisionModelManager->LoadMap( dmapGlobals.dmapFile );
-			collisionModelManager->FreeMap();
+		end = Sys_Milliseconds();
+		common->Printf( "-------------------------------------\n" );
+		common->Printf( "%5.0f seconds to create collision map\n", ( end - start ) * 0.001f );
+	}
 
-			end = Sys_Milliseconds();
-			common->Printf( "-------------------------------------\n" );
-			common->Printf( "%5.0f seconds to create collision map\n", ( end - start ) * 0.001f );
-		}
-
-		if ( !noAAS ) {
-			// create AAS files
-			succeeded = RunAAS( args );
-		}
+	if ( !noAAS ) {
+		// create AAS files
+		succeeded = RunAAS( args );
 	}
 
 	// free the common .map representation
@@ -378,7 +415,7 @@ bool Dmap( const idCmdArgs &args ) {
 	// clear the map plane list
 	dmapGlobals.mapPlanes.Clear();
 
-	return succeeded && !leaked;
+	return succeeded;
 }
 
 /*

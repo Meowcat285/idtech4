@@ -27,7 +27,9 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/hashing/CRC32.h"
 #include "framework/FileSystem.h"
+#include "framework/LevelBuild.h"
 #include "framework/DeclEntityDef.h"
 #include "renderer/RenderWorld.h"
 
@@ -121,13 +123,14 @@ void idAASBuild::ParseProcNodes( idLexer *src ) {
 idAASBuild::LoadProcBSP
 ================
 */
-bool idAASBuild::LoadProcBSP( const char *name, ID_TIME_T minFileTime ) {
+bool idAASBuild::LoadProcBSP( const idMapFile *mapFile ) {
+	levelChecksums_t level, proc;
 	idStr fileName;
 	idToken token;
 	idLexer *src;
 
 	// load it
-	fileName = name;
+	fileName = mapFile->GetName();
 	fileName.SetFileExtension( PROC_FILE_EXT );
 	src = new idLexer( fileName, LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
 	if ( !src->IsLoaded() ) {
@@ -136,14 +139,9 @@ bool idAASBuild::LoadProcBSP( const char *name, ID_TIME_T minFileTime ) {
 		return false;
 	}
 
-	// if the file is too old
-	if ( src->GetFileTime() < minFileTime ) {
-		delete src;
-		return false;
-	}
-
-	if ( !src->ReadToken( &token ) || token.Icmp( PROC_FILE_ID ) ) {
-		common->Warning( "idAASBuild::LoadProcBSP: bad id '%s' instead of '%s'", token.c_str(), PROC_FILE_ID );
+	// if the file is from another version of the level
+	LevelBuild_GetChecksums( *mapFile, level );
+	if ( !LevelBuild_ParseProcHeader( *src, proc ) || proc.geometry != level.geometry ) {
 		delete src;
 		return false;
 	}
@@ -635,16 +633,182 @@ void idAASBuild::ChangeMultipleBoundingBoxContents_r( idBrushBSPNode *node, int 
 
 /*
 ============
-idAASBuild::Build
+idAASBuild::GetBuildChecksum
 ============
 */
-bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings ) {
-	int i, bit, mask, startTime;
-	idMapFile * mapFile;
+unsigned int idAASBuild::GetBuildChecksum( const idMapFile *mapFile ) const {
+	levelChecksums_t checksums;
+	unsigned int crc;
+	const int options[] = { aasSettings->usePatches, aasSettings->playerFlood, aasSettings->noOptimize };
+
+	LevelBuild_GetChecksums( *mapFile, checksums );
+
+	CRC32_InitChecksum( crc );
+	CRC32_UpdateChecksum( crc, &checksums.geometry, sizeof( checksums.geometry ) );
+	CRC32_UpdateChecksum( crc, options, sizeof( options ) );
+
+	// characters can use lifts and the like, so all entities matter
+	for ( int i = 0; i < mapFile->GetNumEntities(); i++ ) {
+		const unsigned int entityCRC = mapFile->GetEntity( i )->epairs.Checksum();
+		CRC32_UpdateChecksum( crc, &entityCRC, sizeof( entityCRC ) );
+	}
+
+	idFile_Memory settingsFile( "settings" );
+	aasSettings->WriteToFile( &settingsFile );
+	CRC32_UpdateChecksum( crc, settingsFile.GetDataPtr(), settingsFile.Length() );
+
+	CRC32_FinishChecksum( crc );
+
+	return crc;
+}
+
+/*
+============
+idAASBuild::IsUpToDate
+============
+*/
+bool idAASBuild::IsUpToDate( const char *fileName, unsigned int checksum ) const {
+	idToken token;
+
+	if ( fileSystem->ReadFile( fileName, NULL, NULL ) < 0 ) {
+		return false;
+	}
+
+	// the same order as in idAASFileLocal::Write()
+	idLexer src( fileName, LEXFL_NOFATALERRORS | LEXFL_NOSTRINGESCAPECHARS | LEXFL_NOSTRINGCONCAT | LEXFL_ALLOWPATHNAMES );
+	if ( !src.IsLoaded() || !src.ReadToken( &token ) || token != AAS_FILEID || !src.ReadToken( &token ) || token != AAS_FILEVERSION ) {
+		return false;
+	}
+	return src.ReadToken( &token ) && src.ReadToken( &token ) && token.GetUnsignedIntValue() == checksum;
+}
+
+/*
+============
+idAASBuild::AddEnclosingBox
+
+Closes a level that is open to the outside. The box ends right at the sides and
+the bottom of the level, so that there is no space around it, but above it there
+is room to stand on everything.
+============
+*/
+void idAASBuild::AddEnclosingBox( const idMapFile *mapFile, idBrushList &brushList ) const {
+	const float thickness = 16.0f;
+	idBounds bounds;
+	float height = 0.0f;
+
+	bounds.Clear();
+	for ( idBrush *b = brushList.Head(); b; b = b->Next() ) {
+		bounds.AddBounds( b->GetBounds() );
+	}
+	for ( int i = 1; i < mapFile->GetNumEntities(); i++ ) {
+		const idDict &epairs = mapFile->GetEntity( i )->epairs;
+		idVec3 origin;
+		if ( aasSettings->ValidEntity( epairs.GetString( "classname" ) ) && epairs.GetVector( "origin", "", origin ) ) {
+			for ( int j = 0; j < aasSettings->numBoundingBoxes; j++ ) {
+				bounds.AddBounds( aasSettings->boundingBoxes[j].Translate( origin ).Expand( 1.0f ) );
+			}
+		}
+	}
+	for ( int i = 0; i < aasSettings->numBoundingBoxes; i++ ) {
+		height = Max( height, aasSettings->boundingBoxes[i][1][2] - aasSettings->boundingBoxes[i][0][2] );
+	}
+	bounds[1][2] += height * 2.0f;
+
+	for ( int i = 0; i < 3; i++ ) {
+		for ( int side = 0; side < 2; side++ ) {
+			idBounds wall = bounds.Expand( thickness );
+			wall[!side][i] = bounds[side][i];
+
+			idBrush *brush = new idBrush();
+			brush->FromBounds( wall );
+			brush->SetContents( AREACONTENTS_SOLID );
+			brushList.AddToTail( brush );
+		}
+	}
+}
+
+/*
+============
+idAASBuild::BuildBSP
+
+Returns the number of brushes, or 0 if there are none
+============
+*/
+int idAASBuild::BuildBSP( const idMapFile *mapFile, idBrushBSP &bsp, bool enclose ) {
+	int i, bit, mask;
 	idBrushList brushList;
 	idList<idBrushList*> expandedBrushes;
 	idBrush *b;
-	idBrushBSP bsp;
+
+	// load map file brushes
+	brushList = AddBrushesForMapFile( mapFile, brushList );
+
+	const int numBrushes = brushList.Num();
+	if ( numBrushes == 0 ) {
+		return 0;
+	}
+
+	// merge as many brushes as possible before expansion
+	brushList.Merge( MergeAllowed );
+
+	// if there is a .proc file for the level as it is now
+	if ( LoadProcBSP( mapFile ) ) {
+		ClipBrushSidesWithProcBSP( brushList );
+		DeleteProcBSP();
+	}
+
+	if ( enclose ) {
+		AddEnclosingBox( mapFile, brushList );
+	}
+
+	// make copies of the brush list
+	expandedBrushes.Append( &brushList );
+	for ( i = 1; i < aasSettings->numBoundingBoxes; i++ ) {
+		expandedBrushes.Append( brushList.Copy() );
+	}
+
+	// expand brushes for the axial bounding boxes
+	mask = AREACONTENTS_SOLID;
+	for ( i = 0; i < expandedBrushes.Num(); i++ ) {
+		for ( b = expandedBrushes[i]->Head(); b; b = b->Next() ) {
+			b->ExpandForAxialBox( aasSettings->boundingBoxes[i] );
+			bit = 1 << ( i + AREACONTENTS_BBOX_BIT );
+			mask |= bit;
+			b->SetContents( b->GetContents() | bit );
+		}
+	}
+
+	// move all brushes back into the original list
+	for ( i = 1; i < aasSettings->numBoundingBoxes; i++ ) {
+		brushList.AddToTail( *expandedBrushes[i] );
+		delete expandedBrushes[i];
+	}
+
+	if ( aasSettings->writeBrushMap ) {
+		bsp.WriteBrushMap( mapFile->GetName(), "_" + aasSettings->fileExtension, AREACONTENTS_SOLID );
+	}
+
+	// build BSP tree from brushes
+	bsp.Build( brushList, AREACONTENTS_SOLID, ExpandedChopAllowed, ExpandedMergeAllowed );
+
+	// only solid nodes with all bits set for all bounding boxes need to stay solid
+	ChangeMultipleBoundingBoxContents_r( bsp.GetRootNode(), mask );
+
+	// portalize the bsp tree
+	bsp.Portalize();
+
+	return numBrushes;
+}
+
+/*
+============
+idAASBuild::Build
+============
+*/
+bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings, bool force ) {
+	int startTime;
+	idMapFile * mapFile;
+	idBrushBSP closedBSP, enclosedBSP;
 	idStr name;
 	idAASReach reach;
 	idAASCluster cluster;
@@ -673,68 +837,32 @@ bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings ) {
 		return true;
 	}
 
-	// load map file brushes
-	brushList = AddBrushesForMapFile( mapFile, brushList );
-
-	// if empty map
-	if ( brushList.Num() == 0 ) {
+	const unsigned int checksum = GetBuildChecksum( mapFile );
+	name.SetFileExtension( aasSettings->fileExtension );
+	if ( !force && IsUpToDate( name, checksum ) ) {
 		delete mapFile;
-		common->Error( "%s is empty", name.c_str() );
+		common->Printf( "%s is up to date\n", name.c_str() );
+		return true;
+	}
+
+	if ( BuildBSP( mapFile, closedBSP, false ) == 0 ) {
+		delete mapFile;
+		common->Error( "%s is empty", fileName.c_str() );
 		return false;
 	}
-
-	// merge as many brushes as possible before expansion
-	brushList.Merge( MergeAllowed );
-
-	// if there is a .proc file newer than the level
-	if ( LoadProcBSP( fileName, mapFile->GetFileTime() ) ) {
-		ClipBrushSidesWithProcBSP( brushList );
-		DeleteProcBSP();
-	}
-
-	// make copies of the brush list
-	expandedBrushes.Append( &brushList );
-	for ( i = 1; i < aasSettings->numBoundingBoxes; i++ ) {
-		expandedBrushes.Append( brushList.Copy() );
-	}
-
-	// expand brushes for the axial bounding boxes
-	mask = AREACONTENTS_SOLID;
-	for ( i = 0; i < expandedBrushes.Num(); i++ ) {
-		for ( b = expandedBrushes[i]->Head(); b; b = b->Next() ) {
-			b->ExpandForAxialBox( aasSettings->boundingBoxes[i] );
-			bit = 1 << ( i + AREACONTENTS_BBOX_BIT );
-			mask |= bit;
-			b->SetContents( b->GetContents() | bit );
-		}
-	}
-
-	// move all brushes back into the original list
-	for ( i = 1; i < aasSettings->numBoundingBoxes; i++ ) {
-		brushList.AddToTail( *expandedBrushes[i] );
-		delete expandedBrushes[i];
-	}
-
-	if ( aasSettings->writeBrushMap ) {
-		bsp.WriteBrushMap( fileName, "_" + aasSettings->fileExtension, AREACONTENTS_SOLID );
-	}
-
-	// build BSP tree from brushes
-	bsp.Build( brushList, AREACONTENTS_SOLID, ExpandedChopAllowed, ExpandedMergeAllowed );
-
-	// only solid nodes with all bits set for all bounding boxes need to stay solid
-	ChangeMultipleBoundingBoxContents_r( bsp.GetRootNode(), mask );
-
-	// portalize the bsp tree
-	bsp.Portalize();
 
 	// remove subspaces not reachable by entities
-	if ( !bsp.RemoveOutside( mapFile, AREACONTENTS_SOLID, entityClassNames ) ) {
-		bsp.LeakFile( name );
-		delete mapFile;
-		common->Printf( "%s has no outside", name.c_str() );
-		return false;
+	const bool closed = closedBSP.RemoveOutside( mapFile, AREACONTENTS_SOLID, entityClassNames );
+	if ( !closed ) {
+		common->Printf( "%s isn't closed, so it's put into a box for AI navigation\n", fileName.c_str() );
+		BuildBSP( mapFile, enclosedBSP, true );
+		if ( !enclosedBSP.RemoveOutside( mapFile, AREACONTENTS_SOLID, entityClassNames ) ) {
+			common->Warning( "no AI navigation for %s: all characters that use %s are inside of something solid", fileName.c_str(), aasSettings->fileExtension.c_str() );
+			delete mapFile;
+			return false;
+		}
 	}
+	idBrushBSP &bsp = closed ? closedBSP : enclosedBSP;
 
 	// gravitational subdivision
 	GravitationalSubdivision( bsp );
@@ -777,7 +905,7 @@ bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings ) {
 	}
 
 	// write the file
-	name.SetFileExtension( aasSettings->fileExtension );
+	file->buildChecksum = checksum;
 	file->Write( name, mapFile->GetGeometryCRC() );
 
 	// delete the map file
@@ -916,6 +1044,13 @@ bool RunAAS( const idCmdArgs &args ) {
 		common->Error( "Unable to find entityDef for 'aas_types'" );
 	}
 
+	bool force = false;
+	for ( i = 1; i < args.Argc() - 1; i++ ) {
+		if ( idStr::Icmp( args.Argv( i ), "-force" ) == 0 || idStr::Icmp( args.Argv( i ), "force" ) == 0 ) {
+			force = true;
+		}
+	}
+
 	const idKeyValue *kv = dict->MatchPrefix( "type" );
 	while( kv != NULL ) {
 		const idDict *settingsDict = FindEntityDefDict( kv->GetValue() );
@@ -930,7 +1065,7 @@ bool RunAAS( const idCmdArgs &args ) {
 			if ( mapName.Icmpn( "maps/", 4 ) != 0 ) {
 				mapName = "maps/" + mapName;
 			}
-			if ( !aas.Build( mapName, &settings ) ) {
+			if ( !aas.Build( mapName, &settings, force ) ) {
 				succeeded = false;
 			}
 		}
@@ -997,7 +1132,7 @@ void RunAASDir_f( const idCmdArgs &args ) {
 				common->Warning( "Unable to find '%s' in def/aas.def", kv->GetValue().c_str() );
 			} else {
 				settings.FromDict( kv->GetValue(), settingsDict );
-				aas.Build( idStr( "maps/" ) + args.Argv( 1 ) + "/" + mapFiles->GetFile( i ), &settings );
+				aas.Build( idStr( "maps/" ) + args.Argv( 1 ) + "/" + mapFiles->GetFile( i ), &settings, false );
 			}
 
 			kv = dict->MatchPrefix( "type", kv );

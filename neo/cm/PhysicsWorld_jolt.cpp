@@ -51,6 +51,9 @@ const float MAX_OBSTACLE_DEPTH		= 4.0f;
 // touching something slower than this isn't a collision that the game wants to know about
 const float MIN_COLLISION_SPEED		= 1.0f;
 
+const JPH::uint	JOINT_VELOCITY_STEPS	= 20;
+const JPH::uint	JOINT_POSITION_STEPS	= 4;
+
 const JPH::uint	MAX_BODIES			= 16384;
 const JPH::uint	MAX_BODY_PAIRS		= 16384;
 const JPH::uint	MAX_BODY_CONTACTS	= 16384;
@@ -107,7 +110,18 @@ typedef struct bodyRecord_s {
 	physicsBody_t			parms;			// without the trace model
 	JPH::Vec3				force;			// for the next step
 	JPH::Vec3				torque;
+	float					timeScale;
+	bool					moveTo;			// to the position below during the next step
+	JPH::Vec3				targetPosition;
+	JPH::Quat				targetRotation;
+	JPH::Array<int>			joints;			// that hold this body or are held by it
 } bodyRecord_t;
+
+typedef struct jointRecord_s {
+	JPH::Ref<JPH::TwoBodyConstraint> constraint;	// NULL if the slot is free
+	physicsJoint_t			parms;
+	float					friction;
+} jointRecord_t;
 
 class idPhysicsWorldLocal final : public idPhysicsWorld, public JPH::ContactListener, public JPH::GroupFilter, public JPH::SimShapeFilter {
 public:
@@ -120,8 +134,16 @@ public:
 	virtual void			SetPosition( int body, const idVec3 &origin, const idMat3 &axis ) override;
 	virtual void			SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) override;
 	virtual void			AddForce( int body, const idVec3 &force, const idVec3 &torque ) override;
+	virtual void			MoveTo( int body, const idVec3 &origin, const idMat3 &axis ) override;
 	virtual void			SetAwake( int body, bool awake ) override;
+	virtual void			SetFriction( int body, float friction ) override;
+	virtual void			SetTimeScale( int body, float scale ) override;
 	virtual void			GetState( int body, physicsBodyState_t &state ) const override;
+	virtual int				AddAnchor( const idVec3 &origin, const idMat3 &axis ) override;
+	virtual int				AddJoint( const physicsJoint_t &joint ) override;
+	virtual void			RemoveJoint( int joint ) override;
+	virtual void			SetJointFriction( int joint, float friction ) override;
+	virtual void			SetJointMotor( int joint, bool enable, float speed ) override;
 	virtual void			Step( float seconds, const idVec3 &gravity ) override;
 	virtual int				GetNumCollisions( void ) const override { return (int)collisions.size(); }
 	virtual const physicsCollision_t &GetCollision( int index ) const override { return collisions[index]; }
@@ -147,9 +169,15 @@ private:
 
 	JPH::Array<bodyRecord_t> records;
 	JPH::Array<int>			freeRecords;
+	JPH::Array<jointRecord_t> joints;
+	JPH::Array<int>			freeJoints;
 	JPH::Array<physicsCollision_t> collisions;
 
 	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
+	int						AllocRecord( const physicsBody_t &parms );
+	bool					Create( int body, const JPH::BodyCreationSettings &settings );
+	bool					JointPreventsCollision( int body1, int body2 ) const;
+	void					UpdateJointFriction( float seconds );
 	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
 	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
 };
@@ -265,7 +293,6 @@ idPhysicsWorldLocal::AddBody
 ================
 */
 int idPhysicsWorldLocal::AddBody( const physicsBody_t &parms ) {
-	int index;
 	bool moves = ( parms.mass > 0.0f );
 	JPH::RefConst<JPH::Shape> shape;
 
@@ -278,20 +305,12 @@ int idPhysicsWorldLocal::AddBody( const physicsBody_t &parms ) {
 		return -1;
 	}
 
-	if ( freeRecords.empty() ) {
-		index = (int)records.size();
-		records.push_back( bodyRecord_t() );
-	} else {
-		index = freeRecords.back();
-		freeRecords.pop_back();
-	}
+	const int index = AllocRecord( parms );
 
 	JPH::BodyCreationSettings settings;
 	settings.SetShape( shape );
 	settings.mPosition = ToJolt( parms.origin );
 	settings.mRotation = ToJolt( vec3_origin, parms.axis ).GetQuaternion().Normalized();
-	settings.mUserData = (JPH::uint64)index;
-	settings.mCollisionGroup = JPH::CollisionGroup( this, 0, (JPH::CollisionGroup::SubGroupID)index );
 	if ( moves ) {
 		settings.mMotionType = JPH::EMotionType::Dynamic;
 		settings.mObjectLayer = LAYER_MOVING;
@@ -307,18 +326,71 @@ int idPhysicsWorldLocal::AddBody( const physicsBody_t &parms ) {
 		settings.mObjectLayer = parms.world ? LAYER_WORLD : LAYER_OTHER;
 	}
 
+	return Create( index, settings ) ? index : -1;
+}
+
+/*
+================
+idPhysicsWorldLocal::AddAnchor
+================
+*/
+int idPhysicsWorldLocal::AddAnchor( const idVec3 &origin, const idMat3 &axis ) {
+	physicsBody_t parms;
+
+	memset( &parms, 0, sizeof( parms ) );
+	parms.entityNum = parms.ownerNum = parms.teamNum = -1;
+	const int index = AllocRecord( parms );
+
+	JPH::BodyCreationSettings settings( new JPH::EmptyShape(), ToJolt( origin ), ToJolt( vec3_origin, axis ).GetQuaternion().Normalized(),
+										JPH::EMotionType::Kinematic, LAYER_WORLD );
+	return Create( index, settings ) ? index : -1;
+}
+
+/*
+================
+idPhysicsWorldLocal::AllocRecord
+================
+*/
+int idPhysicsWorldLocal::AllocRecord( const physicsBody_t &parms ) {
+	int index;
+
+	if ( freeRecords.empty() ) {
+		index = (int)records.size();
+		records.push_back( bodyRecord_t() );
+	} else {
+		index = freeRecords.back();
+		freeRecords.pop_back();
+	}
+
 	bodyRecord_t &record = records[index];
+	record.body = NULL;
 	record.parms = parms;
 	record.parms.trm = NULL;
 	record.force = JPH::Vec3::sZero();
 	record.torque = JPH::Vec3::sZero();
+	record.timeScale = 1.0f;
+	record.moveTo = false;
+	record.joints.clear();
+	return index;
+}
+
+/*
+================
+idPhysicsWorldLocal::Create
+================
+*/
+bool idPhysicsWorldLocal::Create( int body, const JPH::BodyCreationSettings &settings ) {
+	bodyRecord_t &record = records[body];
+
 	record.body = physicsSystem->GetBodyInterfaceNoLock().CreateBody( settings );
 	if ( record.body == NULL ) {
-		freeRecords.push_back( index );
-		return -1;
+		freeRecords.push_back( body );
+		return false;
 	}
+	record.body->SetUserData( (JPH::uint64)body );
+	record.body->SetCollisionGroup( JPH::CollisionGroup( this, 0, (JPH::CollisionGroup::SubGroupID)body ) );
 	physicsSystem->GetBodyInterfaceNoLock().AddBody( record.body->GetID(), JPH::EActivation::DontActivate );
-	return index;
+	return true;
 }
 
 /*
@@ -329,6 +401,9 @@ idPhysicsWorldLocal::RemoveBody
 void idPhysicsWorldLocal::RemoveBody( int body ) {
 	if ( records[body].body == NULL ) {
 		return;
+	}
+	while ( !records[body].joints.empty() ) {
+		RemoveJoint( records[body].joints.back() );
 	}
 	JPH::BodyInterface &bodies = physicsSystem->GetBodyInterfaceNoLock();
 	JPH::BodyID id = records[body].body->GetID();
@@ -354,8 +429,48 @@ idPhysicsWorldLocal::SetVelocity
 ================
 */
 void idPhysicsWorldLocal::SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) {
-	records[body].body->SetLinearVelocityClamped( ToJolt( linearVelocity ) );
-	records[body].body->SetAngularVelocityClamped( ToJoltDirection( angularVelocity ) );
+	records[body].body->SetLinearVelocityClamped( ToJolt( linearVelocity * records[body].timeScale ) );
+	records[body].body->SetAngularVelocityClamped( ToJoltDirection( angularVelocity * records[body].timeScale ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::MoveTo
+================
+*/
+void idPhysicsWorldLocal::MoveTo( int body, const idVec3 &origin, const idMat3 &axis ) {
+	records[body].moveTo = true;
+	records[body].targetPosition = ToJolt( origin );
+	records[body].targetRotation = ToJolt( vec3_origin, axis ).GetQuaternion().Normalized();
+}
+
+/*
+================
+idPhysicsWorldLocal::SetFriction
+================
+*/
+void idPhysicsWorldLocal::SetFriction( int body, float friction ) {
+	records[body].parms.friction = friction;
+}
+
+/*
+================
+idPhysicsWorldLocal::SetTimeScale
+
+  To have more time pass, everything becomes faster
+================
+*/
+void idPhysicsWorldLocal::SetTimeScale( int body, float scale ) {
+	bodyRecord_t &record = records[body];
+
+	if ( scale <= 0.0f || scale == record.timeScale ) {
+		return;
+	}
+	record.body->SetLinearVelocityClamped( record.body->GetLinearVelocity() * ( scale / record.timeScale ) );
+	record.body->SetAngularVelocityClamped( record.body->GetAngularVelocity() * ( scale / record.timeScale ) );
+	record.body->GetMotionProperties()->SetLinearDamping( record.parms.linearDamping * scale );
+	record.body->GetMotionProperties()->SetAngularDamping( record.parms.angularDamping * scale );
+	record.timeScale = scale;
 }
 
 /*
@@ -392,8 +507,8 @@ void idPhysicsWorldLocal::GetState( int body, physicsBodyState_t &state ) const 
 
 	state.origin = FromJolt( JPH::Vec3( b->GetPosition() ) );
 	state.axis = FromJoltAxis( JPH::Mat44::sRotation( b->GetRotation() ) );
-	state.linearVelocity = FromJolt( b->GetLinearVelocity() );
-	state.angularVelocity = FromJoltDirection( b->GetAngularVelocity() );
+	state.linearVelocity = FromJolt( b->GetLinearVelocity() ) / records[body].timeScale;
+	state.angularVelocity = FromJoltDirection( b->GetAngularVelocity() ) / records[body].timeScale;
 	state.awake = b->IsActive();
 }
 
@@ -414,32 +529,271 @@ void idPhysicsWorldLocal::Step( float seconds, const idVec3 &gravity ) {
 
 	physicsSystem->SetGravity( ToJolt( gravity ) );
 
+	for ( bodyRecord_t &record : records ) {
+		if ( record.body != NULL && record.moveTo ) {
+			record.body->MoveKinematic( record.targetPosition, record.targetRotation, seconds );
+			physicsSystem->GetBodyInterfaceNoLock().ActivateBody( record.body->GetID() );
+		}
+	}
+
 	for ( i = 0; i < steps; i++ ) {
 		// Jolt forgets forces after each update
 		for ( bodyRecord_t &record : records ) {
-			if ( record.body == NULL || !record.body->IsActive() ) {
+			if ( record.body == NULL || !record.body->IsActive() || !record.body->IsDynamic() ) {
 				continue;
 			}
-			JPH::Vec3 force = record.force;
-			if ( record.parms.gravity == gravity ) {
+			const float scale = Square( record.timeScale );
+			JPH::Vec3 force = record.force * scale;
+			if ( record.parms.gravity == gravity && scale == 1.0f ) {
 				record.body->GetMotionProperties()->SetGravityFactor( 1.0f );
 			} else {
 				record.body->GetMotionProperties()->SetGravityFactor( 0.0f );
-				force += record.parms.mass * ToJolt( record.parms.gravity );
+				force += record.parms.mass * scale * ToJolt( record.parms.gravity );
 			}
 			record.body->AddForce( force );
-			record.body->AddTorque( record.torque );
+			record.body->AddTorque( record.torque * scale );
 		}
 		JPH::EPhysicsUpdateError error = physicsSystem->Update( seconds / steps, 1, tempAllocator, jobSystem );
 		if ( error != JPH::EPhysicsUpdateError::None ) {
 			idLib::common->DWarning( "too many colliding bodies" );
 		}
+		UpdateJointFriction( seconds / steps );
 	}
 
 	for ( bodyRecord_t &record : records ) {
 		record.force = JPH::Vec3::sZero();
 		record.torque = JPH::Vec3::sZero();
+		if ( record.moveTo ) {
+			record.moveTo = false;
+			if ( record.body != NULL ) {
+				record.body->SetLinearVelocity( JPH::Vec3::sZero() );
+				record.body->SetAngularVelocity( JPH::Vec3::sZero() );
+			}
+		}
 	}
+}
+
+/*
+================
+JoltPlaneAxis
+
+  returns axis[1], made perpendicular to axis[0]
+================
+*/
+static JPH::Vec3 JoltPlaneAxis( const idMat3 &axis ) {
+	idVec3 plane = axis[1] - ( axis[1] * axis[0] ) * axis[0];
+	if ( plane.Normalize() < 1e-3f ) {
+		idVec3 other;
+		axis[0].NormalVectors( plane, other );
+	}
+	return ToJoltDirection( plane );
+}
+
+/*
+================
+JoltHalfAngle
+================
+*/
+static float JoltHalfAngle( float degrees ) {
+	return idMath::ClampFloat( 0.0f, JPH::JPH_PI, DEG2RAD( degrees ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::AddJoint
+
+  Jolt's limits are relative to the first body, so its bodies are the other way around
+================
+*/
+int idPhysicsWorldLocal::AddJoint( const physicsJoint_t &parms ) {
+	int index;
+	JPH::Ref<JPH::TwoBodyConstraint> constraint;
+	JPH::Body &body1 = ( parms.body2 != -1 ) ? *records[parms.body2].body : JPH::Body::sFixedToWorld;
+	JPH::Body &body2 = *records[parms.body1].body;
+	const JPH::Vec3 point1 = ToJolt( parms.anchor2 ) - body1.GetShape()->GetCenterOfMass();
+	const JPH::Vec3 point2 = ToJolt( parms.anchor1 ) - body2.GetShape()->GetCenterOfMass();
+	const JPH::Vec3 main1 = ToJoltDirection( parms.axis2[0] );
+	const JPH::Vec3 main2 = ToJoltDirection( parms.axis1[0] );
+	const JPH::Vec3 plane1 = JoltPlaneAxis( parms.axis2 );
+	const JPH::Vec3 plane2 = JoltPlaneAxis( parms.axis1 );
+
+	switch( parms.type ) {
+		case PHYSICSJOINT_FIXED: {
+			JPH::FixedConstraintSettings settings;
+			settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+			settings.mPoint1 = point1;
+			settings.mPoint2 = point2;
+			settings.mAxisX1 = main1;
+			settings.mAxisX2 = main2;
+			settings.mAxisY1 = plane1;
+			settings.mAxisY2 = plane2;
+			constraint = settings.Create( body1, body2 );
+			break;
+		}
+		case PHYSICSJOINT_BALL: {
+			JPH::SwingTwistConstraintSettings settings;
+			settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+			settings.mPosition1 = point1;
+			settings.mPosition2 = point2;
+			settings.mTwistAxis1 = main1;
+			settings.mTwistAxis2 = main2;
+			settings.mPlaneAxis1 = plane1;
+			settings.mPlaneAxis2 = plane2;
+			settings.mSwingType = parms.pyramid ? JPH::ESwingType::Pyramid : JPH::ESwingType::Cone;
+			settings.mPlaneHalfConeAngle = JoltHalfAngle( parms.limit[0] );
+			settings.mNormalHalfConeAngle = JoltHalfAngle( parms.limit[1] );
+			settings.mTwistMinAngle = parms.noTwist ? 0.0f : -JPH::JPH_PI;
+			settings.mTwistMaxAngle = parms.noTwist ? 0.0f : JPH::JPH_PI;
+			constraint = settings.Create( body1, body2 );
+			break;
+		}
+		case PHYSICSJOINT_HINGE: {
+			JPH::HingeConstraintSettings settings;
+			settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+			settings.mPoint1 = point1;
+			settings.mPoint2 = point2;
+			settings.mHingeAxis1 = main1;
+			settings.mHingeAxis2 = main2;
+			settings.mNormalAxis1 = plane1;
+			settings.mNormalAxis2 = plane2;
+			settings.mLimitsMax = Max( JoltHalfAngle( parms.limit[0] ), 0.001f );
+			settings.mLimitsMin = -settings.mLimitsMax;
+			constraint = settings.Create( body1, body2 );
+			break;
+		}
+		case PHYSICSJOINT_SLIDER: {
+			JPH::SliderConstraintSettings settings;
+			settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+			settings.mPoint1 = point1;
+			settings.mPoint2 = point2;
+			settings.mSliderAxis1 = main1;
+			settings.mSliderAxis2 = main2;
+			settings.mNormalAxis1 = plane1;
+			settings.mNormalAxis2 = plane2;
+			constraint = settings.Create( body1, body2 );
+			break;
+		}
+		case PHYSICSJOINT_DISTANCE: {
+			JPH::DistanceConstraintSettings settings;
+			settings.mSpace = JPH::EConstraintSpace::LocalToBodyCOM;
+			settings.mPoint1 = point1;
+			settings.mPoint2 = point2;
+			settings.mMinDistance = parms.limit[0] * UNITS_TO_METERS;
+			settings.mMaxDistance = Max( parms.limit[0], parms.limit[1] ) * UNITS_TO_METERS;
+			constraint = settings.Create( body1, body2 );
+			break;
+		}
+	}
+	if ( constraint == NULL ) {
+		return -1;
+	}
+	// the default isn't enough for long chains of joints
+	constraint->SetNumVelocityStepsOverride( JOINT_VELOCITY_STEPS );
+	constraint->SetNumPositionStepsOverride( JOINT_POSITION_STEPS );
+	physicsSystem->AddConstraint( constraint );
+
+	if ( freeJoints.empty() ) {
+		index = (int)joints.size();
+		joints.push_back( jointRecord_t() );
+	} else {
+		index = freeJoints.back();
+		freeJoints.pop_back();
+	}
+	joints[index].constraint = constraint;
+	joints[index].parms = parms;
+	joints[index].friction = 0.0f;
+	records[parms.body1].joints.push_back( index );
+	if ( parms.body2 != -1 ) {
+		records[parms.body2].joints.push_back( index );
+	}
+	return index;
+}
+
+/*
+================
+idPhysicsWorldLocal::RemoveJoint
+================
+*/
+void idPhysicsWorldLocal::RemoveJoint( int joint ) {
+	int i;
+
+	if ( joints[joint].constraint == NULL ) {
+		return;
+	}
+	for ( i = 0; i < 2; i++ ) {
+		const int body = ( i == 0 ) ? joints[joint].parms.body1 : joints[joint].parms.body2;
+		if ( body != -1 ) {
+			JPH::Array<int> &list = records[body].joints;
+			list.erase( std::find( list.begin(), list.end(), joint ) );
+		}
+	}
+	physicsSystem->RemoveConstraint( joints[joint].constraint );
+	joints[joint].constraint = NULL;
+	freeJoints.push_back( joint );
+}
+
+/*
+================
+idPhysicsWorldLocal::SetJointFriction
+================
+*/
+void idPhysicsWorldLocal::SetJointFriction( int joint, float friction ) {
+	joints[joint].friction = friction;
+}
+
+/*
+================
+idPhysicsWorldLocal::SetJointMotor
+================
+*/
+void idPhysicsWorldLocal::SetJointMotor( int joint, bool enable, float speed ) {
+	if ( joints[joint].parms.type != PHYSICSJOINT_HINGE ) {
+		return;
+	}
+	JPH::HingeConstraint *hinge = static_cast<JPH::HingeConstraint *>( joints[joint].constraint.GetPtr() );
+	hinge->SetMotorState( enable ? JPH::EMotorState::Velocity : JPH::EMotorState::Off );
+	hinge->SetTargetAngularVelocity( speed * records[ joints[joint].parms.body1 ].timeScale );
+}
+
+/*
+================
+idPhysicsWorldLocal::UpdateJointFriction
+
+  uses the forces of the last step for the next one
+================
+*/
+void idPhysicsWorldLocal::UpdateJointFriction( float seconds ) {
+	for ( jointRecord_t &joint : joints ) {
+		if ( joint.constraint == NULL || !records[joint.parms.body1].body->IsActive() ) {
+			continue;
+		}
+		if ( joint.parms.type == PHYSICSJOINT_BALL ) {
+			JPH::SwingTwistConstraint *ball = static_cast<JPH::SwingTwistConstraint *>( joint.constraint.GetPtr() );
+			const float force = ball->GetTotalLambdaPosition().Length() * UNITS_TO_METERS;
+			const float torque = joint.parms.noTwist ? ball->GetTotalLambdaTwist() : 0.0f;
+			ball->SetMaxFrictionTorque( joint.friction * idMath::Sqrt( Square( force ) + Square( torque ) ) / seconds );
+		} else if ( joint.parms.type == PHYSICSJOINT_HINGE ) {
+			JPH::HingeConstraint *hinge = static_cast<JPH::HingeConstraint *>( joint.constraint.GetPtr() );
+			const float force = hinge->GetTotalLambdaPosition().Length() * UNITS_TO_METERS;
+			const float torque = hinge->GetTotalLambdaRotation().Length();
+			hinge->SetMaxFrictionTorque( joint.friction * idMath::Sqrt( Square( force ) + Square( torque ) ) / seconds );
+		}
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::JointPreventsCollision
+================
+*/
+bool idPhysicsWorldLocal::JointPreventsCollision( int body1, int body2 ) const {
+	for ( int index : records[body1].joints ) {
+		const physicsJoint_t &joint = joints[index].parms;
+		if ( !joint.collide && ( joint.body1 == body2 || joint.body2 == body2 ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /*
@@ -453,11 +807,26 @@ bool idPhysicsWorldLocal::CanCollide( const JPH::CollisionGroup &group1, const J
 	const physicsBody_t &a = records[ group1.GetSubGroupID() ].parms;
 	const physicsBody_t &b = records[ group2.GetSubGroupID() ].parms;
 
-	if ( a.entityNum == b.entityNum || a.teamNum == b.teamNum || a.ownerNum == b.entityNum || b.ownerNum == a.entityNum ) {
-		return false;
-	}
-	if ( a.ownerNum != -1 && a.ownerNum == b.ownerNum ) {
-		return false;
+	if ( a.entityNum == b.entityNum ) {
+		if ( !a.selfCollision || !b.selfCollision || JointPreventsCollision( (int)group1.GetSubGroupID(), (int)group2.GetSubGroupID() ) ) {
+			return false;
+		}
+	} else {
+		if ( a.teamNum == b.teamNum || a.ownerNum == b.entityNum || b.ownerNum == a.entityNum ) {
+			return false;
+		}
+		if ( a.ownerNum != -1 && a.ownerNum == b.ownerNum ) {
+			return false;
+		}
+		if ( a.world || b.world ) {
+			const int moving = (int)( a.world ? group2 : group1 ).GetSubGroupID();
+			for ( int index : records[moving].joints ) {
+				const physicsJoint_t &joint = joints[index].parms;
+				if ( !joint.collide && joint.body1 == moving && ( joint.body2 == -1 || records[joint.body2].parms.entityNum == -1 ) ) {
+					return false;		// attached to the level
+				}
+			}
+		}
 	}
 	return ( a.mass > 0.0f && ( a.clipMask & b.contents ) ) || ( b.mass > 0.0f && ( b.clipMask & a.contents ) );
 }
@@ -513,9 +882,11 @@ void idPhysicsWorldLocal::AddCollision( const JPH::Body &body, const JPH::Body &
 	physicsCollision_t collision;
 	const physicsBody_t &parms = Record( other ).parms;
 
-	collision.velocity = FromJolt( body.GetPointVelocity( point ) - other.GetPointVelocity( point ) );
+	const float timeScale = Record( body ).timeScale;
+
+	collision.velocity = FromJolt( body.GetPointVelocity( point ) - other.GetPointVelocity( point ) ) / timeScale;
 	collision.body = (int)body.GetUserData();
-	collision.impulse = impulse * METERS_TO_UNITS;
+	collision.impulse = impulse * METERS_TO_UNITS / timeScale;
 	collision.otherMoves = other.IsDynamic();
 
 	memset( &collision.c, 0, sizeof( collision.c ) );

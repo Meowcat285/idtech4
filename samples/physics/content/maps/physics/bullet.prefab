@@ -1,0 +1,39 @@
+prefab bullet {
+	version	1
+	brush {
+		id	be4e69958d372415
+		side	1 0 0 -242 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 240 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	b77ea51e8c8bd285
+		side	1 0 0 232 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -240 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	entity bullet {
+		id	f0c1e0dfd0aa48b1
+		classname	moveable
+		origin	-160 0 64
+		model	bullet
+		nodrop	1
+		init_velocity	4000 0 0
+		mass	2
+		brush {
+			id	b891cccfded3d67b
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+}

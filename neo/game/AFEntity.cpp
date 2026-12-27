@@ -240,6 +240,7 @@ void idChain::Spawn( void ) {
 	physicsObj.SetSelf( this );
 	physicsObj.SetGravity( gameLocal.GetGravity() );
 	physicsObj.SetClipMask( MASK_SOLID | CONTENTS_BODY );
+	physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
 	SetPhysics( &physicsObj );
 
 	BuildChain( "link", origin, linkLength, linkWidth, density, numLinks, !drop );
