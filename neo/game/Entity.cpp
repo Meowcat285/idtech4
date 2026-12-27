@@ -480,6 +480,7 @@ idEntity::idEntity() {
 	memset( &refSound, 0, sizeof( refSound ) );
 
 	mpGUIState = -1;
+	owningPlayer = 0;
 }
 
 /*
@@ -713,6 +714,7 @@ void idEntity::Save( idSaveGame *savefile ) const {
 	}
 
 	savefile->WriteInt( mpGUIState );
+	savefile->WriteInt( owningPlayer );
 }
 
 /*
@@ -773,6 +775,7 @@ void idEntity::Restore( idRestoreGame *savefile ) {
 	}
 
 	savefile->ReadInt( mpGUIState );
+	savefile->ReadInt( owningPlayer );
 
 	// restore must retrieve modelDefHandle from the renderer
 	if ( modelDefHandle != -1 ) {
@@ -4446,10 +4449,38 @@ void idEntity::ReadGUIFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
+idEntity::GetOwningPlayer
+================
+*/
+idPlayer *idEntity::GetOwningPlayer( void ) const {
+	if ( IsType( idPlayer::Type ) ) {
+		return static_cast<idPlayer *>( const_cast<idEntity *>( this ) );
+	}
+	idEntity *ent = gameLocal.entities[ owningPlayer & ( MAX_GENTITIES - 1 ) ];
+	if ( owningPlayer && ent && gameLocal.GetSpawnId( ent ) == owningPlayer && ent->IsType( idPlayer::Type ) ) {
+		return static_cast<idPlayer *>( ent );
+	}
+	return NULL;
+}
+
+/*
+================
 idEntity::WriteToSnapshot
+
+For classes that don't send more than their position
 ================
 */
 void idEntity::WriteToSnapshot( idBitMsgDelta &msg ) const {
+	const idVec3 &origin = GetPhysics()->GetOrigin();
+	const idCQuat quat = GetPhysics()->GetAxis().ToCQuat();
+
+	msg.WriteFloat( origin.x );
+	msg.WriteFloat( origin.y );
+	msg.WriteFloat( origin.z );
+	msg.WriteFloat( quat.x );
+	msg.WriteFloat( quat.y );
+	msg.WriteFloat( quat.z );
+	WriteBindToSnapshot( msg );
 }
 
 /*
@@ -4458,6 +4489,21 @@ idEntity::ReadFromSnapshot
 ================
 */
 void idEntity::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+	idVec3	origin;
+	idCQuat	quat;
+
+	origin.x = msg.ReadFloat();
+	origin.y = msg.ReadFloat();
+	origin.z = msg.ReadFloat();
+	quat.x = msg.ReadFloat();
+	quat.y = msg.ReadFloat();
+	quat.z = msg.ReadFloat();
+	if ( !bindMaster && ( origin != GetPhysics()->GetOrigin() || msg.HasChanged() ) ) {
+		// an entity that is bound follows its master
+		SetOrigin( origin );
+		SetAxis( quat.ToMat3() );
+	}
+	ReadBindFromSnapshot( msg );
 }
 
 /*

@@ -3253,6 +3253,8 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		SetPhysics( &physicsObj );
 		physicsObj.EnableClip();
 		SetCombatContents( true );
+		// it starts again like the one of the server
+		ResetScript();
 	} else if ( health < oldHealth && health > 0 ) {
 		lastDmgTime = gameLocal.time;
 		if ( !stateHitch ) {

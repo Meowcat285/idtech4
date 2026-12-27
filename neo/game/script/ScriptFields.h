@@ -48,7 +48,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	AngelScript doesn't know this syntax, so the descriptions are read and
 	replaced by spaces before it compiles a file. That keeps the line and column
-	of everything else.
+	of everything else. The words for multiplayer games in ScriptNetwork.h are read
+	in the same way.
 
 ===============================================================================
 */
@@ -58,6 +59,7 @@ class asIScriptModule;
 class asIScriptObject;
 class asITypeInfo;
 class idDeclBlock;
+class idScriptNetwork;
 
 typedef struct scriptField_s {
 	idStr					className;
@@ -74,8 +76,9 @@ class idScriptFields {
 public:
 	void					Clear( void ) { fields.Clear(); }
 
-							// returns false after an error, which goes to the messages of the script engine
-	bool					ReadFile( asIScriptEngine *engine, const char *fileName, char *text, int length );
+							// Returns false after an error, which goes to the messages of the script engine. What
+							// is about multiplayer games goes to the network object, see ScriptNetwork.h
+	bool					ReadFile( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network );
 							// checks the types of the variables after the module is compiled, returns false after an error
 	bool					FindTypes( asIScriptModule *module );
 
@@ -103,5 +106,15 @@ private:
 	const scriptField_t *	FindField( const asITypeInfo *type, const char *member ) const;
 	bool					SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const;
 };
+
+// also used for the values that go over the network
+
+							// returns -1 if the class has no such variable
+int							Fields_FindProperty( const asITypeInfo *type, const char *name );
+							// return NULL if it isn't a handle to a class of this kind
+asITypeInfo *				Fields_EntityClass( asIScriptEngine *engine, int typeId );
+asITypeInfo *				Fields_DeclClass( asIScriptEngine *engine, int typeId );
+bool						Fields_IsType( asIScriptEngine *engine, int typeId, const char *name );
+bool						Fields_IsEnum( const asITypeInfo *type );
 
 #endif /* !__SCRIPTFIELDS_H__ */

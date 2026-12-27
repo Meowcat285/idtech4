@@ -1860,6 +1860,15 @@ int idGameLocal::GetNextClientNum( int _current ) const {
 
 /*
 ================
+idGameLocal::IsShownHere
+================
+*/
+bool idGameLocal::IsShownHere( void ) const {
+	return isClient || !isMultiplayer || !cvarSystem->GetCVarInteger( "net_serverDedicated" );
+}
+
+/*
+================
 idGameLocal::GetLocalPlayer
 
 Nothing in the game tic should EVER make a decision based on what the

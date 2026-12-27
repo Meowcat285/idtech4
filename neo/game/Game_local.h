@@ -98,7 +98,7 @@ extern const int NUM_RENDER_PORTAL_BITS;
 ===============================================================================
 */
 typedef struct entityState_s {
-	int						entityNumber;
+	int						entityNumber;			// + MAX_GENTITIES for the state of the script class
 	idBitMsg				state;
 	byte					stateBuf[MAX_ENTITY_STATE_SIZE];
 	struct entityState_s *	next;
@@ -111,12 +111,16 @@ typedef struct snapshot_s {
 	struct snapshot_s *		next;
 } snapshot_t;
 
-const int MAX_EVENT_PARAM_SIZE		= 128;
+const int MAX_EVENT_PARAM_SIZE		= 512;
+
+// every entity has a state for its C++ class and one for its script class
+const int NUM_ENTITY_STATES			= 2 * MAX_GENTITIES;
 
 typedef struct entityNetEvent_s {
 	int						spawnId;
 	int						event;
 	int						time;
+	int						clientNum;				// client that sent it to the server
 	int						paramsSize;
 	byte					paramsBuf[MAX_EVENT_PARAM_SIZE];
 	struct entityNetEvent_s	*next;
@@ -160,7 +164,6 @@ class idEventQueue {
 public:
 	typedef enum {
 		OUTOFORDER_IGNORE,
-		OUTOFORDER_DROP,
 		OUTOFORDER_SORT
 	} outOfOrderBehaviour_t;
 
@@ -173,7 +176,6 @@ public:
 	void					Init();
 	void					Enqueue( entityNetEvent_t* event, outOfOrderBehaviour_t oooBehaviour );
 	entityNetEvent_t *		Dequeue( void );
-	entityNetEvent_t *		RemoveLast( void );
 
 	entityNetEvent_t *		Start( void ) { return start; }
 
@@ -448,6 +450,8 @@ public:
 	idPlayer *				GetClientByCmdArgs( const idCmdArgs &args ) const;
 
 	idPlayer *				GetLocalPlayer() const;
+							// false on a dedicated server, where nobody sees or hears anything
+	bool					IsShownHere( void ) const;
 
 	void					SpreadLocations();
 	idLocationEntity *		LocationForPoint( const idVec3 &point );	// May return NULL
@@ -468,6 +472,8 @@ public:
 
 private:
 	void					UpdateFrameLength( void );
+	void					WriteScriptsToSnapshot( int clientNum, snapshot_t *snapshot, idBitMsg &msg );
+	void					ReadScriptsFromSnapshot( int clientNum, snapshot_t *snapshot, const idBitMsg &msg );
 
 	const static int		INITIAL_SPAWN_COUNT = 1;
 	const static int		INTERNAL_SAVEGAME_VERSION = 3; // DG: added this for >= 1305 savegames
@@ -501,7 +507,7 @@ private:
 
 	idList<int>				clientDeclRemap[MAX_CLIENTS][DECL_MAX_TYPES];
 
-	entityState_t *			clientEntityStates[MAX_CLIENTS][MAX_GENTITIES];
+	entityState_t *			clientEntityStates[MAX_CLIENTS][NUM_ENTITY_STATES];
 	int						clientPVS[MAX_CLIENTS][ENTITY_PVS_SIZE];
 	snapshot_t *			clientSnapshots[MAX_CLIENTS];
 	idBlockAlloc<entityState_t,256>entityStateAllocator;

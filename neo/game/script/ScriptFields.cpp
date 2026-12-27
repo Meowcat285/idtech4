@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptFields.h"
+#include "script/ScriptNetwork.h"
 #include "script/ScriptDecl.h"
 
 /*
@@ -47,15 +48,18 @@ If you have questions concerning this license or the applicable additional terms
 
 class idFieldReader {
 public:
-							idFieldReader( asIScriptEngine *engine, const char *fileName, char *text, int length );
+							idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network );
 
 	bool					Read( idList<scriptField_t> &fields );
 
 private:
 	asIScriptEngine *		engine;
 	const char *			fileName;
-	char *					text;
-	int						length;
+	idStr &					text;
+	const int				length;
+	idScriptNetwork &		network;
+	idList<int>				remoteFunctions;	// offsets behind the opening braces of remote functions
+	int						firstFunction;		// index of the first one of this file
 
 	int						next;			// offset behind the token
 	int						start;			// offset of the token
@@ -68,8 +72,11 @@ private:
 	void					Position( int offset, int &line, int &column ) const;
 	void					Error( const char *message );
 	bool					ReadNumber( float &value );
-	void					ReadField( const char *className, scriptField_t &field );
-	void					ReadMember( scriptField_t &field );
+	void					Blank( int first, int last );
+	void					ReadAttribute( const char *className, idList<scriptField_t> &fields );
+	void					ReadField( scriptField_t &field, bool &replicated );
+	bool					ReadMember( idStr &name );
+	bool					ReadFunction( idStr &name );
 };
 
 /*
@@ -77,11 +84,11 @@ private:
 idFieldReader::idFieldReader
 ================
 */
-idFieldReader::idFieldReader( asIScriptEngine *engine, const char *fileName, char *text, int length ) {
+idFieldReader::idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network ) :
+	text( text ), length( text.Length() ), network( network ) {
 	this->engine	= engine;
 	this->fileName	= fileName;
-	this->text		= text;
-	this->length	= length;
+	firstFunction	= network.NumFunctions();
 	next			= 0;
 	start			= 0;
 	tokenClass		= asTC_UNKNOWN;
@@ -100,7 +107,7 @@ bool idFieldReader::ReadToken( void ) {
 	asUINT	size;
 
 	for( start = next; start < length; start = next ) {
-		tokenClass = engine->ParseToken( text + start, length - start, &size );
+		tokenClass = engine->ParseToken( text.c_str() + start, length - start, &size );
 		next = start + Max( (int)size, 1 );
 		if ( tokenClass != asTC_WHITESPACE && tokenClass != asTC_COMMENT ) {
 			isString = ( tokenClass == asTC_VALUE && ( text[ start ] == '"' || text[ start ] == '\'' ) );
@@ -174,12 +181,29 @@ bool idFieldReader::ReadNumber( float &value ) {
 
 /*
 ================
-idFieldReader::ReadField
+idFieldReader::Blank
 
-Reads what is between the brackets, and replaces it by spaces
+Replaces what AngelScript doesn't know by spaces, and keeps the line and column of the rest
 ================
 */
-void idFieldReader::ReadField( const char *className, scriptField_t &field ) {
+void idFieldReader::Blank( int first, int last ) {
+	int i;
+
+	for( i = first; i < last; i++ ) {
+		if ( text[ i ] != '\n' && text[ i ] != '\r' && text[ i ] != '\t' ) {
+			text[ i ] = ' ';
+		}
+	}
+}
+
+/*
+================
+idFieldReader::ReadField
+
+Reads the description and the options of a field
+================
+*/
+void idFieldReader::ReadField( scriptField_t &field, bool &replicated ) {
 	static const struct {
 		const char *	name;
 		fieldType_t		type;
@@ -194,31 +218,20 @@ void idFieldReader::ReadField( const char *className, scriptField_t &field ) {
 		{ "function",	FIELD_FUNCTION,	0 }
 	};
 	const int	numTypes = sizeof( types ) / sizeof( types[ 0 ] );
-	const int	first = start;
-	int			i, last;
+	int			i;
 	bool		hasMin = false, hasMax = false;
 
-	field.className = className;
-	field.fileName = fileName;
-	field.typeGiven = false;
-	field.field = idField();
-	field.field.source = className;
-	Position( start, field.line, field.column );
-
-	ReadToken();
-	if ( token != "field" ) {
-		Error( "expected 'field'" );
-	}
-	last = next;
 	if ( ReadToken() && isString ) {
 		field.field.description = token;
-		last = next;
 		ReadToken();
 	}
 
 	while( !failed && token != "]" ) {
 		if ( token == "" ) {
 			Error( "missing ']'" );
+		} else if ( token == "replicated" && !isString ) {
+			replicated = true;
+			ReadToken();
 		} else if ( token == "min" ) {
 			hasMin = ReadNumber( field.field.valueMin );
 			ReadToken();
@@ -250,7 +263,6 @@ void idFieldReader::ReadField( const char *className, scriptField_t &field ) {
 			}
 		}
 	}
-	last = next;
 
 	if ( hasMin != hasMax ) {
 		// only one side is limited
@@ -262,14 +274,6 @@ void idFieldReader::ReadField( const char *className, scriptField_t &field ) {
 	} else if ( hasMin && !field.field.HasRange() ) {
 		Error( "max has to be greater than min" );
 	}
-
-	if ( !failed ) {
-		for( i = first; i < last; i++ ) {
-			if ( text[ i ] != '\n' && text[ i ] != '\r' && text[ i ] != '\t' ) {
-				text[ i ] = ' ';
-			}
-		}
-	}
 }
 
 /*
@@ -279,18 +283,14 @@ idFieldReader::ReadMember
 Reads the declaration up to the name of the variable, and leaves the rest
 ================
 */
-void idFieldReader::ReadMember( scriptField_t &field ) {
-	idStr name;
-
+bool idFieldReader::ReadMember( idStr &name ) {
+	name = "";
 	while( ReadToken() ) {
-		if ( token == "=" || token == ";" ) {
-			break;
-		}
 		if ( token == "," ) {
-			Error( "a field needs a declaration of its own" );
-			return;
+			Error( "a variable with a description needs a declaration of its own" );
+			return false;
 		}
-		if ( token == "(" || token == "{" || token == "}" || token == "[" ) {
+		if ( token == "=" || token == ";" || token == "(" || token == "{" || token == "}" || token == "[" ) {
 			break;
 		}
 		if ( tokenClass == asTC_IDENTIFIER ) {
@@ -298,15 +298,113 @@ void idFieldReader::ReadMember( scriptField_t &field ) {
 		}
 	}
 	if ( ( token != "=" && token != ";" ) || !name.Length() ) {
-		Error( "expected a variable after the description of a field" );
-		return;
-	}
-
-	field.member = name;
-	if ( !field.field.name.Length() ) {
-		field.field.name = name;
+		Error( "expected a variable after its description" );
+		return false;
 	}
 	next = start;
+	return true;
+}
+
+/*
+================
+idFieldReader::ReadFunction
+
+Reads the declaration up to the opening brace of the function, and leaves the rest
+================
+*/
+bool idFieldReader::ReadFunction( idStr &name ) {
+	int		depth = 0;
+	bool	isVoid = false;
+
+	name = "";
+	while( ReadToken() ) {
+		if ( depth == 0 && token == "void" ) {
+			isVoid = true;
+		} else if ( token == "(" ) {
+			depth++;
+		} else if ( token == ")" ) {
+			depth--;
+		} else if ( depth == 0 && ( token == "{" || token == "}" || token == ";" || token == "=" || token == "[" ) ) {
+			break;
+		} else if ( depth == 0 && tokenClass == asTC_IDENTIFIER && token != "override" && token != "final" ) {
+			name = token;
+		}
+	}
+	if ( token != "{" || text[ start ] != '{' || !name.Length() ) {
+		Error( "expected a function with a body" );
+		return false;
+	}
+	if ( !isVoid ) {
+		Error( va( "'%s' runs on another computer, so it can't return anything", name.c_str() ) );
+		return false;
+	}
+	remoteFunctions.Append( next );
+	next = start;
+	return true;
+}
+
+/*
+================
+idFieldReader::ReadAttribute
+
+Reads what is between brackets, and the declaration that follows
+================
+*/
+void idFieldReader::ReadAttribute( const char *className, idList<scriptField_t> &fields ) {
+	const int			first = start;
+	bool				isField, replicated;
+	remoteTarget_t		target = REMOTE_SERVER;
+	scriptField_t		field;
+	idStr				name;
+
+	field.className = className;
+	field.fileName = fileName;
+	field.typeGiven = false;
+	field.field.source = className;
+	Position( start, field.line, field.column );
+
+	ReadToken();
+	isField = ( token == "field" );
+	replicated = ( token == "replicated" );
+	if ( isField ) {
+		ReadField( field, replicated );
+	} else {
+		if ( token == "client" ) {
+			target = REMOTE_OWNER;
+		} else if ( token == "clients" ) {
+			target = REMOTE_CLIENTS;
+		} else if ( token != "server" && !replicated ) {
+			Error( "expected 'field', 'replicated', 'server', 'client' or 'clients'" );
+		}
+		ReadToken();
+		if ( token != "]" ) {
+			Error( "expected ']'" );
+		}
+	}
+	if ( failed ) {
+		return;
+	}
+	Blank( first, next );
+
+	if ( !isField && !replicated ) {
+		if ( ReadFunction( name ) ) {
+			network.AddFunction( target, className, name, fileName, field.line, field.column );
+		}
+		return;
+	}
+	if ( !ReadMember( name ) ) {
+		return;
+	}
+	if ( replicated ) {
+		network.AddVariable( className, name, fileName, field.line, field.column );
+	}
+	if ( isField ) {
+		field.member = name;
+		if ( !field.field.name.Length() ) {
+			field.field.name = name;
+		}
+		fields.Append( field );
+	}
 }
 
 /*
@@ -315,6 +413,7 @@ idFieldReader::Read
 ================
 */
 bool idFieldReader::Read( idList<scriptField_t> &fields ) {
+	int		i;
 	int		depth = 0;
 	int		classDepth = -1;		// depth of the members of the class
 	bool	inHeader = false;		// between the name of a class and its opening brace
@@ -329,14 +428,7 @@ bool idFieldReader::Read( idList<scriptField_t> &fields ) {
 			continue;
 		}
 		if ( token == "[" && !isString && newStatement && depth == classDepth ) {
-			scriptField_t field;
-			ReadField( className, field );
-			if ( !failed ) {
-				ReadMember( field );
-			}
-			if ( !failed ) {
-				fields.Append( field );
-			}
+			ReadAttribute( className, fields );
 			newStatement = false;
 			continue;
 		}
@@ -364,6 +456,11 @@ bool idFieldReader::Read( idList<scriptField_t> &fields ) {
 			newStatement = true;
 		}
 	}
+
+	// this doesn't start a new line, so errors still have the right one
+	for( i = remoteFunctions.Num() - 1; i >= 0; i-- ) {
+		text.Insert( va( " if ( ::__native::CallRemote( this.__id, %d ) ) { return; }", firstFunction + i ), remoteFunctions[ i ] );
+	}
 	return !failed;
 }
 
@@ -378,11 +475,9 @@ bool idFieldReader::Read( idList<scriptField_t> &fields ) {
 /*
 ================
 Fields_FindProperty
-
-Returns -1 if the class has no such variable
 ================
 */
-static int Fields_FindProperty( const asITypeInfo *type, const char *name ) {
+int Fields_FindProperty( const asITypeInfo *type, const char *name ) {
 	asUINT			i;
 	const char *	propertyName;
 
@@ -429,7 +524,7 @@ static asITypeInfo *Fields_HandleClass( asIScriptEngine *engine, int typeId, con
 Fields_EntityClass
 ================
 */
-static asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
+asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
 	return Fields_HandleClass( engine, typeId, "idEntity" );
 }
 
@@ -438,7 +533,7 @@ static asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
 Fields_DeclClass
 ================
 */
-static asITypeInfo *Fields_DeclClass( asIScriptEngine *engine, int typeId ) {
+asITypeInfo *Fields_DeclClass( asIScriptEngine *engine, int typeId ) {
 	return Fields_HandleClass( engine, typeId, "idDecl" );
 }
 
@@ -463,7 +558,7 @@ static int Fields_ElementType( asIScriptEngine *engine, int typeId ) {
 Fields_IsType
 ================
 */
-static bool Fields_IsType( asIScriptEngine *engine, int typeId, const char *name ) {
+bool Fields_IsType( asIScriptEngine *engine, int typeId, const char *name ) {
 	return typeId == engine->GetTypeIdByDecl( name );
 }
 
@@ -472,7 +567,7 @@ static bool Fields_IsType( asIScriptEngine *engine, int typeId, const char *name
 Fields_IsEnum
 ================
 */
-static bool Fields_IsEnum( const asITypeInfo *type ) {
+bool Fields_IsEnum( const asITypeInfo *type ) {
 	return type && ( type->GetFlags() & asOBJ_ENUM );
 }
 
@@ -549,8 +644,8 @@ static idStr Fields_GetText( asIScriptEngine *engine, const void *address, int t
 idScriptFields::ReadFile
 ================
 */
-bool idScriptFields::ReadFile( asIScriptEngine *engine, const char *fileName, char *text, int length ) {
-	idFieldReader reader( engine, fileName, text, length );
+bool idScriptFields::ReadFile( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network ) {
+	idFieldReader reader( engine, fileName, text, network );
 
 	return reader.Read( fields );
 }
