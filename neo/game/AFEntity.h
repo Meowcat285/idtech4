@@ -319,6 +319,9 @@ idAFEntity_Vehicle
 ===============================================================================
 */
 
+// Something with wheels that a player or a script drives. The wheels aren't bodies of the articulated
+// figure, they are springs below its first body that push it up and move it. See docs/Physics.md
+
 class idAFEntity_Vehicle : public idAFEntity_Base {
 public:
 	CLASS_PROTOTYPE( idAFEntity_Vehicle );
@@ -326,94 +329,48 @@ public:
 							idAFEntity_Vehicle( void );
 
 	void					Spawn( void );
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
+
+	virtual void			Think( void );
+
+							// gets in or out
 	void					Use( idPlayer *player );
 
+							// both from -1 to 1, positive is forward and to the right. Has no effect while a player drives
+	void					Drive( float throttle, float steering );
+
 protected:
-	idPlayer *				player;
+	typedef struct vehicleWheel_s {
+		jointHandle_t		joint;
+		idVec3				origin;				// relative to the first body, when the vehicle stands
+		float				steering;			// 1 = turns with the front wheels, -1 = the other way
+		bool				driven;
+		float				angle;				// how far it has rolled, in radians
+		idAFConstraint_Suspension *	suspension;	// owned by the physics
+	} vehicleWheel_t;
+
+	idEntityPtr<idPlayer>	player;
 	jointHandle_t			eyesJoint;
 	jointHandle_t			steeringWheelJoint;
+	idList<vehicleWheel_t>	wheels;
+	idMat3					wheelAxis;			// of the vehicle, relative to the first body
 	float					wheelRadius;
+	float					wheelWidth;
 	float					steerAngle;
-	float					steerSpeed;
+	float					driveThrottle;		// set by Drive
+	float					driveSteering;
+	float					stillTime;			// seconds since it moved
 	const idDeclParticle *	dustSmoke;
 
-	float					GetSteerAngle( void );
-};
+	int						FindWheel( jointHandle_t joint, const char *key ) const;
+	void					AddSuspensions( void );
+	float					GetSpeed( void ) const;
+	void					LeavePlayer( idPlayer *other );
+	void					UpdateWheels( float speed );
 
-
-/*
-===============================================================================
-
-idAFEntity_VehicleSimple
-
-===============================================================================
-*/
-
-class idAFEntity_VehicleSimple : public idAFEntity_Vehicle {
-public:
-	CLASS_PROTOTYPE( idAFEntity_VehicleSimple );
-
-							idAFEntity_VehicleSimple( void );
-							~idAFEntity_VehicleSimple( void );
-
-	void					Spawn( void );
-	virtual void			Think( void );
-
-protected:
-	idClipModel *			wheelModel;
-	idAFConstraint_Suspension *	suspension[4];
-	jointHandle_t			wheelJoints[4];
-	float					wheelAngles[4];
-};
-
-
-/*
-===============================================================================
-
-idAFEntity_VehicleFourWheels
-
-===============================================================================
-*/
-
-class idAFEntity_VehicleFourWheels : public idAFEntity_Vehicle {
-public:
-	CLASS_PROTOTYPE( idAFEntity_VehicleFourWheels );
-
-							idAFEntity_VehicleFourWheels( void );
-
-	void					Spawn( void );
-	virtual void			Think( void );
-
-protected:
-	idAFBody *				wheels[4];
-	idAFConstraint_Hinge *	steering[2];
-	jointHandle_t			wheelJoints[4];
-	float					wheelAngles[4];
-};
-
-
-/*
-===============================================================================
-
-idAFEntity_VehicleSixWheels
-
-===============================================================================
-*/
-
-class idAFEntity_VehicleSixWheels : public idAFEntity_Vehicle {
-public:
-	CLASS_PROTOTYPE( idAFEntity_VehicleSixWheels );
-
-							idAFEntity_VehicleSixWheels( void );
-
-	void					Spawn( void );
-	virtual void			Think( void );
-
-private:
-	idAFBody *				wheels[6];
-	idAFConstraint_Hinge *	steering[4];
-	jointHandle_t			wheelJoints[6];
-	float					wheelAngles[6];
+	void					Event_Drive( float throttle, float steering );
+	void					Event_GetSpeed( void );
 };
 
 

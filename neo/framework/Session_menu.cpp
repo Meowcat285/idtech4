@@ -737,6 +737,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 
 		if ( !idStr::Icmp( cmd, "resetdefaults" ) ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "exec default.cfg" );
+			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "bindDefaults" );
 			guiMainMenu->SetKeyBindingNames();
 			continue;
 		}
@@ -883,6 +884,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, args.Argv( icmd++ ) );
 			if ( idStr::Icmp( "cvar_restart", args.Argv( icmd - 1 ) ) == 0 ) {
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "exec default.cfg" );
+				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "bindDefaults" );
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "setMachineSpec\n" );
 
 				//Make sure that any r_brightness changes take effect

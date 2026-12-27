@@ -4096,9 +4096,23 @@ idAFConstraint_Suspension::idAFConstraint_Suspension( void ) {
 	motorEnabled = false;
 	motorForce = 0.0f;
 	motorVelocity = 0.0f;
+	brakeForce = 0.0f;
+	wheelRadius = 0.0f;
+	wheelWidth = 0.0f;
 	wheelModel = NULL;
+	wheelOffset.Zero();
 	memset( &trace, 0, sizeof( trace ) );
+	trace.fraction = 1.0f;
 	epsilon = LCP_EPSILON;
+}
+
+/*
+================
+idAFConstraint_Suspension::~idAFConstraint_Suspension
+================
+*/
+idAFConstraint_Suspension::~idAFConstraint_Suspension( void ) {
+	delete wheelModel;
 }
 
 /*
@@ -4106,13 +4120,24 @@ idAFConstraint_Suspension::idAFConstraint_Suspension( void ) {
 idAFConstraint_Suspension::Setup
 ================
 */
-void idAFConstraint_Suspension::Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, idClipModel *clipModel ) {
+void idAFConstraint_Suspension::Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, const float radius, const float width ) {
+	static const idVec3 wheelPoly[4] = { idVec3( 2, 2, 0 ), idVec3( 2, -2, 0 ), idVec3( -2, -2, 0 ), idVec3( -2, 2, 0 ) };
+	idTraceModel trm;
+
 	this->name = name;
 	body1 = body;
 	body2 = NULL;
 	localOrigin = ( origin - body->GetWorldOrigin() ) * body->GetWorldAxis().Transpose();
 	localAxis = axis * body->GetWorldAxis().Transpose();
-	wheelModel = clipModel;
+	wheelOffset = localOrigin;
+	wheelRadius = radius;
+	wheelWidth = width;
+
+	// only for the original code
+	trm.SetupPolygon( wheelPoly, 4 );
+	trm.Translate( idVec3( 0, 0, -radius ) );
+	delete wheelModel;
+	wheelModel = new idClipModel( trm );
 }
 
 /*
@@ -4139,12 +4164,47 @@ const idVec3 idAFConstraint_Suspension::GetWheelOrigin( void ) const {
 
 /*
 ================
+idAFConstraint_Suspension::GetWheel
+================
+*/
+void idAFConstraint_Suspension::GetWheel( physicsWheel_t &wheel, physicsWheelControl_t &control ) const {
+	memset( &wheel, 0, sizeof( wheel ) );
+	wheel.origin = localOrigin + suspensionUp * localAxis[2];
+	wheel.axis = localAxis;
+	wheel.travel = suspensionUp + suspensionDown;
+	wheel.radius = wheelRadius;
+	wheel.width = wheelWidth;
+	wheel.stiffness = suspensionKCompress;
+	wheel.damping = suspensionDamping;
+	wheel.friction = friction * physics->GetContactFrictionScale();
+
+	// angles of rotations are the other way around in the engine
+	control.steerAngle = -steerAngle;
+	control.motorSpeed = motorVelocity;
+	control.motorForce = motorEnabled ? motorForce : 0.0f;
+	control.brakeForce = brakeForce;
+}
+
+/*
+================
+idAFConstraint_Suspension::SetWheelState
+================
+*/
+void idAFConstraint_Suspension::SetWheelState( const physicsWheelState_t &state ) {
+	wheelOffset = localOrigin + ( suspensionUp - state.travel ) * localAxis[2];
+	trace.fraction = state.onGround ? Min( state.travel / ( suspensionUp + suspensionDown ), 0.999f ) : 1.0f;
+	trace.c.point = state.point;
+	trace.c.normal = state.normal;
+}
+
+/*
+================
 idAFConstraint_Suspension::Evaluate
 ================
 */
 void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 	float suspensionLength, springLength, compression, dampingForce, springForce;
-	idVec3 origin, start, end, vel1, vel2, springDir, r, frictionDir, motorDir;
+	idVec3 origin, start, end, vel1, vel2, r, frictionDir, motorDir;
 	idMat3 axis;
 	idRotation rotation;
 
@@ -4158,7 +4218,7 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 
 	axis *= rotation.ToMat3();
 
-	gameLocal.clip.Translation( trace, start, end, wheelModel, axis, MASK_SOLID, NULL );
+	gameLocal.clip.Translation( trace, start, end, wheelModel, axis, MASK_SOLID, body1->GetClipModel()->GetEntity() );
 
 	wheelOffset = ( trace.endpos - body1->GetWorldOrigin() ) * body1->GetWorldAxis().Transpose();
 
@@ -4179,11 +4239,10 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 	}
 
 	suspensionLength = suspensionUp + suspensionDown;
-	springDir = trace.endpos - start;
 	springLength = trace.fraction * suspensionLength;
-	dampingForce = suspensionDamping * idMath::Fabs( ( vel2 - vel1 ) * springDir ) / ( 1.0f + springLength * springLength );
+	dampingForce = suspensionDamping * ( ( vel2 - vel1 ) * -axis[2] );
 	compression = suspensionLength - springLength;
-	springForce = compression * compression * suspensionKCompress - dampingForce;
+	springForce = Max( 0.0f, compression * suspensionKCompress - dampingForce );
 
 	r = trace.c.point - body1->GetWorldOrigin();
 	J1.SetSize( 2, 6 );
@@ -4234,7 +4293,7 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 	boxIndex[1] = 0;
 
 
-	if ( motorEnabled ) {
+	if ( motorEnabled || brakeForce > 0.0f ) {
 		// project the motor force direction into the contact plane
 		motorDir = axis[0] - axis[0] * trace.c.normal * axis[0];
 		motorDir.Normalize();
@@ -4245,7 +4304,7 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 		J1.SubVec6(2).SubVec3(0) = -motorDir;
 		J1.SubVec6(2).SubVec3(1) = r.Cross( -motorDir );
 		c1.ChangeSize( 3 );
-		c1[2] = motorVelocity;
+		c1[2] = ( brakeForce > 0.0f ) ? 0.0f : motorVelocity;
 
 		if ( body2 ) {
 			r = trace.c.point - body2->GetWorldOrigin();
@@ -4257,8 +4316,8 @@ void idAFConstraint_Suspension::Evaluate( float invTimeStep ) {
 			c2[2] = 0.0f;
 		}
 
-		lo[2] = -motorForce;
-		hi[2] = motorForce;
+		hi[2] = ( brakeForce > 0.0f ) ? brakeForce : motorForce;
+		lo[2] = -hi[2];
 		boxIndex[2] = -1;
 	}
 }
@@ -4405,6 +4464,7 @@ void idAFBody::Init( void ) {
 	sim.handle					= -1;
 	sim.awake					= false;
 	sim.checked					= false;
+	sim.wheels					= -1;
 	sim.clipModel				= NULL;
 	atRestOrigin				= vec3_zero;
 	atRestAxis					= mat3_identity;
@@ -6325,6 +6385,14 @@ float idPhysics_AF::GetMass( int id ) const {
 	if ( id >= 0 && id < bodies.Num() ) {
 		return bodies[id]->mass;
 	}
+	if ( changedAF ) {
+		// BuildTrees hasn't updated it yet
+		float mass = 0.0f;
+		for ( int i = 0; i < bodies.Num(); i++ ) {
+			mass += bodies[i]->mass;
+		}
+		return ( forceTotalMass > 0.0f ) ? forceTotalMass : mass;
+	}
 	return totalMass;
 }
 
@@ -6472,6 +6540,7 @@ bool idPhysics_AF::IsSimulated( void ) const {
 			case CONSTRAINT_HINGE:
 			case CONSTRAINT_SLIDER:
 			case CONSTRAINT_SPRING:
+			case CONSTRAINT_SUSPENSION:
 				break;
 			default:
 				return false;
@@ -7044,7 +7113,7 @@ idPhysics_AF::Save
 ================
 */
 void idPhysics_AF::Save( idSaveGame *saveFile ) const {
-	int i;
+	int i, num;
 
 	// the articulated figure structure is handled by the owner
 
@@ -7062,9 +7131,16 @@ void idPhysics_AF::Save( idSaveGame *saveFile ) const {
 		saveFile->WriteBool( false );
 	}
 
-	saveFile->WriteInt( constraints.Num() );
+	// the owner adds the wheels again after the figure was restored
+	num = 0;
 	for ( i = 0; i < constraints.Num(); i++ ) {
-		constraints[i]->Save( saveFile );
+		num += ( constraints[i]->type != CONSTRAINT_SUSPENSION );
+	}
+	saveFile->WriteInt( num );
+	for ( i = 0; i < constraints.Num(); i++ ) {
+		if ( constraints[i]->type != CONSTRAINT_SUSPENSION ) {
+			constraints[i]->Save( saveFile );
+		}
 	}
 
 	saveFile->WriteBool( changedAF );

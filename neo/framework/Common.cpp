@@ -3002,6 +3002,7 @@ void idCommonLocal::InitGame( void ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec project.cfg\n" );
 	}
 	cmdSystem->ExecuteCommandBuffer();
+	idKeyInput::SaveDefaults();
 	if ( shipping ) {
 		cmdSystem->SetHidden( hidden );
 	}
@@ -3009,6 +3010,15 @@ void idCommonLocal::InitGame( void ) {
 	// skip the config file if "safe" is on the command line
 	if ( !SafeMode() ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec " CONFIG_FILE "\n" );
+
+		// files from older versions don't start with the defaults, so they lack keys that are newer
+		char *config;
+		if ( fileSystem->ReadFile( CONFIG_FILE, (void **)&config, NULL ) >= 0 ) {
+			if ( strstr( config, "bindDefaults" ) == NULL ) {
+				cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "bindMissingDefaults\n" );
+			}
+			fileSystem->FreeFile( config );
+		}
 	}
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec autoexec.cfg\n" );
 

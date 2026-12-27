@@ -1617,14 +1617,32 @@ void idAFEntity_WithAttachedHead::Event_Activate( idEntity *activator ) {
 */
 
 FIELD_TABLE( idAFEntity_Vehicle )
-	FIELD(			"eyesJoint",			FIELD_STRING,	"eyes",			"joint where the driver's eyes are" )
-	FIELD(			"steeringWheelJoint",	FIELD_STRING,	"steeringWheel",		"joint of the steering wheel" )
-	FIELD(			"wheelRadius",			FIELD_FLOAT,	"20",			"radius of the wheels" )
-	FIELD(			"steerSpeed",			FIELD_FLOAT,	"5",			"how fast the wheels turn, in degrees per frame" )
-	FIELD_OPTIONS(	"smoke_vehicle_dust",	FIELD_DECL,		"muzzlesmoke",	"dust behind the wheels", "particle" )
+	FIELD(			"wheelJoints",			FIELD_STRING,	"",				"joints of all wheels, separated by spaces" )
+	FIELD(			"steeringJoints",		FIELD_STRING,	"",				"joints of the wheels that steer, usually the front wheels" )
+	FIELD(			"rearSteeringJoints",	FIELD_STRING,	"",				"joints of wheels that steer the other way" )
+	FIELD(			"drivenJoints",			FIELD_STRING,	"",				"joints of the wheels with a motor, all of them if it's empty" )
+	FIELD(			"steeringWheelJoint",	FIELD_STRING,	"",				"joint of the steering wheel" )
+	FIELD(			"eyesJoint",			FIELD_STRING,	"eyes",			"joint where the eyes of the driver are" )
+	FIELD(			"wheelRadius",			FIELD_FLOAT,	"16",			"radius of the wheels" )
+	FIELD(			"wheelWidth",			FIELD_FLOAT,	"8",			"width of the wheels" )
+	FIELD(			"wheelFriction",		FIELD_FLOAT,	"1",			"how well the wheels hold on to the ground, 0 for not at all" )
+	FIELD(			"suspensionUp",			FIELD_FLOAT,	"8",			"how far the wheels can move up from where they are in the model" )
+	FIELD(			"suspensionDown",		FIELD_FLOAT,	"10",			"how far they can move down. A longer way makes the suspension softer" )
+	FIELD_RANGE(	"suspensionDamping",	FIELD_FLOAT,	"0.5",			"how fast it stops to swing, from 0 for never to 1 for at once", 0.0f, 1.0f )
+	FIELD(			"maxSpeed",				FIELD_FLOAT,	"600",			"units per second that the motor can reach" )
+	FIELD(			"acceleration",			FIELD_FLOAT,	"300",			"units per second that it gains each second" )
+	FIELD(			"braking",				FIELD_FLOAT,	"800",			"units per second that it loses each second with the brakes" )
+	FIELD_RANGE(	"maxSteerAngle",		FIELD_FLOAT,	"30",			"how far the wheels turn, in degrees", 0.0f, 80.0f )
+	FIELD(			"steerSpeed",			FIELD_FLOAT,	"120",			"how fast they turn, in degrees per second" )
+	FIELD_OPTIONS(	"smoke_vehicle_dust",	FIELD_DECL,		"",				"smoke below the wheels when it accelerates", "particle" )
 END_FIELD_TABLE
 
+const idEventDef EV_Vehicle_Drive( "drive", "ff" );
+const idEventDef EV_Vehicle_GetSpeed( "getSpeed", NULL, 'f' );
+
 CLASS_DECLARATION( idAFEntity_Base, idAFEntity_Vehicle )
+	EVENT( EV_Vehicle_Drive,		idAFEntity_Vehicle::Event_Drive )
+	EVENT( EV_Vehicle_GetSpeed,		idAFEntity_Vehicle::Event_GetSpeed )
 END_CLASS
 
 /*
@@ -1636,9 +1654,13 @@ idAFEntity_Vehicle::idAFEntity_Vehicle( void ) {
 	player				= NULL;
 	eyesJoint			= INVALID_JOINT;
 	steeringWheelJoint	= INVALID_JOINT;
+	wheelAxis.Identity();
 	wheelRadius			= 0.0f;
+	wheelWidth			= 0.0f;
 	steerAngle			= 0.0f;
-	steerSpeed			= 0.0f;
+	driveThrottle		= 0.0f;
+	driveSteering		= 0.0f;
+	stillTime			= 0.0f;
 	dustSmoke			= NULL;
 }
 
@@ -1648,8 +1670,10 @@ idAFEntity_Vehicle::Spawn
 ================
 */
 void idAFEntity_Vehicle::Spawn( void ) {
-	const char *eyesJointName = spawnArgs.GetString( "eyesJoint", "eyes" );
-	const char *steeringWheelJointName = spawnArgs.GetString( "steeringWheelJoint", "steeringWheel" );
+	int i;
+	idList<jointHandle_t> joints;
+	idVec3 origin;
+	idMat3 axis;
 
 	LoadAF();
 
@@ -1659,25 +1683,178 @@ void idAFEntity_Vehicle::Spawn( void ) {
 
 	fl.takedamage = true;
 
-	if ( !eyesJointName[0] ) {
-		gameLocal.Error( "idAFEntity_Vehicle '%s' no eyes joint specified", name.c_str() );
+	if ( af.GetPhysics()->GetNumBodies() == 0 ) {
+		gameLocal.Error( "idAFEntity_Vehicle '%s' has no articulated figure", name.c_str() );
 	}
-	eyesJoint = animator.GetJointHandle( eyesJointName );
-	if ( !steeringWheelJointName[0] ) {
-		gameLocal.Error( "idAFEntity_Vehicle '%s' no steering wheel joint specified", name.c_str() );
+
+	eyesJoint = animator.GetJointHandle( spawnArgs.GetString( "eyesJoint", "eyes" ) );
+	if ( spawnArgs.GetString( "steeringWheelJoint" )[0] ) {
+		steeringWheelJoint = animator.GetJointHandle( spawnArgs.GetString( "steeringWheelJoint" ) );
 	}
-	steeringWheelJoint = animator.GetJointHandle( steeringWheelJointName );
 
-	spawnArgs.GetFloat( "wheelRadius", "20", wheelRadius );
-	spawnArgs.GetFloat( "steerSpeed", "5", steerSpeed );
+	wheelRadius = Max( 1.0f, spawnArgs.GetFloat( "wheelRadius", "16" ) );
+	wheelWidth = Max( 1.0f, spawnArgs.GetFloat( "wheelWidth", "8" ) );
 
-	player = NULL;
-	steerAngle = 0.0f;
+	const idAFBody *body = af.GetPhysics()->GetBody( 0 );
+	const idMat3 toBody = body->GetWorldAxis().Transpose();
+	wheelAxis = renderEntity.axis * toBody;
 
-	const char *smokeName = spawnArgs.GetString( "smoke_vehicle_dust", "muzzlesmoke" );
+	animator.GetJointList( spawnArgs.GetString( "wheelJoints" ), joints );
+	for ( i = 0; i < joints.Num(); i++ ) {
+		vehicleWheel_t wheel;
+		wheel.joint = joints[i];
+		animator.GetJointTransform( wheel.joint, gameLocal.time, origin, axis );
+		wheel.origin = ( renderEntity.origin + origin * renderEntity.axis - body->GetWorldOrigin() ) * toBody;
+		wheel.steering = 0.0f;
+		wheel.driven = false;
+		wheel.angle = 0.0f;
+		wheel.suspension = NULL;
+		wheels.Append( wheel );
+	}
+	if ( wheels.Num() == 0 ) {
+		gameLocal.Error( "idAFEntity_Vehicle '%s' has no 'wheelJoints'", name.c_str() );
+	}
+
+	animator.GetJointList( spawnArgs.GetString( "steeringJoints" ), joints );
+	for ( i = 0; i < joints.Num(); i++ ) {
+		wheels[ FindWheel( joints[i], "steeringJoints" ) ].steering = 1.0f;
+	}
+	animator.GetJointList( spawnArgs.GetString( "rearSteeringJoints" ), joints );
+	for ( i = 0; i < joints.Num(); i++ ) {
+		wheels[ FindWheel( joints[i], "rearSteeringJoints" ) ].steering = -1.0f;
+	}
+	animator.GetJointList( spawnArgs.GetString( "drivenJoints" ), joints );
+	for ( i = 0; i < joints.Num(); i++ ) {
+		wheels[ FindWheel( joints[i], "drivenJoints" ) ].driven = true;
+	}
+	if ( joints.Num() == 0 ) {
+		for ( i = 0; i < wheels.Num(); i++ ) {
+			wheels[i].driven = true;
+		}
+	}
+
+	const char *smokeName = spawnArgs.GetString( "smoke_vehicle_dust" );
 	if ( *smokeName != '\0' ) {
 		dustSmoke = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
 	}
+
+	AddSuspensions();
+
+	BecomeActive( TH_THINK );
+}
+
+/*
+================
+idAFEntity_Vehicle::Save
+================
+*/
+void idAFEntity_Vehicle::Save( idSaveGame *savefile ) const {
+	int i;
+
+	player.Save( savefile );
+	savefile->WriteJoint( eyesJoint );
+	savefile->WriteJoint( steeringWheelJoint );
+	savefile->WriteMat3( wheelAxis );
+	savefile->WriteFloat( wheelRadius );
+	savefile->WriteFloat( wheelWidth );
+	savefile->WriteFloat( steerAngle );
+	savefile->WriteFloat( driveThrottle );
+	savefile->WriteFloat( driveSteering );
+	savefile->WriteFloat( stillTime );
+	savefile->WriteParticle( dustSmoke );
+
+	savefile->WriteInt( wheels.Num() );
+	for ( i = 0; i < wheels.Num(); i++ ) {
+		savefile->WriteJoint( wheels[i].joint );
+		savefile->WriteVec3( wheels[i].origin );
+		savefile->WriteFloat( wheels[i].steering );
+		savefile->WriteBool( wheels[i].driven );
+		savefile->WriteFloat( wheels[i].angle );
+	}
+}
+
+/*
+================
+idAFEntity_Vehicle::Restore
+================
+*/
+void idAFEntity_Vehicle::Restore( idRestoreGame *savefile ) {
+	int i, num;
+
+	player.Restore( savefile );
+	savefile->ReadJoint( eyesJoint );
+	savefile->ReadJoint( steeringWheelJoint );
+	savefile->ReadMat3( wheelAxis );
+	savefile->ReadFloat( wheelRadius );
+	savefile->ReadFloat( wheelWidth );
+	savefile->ReadFloat( steerAngle );
+	savefile->ReadFloat( driveThrottle );
+	savefile->ReadFloat( driveSteering );
+	savefile->ReadFloat( stillTime );
+	savefile->ReadParticle( dustSmoke );
+
+	savefile->ReadInt( num );
+	wheels.SetNum( num );
+	for ( i = 0; i < num; i++ ) {
+		savefile->ReadJoint( wheels[i].joint );
+		savefile->ReadVec3( wheels[i].origin );
+		savefile->ReadFloat( wheels[i].steering );
+		savefile->ReadBool( wheels[i].driven );
+		savefile->ReadFloat( wheels[i].angle );
+		wheels[i].suspension = NULL;
+	}
+	AddSuspensions();
+}
+
+/*
+================
+idAFEntity_Vehicle::FindWheel
+================
+*/
+int idAFEntity_Vehicle::FindWheel( jointHandle_t joint, const char *key ) const {
+	for ( int i = 0; i < wheels.Num(); i++ ) {
+		if ( wheels[i].joint == joint ) {
+			return i;
+		}
+	}
+	gameLocal.Error( "idAFEntity_Vehicle '%s': the joint '%s' of '%s' isn't one of the 'wheelJoints'", name.c_str(), animator.GetJointName( joint ), key );
+	return 0;
+}
+
+/*
+================
+idAFEntity_Vehicle::AddSuspensions
+
+  The springs are as strong as they have to be for the vehicle to stand like in its model
+================
+*/
+void idAFEntity_Vehicle::AddSuspensions( void ) {
+	int i;
+	idAFBody *body = af.GetPhysics()->GetBody( 0 );
+	const float up = Max( 0.0f, spawnArgs.GetFloat( "suspensionUp", "8" ) );
+	const float down = Max( 0.5f, spawnArgs.GetFloat( "suspensionDown", "10" ) );
+	const float massPerWheel = af.GetPhysics()->GetMass() / wheels.Num();
+	const float stiffness = massPerWheel * af.GetPhysics()->GetGravity().Length() / down;
+	const float damping = 2.0f * idMath::ClampFloat( 0.0f, 1.0f, spawnArgs.GetFloat( "suspensionDamping", "0.5" ) ) * idMath::Sqrt( stiffness * massPerWheel );
+
+	for ( i = 0; i < wheels.Num(); i++ ) {
+		idAFConstraint_Suspension *suspension = new idAFConstraint_Suspension();
+		suspension->Setup( va( "suspension%d", i ), body, body->GetWorldOrigin() + wheels[i].origin * body->GetWorldAxis(),
+							wheelAxis * body->GetWorldAxis(), wheelRadius, wheelWidth );
+		suspension->SetSuspension( up, down, stiffness, damping, spawnArgs.GetFloat( "wheelFriction", "1" ) );
+		af.GetPhysics()->AddConstraint( suspension );
+		wheels[i].suspension = suspension;
+	}
+}
+
+/*
+================
+idAFEntity_Vehicle::GetSpeed
+================
+*/
+float idAFEntity_Vehicle::GetSpeed( void ) const {
+	const idAFBody *body = af.GetPhysics()->GetBody( 0 );
+	return body->GetLinearVelocity() * ( wheelAxis[0] * body->GetWorldAxis() );
 }
 
 /*
@@ -1689,233 +1866,170 @@ void idAFEntity_Vehicle::Use( idPlayer *other ) {
 	idVec3 origin;
 	idMat3 axis;
 
-	if ( player ) {
-		if ( player == other ) {
-			other->Unbind();
-			player = NULL;
-
-			af.GetPhysics()->SetComeToRest( true );
+	if ( player.GetEntity() ) {
+		if ( player.GetEntity() == other ) {
+			LeavePlayer( other );
 		}
+		return;
 	}
-	else {
-		player = other;
-		animator.GetJointTransform( eyesJoint, gameLocal.time, origin, axis );
+
+	player = other;
+	if ( animator.GetJointTransform( eyesJoint, gameLocal.time, origin, axis ) ) {
 		origin = renderEntity.origin + origin * renderEntity.axis;
-		player->GetPhysics()->SetOrigin( origin );
-		player->BindToBody( this, 0, true );
-
-		af.GetPhysics()->SetComeToRest( false );
-		af.GetPhysics()->Activate();
-	}
-}
-
-/*
-================
-idAFEntity_Vehicle::GetSteerAngle
-================
-*/
-float idAFEntity_Vehicle::GetSteerAngle( void ) {
-	float idealSteerAngle, angleDelta, maxDelta;
-
-	idealSteerAngle = player->usercmd.rightmove * ( 30.0f / 128.0f );
-	angleDelta = idealSteerAngle - steerAngle;
-	maxDelta = steerSpeed * gameLocal.GetFrameScale();
-
-	if ( angleDelta > maxDelta ) {
-		steerAngle += maxDelta;
-	} else if ( angleDelta < -maxDelta ) {
-		steerAngle -= maxDelta;
 	} else {
-		steerAngle = idealSteerAngle;
+		origin = af.GetPhysics()->GetOrigin( 0 );
 	}
-
-	return steerAngle;
+	other->Hide();
+	other->GetPhysics()->SetLinearVelocity( vec3_origin );
+	other->GetPhysics()->SetOrigin( origin );
+	// looks ahead
+	other->SetViewAngles( idAngles( 0.0f, ( wheelAxis * af.GetPhysics()->GetAxis( 0 ) )[0].ToYaw(), 0.0f ) );
+	other->BindToBody( this, 0, true );
 }
 
-
-/*
-===============================================================================
-
-  idAFEntity_VehicleSimple
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idAFEntity_Vehicle, idAFEntity_VehicleSimple )
-END_CLASS
-
 /*
 ================
-idAFEntity_VehicleSimple::idAFEntity_VehicleSimple
+idAFEntity_Vehicle::LeavePlayer
+
+  puts the player next to the vehicle, or on top of it if there is no space
 ================
 */
-idAFEntity_VehicleSimple::idAFEntity_VehicleSimple( void ) {
+void idAFEntity_Vehicle::LeavePlayer( idPlayer *other ) {
 	int i;
-	for ( i = 0; i < 4; i++ ) {
-		suspension[i] = NULL;
+	trace_t trace;
+	const idAFBody *body = af.GetPhysics()->GetBody( 0 );
+	const idMat3 axis = wheelAxis * body->GetWorldAxis();
+	const idBounds bounds = af.GetPhysics()->GetAbsBounds();
+	const idVec3 up = -other->GetPhysics()->GetGravityNormal();
+	const idVec3 center = bounds.GetCenter();
+	const idVec3 directions[] = { axis[1], -axis[1], -axis[0], axis[0], up };
+
+	other->Unbind();
+	other->Show();
+	player = NULL;
+
+	idClipModel *clipModel = other->GetPhysics()->GetClipModel();
+	const idBounds &playerBounds = clipModel->GetBounds();
+	const float radius = playerBounds.GetRadius();
+
+	for ( i = 0; i < 5; i++ ) {
+		idVec3 origin = center + directions[i] * ( bounds.GetRadius( center ) + radius );
+		if ( i < 4 ) {
+			// as close as possible, but not behind a wall
+			gameLocal.clip.Translation( trace, origin, center, clipModel, clipModel->GetAxis(), MASK_PLAYERSOLID, other );
+			if ( trace.fraction == 0.0f || trace.c.entityNum != entityNumber ) {
+				continue;
+			}
+			origin = trace.endpos + directions[i];
+			gameLocal.clip.TracePoint( trace, center, origin, MASK_SOLID, this );
+			if ( trace.fraction < 1.0f ) {
+				continue;
+			}
+		} else {
+			origin = center + up * ( bounds[1].z - center.z + 2.0f );
+		}
+		if ( gameLocal.clip.Contents( origin, clipModel, clipModel->GetAxis(), MASK_PLAYERSOLID, other ) == 0 || i == 4 ) {
+			other->GetPhysics()->SetOrigin( origin );
+			break;
+		}
 	}
+	other->GetPhysics()->SetLinearVelocity( af.GetPhysics()->GetLinearVelocity( 0 ) );
 }
 
 /*
 ================
-idAFEntity_VehicleSimple::~idAFEntity_VehicleSimple
+idAFEntity_Vehicle::Drive
 ================
 */
-idAFEntity_VehicleSimple::~idAFEntity_VehicleSimple( void ) {
-	delete wheelModel;
-	wheelModel = NULL;
+void idAFEntity_Vehicle::Drive( float throttle, float steering ) {
+	driveThrottle = idMath::ClampFloat( -1.0f, 1.0f, throttle );
+	driveSteering = idMath::ClampFloat( -1.0f, 1.0f, steering );
 }
 
 /*
 ================
-idAFEntity_VehicleSimple::Spawn
+idAFEntity_Vehicle::Think
 ================
 */
-void idAFEntity_VehicleSimple::Spawn( void ) {
-	static const char *wheelJointKeys[] = {
-		"wheelJointFrontLeft",
-		"wheelJointFrontRight",
-		"wheelJointRearLeft",
-		"wheelJointRearRight"
-	};
-	static idVec3 wheelPoly[4] = { idVec3( 2, 2, 0 ), idVec3( 2, -2, 0 ), idVec3( -2, -2, 0 ), idVec3( -2, 2, 0 ) };
-
-	int i;
+void idAFEntity_Vehicle::Think( void ) {
+	int i, numDriven = 0;
+	float throttle = driveThrottle;
+	float steering = driveSteering;
+	bool handBrake = false;
 	idVec3 origin;
 	idMat3 axis;
-	idTraceModel trm;
-
-	trm.SetupPolygon( wheelPoly, 4 );
-	trm.Translate( idVec3( 0, 0, -wheelRadius ) );
-	wheelModel = new idClipModel( trm );
-
-	for ( i = 0; i < 4; i++ ) {
-		const char *wheelJointName = spawnArgs.GetString( wheelJointKeys[i], "" );
-		if ( !wheelJointName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleSimple '%s' no '%s' specified", name.c_str(), wheelJointKeys[i] );
-		}
-		wheelJoints[i] = animator.GetJointHandle( wheelJointName );
-		if ( wheelJoints[i] == INVALID_JOINT ) {
-			gameLocal.Error( "idAFEntity_VehicleSimple '%s' can't find wheel joint '%s'", name.c_str(), wheelJointName );
-		}
-
-		GetAnimator()->GetJointTransform( wheelJoints[i], 0, origin, axis );
-		origin = renderEntity.origin + origin * renderEntity.axis;
-
-		suspension[i] = new idAFConstraint_Suspension();
-		suspension[i]->Setup( va( "suspension%d", i ), af.GetPhysics()->GetBody( 0 ), origin, af.GetPhysics()->GetAxis( 0 ), wheelModel );
-		suspension[i]->SetSuspension(	g_vehicleSuspensionUp.GetFloat(),
-										g_vehicleSuspensionDown.GetFloat(),
-										g_vehicleSuspensionKCompress.GetFloat(),
-										g_vehicleSuspensionDamping.GetFloat(),
-										g_vehicleTireFriction.GetFloat() );
-
-		af.GetPhysics()->AddConstraint( suspension[i] );
-	}
-
-	memset( wheelAngles, 0, sizeof( wheelAngles ) );
-	BecomeActive( TH_THINK );
-}
-
-/*
-================
-idAFEntity_VehicleSimple::Think
-================
-*/
-void idAFEntity_VehicleSimple::Think( void ) {
-	int i;
-	float force = 0.0f, velocity = 0.0f, steerAngle = 0.0f;
-	idVec3 origin;
-	idMat3 axis;
-	idRotation wheelRotation, steerRotation;
 
 	if ( thinkFlags & TH_THINK ) {
+		idPlayer *driver = player.GetEntity();
+		idPhysics_AF *physics = af.GetPhysics();
 
-		if ( player ) {
-			// capture the input from a player
-			velocity = g_vehicleVelocity.GetFloat();
-			if ( player->usercmd.forwardmove < 0 ) {
-				velocity = -velocity;
+		if ( driver && ( driver->GetBindMaster() != this || driver->health <= 0 ) ) {
+			// something else took them out
+			driver->Show();
+			player = NULL;
+			driver = NULL;
+		}
+		if ( driver ) {
+			throttle = idMath::ClampFloat( -1.0f, 1.0f, driver->usercmd.forwardmove / 127.0f );
+			steering = idMath::ClampFloat( -1.0f, 1.0f, driver->usercmd.rightmove / 127.0f );
+			handBrake = ( driver->usercmd.upmove > 0 );
+		}
+
+		// turn the wheels
+		const float maxDelta = spawnArgs.GetFloat( "steerSpeed", "120" ) * MS2SEC( gameLocal.msec );
+		steerAngle += idMath::ClampFloat( -maxDelta, maxDelta, steering * spawnArgs.GetFloat( "maxSteerAngle", "30" ) - steerAngle );
+
+		// The forces are for the whole vehicle, so its mass doesn't change how it drives
+		for ( i = 0; i < wheels.Num(); i++ ) {
+			numDriven += wheels[i].driven;
+		}
+		const float speed = GetSpeed();
+		const float motorForce = idMath::Fabs( throttle ) * spawnArgs.GetFloat( "acceleration", "300" ) * physics->GetMass() / Max( 1, numDriven );
+		float brakeForce = spawnArgs.GetFloat( "braking", "800" ) * physics->GetMass() / wheels.Num();
+		if ( throttle != 0.0f && !handBrake && throttle * speed > -10.0f ) {
+			brakeForce = 0.0f;
+		} else if ( throttle == 0.0f && driver && !handBrake ) {
+			brakeForce *= 0.1f;		// rolls on for a while
+		}
+
+		for ( i = 0; i < wheels.Num(); i++ ) {
+			idAFConstraint_Suspension *suspension = wheels[i].suspension;
+			suspension->SetSteerAngle( steerAngle * wheels[i].steering );
+			suspension->EnableMotor( wheels[i].driven && throttle != 0.0f );
+			suspension->SetMotorVelocity( spawnArgs.GetFloat( "maxSpeed", "600" ) * ( throttle < 0.0f ? -1.0f : 1.0f ) );
+			suspension->SetMotorForce( motorForce );
+			suspension->SetBrakeForce( brakeForce );
+		}
+
+		// at the turning point of a swing, the body doesn't move for a moment but isn't at rest
+		if ( physics->GetLinearVelocity( 0 ).LengthSqr() > Square( 4.0f ) || physics->GetAngularVelocity( 0 ).LengthSqr() > Square( 0.05f ) ) {
+			stillTime = 0.0f;
+		} else {
+			stillTime += MS2SEC( gameLocal.msec );
+		}
+		if ( throttle != 0.0f || driver ) {
+			physics->SetComeToRest( false );
+			if ( physics->IsAtRest() ) {
+				physics->Activate();
 			}
-			force = idMath::Fabs( player->usercmd.forwardmove * g_vehicleForce.GetFloat() ) * (1.0f / 128.0f);
-			steerAngle = GetSteerAngle();
-		}
-
-		// update the wheel motor force and steering
-		for ( i = 0; i < 2; i++ ) {
-
-			// front wheel drive
-			if ( velocity != 0.0f ) {
-				suspension[i]->EnableMotor( true );
-			} else {
-				suspension[i]->EnableMotor( false );
-			}
-			suspension[i]->SetMotorVelocity( velocity );
-			suspension[i]->SetMotorForce( force );
-
-			// update the wheel steering
-			suspension[i]->SetSteerAngle( steerAngle );
-		}
-
-		// adjust wheel velocity for better steering because there are no differentials between the wheels
-		if ( steerAngle < 0.0f ) {
-			suspension[0]->SetMotorVelocity( velocity * 0.5f );
-		} else if ( steerAngle > 0.0f ) {
-			suspension[1]->SetMotorVelocity( velocity * 0.5f );
-		}
-
-		// update suspension with latest cvar settings
-		for ( i = 0; i < 4; i++ ) {
-			suspension[i]->SetSuspension(	g_vehicleSuspensionUp.GetFloat(),
-											g_vehicleSuspensionDown.GetFloat(),
-											g_vehicleSuspensionKCompress.GetFloat(),
-											g_vehicleSuspensionDamping.GetFloat(),
-											g_vehicleTireFriction.GetFloat() );
+		} else {
+			physics->SetComeToRest( stillTime > 0.5f );
 		}
 
 		// run the physics
 		RunPhysics();
 
-		// move and rotate the wheels visually
-		for ( i = 0; i < 4; i++ ) {
-			idAFBody *body = af.GetPhysics()->GetBody( 0 );
+		UpdateWheels( GetSpeed() );
 
-			origin = suspension[i]->GetWheelOrigin();
-			velocity = body->GetPointVelocity( origin ) * body->GetWorldAxis()[0];
-			wheelAngles[i] += velocity * MS2SEC( gameLocal.msec ) / wheelRadius;
-
-			// additional rotation about the wheel axis
-			wheelRotation.SetAngle( RAD2DEG( wheelAngles[i] ) );
-			wheelRotation.SetVec( 0, -1, 0 );
-
-			if ( i < 2 ) {
-				// rotate the wheel for steering
-				steerRotation.SetAngle( steerAngle );
-				steerRotation.SetVec( 0, 0, 1 );
-				// set wheel rotation
-				animator.SetJointAxis( wheelJoints[i], JOINTMOD_WORLD, wheelRotation.ToMat3() * steerRotation.ToMat3() );
-			} else {
-				// set wheel rotation
-				animator.SetJointAxis( wheelJoints[i], JOINTMOD_WORLD, wheelRotation.ToMat3() );
-			}
-
-			// set wheel position for suspension
-			origin = ( origin - renderEntity.origin ) * renderEntity.axis.Transpose();
-			GetAnimator()->SetJointPos( wheelJoints[i], JOINTMOD_WORLD_OVERRIDE, origin );
-		}
-/*
 		// spawn dust particle effects
-		if ( force != 0.0f && !( gameLocal.framenum & 7 ) ) {
-			int numContacts;
-			idAFConstraint_Contact *contacts[2];
-			for ( i = 0; i < 4; i++ ) {
-				numContacts = af.GetPhysics()->GetBodyContactConstraints( wheels[i]->GetClipModel()->GetId(), contacts, 2 );
-				for ( int j = 0; j < numContacts; j++ ) {
-					gameLocal.smokeParticles->EmitSmoke( dustSmoke, gameLocal.time, gameLocal.random.RandomFloat(), contacts[j]->GetContact().point, contacts[j]->GetContact().normal.ToMat3() );
+		if ( dustSmoke && throttle != 0.0f && !( gameLocal.framenum & 7 ) ) {
+			for ( i = 0; i < wheels.Num(); i++ ) {
+				if ( wheels[i].driven && wheels[i].suspension->IsOnGround() ) {
+					const contactInfo_t &ground = wheels[i].suspension->GetGroundContact();
+					gameLocal.smokeParticles->EmitSmoke( dustSmoke, gameLocal.time, gameLocal.random.RandomFloat(), ground.point, ground.normal.ToMat3() );
 				}
 			}
 		}
-*/
 	}
 
 	UpdateAnimation();
@@ -1925,371 +2039,54 @@ void idAFEntity_VehicleSimple::Think( void ) {
 	}
 }
 
-
-/*
-===============================================================================
-
-  idAFEntity_VehicleFourWheels
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idAFEntity_Vehicle, idAFEntity_VehicleFourWheels )
-END_CLASS
-
-
 /*
 ================
-idAFEntity_VehicleFourWheels::idAFEntity_VehicleFourWheels
+idAFEntity_Vehicle::UpdateWheels
+
+  moves the wheels and the steering wheel of the model
 ================
 */
-idAFEntity_VehicleFourWheels::idAFEntity_VehicleFourWheels( void ) {
+void idAFEntity_Vehicle::UpdateWheels( float speed ) {
 	int i;
-
-	for ( i = 0; i < 4; i++ ) {
-		wheels[i]		= NULL;
-		wheelJoints[i]	= INVALID_JOINT;
-		wheelAngles[i]	= 0.0f;
-	}
-	steering[0]			= NULL;
-	steering[1]			= NULL;
-}
-
-/*
-================
-idAFEntity_VehicleFourWheels::Spawn
-================
-*/
-void idAFEntity_VehicleFourWheels::Spawn( void ) {
-	int i;
-	static const char *wheelBodyKeys[] = {
-		"wheelBodyFrontLeft",
-		"wheelBodyFrontRight",
-		"wheelBodyRearLeft",
-		"wheelBodyRearRight"
-	};
-	static const char *wheelJointKeys[] = {
-		"wheelJointFrontLeft",
-		"wheelJointFrontRight",
-		"wheelJointRearLeft",
-		"wheelJointRearRight"
-	};
-	static const char *steeringHingeKeys[] = {
-		"steeringHingeFrontLeft",
-		"steeringHingeFrontRight",
-	};
-
-	const char *wheelBodyName, *wheelJointName, *steeringHingeName;
-
-	for ( i = 0; i < 4; i++ ) {
-		wheelBodyName = spawnArgs.GetString( wheelBodyKeys[i], "" );
-		if ( !wheelBodyName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s' no '%s' specified", name.c_str(), wheelBodyKeys[i] );
-		}
-		wheels[i] = af.GetPhysics()->GetBody( wheelBodyName );
-		if ( !wheels[i] ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s' can't find wheel body '%s'", name.c_str(), wheelBodyName );
-		}
-		wheelJointName = spawnArgs.GetString( wheelJointKeys[i], "" );
-		if ( !wheelJointName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s' no '%s' specified", name.c_str(), wheelJointKeys[i] );
-		}
-		wheelJoints[i] = animator.GetJointHandle( wheelJointName );
-		if ( wheelJoints[i] == INVALID_JOINT ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s' can't find wheel joint '%s'", name.c_str(), wheelJointName );
-		}
-	}
-
-	for ( i = 0; i < 2; i++ ) {
-		steeringHingeName = spawnArgs.GetString( steeringHingeKeys[i], "" );
-		if ( !steeringHingeName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s' no '%s' specified", name.c_str(), steeringHingeKeys[i] );
-		}
-		steering[i] = static_cast<idAFConstraint_Hinge *>(af.GetPhysics()->GetConstraint( steeringHingeName ));
-		if ( !steering[i] ) {
-			gameLocal.Error( "idAFEntity_VehicleFourWheels '%s': can't find steering hinge '%s'", name.c_str(), steeringHingeName );
-		}
-	}
-
-	memset( wheelAngles, 0, sizeof( wheelAngles ) );
-	BecomeActive( TH_THINK );
-}
-
-/*
-================
-idAFEntity_VehicleFourWheels::Think
-================
-*/
-void idAFEntity_VehicleFourWheels::Think( void ) {
-	int i;
-	float force = 0.0f, velocity = 0.0f, steerAngle = 0.0f;
 	idVec3 origin;
 	idMat3 axis;
-	idRotation rotation;
 
-	if ( thinkFlags & TH_THINK ) {
+	for ( i = 0; i < wheels.Num(); i++ ) {
+		vehicleWheel_t &wheel = wheels[i];
 
-		if ( player ) {
-			// capture the input from a player
-			velocity = g_vehicleVelocity.GetFloat();
-			if ( player->usercmd.forwardmove < 0 ) {
-				velocity = -velocity;
-			}
-			force = idMath::Fabs( player->usercmd.forwardmove * g_vehicleForce.GetFloat() ) * (1.0f / 128.0f);
-			steerAngle = GetSteerAngle();
-		}
+		wheel.angle = idMath::AngleNormalize180( RAD2DEG( wheel.angle + speed * MS2SEC( gameLocal.msec ) / wheelRadius ) ) * idMath::M_DEG2RAD;
 
-		// update the wheel motor force
-		for ( i = 0; i < 2; i++ ) {
-			wheels[2+i]->SetContactMotorVelocity( velocity );
-			wheels[2+i]->SetContactMotorForce( force );
-		}
+		const idRotation roll( vec3_origin, idVec3( 0, -1, 0 ), RAD2DEG( wheel.angle ) );
+		const idRotation steer( vec3_origin, idVec3( 0, 0, 1 ), steerAngle * wheel.steering );
+		animator.SetJointAxis( wheel.joint, JOINTMOD_WORLD, roll.ToMat3() * steer.ToMat3() );
 
-		// adjust wheel velocity for better steering because there are no differentials between the wheels
-		if ( steerAngle < 0.0f ) {
-			wheels[2]->SetContactMotorVelocity( velocity * 0.5f );
-		}
-		else if ( steerAngle > 0.0f ) {
-			wheels[3]->SetContactMotorVelocity( velocity * 0.5f );
-		}
+		origin = ( wheel.suspension->GetWheelOrigin() - renderEntity.origin ) * renderEntity.axis.Transpose();
+		animator.SetJointPos( wheel.joint, JOINTMOD_WORLD_OVERRIDE, origin );
+	}
 
-		// update the wheel steering
-		steering[0]->SetSteerAngle( steerAngle );
-		steering[1]->SetSteerAngle( steerAngle );
-		for ( i = 0; i < 2; i++ ) {
-			steering[i]->SetSteerSpeed( 3.0f );
-		}
-
-		// update the steering wheel
+	if ( steeringWheelJoint != INVALID_JOINT ) {
 		animator.GetJointTransform( steeringWheelJoint, gameLocal.time, origin, axis );
-		rotation.SetVec( axis[2] );
-		rotation.SetAngle( -steerAngle );
-		animator.SetJointAxis( steeringWheelJoint, JOINTMOD_WORLD, rotation.ToMat3() );
-
-		// run the physics
-		RunPhysics();
-
-		// rotate the wheels visually
-		for ( i = 0; i < 4; i++ ) {
-			if ( force == 0.0f ) {
-				velocity = wheels[i]->GetLinearVelocity() * wheels[i]->GetWorldAxis()[0];
-			}
-			wheelAngles[i] += velocity * MS2SEC( gameLocal.msec ) / wheelRadius;
-			// give the wheel joint an additional rotation about the wheel axis
-			rotation.SetAngle( RAD2DEG( wheelAngles[i] ) );
-			axis = af.GetPhysics()->GetAxis( 0 );
-			rotation.SetVec( (wheels[i]->GetWorldAxis() * axis.Transpose())[2] );
-			animator.SetJointAxis( wheelJoints[i], JOINTMOD_WORLD, rotation.ToMat3() );
-		}
-
-		// spawn dust particle effects
-		if ( force != 0.0f && !( gameLocal.framenum & 7 ) ) {
-			int numContacts;
-			idAFConstraint_Contact *contacts[2];
-			for ( i = 0; i < 4; i++ ) {
-				numContacts = af.GetPhysics()->GetBodyContactConstraints( wheels[i]->GetClipModel()->GetId(), contacts, 2 );
-				for ( int j = 0; j < numContacts; j++ ) {
-					gameLocal.smokeParticles->EmitSmoke( dustSmoke, gameLocal.time, gameLocal.random.RandomFloat(), contacts[j]->GetContact().point, contacts[j]->GetContact().normal.ToMat3() );
-				}
-			}
-		}
+		const idRotation steer( vec3_origin, axis[2], -steerAngle );
+		animator.SetJointAxis( steeringWheelJoint, JOINTMOD_WORLD, steer.ToMat3() );
 	}
-
-	UpdateAnimation();
-	if ( thinkFlags & TH_UPDATEVISUALS ) {
-		Present();
-		LinkCombat();
-	}
-}
-
-
-/*
-===============================================================================
-
-  idAFEntity_VehicleSixWheels
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idAFEntity_Vehicle, idAFEntity_VehicleSixWheels )
-END_CLASS
-
-	/*
-================
-idAFEntity_VehicleSixWheels::idAFEntity_VehicleSixWheels
-================
-*/
-idAFEntity_VehicleSixWheels::idAFEntity_VehicleSixWheels( void ) {
-	int i;
-
-	for ( i = 0; i < 6; i++ ) {
-		wheels[i]		= NULL;
-		wheelJoints[i]	= INVALID_JOINT;
-		wheelAngles[i]	= 0.0f;
-	}
-	steering[0]			= NULL;
-	steering[1]			= NULL;
-	steering[2]			= NULL;
-	steering[3]			= NULL;
 }
 
 /*
 ================
-idAFEntity_VehicleSixWheels::Spawn
+idAFEntity_Vehicle::Event_Drive
 ================
 */
-void idAFEntity_VehicleSixWheels::Spawn( void ) {
-	int i;
-	static const char *wheelBodyKeys[] = {
-		"wheelBodyFrontLeft",
-		"wheelBodyFrontRight",
-		"wheelBodyMiddleLeft",
-		"wheelBodyMiddleRight",
-		"wheelBodyRearLeft",
-		"wheelBodyRearRight"
-	};
-	static const char *wheelJointKeys[] = {
-		"wheelJointFrontLeft",
-		"wheelJointFrontRight",
-		"wheelJointMiddleLeft",
-		"wheelJointMiddleRight",
-		"wheelJointRearLeft",
-		"wheelJointRearRight"
-	};
-	static const char *steeringHingeKeys[] = {
-		"steeringHingeFrontLeft",
-		"steeringHingeFrontRight",
-		"steeringHingeRearLeft",
-		"steeringHingeRearRight"
-	};
-
-	const char *wheelBodyName, *wheelJointName, *steeringHingeName;
-
-	for ( i = 0; i < 6; i++ ) {
-		wheelBodyName = spawnArgs.GetString( wheelBodyKeys[i], "" );
-		if ( !wheelBodyName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s' no '%s' specified", name.c_str(), wheelBodyKeys[i] );
-		}
-		wheels[i] = af.GetPhysics()->GetBody( wheelBodyName );
-		if ( !wheels[i] ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s' can't find wheel body '%s'", name.c_str(), wheelBodyName );
-		}
-		wheelJointName = spawnArgs.GetString( wheelJointKeys[i], "" );
-		if ( !wheelJointName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s' no '%s' specified", name.c_str(), wheelJointKeys[i] );
-		}
-		wheelJoints[i] = animator.GetJointHandle( wheelJointName );
-		if ( wheelJoints[i] == INVALID_JOINT ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s' can't find wheel joint '%s'", name.c_str(), wheelJointName );
-		}
-	}
-
-	for ( i = 0; i < 4; i++ ) {
-		steeringHingeName = spawnArgs.GetString( steeringHingeKeys[i], "" );
-		if ( !steeringHingeName[0] ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s' no '%s' specified", name.c_str(), steeringHingeKeys[i] );
-		}
-		steering[i] = static_cast<idAFConstraint_Hinge *>(af.GetPhysics()->GetConstraint( steeringHingeName ));
-		if ( !steering[i] ) {
-			gameLocal.Error( "idAFEntity_VehicleSixWheels '%s': can't find steering hinge '%s'", name.c_str(), steeringHingeName );
-		}
-	}
-
-	memset( wheelAngles, 0, sizeof( wheelAngles ) );
-	BecomeActive( TH_THINK );
+void idAFEntity_Vehicle::Event_Drive( float throttle, float steering ) {
+	Drive( throttle, steering );
 }
 
 /*
 ================
-idAFEntity_VehicleSixWheels::Think
+idAFEntity_Vehicle::Event_GetSpeed
 ================
 */
-void idAFEntity_VehicleSixWheels::Think( void ) {
-	int i;
-	float force = 0.0f, velocity = 0.0f, steerAngle = 0.0f;
-	idVec3 origin;
-	idMat3 axis;
-	idRotation rotation;
-
-	if ( thinkFlags & TH_THINK ) {
-
-		if ( player ) {
-			// capture the input from a player
-			velocity = g_vehicleVelocity.GetFloat();
-			if ( player->usercmd.forwardmove < 0 ) {
-				velocity = -velocity;
-			}
-			force = idMath::Fabs( player->usercmd.forwardmove * g_vehicleForce.GetFloat() ) * (1.0f / 128.0f);
-			steerAngle = GetSteerAngle();
-		}
-
-		// update the wheel motor force
-		for ( i = 0; i < 6; i++ ) {
-			wheels[i]->SetContactMotorVelocity( velocity );
-			wheels[i]->SetContactMotorForce( force );
-		}
-
-		// adjust wheel velocity for better steering because there are no differentials between the wheels
-		if ( steerAngle < 0.0f ) {
-			for ( i = 0; i < 3; i++ ) {
-				wheels[(i<<1)]->SetContactMotorVelocity( velocity * 0.5f );
-			}
-		}
-		else if ( steerAngle > 0.0f ) {
-			for ( i = 0; i < 3; i++ ) {
-				wheels[1+(i<<1)]->SetContactMotorVelocity( velocity * 0.5f );
-			}
-		}
-
-		// update the wheel steering
-		steering[0]->SetSteerAngle( steerAngle );
-		steering[1]->SetSteerAngle( steerAngle );
-		steering[2]->SetSteerAngle( -steerAngle );
-		steering[3]->SetSteerAngle( -steerAngle );
-		for ( i = 0; i < 4; i++ ) {
-			steering[i]->SetSteerSpeed( 3.0f );
-		}
-
-		// update the steering wheel
-		animator.GetJointTransform( steeringWheelJoint, gameLocal.time, origin, axis );
-		rotation.SetVec( axis[2] );
-		rotation.SetAngle( -steerAngle );
-		animator.SetJointAxis( steeringWheelJoint, JOINTMOD_WORLD, rotation.ToMat3() );
-
-		// run the physics
-		RunPhysics();
-
-		// rotate the wheels visually
-		for ( i = 0; i < 6; i++ ) {
-			if ( force == 0.0f ) {
-				velocity = wheels[i]->GetLinearVelocity() * wheels[i]->GetWorldAxis()[0];
-			}
-			wheelAngles[i] += velocity * MS2SEC( gameLocal.msec ) / wheelRadius;
-			// give the wheel joint an additional rotation about the wheel axis
-			rotation.SetAngle( RAD2DEG( wheelAngles[i] ) );
-			axis = af.GetPhysics()->GetAxis( 0 );
-			rotation.SetVec( (wheels[i]->GetWorldAxis() * axis.Transpose())[2] );
-			animator.SetJointAxis( wheelJoints[i], JOINTMOD_WORLD, rotation.ToMat3() );
-		}
-
-		// spawn dust particle effects
-		if ( force != 0.0f && !( gameLocal.framenum & 7 ) ) {
-			int numContacts;
-			idAFConstraint_Contact *contacts[2];
-			for ( i = 0; i < 6; i++ ) {
-				numContacts = af.GetPhysics()->GetBodyContactConstraints( wheels[i]->GetClipModel()->GetId(), contacts, 2 );
-				for ( int j = 0; j < numContacts; j++ ) {
-					gameLocal.smokeParticles->EmitSmoke( dustSmoke, gameLocal.time, gameLocal.random.RandomFloat(), contacts[j]->GetContact().point, contacts[j]->GetContact().normal.ToMat3() );
-				}
-			}
-		}
-	}
-
-	UpdateAnimation();
-	if ( thinkFlags & TH_UPDATEVISUALS ) {
-		Present();
-		LinkCombat();
-	}
+void idAFEntity_Vehicle::Event_GetSpeed( void ) {
+	idScriptSystem::ReturnFloat( GetSpeed() );
 }
 
 

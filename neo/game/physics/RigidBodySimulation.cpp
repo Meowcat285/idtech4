@@ -279,6 +279,8 @@ bool idRigidBodySimulation::Create( simBody_t &sim, const physicsBody_t &parms )
 	sim.parms = parms;
 	sim.awake = false;
 	sim.checked = false;
+	sim.wheels = -1;
+	sim.wheelParms.Clear();
 	if ( sim.handle == -1 ) {
 		return false;
 	}
@@ -490,6 +492,11 @@ void idRigidBodySimulation::AddObstacles( float seconds ) {
 	for ( i = 0; i < check.Num(); i++ ) {
 		const simBody_t *body = check[i];
 		float distance = ( body->linearVelocity.Length() + body->parms.gravity.Length() * seconds ) * seconds;
+		for ( j = 0; j < body->wheelParms.Num(); j++ ) {
+			// the wheels reach further than the body
+			const physicsWheel_t &wheel = body->wheelParms[j];
+			distance = Max( distance, wheel.travel + wheel.radius + wheel.width );
+		}
 		num = gameLocal.clip.ClipModelsTouchingBounds( body->clipModel->GetAbsBounds().Expand( distance + 4.0f ), -1, clipModels, MAX_GENTITIES );
 		for ( j = 0; j < num; j++ ) {
 			const idClipModel *clipModel = clipModels[j];
@@ -701,6 +708,9 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 		for ( i = 0; i < figure->constraints.Num(); i++ ) {
 			UpdateJoint( figure, figure->constraints[i], timeStep );
 		}
+		for ( i = 0; i < figure->bodies.Num(); i++ ) {
+			UpdateWheels( figure, figure->bodies[i] );
+		}
 	}
 }
 
@@ -753,6 +763,60 @@ void idRigidBodySimulation::UpdateJoint( idPhysics_AF *figure, idAFConstraint *c
 		}
 	}
 	memcpy( &sim, &joint, sizeof( sim ) );
+}
+
+/*
+================
+idRigidBodySimulation::UpdateWheels
+================
+*/
+void idRigidBodySimulation::UpdateWheels( idPhysics_AF *figure, idAFBody *body ) {
+	int i;
+	simBody_t &sim = body->sim;
+	idList<physicsWheel_t> wheels;
+	idList<physicsWheelControl_t> controls;
+
+	for ( i = 0; i < figure->constraints.Num(); i++ ) {
+		if ( figure->constraints[i]->type == CONSTRAINT_SUSPENSION && figure->constraints[i]->body1 == body ) {
+			static_cast<const idAFConstraint_Suspension *>( figure->constraints[i] )->GetWheel( wheels.Alloc(), controls.Alloc() );
+		}
+	}
+
+	if ( sim.wheels != -1 && ( wheels.Num() != sim.wheelParms.Num() ||
+			memcmp( wheels.Ptr(), sim.wheelParms.Ptr(), wheels.Num() * sizeof( physicsWheel_t ) ) != 0 ) ) {
+		world->RemoveWheels( sim.wheels );
+		sim.wheels = -1;
+	}
+	if ( wheels.Num() == 0 ) {
+		return;
+	}
+	if ( sim.wheels == -1 ) {
+		sim.wheels = world->AddWheels( sim.handle, wheels.Ptr(), wheels.Num() );
+		sim.wheelParms = wheels;
+	}
+	for ( i = 0; i < wheels.Num(); i++ ) {
+		world->ControlWheel( sim.wheels, i, controls[i] );
+	}
+}
+
+/*
+================
+idRigidBodySimulation::ReadWheels
+================
+*/
+void idRigidBodySimulation::ReadWheels( idPhysics_AF *figure, idAFBody *body ) {
+	int i, wheel = 0;
+	physicsWheelState_t state;
+
+	if ( body->sim.wheels == -1 ) {
+		return;
+	}
+	for ( i = 0; i < figure->constraints.Num(); i++ ) {
+		if ( figure->constraints[i]->type == CONSTRAINT_SUSPENSION && figure->constraints[i]->body1 == body ) {
+			world->GetWheelState( body->sim.wheels, wheel++, state );
+			static_cast<idAFConstraint_Suspension *>( figure->constraints[i] )->SetWheelState( state );
+		}
+	}
 }
 
 /*
@@ -828,6 +892,7 @@ void idRigidBodySimulation::ReadFigure( idPhysics_AF *figure ) {
 		current.spatialVelocity = velocity;
 		current.externalForce.Zero();
 		body->simLast = current;
+		ReadWheels( figure, body );
 
 		body->clipModel->Link( gameLocal.clip, figure->self, body->clipModel->GetId(), current.worldOrigin, current.worldAxis );
 	}

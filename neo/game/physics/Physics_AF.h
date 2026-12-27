@@ -623,16 +623,27 @@ class idAFConstraint_Suspension : public idAFConstraint {
 
 public:
 							idAFConstraint_Suspension( void );
+	virtual					~idAFConstraint_Suspension( void );
 
-	void					Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, idClipModel *clipModel );
+							// origin is the center of the wheel when the vehicle stands on it, the first axis points forward
+	void					Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, const float radius, const float width );
+							// how far the wheel can move, the force of its spring for each unit from the bottom and for
+							// each unit per second, and how much of the force on the wheel its friction can hold
 	void					SetSuspension( const float up, const float down, const float k, const float d, const float f );
 
-	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }
+	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }		// to the right
+	void					SetBrakeForce( const float force ) { brakeForce = force; }			// stops the motor as well
 	void					EnableMotor( const bool enable ) { motorEnabled = enable; }
 	void					SetMotorForce( const float force ) { motorForce = force; }
 	void					SetMotorVelocity( const float vel ) { motorVelocity = vel; }
 	void					SetEpsilon( const float e ) { epsilon = e; }
 	const idVec3			GetWheelOrigin( void ) const;
+	bool					IsOnGround( void ) const { return trace.fraction < 1.0f; }
+	const contactInfo_t &	GetGroundContact( void ) const { return trace.c; }					// only the point and the normal
+
+							// for the simulation with Jolt
+	void					GetWheel( physicsWheel_t &wheel, physicsWheelControl_t &control ) const;
+	void					SetWheelState( const physicsWheelState_t &state );
 
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
@@ -650,6 +661,9 @@ protected:
 	bool					motorEnabled;				// whether the motor is enabled or not
 	float					motorForce;					// motor force
 	float					motorVelocity;				// desired velocity
+	float					brakeForce;					// maximum force of the brakes, 0 if they aren't used
+	float					wheelRadius;
+	float					wheelWidth;
 	idClipModel *			wheelModel;					// wheel model
 	idVec3					wheelOffset;				// wheel position relative to body1
 	trace_t					trace;						// contact point with the ground

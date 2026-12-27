@@ -88,7 +88,8 @@ The engine looks for a file in these places, in this order:
 A project replaces a file of the engine by having one with the same path. Files that the tools
 write, like compiled maps, go to `content/`. Savegames, configs and screenshots go to the save
 folder. If there is a `content/project.cfg` it runs after the engine's `default.cfg`, which makes
-it the place for default settings and key bindings of the game.
+it the place for default settings and key bindings of the game. A player's config only has the keys that differ from
+those, so keys that you add later also reach players who have played before.
 
 ## Content
 
