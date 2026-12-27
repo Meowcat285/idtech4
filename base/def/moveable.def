@@ -7,4 +7,5 @@ entityDef moveable {
 
 	"spawnclass"				"idMoveable"
 	"mass"						"20"
+	"networkSync"				"1"
 }

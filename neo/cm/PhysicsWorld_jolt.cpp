@@ -45,6 +45,9 @@ const float BODY_SINK				= 0.05f;
 // longer frames are split up. At low frame rates stacks would be less stable otherwise
 const float MAX_STEP_SECONDS		= 1.0f / 120.0f;
 const float MAX_FRAME_SECONDS		= 0.1f;
+// Things in the level that get further into a moving body than this don't stop it anymore, or a lift that isn't
+// stopped by a body, like on the clients in multiplayer, would push it through the floor
+const float MAX_OBSTACLE_DEPTH		= 4.0f;
 // touching something slower than this isn't a collision that the game wants to know about
 const float MIN_COLLISION_SPEED		= 1.0f;
 
@@ -147,7 +150,7 @@ private:
 	JPH::Array<physicsCollision_t> collisions;
 
 	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
-	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, JPH::ContactSettings &settings ) const;
+	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
 	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
 };
 
@@ -482,7 +485,7 @@ bool idPhysicsWorldLocal::ShouldCollide( const JPH::Body &body1, const JPH::Shap
 idPhysicsWorldLocal::SetupContact
 ================
 */
-void idPhysicsWorldLocal::SetupContact( const JPH::Body &body1, const JPH::Body &body2, JPH::ContactSettings &settings ) const {
+void idPhysicsWorldLocal::SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const {
 	const physicsBody_t &a = Record( body1 ).parms;
 	const physicsBody_t &b = Record( body2 ).parms;
 
@@ -493,6 +496,11 @@ void idPhysicsWorldLocal::SetupContact( const JPH::Body &body1, const JPH::Body 
 		const physicsBody_t &moving = ( a.mass > 0.0f ) ? a : b;
 		settings.mCombinedFriction = moving.friction;
 		settings.mCombinedRestitution = moving.bouncyness;
+
+		const physicsBody_t &obstacle = ( a.mass > 0.0f ) ? b : a;
+		if ( !obstacle.world && depth * METERS_TO_UNITS > MAX_OBSTACLE_DEPTH ) {
+			settings.mIsSensor = true;
+		}
 	}
 }
 
@@ -540,7 +548,10 @@ idPhysicsWorldLocal::OnContactAdded
 void idPhysicsWorldLocal::OnContactAdded( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
 	JPH::uint i;
 
-	SetupContact( body1, body2, settings );
+	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
+	if ( settings.mIsSensor ) {
+		return;
+	}
 
 	JPH::Vec3 point = JPH::Vec3::sZero();
 	for ( i = 0; i < manifold.mRelativeContactPointsOn2.size(); i++ ) {
@@ -575,5 +586,5 @@ idPhysicsWorldLocal::OnContactPersisted
 ================
 */
 void idPhysicsWorldLocal::OnContactPersisted( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
-	SetupContact( body1, body2, settings );
+	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
 }
