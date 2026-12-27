@@ -671,7 +671,9 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 		if ( !repeated || firstCube ) {
 			view.commandList->writeBuffer( drawBuffer, &constants, sizeof( constants ) );
 		}
-		view.commandList->setGraphicsState( state );
+		if ( !repeated || firstCube || drawMode != DRAW_SAME_STATE ) {
+			view.commandList->setGraphicsState( state );
+		}
 		view.commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( object.mesh->numIndexes ).setStartIndexLocation( object.mesh->firstIndex )
 											.setInstanceCount( repeated && drawMode == DRAW_INSTANCED ? numCubes : 1 ) );
 		view.drawCalls++;

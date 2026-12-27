@@ -121,6 +121,7 @@ typedef enum {
 typedef enum {
 	DRAW_SEPARATE,				// a draw call with its own constants for each
 	DRAW_SAME_CONSTANTS,		// a draw call for each, but they are all in the same place
+	DRAW_SAME_STATE,			// the same, and the state is only set for the first one, like the engine does it
 	DRAW_INSTANCED				// one draw call for all of them, also in the same place
 } testDrawMode_t;
 

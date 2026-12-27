@@ -109,6 +109,32 @@ typedef struct physicsJoint_s {
 	bool						noTwist;			// a ball doesn't turn around axis[0]
 } physicsJoint_t;
 
+// A wheel on a spring, which holds up the body that it belongs to. It has no mass and isn't a body itself
+typedef struct physicsWheel_s {
+	idVec3						origin;				// center of the wheel at the top of its way, in the space of the body
+	idMat3						axis;				// forward, left and up in the space of the body
+	float						travel;				// how far it can move down from there
+	float						radius;
+	float						width;
+	float						stiffness;			// force of the spring for each unit that it is pushed up from the bottom
+	float						damping;			// force for each unit per second
+	float						friction;			// the ground can hold the wheel with the force on it times this
+} physicsWheel_t;
+
+typedef struct physicsWheelControl_s {
+	float						steerAngle;			// in degrees, positive to the left
+	float						motorSpeed;			// speed over the ground that the motor wants
+	float						motorForce;			// that it has for this
+	float						brakeForce;			// if this isn't 0, there is no motor
+} physicsWheelControl_t;
+
+typedef struct physicsWheelState_s {
+	float						travel;				// how far it is from the top of its way
+	bool						onGround;
+	idVec3						point;				// where it touches the ground
+	idVec3						normal;
+} physicsWheelState_t;
+
 // something new that a moving body touched during the last step
 typedef struct physicsCollision_s {
 	int							body;
@@ -175,6 +201,12 @@ public:
 	virtual void				SetJointFriction( int joint, float friction ) = 0;
 	// turns the first body of a hinge around the axis, in radians per second
 	virtual void				SetJointMotor( int joint, bool enable, float speed ) = 0;
+
+	// Gives a body wheels, all of them at once. Removing the body also removes them. Returns a handle or -1
+	virtual int					AddWheels( int body, const physicsWheel_t *wheels, int numWheels ) = 0;
+	virtual void				RemoveWheels( int wheels ) = 0;
+	virtual void				ControlWheel( int wheels, int index, const physicsWheelControl_t &control ) = 0;
+	virtual void				GetWheelState( int wheels, int index, physicsWheelState_t &state ) const = 0;
 
 	// moves all bodies. Bodies with the given gravity are simulated a bit more precisely than others
 	virtual void				Step( float seconds, const idVec3 &gravity ) = 0;

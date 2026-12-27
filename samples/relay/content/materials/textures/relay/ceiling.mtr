@@ -1,6 +1,6 @@
 material textures/relay/ceiling {
-	qer_editorimage	textures/relay/ceiling.tga
-	bumpmap			textures/relay/ceiling_local.tga
-	diffusemap		textures/relay/ceiling.tga
-	specularmap		textures/relay/ceiling_s.tga
+	model					pbr
+	baseColorMap			textures/relay/ceiling.tga
+	normalMap				textures/relay/ceiling_local.tga
+	roughnessMetallicMap	textures/relay/ceiling_rough.tga
 }

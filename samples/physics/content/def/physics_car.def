@@ -1,0 +1,41 @@
+// A car with four wheels. source/make_models.py makes the model, docs/Physics.md explains the keys
+
+model physics_car {
+	mesh	models/car.gltf
+
+	anim idle {
+		file	models/car.gltf:idle
+	}
+	anim af_pose {
+		file	models/car.gltf:idle
+	}
+}
+
+// only the car itself, the wheels are springs that hold it up
+articulatedFigure physics_car {
+	model				physics_car
+	friction			0.002 0.005 0.4 0
+	totalMass			800
+	contents			solid
+	clipMask			solid body corpse
+
+	body car {
+		joint			origin
+		mod				both
+		shape			box
+		point1			-52 -24 13
+		point2			52 24 34
+		containedJoints	"*origin"
+	}
+}
+
+entityDef physics_car {
+	"spawnclass"				"idAFEntity_Vehicle"
+	"model"						"physics_car"
+	"articulatedFigure"			"physics_car"
+	"wheelJoints"				"wheel_fl wheel_fr wheel_rl wheel_rr"
+	"steeringJoints"			"wheel_fl wheel_fr"
+	"steeringWheelJoint"		"steering"
+	"wheelRadius"				"14"
+	"wheelWidth"				"9"
+}

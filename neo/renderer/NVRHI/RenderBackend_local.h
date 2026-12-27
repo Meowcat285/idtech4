@@ -53,6 +53,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/sys_imgui.h"
 #include "renderer/tr_local.h"
 #include "renderer/VertexCache.h"
+#include "renderer/MaterialModel.h"
 
 #include "RenderBackend.h"
 
@@ -79,6 +80,10 @@ enum shader_t {
 	SHADER_SHADOW,
 	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
+	SHADER_MATERIAL_DEPTH,		// these four are for materials with a model, in the order of modelPass_t
+	SHADER_MATERIAL_SHADOW,
+	SHADER_MATERIAL_GLOW,
+	SHADER_MATERIAL_LIGHT,
 	SHADER_SHOW_DEPTH,			// for r_showDepth
 	SHADER_TONE_MAP,			// from the scene to the picture
 	SHADER_PICTURE,				// copies the finished picture to the window
@@ -162,6 +167,8 @@ struct drawCall_t {
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the scene or the frame's own picture
 	shader_t					shader = SHADER_IMAGE;
 	nvrhi::BindingSetHandle		images;
+	int							model = -1;				// index of the material's model, see RB_SetMaterial
+	nvrhi::BindingSetHandle		material;				// the settings and images of the model
 	int							stateBits = 0;			// GLS_* bits for blending, color masks and depth
 	bool						depthTest = false;
 	bool						lines = false;			// instead of triangles
@@ -215,6 +222,28 @@ struct shaderProgram_t {
 	nvrhi::ShaderHandle			pixelShader;
 };
 
+// what the graphics card has for a material model
+struct modelProgram_t {
+	nvrhi::BindingLayoutHandle	layout;
+	nvrhi::ShaderHandle			shaders[NUM_MODEL_PASSES];		// created when they are used first
+	bool						isBroken[NUM_MODEL_PASSES] = {};
+};
+
+// The settings and images of a material. If they change over time, it has a few of these
+struct materialSet_t {
+	int							model = -1;
+	std::vector<byte>			constants;
+	std::vector<void *>			images;							// the textures, and the sampler
+	nvrhi::BufferHandle			buffer;
+	nvrhi::BindingSetHandle		bindings;
+	int							frameUsed = 0;
+};
+
+struct constantUpload_t {
+	nvrhi::BufferHandle			buffer;
+	std::vector<byte>			constants;
+};
+
 /*
 	A window, and what is drawn before it's copied there.
 
@@ -241,7 +270,6 @@ struct renderBackendState_t {
 	std::map<int, renderTarget_t>		targets;			// by the number of the window. The first one always exists
 	renderTarget_t *					target = NULL;		// for this frame
 	int									lastWindow = 0;
-	idShaderCompiler					compiler;
 	bool								d3d12 = false;
 
 	nvrhi::CommandListHandle			commandList;
@@ -249,11 +277,15 @@ struct renderBackendState_t {
 	nvrhi::InputLayoutHandle			inputLayout;
 	nvrhi::BindingLayoutHandle			parmsLayout;
 	nvrhi::BindingLayoutHandle			imageLayouts[MAX_SHADER_IMAGES + 1];	// by the number of images
-	std::map<std::array<int, 9>, nvrhi::GraphicsPipelineHandle>	pipelines;
+	std::map<std::array<int, 10>, nvrhi::GraphicsPipelineHandle>	pipelines;
 	std::map<std::string, nvrhi::SamplerHandle>	samplers;
 
 	std::map<int, backendImage_t>	images;
 	std::map<imageSetKey_t, imageSet_t>	imageSets;			// for shaders with more than one image
+	std::map<int, modelProgram_t>		models;				// by the index of the model
+	std::unordered_map<const idMaterial *, std::vector<materialSet_t>>	materialSets;
+	std::map<std::pair<const idMaterial *, const float *>, nvrhi::IBindingSet *>	materialsInFrame;	// by their registers
+	std::vector<constantUpload_t>		constantUploads;
 	int									lastImage = 0;
 	int									boundImage = 0;
 	int									pixelsImage = 0;	// for DD_DrawPixels, 0 if it wasn't used
@@ -306,6 +338,8 @@ extern renderBackendState_t *	rb;
 
 // RenderBackend_NVRHI.cpp
 void					RB_ToneMap();
+						// Keeps the old ones if there is an error
+bool					RB_LoadShaders( std::string &error );
 
 // Image_NVRHI.cpp
 						// NULL if it isn't loaded or can't be used
@@ -314,6 +348,7 @@ backendImage_t *		RB_FindImage( idImage *image );
 backendImage_t *		RB_FindBoundImage();
 						// creates what the graphics card needs for it if that doesn't exist yet
 bool					RB_UseImage( backendImage_t &image );
+nvrhi::BindingSetItem	RB_TextureItem( int slot, const backendImage_t &image, bool linearColors );
 nvrhi::ISampler *		RB_GetSampler( const backendImage_t &image );
 						// for shaders with one image. It has to be used already
 nvrhi::IBindingSet *	RB_GetImageBindings( backendImage_t &image );
@@ -339,6 +374,19 @@ void					RB_SetDepthParms( drawParms_t &parms );
 						// this image, or a white one if it is NULL, and what has been drawn to the depth buffer so far
 nvrhi::IBindingSet *	RB_CopyDepth( backendImage_t *image );
 void					RB_CheckStaticVertexes();
+
+// Material_NVRHI.cpp
+extern idShaderCompiler &	shaderCompiler;
+						// starts it if it isn't running
+bool					RB_StartCompiler( bool d3d12, std::string &error );
+						// Lets a draw call draw this part of a material with a model. Returns false if that doesn't work
+bool					RB_SetMaterial( const drawSurf_t *surf, modelPass_t pass, drawCall_t &draw );
+						// what its shaders need, except for the matrix
+void					RB_SetMaterialParms( const drawSurf_t *surf, drawParms_t &parms );
+						// NULL if there is an error in it
+nvrhi::IShader *		RB_GetModelShader( int model, modelPass_t pass );
+nvrhi::IBindingLayout *	RB_GetModelLayout( int model );
+void					RB_FreeUnusedMaterials();
 
 // Shadow_NVRHI.cpp
 						// between frames, because it can create a new one
