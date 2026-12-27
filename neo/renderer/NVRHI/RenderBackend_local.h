@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <array>
 #include <cstddef>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -68,6 +69,8 @@ If you have questions concerning this license or the applicable additional terms
 
 enum shader_t {
 	SHADER_IMAGE,
+	SHADER_SOFT_PARTICLE,
+	SHADER_LIGHT_VOLUME,		// fog and blend lights
 	SHADER_CUBE,
 	SHADER_REFLECT,
 	SHADER_BUMPY_REFLECT,
@@ -76,6 +79,7 @@ enum shader_t {
 	SHADER_SHADOW,
 	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
+	SHADER_SHOW_DEPTH,			// for r_showDepth
 	SHADER_PICTURE,				// copies the finished picture to the window
 	NUM_SHADERS
 };
@@ -150,12 +154,14 @@ struct drawGeometry_t {
 
 struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
+	bool						copyDepth = false;		// to depthCopy, and nothing else
 	bool						toShadowAtlas = false;	// instead of the framebuffer
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the frame's own picture
 	shader_t					shader = SHADER_IMAGE;
 	nvrhi::BindingSetHandle		images;
 	int							stateBits = 0;			// GLS_* bits for blending, color masks and depth
 	bool						depthTest = false;
+	bool						lines = false;			// instead of triangles
 	nvrhi::RasterCullMode		cull = nvrhi::RasterCullMode::None;
 	float						polygonOffset = 0.0f;
 	nvrhi::Viewport				viewport;
@@ -222,7 +228,7 @@ struct renderBackendState_t {
 	nvrhi::InputLayoutHandle			inputLayout;
 	nvrhi::BindingLayoutHandle			parmsLayout;
 	nvrhi::BindingLayoutHandle			imageLayouts[MAX_SHADER_IMAGES + 1];	// by the number of images
-	std::map<std::array<int, 8>, nvrhi::GraphicsPipelineHandle>	pipelines;
+	std::map<std::array<int, 9>, nvrhi::GraphicsPipelineHandle>	pipelines;
 	std::map<std::string, nvrhi::SamplerHandle>	samplers;
 
 	std::map<GLuint, backendImage_t>	images;
@@ -230,10 +236,13 @@ struct renderBackendState_t {
 	GLuint								lastImage = 0;
 	GLuint								boundImage = 0;
 	GLuint								boundCubeMap = 0;
+	GLuint								pixelsImage = 0;	// for glDrawPixels, 0 if it wasn't used
 
 	// this frame's picture, and what still has to be drawn in it
 	nvrhi::TextureHandle				picture;
 	nvrhi::TextureHandle				depth;
+	backendImage_t						depthCopy;			// shaders can read this one
+	bool								depthCopied = false;	// in this view
 	nvrhi::FramebufferHandle			pictureFramebuffer;
 	nvrhi::BindingSetHandle				pictureBindings;
 	bool								pictureStarted = false;
@@ -298,6 +307,13 @@ bool					RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, draw
 void					RB_InitParms( drawParms_t &parms );
 void					RB_AddDrawCall( drawCall_t &draw, const drawParms_t &parms );
 void					RB_DrawView( const viewDef_t *viewDef );
+nvrhi::Viewport			RB_ViewViewport();
+nvrhi::Rect				RB_ViewScissor( const idScreenRect &rect );
+nvrhi::RasterCullMode	RB_CullMode( cullType_t cullType );
+						// how shaders get distances from the depth buffer
+void					RB_SetDepthParms( drawParms_t &parms );
+						// this image, or a white one if it is NULL, and what has been drawn to the depth buffer so far
+nvrhi::IBindingSet *	RB_CopyDepth( backendImage_t *image );
 void					RB_CheckStaticVertexes();
 
 // Shadow_NVRHI.cpp
@@ -309,6 +325,12 @@ void					RB_DrawShadowMaps( const viewDef_t *viewDef );
 						// localSurfaces: for surfaces that don't get shadows from others of their kind
 shadowViews_t			RB_FindShadowViews( const viewLight_t *vLight, bool localSurfaces );
 void					RB_ShutdownShadowMaps();
+
+// Debug_NVRHI.cpp
+void					RB_DrawDebugTools( const viewDef_t *viewDef );
+void					RB_DrawAllImages();
+						// NULL if the debug tools don't need this function of OpenGL
+void *					RB_GetDebugFunction( const char *name );
 
 // RenderBackend_NVRHI.cpp
 void					RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height );

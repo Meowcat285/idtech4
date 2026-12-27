@@ -125,8 +125,8 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
-- NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
-  [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
+- NVRHI and Slang are for the renderer with Vulkan and DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
+  They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine with only the old OpenGL renderer.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play

@@ -650,5 +650,6 @@ void *idRenderBackend::GetProcAddress( const char *name ) const {
 			return function.function;
 		}
 	}
-	return (void *)GL_Nothing;
+	void *debugFunction = RB_GetDebugFunction( name );
+	return debugFunction != NULL ? debugFunction : (void *)GL_Nothing;
 }

@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Cinematic.h"
 #include "renderer/RenderWorld_local.h"
 
+#include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/tr_local.h"
 
 #define MAX_DEBUG_LINES			16384
@@ -438,7 +439,7 @@ Draw the depth buffer as colors
 */
 void RB_ShowDepthBuffer( void ) {
 
-	if ( !r_showDepth.GetBool() ) {
+	if ( !r_showDepth.GetBool() || renderBackend.IsActive() ) {	// see RB_ShowDepth
 		return;
 	}
 
@@ -543,6 +544,25 @@ void RB_ShowLightCount( void ) {
 		return;
 	}
 
+	if ( renderBackend.IsActive() ) {
+		// without a stencil buffer, each light makes it a bit brighter
+		globalImages->BindNull();
+		GL_State( GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL );
+		qglColor3f( 0, 0, 0 );
+		RB_RenderDrawSurfListWithFunction( backEnd.viewDef->drawSurfs, backEnd.viewDef->numDrawSurfs, RB_T_RenderTriangleSurface );
+
+		// optionally count everything through walls
+		GL_State( GLS_DEPTHMASK | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | ( r_showLightCount.GetInteger() >= 2 ? GLS_DEPTHFUNC_ALWAYS : GLS_DEPTHFUNC_EQUAL ) );
+		qglColor3f( 0.125f, 0.125f, 0.125f );
+		for ( vLight = backEnd.viewDef->viewLights ; vLight ; vLight = vLight->next ) {
+			RB_RenderDrawSurfChainWithFunction( vLight->globalInteractions, RB_T_RenderTriangleSurface );
+			RB_RenderDrawSurfChainWithFunction( vLight->localInteractions, RB_T_RenderTriangleSurface );
+		}
+		qglColor3f( 1, 1, 1 );
+		GL_State( GLS_DEFAULT );
+		return;
+	}
+
 	GL_State( GLS_DEPTHFUNC_EQUAL );
 
 	RB_SimpleWorldSetup();
@@ -599,7 +619,7 @@ void RB_ShowSilhouette( void ) {
 	const drawSurf_t	*surf;
 	const viewLight_t	*vLight;
 
-	if ( !r_showSilhouette.GetBool() ) {
+	if ( !r_showSilhouette.GetBool() || renderBackend.IsActive() ) {	// there are no shadow volumes
 		return;
 	}
 
@@ -683,7 +703,7 @@ static void RB_ShowShadowCount( void ) {
 	const drawSurf_t	*surf;
 	const viewLight_t	*vLight;
 
-	if ( !r_showShadowCount.GetBool() ) {
+	if ( !r_showShadowCount.GetBool() || renderBackend.IsActive() ) {	// there are no shadow volumes
 		return;
 	}
 

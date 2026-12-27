@@ -40,8 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 
 	Shadows are shadow maps instead of shadow volumes, see Shadow_NVRHI.cpp.
 
-	So far there are no fog, soft particles and debug tools, and materials with programs for
-	OpenGL are skipped.
+	Stages of materials with programs for OpenGL are skipped.
 */
 
 struct ImDrawData;
