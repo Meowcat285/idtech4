@@ -909,7 +909,7 @@ void idDeclForm::FillMenu( int rowIndex, QMenu &menu ) {
 	if ( !IsHeader( row ) ) {
 		const QList<int> copied = RowsFor( rowIndex );
 		menu.addAction( copied.size() > 1 ? QString( "Copy %1 Properties" ).arg( copied.size() ) : QString( "Copy Property" ), this, [this, copied]() { CopyRows( copied ); } );
-		menu.addAction( "Paste Properties", this, [this, rowIndex]() { PasteInto( blockPath ); } )->setEnabled( CanPaste() );
+		menu.addAction( "Paste Properties", this, [this]() { PasteInto( blockPath ); } )->setEnabled( CanPaste() );
 	}
 	menu.addAction( "Copy Key", this, [row]() { QApplication::clipboard()->setText( row.key ); } );
 	menu.addAction( "Copy Full Path", this, [row]() { QApplication::clipboard()->setText( row.path ); } );
