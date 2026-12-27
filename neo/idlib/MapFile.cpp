@@ -26,6 +26,8 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <random>	// before the macros in idlib/Str.h
+
 #include "sys/platform.h"
 #include "framework/File.h"
 #include "framework/FileSystem.h"
@@ -35,8 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/hashing/CRC32.h"
 
 #include "idlib/MapFile.h"
-
-#include <random>
 
 /*
 ===============
