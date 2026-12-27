@@ -110,6 +110,40 @@ void idAsyncClient::Shutdown( void ) {
 
 /*
 ==================
+idAsyncClient::FindNetMenu
+
+The GUI that is shown while connecting is up to the project
+==================
+*/
+void idAsyncClient::FindNetMenu( void ) {
+	if ( uiManager->CheckGui( "guis/netmenu.gui" ) ) {
+		guiNetMenu = uiManager->FindGui( "guis/netmenu.gui", true, false, true );
+	} else {
+		guiNetMenu = NULL;
+	}
+}
+
+/*
+==================
+idAsyncClient::ShowConnectStatus
+
+Uses the message box of the engine if the project has no GUI for it
+==================
+*/
+void idAsyncClient::ShowConnectStatus( const char *status ) {
+	if ( guiNetMenu ) {
+		guiNetMenu->SetStateString( "status", status );
+		return;
+	}
+	// the server can also print something when we aren't connecting, for example the answer to an rcon command
+	if ( clientState != CS_CHALLENGING && clientState != CS_CONNECTING ) {
+		return;
+	}
+	session->MessageBox( MSG_ABORT, status, common->GetLanguageDict()->GetString( "#str_04318" ), false, "abort" );
+}
+
+/*
+==================
 idAsyncClient::InitPort
 ==================
 */
@@ -122,7 +156,7 @@ bool idAsyncClient::InitPort( void ) {
 		}
 	}
 	// maintain it valid between connects and ui manager reloads
-	guiNetMenu = uiManager->FindGui( "guis/netmenu.gui", true, false, true );
+	FindNetMenu();
 
 	return true;
 }
@@ -212,9 +246,10 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
 
 	active = true;
 
-	guiNetMenu = uiManager->FindGui( "guis/netmenu.gui", true, false, true );
-	guiNetMenu->SetStateString( "status", va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( adr ) ) );
+	// without a GUI, this still sets the handler for the button of the message box
+	FindNetMenu();
 	session->SetGUI( guiNetMenu, HandleGuiCommand );
+	ShowConnectStatus( va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( adr ) ) );
 }
 
 /*
@@ -778,7 +813,7 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
 			//cvarSystem->SetCVarBool( "ui_chat", false );
 
 			if ( pureWait ) {
-				guiNetMenu = uiManager->FindGui( "guis/netmenu.gui", true, false, true );
+				FindNetMenu();
 				session->SetGUI( guiNetMenu, HandleGuiCommand );
 				session->MessageBox( MSG_ABORT, common->GetLanguageDict()->GetString ( "#str_04317" ), common->GetLanguageDict()->GetString ( "#str_04318" ), false, "pure_abort" );
 			} else {
@@ -1205,16 +1240,17 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
 	}
 	ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
 	common->Printf( "%s\n", string );
-	guiNetMenu->SetStateString( "status", string );
+	ShowConnectStatus( string );
 	if ( opcode == SERVER_PRINT_GAMEDENY ) {
 		if ( game_opcode == ALLOW_BADPASS ) {
 			retpass = session->MessageBox( MSG_PROMPT, common->GetLanguageDict()->GetString ( "#str_04321" ), string, true, "passprompt_ok" );
 			ClearPendingPackets();
-			guiNetMenu->SetStateString( "status",  common->GetLanguageDict()->GetString ( "#str_04322" ));
 			if ( retpass ) {
 				// #790
 				cvarSystem->SetCVarString( "password", "" );
 				cvarSystem->SetCVarString( "password", retpass );
+				// not earlier, retpass is a buffer that the next message box overwrites
+				ShowConnectStatus( va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( serverAddress ) ) );
 			} else {
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 			}
