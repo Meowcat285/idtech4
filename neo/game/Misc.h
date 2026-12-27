@@ -455,61 +455,6 @@ private:
 /*
 ===============================================================================
 
-idLocationEntity
-
-===============================================================================
-*/
-
-class idLocationEntity : public idEntity {
-public:
-	CLASS_PROTOTYPE( idLocationEntity );
-
-	void				Spawn( void );
-
-	const char *		GetLocation( void ) const;
-
-private:
-};
-
-class idLocationSeparatorEntity : public idEntity {
-public:
-	CLASS_PROTOTYPE( idLocationSeparatorEntity );
-
-	void				Spawn( void );
-
-private:
-};
-
-class idVacuumSeparatorEntity : public idEntity {
-public:
-	CLASS_PROTOTYPE( idVacuumSeparatorEntity );
-
-						idVacuumSeparatorEntity( void );
-
-	void				Spawn( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
-	void				Event_Activate( idEntity *activator );
-
-private:
-	qhandle_t			portal;
-};
-
-class idVacuumEntity : public idEntity {
-public:
-	CLASS_PROTOTYPE( idVacuumEntity );
-
-	void				Spawn( void );
-
-private:
-};
-
-
-/*
-===============================================================================
-
   idBeam
 
 ===============================================================================
@@ -633,16 +578,34 @@ private:
 /*
 ===============================================================================
 
-  idFuncPortal
+  idRoom
+
+  Only describes the keys of a room for tools. Rooms are never spawned, and
+  idRoomMap reads them from the level.
 
 ===============================================================================
 */
 
-class idFuncPortal : public idEntity {
+class idRoom : public idEntity {
 public:
-	CLASS_PROTOTYPE( idFuncPortal );
+	CLASS_PROTOTYPE( idRoom );
+};
 
-						idFuncPortal();
+/*
+===============================================================================
+
+  idDoorway
+
+  Triggering it opens and closes the doorway between two rooms, see idRoomMap.
+
+===============================================================================
+*/
+
+class idDoorway : public idEntity {
+public:
+	CLASS_PROTOTYPE( idDoorway );
+
+						idDoorway();
 
 	void				Spawn( void );
 
@@ -650,8 +613,7 @@ public:
 	void				Restore( idRestoreGame *savefile );
 
 private:
-	qhandle_t			portal;
-	bool				state;
+	int					doorway;
 
 	void				Event_Activate( idEntity *activator );
 };

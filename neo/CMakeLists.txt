@@ -700,6 +700,7 @@ set(src_idlib
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
 	idlib/geometry/BoundsTree.cpp
+	idlib/geometry/RoomMap.cpp
 	idlib/geometry/DrawVert.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp

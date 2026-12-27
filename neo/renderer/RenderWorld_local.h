@@ -50,7 +50,7 @@ typedef struct portal_s {
 
 typedef struct doublePortal_s {
 	struct portal_s	*		portals[2];
-	int						blockingBits;	// PS_BLOCK_VIEW, PS_BLOCK_AIR, etc, set by doors that shut them off
+	bool					blocked;		// by a door that is shut
 
 	// A portal will be considered closed if it is past the
 	// fog-out point in a fog volume.  We only support a single
@@ -62,8 +62,6 @@ typedef struct doublePortal_s {
 
 typedef struct portalArea_s {
 	int				areaNum;
-	int				connectedAreaNum[NUM_PORTAL_ATTRIBUTES];	// if two areas have matching connectedAreaNum, they are
-									// not separated by a portal with the apropriate PS_BLOCK_* blockingBits
 	int				viewCount;		// set by R_FindViewLightsAndEntities
 	portal_t *		portals;		// never changes after load
 	areaReference_t	entityRefs;		// head/tail of doubly linked list, may change
@@ -111,11 +109,12 @@ public:
 	virtual void			SetRenderView( const renderView_t *renderView );
 	virtual	void			RenderScene( const renderView_t *renderView );
 
-	virtual	int				NumAreas( void ) const;
-	virtual int				PointInArea( const idVec3 &point ) const;
-	virtual int				BoundsInAreas( const idBounds &bounds, int *areas, int maxAreas ) const;
-	virtual	int				NumPortalsInArea( int areaNum );
-	virtual exitPortal_t	GetPortal( int areaNum, int portalNum );
+	virtual const idRoomMap &Rooms( void ) const { return rooms; }
+	virtual void			SetDoorwayState( int doorway, int blockingBits );
+	virtual void			DebugRoom( int room, const idVec4 &color );
+
+	int						PointInArea( const idVec3 &point ) const;
+	int						BoundsInAreas( const idBounds &bounds, int *areas, int maxAreas ) const;
 
 	virtual	guiPoint_t		GuiTrace( qhandle_t entityHandle, const idVec3 start, const idVec3 end ) const;
 	virtual bool			ModelTrace( modelTrace_t &trace, qhandle_t entityHandle, const idVec3 &start, const idVec3 &end, const float radius ) const;
@@ -152,7 +151,7 @@ public:
 
 	portalArea_t *			portalAreas;
 	int						numPortalAreas;
-	int						connectedAreaNum;		// incremented every time a door portal state changes
+	idRoomMap				rooms;
 
 	idScreenRect *			areaScreenRect;
 
@@ -228,12 +227,7 @@ public:
 	void					BuildConnectedAreas( void );
 	void					FindViewLightsAndEntities( void );
 
-	int						NumPortals( void ) const;
 	qhandle_t				FindPortal( const idBounds &b ) const;
-	void					SetPortalState( qhandle_t portal, int blockingBits );
-	int						GetPortalState( qhandle_t portal );
-	bool					AreasAreConnected( int areaNum1, int areaNum2, portalConnection_t connection );
-	void					FloodConnectedAreas( portalArea_t *area, int portalAttributeIndex );
 	idScreenRect &			GetAreaScreenRect( int areaNum ) const { return areaScreenRect[areaNum]; }
 	void					ShowPortals();
 

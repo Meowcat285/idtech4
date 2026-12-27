@@ -108,6 +108,21 @@ prefab start {
 		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 0 -1 184 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
 	}
+	entity room {
+		id	e48120391574c2db
+		classname	room
+		origin	0 0 0
+		location	Storage
+		brush {
+			id	f3f3a2b1b6dfeb1d
+			side	1 0 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	-1 0 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 -1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+		}
+	}
 	entity start {
 		id	e02d2cc4480a9e90
 		classname	info_player_start

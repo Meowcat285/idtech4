@@ -180,6 +180,49 @@ prefab hall {
 		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 	}
+	entity from_start {
+		id	ecd5ac8651101b4b
+		classname	doorway
+		origin	0 0 0
+		brush {
+			id	e75d9c7fa488a28e
+			side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 1 0 -288 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 -1 0 256 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+		}
+	}
+	entity to_relay {
+		id	b18fcd0e394a723b
+		classname	doorway
+		origin	0 0 0
+		brush {
+			id	ade2279be29320a2
+			side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 1 0 -960 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 -1 0 928 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/doorway
+		}
+	}
+	entity room {
+		id	f31836230e6b867c
+		classname	room
+		origin	0 0 0
+		location	Generator hall
+		brush {
+			id	a6791110d58ef402
+			side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	-1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 1 0 -928 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 -1 0 288 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+		}
+	}
 	prefab core_2 {
 		id	f37f0234374a15ac
 		origin	320 724 116
