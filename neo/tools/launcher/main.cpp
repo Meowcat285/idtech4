@@ -46,6 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/launcher/LauncherWindow.h"
 #include "tools/launcher/NewProjectDialog.h"
 #include "tools/launcher/ProjectFile.h"
+#include "tools/style/EditorStyle.h"
 
 /*
 ===============================================================================
@@ -327,6 +328,7 @@ int main( int argc, char **argv ) {
 	app.setOrganizationName( "idtech4" );
 	app.setApplicationName( "launcher" );
 	app.setApplicationDisplayName( "Project Launcher" );
+	idEditorStyle::Apply( app );
 
 	QCommandLineParser parser;
 	QCommandLineOption selfTestOption( "selftest", "Check the launcher, save pictures to <directory> and quit.", "directory" );

@@ -39,7 +39,7 @@ set_target_properties(launcher PROPERTIES
 	MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/tools/launcher/Info.plist"
 )
 target_compile_definitions(launcher PRIVATE QT_NO_KEYWORDS ENGINE_SOURCE_URL="${ENGINE_SOURCE_URL}")
-target_link_libraries(launcher PRIVATE Qt6::Widgets idlib ${sys_libs})
+target_link_libraries(launcher PRIVATE editor_style Qt6::Widgets idlib ${sys_libs})
 if(APPLE)
 	# CMAKE_SKIP_RPATH is on for the engine, but Qt's frameworks are found through it:
 	# in the app after macdeployqt, otherwise where Qt is installed
