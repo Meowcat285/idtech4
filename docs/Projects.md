@@ -153,9 +153,8 @@ too. `r_showOcclusion 1` prints what was in view, what was skipped and how long 
 turns it off.
 
 A level can be played right after a change. If it isn't compiled, or its brushes or patches changed since then, the
-engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. All
-of the level counts as one area, so doors don't stop sound and the whole level has the same location name. AI navigation
-is missing, or still from the last time the level was compiled.
+engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. AI
+navigation is missing, or still from the last time the level was compiled.
 
 `mapcompiler` compiles levels, which should be done before others play them:
 
@@ -177,8 +176,7 @@ For `maps/start.level` it writes these files next to it:
 | `start.lin` | the way out of the level if it has a leak |
 
 A level has a leak if there is a way from one of its entities to the space outside. It can be played like that, and
-`mapcompiler` prints a warning, because doors then don't stop sound and rooms have no location names of their own. For
-AI navigation such a level is put
-into a box that ends at its sides, with room to walk on top of everything.
+`mapcompiler` prints a warning. For AI navigation such a level is put into a box that ends at its sides, with room to
+walk on top of everything.
 
 The exit code is 0 if all levels were compiled. A missing level or any other error makes it 1.

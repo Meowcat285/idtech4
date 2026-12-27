@@ -80,7 +80,6 @@ class idSmokeParticles;
 class idEntityFx;
 class idTypeInfo;
 class idEditEntities;
-class idLocationEntity;
 
 //============================================================================
 extern const int NUM_RENDER_PORTAL_BITS;
@@ -135,8 +134,8 @@ enum {
 	GAME_RELIABLE_MESSAGE_DELETE_ENT,
 	GAME_RELIABLE_MESSAGE_RESTART,
 	GAME_RELIABLE_MESSAGE_SERVERINFO,
-	GAME_RELIABLE_MESSAGE_PORTALSTATES,
-	GAME_RELIABLE_MESSAGE_PORTAL,
+	GAME_RELIABLE_MESSAGE_DOORWAYSTATES,
+	GAME_RELIABLE_MESSAGE_DOORWAY,
 	GAME_RELIABLE_MESSAGE_EVENT,
 	GAME_RELIABLE_MESSAGE_PREFABS
 };
@@ -285,7 +284,6 @@ public:
 	//     or when setting an int-timer for next frame (where it rounds down which is safe for that case)
 	float					msecPrecise;			// 1000 / gameHz
 
-	int						vacuumAreaNum;			// -1 if level doesn't have any outside areas
 
 	gameType_t				gameType;
 	bool					isMultiplayer;			// set if the game is run in multiplayer mode
@@ -396,6 +394,8 @@ public:
 
 	bool					InPlayerPVS( idEntity *ent ) const;
 	bool					InPlayerConnectedArea( idEntity *ent ) const;
+	bool					IsTooFarToWake( idEntity *ent ) const;
+	bool					IsTooFarToSend( idPlayer *player, idEntity *ent ) const;
 
 	void					SetCamera( idCamera *cam );
 	idCamera *				GetCamera( void ) const;
@@ -457,11 +457,9 @@ public:
 							// false on a dedicated server, where nobody sees or hears anything
 	bool					IsShownHere( void ) const;
 
-	void					SpreadLocations();
-	idLocationEntity *		LocationForPoint( const idVec3 &point );	// May return NULL
 	idEntity *				SelectInitialSpawnPoint( idPlayer *player );
 
-	void					SetPortalState( qhandle_t portal, int blockingBits );
+	void					SetDoorwayState( int doorway, int blockingBits );
 	void					SaveEntityNetworkEvent( const idEntity *ent, int event, const idBitMsg *msg );
 	int						ServerRemapDecl( int clientNum, declType_t type, int index );
 	int						ClientRemapDecl( declType_t type, int index );
@@ -489,7 +487,6 @@ private:
 	int						spawnCount;
 	int						mapSpawnCount;			// it's handy to know which entities are part of the map
 
-	idLocationEntity **		locationEntities;		// for location names, etc
 
 	idCamera *				camera;
 	const idMaterial *		globalMaterial;			// for overriding everything

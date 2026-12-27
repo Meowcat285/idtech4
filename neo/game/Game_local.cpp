@@ -54,7 +54,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "aas/AASFileManager.h"
 #endif
 
-const int NUM_RENDER_PORTAL_BITS	= idMath::BitsForInteger( PS_BLOCK_ALL );
 
 const float	DEFAULT_GRAVITY			= 1066.0f;
 const idVec3	DEFAULT_GRAVITY_VEC3( 0, 0, -DEFAULT_GRAVITY );
@@ -206,7 +205,6 @@ void idGameLocal::Clear( void ) {
 	clip.Shutdown();
 	pvs.Shutdown();
 	sessionCommand.Clear();
-	locationEntities = NULL;
 	smokeParticles = NULL;
 	editEntities = NULL;
 	entityHash.Clear( 1024, MAX_GENTITIES );
@@ -220,7 +218,6 @@ void idGameLocal::Clear( void ) {
 	gameHz = USERCMD_HZ;
 	msec = USERCMD_MSEC;
 	msecPrecise = 1000.0f / USERCMD_HZ;
-	vacuumAreaNum = 0;
 	mapFileName.Clear();
 	mapFile = NULL;
 	spawnCount = INITIAL_SPAWN_COUNT;
@@ -366,8 +363,6 @@ void idGameLocal::Shutdown( void ) {
 
 	idEvent::Shutdown();
 
-	delete[] locationEntities;
-	locationEntities = NULL;
 
 	delete smokeParticles;
 	smokeParticles = NULL;
@@ -531,7 +526,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 	savegame.WriteInt( previousTime );
 	savegame.WriteInt( time );
 
-	savegame.WriteInt( vacuumAreaNum );
 
 	savegame.WriteInt( entityDefBits );
 	savegame.WriteBool( isServer );
@@ -547,15 +541,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 
 	savegame.WriteBool( mapCycleLoaded );
 	savegame.WriteInt( spawnCount );
-
-	if ( !locationEntities ) {
-		savegame.WriteInt( 0 );
-	} else {
-		savegame.WriteInt( gameRenderWorld->NumAreas() );
-		for( i = 0; i < gameRenderWorld->NumAreas(); i++ ) {
-			savegame.WriteObject( locationEntities[ i ] );
-		}
-	}
 
 	savegame.WriteObject( camera );
 
@@ -898,8 +883,6 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	sessionCommand = "";
 	nextGibTime		= 0;
 
-	vacuumAreaNum = -1;		// if an info_vacuum is spawned, it will set this
-
 	if ( !editEntities ) {
 		editEntities = new idEditEntities;
 	}
@@ -1121,7 +1104,6 @@ void idGameLocal::MapPopulate( void ) {
 	SpawnMapEntities();
 
 	// mark location entities in all connected areas
-	SpreadLocations();
 
 	// prepare the list of multiplayer spawn spots
 	FindSpawnSpots();
@@ -1337,7 +1319,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	savegame.ReadInt( time );
 	UpdateFrameLength();
 
-	savegame.ReadInt( vacuumAreaNum );
 
 	savegame.ReadInt( entityDefBits );
 	savegame.ReadBool( isServer );
@@ -1353,18 +1334,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	savegame.ReadBool( mapCycleLoaded );
 	savegame.ReadInt( spawnCount );
-
-	savegame.ReadInt( num );
-	if ( num ) {
-		if ( num != gameRenderWorld->NumAreas() ) {
-			savegame.Error( "idGameLocal::InitFromSaveGame: number of areas in map differs from save game." );
-		}
-
-		locationEntities = new idLocationEntity *[ num ];
-		for( i = 0; i < num; i++ ) {
-			savegame.ReadObject( reinterpret_cast<idClass *&>( locationEntities[ i ] ) );
-		}
-	}
 
 	savegame.ReadObject( reinterpret_cast<idClass *&>( camera ) );
 
@@ -1448,8 +1417,6 @@ void idGameLocal::MapClear( bool clearClients ) {
 		editEntities = NULL;
 	}
 
-	delete[] locationEntities;
-	locationEntities = NULL;
 }
 
 /*
@@ -1955,6 +1922,26 @@ void idGameLocal::SetupPlayerPVS( void ) {
 			playerConnectedAreas = newPVS;
 		}
 	}
+}
+
+/*
+================
+idGameLocal::IsTooFarToWake
+
+Levels without rooms can let entities rest by their distance from the players
+================
+*/
+bool idGameLocal::IsTooFarToWake( idEntity *ent ) const {
+	if ( !world || world->WakeDistance() <= 0.0f ) {
+		return false;
+	}
+	const idBounds &bounds = ent->GetPhysics()->GetAbsBounds();
+	for ( int i = 0; i < numClients; i++ ) {
+		if ( entities[i] && entities[i]->IsType( idPlayer::Type ) && bounds.ShortestDistance( entities[i]->GetPhysics()->GetOrigin() ) <= world->WakeDistance() ) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /*
@@ -2719,8 +2706,8 @@ void idGameLocal::RunDebugInfo( void ) {
 		clip.PrintStatistics();
 	}
 
-	if ( g_showPVS.GetInteger() ) {
-		pvs.DrawPVS( origin, ( g_showPVS.GetInteger() == 2 ) ? PVS_ALL_PORTALS_OPEN : PVS_NORMAL );
+	if ( g_showRooms.GetInteger() ) {
+		pvs.DrawPVS( player->GetEyePosition(), ( g_showRooms.GetInteger() == 2 ) ? PVS_ALL_PORTALS_OPEN : PVS_NORMAL );
 	}
 
 	if ( aas_test.GetInteger() >= 0 ) {
@@ -3101,6 +3088,11 @@ idGameLocal::InhibitEntitySpawn
 bool idGameLocal::InhibitEntitySpawn( idDict &spawnArgs ) {
 
 	bool result = false;
+
+	// only the room map needs them
+	if ( idStr::Icmp( spawnArgs.GetString( "classname" ), "room" ) == 0 ) {
+		return true;
+	}
 
 	if ( isMultiplayer ) {
 		spawnArgs.GetBool( "not_multiplayer", "0", result );
@@ -3952,95 +3944,25 @@ bool idGameLocal::SkipCinematic( void ) {
 
 
 /*
-======================
-idGameLocal::SpreadLocations
-
-Now that everything has been spawned, associate areas with location entities
-======================
-*/
-void idGameLocal::SpreadLocations() {
-	idEntity *ent;
-
-	// allocate the area table
-	int	numAreas = gameRenderWorld->NumAreas();
-	locationEntities = new idLocationEntity *[ numAreas ];
-	memset( locationEntities, 0, numAreas * sizeof( *locationEntities ) );
-
-	// for each location entity, make pointers from every area it touches
-	for( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-		if ( !ent->IsType( idLocationEntity::Type ) ) {
-			continue;
-		}
-		idVec3	point = ent->spawnArgs.GetVector( "origin" );
-		int areaNum = gameRenderWorld->PointInArea( point );
-		if ( areaNum < 0 ) {
-			Printf( "SpreadLocations: location '%s' is not in a valid area\n", ent->spawnArgs.GetString( "name" ) );
-			continue;
-		}
-		if ( areaNum >= numAreas ) {
-			Error( "idGameLocal::SpreadLocations: areaNum >= gameRenderWorld->NumAreas()" );
-		}
-		if ( locationEntities[areaNum] ) {
-			Warning( "location entity '%s' overlaps '%s'", ent->spawnArgs.GetString( "name" ),
-				locationEntities[areaNum]->spawnArgs.GetString( "name" ) );
-			continue;
-		}
-		locationEntities[areaNum] = static_cast<idLocationEntity *>(ent);
-
-		// spread to all other connected areas
-		for ( int i = 0 ; i < numAreas ; i++ ) {
-			if ( i == areaNum ) {
-				continue;
-			}
-			if ( gameRenderWorld->AreasAreConnected( areaNum, i, PS_BLOCK_LOCATION ) ) {
-				locationEntities[i] = static_cast<idLocationEntity *>(ent);
-			}
-		}
-	}
-}
-
-/*
-===================
-idGameLocal::LocationForPoint
-
-The player checks the location each frame to update the HUD text display
-May return NULL
-===================
-*/
-idLocationEntity *idGameLocal::LocationForPoint( const idVec3 &point ) {
-	if ( !locationEntities ) {
-		// before SpreadLocations() has been called
-		return NULL;
-	}
-
-	int areaNum = gameRenderWorld->PointInArea( point );
-	if ( areaNum < 0 ) {
-		return NULL;
-	}
-	if ( areaNum >= gameRenderWorld->NumAreas() ) {
-		Error( "idGameLocal::LocationForPoint: areaNum >= gameRenderWorld->NumAreas()" );
-	}
-
-	return locationEntities[ areaNum ];
-}
-
-/*
 ============
-idGameLocal::SetPortalState
+idGameLocal::SetDoorwayState
 ============
 */
-void idGameLocal::SetPortalState( qhandle_t portal, int blockingBits ) {
+void idGameLocal::SetDoorwayState( int doorway, int blockingBits ) {
 	idBitMsg outMsg;
 	byte msgBuf[ MAX_GAME_MESSAGE_SIZE ];
 
+	if ( doorway <= 0 ) {
+		return;
+	}
 	if ( !gameLocal.isClient ) {
 		outMsg.Init( msgBuf, sizeof( msgBuf ) );
-		outMsg.WriteByte( GAME_RELIABLE_MESSAGE_PORTAL );
-		outMsg.WriteInt( portal );
-		outMsg.WriteBits( blockingBits, NUM_RENDER_PORTAL_BITS );
+		outMsg.WriteByte( GAME_RELIABLE_MESSAGE_DOORWAY );
+		outMsg.WriteInt( doorway );
+		outMsg.WriteBits( blockingBits, DOORWAY_STATE_BITS );
 		networkSystem->ServerSendReliableMessage( -1, outMsg );
 	}
-	gameRenderWorld->SetPortalState( portal, blockingBits );
+	gameRenderWorld->SetDoorwayState( doorway, blockingBits );
 }
 
 /*

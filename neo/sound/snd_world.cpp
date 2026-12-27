@@ -498,12 +498,6 @@ void idSoundWorldLocal::MixLoop( int current44kHz, int numSpeakers, float *final
 	int i, j;
 	idSoundEmitterLocal *sound;
 
-	// if noclip flying outside the world, leave silence
-	if ( listenerArea == -1 ) {
-		alListenerf( AL_GAIN, 0.0f );
-		return;
-	}
-
 	// update the listener position and orientation
 	ALfloat listenerPosition[3];
 
@@ -527,7 +521,7 @@ void idSoundWorldLocal::MixLoop( int current44kHz, int numSpeakers, float *final
 
 	if (idSoundSystemLocal::useEFXReverb && soundSystemLocal.efxloaded) {
 		ALuint effect = 0;
-		idStr s(listenerArea);
+		idStr s = listenerAreaName;
 
 		// allow reducing the gain effect globally via s_alReverbGain CVar
 		float gain = soundSystemLocal.s_alReverbGain.GetFloat();
@@ -537,10 +531,6 @@ void idSoundWorldLocal::MixLoop( int current44kHz, int numSpeakers, float *final
 		}
 
 		bool found = soundSystemLocal.EFXDatabase.FindEffect(s, &effect);
-		if (!found) {
-			s = listenerAreaName;
-			found = soundSystemLocal.EFXDatabase.FindEffect(s, &effect);
-		}
 		if (!found) {
 			s = "default";
 			found = soundSystemLocal.EFXDatabase.FindEffect(s, &effect);
@@ -822,24 +812,22 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 	newStack.portalArea = soundArea;
 	newStack.prevStack = prevStack;
 
-	int numPortals = rw->NumPortalsInArea( soundArea );
-	for( int p = 0; p < numPortals; p++ ) {
-		exitPortal_t re = rw->GetPortal( soundArea, p );
+	const idRoomMap &rooms = rw->Rooms();
+	const int numExits = rooms.NumExits( soundArea );
+	for( int p = 0; p < numExits; p++ ) {
+		const roomExit_t re = rooms.GetExit( soundArea, p );
 
 		float	occlusionDistance = 0;
 
-		// air blocking windows will block sound like closed doors
-		if ( (re.blockingBits & ( PS_BLOCK_VIEW | PS_BLOCK_AIR ) ) ) {
+		// windows block sound like closed doors
+		if ( re.blockingBits & DOORWAY_BLOCK_SOUND ) {
 			// we could just completely cut sound off, but reducing the volume works better
 			// continue;
 			occlusionDistance = idSoundSystemLocal::s_doorDistanceAdd.GetFloat();
 		}
 
 		// what area are we about to go look at
-		int otherArea = re.areas[0];
-		if ( re.areas[0] == soundArea ) {
-			otherArea = re.areas[1];
-		}
+		const int otherArea = re.rooms[1];
 
 		// if this area is already in our portal chain, don't bother looking into it
 		const soundPortalTrace_t *prev;
@@ -857,24 +845,24 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 		idVec3	source;
 
 		idPlane	pl;
-		re.w->GetPlane( pl );
+		re.winding->GetPlane( pl );
 
 		float	scale;
 		idVec3	dir = listenerQU - soundOrigin;
 		if ( !pl.RayIntersection( soundOrigin, dir, scale ) ) {
-			source = re.w->GetCenter();
+			source = re.winding->GetCenter();
 		} else {
 			source = soundOrigin + scale * dir;
 
 			// if this point isn't inside the portal edges, slide it in
-			for ( int i = 0 ; i < re.w->GetNumPoints() ; i++ ) {
-				int j = ( i + 1 ) % re.w->GetNumPoints();
-				idVec3	edgeDir = (*(re.w))[j].ToVec3() - (*(re.w))[i].ToVec3();
+			for ( int i = 0 ; i < re.winding->GetNumPoints() ; i++ ) {
+				int j = ( i + 1 ) % re.winding->GetNumPoints();
+				idVec3	edgeDir = (*(re.winding))[j].ToVec3() - (*(re.winding))[i].ToVec3();
 				idVec3	edgeNormal;
 
 				edgeNormal.Cross( pl.Normal(), edgeDir );
 
-				idVec3	fromVert = source - (*(re.w))[j].ToVec3();
+				idVec3	fromVert = source - (*(re.winding))[j].ToVec3();
 
 				float	d = edgeNormal * fromVert;
 				if ( d > 0 ) {
@@ -892,13 +880,13 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 		// onto the portal plane to get the spatialized origin
 
 		idVec3	start = listenerQU;
-		idVec3	mid = re.w->GetCenter();
+		idVec3	mid = re.winding->GetCenter();
 		bool	wasClipped = false;
 
-		for ( int i = 0 ; i < re.w->GetNumPoints() ; i++ ) {
-			int j = ( i + 1 ) % re.w->GetNumPoints();
-			idVec3	v1 = (*(re.w))[j].ToVec3() - soundOrigin;
-			idVec3	v2 = (*(re.w))[i].ToVec3() - soundOrigin;
+		for ( int i = 0 ; i < re.winding->GetNumPoints() ; i++ ) {
+			int j = ( i + 1 ) % re.winding->GetNumPoints();
+			idVec3	v1 = (*(re.winding))[j].ToVec3() - soundOrigin;
+			idVec3	v2 = (*(re.winding))[i].ToVec3() - soundOrigin;
 
 			v1.Normalize();
 			v2.Normalize();
@@ -911,7 +899,7 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 			float	d1 = edgeNormal * fromVert;
 
 			if ( d1 > 0.0f ) {
-				fromVert = mid - (*(re.w))[j].ToVec3();
+				fromVert = mid - (*(re.winding))[j].ToVec3();
 				float d2 = edgeNormal * fromVert;
 
 				// move it in
@@ -927,7 +915,7 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 		if ( wasClipped ) {
 			// now project it onto the portal plane
 			idPlane	pl;
-			re.w->GetPlane( pl );
+			re.winding->GetPlane( pl );
 
 			float	f1 = pl.Distance( start );
 			float	f2 = pl.Distance( soundOrigin );
@@ -1005,13 +993,9 @@ void idSoundWorldLocal::PlaceListener( const idVec3& origin, const idMat3& axis,
 	listenerAreaName.ToLower();
 
 	if ( rw ) {
-		listenerArea = rw->PointInArea( listenerQU );	// where are we?
+		listenerArea = rw->Rooms().PointInRoom( listenerQU );	// where are we?
 	} else {
 		listenerArea = 0;
-	}
-
-	if ( listenerArea < 0 ) {
-		return;
 	}
 
 	ForegroundUpdate( current44kHzTime );
@@ -1200,7 +1184,6 @@ void idSoundWorldLocal::WriteToSaveGame( idFile *savefile ) {
 			WriteToSaveGameSoundChannel( savefile, &def->channels[k] );
 		savefile->WriteFloat( def->distance );
 		savefile->WriteBool( def->hasShakes );
-		savefile->WriteInt( def->lastValidPortalArea );
 		savefile->WriteFloat( def->maxDistance );
 		savefile->WriteBool( def->playing );
 		savefile->WriteFloat( def->realDistance );
@@ -1344,7 +1327,6 @@ void idSoundWorldLocal::ReadFromSaveGame( idFile *savefile ) {
 			ReadFromSaveGameSoundChannel( savefile, &def->channels[k] );
 		savefile->ReadFloat( def->distance );
 		savefile->ReadBool( def->hasShakes );
-		savefile->ReadInt( def->lastValidPortalArea );
 		savefile->ReadFloat( def->maxDistance );
 		savefile->ReadBool( def->playing );
 		savefile->ReadFloat( def->realDistance );

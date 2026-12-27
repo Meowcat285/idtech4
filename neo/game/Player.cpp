@@ -1204,12 +1204,7 @@ idPlayer::UpdateLocation
 */
 void idPlayer::UpdateLocation( void ) {
 	if ( hud ) {
-		idLocationEntity *locationEntity = gameLocal.LocationForPoint( GetEyePosition() );
-		if ( locationEntity ) {
-			hud->SetStateString( "location", locationEntity->GetLocation() );
-		} else {
-			hud->SetStateString( "location", "" );
-		}
+		hud->SetStateString( "location", gameRenderWorld->Rooms().LocationName( GetEyePosition() ) );
 	}
 }
 

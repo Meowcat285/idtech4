@@ -1798,7 +1798,7 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 
 				idStr classname = ent->epairs.GetString("classname");
 
-				//Hack: for info_location
+				//Hack: for the location name of a room
 				bool hasLocation = false;
 
 				idStrList* list;
@@ -1809,7 +1809,7 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 
 						idStr val = ent->epairs.GetString((*list)[k], "");
 
-						if(val.Length() && classname == "info_location" && (*list)[k] == "location") {
+						if(val.Length() && classname == "room" && (*list)[k] == "location") {
 							hasLocation = true;
 						}
 
@@ -2068,7 +2068,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 
 					idStr classname = ent->epairs.GetString("classname");
 
-					//Hack: for info_location
+					//Hack: for the location name of a room
 					bool hasLocation = false;
 
 					idStrList* list;
@@ -2079,7 +2079,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 
 							idStr val = ent->epairs.GetString((*list)[k], "");
 
-							if(classname == "info_location" && (*list)[k] == "location") {
+							if(classname == "room" && (*list)[k] == "location") {
 								hasLocation = true;
 							}
 

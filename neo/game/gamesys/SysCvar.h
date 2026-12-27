@@ -62,7 +62,7 @@ extern idCVar	g_debugCinematic;
 extern idCVar	g_stopTime;
 extern idCVar	g_damageScale;
 
-extern idCVar	g_showPVS;
+extern idCVar	g_showRooms;
 extern idCVar	g_showTargets;
 extern idCVar	g_showTriggers;
 extern idCVar	g_showCollisionWorld;

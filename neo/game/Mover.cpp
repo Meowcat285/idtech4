@@ -76,8 +76,8 @@ const idEventDef EV_Rotate( "rotate", "v" );
 const idEventDef EV_RotateOnce( "rotateOnce", "v" );
 const idEventDef EV_Bob( "bob", "ffv" );
 const idEventDef EV_Sway( "sway", "ffv" );
-const idEventDef EV_Mover_OpenPortal( "openPortal" );
-const idEventDef EV_Mover_ClosePortal( "closePortal" );
+const idEventDef EV_Mover_OpenDoorway( "openDoorway" );
+const idEventDef EV_Mover_CloseDoorway( "closeDoorway" );
 const idEventDef EV_AccelSound( "accelSound", "s" );
 const idEventDef EV_DecelSound( "decelSound", "s" );
 const idEventDef EV_MoveSound( "moveSound", "s" );
@@ -127,8 +127,8 @@ CLASS_DECLARATION( idEntity, idMover )
 	EVENT( EV_RotateOnce,			idMover::Event_RotateOnce )
 	EVENT( EV_Bob,					idMover::Event_Bob )
 	EVENT( EV_Sway,					idMover::Event_Sway )
-	EVENT( EV_Mover_OpenPortal,		idMover::Event_OpenPortal )
-	EVENT( EV_Mover_ClosePortal,	idMover::Event_ClosePortal )
+	EVENT( EV_Mover_OpenDoorway,		idMover::Event_OpenDoorway )
+	EVENT( EV_Mover_CloseDoorway,	idMover::Event_CloseDoorway )
 	EVENT( EV_AccelSound,			idMover::Event_SetAccelSound )
 	EVENT( EV_DecelSound,			idMover::Event_SetDecelSound )
 	EVENT( EV_MoveSound,			idMover::Event_SetMoveSound )
@@ -187,7 +187,7 @@ idMover::idMover( void ) {
 	lastCommand = MOVER_NONE;
 	damage = 0.0f;
 	lastCrushTic = -1;
-	areaPortal = 0;
+	doorway = 0;
 	fl.networkSync = true;
 }
 
@@ -232,9 +232,9 @@ void idMover::Save( idSaveGame *savefile ) const {
 	savefile->WriteInt( lastCommand );
 	savefile->WriteFloat( damage );
 
-	savefile->WriteInt( areaPortal );
-	if ( areaPortal > 0 ) {
-		savefile->WriteInt( gameRenderWorld->GetPortalState( areaPortal ) );
+	savefile->WriteInt( doorway );
+	if ( doorway > 0 ) {
+		savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
 	}
 
 	savefile->WriteInt( guiTargets.Num() );
@@ -301,11 +301,11 @@ void idMover::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( (int &)lastCommand );
 	savefile->ReadFloat( damage );
 
-	savefile->ReadInt( areaPortal );
-	if ( areaPortal > 0 ) {
-		int portalState = 0;
-		savefile->ReadInt( portalState );
-		gameLocal.SetPortalState( areaPortal, portalState );
+	savefile->ReadInt( doorway );
+	if ( doorway > 0 ) {
+		int doorwayState = 0;
+		savefile->ReadInt( doorwayState );
+		gameLocal.SetDoorwayState( doorway, doorwayState );
 	}
 
 	guiTargets.Clear();
@@ -395,7 +395,7 @@ void idMover::Spawn( void ) {
 	SetPhysics( &physicsObj );
 
 	// see if we are on an areaportal
-	areaPortal = gameRenderWorld->FindPortal( GetPhysics()->GetAbsBounds() );
+	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
 
 	if ( spawnArgs.MatchPrefix( "guiTarget" ) ) {
 		if ( gameLocal.GameState() == GAMESTATE_STARTUP ) {
@@ -1345,27 +1345,27 @@ void idMover::Event_Sway( float speed, float phase, idAngles &depth ) {
 
 /*
 ================
-idMover::Event_OpenPortal
+idMover::Event_OpenDoorway
 
-Sets the portal associtated with this mover to be open
+Sets the doorway associated with this mover to be open
 ================
 */
-void idMover::Event_OpenPortal( void ) {
-	if ( areaPortal ) {
-		SetPortalState( true );
+void idMover::Event_OpenDoorway( void ) {
+	if ( doorway ) {
+		SetDoorwayState( true );
 	}
 }
 
 /*
 ================
-idMover::Event_ClosePortal
+idMover::Event_CloseDoorway
 
-Sets the portal associtated with this mover to be closed
+Sets the doorway associated with this mover to be closed
 ================
 */
-void idMover::Event_ClosePortal( void ) {
-	if ( areaPortal ) {
-		SetPortalState( false );
+void idMover::Event_CloseDoorway( void ) {
+	if ( doorway ) {
+		SetDoorwayState( false );
 	}
 }
 
@@ -1557,12 +1557,12 @@ void idMover::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
-idMover::SetPortalState
+idMover::SetDoorwayState
 ================
 */
-void idMover::SetPortalState( bool open ) {
-	assert( areaPortal );
-	gameLocal.SetPortalState( areaPortal, open ? PS_BLOCK_NONE : PS_BLOCK_ALL );
+void idMover::SetDoorwayState( bool open ) {
+	assert( doorway );
+	gameLocal.SetDoorwayState( doorway, open ? DOORWAY_BLOCK_NONE : DOORWAY_BLOCK_ALL );
 }
 
 /*
@@ -2141,8 +2141,8 @@ CLASS_DECLARATION( idEntity, idMover_Binary )
 	EVENT( EV_Mover_MatchTeam,			idMover_Binary::Event_MatchActivateTeam )
 	EVENT( EV_Mover_Enable,				idMover_Binary::Event_Enable )
 	EVENT( EV_Mover_Disable,			idMover_Binary::Event_Disable )
-	EVENT( EV_Mover_OpenPortal,			idMover_Binary::Event_OpenPortal )
-	EVENT( EV_Mover_ClosePortal,		idMover_Binary::Event_ClosePortal )
+	EVENT( EV_Mover_OpenDoorway,			idMover_Binary::Event_OpenDoorway )
+	EVENT( EV_Mover_CloseDoorway,		idMover_Binary::Event_CloseDoorway )
 	EVENT( EV_Mover_InitGuiTargets,		idMover_Binary::Event_InitGuiTargets )
 END_CLASS
 
@@ -2174,7 +2174,7 @@ idMover_Binary::idMover_Binary() {
 	enabled = false;
 	move_thread = 0;
 	updateStatus = 0;
-	areaPortal = 0;
+	doorway = 0;
 	blocked = false;
 	fl.networkSync = true;
 }
@@ -2187,9 +2187,9 @@ idMover_Binary::~idMover_Binary
 idMover_Binary::~idMover_Binary() {
 	idMover_Binary *mover;
 
-	// nothing is left that closes the portal
-	if ( areaPortal && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
-		SetPortalState( true );
+	// nothing is left that closes the doorway
+	if ( doorway && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
+		SetDoorwayState( true );
 	}
 
 	// if this is the mover master
@@ -2254,9 +2254,9 @@ void idMover_Binary::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteStaticObject( physicsObj );
 
-	savefile->WriteInt( areaPortal );
-	if ( areaPortal ) {
-		savefile->WriteInt( gameRenderWorld->GetPortalState( areaPortal ) );
+	savefile->WriteInt( doorway );
+	if ( doorway ) {
+		savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
 	}
 	savefile->WriteBool( blocked );
 
@@ -2272,7 +2272,7 @@ idMover_Binary::Restore
 ================
 */
 void idMover_Binary::Restore( idRestoreGame *savefile ) {
-	int		i, num, portalState;
+	int		i, num, doorwayState;
 	idStr	temp;
 
 	savefile->ReadVec3( pos1 );
@@ -2314,10 +2314,10 @@ void idMover_Binary::Restore( idRestoreGame *savefile ) {
 	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 
-	savefile->ReadInt( areaPortal );
-	if ( areaPortal ) {
-		savefile->ReadInt( portalState );
-		gameLocal.SetPortalState( areaPortal, portalState );
+	savefile->ReadInt( doorway );
+	if ( doorway ) {
+		savefile->ReadInt( doorwayState );
+		gameLocal.SetDoorwayState( doorway, doorwayState );
 	}
 	savefile->ReadBool( blocked );
 
@@ -2345,7 +2345,7 @@ void idMover_Binary::Spawn( void ) {
 
 	move_thread		= 0;
 	enabled			= true;
-	areaPortal		= 0;
+	doorway		= 0;
 
 	activateChain = NULL;
 
@@ -2617,35 +2617,35 @@ void idMover_Binary::Event_Disable( void ) {
 
 /*
 ================
-idMover_Binary::Event_OpenPortal
+idMover_Binary::Event_OpenDoorway
 
-Sets the portal associtated with this mover to be open
+Sets the doorway associated with this mover to be open
 ================
 */
-void idMover_Binary::Event_OpenPortal( void ) {
+void idMover_Binary::Event_OpenDoorway( void ) {
 	idMover_Binary *slave;
 
 	for ( slave = moveMaster; slave != NULL; slave = slave->activateChain ) {
-		if ( slave->areaPortal ) {
-			slave->SetPortalState( true );
+		if ( slave->doorway ) {
+			slave->SetDoorwayState( true );
 		}
 	}
 }
 
 /*
 ================
-idMover_Binary::Event_ClosePortal
+idMover_Binary::Event_CloseDoorway
 
-Sets the portal associtated with this mover to be closed
+Sets the doorway associated with this mover to be closed
 ================
 */
-void idMover_Binary::Event_ClosePortal( void ) {
+void idMover_Binary::Event_CloseDoorway( void ) {
 	idMover_Binary *slave;
 
 	for ( slave = moveMaster; slave != NULL; slave = slave->activateChain ) {
 		if ( !slave->IsHidden() ) {
-			if ( slave->areaPortal ) {
-				slave->SetPortalState( false );
+			if ( slave->doorway ) {
+				slave->SetDoorwayState( false );
 			}
 		}
 	}
@@ -2704,7 +2704,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 
 		// close areaportals
 		if ( moveMaster == this ) {
-			ProcessEvent( &EV_Mover_ClosePortal );
+			ProcessEvent( &EV_Mover_CloseDoorway );
 		}
 
 		if ( enabled && wait >= 0 && spawnArgs.GetBool( "continuous" ) ) {
@@ -2790,7 +2790,7 @@ void idMover_Binary::GotoPosition2( void ) {
 		MatchActivateTeam( MOVER_1TO2, gameLocal.time );
 
 		// open areaportal
-		ProcessEvent( &EV_Mover_OpenPortal );
+		ProcessEvent( &EV_Mover_OpenDoorway );
 		return;
 	}
 
@@ -2875,7 +2875,7 @@ void idMover_Binary::Use_BinaryMover( idEntity *activator ) {
 
 		SetGuiStates( guiBinaryMoverStates[MOVER_1TO2] );
 		// open areaportal
-		ProcessEvent( &EV_Mover_OpenPortal );
+		ProcessEvent( &EV_Mover_OpenDoorway );
 		return;
 	}
 
@@ -3129,12 +3129,12 @@ void idMover_Binary::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
-idMover_Binary::SetPortalState
+idMover_Binary::SetDoorwayState
 ================
 */
-void idMover_Binary::SetPortalState( bool open ) {
-	assert( areaPortal );
-	gameLocal.SetPortalState( areaPortal, open ? PS_BLOCK_NONE : PS_BLOCK_ALL );
+void idMover_Binary::SetDoorwayState( bool open ) {
+	assert( doorway );
+	gameLocal.SetDoorwayState( doorway, open ? DOORWAY_BLOCK_NONE : DOORWAY_BLOCK_ALL );
 }
 
 /*
@@ -3192,8 +3192,8 @@ CLASS_DECLARATION( idMover_Binary, idDoor )
 	EVENT( EV_Door_IsOpen,				idDoor::Event_IsOpen )
 	EVENT( EV_Door_IsLocked,			idDoor::Event_Locked )
 	EVENT( EV_ReachedPos,				idDoor::Event_Reached_BinaryMover )
-	EVENT( EV_Mover_OpenPortal,			idDoor::Event_OpenPortal )
-	EVENT( EV_Mover_ClosePortal,		idDoor::Event_ClosePortal )
+	EVENT( EV_Mover_OpenDoorway,			idDoor::Event_OpenDoorway )
+	EVENT( EV_Mover_CloseDoorway,		idDoor::Event_CloseDoorway )
 END_CLASS
 
 /*
@@ -3389,10 +3389,10 @@ void idDoor::Spawn( void ) {
 	}
 
 	// see if we are on an areaportal
-	areaPortal = gameRenderWorld->FindPortal( GetPhysics()->GetAbsBounds() );
+	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
 	if ( !start_open ) {
 		// start closed
-		ProcessEvent( &EV_Mover_ClosePortal );
+		ProcessEvent( &EV_Mover_CloseDoorway );
 	}
 
 	int locked = spawnArgs.GetInt( "locked" );
@@ -3405,7 +3405,7 @@ void idDoor::Spawn( void ) {
 		PostEventSec( &EV_Activate, spawnArgs.GetFloat( "delay" ), this );
 	}
 
-	// sounds have a habit of stuttering when portals close, so make them unoccluded
+	// sounds have a habit of stuttering when doorways close, so make them unoccluded
 	refSound.parms.soundShaderFlags |= SSF_NO_OCCLUSION;
 
 	companionDoor = NULL;
@@ -3495,8 +3495,8 @@ void idDoor::Hide( void ) {
 				if ( slaveDoor->sndTrigger ) {
 					slaveDoor->sndTrigger->Disable();
 				}
-				if ( slaveDoor->areaPortal ) {
-					slaveDoor->SetPortalState( true );
+				if ( slaveDoor->doorway ) {
+					slaveDoor->SetDoorwayState( true );
 				}
 				slaveDoor->SetAASAreaState( false );
 			}
@@ -3534,8 +3534,8 @@ void idDoor::Show( void ) {
 				if ( slaveDoor->sndTrigger ) {
 					slaveDoor->sndTrigger->Enable();
 				}
-				if ( slaveDoor->areaPortal && ( slaveDoor->moverState == MOVER_POS1 ) ) {
-					slaveDoor->SetPortalState( false );
+				if ( slaveDoor->doorway && ( slaveDoor->moverState == MOVER_POS1 ) ) {
+					slaveDoor->SetDoorwayState( false );
 				}
 				slaveDoor->SetAASAreaState( IsLocked() || IsNoTouch() );
 			}
@@ -3993,20 +3993,20 @@ void idDoor::Event_Locked( void ) {
 
 /*
 ================
-idDoor::Event_OpenPortal
+idDoor::Event_OpenDoorway
 
-Sets the portal associtated with this door to be open
+Sets the doorway associated with this door to be open
 ================
 */
-void idDoor::Event_OpenPortal( void ) {
+void idDoor::Event_OpenDoorway( void ) {
 	idMover_Binary *slave;
 	idDoor *slaveDoor;
 
 	for ( slave = this; slave != NULL; slave = slave->GetActivateChain() ) {
 		if ( slave->IsType( idDoor::Type ) ) {
 			slaveDoor = static_cast<idDoor *>( slave );
-			if ( slaveDoor->areaPortal ) {
-				slaveDoor->SetPortalState( true );
+			if ( slaveDoor->doorway ) {
+				slaveDoor->SetDoorwayState( true );
 			}
 			slaveDoor->SetAASAreaState( false );
 		}
@@ -4015,12 +4015,12 @@ void idDoor::Event_OpenPortal( void ) {
 
 /*
 ================
-idDoor::Event_ClosePortal
+idDoor::Event_CloseDoorway
 
-Sets the portal associtated with this door to be closed
+Sets the doorway associated with this door to be closed
 ================
 */
-void idDoor::Event_ClosePortal( void ) {
+void idDoor::Event_CloseDoorway( void ) {
 	idMover_Binary *slave;
 	idDoor *slaveDoor;
 
@@ -4028,8 +4028,8 @@ void idDoor::Event_ClosePortal( void ) {
 		if ( !slave->IsHidden() ) {
 			if ( slave->IsType( idDoor::Type ) ) {
 				slaveDoor = static_cast<idDoor *>( slave );
-				if ( slaveDoor->areaPortal ) {
-					slaveDoor->SetPortalState( false );
+				if ( slaveDoor->doorway ) {
+					slaveDoor->SetDoorwayState( false );
 				}
 				slaveDoor->SetAASAreaState( IsLocked() || IsNoTouch() );
 			}

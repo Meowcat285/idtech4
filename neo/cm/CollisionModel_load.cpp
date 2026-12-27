@@ -3268,7 +3268,7 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 	int i, brushCount;
 
 	// if the entity has no primitives
-	if ( mapEnt->GetNumPrimitives() < 1 ) {
+	if ( mapEnt->GetNumPrimitives() < 1 || !mapEnt->HasGeometry() ) {
 		return NULL;
 	}
 
