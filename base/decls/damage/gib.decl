@@ -1,0 +1,4 @@
+damage gib {
+	damage 1000
+	gib 1
+}

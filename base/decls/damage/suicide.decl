@@ -1,0 +1,5 @@
+damage suicide {
+	damage 1000
+	noGod 1
+	knockback 0
+}

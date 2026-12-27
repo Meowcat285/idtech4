@@ -81,6 +81,7 @@ typedef enum {
 	DECL_MAPDEF,
 	DECL_NAVIGATION,
 	DECL_ENVIRONMENT,
+	DECL_DAMAGE,
 
 	// new decl types can be added here
 

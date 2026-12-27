@@ -68,7 +68,8 @@ public:
 
 	void				ClearEffects( void );
 
-	void				DamageImpulse( idVec3 localKickDir, const idDict *damageDef );
+	void				KickView( const idVec3 &localKickDir, float kickTime, float kickAmplitude );
+	void				DamageImpulse( idVec3 localKickDir, const idDeclDamage *damageDef );
 
 	idAngles			AngleOffset( void ) const;			// returns the current kick angle
 
