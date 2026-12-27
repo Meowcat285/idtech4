@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
+#include <QtCore/QDirIterator>
 #include <QtCore/QEventLoop>
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
@@ -240,6 +241,20 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name, bool
 
 /*
 ================
+HasShaderCompiler
+
+The game only draws with Vulkan or DirectX 12 if it finds one, and otherwise uses OpenGL
+================
+*/
+static bool HasShaderCompiler( const QString &folder ) {
+	QDirIterator	it( folder, { "*slang-compiler.*" }, QDir::Files, QDirIterator::Subdirectories );
+	const QDir		licenses( folder + "/licenses" );
+
+	return it.hasNext() && licenses.exists( "slang.txt" ) && licenses.exists( "nvrhi.txt" );
+}
+
+/*
+================
 TestExport
 ================
 */
@@ -272,6 +287,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	ok = ok && RunExport( job, filesDone, cancel, error );
 	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
 	Check( "export for shipping", ok && IsOldExport( job.target ) );
+	Check( "the exported game has a shader compiler", ok && HasShaderCompiler( job.target ) );
 	Check( "the exported game finds its project and hides a command", ok && StartsWithProject( job, "Space Game", true ) );
 	bool clean = true;
 	for ( const QPair<QString, QString> &entry : job.files ) {
