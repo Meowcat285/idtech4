@@ -26,12 +26,14 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QPointer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSaveFile>
+#include <QtCore/QSettings>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QApplication>
@@ -46,11 +48,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
-#include <QtWidgets/QSplitter>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolButton>
-#include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QVBoxLayout>
 
 #include "tools/editor/DeclEditor.h"
@@ -66,36 +66,6 @@ If you have questions concerning this license or the applicable additional terms
 
 ===============================================================================
 */
-
-/*
-================
-PathToData
-
-A tree item keeps the way to its block as text
-================
-*/
-static QString PathToData( const blockPath_t &path ) {
-	QStringList parts;
-
-	for ( const int index : path ) {
-		parts.append( QString::number( index ) );
-	}
-	return parts.join( '/' );
-}
-
-/*
-================
-DataToPath
-================
-*/
-static blockPath_t DataToPath( const QString &data ) {
-	blockPath_t path;
-
-	for ( const QString &part : data.split( '/', Qt::SkipEmptyParts ) ) {
-		path.append( part.toInt() );
-	}
-	return path;
-}
 
 /*
 ================
@@ -141,6 +111,12 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	header = new QFormLayout;
 	header->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
 	header->addRow( "Name", nameLine );
+	if ( asset.type.compare( "entityDef", Qt::CaseInsensitive ) != 0 ) {
+		// the type decides it. An entityDef has a list instead
+		QLineEdit *classField = readOnly( "Class" );
+		classField->setText( asset.type );
+		header->addRow( "Class", classField );
+	}
 	header->addRow( "File", fileField );
 
 	errorLabel = new QLabel;
@@ -151,6 +127,9 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	errorLabel->setPalette( red );
 
 	form = new idDeclForm( document, picker, header );
+	form->onSelect = [this]( const QString &key, const QString &path ) {
+		status->setText( QString( "Property: Name = '%1' Path = '%2'" ).arg( key, path ) );
+	};
 	text = new QPlainTextEdit;
 	text->setFont( QFontDatabase::systemFont( QFontDatabase::FixedFont ) );
 	text->setTabStopDistance( text->fontMetrics().horizontalAdvance( ' ' ) * 4 );
@@ -160,16 +139,8 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	text->setUndoRedoEnabled( false );
 	text->installEventFilter( this );
 
-	CreateBlockPanel();
-	QSplitter *splitter = new QSplitter( Qt::Vertical );
-	splitter->addWidget( blockPanel );
-	splitter->addWidget( form );
-	splitter->setStretchFactor( 0, 1 );
-	splitter->setStretchFactor( 1, 3 );
-	splitter->setChildrenCollapsible( false );
-
 	pages = new QStackedWidget;
-	pages->addWidget( splitter );
+	pages->addWidget( form );
 	pages->addWidget( text );
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
@@ -204,86 +175,6 @@ idDeclEditor::~idDeclEditor() {
 	// clearing the steps would still report changes
 	onChanged = NULL;
 	document.onChanged = NULL;
-}
-
-/*
-================
-idDeclEditor::CreateBlockPanel
-================
-*/
-void idDeclEditor::CreateBlockPanel() {
-	blockPanel = new QWidget;
-	tree = new QTreeWidget;
-	tree->setHeaderHidden( true );
-	tree->setMinimumHeight( 70 );
-	tree->setAccessibleName( "Blocks of the decl" );
-
-	const auto button = [this]( editorIcon_t icon, const QString &tip, const std::function<void()> &action ) {
-		QToolButton *b = new QToolButton;
-		b->setIcon( idEditorStyle::Icon( icon ) );
-		b->setToolTip( tip );
-		b->setAccessibleName( tip );
-		connect( b, &QToolButton::clicked, this, action );
-		return b;
-	};
-	addButton = button( ICON_ADD, "Add a block inside the selected one", [this]() {
-		QMenu menu;
-		for ( const QString &type : form->BlockTypes() ) {
-			menu.addAction( type, this, [this, type]() {
-				blockPath_t added = blockPath;
-				added.append( document.Block( blockPath )->blocks.size() );
-				document.AddBlock( blockPath, type, QString() );
-				SelectBlock( added );
-			} );
-		}
-		menu.exec( addButton->mapToGlobal( QPoint( 0, addButton->height() ) ) );
-	} );
-	duplicateButton = button( ICON_NEW, "Duplicate the block", [this]() {
-		blockPath_t copy = blockPath;
-		copy.last()++;
-		document.DuplicateBlock( blockPath );
-		SelectBlock( copy );
-	} );
-	const auto move = [this]( int direction ) {
-		blockPath_t moved = blockPath;
-		moved.last() += direction;
-		if ( document.MoveBlock( blockPath, direction ) ) {
-			SelectBlock( moved );
-		}
-	};
-	upButton = button( ICON_UP, "Move the block up", [move]() { move( -1 ); } );
-	downButton = button( ICON_DOWN, "Move the block down", [move]() { move( 1 ); } );
-	removeButton = button( ICON_REMOVE, "Remove the block", [this]() { document.RemoveBlock( blockPath ); } );
-
-	blockName = new QLineEdit;
-	blockName->setPlaceholderText( "Name of the block" );
-	blockName->setAccessibleName( "Name of the block" );
-	connect( blockName, &QLineEdit::editingFinished, this, [this]() {
-		if ( blockName->isModified() ) {
-			blockName->setModified( false );
-			document.RenameBlock( blockPath, blockName->text().trimmed() );
-		}
-	} );
-
-	QHBoxLayout *bar = new QHBoxLayout;
-	bar->addWidget( addButton );
-	bar->addWidget( duplicateButton );
-	bar->addWidget( upButton );
-	bar->addWidget( downButton );
-	bar->addWidget( removeButton );
-	bar->addWidget( blockName, 1 );
-	QVBoxLayout *layout = new QVBoxLayout( blockPanel );
-	layout->setContentsMargins( 0, 0, 0, 0 );
-	layout->addLayout( bar );
-	layout->addWidget( tree, 1 );
-
-	connect( tree, &QTreeWidget::currentItemChanged, this, [this]( QTreeWidgetItem *item ) {
-		if ( !updating && item ) {
-			blockPath = DataToPath( item->data( 0, Qt::UserRole ).toString() );
-			form->SetBlock( blockPath );
-			UpdateBlockButtons();
-		}
-	} );
 }
 
 /*
@@ -360,11 +251,7 @@ void idDeclEditor::Changed() {
 	if ( pages->currentIndex() == 1 ) {
 		UpdateText();
 	} else if ( document.Error().isEmpty() ) {
-		while ( !document.Block( blockPath ) ) {
-			blockPath.removeLast();
-		}
-		form->SetBlock( blockPath );
-		UpdateTree();
+		form->Update();
 	}
 	// materials don't have the common format, so there is nothing to say about them until they are saved
 	const bool error = hasForm && !document.Error().isEmpty();
@@ -395,78 +282,8 @@ void idDeclEditor::UpdateHeader() {
 	show( nameField, asset.name );
 	show( fileField, asset.file );
 	note->setVisible( asset.root == ROOT_ENGINE );
-	status->setText( QString( "Decl: %1:%2" ).arg( asset.type, asset.name ) );
-}
-
-/*
-================
-idDeclEditor::AddTreeItems
-================
-*/
-void idDeclEditor::AddTreeItems( QTreeWidgetItem *parent, const docBlock_t &block, const blockPath_t &path ) {
-	parent->setText( 0, block.name.isEmpty() ? block.type : block.type + ' ' + block.name );
-	parent->setData( 0, Qt::UserRole, PathToData( path ) );
-	for ( int i = 0; i < (int)block.blocks.size(); i++ ) {
-		blockPath_t child = path;
-		child.append( i );
-		AddTreeItems( new QTreeWidgetItem( parent ), block.blocks[ i ], child );
-	}
-}
-
-/*
-================
-idDeclEditor::UpdateTree
-================
-*/
-void idDeclEditor::UpdateTree() {
-	const docBlock_t &root = document.Root();
-
-	blockPanel->setVisible( !root.blocks.empty() || !blockPath.isEmpty() || !form->BlockTypes().isEmpty() );
-	updating = true;
-	tree->clear();
-	AddTreeItems( new QTreeWidgetItem( tree ), root, blockPath_t() );
-	tree->expandAll();
-	QTreeWidgetItem *item = tree->topLevelItem( 0 );
-	for ( const int index : blockPath ) {
-		item = item->child( index );
-	}
-	tree->setCurrentItem( item );
-	updating = false;
-	UpdateBlockButtons();
-}
-
-/*
-================
-idDeclEditor::UpdateBlockButtons
-================
-*/
-void idDeclEditor::UpdateBlockButtons() {
-	const docBlock_t *	block = document.Block( blockPath );
-	const bool			child = block && !blockPath.isEmpty();
-	const int			siblings = child ? (int)document.Block( blockPath.mid( 0, blockPath.size() - 1 ) )->blocks.size() : 0;
-
-	addButton->setEnabled( !form->BlockTypes().isEmpty() );
-	duplicateButton->setEnabled( child );
-	upButton->setEnabled( child && blockPath.last() > 0 );
-	downButton->setEnabled( child && blockPath.last() < siblings - 1 );
-	removeButton->setEnabled( child );
-	blockName->setEnabled( child );
-	const QString name = child ? block->name : QString();
-	if ( blockName->text() != name ) {
-		blockName->setText( name );
-	}
-}
-
-/*
-================
-idDeclEditor::SelectBlock
-================
-*/
-void idDeclEditor::SelectBlock( const blockPath_t &path ) {
-	if ( document.Block( path ) ) {
-		blockPath = path;
-		form->SetBlock( blockPath );
-		UpdateTree();
+	if ( status->text().isEmpty() || pages->currentIndex() == 1 ) {
+		status->setText( QString( "Decl: %1:%2" ).arg( asset.type, asset.name ) );
 	}
 }
 
@@ -609,6 +426,24 @@ QWidget *idDeclPanel::CreateToolBar() {
 	};
 
 	openButton = button( ICON_OPEN, "Open a decl", [this]() { OpenWithList(); } );
+	QMenu *recent = new QMenu( openButton );
+	openButton->setPopupMode( QToolButton::MenuButtonPopup );
+	openButton->setMenu( recent );
+	connect( recent, &QMenu::aboutToShow, this, [this, recent]() {
+		recent->clear();
+		for ( const QString &entry : QSettings().value( RecentKey() ).toStringList() ) {
+			for ( int i = 0; i < assets.Num(); i++ ) {
+				if ( assets[ i ].kind == ASSET_DECL && assets[ i ].type + ' ' + assets[ i ].name == entry ) {
+					const asset_t asset = assets[ i ];
+					recent->addAction( asset.type + ": " + asset.name, this, [this, asset]() { Open( asset ); } );
+					break;
+				}
+			}
+		}
+		if ( recent->isEmpty() ) {
+			recent->addAction( "No recent decls" )->setEnabled( false );
+		}
+	} );
 	saveButton = button( ICON_SAVE, "Save", [this]() { Save( Current() ); } );
 	saveAllButton = button( ICON_SAVE_ALL, "Save all", [this]() { SaveAll(); } );
 	showButton = button( ICON_BROWSER, "Show in Asset Browser", [this]() {
@@ -624,6 +459,32 @@ QWidget *idDeclPanel::CreateToolBar() {
 	lockButton = button( ICON_LOCKED, QString(), [this]() { SetLocked( !locked ); } );
 	SetLocked( locked );
 	return bar;
+}
+
+/*
+================
+idDeclPanel::RecentKey
+
+Every project has its own list
+================
+*/
+QString idDeclPanel::RecentKey() const {
+	return "recentDecls/" + QString::fromLatin1( QCryptographicHash::hash( projectContent.toUtf8(), QCryptographicHash::Md5 ).toHex() );
+}
+
+/*
+================
+idDeclPanel::AddRecent
+================
+*/
+void idDeclPanel::AddRecent( const asset_t &asset ) {
+	const QString	entry = asset.type + ' ' + asset.name;
+	QSettings		settings;
+	QStringList		recent = settings.value( RecentKey() ).toStringList();
+
+	recent.removeAll( entry );
+	recent.prepend( entry );
+	settings.setValue( RecentKey(), recent.mid( 0, 12 ) );
 }
 
 /*
@@ -752,6 +613,7 @@ bool idDeclPanel::Open( const asset_t &asset ) {
 		}
 	};
 	tabs->setCurrentIndex( tabs->addTab( editor, QString() ) );
+	AddRecent( editor->document.Asset() );
 	pages->setCurrentIndex( 1 );
 	UpdateTab( editor );
 	return true;
@@ -925,9 +787,11 @@ void idDeclPanel::Refresh() {
 /*
 ================
 idDeclPanel::FileForDecl
+
+The engine only looks for a type in its own folder, so the open one is only used if it's in there
 ================
 */
-QString idDeclPanel::FileForDecl( const QString &type, const QString &name ) {
+QString idDeclPanel::FileForDecl( const QString &type, const QString &name, const QString &openFolder ) {
 	static const QRegularExpression	invalid( "[\\\\:*?\"<>|]" );
 	const char *					folder;
 	const char *					extension;
@@ -935,7 +799,12 @@ QString idDeclPanel::FileForDecl( const QString &type, const QString &name ) {
 	if ( !editorEngine->GetDeclFolder( type.toUtf8(), folder, extension ) ) {
 		return QString();
 	}
-	const QString start = QString::fromUtf8( folder ) + '/';
+	QString start = QString::fromUtf8( folder ) + '/';
+	if ( ( openFolder + '/' ).startsWith( start ) ) {
+		// the name can have the folders too
+		const QString below = ( openFolder + '/' ).mid( start.size() );
+		start += name.startsWith( below ) ? QString() : below;
+	}
 	return start + QString( name ).replace( invalid, "_" ) + QString::fromUtf8( extension );
 }
 
@@ -1011,7 +880,7 @@ bool idDeclPanel::Create( const QString &type, const QString &name, const QStrin
 idDeclPanel::CreateWithDialog
 ================
 */
-void idDeclPanel::CreateWithDialog( const QString &type, const asset_t *copyOf ) {
+void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *copyOf ) {
 	QDialog dialog( window() );
 	dialog.setWindowTitle( copyOf ? "Duplicate Decl" : "New Decl" );
 	dialog.setMinimumWidth( 440 );
@@ -1024,10 +893,15 @@ void idDeclPanel::CreateWithDialog( const QString &type, const asset_t *copyOf )
 		}
 	}
 	types->model()->sort( 0 );
-	types->setCurrentIndex( qMax( 0, types->findText( copyOf ? copyOf->type : type.isEmpty() ? QString( "entityDef" ) : type ) ) );
+	types->setPlaceholderText( "Choose a type" );
+	types->setCurrentIndex( copyOf ? types->findText( copyOf->type ) : -1 );
 	types->setEnabled( !copyOf );
 	QLineEdit *name = new QLineEdit( copyOf ? copyOf->name + "_copy" : QString() );
 	QLineEdit *file = new QLineEdit;
+	file->setPlaceholderText( "Depends on the type" );
+	QLabel *hint = new QLabel;
+	hint->setWordWrap( true );
+	hint->setTextFormat( Qt::PlainText );
 	QLabel *problem = new QLabel;
 	problem->setWordWrap( true );
 	problem->setTextFormat( Qt::PlainText );
@@ -1041,21 +915,33 @@ void idDeclPanel::CreateWithDialog( const QString &type, const asset_t *copyOf )
 	layout->addRow( "Type", types );
 	layout->addRow( "Name", name );
 	layout->addRow( "File", file );
+	layout->addRow( hint );
 	layout->addRow( problem );
 	layout->addRow( buttons );
 
 	// follows the name until something else is typed there
 	const auto suggest = [&]() {
 		if ( !file->isModified() ) {
-			file->setText( FileForDecl( types->currentText(), name->text().trimmed() ) );
+			file->setText( FileForDecl( types->currentText(), name->text().trimmed(), openFolder ) );
 		}
-		buttons->button( QDialogButtonBox::Ok )->setEnabled( !name->text().trimmed().isEmpty() );
+		const char *folder;
+		const char *extension;
+		const bool hasType = types->currentIndex() >= 0 && editorEngine->GetDeclFolder( types->currentText().toUtf8(), folder, extension );
+		const bool isElsewhere = hasType && !openFolder.isEmpty() && !( openFolder + '/' ).startsWith( QString::fromUtf8( folder ) + '/' );
+		hint->setText( isElsewhere ? QString( "The engine only finds %1 decls in the folder %2, so the file goes there instead of %3." ).arg( types->currentText(), folder, openFolder ) : QString() );
+		hint->setVisible( isElsewhere );
+		file->setEnabled( hasType );
+		buttons->button( QDialogButtonBox::Ok )->setEnabled( hasType && !name->text().trimmed().isEmpty() );
 	};
 	connect( types, &QComboBox::currentTextChanged, &dialog, suggest );
 	connect( name, &QLineEdit::textChanged, &dialog, suggest );
 	suggest();
-	name->setFocus();
 	name->selectAll();
+	if ( copyOf ) {
+		name->setFocus();
+	} else {
+		types->setFocus();
+	}
 
 	QByteArray source;
 	if ( copyOf ) {

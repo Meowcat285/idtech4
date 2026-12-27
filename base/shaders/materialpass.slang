@@ -155,13 +155,17 @@ public void ShadowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 	}
 }
 
-// the light that comes from the surface itself
+// the light that comes from the surface itself, and what it gets from everywhere
 public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
 	let parms = draws[input.draw];
-	let surface = GetSurface( material.model, GetPixel( input, material.imageSampler, parms.viewOrigin ) );
-	let color = parms.linearColor != 0 ? surface.emissive : ScreenColor( surface.emissive );
+	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
+	let surface = GetSurface( material.model, pixel );
 
-	return float4( color, saturate( surface.alpha ) );
+	var color = surface.emissive;
+	if ( parms.numProbes > 0 ) {
+		color += material.model.GetAmbient( surface, GetSurroundings( pixel.position, parms.firstProbe, parms.numProbes ), pixel.toViewer );
+	}
+	return float4( parms.linearColor != 0 ? color : ScreenColor( color ), saturate( surface.alpha ) );
 }
 
 // one light, and its color is in diffuseColor

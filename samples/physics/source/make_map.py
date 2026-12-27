@@ -158,7 +158,7 @@ def Room():
 	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ),
 							( -480, -760 ), ( 0, -760 ), ( 480, -760 ) ) ):
 		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.56 0.6 0.67" )
-	room.Add( "light", "ambient", ( 0, -256, 192 ), light_radius="1000 1050 500", _color="0.2 0.2 0.23", texture="lights/ambient" )
+	room.Add( "env_probe", "probe", ( ( x0 + x1 ) / 2, ( y0 + y1 ) / 2, ( z0 + z1 ) / 2 ), probe_radius="%g %g %g" % ( ( x1 - x0 ) / 2, ( y1 - y0 ) / 2, ( z1 - z0 ) / 2 ), probe_strength=2 )
 	return room
 
 

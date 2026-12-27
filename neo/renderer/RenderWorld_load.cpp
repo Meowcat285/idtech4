@@ -462,6 +462,12 @@ void idRenderWorldLocal::FreeDefs() {
 		}
 	}
 
+	for ( i = 0; i < probeDefs.Num(); i++ ) {
+		if ( probeDefs[i] != NULL ) {
+			FreeProbeDef( i );
+		}
+	}
+
 	// free all entityDefs
 	for ( i = 0 ; i < entityDefs.Num() ; i++ ) {
 		idRenderEntityLocal	*mod;

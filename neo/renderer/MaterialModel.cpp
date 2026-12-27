@@ -122,8 +122,19 @@ void R_ListMaterialModels_f( const idCmdArgs &args ) {
 		common->Printf( "%s%s\n", model->name.c_str(), !model->isValid ? " (doesn't work)" : model->isLit ? "" : " (without lights)" );
 		for ( int j = 0; j < model->fields.Num(); j++ ) {
 			const idField &field = model->fields[j];
+			if ( field.group.Length() > 0 && ( j == 0 || field.group != model->fields[j - 1].group ) ) {
+				common->Printf( "  %s\n", field.group.c_str() );
+			}
 			common->Printf( "   %-24s %-10s %-12s %s\n", field.name.c_str(), model->values[j].type == MMV_IMAGE ? "image" : idField::TypeName( field.type ),
 							field.defaultValue.c_str(), field.description.c_str() );
+			if ( model->values[j].type == MMV_CHOICE ) {
+				idStr choices;
+				for ( int k = 0; k < field.options.Num(); k++ ) {
+					choices += k > 0 ? ", " : "";
+					choices += field.options[k];
+				}
+				common->Printf( "   %-24s %s\n", "", choices.c_str() );
+			}
 		}
 	}
 }

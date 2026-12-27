@@ -1,6 +1,6 @@
 mapProcFile004
 
-checksums { /* geometry = */ 1336424776 /* lights = */ 1521867426 /* entities = */ 1644016867 /* options = */ "010000110" }
+checksums { /* geometry = */ 1336424776 /* lights = */ 2793648837 /* entities = */ 966859694 /* options = */ "010000110" }
 
 model { /* name = */ "furniture/table_load" /* numSurfaces = */ 1
 
