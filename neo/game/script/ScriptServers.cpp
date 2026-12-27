@@ -70,31 +70,30 @@ static const networkServer_t &NeedServerPlayer( int num, int player ) {
 	return server;
 }
 
-static void		Api_SearchServers( void ) { networkSystem->SearchServers(); }
-static bool		Api_QueryServer( const idStr &address ) { return networkSystem->QueryServer( address ); }
-static bool		Api_IsSearchingServers( void ) { return networkSystem->IsSearchingServers(); }
-static int		Api_GetNumServers( void ) { return networkSystem->GetNumServers(); }
-static idStr	Api_GetServerAddress( int num ) { return NeedServer( num ).address; }
-static int		Api_GetServerPing( int num ) { return NeedServer( num ).ping; }
-static idDict	Api_GetServerInfo( int num ) { return NeedServer( num ).serverInfo; }
-static int		Api_GetNumServerPlayers( int num ) { return NeedServer( num ).clients; }
-static idStr	Api_GetServerPlayerName( int num, int player ) { return NeedServerPlayer( num, player ).nickname[ player ]; }
-static int		Api_GetServerPlayerPing( int num, int player ) { return NeedServerPlayer( num, player ).pings[ player ]; }
+SCRIPT_FUNCTION( void, SearchServers, ( void ) ) { networkSystem->SearchServers(); }
+SCRIPT_FUNCTION( bool, QueryServer, ( const idStr &address ) ) { return networkSystem->QueryServer( address ); }
+SCRIPT_FUNCTION( bool, IsSearchingServers, ( void ) ) { return networkSystem->IsSearchingServers(); }
+SCRIPT_FUNCTION( int, GetNumServers, ( void ) ) { return networkSystem->GetNumServers(); }
+SCRIPT_FUNCTION( idStr, GetServerAddress, ( int server ) ) { return NeedServer( server ).address; }
+SCRIPT_FUNCTION( int, GetServerPing, ( int server ) ) { return NeedServer( server ).ping; }
+SCRIPT_FUNCTION( idDict, GetServerInfo, ( int server ) ) { return NeedServer( server ).serverInfo; }
+SCRIPT_FUNCTION( int, GetNumServerPlayers, ( int server ) ) { return NeedServer( server ).clients; }
+SCRIPT_FUNCTION( idStr, GetServerPlayerName, ( int server, int player ) ) { return NeedServerPlayer( server, player ).nickname[ player ]; }
+SCRIPT_FUNCTION( int, GetServerPlayerPing, ( int server, int player ) ) { return NeedServerPlayer( server, player ).pings[ player ]; }
 
-static bool		Api_IsConnecting( void ) { return networkSystem->IsConnecting(); }
-static int		Api_GetConnectionError( void ) { return networkSystem->GetConnectionError(); }
-static idStr	Api_GetConnectionErrorText( void ) { return networkSystem->GetConnectionErrorText(); }
-static void		Api_ClearConnectionError( void ) { networkSystem->ClearConnectionError(); }
+SCRIPT_FUNCTION( bool, IsConnecting, ( void ) ) { return networkSystem->IsConnecting(); }
+SCRIPT_FUNCTION( connectionError_t, GetConnectionError, ( void ) ) { return networkSystem->GetConnectionError(); }
+SCRIPT_FUNCTION( idStr, GetConnectionErrorText, ( void ) ) { return networkSystem->GetConnectionErrorText(); }
+SCRIPT_FUNCTION( void, ClearConnectionError, ( void ) ) { networkSystem->ClearConnectionError(); }
 
-#define FUNCTION( decl, function )		Script_CheckResult( engine->RegisterGlobalFunction( decl, SCRIPT_FUNCTION( function ), asCALL_GENERIC ), decl )
 #define ERROR_VALUE( name )				Script_CheckResult( engine->RegisterEnumValue( "connectionError_t", #name, name ), #name )
 
 /*
 ================
-Script_RegisterServerApi
+Script_RegisterServerTypes
 ================
 */
-void Script_RegisterServerApi( asIScriptEngine *engine ) {
+void Script_RegisterServerTypes( asIScriptEngine *engine ) {
 	Script_CheckResult( engine->RegisterEnum( "connectionError_t" ), "connectionError_t" );
 	ERROR_VALUE( CONNECTION_OK );
 	ERROR_VALUE( CONNECTION_BAD_ADDRESS );
@@ -107,20 +106,4 @@ void Script_RegisterServerApi( asIScriptEngine *engine ) {
 	ERROR_VALUE( CONNECTION_KICKED );
 	ERROR_VALUE( CONNECTION_CLOSED );
 	ERROR_VALUE( CONNECTION_LOST );
-
-	FUNCTION( "void SearchServers()", Api_SearchServers );
-	FUNCTION( "bool QueryServer( const idStr &in address )", Api_QueryServer );
-	FUNCTION( "bool IsSearchingServers()", Api_IsSearchingServers );
-	FUNCTION( "int GetNumServers()", Api_GetNumServers );
-	FUNCTION( "idStr GetServerAddress( int server )", Api_GetServerAddress );
-	FUNCTION( "int GetServerPing( int server )", Api_GetServerPing );
-	FUNCTION( "idDict GetServerInfo( int server )", Api_GetServerInfo );
-	FUNCTION( "int GetNumServerPlayers( int server )", Api_GetNumServerPlayers );
-	FUNCTION( "idStr GetServerPlayerName( int server, int player )", Api_GetServerPlayerName );
-	FUNCTION( "int GetServerPlayerPing( int server, int player )", Api_GetServerPlayerPing );
-
-	FUNCTION( "bool IsConnecting()", Api_IsConnecting );
-	FUNCTION( "connectionError_t GetConnectionError()", Api_GetConnectionError );
-	FUNCTION( "idStr GetConnectionErrorText()", Api_GetConnectionErrorText );
-	FUNCTION( "void ClearConnectionError()", Api_ClearConnectionError );
 }
