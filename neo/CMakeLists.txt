@@ -482,6 +482,7 @@ set(src_renderer
 	renderer/RenderSystem_init.cpp
 	renderer/RenderWorld.cpp
 	renderer/RenderWorld_demo.cpp
+	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_portals.cpp
 	renderer/VertexCache.cpp
@@ -545,6 +546,7 @@ set(src_framework
 	framework/ParallelJobListTest.cpp
 	framework/Thread.cpp
 	framework/KeyInput.cpp
+	framework/LevelBuild.cpp
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp
 	framework/Session.cpp

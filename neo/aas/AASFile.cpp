@@ -569,6 +569,7 @@ idAASFileLocal::idAASFileLocal
 ================
 */
 idAASFileLocal::idAASFileLocal( void ) {
+	buildChecksum = 0;
 	planeList.SetGranularity( AAS_PLANE_GRANULARITY );
 	vertices.SetGranularity( AAS_VERTEX_GRANULARITY );
 	edges.SetGranularity( AAS_EDGE_GRANULARITY );
@@ -641,7 +642,7 @@ bool idAASFileLocal::Write( const idStr &fileName, unsigned int mapFileCRC ) {
 	}
 
 	aasFile->WriteFloatString( "%s \"%s\"\n\n", AAS_FILEID, AAS_FILEVERSION );
-	aasFile->WriteFloatString( "%u\n\n", mapFileCRC );
+	aasFile->WriteFloatString( "%u %u\n\n", mapFileCRC, buildChecksum );
 
 	// write out the settings
 	aasFile->WriteFloatString( "settings\n" );
@@ -1107,7 +1108,6 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 	unsigned int c;
 
 	name = fileName;
-	crc = mapFileCRC;
 
 	common->Printf( "[Load AAS]\n" );
 	common->Printf( "loading %s\n", name.c_str() );
@@ -1132,10 +1132,17 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 	}
 
 	c = token.GetUnsignedIntValue();
+	crc = c;
 	if ( mapFileCRC && c != mapFileCRC ) {
-		common->Warning( "AAS file '%s' is out of date", name.c_str() );
+		// better than no navigation at all
+		common->Warning( "%s is out of date, so characters don't know about the latest changes to the level. Compile it to fix that", name.c_str() );
+	}
+
+	if ( !src.ExpectTokenType( TT_NUMBER, TT_INTEGER, &token ) ) {
+		common->Warning( "AAS file '%s' has no build checksum", name.c_str() );
 		return false;
 	}
+	buildChecksum = token.GetUnsignedIntValue();
 
 	// clear the file in memory
 	Clear();

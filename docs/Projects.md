@@ -146,13 +146,20 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 
 [Levels.md](./Levels.md) describes the files of a level.
 
-The engine loads compiled levels. `mapcompiler` compiles them, which has to be done after every change to
-the geometry or lights:
+A level can be played right after a change. If it isn't compiled, or its brushes or patches changed since then, the
+engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. All
+of the level counts as one area, so doors don't stop sound and the whole level has the same location name. AI navigation
+is missing, or still from the last time the level was compiled.
+
+`mapcompiler` compiles levels, which should be done before others play them:
 
 `mapcompiler /path/to/MyGame start`
 
 It's a program for the command line. It comes with the packages, or `./build.py mapcompiler` builds it into
 `build/release/`. Several levels can be compiled at once, and `mapcompiler --help` shows the options.
+
+Each of the files below is only made again if something changed that it depends on, and `-force` makes all of them. A
+change to one prefab still means going through the whole level.
 
 For `maps/start.level` it writes these files next to it:
 
@@ -161,6 +168,10 @@ For `maps/start.level` it writes these files next to it:
 | `start.proc` | geometry and precomputed shadows |
 | `start.cm` | collision |
 | `start.aas_*` | navigation for AI, only if the level has entities that use it |
-| `start.lin` | the way out of the level if it has a leak. The level isn't compiled then |
+| `start.lin` | the way out of the level if it has a leak |
 
-The exit code is 0 if all levels were compiled. A leak, a missing level or any other error makes it 1.
+A level has a leak if there is a way from one of its entities to the space outside. It can be played like that, and
+`mapcompiler` prints a warning, because the engine then draws more than it has to. For AI navigation such a level is put
+into a box that ends at its sides, with room to walk on top of everything.
+
+The exit code is 0 if all levels were compiled. A missing level or any other error makes it 1.
