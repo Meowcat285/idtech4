@@ -201,6 +201,7 @@ void idGameLocal::Clear( void ) {
 	world = NULL;
 	testmodel = NULL;
 	testFx = NULL;
+	rigidBodySimulation.Shutdown();
 	clip.Shutdown();
 	pvs.Shutdown();
 	sessionCommand.Clear();
@@ -912,6 +913,7 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	cinematicMaxSkipTime = 0;
 
 	clip.Init();
+	rigidBodySimulation.Init();
 	pvs.Init();
 	playerPVS.i = -1;
 	playerConnectedAreas.i = -1;
@@ -1466,6 +1468,7 @@ void idGameLocal::MapShutdown( void ) {
 
 	pvs.Shutdown();
 
+	rigidBodySimulation.Shutdown();
 	clip.Shutdown();
 	idClipModel::ClearTraceModelCache();
 
@@ -2220,6 +2223,9 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 
 		// continue the scripts that aren't waiting
 		scriptSystem.RunFrame();
+
+		// move the rigid bodies before their entities think
+		rigidBodySimulation.RunFrame();
 
 		// let entities think
 		if ( g_timeentities.GetFloat() ) {

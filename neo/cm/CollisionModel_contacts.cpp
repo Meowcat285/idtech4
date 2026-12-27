@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 
 #include "cm/CollisionModel_local.h"
+#include "cm/CollisionModel_jolt.h"
 
 /*
 ===============================================================================
@@ -56,6 +57,11 @@ int idCollisionModelManagerLocal::Contacts( contactInfo_t *contacts, const int m
 								cmHandle_t model, const idVec3 &origin, const idMat3 &modelAxis ) {
 	trace_t results;
 	idVec3 end;
+
+	joltTarget_t joltTarget;
+	if ( SetupJoltTarget( model, origin, modelAxis, joltTarget ) ) {
+		return Jolt_Contacts( contacts, maxContacts, start, dir.SubVec3( 0 ), depth, trm, trmAxis, contentMask, joltTarget );
+	}
 
 	// same as Translation but instead of storing the first collision we store all collisions as contacts
 	idCollisionModelManagerLocal::getContacts = true;

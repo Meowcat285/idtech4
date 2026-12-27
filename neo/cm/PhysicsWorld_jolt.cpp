@@ -1,0 +1,590 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+
+/*
+===============================================================================
+
+	Simulation of rigid bodies with Jolt.
+
+===============================================================================
+*/
+
+#include "cm/Jolt_local.h"
+#include "cm/PhysicsWorld.h"
+
+// Moving bodies are larger than their trace models by this much, and are allowed to sink in a bit. The
+// rest keeps them apart, because traces that start inside of something don't work
+const float BODY_ENLARGE			= 0.2f;
+const float BODY_SINK				= 0.05f;
+// longer frames are split up. At low frame rates stacks would be less stable otherwise
+const float MAX_STEP_SECONDS		= 1.0f / 120.0f;
+const float MAX_FRAME_SECONDS		= 0.1f;
+// Things in the level that get further into a moving body than this don't stop it anymore, or a lift that isn't
+// stopped by a body, like on the clients in multiplayer, would push it through the floor
+const float MAX_OBSTACLE_DEPTH		= 4.0f;
+// touching something slower than this isn't a collision that the game wants to know about
+const float MIN_COLLISION_SPEED		= 1.0f;
+
+const JPH::uint	MAX_BODIES			= 16384;
+const JPH::uint	MAX_BODY_PAIRS		= 16384;
+const JPH::uint	MAX_BODY_CONTACTS	= 16384;
+
+// bodies that never move are kept apart from the ones that do, which makes looking for collisions faster
+enum {
+	LAYER_WORLD,				// the level
+	LAYER_OTHER,				// things that the game moves
+	LAYER_MOVING,				// things that the simulation moves
+	NUM_LAYERS
+};
+
+/*
+===============================================================================
+
+	Which layers collide
+
+===============================================================================
+*/
+
+class idLayerInterface final : public JPH::BroadPhaseLayerInterface {
+public:
+	virtual JPH::uint				GetNumBroadPhaseLayers( void ) const override { return NUM_LAYERS; }
+	virtual JPH::BroadPhaseLayer	GetBroadPhaseLayer( JPH::ObjectLayer layer ) const override { return JPH::BroadPhaseLayer( (JPH::BroadPhaseLayer::Type)layer ); }
+#if defined( JPH_EXTERNAL_PROFILE ) || defined( JPH_PROFILE_ENABLED )
+	virtual const char *			GetBroadPhaseLayerName( JPH::BroadPhaseLayer layer ) const override { return "layer"; }
+#endif
+};
+
+class idLayerFilter final : public JPH::ObjectVsBroadPhaseLayerFilter {
+public:
+	virtual bool					ShouldCollide( JPH::ObjectLayer layer1, JPH::BroadPhaseLayer layer2 ) const override {
+										return layer1 == LAYER_MOVING || layer2 == JPH::BroadPhaseLayer( LAYER_MOVING );
+									}
+};
+
+class idLayerPairFilter final : public JPH::ObjectLayerPairFilter {
+public:
+	virtual bool					ShouldCollide( JPH::ObjectLayer layer1, JPH::ObjectLayer layer2 ) const override {
+										return layer1 == LAYER_MOVING || layer2 == LAYER_MOVING;
+									}
+};
+
+/*
+===============================================================================
+
+	idPhysicsWorldLocal
+
+===============================================================================
+*/
+
+typedef struct bodyRecord_s {
+	JPH::Body *				body;			// NULL if the slot is free
+	physicsBody_t			parms;			// without the trace model
+	JPH::Vec3				force;			// for the next step
+	JPH::Vec3				torque;
+} bodyRecord_t;
+
+class idPhysicsWorldLocal final : public idPhysicsWorld, public JPH::ContactListener, public JPH::GroupFilter, public JPH::SimShapeFilter {
+public:
+							idPhysicsWorldLocal( void );
+	virtual					~idPhysicsWorldLocal( void );
+
+	// idPhysicsWorld
+	virtual int				AddBody( const physicsBody_t &body ) override;
+	virtual void			RemoveBody( int body ) override;
+	virtual void			SetPosition( int body, const idVec3 &origin, const idMat3 &axis ) override;
+	virtual void			SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) override;
+	virtual void			AddForce( int body, const idVec3 &force, const idVec3 &torque ) override;
+	virtual void			SetAwake( int body, bool awake ) override;
+	virtual void			GetState( int body, physicsBodyState_t &state ) const override;
+	virtual void			Step( float seconds, const idVec3 &gravity ) override;
+	virtual int				GetNumCollisions( void ) const override { return (int)collisions.size(); }
+	virtual const physicsCollision_t &GetCollision( int index ) const override { return collisions[index]; }
+
+	// JPH::ContactListener
+	virtual void			OnContactAdded( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) override;
+	virtual void			OnContactPersisted( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) override;
+
+	// JPH::GroupFilter
+	virtual bool			CanCollide( const JPH::CollisionGroup &group1, const JPH::CollisionGroup &group2 ) const override;
+
+	// JPH::SimShapeFilter
+	virtual bool			ShouldCollide( const JPH::Body &body1, const JPH::Shape *shape1, const JPH::SubShapeID &id1,
+										const JPH::Body &body2, const JPH::Shape *shape2, const JPH::SubShapeID &id2 ) const override;
+
+private:
+	JPH::PhysicsSystem *	physicsSystem;
+	JPH::TempAllocator *	tempAllocator;
+	JPH::JobSystem *		jobSystem;
+	idLayerInterface		layerInterface;
+	idLayerFilter			layerFilter;
+	idLayerPairFilter		layerPairFilter;
+
+	JPH::Array<bodyRecord_t> records;
+	JPH::Array<int>			freeRecords;
+	JPH::Array<physicsCollision_t> collisions;
+
+	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
+	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
+	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
+};
+
+/*
+================
+Jolt_AllocPhysicsWorld
+================
+*/
+idPhysicsWorld *Jolt_AllocPhysicsWorld( void ) {
+	Jolt_Init();
+	return new idPhysicsWorldLocal();
+}
+
+/*
+================
+Jolt_ShapeForTraceModel
+================
+*/
+JPH::RefConst<JPH::Shape> Jolt_ShapeForTraceModel( const idTraceModel &trm, float enlarge ) {
+	int i, j, k;
+	JPH::Array<JPH::Vec3> points;
+
+	if ( trm.type == TRM_POLYGON || trm.type == TRM_POLYGONVOLUME ) {
+		// a polygon has no volume
+		const idVec3 offset = trm.polys[0].normal * ( 0.5f + enlarge );
+		for ( i = 0; i < trm.numVerts; i++ ) {
+			points.push_back( ToJolt( trm.verts[i] + offset ) );
+			points.push_back( ToJolt( trm.verts[i] - offset ) );
+		}
+	} else {
+		for ( i = 0; i < trm.numVerts; i++ ) {
+			// find the offset that moves the vertex by the same distance away from all of its polygons
+			idMat3 m = mat3_zero;
+			idVec3 sum = vec3_origin;
+			for ( j = 0; j < trm.numPolys; j++ ) {
+				const traceModelPoly_t &poly = trm.polys[j];
+				for ( k = 0; k < poly.numEdges; k++ ) {
+					const traceModelEdge_t &edge = trm.edges[ abs( poly.edges[k] ) ];
+					if ( edge.v[0] == i || edge.v[1] == i ) {
+						break;
+					}
+				}
+				if ( k < poly.numEdges ) {
+					const idVec3 &n = poly.normal;
+					m[0] += n.x * n;
+					m[1] += n.y * n;
+					m[2] += n.z * n;
+					sum += n;
+				}
+			}
+			idVec3 offset = sum;
+			if ( m.InverseSelf() ) {
+				offset = m * sum;
+			}
+			// very sharp corners would go too far
+			if ( offset.LengthSqr() > Square( 3.0f ) || offset.LengthSqr() < Square( 0.5f ) ) {
+				offset.Normalize();
+				offset *= 1.7f;
+			}
+			points.push_back( ToJolt( trm.verts[i] + offset * enlarge ) );
+		}
+	}
+
+	// the hull doesn't get larger from the radius, it only makes the collision detection faster
+	JPH::ConvexHullShapeSettings settings( points, 0.5f * UNITS_TO_METERS );
+	settings.mHullTolerance = 1e-4f;
+	JPH::Shape::ShapeResult result = settings.Create();
+	if ( result.HasError() ) {
+		return NULL;
+	}
+	return result.Get().GetPtr();
+}
+
+/*
+================
+idPhysicsWorldLocal::idPhysicsWorldLocal
+================
+*/
+idPhysicsWorldLocal::idPhysicsWorldLocal( void ) {
+	JPH::GroupFilter::SetEmbedded();		// never freed by Jolt
+
+	tempAllocator = new JPH::TempAllocatorImplWithMallocFallback( 4 * 1024 * 1024 );
+	jobSystem = new JPH::JobSystemSingleThreaded( JPH::cMaxPhysicsJobs );
+
+	physicsSystem = new JPH::PhysicsSystem();
+	physicsSystem->Init( MAX_BODIES, 1, MAX_BODY_PAIRS, MAX_BODY_CONTACTS, layerInterface, layerFilter, layerPairFilter );
+	physicsSystem->SetContactListener( this );
+	physicsSystem->SetSimShapeFilter( this );
+
+	JPH::PhysicsSettings settings = physicsSystem->GetPhysicsSettings();
+	settings.mPenetrationSlop = BODY_SINK * UNITS_TO_METERS;
+	physicsSystem->SetPhysicsSettings( settings );
+}
+
+/*
+================
+idPhysicsWorldLocal::~idPhysicsWorldLocal
+================
+*/
+idPhysicsWorldLocal::~idPhysicsWorldLocal( void ) {
+	for ( size_t i = 0; i < records.size(); i++ ) {
+		RemoveBody( (int)i );
+	}
+	delete physicsSystem;
+	delete jobSystem;
+	delete tempAllocator;
+}
+
+/*
+================
+idPhysicsWorldLocal::AddBody
+================
+*/
+int idPhysicsWorldLocal::AddBody( const physicsBody_t &parms ) {
+	int index;
+	bool moves = ( parms.mass > 0.0f );
+	JPH::RefConst<JPH::Shape> shape;
+
+	if ( parms.trm != NULL ) {
+		shape = Jolt_ShapeForTraceModel( *parms.trm, moves ? BODY_ENLARGE : 0.0f );
+	} else if ( parms.model != NULL && !moves ) {
+		shape = parms.model->allMeshes;
+	}
+	if ( shape == NULL ) {
+		return -1;
+	}
+
+	if ( freeRecords.empty() ) {
+		index = (int)records.size();
+		records.push_back( bodyRecord_t() );
+	} else {
+		index = freeRecords.back();
+		freeRecords.pop_back();
+	}
+
+	JPH::BodyCreationSettings settings;
+	settings.SetShape( shape );
+	settings.mPosition = ToJolt( parms.origin );
+	settings.mRotation = ToJolt( vec3_origin, parms.axis ).GetQuaternion().Normalized();
+	settings.mUserData = (JPH::uint64)index;
+	settings.mCollisionGroup = JPH::CollisionGroup( this, 0, (JPH::CollisionGroup::SubGroupID)index );
+	if ( moves ) {
+		settings.mMotionType = JPH::EMotionType::Dynamic;
+		settings.mObjectLayer = LAYER_MOVING;
+		settings.mMotionQuality = JPH::EMotionQuality::LinearCast;		// fast bodies don't go through walls
+		settings.mEnhancedInternalEdgeRemoval = true;
+		settings.mLinearDamping = parms.linearDamping;
+		settings.mAngularDamping = parms.angularDamping;
+		settings.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
+		settings.mMassPropertiesOverride.mMass = parms.mass;
+		settings.mMassPropertiesOverride.mInertia = ToJolt( vec3_origin, parms.inertiaTensor * Square( UNITS_TO_METERS ) );
+	} else {
+		settings.mMotionType = JPH::EMotionType::Static;
+		settings.mObjectLayer = parms.world ? LAYER_WORLD : LAYER_OTHER;
+	}
+
+	bodyRecord_t &record = records[index];
+	record.parms = parms;
+	record.parms.trm = NULL;
+	record.force = JPH::Vec3::sZero();
+	record.torque = JPH::Vec3::sZero();
+	record.body = physicsSystem->GetBodyInterfaceNoLock().CreateBody( settings );
+	if ( record.body == NULL ) {
+		freeRecords.push_back( index );
+		return -1;
+	}
+	physicsSystem->GetBodyInterfaceNoLock().AddBody( record.body->GetID(), JPH::EActivation::DontActivate );
+	return index;
+}
+
+/*
+================
+idPhysicsWorldLocal::RemoveBody
+================
+*/
+void idPhysicsWorldLocal::RemoveBody( int body ) {
+	if ( records[body].body == NULL ) {
+		return;
+	}
+	JPH::BodyInterface &bodies = physicsSystem->GetBodyInterfaceNoLock();
+	JPH::BodyID id = records[body].body->GetID();
+	bodies.RemoveBody( id );
+	bodies.DestroyBody( id );
+	records[body].body = NULL;
+	freeRecords.push_back( body );
+}
+
+/*
+================
+idPhysicsWorldLocal::SetPosition
+================
+*/
+void idPhysicsWorldLocal::SetPosition( int body, const idVec3 &origin, const idMat3 &axis ) {
+	physicsSystem->GetBodyInterfaceNoLock().SetPositionAndRotation( records[body].body->GetID(), ToJolt( origin ),
+																	ToJolt( vec3_origin, axis ).GetQuaternion().Normalized(), JPH::EActivation::DontActivate );
+}
+
+/*
+================
+idPhysicsWorldLocal::SetVelocity
+================
+*/
+void idPhysicsWorldLocal::SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) {
+	records[body].body->SetLinearVelocityClamped( ToJolt( linearVelocity ) );
+	records[body].body->SetAngularVelocityClamped( ToJoltDirection( angularVelocity ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::AddForce
+================
+*/
+void idPhysicsWorldLocal::AddForce( int body, const idVec3 &force, const idVec3 &torque ) {
+	records[body].force += ToJolt( force );
+	records[body].torque += ToJoltDirection( torque * Square( UNITS_TO_METERS ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::SetAwake
+================
+*/
+void idPhysicsWorldLocal::SetAwake( int body, bool awake ) {
+	JPH::BodyInterface &bodies = physicsSystem->GetBodyInterfaceNoLock();
+	if ( awake ) {
+		bodies.ActivateBody( records[body].body->GetID() );
+	} else {
+		bodies.DeactivateBody( records[body].body->GetID() );
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::GetState
+================
+*/
+void idPhysicsWorldLocal::GetState( int body, physicsBodyState_t &state ) const {
+	const JPH::Body *b = records[body].body;
+
+	state.origin = FromJolt( JPH::Vec3( b->GetPosition() ) );
+	state.axis = FromJoltAxis( JPH::Mat44::sRotation( b->GetRotation() ) );
+	state.linearVelocity = FromJolt( b->GetLinearVelocity() );
+	state.angularVelocity = FromJoltDirection( b->GetAngularVelocity() );
+	state.awake = b->IsActive();
+}
+
+/*
+================
+idPhysicsWorldLocal::Step
+================
+*/
+void idPhysicsWorldLocal::Step( float seconds, const idVec3 &gravity ) {
+	int i, steps;
+
+	collisions.clear();
+	if ( seconds <= 0.0f ) {
+		return;
+	}
+	seconds = Min( seconds, MAX_FRAME_SECONDS );
+	steps = Max( 1, (int)idMath::Ceil( seconds / MAX_STEP_SECONDS - 0.05f ) );
+
+	physicsSystem->SetGravity( ToJolt( gravity ) );
+
+	for ( i = 0; i < steps; i++ ) {
+		// Jolt forgets forces after each update
+		for ( bodyRecord_t &record : records ) {
+			if ( record.body == NULL || !record.body->IsActive() ) {
+				continue;
+			}
+			JPH::Vec3 force = record.force;
+			if ( record.parms.gravity == gravity ) {
+				record.body->GetMotionProperties()->SetGravityFactor( 1.0f );
+			} else {
+				record.body->GetMotionProperties()->SetGravityFactor( 0.0f );
+				force += record.parms.mass * ToJolt( record.parms.gravity );
+			}
+			record.body->AddForce( force );
+			record.body->AddTorque( record.torque );
+		}
+		JPH::EPhysicsUpdateError error = physicsSystem->Update( seconds / steps, 1, tempAllocator, jobSystem );
+		if ( error != JPH::EPhysicsUpdateError::None ) {
+			idLib::common->DWarning( "too many colliding bodies" );
+		}
+	}
+
+	for ( bodyRecord_t &record : records ) {
+		record.force = JPH::Vec3::sZero();
+		record.torque = JPH::Vec3::sZero();
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::CanCollide
+
+  The same rules as in idClip::GetTraceClipModels
+================
+*/
+bool idPhysicsWorldLocal::CanCollide( const JPH::CollisionGroup &group1, const JPH::CollisionGroup &group2 ) const {
+	const physicsBody_t &a = records[ group1.GetSubGroupID() ].parms;
+	const physicsBody_t &b = records[ group2.GetSubGroupID() ].parms;
+
+	if ( a.entityNum == b.entityNum || a.teamNum == b.teamNum || a.ownerNum == b.entityNum || b.ownerNum == a.entityNum ) {
+		return false;
+	}
+	if ( a.ownerNum != -1 && a.ownerNum == b.ownerNum ) {
+		return false;
+	}
+	return ( a.mass > 0.0f && ( a.clipMask & b.contents ) ) || ( b.mass > 0.0f && ( b.clipMask & a.contents ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::ShouldCollide
+
+  Each part of a collision model has its own contents
+================
+*/
+bool idPhysicsWorldLocal::ShouldCollide( const JPH::Body &body1, const JPH::Shape *shape1, const JPH::SubShapeID &id1,
+										const JPH::Body &body2, const JPH::Shape *shape2, const JPH::SubShapeID &id2 ) const {
+	if ( shape1->GetType() == JPH::EShapeType::Mesh ) {
+		return ( (int)shape1->GetUserData() & Record( body2 ).parms.clipMask ) != 0;
+	}
+	if ( shape2->GetType() == JPH::EShapeType::Mesh ) {
+		return ( (int)shape2->GetUserData() & Record( body1 ).parms.clipMask ) != 0;
+	}
+	return true;
+}
+
+/*
+================
+idPhysicsWorldLocal::SetupContact
+================
+*/
+void idPhysicsWorldLocal::SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const {
+	const physicsBody_t &a = Record( body1 ).parms;
+	const physicsBody_t &b = Record( body2 ).parms;
+
+	if ( a.mass > 0.0f && b.mass > 0.0f ) {
+		settings.mCombinedFriction = idMath::Sqrt( a.friction * b.friction );
+		settings.mCombinedRestitution = Max( a.bouncyness, b.bouncyness );
+	} else {
+		const physicsBody_t &moving = ( a.mass > 0.0f ) ? a : b;
+		settings.mCombinedFriction = moving.friction;
+		settings.mCombinedRestitution = moving.bouncyness;
+
+		const physicsBody_t &obstacle = ( a.mass > 0.0f ) ? b : a;
+		if ( !obstacle.world && depth * METERS_TO_UNITS > MAX_OBSTACLE_DEPTH ) {
+			settings.mIsSensor = true;
+		}
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::AddCollision
+================
+*/
+void idPhysicsWorldLocal::AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse ) {
+	physicsCollision_t collision;
+	const physicsBody_t &parms = Record( other ).parms;
+
+	collision.velocity = FromJolt( body.GetPointVelocity( point ) - other.GetPointVelocity( point ) );
+	collision.body = (int)body.GetUserData();
+	collision.impulse = impulse * METERS_TO_UNITS;
+	collision.otherMoves = other.IsDynamic();
+
+	memset( &collision.c, 0, sizeof( collision.c ) );
+	collision.c.type = CONTACT_TRMVERTEX;
+	collision.c.point = FromJolt( point );
+	collision.c.normal = FromJoltDirection( normal );
+	collision.c.dist = collision.c.normal * collision.c.point;
+	collision.c.entityNum = parms.entityNum;
+	collision.c.id = parms.id;
+	collision.c.contents = parms.contents;
+	collision.c.material = parms.material;
+
+	if ( parms.model != NULL ) {
+		JPH::SubShapeID remainder;
+		const JPH::Shape *leaf = other.GetShape()->GetLeafShape( otherShape, remainder );
+		if ( leaf != NULL && leaf->GetSubType() == JPH::EShapeSubType::Mesh ) {
+			const cm_polygon_t *poly = parms.model->polygons[ static_cast<const JPH::MeshShape *>( leaf )->GetTriangleUserData( remainder ) ];
+			collision.c.contents = poly->contents;
+			collision.c.material = poly->material;
+		}
+	}
+	collisions.push_back( collision );
+}
+
+/*
+================
+idPhysicsWorldLocal::OnContactAdded
+================
+*/
+void idPhysicsWorldLocal::OnContactAdded( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
+	JPH::uint i;
+
+	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
+	if ( settings.mIsSensor ) {
+		return;
+	}
+
+	JPH::Vec3 point = JPH::Vec3::sZero();
+	for ( i = 0; i < manifold.mRelativeContactPointsOn2.size(); i++ ) {
+		point += JPH::Vec3( manifold.GetWorldSpaceContactPointOn2( i ) );
+	}
+	point /= (float)Max( (int)manifold.mRelativeContactPointsOn2.size(), 1 );
+
+	// the normal goes from the first to the second body
+	float speed = ( body1.GetPointVelocity( point ) - body2.GetPointVelocity( point ) ).Dot( manifold.mWorldSpaceNormal );
+	if ( speed * METERS_TO_UNITS < MIN_COLLISION_SPEED ) {
+		return;
+	}
+
+	JPH::CollisionEstimationResult estimate;
+	JPH::EstimateCollisionResponse( body1, body2, manifold, estimate, settings, physicsSystem->GetPhysicsSettings().mMinVelocityForRestitution );
+	float impulse = 0.0f;
+	for ( float contactImpulse : estimate.mContactImpulse ) {
+		impulse += contactImpulse;
+	}
+
+	if ( body1.IsDynamic() ) {
+		AddCollision( body1, body2, manifold.mSubShapeID2, -manifold.mWorldSpaceNormal, point, impulse );
+	}
+	if ( body2.IsDynamic() ) {
+		AddCollision( body2, body1, manifold.mSubShapeID1, manifold.mWorldSpaceNormal, point, impulse );
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::OnContactPersisted
+================
+*/
+void idPhysicsWorldLocal::OnContactPersisted( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
+	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
+}
