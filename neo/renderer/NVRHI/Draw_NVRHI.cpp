@@ -207,7 +207,7 @@ nvrhi::Viewport RB_ViewViewport() {
 	const float bottom = (float)( tr.viewportOffset[1] + viewDef->viewport.y1 );
 	const float width = (float)( viewDef->viewport.x2 + 1 - viewDef->viewport.x1 );
 	const float height = (float)( viewDef->viewport.y2 + 1 - viewDef->viewport.y1 );
-	const float top = rb->picture->getDesc().height - bottom - height;
+	const float top = rb->target->picture->getDesc().height - bottom - height;
 	return nvrhi::Viewport( left, left + width, top, top + height, 0.0f, 1.0f );
 }
 
@@ -219,7 +219,7 @@ RB_ViewScissor
 nvrhi::Rect RB_ViewScissor( const idScreenRect &rect ) {
 	const viewDef_t *viewDef = backEnd.viewDef;
 	if ( !r_useScissor.GetBool() ) {
-		return nvrhi::Rect( rb->picture->getDesc().width, rb->picture->getDesc().height );
+		return nvrhi::Rect( rb->target->picture->getDesc().width, rb->target->picture->getDesc().height );
 	}
 	return RB_Rectangle( tr.viewportOffset[0] + viewDef->viewport.x1 + rect.x1, tr.viewportOffset[1] + viewDef->viewport.y1 + rect.y1,
 							rect.x2 + 1 - rect.x1, rect.y2 + 1 - rect.y1 );
@@ -492,7 +492,7 @@ nvrhi::IBindingSet *RB_CopyDepth( backendImage_t *image ) {
 		rb->drawCalls.push_back( copy );
 		rb->depthCopied = true;
 	}
-	backendImage_t *images[2] = { image != NULL ? image : RB_FindImage( globalImages->whiteImage ), &rb->depthCopy };
+	backendImage_t *images[2] = { image != NULL ? image : RB_FindImage( globalImages->whiteImage ), &rb->target->depthCopy };
 	return images[0] != NULL ? RB_GetImageSet( images, 2 ) : NULL;
 }
 

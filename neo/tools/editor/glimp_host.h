@@ -29,9 +29,9 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __GLIMP_HOST_H__
 #define __GLIMP_HOST_H__
 
-class idViewportHost;
+struct viewportGraphics_s;
 
-// must be called before the renderer starts OpenGL
-void		GLimp_SetHost( idViewportHost *viewportHost );
+// must be called before the renderer starts. The strings have to stay
+void		GLimp_SetGraphics( const viewportGraphics_s &graphics );
 
 #endif /* !__GLIMP_HOST_H__ */

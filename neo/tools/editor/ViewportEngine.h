@@ -41,16 +41,19 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-typedef struct viewportFormat_s {
-	int						width;				// in real pixels, not in scaled desktop units
-	int						height;
-	int						colorBits;
-	int						alphaBits;
-	int						depthBits;
-	int						stencilBits;
-	int						multiSamples;
-	float					displayHz;
-} viewportFormat_t;
+typedef struct viewportGraphics_s {
+	const char *			api;				// "vulkan" or "d3d12"
+	bool					software;			// Microsoft's software renderer for DirectX 12
+	bool					validation;			// report wrong use of the graphics system
+	const char *			vulkanLibrary;		// NULL for the system's
+	const char *			vulkanExtension;	// that the window system needs, or NULL
+} viewportGraphics_t;
+
+typedef struct viewportWindow_s {
+	void *					handle;				// HWND on Windows, CAMetalLayer * on macOS
+	unsigned long long		(*createVulkanSurface)( void *vulkanInstance, void *owner );	// for other systems
+	void *					owner;				// for createVulkanSurface, which keeps the surface
+} viewportWindow_t;
 
 typedef struct viewportCamera_s {
 	float					target[3];			// the point that the camera orbits
@@ -60,29 +63,26 @@ typedef struct viewportCamera_s {
 	float					fov;				// horizontal, in degrees
 } viewportCamera_t;
 
-// implemented by the application that owns the windows and the OpenGL context
-class idViewportHost {
-public:
-	virtual					~idViewportHost() {}
-
-	virtual void *			GetProcAddress( const char *name ) = 0;
-	virtual void			ActivateContext() = 0;
-	virtual void			DeactivateContext() = 0;
-	virtual void			SwapBuffers() = 0;
-							// describes the window that is currently being rendered to
-	virtual void			GetFormat( viewportFormat_t &format ) const = 0;
-};
-
 class idViewportEngine {
 public:
 	virtual					~idViewportEngine() {}
 
-							// The host's OpenGL context must be current. Returns false if the renderer couldn't start.
-	virtual bool			Init( idViewportHost *host, const char *basePath, const char *savePath ) = 0;
+							// no windows are needed for this. Returns false if the renderer couldn't start
+	virtual bool			Init( const viewportGraphics_t &graphics, const char *basePath, const char *savePath ) = 0;
+							// removes the windows, too
 	virtual void			Shutdown() = 0;
+							// why the renderer didn't start or stopped working, or an empty string
+	virtual const char *	GetError() const = 0;
 
-							// The host's OpenGL context must be current on the window to render to. Swaps when done.
-	virtual void			RenderView( const viewportCamera_t &camera, int width, int height, int time ) = 0;
+							// returns a number for RenderView, or -1
+	virtual int				AddWindow( const viewportWindow_t &window ) = 0;
+							// has to be called before the window goes away
+	virtual void			RemoveWindow( int window ) = 0;
+
+							// the size is in real pixels, not in scaled desktop units
+	virtual void			RenderView( int window, const viewportCamera_t &camera, int width, int height, int time ) = 0;
+							// Copies the last rendered view, 4 bytes per pixel. Starts with the bottom row
+	virtual void			ReadPicture( int width, int height, unsigned char *pixels ) = 0;
 
 							// x and y are fractions of the view size, from the top left.
 							// Returns the name of the object that was hit, or NULL.
@@ -91,9 +91,10 @@ public:
 	virtual void			SetLight( float red, float green, float blue, float radius ) = 0;
 	virtual void			SetShadows( bool enable ) = 0;
 
-	virtual const char *	GetVendor() const = 0;
+							// "Vulkan" or "DirectX 12"
+	virtual const char *	GetApi() const = 0;
+							// the graphics card
 	virtual const char *	GetRenderer() const = 0;
-	virtual const char *	GetVersion() const = 0;
 };
 
 extern idViewportEngine *	viewportEngine;

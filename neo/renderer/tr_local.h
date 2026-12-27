@@ -1637,6 +1637,7 @@ void RB_SetGL2D( void );
 
 void RB_ShowImages( void );
 
+bool RB_GetClearColor( idVec3 &color );
 void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds );
 
 

@@ -70,12 +70,12 @@ static void SetSDLIcon()
 CreateVulkanSurface
 ===================
 */
-static uint64_t CreateVulkanSurface( void *vulkanInstance ) {
+static unsigned long long CreateVulkanSurface( void *vulkanInstance, void *owner ) {
 	VkSurfaceKHR surface = 0;
 	if ( !SDL_Vulkan_CreateSurface( window, (VkInstance)vulkanInstance, NULL, &surface ) ) {
 		common->Warning( "SDL_Vulkan_CreateSurface: %s", SDL_GetError() );
 	}
-	return (uint64_t)surface;
+	return (unsigned long long)surface;
 }
 #endif
 
