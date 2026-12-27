@@ -1,0 +1,359 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include <QtCore/QSignalBlocker>
+#include <QtGui/QKeyEvent>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QColorDialog>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QCompleter>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QToolButton>
+
+#include "tools/editor/ValueEdit.h"
+#include "tools/style/EditorStyle.h"
+
+/*
+================
+idValueEdit::idValueEdit
+================
+*/
+idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ),
+							text( NULL ), numbers{ NULL, NULL, NULL }, colorButton( NULL ), pickButton( NULL ), showButton( NULL ) {
+	QHBoxLayout *layout = new QHBoxLayout( this );
+	layout->setContentsMargins( 0, 0, 0, 0 );
+	layout->setSpacing( 3 );
+
+	const auto button = [this, layout]( editorIcon_t icon, const QString &tip ) {
+		QToolButton *b = new QToolButton;
+		b->setIcon( idEditorStyle::Icon( icon ) );
+		b->setToolTip( tip );
+		b->setAccessibleName( tip );
+		b->setAutoRaise( true );
+		b->setFocusPolicy( Qt::NoFocus );
+		layout->addWidget( b );
+		return b;
+	};
+
+	switch ( field.type ) {
+		case EDITFIELD_BOOL:
+			check = new QCheckBox;
+			check->setAccessibleName( field.name );
+			connect( check, &QCheckBox::clicked, this, [this]( bool checked ) { Edit( checked ? "1" : "0" ); } );
+			layout->addWidget( check );
+			layout->addStretch( 1 );
+			setFocusProxy( check );
+			return;
+		case EDITFIELD_CHOICE:
+			combo = new QComboBox;
+			combo->addItems( field.options );
+			combo->setAccessibleName( field.name );
+			combo->setFocusPolicy( Qt::StrongFocus );
+			combo->installEventFilter( this );
+			combo->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
+			connect( combo, &QComboBox::activated, this, [this]() { Edit( combo->currentText() ); } );
+			layout->addWidget( combo, 1 );
+			setFocusProxy( combo );
+			return;
+		case EDITFIELD_VECTOR:
+		case EDITFIELD_ANGLES:
+		case EDITFIELD_COLOR:
+			for ( QLineEdit *&edit : numbers ) {
+				edit = CreateLineEdit();
+				edit->setMinimumWidth( 36 );
+				layout->addWidget( edit, 1 );
+			}
+			break;
+		default:
+			break;
+	}
+	text = CreateLineEdit();
+	layout->addWidget( text, 1 );
+	setFocusProxy( text );
+
+	if ( field.type == EDITFIELD_COLOR ) {
+		colorButton = button( ICON_SETTINGS, "Choose a color" );
+		connect( colorButton, &QToolButton::clicked, this, [this]() { ChooseColor(); } );
+	} else if ( picker && ( field.type == EDITFIELD_DECL || field.type == EDITFIELD_MODEL || field.type == EDITFIELD_FILE ) ) {
+		pickButton = button( ICON_BACK, "Use the asset that is selected in the asset browser" );
+		connect( pickButton, &QToolButton::clicked, this, [this]() {
+			const QString picked = picker->PickAsset( field );
+			if ( !picked.isEmpty() ) {
+				Edit( picked );
+			}
+		} );
+		showButton = button( ICON_SEARCH, "Show it in the asset browser" );
+		connect( showButton, &QToolButton::clicked, this, [this]() { picker->ShowAsset( field, value ); } );
+	}
+}
+
+/*
+================
+idValueEdit::CreateLineEdit
+================
+*/
+QLineEdit *idValueEdit::CreateLineEdit() {
+	QLineEdit *edit = new QLineEdit;
+
+	edit->setAccessibleName( field.name );
+	edit->setMinimumWidth( 60 );
+	edit->installEventFilter( this );
+	connect( edit, &QLineEdit::textEdited, this, [this]() { UpdateValid(); } );
+	connect( edit, &QLineEdit::editingFinished, this, [this, edit]() {
+		if ( !edit->isModified() ) {
+			return;
+		}
+		edit->setModified( false );
+		if ( edit == text ) {
+			Edit( edit->text().trimmed() );
+		} else {
+			Edit( numbers[ 0 ]->text().trimmed() + ' ' + numbers[ 1 ]->text().trimmed() + ' ' + numbers[ 2 ]->text().trimmed() );
+		}
+	} );
+	return edit;
+}
+
+/*
+================
+idValueEdit::Edit
+================
+*/
+void idValueEdit::Edit( const QString &newValue ) {
+	if ( newValue != value ) {
+		SetValue( newValue );
+		if ( onEdited ) {
+			onEdited( newValue );
+		}
+	}
+}
+
+/*
+================
+idValueEdit::Enter
+================
+*/
+void idValueEdit::Enter( const QString &newValue ) {
+	if ( text ) {
+		text->setText( newValue );
+		text->setModified( true );
+		Q_EMIT text->editingFinished();
+	} else {
+		Edit( newValue );
+	}
+}
+
+/*
+================
+idValueEdit::SplitNumbers
+================
+*/
+bool idValueEdit::SplitNumbers( const QString &text, QStringList &parts ) {
+	parts = text.simplified().split( ' ', Qt::SkipEmptyParts );
+	for ( const QString &part : parts ) {
+		bool ok;
+		part.toDouble( &ok );
+		if ( !ok ) {
+			return false;
+		}
+	}
+	return parts.size() == 3 || parts.isEmpty();
+}
+
+/*
+================
+idValueEdit::SetValue
+================
+*/
+void idValueEdit::SetValue( const QString &newValue ) {
+	value = newValue;
+	if ( check ) {
+		// the same rule as in the engine: a key without a value is true
+		check->setChecked( !value.compare( "true", Qt::CaseInsensitive ) || value.toDouble() != 0.0 );
+	} else if ( combo ) {
+		const QSignalBlocker blocker( combo );
+		int index = combo->findText( value, Qt::MatchFixedString );
+		if ( index < 0 ) {
+			combo->addItem( value );
+			index = combo->count() - 1;
+		}
+		combo->setCurrentIndex( index );
+	} else {
+		if ( text->text() != value ) {
+			text->setText( value );
+			// the start of a path is more useful than its end
+			text->setCursorPosition( 0 );
+		}
+		text->setModified( false );
+		if ( numbers[ 0 ] ) {
+			// a value that isn't three numbers has to stay possible
+			QStringList parts;
+			const bool split = SplitNumbers( value, parts );
+			const bool hadFocus = text->hasFocus();
+			for ( int i = 0; i < 3; i++ ) {
+				const QString part = i < parts.size() ? parts[ i ] : QString();
+				if ( split && numbers[ i ]->text() != part ) {
+					numbers[ i ]->setText( part );
+				}
+				numbers[ i ]->setModified( false );
+				numbers[ i ]->setVisible( split );
+			}
+			text->setVisible( !split );
+			setFocusProxy( split ? numbers[ 0 ] : text );
+			if ( split && hadFocus ) {
+				numbers[ 0 ]->setFocus();
+			}
+		}
+		if ( showButton ) {
+			showButton->setEnabled( !value.isEmpty() );
+		}
+		UpdateColor();
+		UpdateValid();
+	}
+}
+
+/*
+================
+idValueEdit::UpdateValid
+
+Only shows that a number is wrong, the engine reads what it can
+================
+*/
+void idValueEdit::UpdateValid() {
+	const auto show = [this]( QLineEdit *edit ) {
+		bool			ok = true;
+		const QString	number = edit->text().trimmed();
+		if ( !number.isEmpty() ) {
+			const double parsed = number.toDouble( &ok );
+			if ( ok && field.valueMin < field.valueMax ) {
+				ok = parsed >= field.valueMin && parsed <= field.valueMax;
+			}
+		}
+		QPalette palette;
+		if ( !ok ) {
+			palette.setColor( QPalette::Text, idEditorStyle::Color( COLOR_ERROR ) );
+		}
+		edit->setPalette( palette );
+	};
+	if ( field.type == EDITFIELD_INT || field.type == EDITFIELD_FLOAT ) {
+		show( text );
+	} else if ( numbers[ 0 ] ) {
+		for ( QLineEdit *edit : numbers ) {
+			show( edit );
+		}
+	}
+}
+
+/*
+================
+idValueEdit::UpdateColor
+================
+*/
+void idValueEdit::UpdateColor() {
+	QStringList parts;
+
+	if ( !colorButton || !SplitNumbers( value, parts ) || parts.isEmpty() ) {
+		return;
+	}
+	const auto channel = [&parts]( int i ) { return qBound( 0.0, parts[ i ].toDouble(), 1.0 ); };
+	QPixmap picture( 32, 32 );
+	picture.fill( QColor::fromRgbF( channel( 0 ), channel( 1 ), channel( 2 ) ) );
+	colorButton->setIcon( QIcon( picture ) );
+}
+
+/*
+================
+idValueEdit::ChooseColor
+================
+*/
+void idValueEdit::ChooseColor() {
+	QStringList	parts;
+	QColor		start = Qt::white;
+
+	if ( SplitNumbers( value, parts ) && parts.size() == 3 ) {
+		start = QColor::fromRgbF( qBound( 0.0, parts[ 0 ].toDouble(), 1.0 ), qBound( 0.0, parts[ 1 ].toDouble(), 1.0 ), qBound( 0.0, parts[ 2 ].toDouble(), 1.0 ) );
+	}
+	const QColor color = QColorDialog::getColor( start, this );
+	if ( color.isValid() ) {
+		const auto number = []( double channel ) { return QString::number( qRound( channel * 1000.0 ) / 1000.0 ); };
+		Edit( number( color.redF() ) + ' ' + number( color.greenF() ) + ' ' + number( color.blueF() ) );
+	}
+}
+
+/*
+================
+idValueEdit::CreateCompleter
+
+Only when it's needed, because a form can have a lot of fields and a project a lot of assets
+================
+*/
+void idValueEdit::CreateCompleter() {
+	const QStringList names = picker->AssetNames( field );
+
+	if ( names.isEmpty() ) {
+		return;
+	}
+	QCompleter *completer = new QCompleter( names, text );
+	completer->setCaseSensitivity( Qt::CaseInsensitive );
+	completer->setFilterMode( Qt::MatchContains );
+	// setCompleter leaves the old one alone if it isn't its own
+	delete text->completer();
+	text->setCompleter( completer );
+}
+
+/*
+================
+idValueEdit::eventFilter
+================
+*/
+bool idValueEdit::eventFilter( QObject *object, QEvent *event ) {
+	if ( object == combo ) {
+		if ( event->type() == QEvent::Wheel && !combo->hasFocus() ) {
+			// scrolls the form instead of changing the value
+			event->ignore();
+			return true;
+		}
+		return false;
+	}
+
+	QLineEdit *edit = static_cast<QLineEdit *>( object );
+	if ( event->type() == QEvent::ShortcutOverride && !edit->isModified() ) {
+		// the last change of the decl is undone, unless something was typed here
+		const QKeyEvent *key = static_cast<QKeyEvent *>( event );
+		if ( key->matches( QKeySequence::Undo ) || key->matches( QKeySequence::Redo ) ) {
+			event->ignore();
+			return true;
+		}
+	} else if ( event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>( event )->key() == Qt::Key_Escape && edit->isModified() ) {
+		SetValue( value );
+		return true;
+	} else if ( event->type() == QEvent::FocusIn && edit == text && pickButton ) {
+		CreateCompleter();
+	}
+	return false;
+}

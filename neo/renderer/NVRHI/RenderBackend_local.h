@@ -73,6 +73,8 @@ enum shader_t {
 	SHADER_BUMPY_REFLECT,
 	SHADER_DEPTH,
 	SHADER_DEPTH_TEST,			// with holes, or cut off at a mirror
+	SHADER_SHADOW,
+	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
 	SHADER_PICTURE,				// copies the finished picture to the window
 	NUM_SHADERS
@@ -114,8 +116,28 @@ struct interactionParms_t {
 	idVec4						diffuseColor;
 	idVec4						specularColor;
 	idVec4						ambientDirection;
+	idVec4						modelMatrix[3];
+	idVec4						globalLightOrigin;
 	unsigned int				vertexColor;
-	unsigned int				unused[3];
+	unsigned int				firstShadowView;
+	unsigned int				numShadowViews;
+	unsigned int				unused;
+};
+
+// the same as in shadow.slang
+struct shadowView_t {
+	idVec4						toAtlas[4];
+	idVec4						bounds;
+	float						texelSize;
+	float						blur;
+	float						blurTexels;
+	unsigned int				numSamples;
+};
+
+// the shadow maps that a surface uses, in renderBackendState_t::shadowViews
+struct shadowViews_t {
+	int							first = 0;
+	int							num = 0;
 };
 
 // where the vertexes and indexes of a draw call are
@@ -128,6 +150,7 @@ struct drawGeometry_t {
 
 struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
+	bool						toShadowAtlas = false;	// instead of the framebuffer
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the frame's own picture
 	shader_t					shader = SHADER_IMAGE;
 	nvrhi::BindingSetHandle		images;
@@ -220,18 +243,26 @@ struct renderBackendState_t {
 	std::vector<unsigned int>			indexes;
 	std::vector<drawParms_t>			parms;
 	std::vector<interactionParms_t>		interactionParms;
+	std::vector<shadowView_t>			shadowViews;
 	std::vector<drawCall_t>				drawCalls;
 
 	// where vertexes and indexes of this frame already are, by their address
 	std::unordered_map<const void *, int>	vertexesInFrame;
-	std::map<std::pair<const void *, int>, int>	indexesInFrame;
+	std::unordered_map<const void *, std::pair<int, int>>	indexesInFrame;	// with their number
 
 	nvrhi::BufferHandle					vertexBuffer;
 	nvrhi::BufferHandle					indexBuffer;
 	nvrhi::BufferHandle					drawNumberBuffer;	// for every instance, where its parameters are
 	nvrhi::BufferHandle					parmsBuffer;
 	nvrhi::BufferHandle					interactionParmsBuffer;
+	nvrhi::BufferHandle					shadowViewsBuffer;
 	nvrhi::BindingSetHandle				parmsBindings;
+	nvrhi::BindingSetHandle				shadowParmsBindings;	// for drawing the shadow maps, without the atlas
+
+	nvrhi::TextureHandle				shadowAtlas;		// all shadow maps of a view
+	nvrhi::FramebufferHandle			shadowFramebuffer;
+	nvrhi::TextureHandle				noShadowAtlas;
+	nvrhi::SamplerHandle				shadowSampler;
 
 	// vertexes that don't change stay in this buffer until it's full. Then it starts again
 	nvrhi::BufferHandle					staticVertexBuffer;
@@ -259,10 +290,25 @@ nvrhi::IBindingSet *	RB_GetImageSet( backendImage_t * const *images, int numImag
 void					RB_FreeUnusedImageSets();
 
 // Draw_NVRHI.cpp
+drawGeometry_t			RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoords );
+						// for those after this one, if they can be drawn in any order
+void					RB_SortDrawCalls( size_t first );
+						// adds a draw call for each stage with holes. Returns false if the surface is solid
+bool					RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, drawParms_t &parms, shader_t shader );
 void					RB_InitParms( drawParms_t &parms );
 void					RB_AddDrawCall( drawCall_t &draw, const drawParms_t &parms );
 void					RB_DrawView( const viewDef_t *viewDef );
 void					RB_CheckStaticVertexes();
+
+// Shadow_NVRHI.cpp
+						// between frames, because it can create a new one
+void					RB_CreateShadowAtlas();
+void					RB_InitShadowDrawCall( drawCall_t &draw, shader_t shader );
+						// for all lights of the view
+void					RB_DrawShadowMaps( const viewDef_t *viewDef );
+						// localSurfaces: for surfaces that don't get shadows from others of their kind
+shadowViews_t			RB_FindShadowViews( const viewLight_t *vLight, bool localSurfaces );
+void					RB_ShutdownShadowMaps();
 
 // RenderBackend_NVRHI.cpp
 void					RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height );

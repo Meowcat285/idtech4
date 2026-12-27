@@ -264,9 +264,9 @@ public:
 							// Writes variables with one of the given flags set to the given file.
 	virtual void			WriteFlaggedVariables( int flags, const char *setCmd, idFile *f ) const = 0;
 
-							// Moves CVars to and from dictionaries.
+							// Moves CVars to and from dictionaries. Others than those with one of the flags are ignored.
 	virtual const idDict *	MoveCVarsToDict( int flags ) const = 0;
-	virtual void			SetCVarsFromDict( const idDict &dict ) = 0;
+	virtual void			SetCVarsFromDict( const idDict &dict, int flags ) = 0;
 
 							// Resets a variable, or removes it if no code has declared it yet.
 	virtual void			ResetCVar( const char *name ) = 0;

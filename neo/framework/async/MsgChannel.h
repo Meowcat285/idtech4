@@ -31,174 +31,133 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/sys_public.h"
 
-class idCompressor;
-
 /*
 ===============================================================================
 
-  Network channel.
+  Connections between the server and the clients.
 
-  Handles message fragmentation and out of order / duplicate suppression.
-  Unreliable messages are not garrenteed to arrive but when they do, they
-  arrive in order and without duplicates. Reliable messages always arrive,
-  and they also arrive in order without duplicates. Reliable messages piggy
-  back on unreliable messages. As such an unreliable message stream is
-  required for the reliable messages to be delivered.
+  Valve's GameNetworkingSockets does the work: it encrypts the packets, splits
+  up large messages, sends lost reliable messages again, limits the rate and
+  notices when the other side is gone. It has its own thread, so connections
+  stay alive while a map is loading.
 
 ===============================================================================
 */
 
-#define	MAX_MESSAGE_SIZE				16384		// max length of a message, which may
-													// be fragmented into multiple packets
-#define CONNECTIONLESS_MESSAGE_ID		-1			// id for connectionless messages
-#define CONNECTIONLESS_MESSAGE_ID_MASK	0x7FFF		// value to mask away connectionless message id
+#define	MAX_MESSAGE_SIZE				16384		// max length of a message, connections with longer ones are closed
 
-#define MAX_MSG_QUEUE_SIZE				16384		// must be a power of 2
+typedef enum {
+	CHANNEL_CLOSED,				// not used
+	CHANNEL_CONNECTING,
+	CHANNEL_CONNECTED,
+	CHANNEL_CLOSED_BY_PEER,		// messages that arrived before can still be received
+	CHANNEL_LOST				// couldn't connect, or timed out
+} channelState_t;
 
+struct SteamNetworkingMessage_t;
 
-class idMsgQueue {
-public:
-					idMsgQueue();
+/*
+===============================================================================
 
-	void			Init( int sequence );
+  Message channel to the other side of a connection.
 
-	bool			Add( const byte *data, const int size );
-	bool			Get( byte *data, int &size );
-	int				GetTotalSize( void ) const;
-	int				GetSpaceLeft( void ) const;
-	int				GetFirst( void ) const { return first; }
-	int				GetLast( void ) const { return last; }
-	void			CopyToBuffer( byte *buf ) const;
+  Unreliable messages may get lost, but the ones that arrive are in order and
+  without duplicates. Reliable messages always arrive, in order. An unreliable
+  message is only received after all reliable messages that were sent before it.
 
-private:
-	byte			buffer[MAX_MSG_QUEUE_SIZE];
-	int				first;			// sequence number of first message in queue
-	int				last;			// sequence number of last message in queue
-	int				startIndex;		// index pointing to the first byte of the first message
-	int				endIndex;		// index pointing to the first byte after the last message
+  A closed channel ignores everything that is sent. The server uses one for the
+  local client.
 
-	void			WriteByte( byte b );
-	byte			ReadByte( void );
-	void			WriteShort( int s );
-	int				ReadShort( void );
-	void			WriteInt( int l );
-	int				ReadInt( void );
-	void			WriteData( const byte *data, const int size );
-	void			ReadData( byte *data, const int size );
-};
-
+===============================================================================
+*/
 
 class idMsgChannel {
 public:
 					idMsgChannel();
 
-	void			Init( const netadr_t adr, const int id );
+					// Starts to connect to a server.
+	bool			Connect( const netadr_t adr );
+					// Closes the connection. Reliable messages that were already sent still arrive.
 	void			Shutdown( void );
-	void			ResetRate( void );
+					// Moves the connection of the other channel into this one.
+	void			TakeOver( idMsgChannel &other );
 
-					// Sets the maximum outgoing rate.
-	void			SetMaxOutgoingRate( int rate ) { maxRate = rate; }
+	channelState_t	GetState( void ) const;
 
-					// Gets the maximum outgoing rate.
-	int				GetMaxOutgoingRate( void ) { return maxRate; }
+					// Returns the address of the other side.
+	netadr_t		GetRemoteAddress( void ) const;
 
-					// Returns the address of the entity at the other side of the channel.
-	netadr_t		GetRemoteAddress( void ) const { return remoteAddress; }
+					// Sets the maximum outgoing rate in bytes per second.
+	void			SetMaxOutgoingRate( int rate );
+	int				GetMaxOutgoingRate( void ) const { return maxRate; }
 
-					// Returns the average outgoing rate over the last second.
-	int				GetOutgoingRate( void ) const { return outgoingRateBytes; }
+					// The connection is lost if nothing arrives for this time.
+	void			SetTimeout( int seconds );
 
-					// Returns the average incoming rate over the last second.
-	int				GetIncomingRate( void ) const { return incomingRateBytes; }
+					// Returns the round trip time in milliseconds.
+	int				GetPing( void ) const;
 
-					// Returns the average outgoing compression ratio over the last second.
-	float			GetOutgoingCompression( void ) const { return outgoingCompression; }
+					// Returns the recent average rates in bytes per second.
+	int				GetOutgoingRate( void ) const;
+	int				GetIncomingRate( void ) const;
 
-					// Returns the average incoming compression ratio over the last second.
-	float			GetIncomingCompression( void ) const { return incomingCompression; }
-
-					// Returns the average incoming packet loss over the last 5 seconds.
+					// Returns the percentage of incoming packets that got lost recently.
 	float			GetIncomingPacketLoss( void ) const;
 
-					// Returns true if the channel is ready to send new data based on the maximum rate.
-	bool			ReadyToSend( const int time ) const;
+					// Returns false while an earlier unreliable message still waits because of the maximum rate.
+	bool			ReadyToSend( void ) const;
 
-					// Sends an unreliable message, in order and without duplicates.
-	int				SendMessage( idPort &port, const int time, const idBitMsg &msg );
+	void			SendUnreliableMessage( const idBitMsg &msg );
 
-					// Sends the next fragment if the last message was too large to send at once.
-	void			SendNextFragment( idPort &port, const int time );
-
-					// Returns true if there are unsent fragments left.
-	bool			UnsentFragmentsLeft( void ) const { return unsentFragments; }
-
-					// Processes the incoming message. Returns true when a complete message
-					// is ready for further processing. In that case the read pointer of msg
-					// points to the first byte ready for reading, and sequence is set to
-					// the sequence number of the message.
-	bool			Process( const netadr_t from, int time, idBitMsg &msg, int &sequence );
-
-					// Sends a reliable message, in order and without duplicates.
+					// Returns false if too many messages are waiting.
 	bool			SendReliableMessage( const idBitMsg &msg );
 
-					// Returns true if a new reliable message is available and stores the message.
-	bool			GetReliableMessage( idBitMsg &msg );
-
-					// Removes any pending outgoing or incoming reliable messages.
-	void			ClearReliableMessages( void );
+					// Stores the next message in the buffer of msg, and returns false if there is none.
+	bool			ReceiveMessage( idBitMsg &msg, bool &reliable );
 
 private:
-	netadr_t		remoteAddress;	// address of remote host
-	int				id;				// our identification used instead of port number
-	int				maxRate;		// maximum number of bytes that may go out per second
-	idCompressor *	compressor;		// compressor used for data compression
+	friend class	idMsgListener;
 
-	// variables to control the outgoing rate
-	int				lastSendTime;	// last time data was sent out
-	int				lastDataBytes;	// bytes left to send at last send time
+	unsigned int	connection;				// handle, 0 if closed
+	int				maxRate;
 
-	// variables to keep track of the rate
-	int				outgoingRateTime;
-	int				outgoingRateBytes;
-	int				incomingRateTime;
-	int				incomingRateBytes;
+	// order of the messages
+	int				reliableSent;			// number of reliable messages sent
+	int				reliableReceived;		// number of reliable messages received
+	int64_t			lastUnreliable;			// number of the newest unreliable message
+	SteamNetworkingMessage_t *heldMessage;	// arrived before a reliable message that was sent earlier
 
-	// variables to keep track of the compression ratio
-	float			outgoingCompression;
-	float			incomingCompression;
-
-	// variables to keep track of the incoming packet loss
-	float			incomingReceivedPackets;
-	float			incomingDroppedPackets;
-	int				incomingPacketLossTime;
-
-	// sequencing variables
-	int				outgoingSequence;
-	int				incomingSequence;
-
-	// outgoing fragment buffer
-	bool			unsentFragments;
-	int				unsentFragmentStart;
-	byte			unsentBuffer[MAX_MESSAGE_SIZE];
-	idBitMsg		unsentMsg;
-
-	// incoming fragment assembly buffer
-	int				fragmentSequence;
-	int				fragmentLength;
-	byte			fragmentBuffer[MAX_MESSAGE_SIZE];
-
-	// reliable messages
-	idMsgQueue		reliableSend;
-	idMsgQueue		reliableReceive;
-
-private:
-	void			WriteMessageData( idBitMsg &out, const idBitMsg &msg );
-	bool			ReadMessageData( idBitMsg &out, const idBitMsg &msg );
-
-	void			UpdateOutgoingRate( const int time, const int size );
-	void			UpdateIncomingRate( const int time, const int size );
-
-	void			UpdatePacketLoss( const int time, const int numReceived, const int numDropped );
+	void			Init( unsigned int newConnection );
+	void			FreeHeldMessage( void );
 };
+
+/*
+===============================================================================
+
+  The port of a server that clients connect to. There can only be one.
+
+===============================================================================
+*/
+
+class idMsgListener {
+public:
+					idMsgListener();
+
+	bool			InitForPort( int portNumber );
+					// Also closes the connections of all channels from Accept().
+	void			Close( void );
+	int				GetPort( void ) const { return port; }
+
+					// Returns true if someone connected.
+	bool			Accept( idMsgChannel &channel );
+
+private:
+	unsigned int	listenSocket;			// handle, 0 if closed
+	int				port;
+};
+
+// Has to be called regularly, for new connections and for messages of the library
+void				Net_RunFrame( void );
+void				Net_Shutdown( void );
 
 #endif /* !__MSGCHANNEL_H__ */

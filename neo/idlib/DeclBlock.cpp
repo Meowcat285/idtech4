@@ -39,7 +39,7 @@ idDeclBlock::idDeclBlock
 ================
 */
 idDeclBlock::idDeclBlock( void ) {
-	line = 0;
+	line = start = bodyStart = end = 0;
 }
 
 /*
@@ -59,7 +59,7 @@ idDeclBlock::Clear
 void idDeclBlock::Clear( void ) {
 	type.Clear();
 	name.Clear();
-	line = 0;
+	line = start = bodyStart = end = 0;
 	values.Clear();
 	blocks.DeleteContents( true );
 }
@@ -72,7 +72,7 @@ idDeclBlock::Parse
 bool idDeclBlock::Parse( idLexer &src ) {
 	idToken		token;
 	idStr		key, value;
-	int			keyLine, numWords;
+	int			keyLine, keyStart, valueStart, valueEnd, numWords;
 	bool		opened, closed, lastQuoted;
 
 	while( 1 ) {
@@ -81,6 +81,7 @@ bool idDeclBlock::Parse( idLexer &src ) {
 			return false;
 		}
 		if ( token.type != TT_STRING && token == "}" ) {
+			end = src.GetFileOffset();
 			return true;
 		}
 		if ( token.type != TT_STRING && token == "{" ) {
@@ -90,6 +91,9 @@ bool idDeclBlock::Parse( idLexer &src ) {
 
 		key = token;
 		keyLine = src.GetLineNum();
+		keyStart = src.GetLastWhiteSpaceEnd();
+		valueStart = -1;
+		valueEnd = src.GetFileOffset();
 		value.Clear();
 		numWords = 0;
 		opened = closed = false;
@@ -128,15 +132,21 @@ bool idDeclBlock::Parse( idLexer &src ) {
 				if ( numWords ) {
 					value += " ";
 				}
+				if ( !numWords ) {
+					valueStart = src.GetLastWhiteSpaceEnd();
+				}
 				value += token;
 				numWords++;
 			}
+			valueEnd = src.GetFileOffset();
 			lastQuoted = quoted;
 		}
 
 		if ( opened ) {
 			idDeclBlock &block = AddBlock( key, value );
 			block.line = keyLine;
+			block.start = keyStart;
+			block.bodyStart = src.GetFileOffset();
 			if ( !block.Parse( src ) ) {
 				return false;
 			}
@@ -144,9 +154,14 @@ bool idDeclBlock::Parse( idLexer &src ) {
 		}
 
 		AddValue( key, value );
-		values[ values.Num() - 1 ].line = keyLine;
+		declValue_t &newValue = values[ values.Num() - 1 ];
+		newValue.line		= keyLine;
+		newValue.start		= keyStart;
+		newValue.valueStart	= ( valueStart == -1 ) ? valueEnd : valueStart;
+		newValue.end		= valueEnd;
 
 		if ( closed ) {
+			end = src.GetFileOffset();
 			return true;
 		}
 	}
@@ -170,10 +185,12 @@ bool idDeclBlock::ParseDecl( const char *text, int textLength, const char *fileN
 	while( src.ReadToken( &token ) ) {
 		if ( token.type != TT_STRING && token == "{" ) {
 			line = src.GetLineNum();
+			bodyStart = src.GetFileOffset();
 			return Parse( src ) && !src.HadError();
 		}
 		if ( !type.Length() ) {
 			type = token;
+			start = src.GetLastWhiteSpaceEnd();
 		} else {
 			name = token;
 		}
@@ -359,9 +376,12 @@ idDeclBlock::AddValue
 void idDeclBlock::AddValue( const char *key, const char *value ) {
 	declValue_t &newValue = values.Alloc();
 
-	newValue.key	= key;
-	newValue.value	= value;
-	newValue.line	= 0;
+	newValue.key		= key;
+	newValue.value		= value;
+	newValue.line		= 0;
+	newValue.start		= 0;
+	newValue.valueStart	= 0;
+	newValue.end		= 0;
 }
 
 /*

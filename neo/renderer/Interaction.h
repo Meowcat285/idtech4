@@ -81,6 +81,8 @@ typedef struct {
 
 	int						expCulled;			// only for the experimental shadow buffer renderer
 
+	bool					castsShadow;		// for shadow maps, which don't need shadowTris
+
 	srfCullInfo_t			cullInfo;
 } surfaceInteraction_t;
 
@@ -176,6 +178,12 @@ private:
 	// determine the minimum scissor rect that will include the interaction shadows
 	// projected to the bounds of the light
 	idScreenRect			CalcInteractionScissorRectangle( const idFrustum &viewFrustum );
+
+	// true if this view or this light must not show the shadow of the entity
+	bool					IsShadowSuppressed( void ) const;
+
+	// adds a surface that will be drawn to the shadow maps of the light
+	void					AddShadowMapSurface( surfaceInteraction_t *sint );
 };
 
 

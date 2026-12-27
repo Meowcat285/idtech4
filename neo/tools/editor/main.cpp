@@ -45,6 +45,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
 
+// Only the engine's own base/ has this. Builds of the editor from before it opened projects left a
+// base/ with a few test files beside the program, which isn't enough to run anything
+static const char *ENGINE_FILE = "base/script/Constants.as";
+
 /*
 ================
 FindEngineFolder
@@ -55,11 +59,11 @@ The folder with base/ in it: next to the program, in the macOS app, or above the
 static QString FindEngineFolder() {
 	QDir dir( QCoreApplication::applicationDirPath() );
 
-	if ( dir.exists( "../Resources/base/default.cfg" ) ) {
+	if ( dir.exists( QString( "../Resources/" ) + ENGINE_FILE ) ) {
 		return QDir::cleanPath( dir.absoluteFilePath( "../Resources" ) );
 	}
 	do {
-		if ( dir.exists( "base/default.cfg" ) ) {
+		if ( dir.exists( ENGINE_FILE ) ) {
 			return dir.absolutePath();
 		}
 	} while ( dir.cdUp() );

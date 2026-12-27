@@ -34,10 +34,10 @@ tools for _Doom Eternal_.
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
-| Editor | opens a project and shows its assets, see [its README](./neo/tools/editor/README.md). Opening an asset still starts another program |
+| Editor | opens a project, shows its assets and edits its decls, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
-| Asset browser | works: folders, search, types, pictures and a preview. Renaming and deleting are planned |
-| General decl editor | planned, next |
+| Asset browser | works: folders, search, types, pictures, a preview, renaming, deleting, and finding what uses an asset |
+| General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
 | Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 
 ## How it's organized
@@ -86,7 +86,8 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 
 If something is missing, like CMake or a compiler, it shows the command that installs it and asks before
 running it. The game and the editor are separate builds, in `build/release/` and `build/editor-release/`. Only the
-editor contains Qt and editor code. The first build takes a few minutes longer, because it also builds SDL3 and OpenAL Soft.
+editor contains Qt and editor code. The first build takes a few minutes longer, because it also builds libraries such as
+SDL3 and OpenAL Soft.
 
 More options:
 
@@ -126,20 +127,29 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
+- GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
+  For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
 - NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
   [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play
 
-**Don't run public servers or join servers you don't trust.** The network code still comes from _Doom 3_. The developer
-of dhewm3 [warns](https://github.com/dhewm/dhewm3#readme) that it's insecure in the game and all its source ports, and that a
-malicious server or player may be able to run code on your computer.
+**Don't run public servers or join servers you don't trust yet.** Connections use Valve's
+[GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets), but the code that reads the messages of
+the game still comes from _Doom 3_. The developer of dhewm3 [warns](https://github.com/dhewm/dhewm3#readme) that a malicious
+server or player may be able to run code on your computer. This engine checks more of the data that it receives, but nobody
+has tried to attack it yet. Connections are encrypted, but nothing proves who the server is. Someone who controls the
+network between the two computers could still pretend to be the server.
 
 `spawnServer` in the console starts a server, `LANScan` and `listServers` find the ones in the local network, and
 `connect` takes an address or a number from that list. Everyone needs the same version of the game: the server refuses
 players whose scripts, decls (such as entity definitions and materials) or maps are different. To find out which file it
 is, set `net_verbose 1` on both sides and compare the `content:` lines in the console.
+
+Players connect to UDP port 27666, or the one in `net_port`. The search for servers uses the port 10 above it, 27676. Both
+have to be open in the server's firewall. `net_forceDrop 10` loses 10% of the packets and `net_forceLatency 50` delays them by
+50 milliseconds, to test how a game plays on a bad connection.
 
 ## Credits
 
@@ -153,6 +163,8 @@ from it. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
 
 The variable frame rate is modeled on the one in _Doom 3 BFG Edition_. Many of the places in the game code that needed
 changes for it were found by the work on high frame rates in dhewm3 and [The Dark Mod](https://www.thedarkmod.com).
+
+Connections between players use [GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets) by Valve.
 
 None of them are involved in this project.
 

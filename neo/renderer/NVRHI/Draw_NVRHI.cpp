@@ -72,7 +72,7 @@ Brings the draw calls after this one that are alike together, so that they can b
 Only for those that can be drawn in any order
 ================
 */
-static void RB_SortDrawCalls( size_t first ) {
+void RB_SortDrawCalls( size_t first ) {
 	std::stable_sort( rb->drawCalls.begin() + first, rb->drawCalls.end(), []( const drawCall_t &a, const drawCall_t &b ) {
 		return std::make_tuple( a.shader, a.stateBits, a.polygonOffset, a.images.Get(), a.geometry.isStatic, a.geometry.firstVertex, a.geometry.firstIndex )
 				< std::make_tuple( b.shader, b.stateBits, b.polygonOffset, b.images.Get(), b.geometry.isStatic, b.geometry.firstVertex, b.geometry.firstIndex );
@@ -154,16 +154,17 @@ Surfaces are drawn more than once in a frame, but only uploaded once. texCoords 
 other ones than the model
 ================
 */
-static drawGeometry_t RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoords ) {
+drawGeometry_t RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoords ) {
 	drawGeometry_t geometry = {};
 	const idDrawVert *verts = (const idDrawVert *)vertexCache.Position( tri->ambientCache );
 	const int numVerts = tri->ambientCache->size / sizeof( idDrawVert );
 
-	const auto oldIndexes = rb->indexesInFrame.emplace( std::make_pair( (const void *)tri->indexes, tri->numIndexes ), (int)rb->indexes.size() );
-	if ( oldIndexes.second ) {
+	const auto oldIndexes = rb->indexesInFrame.emplace( tri->indexes, std::make_pair( (int)rb->indexes.size(), tri->numIndexes ) );
+	if ( oldIndexes.second || oldIndexes.first->second.second < tri->numIndexes ) {
+		oldIndexes.first->second = std::make_pair( (int)rb->indexes.size(), tri->numIndexes );
 		rb->indexes.insert( rb->indexes.end(), tri->indexes, tri->indexes + tri->numIndexes );
 	}
-	geometry.firstIndex = oldIndexes.first->second;
+	geometry.firstIndex = oldIndexes.first->second.first;
 	geometry.numIndexes = tri->numIndexes;
 
 	if ( texCoords != NULL ) {
@@ -339,6 +340,49 @@ static bool RB_SetStageImage( const drawSurf_t *surf, const shaderStage_t *stage
 
 /*
 ================
+RB_DrawPerforated
+================
+*/
+bool RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, drawParms_t &parms, shader_t shader ) {
+	const idMaterial *material = surf->material;
+	const float *regs = surf->shaderRegisters;
+	bool found = false;
+
+	if ( material->Coverage() != MC_PERFORATED ) {
+		return false;
+	}
+	for ( int stage = 0; stage < material->GetNumStages(); stage++ ) {
+		const shaderStage_t *pStage = material->GetStage( stage );
+		if ( !pStage->hasAlphaTest || regs[pStage->conditionRegister] == 0 ) {
+			continue;
+		}
+		// the holes stay open, also if nothing of this stage is visible
+		found = true;
+
+		parms.color[3] = regs[pStage->color.registers[3]];
+		if ( parms.color[3] <= 0.0f ) {
+			continue;
+		}
+		backendImage_t *image = RB_FindImage( pStage->texture.image );
+		if ( image == NULL || image->isCube ) {
+			continue;
+		}
+		drawCall_t stageDraw = draw;
+		stageDraw.shader = shader;
+		stageDraw.images = image->bindings;
+		if ( pStage->privatePolygonOffset != 0.0f && !draw.toShadowAtlas ) {
+			stageDraw.polygonOffset = pStage->privatePolygonOffset;
+		}
+		parms.alphaTest = ALPHATEST_GREATER;
+		parms.alphaReference = regs[pStage->alphaTestRegister];
+		RB_SetStageTexture( pStage->texture, regs, parms );
+		RB_AddDrawCall( stageDraw, parms );
+	}
+	return found;
+}
+
+/*
+================
 RB_DrawSurfaceDepth
 
 Draws it black, so that lights and glowing stages can be added. See RB_T_FillDepthBuffer
@@ -386,38 +430,7 @@ static void RB_DrawSurfaceDepth( const drawSurf_t *surf, drawCall_t &draw ) {
 		parms.color[0] = parms.color[1] = parms.color[2] = 0.0f;
 	}
 
-	bool drawSolid = true;
-	if ( shader->Coverage() == MC_PERFORATED ) {
-		for ( stage = 0; stage < shader->GetNumStages(); stage++ ) {
-			const shaderStage_t *pStage = shader->GetStage( stage );
-			if ( !pStage->hasAlphaTest || regs[pStage->conditionRegister] == 0 ) {
-				continue;
-			}
-			// the holes stay open, also if nothing of this stage is visible
-			drawSolid = false;
-
-			parms.color[3] = regs[pStage->color.registers[3]];
-			if ( parms.color[3] <= 0.0f ) {
-				continue;
-			}
-			backendImage_t *image = RB_FindImage( pStage->texture.image );
-			if ( image == NULL || image->isCube ) {
-				continue;
-			}
-			drawCall_t stageDraw = draw;
-			stageDraw.shader = SHADER_DEPTH_TEST;
-			stageDraw.images = image->bindings;
-			if ( pStage->privatePolygonOffset != 0.0f ) {
-				stageDraw.polygonOffset = pStage->privatePolygonOffset;
-			}
-			parms.alphaTest = ALPHATEST_GREATER;
-			parms.alphaReference = regs[pStage->alphaTestRegister];
-			RB_SetStageTexture( pStage->texture, regs, parms );
-			RB_AddDrawCall( stageDraw, parms );
-		}
-	}
-
-	if ( drawSolid ) {
+	if ( !RB_DrawPerforated( surf, draw, parms, SHADER_DEPTH_TEST ) ) {
 		draw.shader = hasClipPlane ? SHADER_DEPTH_TEST : SHADER_DEPTH;
 		const backendImage_t *image = RB_FindImage( globalImages->whiteImage );
 		if ( image != NULL ) {
@@ -598,7 +611,10 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 ===============================================================================
 */
 
-static drawCall_t lightDraw;		// RB_DrawInteraction gets nothing but the interaction
+// RB_DrawInteraction gets nothing but the interaction
+static drawCall_t lightDraw;
+static idImage *lightImages[MAX_SHADER_IMAGES];		// that lightDraw has
+static shadowViews_t lightShadows;
 
 /*
 ================
@@ -607,14 +623,18 @@ RB_DrawInteraction
 */
 static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	idImage * const images[MAX_SHADER_IMAGES] = { din->bumpImage, din->diffuseImage, din->specularImage, din->lightFalloffImage, din->lightImage };
-	backendImage_t *used[MAX_SHADER_IMAGES];
-	for ( int i = 0; i < MAX_SHADER_IMAGES; i++ ) {
-		used[i] = RB_FindImage( images[i] );
-		if ( used[i] == NULL || used[i]->isCube ) {
-			return;
+	// surfaces that follow each other often have the same material
+	if ( !lightDraw.images || memcmp( images, lightImages, sizeof( images ) ) != 0 ) {
+		backendImage_t *used[MAX_SHADER_IMAGES];
+		for ( int i = 0; i < MAX_SHADER_IMAGES; i++ ) {
+			used[i] = RB_FindImage( images[i] );
+			if ( used[i] == NULL || used[i]->isCube ) {
+				return;
+			}
 		}
+		lightDraw.images = RB_GetImageSet( used, MAX_SHADER_IMAGES );
+		memcpy( lightImages, images, sizeof( images ) );
 	}
-	lightDraw.images = RB_GetImageSet( used, MAX_SHADER_IMAGES );
 
 	interactionParms_t parms;
 	memset( (void *)&parms, 0, sizeof( parms ) );
@@ -641,6 +661,17 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	parms.vertexColor = din->vertexColor == SVC_IGNORE ? VERTEXCOLOR_IGNORE
 						: din->vertexColor == SVC_MODULATE ? VERTEXCOLOR_MODULATE : VERTEXCOLOR_INVERSE_MODULATE;
 
+	if ( lightShadows.num > 0 ) {
+		for ( int i = 0; i < 3; i++ ) {
+			for ( int j = 0; j < 4; j++ ) {
+				parms.modelMatrix[i][j] = din->surf->space->modelMatrix[j * 4 + i];
+			}
+		}
+		parms.globalLightOrigin.ToVec3() = backEnd.vLight->globalLightOrigin;
+		parms.firstShadowView = lightShadows.first;
+		parms.numShadowViews = lightShadows.num;
+	}
+
 	const idMaterial *shader = din->surf->material;
 	lightDraw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
 	lightDraw.geometry = RB_AddGeometry( din->surf->geo, NULL );
@@ -654,7 +685,8 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 RB_DrawInteractions
 ================
 */
-static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc ) {
+static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const shadowViews_t &shadows ) {
+	lightShadows = shadows;
 	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
 		if ( surf->geo != NULL && surf->geo->numIndexes ) {
@@ -667,7 +699,7 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc ) {
 ================
 RB_DrawLights
 
-Without shadows for now. See RB_ARB2_DrawInteractions
+See RB_ARB2_DrawInteractions. The shadow maps have to be drawn already
 ================
 */
 static void RB_DrawLights( const viewDef_t *viewDef ) {
@@ -689,10 +721,10 @@ static void RB_DrawLights( const viewDef_t *viewDef ) {
 
 		backEnd.vLight = vLight;
 		const size_t first = rb->drawCalls.size();
-		RB_DrawInteractions( vLight->localInteractions, GLS_DEPTHFUNC_EQUAL );
-		RB_DrawInteractions( vLight->globalInteractions, GLS_DEPTHFUNC_EQUAL );
+		RB_DrawInteractions( vLight->localInteractions, GLS_DEPTHFUNC_EQUAL, RB_FindShadowViews( vLight, true ) );
+		RB_DrawInteractions( vLight->globalInteractions, GLS_DEPTHFUNC_EQUAL, RB_FindShadowViews( vLight, false ) );
 		if ( !r_skipTranslucent.GetBool() ) {
-			RB_DrawInteractions( vLight->translucentInteractions, GLS_DEPTHFUNC_LESS );
+			RB_DrawInteractions( vLight->translucentInteractions, GLS_DEPTHFUNC_LESS, RB_FindShadowViews( vLight, false ) );
 		}
 		RB_SortDrawCalls( first );
 	}
@@ -713,6 +745,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 
 	if ( viewDef->viewEntitys ) {
 		RB_DetermineLightScale();
+		RB_DrawShadowMaps( viewDef );
 		RB_FillDepthBuffer( viewDef );
 		RB_DrawLights( viewDef );
 	}

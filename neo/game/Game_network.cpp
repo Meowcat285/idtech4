@@ -53,6 +53,9 @@ If you have questions concerning this license or the applicable additional terms
 	#define ASYNC_WRITE_TAGS 0
 #endif
 
+// a client doesn't make its list of decls longer than this
+const int MAX_REMAPPED_DECLS = 1 << 20;
+
 idCVar net_clientShowSnapshot( "net_clientShowSnapshot", "0", CVAR_GAME | CVAR_INTEGER, "", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );
 idCVar net_clientShowSnapshotRadius( "net_clientShowSnapshotRadius", "128", CVAR_GAME | CVAR_FLOAT, "" );
 idCVar net_clientSmoothing( "net_clientSmoothing", "0.8", CVAR_GAME | CVAR_FLOAT, "smooth other clients angles and position.", 0.0f, 0.95f );
@@ -717,12 +720,12 @@ void idGameLocal::ServerProcessEntityNetworkEventQueue( void ) {
 			NetworkEventWarning( event, "Entity does not exist any longer, or has not been spawned yet." );
 		} else {
 			ent = entPtr.GetEntity();
-			assert( ent );
 
 			eventMsg.Init( event->paramsBuf, sizeof( event->paramsBuf ) );
 			eventMsg.SetSize( event->paramsSize );
 			eventMsg.BeginReading();
-			if ( !ent->ServerReceiveEvent( event->event, event->time, eventMsg ) ) {
+			// a spawn id from the network can match an unused entity number
+			if ( !ent || !ent->ServerReceiveEvent( event->event, event->time, eventMsg ) ) {
 				NetworkEventWarning( event, "unknown event" );
 			}
 		}
@@ -756,8 +759,9 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 
 			event->paramsSize = msg.ReadBits( idMath::BitsForInteger( MAX_EVENT_PARAM_SIZE ) );
 			if ( event->paramsSize ) {
-				if ( event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
+				if ( event->paramsSize < 0 || event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
 					NetworkEventWarning( event, "invalid param size" );
+					event->paramsSize = 0;
 					return;
 				}
 				msg.ReadByteAlign();
@@ -923,6 +927,11 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 
 	// read all entities from the snapshot
 	for ( i = msg.ReadBits( GENTITYNUM_BITS ); i != ENTITYNUM_NONE; i = msg.ReadBits( GENTITYNUM_BITS ) ) {
+
+		// -1 at the end of the message
+		if ( i < 0 ) {
+			Error( "snapshot %d from the server is incomplete", sequence );
+		}
 
 		base = clientEntityStates[clientNum][i];
 		if ( base ) {
@@ -1167,12 +1176,12 @@ void idGameLocal::ClientProcessEntityNetworkEventQueue( void ) {
 			}
 		} else {
 			ent = entPtr.GetEntity();
-			assert( ent );
 
 			eventMsg.Init( event->paramsBuf, sizeof( event->paramsBuf ) );
 			eventMsg.SetSize( event->paramsSize );
 			eventMsg.BeginReading();
-			if ( !ent->ClientReceiveEvent( event->event, event->time, eventMsg ) ) {
+			// a spawn id from the network can match an unused entity number
+			if ( !ent || !ent->ClientReceiveEvent( event->event, event->time, eventMsg ) ) {
 				NetworkEventWarning( event, "unknown event" );
 			}
 		}
@@ -1207,6 +1216,11 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			index = msg.ReadInt();
 			msg.ReadString( name, sizeof( name ) );
 
+			// see ServerRemapDecl()
+			if ( ( type != DECL_MATERIAL && type != DECL_SOUND ) || index < 0 || index >= MAX_REMAPPED_DECLS ) {
+				Error( "server tried to remap bad decl index %d of type %d", index, type );
+			}
+
 			const idDecl *decl = declManager->FindType( (declType_t)type, name, false );
 			if ( decl != NULL ) {
 				if ( index >= clientDeclRemap[clientNum][type].Num() ) {
@@ -1219,6 +1233,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 		case GAME_RELIABLE_MESSAGE_SPAWN_PLAYER: {
 			int client = msg.ReadByte();
 			int spawnId = msg.ReadInt();
+			if ( client < 0 || client >= MAX_CLIENTS ) {
+				Error( "server tried to spawn bad client %d", client );
+			}
 			if ( !entities[ client ] ) {
 				SpawnPlayer( client );
 				entities[ client ]->FreeModelDef();
@@ -1250,8 +1267,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 
 			event->paramsSize = msg.ReadBits( idMath::BitsForInteger( MAX_EVENT_PARAM_SIZE ) );
 			if ( event->paramsSize ) {
-				if ( event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
+				if ( event->paramsSize < 0 || event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
 					NetworkEventWarning( event, "invalid param size" );
+					event->paramsSize = 0;
 					return;
 				}
 				msg.ReadByteAlign();
@@ -1271,7 +1289,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 		}
 		case GAME_RELIABLE_MESSAGE_PORTALSTATES: {
 			int numPortals = msg.ReadInt();
-			assert( numPortals == gameRenderWorld->NumPortals() );
+			if ( numPortals != gameRenderWorld->NumPortals() ) {
+				Error( "server has %d portals instead of %d", numPortals, gameRenderWorld->NumPortals() );
+			}
 			for ( int i = 0; i < numPortals; i++ ) {
 				gameRenderWorld->SetPortalState( (qhandle_t) (i+1), msg.ReadBits( NUM_RENDER_PORTAL_BITS ) );
 			}
@@ -1280,7 +1300,9 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 		case GAME_RELIABLE_MESSAGE_PORTAL: {
 			qhandle_t portal = msg.ReadInt();
 			int blockingBits = msg.ReadBits( NUM_RENDER_PORTAL_BITS );
-			assert( portal > 0 && portal <= gameRenderWorld->NumPortals() );
+			if ( portal < 1 || portal > gameRenderWorld->NumPortals() ) {
+				Error( "bad portal number %d from server", portal );
+			}
 			gameRenderWorld->SetPortalState( portal, blockingBits );
 			break;
 		}

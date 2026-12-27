@@ -2355,7 +2355,6 @@ void idSessionLocal::PacifierUpdate() {
 
 	UpdateScreen();
 
-	idAsyncNetwork::client.PacifierUpdate();
 	idAsyncNetwork::server.PacifierUpdate();
 }
 

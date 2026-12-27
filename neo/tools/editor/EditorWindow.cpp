@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QUrl>
 #include <QtGui/QCloseEvent>
 #include <QtGui/QDesktopServices>
+#include <QtGui/QShortcut>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QFileDialog>
@@ -54,7 +55,7 @@ If you have questions concerning this license or the applicable additional terms
 idEditorWindow::idEditorWindow
 ================
 */
-idEditorWindow::idEditorWindow( const QString &file, const QString &projectContent, const QString &engineContent, idConsoleLog &log ) : projectFile( file ), refreshTimer( NULL ), failed( false ) {
+idEditorWindow::idEditorWindow( const QString &file, const QString &projectContent, const QString &engineContent, idConsoleLog &log ) : references( assets, projectContent, file ), projectFile( file ), refreshTimer( NULL ), failed( false ) {
 	const QString name = QString::fromUtf8( editorEngine->GetProjectName() );
 
 	setWindowTitle( name + " - Editor" );
@@ -75,12 +76,21 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	previewDock->setWidget( preview );
 	addDockWidget( Qt::RightDockWidgetArea, previewDock );
 
+	decls = new idDeclPanel( assets, this );
+	decls->SetProjectContent( projectContent );
+	declDock = new QDockWidget( "Decl Editor", this );
+	declDock->setObjectName( "declDock" );
+	declDock->setWidget( decls );
+	addDockWidget( Qt::RightDockWidgetArea, declDock );
+	tabifyDockWidget( previewDock, declDock );
+	previewDock->raise();
+
 	console = new idConsolePanel( log );
 	QDockWidget *consoleDock = new QDockWidget( "Console", this );
 	consoleDock->setObjectName( "consoleDock" );
 	consoleDock->setWidget( console );
 	addDockWidget( Qt::BottomDockWidgetArea, consoleDock );
-	resizeDocks( { previewDock }, { 400 }, Qt::Horizontal );
+	resizeDocks( { previewDock }, { 480 }, Qt::Horizontal );
 	resizeDocks( { consoleDock }, { 210 }, Qt::Vertical );
 
 	CreateMenus( previewDock, consoleDock );
@@ -94,8 +104,21 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 			// the engine wants the name without the folder and the extension
 			const QString map = asset.file.section( '/', 1 ).section( '.', 0, -2 );
 			menu.addAction( idEditorStyle::Icon( ICON_PLAY ), "Play This Map", this, [this, map]() { Play( map ); } )->setEnabled( playAction->isEnabled() );
+		} else if ( asset.kind == ASSET_DECL ) {
+			menu.addAction( "Duplicate...", this, [this, asset]() {
+				decls->CreateWithDialog( asset.type, &asset );
+				ShowDecls();
+			} );
 		}
+		menu.addSeparator();
+		menu.addAction( idEditorStyle::Icon( ICON_SEARCH ), "What Uses This...", this, [this, asset]() { ShowUses( asset ); } );
+		menu.addAction( "Rename...", this, [this, asset]() { RenameAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
+		menu.addAction( "Delete...", this, [this, asset]() { DeleteAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
 	};
+	runDialog = []( idAssetDialog &dialog ) { return dialog.exec(); };
+	decls->onChanged = [this]() { UpdateActions(); };
+	decls->onSaved = [this]() { Refresh(); };
+	UpdateActions();
 	runner.onFinished = [this]( const QString &, const QString &error ) {
 		playAction->setEnabled( true );
 		if ( !error.isEmpty() ) {
@@ -128,16 +151,61 @@ idEditorWindow::CreateMenus
 */
 void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *consoleDock ) {
 	QMenu *file = menuBar()->addMenu( "&File" );
+	file->addAction( idEditorStyle::Icon( ICON_NEW ), "&New Decl...", QKeySequence::New, this, [this]() {
+		const asset_t *selected = browser->Selected();
+		decls->CreateWithDialog( selected && selected->kind == ASSET_DECL ? selected->type : QString(), NULL );
+		ShowDecls();
+	} );
 	QAction *open = file->addAction( idEditorStyle::Icon( ICON_OPEN ), "&Open Project...", QKeySequence::Open, this, [this]() { OpenProject(); } );
 	file->addAction( idEditorStyle::Icon( ICON_FOLDER ), "&Show Project Folder", this, [this]() {
 		QDesktopServices::openUrl( QUrl::fromLocalFile( QFileInfo( projectFile ).path() ) );
 	} );
 	file->addAction( "&Refresh Assets", QKeySequence( Qt::CTRL | Qt::Key_R ), this, [this]() { Refresh(); } );
 	file->addSeparator();
+	saveAction = file->addAction( idEditorStyle::Icon( ICON_SAVE ), "&Save Decl", QKeySequence::Save, this, [this]() {
+		if ( decls->Current() ) {
+			decls->Save( decls->Current() );
+		}
+	} );
+	file->addAction( "Save &All", QKeySequence( Qt::CTRL | Qt::SHIFT | Qt::Key_S ), this, [this]() { decls->SaveAll(); } );
+	file->addSeparator();
 	file->addAction( "&Quit", QKeySequence::Quit, this, &QWidget::close );
+
+	QMenu *edit = menuBar()->addMenu( "&Edit" );
+	undoAction = edit->addAction( idEditorStyle::Icon( ICON_UNDO ), "&Undo", QKeySequence::Undo, this, [this]() {
+		if ( decls->Current() ) {
+			decls->Current()->document.undo.undo();
+		}
+	} );
+	redoAction = edit->addAction( idEditorStyle::Icon( ICON_REDO ), "&Redo", QKeySequence::Redo, this, [this]() {
+		if ( decls->Current() ) {
+			decls->Current()->document.undo.redo();
+		}
+	} );
+
+	edit->addSeparator();
+	// only while the browser has the focus, because Delete is also needed in text
+	const auto forSelected = [this, edit]( const QString &label, const QKeySequence &key, void ( idEditorWindow::*action )( const asset_t &asset ), bool change ) {
+		QAction *entry = edit->addAction( label, this, [this, action, change]() {
+			const asset_t *selected = browser->Selected();
+			if ( selected && ( !change || idAssetReferences::CanChange( *selected ) ) ) {
+				( this->*action )( asset_t( *selected ) );
+			} else {
+				statusBar()->showMessage( selected ? "Assets of the engine can't be changed" : "Select an asset in the browser first", 8000 );
+			}
+		} );
+		if ( !key.isEmpty() ) {
+			QShortcut *shortcut = new QShortcut( key, browser, entry, &QAction::trigger, Qt::WidgetWithChildrenShortcut );
+			shortcut->setAutoRepeat( false );
+		}
+	};
+	forSelected( "&What Uses This...", QKeySequence(), &idEditorWindow::ShowUses, false );
+	forSelected( "Re&name Asset...", QKeySequence( Qt::Key_F2 ), &idEditorWindow::RenameAsset, true );
+	forSelected( "&Delete Asset...", QKeySequence( QKeySequence::Delete ), &idEditorWindow::DeleteAsset, true );
 
 	QMenu *view = menuBar()->addMenu( "&View" );
 	view->addAction( previewDock->toggleViewAction() );
+	view->addAction( declDock->toggleViewAction() );
 	view->addAction( consoleDock->toggleViewAction() );
 	view->addAction( "&Reset Layout", this, [this]() { restoreState( defaultLayout ); } );
 	view->addSeparator();
@@ -153,6 +221,7 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 	QToolBar *bar = addToolBar( "Main" );
 	bar->setObjectName( "mainToolBar" );
 	bar->addAction( open );
+	bar->addAction( saveAction );
 	bar->addSeparator();
 	bar->addAction( playAction );
 	bar->setToolButtonStyle( Qt::ToolButtonTextBesideIcon );
@@ -169,6 +238,7 @@ void idEditorWindow::Refresh() {
 	}
 	if ( assets.Refresh() ) {
 		browser->Refresh();
+		decls->Refresh();
 		console->Flush();
 	}
 	CheckEngine();
@@ -183,6 +253,7 @@ void idEditorWindow::CheckEngine() {
 	if ( !failed && editorEngine->HasFailed() ) {
 		failed = true;
 		browser->setEnabled( false );
+		decls->setEnabled( false );
 		console->input->setEnabled( false );
 		QMessageBox::critical( this, "Editor", QString( "The engine stopped with an error. Please restart the editor.\n\n%1" )
 										.arg( QString::fromUtf8( editorEngine->GetError() ) ) );
@@ -197,8 +268,69 @@ Types without an editor of their own open in the program that the system uses fo
 ================
 */
 void idEditorWindow::OpenAsset( const asset_t &asset ) {
+	if ( asset.kind == ASSET_DECL && decls->Open( asset ) ) {
+		ShowDecls();
+		return;
+	}
 	if ( !QDesktopServices::openUrl( QUrl::fromLocalFile( asset.path ) ) ) {
 		statusBar()->showMessage( QString( "This computer has no program for .%1 files" ).arg( QFileInfo( asset.path ).suffix() ), 8000 );
+	}
+}
+
+/*
+================
+idEditorWindow::ShowUses
+================
+*/
+void idEditorWindow::ShowUses( const asset_t &asset ) {
+	// it stays open while the user looks at the places
+	idAssetDialog *dialog = new idAssetDialog( references, asset, ASSETDIALOG_USES, this );
+	dialog->setAttribute( Qt::WA_DeleteOnClose );
+	dialog->onShow = [this]( const assetUse_t &use ) { browser->ShowAsset( use.asset.Key() ); };
+	dialog->show();
+}
+
+/*
+================
+idEditorWindow::RenameAsset
+================
+*/
+void idEditorWindow::RenameAsset( const asset_t &asset ) {
+	if ( !decls->SaveBeforeChanges() ) {
+		return;
+	}
+	// the list of places has to fit to the files
+	Refresh();
+	idAssetDialog dialog( references, asset, ASSETDIALOG_RENAME, this );
+	if ( runDialog( dialog ) != QDialog::Accepted ) {
+		return;
+	}
+	const QString newName = dialog.NewName();
+	const QString newFile = references.NewFile( asset, newName );
+	decls->Forget( asset );
+	Refresh();
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].type == asset.type && ( asset.kind == ASSET_DECL ? assets[ i ].name.compare( newName, Qt::CaseInsensitive ) == 0 : assets[ i ].file == newFile ) ) {
+			browser->ShowAsset( assets[ i ].Key() );
+			break;
+		}
+	}
+}
+
+/*
+================
+idEditorWindow::DeleteAsset
+================
+*/
+void idEditorWindow::DeleteAsset( const asset_t &asset ) {
+	if ( !decls->SaveBeforeChanges() ) {
+		return;
+	}
+	Refresh();
+	idAssetDialog dialog( references, asset, ASSETDIALOG_DELETE, this );
+	if ( runDialog( dialog ) == QDialog::Accepted ) {
+		decls->Forget( asset );
+		Refresh();
 	}
 }
 
@@ -226,6 +358,10 @@ idEditorWindow::Play
 void idEditorWindow::Play( const QString &map ) {
 	QString error;
 
+	// the game reads the files
+	if ( !decls->SaveAll() ) {
+		return;
+	}
 	if ( !runner.Run( PROGRAM_GAME, projectFile, map.isEmpty() ? QStringList() : QStringList( { "+map", map } ), error ) ) {
 		QMessageBox::warning( this, "Play", error );
 		return;
@@ -240,6 +376,11 @@ idEditorWindow::closeEvent
 ================
 */
 void idEditorWindow::closeEvent( QCloseEvent *event ) {
+	// after an error of the engine nothing can be checked or saved anymore
+	if ( !failed && !decls->CanClose() ) {
+		event->ignore();
+		return;
+	}
 	QSettings settings;
 
 	settings.setValue( "window/geometry", saveGeometry() );
@@ -259,4 +400,101 @@ void idEditorWindow::changeEvent( QEvent *event ) {
 		refreshTimer->start();
 	}
 	QMainWindow::changeEvent( event );
+}
+
+/*
+================
+idEditorWindow::ShowDecls
+================
+*/
+void idEditorWindow::ShowDecls() {
+	if ( decls->NumOpen() > 0 ) {
+		declDock->show();
+		declDock->raise();
+	}
+}
+
+/*
+================
+idEditorWindow::UpdateActions
+================
+*/
+void idEditorWindow::UpdateActions() {
+	const idDeclEditor *current = decls->Current();
+
+	saveAction->setEnabled( current != NULL );
+	undoAction->setEnabled( current && current->document.undo.canUndo() );
+	redoAction->setEnabled( current && current->document.undo.canRedo() );
+	undoAction->setText( undoAction->isEnabled() ? "&Undo " + current->document.undo.undoText() : QString( "&Undo" ) );
+	redoAction->setText( redoAction->isEnabled() ? "&Redo " + current->document.undo.redoText() : QString( "&Redo" ) );
+}
+
+/*
+================
+idEditorWindow::AssetValue
+
+What a field has to contain for this asset, or an empty text if it can't be used there
+================
+*/
+QString idEditorWindow::AssetValue( const fieldInfo_t &field, const asset_t &asset ) {
+	switch ( field.type ) {
+		case EDITFIELD_DECL:
+			return asset.kind == ASSET_DECL && ( field.options.isEmpty() || field.options.contains( asset.type, Qt::CaseInsensitive ) ) ? asset.name : QString();
+		case EDITFIELD_MODEL:
+			// the engine also takes a modelDef with animations
+			return asset.kind == ASSET_MODEL ? asset.file : asset.kind == ASSET_DECL && asset.type == "model" ? asset.name : QString();
+		case EDITFIELD_FILE:
+			return asset.kind != ASSET_DECL && ( field.options.isEmpty() || field.options.contains( QFileInfo( asset.file ).suffix(), Qt::CaseInsensitive ) ) ? asset.file : QString();
+		default:
+			return QString();
+	}
+}
+
+/*
+================
+idEditorWindow::PickAsset
+================
+*/
+QString idEditorWindow::PickAsset( const fieldInfo_t &field ) {
+	const asset_t *selected = browser->Selected();
+	const QString value = selected ? AssetValue( field, *selected ) : QString();
+
+	if ( value.isEmpty() ) {
+		const QString wanted = field.type == EDITFIELD_MODEL ? QString( "a model" ) : field.options.isEmpty() ? QString( "another asset" ) : field.options.join( " or " );
+		statusBar()->showMessage( QString( "Select %1 in the asset browser first" ).arg( wanted ), 8000 );
+	}
+	return value;
+}
+
+/*
+================
+idEditorWindow::ShowAsset
+================
+*/
+void idEditorWindow::ShowAsset( const fieldInfo_t &field, const QString &value ) {
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( AssetValue( field, assets[ i ] ).compare( value, Qt::CaseInsensitive ) == 0 ) {
+			browser->ShowAsset( assets[ i ].Key() );
+			return;
+		}
+	}
+	statusBar()->showMessage( QString( "The project has no asset with the name %1" ).arg( value ), 8000 );
+}
+
+/*
+================
+idEditorWindow::AssetNames
+================
+*/
+QStringList idEditorWindow::AssetNames( const fieldInfo_t &field ) {
+	QStringList names;
+
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		const QString value = AssetValue( field, assets[ i ] );
+		if ( !value.isEmpty() ) {
+			names.append( value );
+		}
+	}
+	names.sort( Qt::CaseInsensitive );
+	return names;
 }

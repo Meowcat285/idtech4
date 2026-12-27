@@ -200,9 +200,9 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 
 	// the engine as a download has them in a folder, in a build they are where CMake put the source of the libraries
 	AddFolder( job, enginePath + "/licenses", "licenses" );
-	for ( const char *library : { "sdl3", "openal" } ) {
+	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium" } ) {
 		QByteArray text;
-		for ( const char *name : { "LICENSE.txt", "COPYING" } ) {
+		for ( const char *name : { "LICENSE", "LICENSE.txt", "COPYING" } ) {
 			QFile file( QString( "%1/_deps/%2-src/%3" ).arg( programPath, library, name ) );
 			if ( file.open( QIODevice::ReadOnly ) ) {
 				text += file.readAll();
@@ -227,7 +227,7 @@ static QByteArray MakeReadme( const QString &name, const QString &source, export
 #elif defined( Q_OS_MACOS )
 	text += "If macOS blocks the game because it isn't notarized by Apple, run this in a Terminal, in this folder:\nxattr -dr com.apple.quarantine .\n\n";
 #else
-	text += "Needs OpenAL Soft, on Debian and Ubuntu:\nsudo apt install libopenal1\n\n";
+	text += "Needs OpenAL Soft and OpenSSL 3, on Debian and Ubuntu:\nsudo apt install libopenal1 libssl3\n\n";
 #endif
 	if ( type == EXPORT_TEST ) {
 #if defined( Q_OS_WIN )
