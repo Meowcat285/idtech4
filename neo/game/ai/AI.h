@@ -246,9 +246,8 @@ private:
 
 class idAI : public idActor {
 public:
-	static const scriptBool_t scriptBools[];		// bools that the script class can use
-
 	CLASS_PROTOTYPE( idAI );
+	SCRIPT_VARS_PROTOTYPE( idAI );
 
 							idAI();
 							~idAI();

@@ -53,10 +53,10 @@ idMover
 */
 
 const idEventDef EV_FindGuiTargets( "<FindGuiTargets>", NULL );
-const idEventDef EV_TeamBlocked( "<teamblocked>", "ee" );
-const idEventDef EV_PartBlocked( "<partblocked>", "e" );
-const idEventDef EV_ReachedPos( "<reachedpos>", NULL );
-const idEventDef EV_ReachedAng( "<reachedang>", NULL );
+const idEventDef EV_TeamBlocked( "teamBlocked", "ee" );
+const idEventDef EV_PartBlocked( "partBlocked", "e" );
+const idEventDef EV_ReachedPos( "reachedPos", NULL );
+const idEventDef EV_ReachedAng( "reachedAng", NULL );
 const idEventDef EV_PostRestore( "<postrestore>", "ddddd" );
 const idEventDef EV_StopMoving( "stopMoving", NULL );
 const idEventDef EV_StopRotating( "stopRotating", NULL );
@@ -87,8 +87,8 @@ const idEventDef EV_DisableSplineAngles( "disableSplineAngles", NULL );
 const idEventDef EV_RemoveInitialSplineAngles( "removeInitialSplineAngles", NULL );
 const idEventDef EV_StartSpline( "startSpline", "e" );
 const idEventDef EV_StopSpline( "stopSpline", NULL );
-const idEventDef EV_IsMoving( "isMoving", NULL, 'd' );
-const idEventDef EV_IsRotating( "isRotating", NULL, 'd' );
+const idEventDef EV_IsMoving( "isMoving", NULL, 'b' );
+const idEventDef EV_IsRotating( "isRotating", NULL, 'b' );
 
 FIELD_TABLE( idMover )
 	FIELD(			"move_time",	FIELD_FLOAT,	"1",			"seconds that every move takes" )
@@ -3154,8 +3154,8 @@ const idEventDef EV_Door_SpawnSoundTrigger( "<spawnSoundTrigger>", NULL );
 const idEventDef EV_Door_Open( "open", NULL );
 const idEventDef EV_Door_Close( "close", NULL );
 const idEventDef EV_Door_Lock( "lock", "d" );
-const idEventDef EV_Door_IsOpen( "isOpen", NULL, 'f' );
-const idEventDef EV_Door_IsLocked( "isLocked", NULL, 'f' );
+const idEventDef EV_Door_IsOpen( "isOpen", NULL, 'b' );
+const idEventDef EV_Door_IsLocked( "isLocked", NULL, 'b' );
 
 FIELD_TABLE( idDoor )
 	FIELD(			"movedir",			FIELD_FLOAT,	"0",			"direction that it opens to: an angle, -1 for up, -2 for down" )

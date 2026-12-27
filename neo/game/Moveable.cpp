@@ -44,7 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 
 const idEventDef EV_BecomeNonSolid( "becomeNonSolid" );
 const idEventDef EV_SetOwnerFromSpawnArgs( "<setOwnerFromSpawnArgs>" );
-const idEventDef EV_IsAtRest( "isAtRest", NULL, 'd' );
+const idEventDef EV_IsAtRest( "isAtRest", NULL, 'b' );
 const idEventDef EV_EnableDamage( "enableDamage", "f" );
 
 FIELD_TABLE( idMoveable )
