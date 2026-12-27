@@ -51,6 +51,9 @@ const float MAX_OBSTACLE_DEPTH		= 4.0f;
 // touching something slower than this isn't a collision that the game wants to know about
 const float MIN_COLLISION_SPEED		= 1.0f;
 
+const JPH::uint	JOINT_VELOCITY_STEPS	= 20;
+const JPH::uint	JOINT_POSITION_STEPS	= 4;
+
 const JPH::uint	MAX_BODIES			= 16384;
 const JPH::uint	MAX_BODY_PAIRS		= 16384;
 const JPH::uint	MAX_BODY_CONTACTS	= 16384;
@@ -684,6 +687,9 @@ int idPhysicsWorldLocal::AddJoint( const physicsJoint_t &parms ) {
 	if ( constraint == NULL ) {
 		return -1;
 	}
+	// the default isn't enough for long chains of joints
+	constraint->SetNumVelocityStepsOverride( JOINT_VELOCITY_STEPS );
+	constraint->SetNumPositionStepsOverride( JOINT_POSITION_STEPS );
 	physicsSystem->AddConstraint( constraint );
 
 	if ( freeJoints.empty() ) {

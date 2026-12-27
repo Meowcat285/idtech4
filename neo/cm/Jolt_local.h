@@ -41,6 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+#include <algorithm>
+
 #include <Jolt/Jolt.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>

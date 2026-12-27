@@ -10,9 +10,12 @@ A test level for physics, which also works as a playground. After a second, ever
 - a small box with 4000 units per second, which must not get through a thin wall
 - two crates on a lift
 - a barrel that explodes next to a window, for debris and broken glass
+- somebody who falls down the stairs, and three more who fall on top of each other
+- a crate that hits a hanging chain
 - barrels and crates to push around
 
-`./build.py run samples/physics` runs it. After 12 seconds, it prints to the console where everything is.
+`./build.py run samples/physics` runs it. After 12 seconds, it prints to the console where everything is, and how far
+the joints of the ragdolls came apart at most.
 
 `physics_jolt 0` and then `map physics` in the console show the same with the original code of id Tech 4, and
 `physics_jolt 1` goes back to Jolt. See [docs/Physics.md](../../docs/Physics.md).
@@ -24,4 +27,6 @@ To see that it's the same at other rates, start it with
 | --- | --- |
 | `content/maps/physics.as` | starts everything and prints the results |
 | `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
+| `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
+| `source/make_ragdoll.py` | makes the model of the ragdolls |
 | `source/make_map.py` | makes the map. Run `mapcompiler /path/to/samples/physics physics` after changing something |

@@ -217,12 +217,10 @@ entityDef physics_ragdoll {
 	"spawnclass"				"idAFEntity_Generic"
 	"model"						"physics_ragdoll"
 	"articulatedFigure"			"physics_ragdoll"
-	"networkSync"				"1"
 }
 
 // a chain that hangs from the ceiling
 entityDef physics_chain {
 	"spawnclass"				"idChain"
 	"model"						"chain_link"
-	"networkSync"				"1"
 }
