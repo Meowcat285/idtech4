@@ -179,7 +179,7 @@ static void TestWindow( const QString &location, const QDir &pictures ) {
 	window.show();
 	Wait( 300 );
 	window.grab().save( pictures.filePath( "list.png" ) );
-	Check( "a missing project can't be opened", !window.openButton->isEnabled() );
+	Check( "a missing project can't be opened", !window.openButton->isEnabled() && !window.playButton->isEnabled() );
 	window.RemoveProject();
 	Check( "remove a project from the list", window.projects.rowCount() == 1 );
 }
@@ -245,7 +245,7 @@ TestExport
 */
 static void TestExport( const QString &location, const QDir &pictures ) {
 	const QString		file = location + "/Space Game/Space Game.idproject";
-	const QString		program = idProjectRunner().FindProgram();
+	const QString		program = idProjectRunner::FindProgram( PROGRAM_GAME );
 	const QString		exports = QFileInfo( location ).path() + "/exports";
 	std::atomic<int>	filesDone( 0 );
 	std::atomic<bool>	cancel( false );

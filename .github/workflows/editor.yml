@@ -6,7 +6,11 @@ on:
       - 'neo/tools/editor/**'
       - 'neo/tools/launcher/**'
       - 'neo/tools/style/**'
-      - 'neo/framework/Project.*'
+      - 'neo/framework/**'
+      - 'neo/game/**'
+      - 'neo/idlib/**'
+      - 'base/**'
+      - 'samples/**'
       - 'templates/**'
       - 'neo/renderer/**'
       - 'neo/sys/**'
@@ -29,17 +33,15 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y xvfb openbox
     - name: Build
-      run: ./build.py editor --yes --no-run
+      run: ./build.py launcher --yes --no-run
     - name: Self test
       run: |
-        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest'
+        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest && build/editor-release/editor --viewport --selftest selftest/viewport'
     - uses: actions/upload-artifact@v7
       if: always()
       with:
         name: editor-linux-selftest
         path: selftest
-    - name: Build the launcher
-      run: ./build.py launcher --yes --no-run
     - name: Self test of the launcher
       run: |
         xvfb-run -a build/editor-release/launcher --selftest selftest-launcher
@@ -57,21 +59,15 @@ jobs:
     - name: Build
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: ./build.py editor --yes --no-run
-    - name: Package
-      run: |
-        "$(brew --prefix qtbase)/bin/macdeployqt" build/editor-release/editor.app
-        codesign --force --deep --sign - build/editor-release/editor.app
-        ditto -c -k --keepParent build/editor-release/editor.app editor-macos.zip
-    - uses: actions/upload-artifact@v7
-      with:
-        name: editor-macos-arm64
-        path: editor-macos.zip
+      run: ./build.py launcher --yes --no-run
     - name: Self test
+      run: build/editor-release/editor.app/Contents/MacOS/editor --selftest selftest
+      timeout-minutes: 5
+    - name: Self test of the viewport
       run: |
         # the software renderer of these machines doesn't draw the same every time, so one run says little
         for i in 1 2 3 4; do
-          build/editor-release/editor.app/Contents/MacOS/editor --selftest selftest
+          build/editor-release/editor.app/Contents/MacOS/editor --viewport --selftest selftest/viewport
         done &
         PID=$!
         # if it hangs, show where
@@ -82,7 +78,7 @@ jobs:
       if: always()
       run: |
         mkdir -p selftest
-        build/editor-release/editor.app/Contents/MacOS/editor &
+        build/editor-release/editor.app/Contents/MacOS/editor samples/relay &
         sleep 6
         screencapture -x selftest/screen.png || true
         kill %1 || true
@@ -91,10 +87,6 @@ jobs:
       with:
         name: editor-macos-selftest
         path: selftest
-    - name: Build the launcher
-      env:
-        HOMEBREW_NO_AUTO_UPDATE: 1
-      run: ./build.py launcher --yes --no-run
     - name: Self test of the launcher
       run: |
         build/editor-release/launcher.app/Contents/MacOS/launcher --selftest selftest-launcher
@@ -114,28 +106,19 @@ jobs:
     - uses: actions/checkout@v6
     - name: Build
       shell: cmd
-      run: build.bat editor --yes --no-run
-    - name: Package
-      run: |
-        mkdir -p package
-        cp -r build/editor-release/editor.exe build/editor-release/base package/
-        build/qt/*/bin/windeployqt.exe --release package/editor.exe
-    - uses: actions/upload-artifact@v7
-      with:
-        name: editor-windows-x64
-        path: package
+      run: build.bat launcher --yes --no-run
     - name: Self test
-      # these machines have no graphics card, so use the software renderer that comes with Qt
-      run: QT_OPENGL=software package/editor.exe --selftest selftest
+      # these machines have no graphics card, so the viewport uses the software renderer that comes with Qt
+      run: |
+        build/editor-release/editor.exe --selftest selftest
+        cp build/qt/*/bin/opengl32sw.dll build/editor-release/
+        QT_OPENGL=software build/editor-release/editor.exe --viewport --selftest selftest/viewport
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()
       with:
         name: editor-windows-selftest
         path: selftest
-    - name: Build the launcher
-      shell: cmd
-      run: build.bat launcher --yes --no-run
     - name: Self test of the launcher
       run: |
         build/editor-release/launcher.exe --selftest selftest-launcher

@@ -209,6 +209,9 @@ public:
 
 	void						SetMachineSpec( void );
 
+	void						LoadGameDLL( void );
+	void						UnloadGameDLL( void );
+
 private:
 	void						InitCommands( void );
 	void						InitRenderSystem( void );
@@ -222,9 +225,7 @@ private:
 	void						CheckToolMode( void );
 	void						WriteConfiguration( void );
 	void						DumpWarnings( void );
-	void						LoadGameDLL( void );
 	void						LoadGameDLLbyName( const char *dll, idStr& s );
-	void						UnloadGameDLL( void );
 	void						PrintLoadingMessage( const char *msg );
 	void						FilterLangList( idStrList* list, idStr lang );
 
@@ -257,6 +258,14 @@ private:
 
 idCommonLocal	commonLocal;
 idCommon *		common = &commonLocal;
+
+#ifdef ID_EDITOR
+void			(*editorPrint)( const char *text ) = NULL;
+bool			editorFatalError = false;
+
+void Editor_LoadGame( void ) { commonLocal.LoadGameDLL(); }
+void Editor_UnloadGame( void ) { commonLocal.UnloadGameDLL(); }
+#endif
 
 static double nextTicTime = 0.0;
 
@@ -468,6 +477,12 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 	// echo to console buffer
 	console->Print( msg );
 
+#ifdef ID_EDITOR
+	if ( editorPrint ) {
+		editorPrint( msg );
+	}
+#endif
+
 	// remove any color codes
 	idStr::RemoveColors( msg );
 
@@ -676,6 +691,17 @@ void idCommonLocal::Error( const char *fmt, ... ) {
 
 	int code = ERP_DROP;
 
+#ifdef ID_EDITOR
+	// it has no session to stop, and must never quit while something isn't saved
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( errorMessage, sizeof( errorMessage ), fmt, argptr );
+	va_end( argptr );
+	errorMessage[MAX_STRING_CHARS - 1] = '\0';		// an idException can't hold more
+	com_refreshOnPrint = false;
+	Printf( S_COLOR_RED "ERROR: %s\n", errorMessage );
+	throw idException( errorMessage );
+#endif
+
 	// always turn this off after an error
 	com_refreshOnPrint = false;
 
@@ -758,6 +784,17 @@ Dump out of the game to a system dialog
 */
 void idCommonLocal::FatalError( const char *fmt, ... ) {
 	va_list		argptr;
+
+#ifdef ID_EDITOR
+	// the editor shows the message and gives the user a chance to save
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( errorMessage, sizeof( errorMessage ), fmt, argptr );
+	va_end( argptr );
+	errorMessage[MAX_STRING_CHARS - 1] = '\0';		// an idException can't hold more
+	Printf( S_COLOR_RED "ERROR: %s\n", errorMessage );
+	editorFatalError = true;
+	throw idException( errorMessage );
+#endif
 
 	// if we got a recursive error, make it fatal
 	if ( com_errorEntered ) {
