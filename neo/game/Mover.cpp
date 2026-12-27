@@ -2187,6 +2187,11 @@ idMover_Binary::~idMover_Binary
 idMover_Binary::~idMover_Binary() {
 	idMover_Binary *mover;
 
+	// nothing is left that closes the portal
+	if ( areaPortal && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
+		SetPortalState( true );
+	}
+
 	// if this is the mover master
 	if ( this == moveMaster ) {
 		// make the next mover in the chain the move master
@@ -3292,20 +3297,25 @@ void idDoor::Spawn( void ) {
 	float		distance;
 	idVec3		size;
 	idVec3		movedir;
+	idMat3		prefabRotation;
 	float		dir;
 	float		lip;
 	bool		start_open;
 	float		time;
 	float		speed;
 
+	// a prefab turns the door and its direction
+	spawnArgs.GetMatrix( "prefab_rotation", "1 0 0 0 1 0 0 0 1", prefabRotation );
+
 	// get the direction to move
 	if ( !spawnArgs.GetFloat( "movedir", "0", dir ) ) {
 		// no movedir, so angle defines movement direction and not orientation,
 		// a la oldschool Quake
-		SetAngles( ang_zero );
+		SetAxis( prefabRotation );
 		spawnArgs.GetFloat( "angle", "0", dir );
 	}
 	GetMovedir( dir, movedir );
+	movedir *= prefabRotation;
 
 	// default speed of 400
 	spawnArgs.GetFloat( "speed", "400", speed );

@@ -798,6 +798,6 @@ idTeleporter::Event_DoAction
 ================
 */
 void idTeleporter::Event_DoAction( idEntity *activator ) {
-	idAngles a( 0, spawnArgs.GetFloat( "angle" ), 0 );
+	idAngles a( 0, renderEntity.axis.ToAngles().yaw, 0 );
 	activator->Teleport( GetPhysics()->GetOrigin(), a, NULL );
 }

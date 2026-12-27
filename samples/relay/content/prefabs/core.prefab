@@ -1,0 +1,27 @@
+prefab core {
+	version	1
+	entity core {
+		id	b72b8489c794dd74
+		classname	relay_core
+		origin	0 0 0
+		model	core
+		glow	light
+		brush {
+			id	f035fe676f252da3
+			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+		}
+	}
+	entity light {
+		id	a411cb39915b7e01
+		classname	light
+		origin	0 0 14
+		light_radius	140 140 140
+		_color	1 0.55 0.2
+		noshadows	1
+	}
+}

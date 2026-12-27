@@ -238,6 +238,9 @@ class RelayMap : idWorldspawn {
 A trigger with `"call" "PowerUp"` starts that function in a thread. GUIs do the same with `runScript`. If the class of
 the worldspawn has no function with that name, they use a global one.
 
+The names of entities in a prefab have the name of the prefab in front, such as `FindEntity( "hall/gate" )`. Scripts can
+also [enable and disable prefabs](./Levels.md#enabling-and-disabling).
+
 ## Decl types
 
 A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys:

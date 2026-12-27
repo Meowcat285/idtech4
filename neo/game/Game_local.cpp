@@ -589,6 +589,7 @@ void idGameLocal::SaveGame( idFile *f ) {
 	savegame.Close();
 
 	// after the objects, because Close() writes them
+	levelPrefabs.Save( &savegame );
 	scriptSystem.Save( &savegame );
 }
 
@@ -1387,6 +1388,10 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	savegame.RestoreObjects();
 
+	levelPrefabs.Init( mapFile );
+	levelPrefabs.Restore( &savegame );
+	levelPrefabs.UpdateModels();
+
 	scriptSystem.Restore( &savegame );
 
 	// free up any unused animations
@@ -1404,6 +1409,8 @@ idGameLocal::MapClear
 */
 void idGameLocal::MapClear( bool clearClients ) {
 	int i;
+
+	levelPrefabs.Clear();
 
 	for( i = ( clearClients ? 0 : MAX_CLIENTS ); i < MAX_GENTITIES; i++ ) {
 		delete entities[ i ];
@@ -2202,6 +2209,9 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 
 		// update our gravity vector if needed.
 		UpdateGravity();
+
+		// spawn and remove what is in prefabs that were enabled or disabled
+		levelPrefabs.RunFrame();
 
 		// create a merged pvs for all players
 		SetupPlayerPVS();
@@ -3156,7 +3166,13 @@ void idGameLocal::SpawnMapEntities( void ) {
 	num = 1;
 	inhibit = 0;
 
+	levelPrefabs.Init( mapFile );
+	levelPrefabs.UpdateModels();
+
 	for ( i = 1 ; i < numEntities ; i++ ) {
+		if ( levelPrefabs.SpawnEntity( i ) ) {
+			continue;
+		}
 		mapEnt = mapFile->GetEntity( i );
 		args = mapEnt->epairs;
 

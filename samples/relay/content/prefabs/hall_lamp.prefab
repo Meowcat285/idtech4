@@ -1,0 +1,19 @@
+prefab hall_lamp {
+	version	1
+	brush {
+		id	e9ad81d46c1117c4
+		side	1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	}
+	entity light {
+		id	bf4185ea9daef63e
+		classname	light
+		origin	0 0 -48
+		light_radius	360 360 340
+		_color	0.36 0.43 0.54
+	}
+}

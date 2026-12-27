@@ -132,7 +132,8 @@ enum {
 	GAME_RELIABLE_MESSAGE_SERVERINFO,
 	GAME_RELIABLE_MESSAGE_PORTALSTATES,
 	GAME_RELIABLE_MESSAGE_PORTAL,
-	GAME_RELIABLE_MESSAGE_EVENT
+	GAME_RELIABLE_MESSAGE_EVENT,
+	GAME_RELIABLE_MESSAGE_PREFABS
 };
 
 typedef enum {
@@ -210,7 +211,11 @@ private:
 
 //============================================================================
 
+#include "game/LevelPrefabs.h"
+
 class idGameLocal : public idGame {
+	friend class			idLevelPrefabs;
+
 public:
 	idDict					serverInfo;				// all the tunable parameters, like numclients, etc
 	int						numClients;				// pulled from serverInfo and verified
@@ -235,6 +240,7 @@ public:
 
 	idRandom				random;					// random number generator used throughout the game
 
+	idLevelPrefabs			levelPrefabs;			// what is in the prefabs of the level, and placed models
 	idScriptSystem			scriptSystem;			// runs the AngelScript code of the project
 
 	idClip					clip;					// collision detection

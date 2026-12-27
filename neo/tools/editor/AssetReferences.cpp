@@ -145,6 +145,17 @@ static int FindWord( const QByteArray &lowerText, const QByteArray &lowerWord, i
 
 /*
 ================
+IsLevelFile
+
+Levels and prefabs have the same format
+================
+*/
+static bool IsLevelFile( const QString &file ) {
+	return file.endsWith( ".level", Qt::CaseInsensitive ) || file.endsWith( ".prefab", Qt::CaseInsensitive );
+}
+
+/*
+================
 WithoutExtension
 ================
 */
@@ -191,13 +202,14 @@ idAssetReferences::FindInFile
 void idAssetReferences::FindInFile( const asset_t &asset, const QString &file, const QString &path, const QList<asset_t> &inFile, QList<assetUse_t> &uses ) const {
 	QByteArray	text;
 	QStringList	names( asset.kind == ASSET_DECL ? asset.name : asset.file );
-	const bool	isMap = file.endsWith( ".level", Qt::CaseInsensitive ) || file.endsWith( ".section", Qt::CaseInsensitive );
+	const bool	isMap = IsLevelFile( file );
+	const bool	isPrefab = asset.file.endsWith( ".prefab", Qt::CaseInsensitive );
 	const bool	isScript = file.endsWith( ".as", Qt::CaseInsensitive );
 
 	if ( !ReadFile( path, text ) ) {
 		return;
 	}
-	if ( asset.kind == ASSET_IMAGE || asset.kind == ASSET_AUDIO ) {
+	if ( asset.kind == ASSET_IMAGE || asset.kind == ASSET_AUDIO || isPrefab ) {
 		names.append( WithoutExtension( asset.file ) );
 	} else if ( asset.kind == ASSET_MAP ) {
 		names.append( MapName( asset.file ) );
@@ -248,7 +260,11 @@ void idAssetReferences::FindInFile( const asset_t &asset, const QString &file, c
 			if ( asset.kind == ASSET_MAP && n > 0 && ( path == project ? !lineText.startsWith( "\"startMap\"" ) : ( owner && owner->kind == ASSET_DECL ) || isMap ) ) {
 				continue;
 			}
-			// names of entities in a map
+			// levels place a prefab without the extension
+			if ( isPrefab && n > 0 && !( isMap && lineText.startsWith( "source" ) ) ) {
+				continue;
+			}
+			// names of entities in a level
 			if ( isMap && ( lineText.endsWith( '{' ) || lineText.startsWith( "target" ) || lineText.startsWith( "bind" ) ) ) {
 				continue;
 			}
@@ -461,6 +477,30 @@ bool idAssetReferences::Rename( const asset_t &asset, const QString &newName, co
 		changes[ asset.path ].append( { position, text.mid( position, word.size() ), newName.toUtf8() } );
 	}
 
+	const QString	oldFolder = WithoutExtension( asset.file ) + '/';
+	const bool		movesFolder = asset.kind == ASSET_MAP && newFile != asset.file && QFileInfo( content + '/' + oldFolder ).isDir();
+	if ( movesFolder ) {
+		// the prefabs of the level move with it, and other files can have them too
+		const QByteArray word = oldFolder.toLower().toUtf8();
+		for ( int i = 0; i < assets.Num(); i++ ) {
+			QByteArray text;
+			if ( !IsLevelFile( assets[ i ].file ) || !ReadFile( assets[ i ].path, text ) ) {
+				continue;
+			}
+			const QByteArray lowerText = text.toLower();
+			const QByteArray states = FindStates( text );
+			for ( int j = lowerText.indexOf( word ); j >= 0; j = lowerText.indexOf( word, j + 1 ) ) {
+				if ( states[ j ] != TEXT_COMMENT && ( j == 0 || !IsNameChar( text[ j - 1 ] ) ) ) {
+					if ( !CanChange( assets[ i ] ) ) {
+						error = QString( "%1 belongs to the engine." ).arg( assets[ i ].file );
+						return false;
+					}
+					changes[ assets[ i ].path ].append( { j, text.mid( j, word.size() ), ( WithoutExtension( newFile ) + '/' ).toUtf8() } );
+				}
+			}
+		}
+	}
+
 	// everything is prepared before the first file is written
 	for ( auto file = changes.begin(); file != changes.end(); ++file ) {
 		QByteArray text;
@@ -493,15 +533,15 @@ bool idAssetReferences::Rename( const asset_t &asset, const QString &newName, co
 			QFile::remove( target );
 			QFile::rename( file, target );
 		}
-		if ( asset.kind == ASSET_MAP && QFileInfo( WithoutExtension( asset.path ) ).isDir() && !QDir().rename( WithoutExtension( asset.path ), WithoutExtension( newPath ) ) ) {
-			error = QString( "The folder with the sections of %1 can't be renamed." ).arg( asset.file );
+		if ( movesFolder && !QDir().rename( WithoutExtension( asset.path ), WithoutExtension( newPath ) ) ) {
+			error = QString( "The folder with the prefabs of %1 can't be renamed." ).arg( asset.file );
 			return false;
 		}
 	}
 	for ( auto file = texts.constBegin(); file != texts.constEnd(); ++file ) {
 		QString path = file.key() == asset.path ? newPath : file.key();
-		if ( asset.kind == ASSET_MAP && path.startsWith( WithoutExtension( asset.path ) + '/' ) ) {
-			// a section of the level, which has moved with it
+		if ( movesFolder && path.startsWith( WithoutExtension( asset.path ) + '/' ) ) {
+			// a prefab of the level, which has moved with it
 			path = WithoutExtension( newPath ) + path.mid( WithoutExtension( asset.path ).size() );
 		}
 		if ( !WriteFile( path, file.value(), error ) ) {
@@ -555,9 +595,6 @@ bool idAssetReferences::Delete( const asset_t &asset, QString &error ) {
 	}
 	for ( const QString &file : compiled ) {
 		trash( file );
-	}
-	if ( asset.kind == ASSET_MAP && QFileInfo( WithoutExtension( asset.path ) ).isDir() ) {
-		trash( WithoutExtension( asset.path ) );	// its sections
 	}
 	return true;
 }

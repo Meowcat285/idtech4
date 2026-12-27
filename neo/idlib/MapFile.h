@@ -40,19 +40,22 @@ If you have questions concerning this license or the applicable additional terms
 	moved into private formats for collision detection, map processing, or
 	editor use.
 
-	A level is a .level file with the settings and the list of sections. The
-	brushes, patches and entities are in one .section file for each section, in
-	a folder with the name of the level:
+	A level is a .level file with the settings of the level, and mostly a list of
+	prefabs. The brushes, patches, placed models and entities are in the prefabs,
+	which can contain other prefabs:
 
 		maps/harbor.level
-		maps/harbor/docks.section
-		maps/harbor/warehouse.section
+		maps/harbor/docks.prefab
+		maps/harbor/warehouse.prefab
+		prefabs/crane.prefab
 
-	A section can also be another level, which is placed at an offset. Both
-	files are in the format of idDeclBlock, see docs/Levels.md.
+	All prefabs are the same, no matter which folder they are in, and each of them
+	can be in any level as often as needed. The files are in the format of
+	idDeclBlock, see docs/Levels.md.
 
-	The world is made of the brushes and patches of all sections, and is always
-	the first entity.
+	Loading puts everything together. The names of what is in a prefab get the name
+	that the prefab has in the level in front, like "docks/gate". The world is made
+	of the brushes and patches of all prefabs, and is always the first entity.
 
 	No validation (duplicate planes, null area brushes, etc) is performed.
 	There are no limits to the number of any of the elements in maps.
@@ -79,9 +82,8 @@ public:
 
 	idDict					epairs;
 	idStr					id;				// stays the same for as long as the primitive exists
-	int						section;		// index for idMapFile::GetSection(), -1 = a new primitive
 
-							idMapPrimitive( void ) { type = TYPE_INVALID; section = -1; }
+							idMapPrimitive( void ) { type = TYPE_INVALID; }
 	virtual					~idMapPrimitive( void ) { }
 	int						GetType( void ) const { return type; }
 
@@ -128,6 +130,8 @@ public:
 	static idMapBrush *		FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
 	void					Translate( const idVec3 &translation );
+							// turns it around the origin of the map
+	void					Rotate( const idMat3 &rotation );
 	int						GetNumSides( void ) const { return sides.Num(); }
 	int						AddSide( idMapBrushSide *side ) { return sides.Append( side ); }
 	idMapBrushSide *		GetSide( int i ) const { return sides[i]; }
@@ -148,6 +152,7 @@ public:
 	static idMapPatch *		FromBlock( const idDeclBlock &block, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
 	void					Translate( const idVec3 &translation );
+	void					Rotate( const idMat3 &rotation );
 	const char *			GetMaterial( void ) const { return material; }
 	void					SetMaterial( const char *p ) { material = p; }
 	int						GetHorzSubdivisions( void ) const { return horzSubdivisions; }
@@ -192,16 +197,18 @@ class idMapEntity {
 public:
 	idDict					epairs;
 	idStr					id;				// stays the same for as long as the entity exists
-	int						section;		// index for idMapFile::GetSection(), -1 = a new entity
+	int						prefab;			// index for idMapFile::GetPrefab(), -1 = it is directly in the level
 
 public:
-							idMapEntity( void ) { epairs.SetHashSize( 64 ); section = -1; }
+							idMapEntity( void ) { epairs.SetHashSize( 64 ); prefab = -1; loaded = false; }
 							~idMapEntity( void ) { primitives.DeleteContents( true ); }
 	static idMapEntity *	Parse( idLexer &src, bool worldSpawn = false, float version = CURRENT_MAP_VERSION );
 	static idMapEntity *	FromBlock( const idDeclBlock &block, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
 							// moves the entity, but not the brushes and patches, which are relative to it
 	void					Translate( const idVec3 &translation );
+							// turns it around the origin of the map
+	void					Rotate( const idMat3 &rotation );
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }
@@ -210,38 +217,53 @@ public:
 
 protected:
 	idList<idMapPrimitive*>	primitives;
+	bool					loaded;			// it is in a file, instead of a new one
+	idDict					loadedKeys;		// what was in the files, to find out what changed
+	idStrList				overriddenKeys;	// those that a prefab changes
 };
 
 
-typedef struct mapSection_s {
-	idStr					name;			// also the name of the file
+// a prefab in the level, or in another prefab
+typedef struct mapPrefab_s {
+	idStr					name;			// "docks/crane" for the prefab crane in docks
 	idStr					id;
-	idStr					level;			// a section is another level if this isn't empty, like "maps/harbor"
-	idVec3					origin;
+	idStr					source;			// the file, which can also be a .level
+	int						parent;			// index of the prefab that this one is in, or -1
+	idVec3					origin;			// in the level
+	idMat3					axis;
+	bool					enabled;		// if it is there when the level starts
+	bool					switchable;		// its brushes and patches aren't a part of the world, so they can be removed
+	bool					fixedGeometry;	// it has some that are a part of the world, or of the prefab around it
 	bool					loadByScript;	// if the game decides when it is loaded, instead of loading it with the level
-	idStrList				renamed;		// names that another section already had, with the name of this one in front
-} mapSection_t;
+} mapPrefab_t;
 
 
 class idMapFile {
 public:
 							idMapFile( void );
-							~idMapFile( void ) { entities.DeleteContents( true ); }
+							~idMapFile( void ) { Clear(); }
 
 							// filename does not require an extension
 							// prints a warning and returns false if one of the files is missing or isn't valid
 	bool					Parse( const char *filename );
 							// reads a .map file of an older engine or of another editor
 	bool					Import( const char *osPath );
-							// writes the .level file and those of its own sections, but not the levels it contains
-							// files that wouldn't change aren't touched
-	bool					Write( const char *fileName );
+							// writes the changed keys of entities and the settings to the files that they come from
+							// new entities are added to the .level file
+							// prints a warning for changes to a prefab that is in the level more than once
+	bool					Write( void );
+							// writes everything to a new level with one prefab
+	bool					WriteNew( const char *levelName );
 							// get the number of entities in the map
 	int						GetNumEntities( void ) const { return entities.Num(); }
 							// get the specified entity
 	idMapEntity *			GetEntity( int i ) const { return entities[i]; }
-	int						GetNumSections( void ) const { return sections.Num(); }
-	const mapSection_t &	GetSection( int i ) const { return sections[i]; }
+							// models that are placed without an entity, with the keys that a func_static has
+	int						GetNumModels( void ) const { return models.Num(); }
+	idMapEntity *			GetModel( int i ) const { return models[i]; }
+							// all prefabs, each one is somewhere after the one that it is in
+	int						GetNumPrefabs( void ) const { return prefabs.Num(); }
+	const mapPrefab_t &		GetPrefab( int i ) const { return prefabs[i]; }
 							// get the name without file extension
 	const char *			GetName( void ) const { return name; }
 							// get the time of the newest file
@@ -256,7 +278,6 @@ public:
 	idMapEntity *			FindEntity( const char *name );
 	void					RemoveEntity( idMapEntity *mapEnt );
 	void					RemoveEntities( const char *classname );
-	void					RemoveAllEntities();
 	void					RemovePrimitiveData();
 	bool					HasPrimitiveData() { return hasPrimitiveData; }
 
@@ -264,19 +285,42 @@ protected:
 	ID_TIME_T					fileTime;
 	unsigned int			geometryCRC;
 	idList<idMapEntity *>	entities;
-	idList<mapSection_t>	sections;
+	idList<idMapEntity *>	models;
+	idList<mapPrefab_t>		prefabs;
 	idStr					name;
 	bool					hasPrimitiveData;
 
 private:
+	typedef struct objectRange_s {
+		int					firstEntity;
+		int					firstModel;
+		int					firstPrimitive;	// of the world
+		int					firstPrefab;
+	} objectRange_t;
+
+	typedef struct removedEntity_s {
+		int					prefab;
+		idStr				name;
+	} removedEntity_t;
+
+	typedef struct openFile_s {
+		idStr				name;
+		idDeclBlock *		block;
+	} openFile_t;
+
+	idList<removedEntity_t>	removed;		// entities that are still in the files
+
+	void					Clear( void );
 	void					SetGeometryCRC( void );
 	bool					ReadBlock( const char *fileName, const char *type, idDeclBlock &block );
 	bool					WriteBlock( const char *fileName, const idDeclBlock &block ) const;
-	bool					ParseLevel( const char *levelName, const idVec3 &origin, int parentSection, idStrList &openLevels );
-	bool					ParseSection( const char *fileName, const idVec3 &origin, int section );
+	bool					ParseFile( const char *fileName, int prefab, idStrList &openFiles );
+	bool					ParsePrefab( const idDeclBlock &block, const char *fileName, int parent, idStrList &openFiles );
+	idDeclBlock *			FindInFile( idList<openFile_t> &files, int prefab, const char *entityName );
+	bool					WriteChanges( idList<openFile_t> &files, idMapEntity *mapEnt );
+	objectRange_t			GetEnd( void ) const;
 	void					ApplyWorldSettings( void );
-	void					RenameEntities( int first, int last, const idStrList &names, const char *prefix );
-	void					CompleteIds( void );
+	void					RenameEntities( const objectRange_t &range, const idStrList &names, const char *prefix );
 };
 
 ID_INLINE idMapFile::idMapFile( void ) {

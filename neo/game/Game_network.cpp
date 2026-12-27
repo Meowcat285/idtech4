@@ -406,6 +406,8 @@ void idGameLocal::ServerWriteInitialReliableMessages( int clientNum ) {
 		networkSystem->ServerSendReliableMessage( clientNum, outMsg );
 	}
 
+	levelPrefabs.ServerSendState( clientNum );
+
 	// update portals for opened doors
 	int numPortals = gameRenderWorld->NumPortals();
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
@@ -1304,6 +1306,10 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 				Error( "bad portal number %d from server", portal );
 			}
 			gameRenderWorld->SetPortalState( portal, blockingBits );
+			break;
+		}
+		case GAME_RELIABLE_MESSAGE_PREFABS: {
+			levelPrefabs.ClientReadState( msg );
 			break;
 		}
 		default: {

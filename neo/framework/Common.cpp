@@ -1557,7 +1557,7 @@ void idCommonLocal::LocalizeSpecificMapData( const char *fileName, idLangDict &l
 				}
 			}
 		}
-	map.Write( fileName );
+	map.Write();
 	}
 }
 
@@ -1870,16 +1870,13 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 			}
 		}
 		if(writeFile && strCount > 0)  {
-			//Before we write the sections lets make a backup of the originals
-			for ( int i = 0; i < map.GetNumSections(); i++ ) {
-				if ( map.GetSection( i ).level.Length() ) {
-					continue;
-				}
-				idStr file = fileSystem->RelativePathToOSPath( va( "%s/%s.section", map.GetName(), map.GetSection( i ).name.c_str() ) );
+			//Before we write the prefabs lets make a backup of the originals
+			for ( int i = 0; i < map.GetNumPrefabs(); i++ ) {
+				idStr file = fileSystem->RelativePathToOSPath( map.GetPrefab( i ).source );
 				fileSystem->CopyFile( file, file + ".bak" );
 			}
 
-			map.Write( mapName );
+			map.Write();
 		}
 	}
 

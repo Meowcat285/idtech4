@@ -31,7 +31,7 @@ class RelayMap : idWorldspawn {
 	=====================
 	*/
 	void RunLift() {
-		idMover@ lift = cast<idMover>( FindEntity( "lift" ) );
+		idMover@ lift = cast<idMover>( FindEntity( "hall/lift" ) );
 
 		lift.Time( 2.5 );
 		lift.AccelTime( 0.5 );
@@ -65,9 +65,9 @@ class RelayMap : idWorldspawn {
 		} while( count < NUM_CORES );
 
 		player.SetHudParm( "objective", "The gate is open" );
-		cast<idLight>( FindEntity( "gate_light" ) ).SetColor( 0.1, 1, 0.2 );
+		cast<idLight>( FindEntity( "hall/gate_light" ) ).SetColor( 0.1, 1, 0.2 );
 
-		idDoor@ gate = cast<idDoor>( FindEntity( "gate" ) );
+		idDoor@ gate = cast<idDoor>( FindEntity( "hall/gate" ) );
 		gate.Lock( 0 );
 		gate.Open();
 	}
@@ -82,11 +82,12 @@ class RelayMap : idWorldspawn {
 	void PowerUp() {
 		idPlayer@ player = GetLocalPlayer();
 
-		FindEntity( "ring" ).Activate( player );
+		FindEntity( "relay/ring" ).Activate( player );
 
-		idLight@ light = cast<idLight>( FindEntity( "relay_light" ) );
+		idLight@ light = cast<idLight>( FindEntity( "relay/relay_light" ) );
 		light.On();
 		light.FadeInLight( 1 );
+		SetPrefabEnabled( "powered", true );
 
 		player.StartSoundShader( "relay_powered", SND_CHANNEL_ITEM );
 		player.SetHudParm( "objective", "The relay is running" );
