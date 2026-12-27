@@ -28,7 +28,7 @@ The export is for the system that the launcher runs on, so build the Windows ver
 
 Both have the console, which `Shift + Esc` opens.
 
-Maps have to be compiled first. The project's `source/` folder isn't exported. Neither are hidden files and backups in
+The export builds what is out of date in all levels first, and stops if one of them has an error. The project's `source/` folder isn't exported. Neither are hidden files and backups in
 `content/`.
 
 The engine is under the GPL, so an export has its license and says which commit of the source it was made from. The

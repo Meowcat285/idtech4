@@ -3312,6 +3312,8 @@ void idCollisionModelManagerLocal::CompileMap( const idMapFile *mapFile, bool fo
 	FreeMap();
 	if ( SetupModels( mapFile, force ) ) {
 		WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
+	} else {
+		common->Printf( "%s.cm is up to date\n", mapFile->GetName() );
 	}
 	FreeMap();
 }

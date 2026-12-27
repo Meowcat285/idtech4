@@ -17,7 +17,7 @@ prints where everything ended up to the console.
 
 ## Moveable entities
 
-`idMoveable` entities are falling objects with a brush or a model as their shape, which has to be convex and can have
+`idMoveable` entities are falling objects with a mesh or a model as their shape, which has to be convex and can have
 up to 32 edges. These keys matter the most:
 
 | Key | Default | |

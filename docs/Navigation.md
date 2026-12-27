@@ -44,7 +44,7 @@ A mesh is only built if the level has a character that uses it, or once a script
 
 ## What the mesh is made of
 
-The mesh covers the meshes, brushes, patches and solid models of the level, and `func_static` entities. Things that move, such as
+The mesh covers the meshes and solid models of the level, and `func_static` entities. Things that move, such as
 lifts and crates, aren't in it. Two materials change it without being visible or stopping players:
 
 | Material keyword | |

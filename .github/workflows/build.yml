@@ -176,7 +176,7 @@ jobs:
           ./mapcompiler samples/physics physics | tee -a compiled.txt
           ./mapcompiler samples/arena arena | tee -a compiled.txt
           ./mapcompiler ../../../templates/basic start | tee -a compiled.txt
-          test "$(grep -c 'proc is up to date' compiled.txt)" = 4
+          test "$(grep -c 'cm is up to date' compiled.txt)" = 4
           ./mapcompiler -force samples/relay relay
           if ./mapcompiler samples/relay missing; then
             echo "a missing map has to be an error"
