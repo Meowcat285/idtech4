@@ -1,7 +1,7 @@
 // flies out of a barrel that explodes
 entityDef physics_debris {
 	"spawnclass"				"idDebris"
-	"model"						"debris_model"
+	"model"						"window/debris_model"
 	"mass"						"4"
 	"gravity"					"1066"
 	"velocity"					"250 0 250"

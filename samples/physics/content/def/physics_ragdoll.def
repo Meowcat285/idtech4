@@ -219,8 +219,7 @@ entityDef physics_ragdoll {
 	"articulatedFigure"			"physics_ragdoll"
 }
 
-// a chain that hangs from the ceiling
+// a chain that hangs from the ceiling. The key model has the name of an entity with the shape of a link
 entityDef physics_chain {
 	"spawnclass"				"idChain"
-	"model"						"chain_link"
 }

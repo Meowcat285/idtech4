@@ -25,8 +25,11 @@ To see that it's the same at other rates, start it with
 
 | File | |
 | --- | --- |
+| `content/maps/physics.level` | where the prefabs are in the level |
+| `content/maps/physics/` | a prefab for each part of the test, such as the stairs, the tower and the lift |
+| `content/prefabs/` | the crate and the barrel, which several of those use |
 | `content/maps/physics.as` | starts everything and prints the results |
 | `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
 | `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
 | `source/make_ragdoll.py` | makes the model of the ragdolls |
-| `source/make_map.py` | makes the level. Run `mapcompiler /path/to/samples/physics physics` after changing something |
+| `source/make_map.py` | makes the level and its prefabs. Run `mapcompiler /path/to/samples/physics physics` after changing something |

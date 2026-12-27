@@ -40,20 +40,21 @@ class PhysicsMap : idWorldspawn {
 			player.SetHudParm( "help", "physics_jolt " + ( jolt ? "0" : "1" ) + " and then map physics shows the other one" );
 		}
 
-		Find( "ramp_", 3 );
-		Find( "tower_", 8 );
+		// the names of prefabs are in front of the names of what is in them
+		Find( "ramp/crate_", 3, "/crate" );
+		Find( "tower/crate_", 8, "/crate" );
 		for ( int row = 0; row < 5; row++ ) {
-			Find( "wall_" + row + "_", 6 - row % 2 );
+			Find( "wall/crate_" + row + "_", 6 - row % 2, "/crate" );
 		}
-		Find( "ball", 0 );
-		Find( "bounce_", 3 );
-		Find( "domino_", 10 );
-		Find( "bullet", 0 );
-		Find( "lift_", 2 );
-		Find( "barrel_", 4 );
-		Find( "crate_", 4 );
-		Find( "chain_crate", 0 );
-		FindRagdolls( 4 );
+		Find( "wall/ball" );
+		Find( "bounce/box_", 3 );
+		Find( "dominoes/domino_", 10 );
+		Find( "bullet/bullet" );
+		Find( "lift/crate_", 2, "/crate" );
+		Find( "playground/barrel_", 4, "/barrel" );
+		Find( "playground/box_", 4 );
+		Find( "chain/box" );
+		FindRagdolls( { "stairs/ragdoll", "pile/ragdoll_0", "pile/ragdoll_1", "pile/ragdoll_2" } );
 
 		Wait( 1 );
 		for ( uint i = 0; i < things.length(); i++ ) {
@@ -90,9 +91,9 @@ class PhysicsMap : idWorldspawn {
 	Find
 	=====================
 	*/
-	void Find( const idStr &in name, int count ) {
+	void Find( const idStr &in name, int count = 0, const idStr &in end = "" ) {
 		for ( int i = 0; i < ( count > 0 ? count : 1 ); i++ ) {
-			idEntity@ ent = FindEntity( count > 0 ? name + i : name );
+			idEntity@ ent = FindEntity( count > 0 ? name + i + end : name );
 			things.insertLast( ent );
 			starts.insertLast( ent.GetWorldOrigin() );
 			restTimes.insertLast( -1 );
@@ -105,9 +106,9 @@ class PhysicsMap : idWorldspawn {
 	FindRagdolls
 	=====================
 	*/
-	void FindRagdolls( int count ) {
-		for ( int i = 0; i < count; i++ ) {
-			idAnimatedEntity@ ent = cast<idAnimatedEntity>( FindEntity( "ragdoll_" + i ) );
+	void FindRagdolls( const array<idStr> &in names ) {
+		for ( uint i = 0; i < names.length(); i++ ) {
+			idAnimatedEntity@ ent = cast<idAnimatedEntity>( FindEntity( names[i] ) );
 			ragdolls.insertLast( ent );
 			ragdollOrigins.insertLast( idVec3( 0, 0, 0 ) );
 			ragdollRestTimes.insertLast( -1 );
@@ -155,7 +156,7 @@ class PhysicsMap : idWorldspawn {
 	=====================
 	*/
 	void RunLift() {
-		idMover@ lift = cast<idMover>( FindEntity( "lift" ) );
+		idMover@ lift = cast<idMover>( FindEntity( "lift/lift" ) );
 
 		lift.Time( 2.5 );
 		lift.AccelTime( 0.5 );
@@ -177,7 +178,7 @@ class PhysicsMap : idWorldspawn {
 	*/
 	void RunBomb() {
 		Wait( 3 );
-		FindEntity( "bomb" ).Activate( this );
+		FindEntity( "window/bomb" ).Activate( this );
 	}
 
 	/*

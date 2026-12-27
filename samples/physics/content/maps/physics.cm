@@ -1,6 +1,6 @@
 CM "1.00"
 
-2159374185
+1075675397
 
 collisionModel "worldMap" {
 	vertices { /* numVertices = */ 120
@@ -348,7 +348,7 @@ collisionModel "worldMap" {
 	( 1 140 )
 	( 0 -480 )
 	( -1 0 )
-	( 2 192 )
+	( 2 192.0000152588 )
 	( -1 0 )
 	( 0 -736 )
 	( -1 0 )
@@ -363,7 +363,7 @@ collisionModel "worldMap" {
 	( -1 0 )
 	( -1 0 )
 	( -1 0 )
-	( 2 192 )
+	( 2 192.0000152588 )
 	( -1 0 )
 	( 0 -736 )
 	( -1 0 )
@@ -418,12 +418,12 @@ collisionModel "worldMap" {
 	4 ( 102 103 104 105 ) ( 1 0 0 ) -320 ( -320 44 0 ) ( -320 60 112 ) "textures/dev/dark"
 	4 ( 88 89 90 91 ) ( 1 0 0 ) -320 ( -320 60 0 ) ( -320 140 128 ) "textures/dev/dark"
 	4 ( -94 96 -88 97 ) ( 0 1 0 ) 140 ( -440 140 0 ) ( -320 140 128 ) "textures/dev/dark"
-	3 ( 34 35 36 ) ( 1 0 0 ) -480 ( -480 112 0 ) ( -480 496 192 ) "textures/dev/dark"
+	3 ( 34 35 36 ) ( 1 0 0 ) -480 ( -480 112 0 ) ( -480 496 192.0000152588 ) "textures/dev/dark"
 	4 ( 187 186 -185 14 ) ( -1 0 0 ) 784 ( -784 -528 0 ) ( -784 528 400 ) "textures/common/nodraw"
 	4 ( 21 -18 22 23 ) ( 1 0 0 ) -768 ( -768 -512 0 ) ( -768 512 384 ) "textures/dev/dark"
-	4 ( -36 -37 -33 39 ) ( 0 -0.4472135901 0.8944271803 ) -50.0879211426 ( -736 112 0 ) ( -480 496 192 ) "textures/dev/gray"
-	4 ( -31 37 -35 38 ) ( 0 1 0 ) 496 ( -736 496 0 ) ( -480 496 192 ) "textures/dev/dark"
-	3 ( 31 32 33 ) ( -1 0 0 ) 736 ( -736 111.9999694824 0 ) ( -736 496 192 ) "textures/dev/dark"
+	4 ( -36 -37 -33 39 ) ( 0 -0.4472135901 0.8944271803 ) -50.0879135132 ( -736 112 0 ) ( -480 496 192 ) "textures/dev/gray"
+	4 ( -31 37 -35 38 ) ( 0 1 0 ) 496 ( -736 496 0 ) ( -480 496 192.0000152588 ) "textures/dev/dark"
+	3 ( 31 32 33 ) ( -1 0 0 ) 736 ( -736 111.9999389648 0 ) ( -736 496 192 ) "textures/dev/dark"
 	4 ( 5 6 7 8 ) ( -1 0 0 ) 784 ( -784 -528 -16 ) ( -784 528 -0 ) "textures/common/nodraw"
 	4 ( -93 -99 -89 -96 ) ( 0 0 1 ) 128 ( -440 60 128 ) ( -320 140 128 ) "textures/dev/gray"
 	4 ( 98 99 100 101 ) ( 0 -1 0 ) -60 ( -440 60 112 ) ( -320 60 128 ) "textures/dev/dark"
@@ -539,8 +539,8 @@ collisionModel "worldMap" {
 		( 1 0 0 ) -480
 		( 0 1 0 ) 496
 		( 0 0 -1 ) -0
-		( 0 -0.4472135901 0.8944271803 ) -50.0879211426
-	} ( -736 111.9999694824 0 ) ( -480 496 192 ) "solid,opaque"
+		( 0 -0.4472135901 0.8944271803 ) -50.0879135132
+	} ( -736 111.9999389648 0 ) ( -480 496 192.0000152588 ) "solid,opaque"
 	6 {
 		( 1 0 0 ) -320
 		( -1 0 0 ) 440
@@ -607,7 +607,7 @@ collisionModel "worldMap" {
 	} ( -440 -20 0 ) ( -320 -4 48 ) "solid,opaque"
 	}
 }
-collisionModel "ramp_0" {
+collisionModel "ramp/crate_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -655,7 +655,7 @@ collisionModel "ramp_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "ramp_1" {
+collisionModel "ramp/crate_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -703,7 +703,7 @@ collisionModel "ramp_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "ramp_2" {
+collisionModel "ramp/crate_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -751,7 +751,7 @@ collisionModel "ramp_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_0" {
+collisionModel "tower/crate_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -799,7 +799,7 @@ collisionModel "tower_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_1" {
+collisionModel "tower/crate_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -847,7 +847,7 @@ collisionModel "tower_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_2" {
+collisionModel "tower/crate_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -895,7 +895,7 @@ collisionModel "tower_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_3" {
+collisionModel "tower/crate_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -943,7 +943,7 @@ collisionModel "tower_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_4" {
+collisionModel "tower/crate_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -991,7 +991,7 @@ collisionModel "tower_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_5" {
+collisionModel "tower/crate_5/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1039,7 +1039,7 @@ collisionModel "tower_5" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_6" {
+collisionModel "tower/crate_6/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1087,7 +1087,7 @@ collisionModel "tower_6" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "tower_7" {
+collisionModel "tower/crate_7/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1135,7 +1135,7 @@ collisionModel "tower_7" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_0" {
+collisionModel "wall/crate_0_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1183,7 +1183,7 @@ collisionModel "wall_0_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_1" {
+collisionModel "wall/crate_0_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1231,7 +1231,7 @@ collisionModel "wall_0_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_2" {
+collisionModel "wall/crate_0_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1279,7 +1279,7 @@ collisionModel "wall_0_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_3" {
+collisionModel "wall/crate_0_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1327,7 +1327,7 @@ collisionModel "wall_0_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_4" {
+collisionModel "wall/crate_0_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1375,7 +1375,7 @@ collisionModel "wall_0_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_0_5" {
+collisionModel "wall/crate_0_5/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1423,7 +1423,7 @@ collisionModel "wall_0_5" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_1_0" {
+collisionModel "wall/crate_1_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1471,7 +1471,7 @@ collisionModel "wall_1_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_1_1" {
+collisionModel "wall/crate_1_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1519,7 +1519,7 @@ collisionModel "wall_1_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_1_2" {
+collisionModel "wall/crate_1_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1567,7 +1567,7 @@ collisionModel "wall_1_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_1_3" {
+collisionModel "wall/crate_1_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1615,7 +1615,7 @@ collisionModel "wall_1_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_1_4" {
+collisionModel "wall/crate_1_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1663,7 +1663,7 @@ collisionModel "wall_1_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_0" {
+collisionModel "wall/crate_2_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1711,7 +1711,7 @@ collisionModel "wall_2_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_1" {
+collisionModel "wall/crate_2_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1759,7 +1759,7 @@ collisionModel "wall_2_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_2" {
+collisionModel "wall/crate_2_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1807,7 +1807,7 @@ collisionModel "wall_2_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_3" {
+collisionModel "wall/crate_2_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1855,7 +1855,7 @@ collisionModel "wall_2_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_4" {
+collisionModel "wall/crate_2_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1903,7 +1903,7 @@ collisionModel "wall_2_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_2_5" {
+collisionModel "wall/crate_2_5/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1951,7 +1951,7 @@ collisionModel "wall_2_5" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_3_0" {
+collisionModel "wall/crate_3_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -1999,7 +1999,7 @@ collisionModel "wall_3_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_3_1" {
+collisionModel "wall/crate_3_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2047,7 +2047,7 @@ collisionModel "wall_3_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_3_2" {
+collisionModel "wall/crate_3_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2095,7 +2095,7 @@ collisionModel "wall_3_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_3_3" {
+collisionModel "wall/crate_3_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2143,7 +2143,7 @@ collisionModel "wall_3_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_3_4" {
+collisionModel "wall/crate_3_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2191,7 +2191,7 @@ collisionModel "wall_3_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_0" {
+collisionModel "wall/crate_4_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2239,7 +2239,7 @@ collisionModel "wall_4_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_1" {
+collisionModel "wall/crate_4_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2287,7 +2287,7 @@ collisionModel "wall_4_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_2" {
+collisionModel "wall/crate_4_2/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2335,7 +2335,7 @@ collisionModel "wall_4_2" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_3" {
+collisionModel "wall/crate_4_3/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2383,7 +2383,7 @@ collisionModel "wall_4_3" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_4" {
+collisionModel "wall/crate_4_4/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2431,7 +2431,7 @@ collisionModel "wall_4_4" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "wall_4_5" {
+collisionModel "wall/crate_4_5/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -2479,7 +2479,7 @@ collisionModel "wall_4_5" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "ball" {
+collisionModel "wall/ball" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 24 -7.7980699539 24 )
 	/* 1 */ ( 24 7.78125 24 )
@@ -2569,7 +2569,7 @@ collisionModel "ball" {
 	} ( -24 -25.2381858826 -24 ) ( 24 25.2380409241 24 ) "solid,opaque"
 	}
 }
-collisionModel "bounce_0" {
+collisionModel "bounce/box_0" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 12 12 -12 )
 	/* 1 */ ( 12 12 12 )
@@ -2617,7 +2617,7 @@ collisionModel "bounce_0" {
 	} ( -12 -12 -12 ) ( 12 12 12 ) "solid,opaque"
 	}
 }
-collisionModel "bounce_1" {
+collisionModel "bounce/box_1" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 12 12 -12 )
 	/* 1 */ ( 12 12 12 )
@@ -2665,7 +2665,7 @@ collisionModel "bounce_1" {
 	} ( -12 -12 -12 ) ( 12 12 12 ) "solid,opaque"
 	}
 }
-collisionModel "bounce_2" {
+collisionModel "bounce/box_2" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 12 12 -12 )
 	/* 1 */ ( 12 12 12 )
@@ -2713,7 +2713,7 @@ collisionModel "bounce_2" {
 	} ( -12 -12 -12 ) ( 12 12 12 ) "solid,opaque"
 	}
 }
-collisionModel "domino_0" {
+collisionModel "dominoes/domino_0" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -2761,7 +2761,7 @@ collisionModel "domino_0" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_1" {
+collisionModel "dominoes/domino_1" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -2809,7 +2809,7 @@ collisionModel "domino_1" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_2" {
+collisionModel "dominoes/domino_2" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -2857,7 +2857,7 @@ collisionModel "domino_2" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_3" {
+collisionModel "dominoes/domino_3" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -2905,7 +2905,7 @@ collisionModel "domino_3" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_4" {
+collisionModel "dominoes/domino_4" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -2953,7 +2953,7 @@ collisionModel "domino_4" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_5" {
+collisionModel "dominoes/domino_5" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -3001,7 +3001,7 @@ collisionModel "domino_5" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_6" {
+collisionModel "dominoes/domino_6" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -3049,7 +3049,7 @@ collisionModel "domino_6" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_7" {
+collisionModel "dominoes/domino_7" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -3097,7 +3097,7 @@ collisionModel "domino_7" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_8" {
+collisionModel "dominoes/domino_8" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -3145,7 +3145,7 @@ collisionModel "domino_8" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "domino_9" {
+collisionModel "dominoes/domino_9" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 16 -32 )
 	/* 1 */ ( 4 16 32 )
@@ -3193,7 +3193,7 @@ collisionModel "domino_9" {
 	} ( -4 -16 -32 ) ( 4 16 32 ) "solid,opaque"
 	}
 }
-collisionModel "bullet" {
+collisionModel "bullet/bullet" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 4 -4 )
 	/* 1 */ ( 4 4 4 )
@@ -3241,7 +3241,7 @@ collisionModel "bullet" {
 	} ( -4 -4 -4 ) ( 4 4 4 ) "solid,opaque"
 	}
 }
-collisionModel "lift" {
+collisionModel "lift/lift" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 64 64 -4 )
 	/* 1 */ ( 64 64 4 )
@@ -3289,7 +3289,7 @@ collisionModel "lift" {
 	} ( -64 -64 -4 ) ( 64 64 4 ) "solid,opaque"
 	}
 }
-collisionModel "lift_0" {
+collisionModel "lift/crate_0/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -3337,7 +3337,7 @@ collisionModel "lift_0" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "lift_1" {
+collisionModel "lift/crate_1/crate" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -3385,7 +3385,7 @@ collisionModel "lift_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "bomb" {
+collisionModel "window/bomb" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 14 -4.5488762856 24 )
 	/* 1 */ ( 14 4.53125 24 )
@@ -3475,7 +3475,7 @@ collisionModel "bomb" {
 	} ( -14 -14.7223234177 -24 ) ( 14 14.7265625 24 ) "solid,opaque"
 	}
 }
-collisionModel "glass" {
+collisionModel "window/glass" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 63 0.5 -63 )
 	/* 1 */ ( 63 0.5 63 )
@@ -3528,7 +3528,7 @@ collisionModel "glass" {
 	} ( -63 -0.5 -63 ) ( 63 0.5 63 ) "solid,opaque"
 	}
 }
-collisionModel "debris_model" {
+collisionModel "window/debris_model" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 4 6 -2 )
 	/* 1 */ ( 4 6 2 )
@@ -3576,7 +3576,7 @@ collisionModel "debris_model" {
 	} ( -4 -6 -2 ) ( 4 6 2 ) "solid,opaque"
 	}
 }
-collisionModel "chain_link" {
+collisionModel "chain/link" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 2 2 -14 )
 	/* 1 */ ( 2 2 14 )
@@ -3624,7 +3624,7 @@ collisionModel "chain_link" {
 	} ( -2 -2 -14 ) ( 2 2 14 ) "solid,opaque"
 	}
 }
-collisionModel "chain_crate" {
+collisionModel "chain/box" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 12 12 -12 )
 	/* 1 */ ( 12 12 12 )
@@ -3672,7 +3672,7 @@ collisionModel "chain_crate" {
 	} ( -12 -12 -12 ) ( 12 12 12 ) "solid,opaque"
 	}
 }
-collisionModel "barrel_0" {
+collisionModel "playground/barrel_0/barrel" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 14 -4.5488762856 24 )
 	/* 1 */ ( 14 4.53125 24 )
@@ -3762,7 +3762,7 @@ collisionModel "barrel_0" {
 	} ( -14 -14.7223234177 -24 ) ( 14 14.7265625 24 ) "solid,opaque"
 	}
 }
-collisionModel "barrel_1" {
+collisionModel "playground/barrel_1/barrel" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 14 -4.5488762856 24 )
 	/* 1 */ ( 14 4.53125 24 )
@@ -3852,7 +3852,7 @@ collisionModel "barrel_1" {
 	} ( -14 -14.7223234177 -24 ) ( 14 14.7265625 24 ) "solid,opaque"
 	}
 }
-collisionModel "barrel_2" {
+collisionModel "playground/barrel_2/barrel" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 14 -4.5488762856 24 )
 	/* 1 */ ( 14 4.53125 24 )
@@ -3942,7 +3942,7 @@ collisionModel "barrel_2" {
 	} ( -14 -14.7223234177 -24 ) ( 14 14.7265625 24 ) "solid,opaque"
 	}
 }
-collisionModel "barrel_3" {
+collisionModel "playground/barrel_3/barrel" {
 	vertices { /* numVertices = */ 20
 	/* 0 */ ( 14 -4.5488762856 24 )
 	/* 1 */ ( 14 4.53125 24 )
@@ -4032,7 +4032,7 @@ collisionModel "barrel_3" {
 	} ( -14 -14.7223234177 -24 ) ( 14 14.7265625 24 ) "solid,opaque"
 	}
 }
-collisionModel "crate_0" {
+collisionModel "playground/box_0" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 12 12 -12 )
 	/* 1 */ ( 12 12 12 )
@@ -4080,7 +4080,7 @@ collisionModel "crate_0" {
 	} ( -12 -12 -12 ) ( 12 12 12 ) "solid,opaque"
 	}
 }
-collisionModel "crate_1" {
+collisionModel "playground/box_1" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 16 16 -16 )
 	/* 1 */ ( 16 16 16 )
@@ -4128,7 +4128,7 @@ collisionModel "crate_1" {
 	} ( -16 -16 -16 ) ( 16 16 16 ) "solid,opaque"
 	}
 }
-collisionModel "crate_2" {
+collisionModel "playground/box_2" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 20 20 -20 )
 	/* 1 */ ( 20 20 20 )
@@ -4176,7 +4176,7 @@ collisionModel "crate_2" {
 	} ( -20 -20 -20 ) ( 20 20 20 ) "solid,opaque"
 	}
 }
-collisionModel "crate_3" {
+collisionModel "playground/box_3" {
 	vertices { /* numVertices = */ 8
 	/* 0 */ ( 24 24 -24 )
 	/* 1 */ ( 24 24 24 )

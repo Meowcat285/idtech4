@@ -1,0 +1,174 @@
+prefab dominoes {
+	version	1
+	entity domino_0 {
+		id	e5448df21ffcfcbe
+		classname	moveable
+		origin	-180 0 32.25
+		model	domino_0
+		nodrop	1
+		bouncyness	0
+		init_velocity	60 0 0
+		brush {
+			id	a24ca8c3a0e1c415
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_1 {
+		id	b0a3c124a2316d9c
+		classname	moveable
+		origin	-140 0 32.25
+		model	domino_1
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	af98e2202cf1622a
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_2 {
+		id	bba0aab09beac458
+		classname	moveable
+		origin	-100 0 32.25
+		model	domino_2
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	ad9e89172f84bbd1
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_3 {
+		id	f321d74b9efa91ac
+		classname	moveable
+		origin	-60 0 32.25
+		model	domino_3
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	b5326e63fcdd083e
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_4 {
+		id	f585b111518283f2
+		classname	moveable
+		origin	-20 0 32.25
+		model	domino_4
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	e8a153e4e30a35d9
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_5 {
+		id	fe111e1ed40c5cbe
+		classname	moveable
+		origin	20 0 32.25
+		model	domino_5
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	abc05239aa6e5ca2
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_6 {
+		id	ff1107c5e26a627a
+		classname	moveable
+		origin	60 0 32.25
+		model	domino_6
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	a62688e87f1d54b4
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_7 {
+		id	ac4ede70ddd739dd
+		classname	moveable
+		origin	100 0 32.25
+		model	domino_7
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	e3f93573130495db
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_8 {
+		id	f2dbce9203ac7ebe
+		classname	moveable
+		origin	140 0 32.25
+		model	domino_8
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	fbc2f800f6c3d2cf
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity domino_9 {
+		id	e186aada46413a94
+		classname	moveable
+		origin	180 0 32.25
+		model	domino_9
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	eb61c7f9a6aabbf8
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+}
