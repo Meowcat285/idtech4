@@ -1,12 +1,10 @@
 // for swimming, a brush with this on all sides
+
 material textures/physics/water {
-	water
-	translucent
-	twosided
-	noshadows
-	{
-		blend	blend
-		map		_white
-		color	0.1, 0.3, 0.5, 0.4
-	}
+	model		unlit
+	blend		translucent
+	color		0.1 0.3 0.5 0.4
+	twoSided	1
+	noShadows	1
+	water		1
 }

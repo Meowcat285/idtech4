@@ -578,13 +578,14 @@ static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawP
 	if ( RB_SetMaterial( surf, MODEL_GLOW, draw ) ) {
 		RB_SetMaterialParms( surf, parms );
 	} else {
-		// something that nobody can miss
-		backendImage_t *image = RB_FindImage( globalImages->defaultImage );
+		// a color that nobody can miss
+		backendImage_t *image = RB_FindImage( globalImages->whiteImage );
 		if ( image == NULL ) {
 			return;
 		}
 		draw.shader = SHADER_IMAGE;
 		draw.images = RB_GetImageBindings( *image );
+		parms.color[1] = 0.0f;
 	}
 	RB_AddDrawCall( draw, parms );
 	if ( draw.depthTest && shader->Coverage() == MC_TRANSLUCENT && shader->GetModel()->isLit ) {

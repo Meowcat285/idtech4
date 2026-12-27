@@ -1,0 +1,178 @@
+# Materials
+
+A material says how a surface looks and what it is made of. Materials are [decls](./Decls.md) in `.mtr` files in
+`materials/`, one per file:
+
+```
+material textures/base/crate {
+	model					pbr
+	baseColorMap			textures/base/crate.tga
+	normalMap				textures/base/crate_local.tga
+	roughnessMetallicMap	textures/base/crate_rough.tga
+	surfaceType				wood
+}
+```
+
+`model` selects the material model, which is the shader that calculates the color of the surface. The engine has two,
+and projects can [add their own](#your-own-models):
+
+| Model | |
+| --- | --- |
+| `pbr` | reflects light like the materials of glTF, with roughness and metal |
+| `unlit` | always has the same brightness, for lamps, screens, effects and images in GUIs |
+
+Two console commands list all settings with their defaults: `listMaterialModels pbr` for those of a model, and
+`listFields material` for those that all materials have. The console also warns about settings that don't exist.
+
+## Settings of `pbr`
+
+| Setting | Default | |
+| --- | --- | --- |
+| `baseColorMap`, `baseColor` | white | color of the surface. The alpha channel is for holes and transparency |
+| `normalMap`, `normalStrength` | flat, 1 | normal map, with the green channel pointing up as in OpenGL and glTF |
+| `roughnessMetallicMap` | white | roughness in the green channel and metal in the blue one, as in glTF |
+| `roughness` | 1 | from 0, smooth as a mirror, to 1, without highlights |
+| `metallic` | 0 | 1 for metal, 0 for everything else |
+| `emissiveMap`, `emissiveColor`, `emissiveStrength` | white, black, 1 | light that comes from the surface. It doesn't light other surfaces |
+
+The images are multiplied with the numbers. An image with metal in its blue channel therefore also needs `metallic 1`.
+
+There are no reflections of the surroundings yet, so metal looks almost black where no light shines on it.
+
+`unlit` has `colorMap`, `color` and `brightness`.
+
+## Settings of all materials
+
+| Setting | |
+| --- | --- |
+| `blend` | `opaque` (default), `masked` for holes, `translucent`, `add` or `multiply` |
+| `alphaTest` | with `blend masked`, the surface has holes where the alpha channel is below this (default: 0.5) |
+| `twoSided` | `1` makes it visible from behind |
+| `scale`, `rotate`, `scroll` | how often the images repeat, how far they are turned (1 is a full turn), and how far they are moved (1 is their whole size) |
+| `clamp`, `nearest` | `1` continues the edges of the images instead of repeating them, and shows their pixels as squares |
+| `vertexColor` | `1` multiplies the color with the colors of the vertexes. Decals need it to fade out |
+| `visible` | draws nothing while it is 0 |
+| `noShadows`, `noSelfShadow`, `noFog`, `noOverlays` | `1` turns these off for the surface |
+| `polygonOffset`, `sort` | for surfaces that are in the same place as others, and for those that are drawn in the wrong order |
+| `surfaceType` | `metal`, `stone`, `wood`, ... for sounds and effects |
+| `solid`, `water`, `ladder`, `playerclip`, ... | what the surface does in the game |
+
+`blend multiply` only works with models that don't need lights.
+
+## Numbers that change
+
+A number can also be an expression, which is calculated in each frame. Several of them need commas between them:
+
+```
+material textures/base/warning {
+	model		unlit
+	colorMap	textures/base/warning.tga
+	scroll		time * 0.1, 0
+	brightness	3 + 1.5 * sinTable[ time * 0.8 ]
+}
+```
+
+`time` is in seconds. `parm0` to `parm11` are the shader parameters of the entity, and scripts can change them. The
+first four are its color. Images in GUIs get their `matcolor` the same way:
+
+```
+material guis/button {
+	model		unlit
+	blend		translucent
+	colorMap	guis/button.tga
+	color		parm0, parm1, parm2, parm3
+}
+```
+
+## Your own models
+
+A material model is a file in `shaders/materials/` of the project, written in [Slang](https://shader-slang.org). Its
+name is the name of the model. This one is `shaders/materials/stripes.slang`:
+
+```
+module stripes;
+
+import material;
+
+public struct Model : IMaterialModel {
+	[Help( "Color of every other stripe" )]
+	[Color]
+	public float3			first = float3( 1.0, 1.0, 1.0 );
+
+	[Help( "Color of the others" )]
+	[Color]
+	public float3			second = float3( 0.1, 0.1, 0.1 );
+
+	[Help( "Width of two stripes, where 1 is the whole image" )]
+	[Range( 0.01, 1.0 )]
+	public float			width = 0.25;
+
+	[Help( "Scratches and dirt" )]
+	[ColorImage( "_white" )]
+	public Texture2D<float4>	dirtMap;
+
+	public void GetSurface( pixel_t pixel, inout surface_t surface ) {
+		let stripe = frac( pixel.texCoord.x / width ) < 0.5 ? first : second;
+
+		surface.baseColor = stripe * pixel.Sample( dirtMap ).rgb;
+		surface.roughness = 0.5;
+	}
+};
+```
+
+A material uses it like the ones of the engine:
+
+```
+material textures/base/barrier {
+	model	stripes
+	first	1 0.8 0
+	width	0.5
+}
+```
+
+- The struct has to be called `Model`. Its public fields are the settings of the materials, with their defaults.
+  They can be `float`, `float2`, `float3`, `float4`, `int`, `bool` and `Texture2D<float4>`.
+- `[Help]` and `[Range]` are for lists and editors. `[Color]` is for colors, which the shader then gets as linear ones.
+- An image needs `[ColorImage]`, `[NormalImage]` or `[DataImage]`, with the image that is used without the setting:
+  `_white`, `_black` or `_flat`.
+- `GetSurface` says what the surface is like at a pixel. The engine does the rest: light, shadows, fog, animated models
+  and blending.
+- `[Unlit]` before the struct is for models that don't need lights. They only set `surface.emissive` and `surface.alpha`.
+
+[material.slang](../base/shaders/material.slang) has everything that `pixel_t` and `surface_t` contain.
+[pbr.slang](../base/shaders/materials/pbr.slang) and [unlit.slang](../base/shaders/materials/unlit.slang) are the models
+of the engine. A project can replace them with a file of the same name.
+
+### Light
+
+A model can also have its own way to reflect light, for example for cartoons. This goes into the struct above:
+
+```
+	public override float3 GetLight( surface_t surface, float3 toLight, float3 toViewer ) {
+		let light = saturate( dot( surface.normal, toLight ) );
+
+		return surface.baseColor * ceil( light * 3.0 ) / 3.0;
+	}
+```
+
+The word `override` is needed. The engine calls the function for each light, and multiplies the result with the color
+and the shadow of the light.
+
+### Changes while the game runs
+
+The game loads a shader again when its file is saved, so the change is visible right away. If the shader has a mistake,
+the console shows the file and line, and the surfaces keep their last working one. `r_autoReloadShaders 0` turns this
+off, and `reloadShaders` loads all shaders again.
+
+Surfaces whose model never worked are magenta.
+
+## Materials with stages
+
+Materials without a `model` have the older format of the engine, with stages in braces. It still works, and it is needed
+for these:
+
+- fog and other lights
+- skies and other cube maps
+- particles that fade out where they touch a wall
+- mirrors and cameras
+- surfaces that are deformed, like flares

@@ -95,7 +95,8 @@ it the place for default settings and key bindings of the game.
 | Folder | |
 | --- | --- |
 | `def/` | `.def` files with entity definitions |
-| `materials/` | `.mtr` files with materials and tables |
+| `materials/` | `.mtr` files with [materials](./Materials.md) and tables |
+| `shaders/materials/` | the project's own [material models](./Materials.md#your-own-models), written in Slang |
 | `sound/` | `.sndshd` files with sound shaders, and the sounds |
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |
