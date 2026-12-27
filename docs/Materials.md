@@ -61,6 +61,20 @@ where no light shines on it.
 
 `blend multiply` only works with models that don't need lights.
 
+## Materials that share settings
+
+A material can inherit from another one. It then has all the settings of that one, and lists only what is different:
+
+```
+material textures/base/crate_red {
+	inherit		textures/base/crate
+	baseColor	0.8 0.1 0.1
+}
+```
+
+The other material can inherit from a third one. When a material changes, those that inherit from it change too.
+`description` and `editorImage` aren't inherited, and neither are the settings of materials with stages.
+
 ## Numbers that change
 
 A number can also be an expression, which is calculated in each frame. Several of them need commas between them:
@@ -163,7 +177,11 @@ material textures/base/barrier {
 
 - The struct has to be called `Model`. Its public fields are the settings of the materials, with their defaults.
   They can be `float`, `float2`, `float3`, `float4`, `int`, `bool` and `Texture2D<float4>`.
-- `[Help]` and `[Range]` are for lists and editors. `[Color]` is for colors, which the shader then gets as linear ones.
+- `[Help]`, `[Range]`, `[Group]` and `[Label]` are for lists and editors. `[Group( "Dirt" )]` is a heading for the
+  setting and all that follow it, and `[Label( "Dirt on top" )]` replaces the name that people see.
+- `[Choices( "dots;stripes" )]` gives names to the values of an `int` or an `enum`, starting with 0. A material then has
+  one of the names, like `pattern stripes`.
+- `[Color]` is for colors, which the shader then gets as linear ones.
 - An image needs `[ColorImage]`, `[NormalImage]` or `[DataImage]`, with the image that is used without the setting:
   `_white`, `_black` or `_flat`.
 - `GetSurface` says what the surface is like at a pixel. The engine does the rest: light, shadows, fog, animated models

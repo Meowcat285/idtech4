@@ -34,6 +34,7 @@ module pbr;
 import material;
 
 public struct Model : IMaterialModel {
+	[Group( "Color" )]
 	[Help( "The color of the surface. The alpha channel is for holes and transparency" )]
 	[ColorImage( "_white" )]
 	public Texture2D<float4>	baseColorMap;
@@ -42,6 +43,7 @@ public struct Model : IMaterialModel {
 	[Color]
 	public float4				baseColor = float4( 1.0, 1.0, 1.0, 1.0 );
 
+	[Group( "Bumps" )]
 	[Help( "Normal map" )]
 	[NormalImage( "_flat" )]
 	public Texture2D<float4>	normalMap;
@@ -50,6 +52,7 @@ public struct Model : IMaterialModel {
 	[Range( 0.0, 4.0 )]
 	public float				normalStrength = 1.0;
 
+	[Group( "Roughness and metal" )]
 	[Help( "Roughness in the green channel and metal in the blue one, like in glTF" )]
 	[DataImage( "_white" )]
 	public Texture2D<float4>	roughnessMetallicMap;
@@ -62,10 +65,12 @@ public struct Model : IMaterialModel {
 	[Range( 0.0, 1.0 )]
 	public float				metallic = 0.0;
 
+	[Group( "Ambient light" )]
 	[Help( "Darker in cracks and corners, where less light from everywhere gets in. Only the red channel" )]
 	[DataImage( "_white" )]
 	public Texture2D<float4>	occlusionMap;
 
+	[Group( "Glow" )]
 	[Help( "Where the surface glows" )]
 	[ColorImage( "_white" )]
 	public Texture2D<float4>	emissiveMap;

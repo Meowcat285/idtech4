@@ -45,6 +45,24 @@ public struct HelpAttribute {
 	string						text;
 };
 
+// what editors show for a setting. Without it, they make a readable name out of the one of the field
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct LabelAttribute {
+	string						text;
+};
+
+// a heading in editors, for this setting and the ones after it
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct GroupAttribute {
+	string						name;
+};
+
+// For an int or an enum. Materials have one of the names, and the shader gets its number. The first one is 0
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct ChoicesAttribute {
+	string						names;		// with semicolons between them
+};
+
 // the values that make sense
 [__AttributeUsage( _AttributeTargets.Var )]
 public struct RangeAttribute {
