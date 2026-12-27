@@ -43,6 +43,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "DeclDamage.h"
 #include "script/ScriptDecl.h"
 #include "script/ScriptThread.h"
+#include "script/ScriptTypes.h"
+
+SCRIPT_CONSTANTS( SIG_TOUCH, SIG_USE, SIG_TRIGGER, SIG_REMOVED, SIG_DAMAGE, SIG_BLOCKED, SIG_MOVER_POS1, SIG_MOVER_POS2,
+	SIG_MOVER_1TO2, SIG_MOVER_2TO1 )
 
 // a function that runs longer than this without waiting is stuck in a loop
 static const int MAX_SCRIPT_LINES	= 10000000;
@@ -1865,6 +1869,9 @@ void idScriptSystem::WriteScriptApi_f( const idCmdArgs &args ) {
 			text += va( "\t%s\n", type->GetEnumValueByIndex( j, NULL ) );
 		}
 	}
+
+	text += "\nConstants\n=========\n\n";
+	idScriptValueDef::GenerateConstants( text );
 
 	text += "\nTypes of functions\n==================\n\n";
 	for( i = 0; i < self.engine->GetFuncdefCount(); i++ ) {

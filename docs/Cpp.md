@@ -30,7 +30,7 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
 - **Entity types:** a class that inherits from `idEntity` or another entity class. Scripts get a class with the same
   name, so they can use it, inherit from it and replace its functions.
 - **Functions for scripts:** each event of the class is a script function with an upper case first letter. C++ functions
-  and variables can be used in scripts too, see [below](#functions-and-variables-for-scripts).
+  and variables can be used in scripts too, see [below](#functions-types-and-values-for-scripts).
 - **Keys:** `FIELD_TABLE` describes the keys that the entity definition and the map can set, for editors and `listFields`.
 - **Commands and CVars:** a static `idCVar` works in any file.
 - **Decl types:** a class that inherits from `idDecl`, see [below](#decl-types).
@@ -70,7 +70,7 @@ const idDeclWeapon *weapon = static_cast<const idDeclWeapon *>( declManager->Fin
 The numbers are given out when the engine starts, and can be different the next time or on another computer. Files and
 network messages need the name of the type instead, which `declManager->GetDeclNameFromType` returns.
 
-## Functions and variables for scripts
+## Functions, types and values for scripts
 
 `SCRIPT_FUNCTION` makes a function that scripts can call, and `SCRIPT_METHOD` one that belongs to a class. What scripts
 see is made from the C++ parameters, so there is nothing else to register. Both need `script/ScriptWrapper.h`:
@@ -118,6 +118,42 @@ END_SCRIPT_VARS( ExampleEntity )
 Some functions are easier to write as a script. With `SCRIPT_MIXIN( ExampleEntity )` in the C++ code, everything in the
 script code `mixin class ExampleEntity_Script` becomes a part of the class. `base/script/EngineClasses.as` does this for
 `idEntity` and `idAI`.
+
+A class or struct that isn't an entity is listed with the variables that scripts can use. The default constructor, the
+copy constructor, the assignment and the destructor come from C++, and other constructors are written like functions:
+
+```
+typedef struct {
+	idStr		label;
+	idVec3		origin;
+} waypoint_t;
+
+SCRIPT_TYPE( waypoint_t )
+	SCRIPT_MEMBER( label, label )
+	SCRIPT_MEMBER( origin, origin )
+END_SCRIPT_TYPE( waypoint_t )
+
+SCRIPT_CONSTRUCTOR( waypoint_t, ( const idStr &label, const idVec3 &origin ) ) {
+	waypoint_t result;
+	result.label = label;
+	result.origin = origin;
+	return result;
+}
+```
+
+Functions can then have the type `const waypoint_t &` as a parameter and return a `waypoint_t`. Enums and constants are
+listed by name, and scripts get the values that they have in C++:
+
+```
+SCRIPT_ENUM( mood_t, MOOD_CALM, MOOD_ANGRY )
+SCRIPT_CONSTANTS( WAYPOINT_RADIUS, WAYPOINT_HEIGHT )
+SCRIPT_CONSTANT( WAYPOINT_LIMIT, MAX_WAYPOINTS_PER_LEVEL )
+```
+
+`mood_t` is a type of its own in scripts, while constants are of the type `int`. `SCRIPT_CONSTANT` gives a value another
+name. A value that isn't listed can't be used in scripts, and the compiler reports a listed one that no longer exists.
+The comments in `script/ScriptTypes.h` and `script/ScriptWrapper.h` explain the rest, like objects that scripts only get
+pointers to.
 
 Events that return a bool have the return type `'b'`, as in `idEventDef EV_IsHigh( "isHigh", NULL, 'b' )`.
 

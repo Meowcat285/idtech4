@@ -306,6 +306,7 @@ void Script_GenerateClasses( idStr &source ) {
 	int i;
 
 	source.Clear();
+	idScriptValueDef::GenerateConstants( source );
 	idScriptFunctionDef::GenerateFunctions( source );
 	idDeclDamage::GenerateClass( source );
 

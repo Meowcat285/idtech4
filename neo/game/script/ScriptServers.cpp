@@ -82,28 +82,10 @@ SCRIPT_FUNCTION( idStr, GetServerPlayerName, ( int server, int player ) ) { retu
 SCRIPT_FUNCTION( int, GetServerPlayerPing, ( int server, int player ) ) { return NeedServerPlayer( server, player ).pings[ player ]; }
 
 SCRIPT_FUNCTION( bool, IsConnecting, ( void ) ) { return networkSystem->IsConnecting(); }
+SCRIPT_ENUM( connectionError_t, CONNECTION_OK, CONNECTION_BAD_ADDRESS, CONNECTION_NO_ANSWER, CONNECTION_SERVER_FULL,
+	CONNECTION_NOT_READY, CONNECTION_BAD_PASSWORD, CONNECTION_REFUSED, CONNECTION_BAD_VERSION, CONNECTION_KICKED,
+	CONNECTION_CLOSED, CONNECTION_LOST )
+
 SCRIPT_FUNCTION( connectionError_t, GetConnectionError, ( void ) ) { return networkSystem->GetConnectionError(); }
 SCRIPT_FUNCTION( idStr, GetConnectionErrorText, ( void ) ) { return networkSystem->GetConnectionErrorText(); }
 SCRIPT_FUNCTION( void, ClearConnectionError, ( void ) ) { networkSystem->ClearConnectionError(); }
-
-#define ERROR_VALUE( name )				Script_CheckResult( engine->RegisterEnumValue( "connectionError_t", #name, name ), #name )
-
-/*
-================
-Script_RegisterServerTypes
-================
-*/
-void Script_RegisterServerTypes( asIScriptEngine *engine ) {
-	Script_CheckResult( engine->RegisterEnum( "connectionError_t" ), "connectionError_t" );
-	ERROR_VALUE( CONNECTION_OK );
-	ERROR_VALUE( CONNECTION_BAD_ADDRESS );
-	ERROR_VALUE( CONNECTION_NO_ANSWER );
-	ERROR_VALUE( CONNECTION_SERVER_FULL );
-	ERROR_VALUE( CONNECTION_NOT_READY );
-	ERROR_VALUE( CONNECTION_BAD_PASSWORD );
-	ERROR_VALUE( CONNECTION_REFUSED );
-	ERROR_VALUE( CONNECTION_BAD_VERSION );
-	ERROR_VALUE( CONNECTION_KICKED );
-	ERROR_VALUE( CONNECTION_CLOSED );
-	ERROR_VALUE( CONNECTION_LOST );
-}
