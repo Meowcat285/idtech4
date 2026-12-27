@@ -52,6 +52,7 @@ public:
 	virtual bool			SetDefaultText( void );
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual void			FreeData( void );
 
 	const idMaterial *		RemapShaderBySkin( const idMaterial *shader ) const;

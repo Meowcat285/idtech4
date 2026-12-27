@@ -66,22 +66,21 @@ typedef bool (*getJointTransform_t)( void *model, const idJointMat *frame, const
 
 class idAFVector {
 public:
-	enum {
+	enum vectorType_t {
 		VEC_COORDS = 0,
 		VEC_JOINT,
 		VEC_BONECENTER,
 		VEC_BONEDIR
-	}						type;
+	};
+	vectorType_t			type;
 	idStr					joint1;
 	idStr					joint2;
 
 public:
 							idAFVector( void );
 
-	bool					Parse( idLexer &src );
+	bool					Parse( const char *text );
 	bool					Finish( const char *fileName, const getJointTransform_t GetJointTransform, const idJointMat *frame, void *model ) const;
-	bool					Write( idFile *f ) const;
-	const char *			ToString( idStr &str, const int precision = 8 );
 	const idVec3 &			ToVec3( void ) const { return vec; }
 	idVec3 &				ToVec3( void ) { return vec; }
 
@@ -146,7 +145,6 @@ public:
 };
 
 class idDeclAF : public idDecl {
-	friend class idAFFileManager;
 public:
 							idDeclAF( void );
 	virtual					~idDeclAF( void );
@@ -154,28 +152,17 @@ public:
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
+	virtual void			GetBlockTypes( const char *blockType, idStrList &types ) const;
 	virtual void			FreeData( void );
 
 	virtual void			Finish( const getJointTransform_t GetJointTransform, const idJointMat *frame, void *model ) const;
 
-	bool					Save( void );
-
-	void					NewBody( const char *name );
-	void					RenameBody( const char *oldName, const char *newName );
-	void					DeleteBody( const char *name );
-
-	void					NewConstraint( const char *name );
-	void					RenameConstraint( const char *oldName, const char *newName );
-	void					DeleteConstraint( const char *name );
-
 	static int				ContentsFromString( const char *str );
-	static const char *		ContentsToString( const int contents, idStr &str );
 
 	static declAFJointMod_t	JointModFromString( const char *str );
-	static const char *		JointModToString( declAFJointMod_t jointMod );
 
 public:
-	bool					modified;
 	idStr					model;
 	idStr					skin;
 	float					defaultLinearFriction;
@@ -197,27 +184,11 @@ public:
 	idList<idDeclAF_Constraint *>	constraints;
 
 private:
-	bool					ParseContents( idLexer &src, int &c ) const;
-	bool					ParseBody( idLexer &src );
-	bool					ParseFixed( idLexer &src );
-	bool					ParseBallAndSocketJoint( idLexer &src );
-	bool					ParseUniversalJoint( idLexer &src );
-	bool					ParseHinge( idLexer &src );
-	bool					ParseSlider( idLexer &src );
-	bool					ParseSpring( idLexer &src );
-	bool					ParseSettings( idLexer &src );
-
-	bool					WriteBody( idFile *f, const idDeclAF_Body &body ) const;
-	bool					WriteFixed( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteBallAndSocketJoint( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteUniversalJoint( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteHinge( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteSlider( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteSpring( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteConstraint( idFile *f, const idDeclAF_Constraint &c ) const;
-	bool					WriteSettings( idFile *f ) const;
-
-	bool					RebuildTextSource( void );
+	bool					ParseVector( const idDeclBlock &block, const char *key, idAFVector &vector ) const;
+	void					ParseSettings( const idDeclBlock &block );
+	bool					ParseBody( const idDeclBlock &block );
+	bool					ParseConstraint( const idDeclBlock &block, declAFConstraintType_t type );
+	bool					ParseBlocks( const idDeclBlock &block );
 };
 
 #endif /* !__DECLAF_H__ */

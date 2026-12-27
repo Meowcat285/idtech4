@@ -44,6 +44,27 @@ static const char *channelNames[ ANIM_NumAnimChannels ] = {
 	"all", "torso", "legs", "head", "eyelids"
 };
 
+FIELD_TABLE( idDeclModelDef )
+	FIELD_OPTIONS(	"inherit",					FIELD_DECL,		"",			"model to start with, everything else changes it", "model" )
+	FIELD_OPTIONS(	"mesh",						FIELD_FILE,		"",			"model file with the joints", "glb;gltf" )
+	FIELD_OPTIONS(	"skin",						FIELD_DECL,		"",			"skin of the model", "skin" )
+	FIELD(			"offset",					FIELD_VECTOR,	"0 0 0",	"moves the model from the origin of the entity" )
+	FIELD_LIST(		"remove",					FIELD_STRING,	"name of an inherited anim to leave out", "" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idDeclModelDef_Channel )
+	FIELD(			"joints",					FIELD_STRING,	"",			"joints that play their own anims, * adds all below a joint and - leaves one out" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idDeclModelDef_Anim )
+	FIELD_LIST(		"file",						FIELD_FILE,		"file with the anim, all files play at the same time", "glb;gltf" )
+	FIELD_LIST(		"frame",					FIELD_STRING,	"number of a frame and what happens there, like 10 sound step", "" )
+	FIELD(			"prevent_idle_override",	FIELD_BOOL,		"0",		"idle anims don't replace it" )
+	FIELD(			"random_cycle_start",		FIELD_BOOL,		"0",		"start at a random frame when it loops" )
+	FIELD(			"ai_no_turn",				FIELD_BOOL,		"0",		"characters don't turn while it plays" )
+	FIELD(			"anim_turn",				FIELD_BOOL,		"0",		"the anim turns the character" )
+END_FIELD_TABLE
+
 /***********************************************************************
 
 	idAnim
@@ -2373,43 +2394,145 @@ void idDeclModelDef::SetupJoints( int *numJoints, idJointMat **jointList, idBoun
 
 /*
 =====================
-idDeclModelDef::ParseAnim
+idDeclModelDef::GetBlockFields
 =====================
 */
-bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
-	int				i;
-	int				len;
-	idAnim			*anim;
-	const idMD5Anim	*md5anims[ ANIM_MaxSyncedAnims ];
-	const idMD5Anim	*md5anim;
-	idStr			alias;
-	idToken			realname;
-	idToken			token;
-	int				numAnims;
-	animFlags_t		flags;
+bool idDeclModelDef::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	if ( !blockType[0] ) {
+		return fields.AddTable( "idDeclModelDef" );
+	}
+	if ( idStr::Icmp( blockType, "channel" ) == 0 ) {
+		return fields.AddTable( "idDeclModelDef_Channel" );
+	}
+	return idStr::Icmp( blockType, "anim" ) == 0 && fields.AddTable( "idDeclModelDef_Anim" );
+}
 
-	numAnims = 0;
-	memset( md5anims, 0, sizeof( md5anims ) );
+/*
+=====================
+idDeclModelDef::GetBlockTypes
+=====================
+*/
+void idDeclModelDef::GetBlockTypes( const char *blockType, idStrList &types ) const {
+	if ( !blockType[0] ) {
+		types.Append( "channel" );
+		types.Append( "anim" );
+	}
+}
 
-	if( !src.ReadToken( &realname ) ) {
-		src.Warning( "Unexpected end of file" );
-		MakeDefault();
+/*
+=====================
+idDeclModelDef::ParseMesh
+=====================
+*/
+bool idDeclModelDef::ParseMesh( const char *fileName ) {
+	int					i;
+	int					num;
+	const idMD5Joint	*md5joint;
+	const idMD5Joint	*md5joints;
+
+	if ( !idGLTF::IsGLTFName( fileName ) ) {
+		gameLocal.Warning( "model '%s': invalid mesh '%s', only glTF models can be animated", GetName(), fileName );
 		return false;
 	}
-	alias = realname;
+	modelHandle = renderModelManager->FindModel( fileName );
+	if ( !modelHandle || modelHandle->IsDefaultModel() ) {
+		gameLocal.Warning( "model '%s': couldn't load mesh '%s'", GetName(), fileName );
+		return false;
+	}
 
-	for( i = 0; i < anims.Num(); i++ ) {
-		if ( !strcmp( anims[ i ]->FullName(), realname ) ) {
+	// get the number of joints
+	num = modelHandle->NumJoints();
+	if ( !num ) {
+		gameLocal.Warning( "model '%s': mesh '%s' has no joints", GetName(), fileName );
+	}
+
+	// set up the joint hierarchy
+	joints.SetGranularity( 1 );
+	joints.SetNum( num );
+	jointParents.SetNum( num );
+	channelJoints[0].SetNum( num );
+	md5joints = modelHandle->GetJoints();
+	md5joint = md5joints;
+	for( i = 0; i < num; i++, md5joint++ ) {
+		joints[i].channel = ANIMCHANNEL_ALL;
+		joints[i].num = static_cast<jointHandle_t>( i );
+		if ( md5joint->parent ) {
+			joints[i].parentNum = static_cast<jointHandle_t>( md5joint->parent - md5joints );
+		} else {
+			joints[i].parentNum = INVALID_JOINT;
+		}
+		jointParents[i] = joints[i].parentNum;
+		channelJoints[0][i] = i;
+	}
+	return true;
+}
+
+/*
+=====================
+idDeclModelDef::ParseChannel
+
+sets the channel for a group of joints
+=====================
+*/
+bool idDeclModelDef::ParseChannel( const idDeclBlock &block ) {
+	int						i;
+	int						num;
+	int						channel;
+	jointHandle_t			jointnum;
+	idList<jointHandle_t>	jointList;
+
+	for( channel = ANIMCHANNEL_ALL + 1; channel < ANIM_NumAnimChannels; channel++ ) {
+		if ( !idStr::Icmp( channelNames[ channel ], block.GetName() ) ) {
 			break;
 		}
 	}
-
-	if ( ( i < anims.Num() ) && ( i >= numDefaultAnims ) ) {
-		src.Warning( "Duplicate anim '%s'", realname.c_str() );
-		MakeDefault();
+	if ( channel >= ANIM_NumAnimChannels ) {
+		gameLocal.Warning( "model '%s': unknown channel '%s' in line %d", GetName(), block.GetName(), block.GetLine() );
 		return false;
 	}
 
+	GetJointList( block.GetString( "joints" ), jointList );
+
+	channelJoints[ channel ].SetNum( jointList.Num() );
+	for( num = i = 0; i < jointList.Num(); i++ ) {
+		jointnum = jointList[ i ];
+		if ( joints[ jointnum ].channel != ANIMCHANNEL_ALL ) {
+			gameLocal.Warning( "model '%s': joint '%s' assigned to multiple channels", GetName(), modelHandle->GetJointName( jointnum ) );
+			continue;
+		}
+		joints[ jointnum ].channel = channel;
+		channelJoints[ channel ][ num++ ] = jointnum;
+	}
+	channelJoints[ channel ].SetNum( num );
+	return true;
+}
+
+/*
+=====================
+idDeclModelDef::ParseAnim
+=====================
+*/
+bool idDeclModelDef::ParseAnim( const idDeclBlock &block, int numDefaultAnims ) {
+	int				i;
+	int				numAnims;
+	idAnim			*anim;
+	const idMD5Anim	*md5anims[ ANIM_MaxSyncedAnims ];
+	const idMD5Anim	*md5anim;
+	idStr			name;
+	idStr			alias;
+	animFlags_t		flags;
+
+	name = block.GetName();
+
+	for( i = 0; i < anims.Num(); i++ ) {
+		if ( !strcmp( anims[ i ]->FullName(), name ) ) {
+			break;
+		}
+	}
+	if ( i < anims.Num() && i >= numDefaultAnims ) {
+		gameLocal.Warning( "model '%s': there are two anims with the name '%s'", GetName(), name.c_str() );
+		return false;
+	}
 	if ( i < numDefaultAnims ) {
 		anim = anims[ i ];
 	} else {
@@ -2419,127 +2542,155 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 	}
 
 	// random anims end with a number.  find the numeric suffix of the animation.
-	len = alias.Length();
-	for( i = len - 1; i > 0; i-- ) {
-		if ( !isdigit( alias[ i ] ) ) {
+	for( i = name.Length() - 1; i > 0; i-- ) {
+		if ( !isdigit( name[ i ] ) ) {
 			break;
 		}
 	}
 
 	// check for zero length name, or a purely numeric name
 	if ( i <= 0 ) {
-		src.Warning( "Invalid animation name '%s'", alias.c_str() );
-		MakeDefault();
+		gameLocal.Warning( "model '%s': invalid anim name '%s' in line %d", GetName(), name.c_str(), block.GetLine() );
 		return false;
 	}
 
 	// remove the numeric suffix
+	alias = name;
 	alias.CapLength( i + 1 );
 
-	// parse the anims from the string
-	do {
-		if( !src.ReadToken( &token ) ) {
-			src.Warning( "Unexpected end of file" );
-			MakeDefault();
-			return false;
-		}
+	// all the files of an anim run at the same time
+	numAnims = 0;
+	memset( md5anims, 0, sizeof( md5anims ) );
+	for( i = block.FindValue( "file" ); i != -1; i = block.FindValue( "file", i ) ) {
+		const char *fileName = block.GetValue( i ).value;
 
-		// lookup the animation
-		md5anim = animationLib.GetAnim( token, modelHandle ? modelHandle->Name() : NULL );
+		md5anim = animationLib.GetAnim( fileName, modelHandle->Name() );
 		if ( !md5anim ) {
-			src.Warning( "Couldn't load anim '%s'", token.c_str() );
-			MakeDefault();
+			gameLocal.Warning( "model '%s': couldn't load anim '%s'", GetName(), fileName );
 			return false;
 		}
-
 		md5anim->CheckModelHierarchy( modelHandle );
 
-		if ( numAnims > 0 ) {
-			// make sure it's the same length as the other anims
-			if ( md5anim->Length() != md5anims[ 0 ]->Length() ) {
-				src.Warning( "Anim '%s' does not match length of anim '%s'", md5anim->Name(), md5anims[ 0 ]->Name() );
-				MakeDefault();
-				return false;
-			}
-		}
-
-		if ( numAnims >= ANIM_MaxSyncedAnims ) {
-			src.Warning( "Exceeded max synced anims (%d)", ANIM_MaxSyncedAnims );
-			MakeDefault();
+		if ( numAnims > 0 && md5anim->Length() != md5anims[ 0 ]->Length() ) {
+			gameLocal.Warning( "model '%s': anim '%s' does not match length of anim '%s'", GetName(), md5anim->Name(), md5anims[ 0 ]->Name() );
 			return false;
 		}
-
-		// add it to our list
-		md5anims[ numAnims ] = md5anim;
-		numAnims++;
-	} while ( src.CheckTokenString( "," ) );
-
+		if ( numAnims >= ANIM_MaxSyncedAnims ) {
+			gameLocal.Warning( "model '%s': anim '%s' has more than %d files", GetName(), name.c_str(), ANIM_MaxSyncedAnims );
+			return false;
+		}
+		md5anims[ numAnims++ ] = md5anim;
+	}
 	if ( !numAnims ) {
-		src.Warning( "No animation specified" );
-		MakeDefault();
+		gameLocal.Warning( "model '%s': anim '%s' has no file", GetName(), name.c_str() );
 		return false;
 	}
 
-	anim->SetAnim( this, realname, alias, numAnims, md5anims );
-	memset( &flags, 0, sizeof( flags ) );
+	anim->SetAnim( this, name, alias, numAnims, md5anims );
 
-	// parse any frame commands or animflags
-	if ( src.CheckTokenString( "{" ) ) {
-		while( 1 ) {
-			if( !src.ReadToken( &token ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
+	// create the frame commands
+	for( i = block.FindValue( "frame" ); i != -1; i = block.FindValue( "frame", i ) ) {
+		const declValue_t	&value = block.GetValue( i );
+		idLexer				src;
+		idToken				token;
+
+		src.LoadMemory( value.value, value.value.Length(), GetFileName(), value.line );
+		src.SetFlags( DECL_LEXER_FLAGS );
+		if ( !src.ReadToken( &token ) || token.type != TT_NUMBER || ( token.subtype & TT_FLOAT ) ) {
+			src.Warning( "expected a frame number and a command, but found '%s'", value.value.c_str() );
+			return false;
+		}
+
+		// put the command on the specified frame of the animation
+		const char *err = anim->AddFrameCommand( this, token.GetIntValue(), src, NULL );
+		if ( err ) {
+			src.Warning( "%s", err );
+			return false;
+		}
+	}
+
+	memset( &flags, 0, sizeof( flags ) );
+	flags.prevent_idle_override = block.GetBool( "prevent_idle_override" );
+	flags.random_cycle_start = block.GetBool( "random_cycle_start" );
+	flags.ai_no_turn = block.GetBool( "ai_no_turn" );
+	flags.anim_turn = block.GetBool( "anim_turn" );
+	anim->SetAnimFlags( flags );
+	return true;
+}
+
+/*
+================
+idDeclModelDef::ParseBlocks
+================
+*/
+bool idDeclModelDef::ParseBlocks( const idDeclBlock &block ) {
+	int		i, j;
+	int		numDefaultAnims;
+
+	// start with everything from another model
+	numDefaultAnims = 0;
+	if ( block.HasKey( "inherit" ) ) {
+		const char *name = block.GetString( "inherit" );
+		const idDeclModelDef *copy = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+		if ( !copy ) {
+			gameLocal.Warning( "model '%s' inherits from the unknown model '%s'", GetName(), name );
+		} else if ( copy->GetState() == DS_DEFAULTED ) {
+			gameLocal.Warning( "model '%s' inherits from '%s', which has errors", GetName(), name );
+			return false;
+		} else {
+			CopyDecl( copy );
+			numDefaultAnims = anims.Num();
+		}
+	}
+
+	for( i = block.FindValue( "remove" ); i != -1; i = block.FindValue( "remove", i ) ) {
+		const idStr &name = block.GetValue( i ).value;
+		const int numAnims = anims.Num();
+
+		for( j = anims.Num() - 1; j >= 0; j-- ) {
+			if ( name == anims[ j ]->Name() || name == anims[ j ]->FullName() ) {
+				delete anims[ j ];
+				anims.RemoveIndex( j );
+			}
+		}
+		if ( anims.Num() == numAnims ) {
+			gameLocal.Warning( "model '%s': there is no inherited anim '%s' to remove", GetName(), name.c_str() );
+			return false;
+		}
+		numDefaultAnims = anims.Num();
+	}
+
+	if ( block.HasKey( "skin" ) ) {
+		skin = declManager->FindSkin( block.GetString( "skin" ) );
+	}
+	block.GetFloats( "offset", offset.ToFloatPtr(), 3 );
+
+	if ( block.HasKey( "mesh" ) && !ParseMesh( block.GetString( "mesh" ) ) ) {
+		return false;
+	}
+	if ( !modelHandle && block.NumBlocks() ) {
+		gameLocal.Warning( "model '%s' has anims or channels but no mesh", GetName() );
+		return false;
+	}
+
+	for( i = 0; i < block.NumBlocks(); i++ ) {
+		const idDeclBlock &child = block.GetBlock( i );
+
+		if ( idStr::Icmp( child.GetType(), "channel" ) == 0 ) {
+			if ( !ParseChannel( child ) ) {
 				return false;
 			}
-			if ( token == "}" ) {
-				break;
-			}else if ( token == "prevent_idle_override" ) {
-				flags.prevent_idle_override = true;
-			} else if ( token == "random_cycle_start" ) {
-				flags.random_cycle_start = true;
-			} else if ( token == "ai_no_turn" ) {
-				flags.ai_no_turn = true;
-			} else if ( token == "anim_turn" ) {
-				flags.anim_turn = true;
-			} else if ( token == "frame" ) {
-				// create a frame command
-				int			framenum;
-				const char	*err;
-
-				// make sure we don't have any line breaks while reading the frame command so the error line # will be correct
-				if ( !src.ReadTokenOnLine( &token ) ) {
-					src.Warning( "Missing frame # after 'frame'" );
-					MakeDefault();
-					return false;
-				}
-				if ( token.type == TT_PUNCTUATION && token == "-" ) {
-					src.Warning( "Invalid frame # after 'frame'" );
-					MakeDefault();
-					return false;
-				} else if ( token.type != TT_NUMBER || token.subtype == TT_FLOAT ) {
-					src.Error( "expected integer value, found '%s'", token.c_str() );
-				}
-
-				// get the frame number
-				framenum = token.GetIntValue();
-
-				// put the command on the specified frame of the animation
-				err = anim->AddFrameCommand( this, framenum, src, NULL );
-				if ( err ) {
-					src.Warning( "%s", err );
-					MakeDefault();
-					return false;
-				}
-			} else {
-				src.Warning( "Unknown command '%s'", token.c_str() );
-				MakeDefault();
+		} else if ( idStr::Icmp( child.GetType(), "anim" ) == 0 ) {
+			if ( !ParseAnim( child, numDefaultAnims ) ) {
 				return false;
 			}
 		}
 	}
 
-	// set the flags
-	anim->SetAnimFlags( flags );
+	// shrink the anim list down to save space
+	anims.SetGranularity( 1 );
+	anims.SetNum( anims.Num() );
+
 	return true;
 }
 
@@ -2549,242 +2700,17 @@ idDeclModelDef::Parse
 ================
 */
 bool idDeclModelDef::Parse( const char *text, const int textLength ) {
-	const bool ok = ParseText( text, textLength );
+	idDeclBlock block;
+
+	const bool ok = ParseBlock( text, textLength, block ) && ParseBlocks( block );
 
 	// all the animations have been loaded
 	animationLib.FreeSources();
 
-	return ok;
-}
-
-/*
-================
-idDeclModelDef::ParseText
-================
-*/
-bool idDeclModelDef::ParseText( const char *text, const int textLength ) {
-	int					i;
-	int					num;
-	idStr				filename;
-	const idMD5Joint	*md5joint;
-	const idMD5Joint	*md5joints;
-	idLexer				src;
-	idToken				token;
-	idToken				token2;
-	idStr				jointnames;
-	int					channel;
-	jointHandle_t		jointnum;
-	idList<jointHandle_t> jointList;
-	int					numDefaultAnims;
-
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
-
-	numDefaultAnims = 0;
-	while( 1 ) {
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
-
-		if ( !token.Icmp( "}" ) ) {
-			break;
-		}
-
-		if ( token == "inherit" ) {
-			if( !src.ReadToken( &token2 ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
-				return false;
-			}
-
-			const idDeclModelDef *copy = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, token2, false ) );
-			if ( !copy ) {
-				common->Warning( "Unknown model definition '%s'", token2.c_str() );
-			} else if ( copy->GetState() == DS_DEFAULTED ) {
-				common->Warning( "inherited model definition '%s' defaulted", token2.c_str() );
-				MakeDefault();
-				return false;
-			} else {
-				CopyDecl( copy );
-				numDefaultAnims = anims.Num();
-			}
-		} else if ( token == "skin" ) {
-			if( !src.ReadToken( &token2 ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
-				return false;
-			}
-			skin = declManager->FindSkin( token2 );
-			if ( !skin ) {
-				src.Warning( "Skin '%s' not found", token2.c_str() );
-				MakeDefault();
-				return false;
-			}
-		} else if ( token == "mesh" ) {
-			if( !src.ReadToken( &token2 ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
-				return false;
-			}
-			filename = token2;
-			if ( !idGLTF::IsGLTFName( filename ) ) {
-				src.Warning( "Invalid model '%s', only glTF models can be animated", filename.c_str() );
-				MakeDefault();
-				return false;
-			}
-			modelHandle = renderModelManager->FindModel( filename );
-			if ( !modelHandle ) {
-				src.Warning( "Model '%s' not found", filename.c_str() );
-				MakeDefault();
-				return false;
-			}
-
-			if ( modelHandle->IsDefaultModel() ) {
-				src.Warning( "Model '%s' defaulted", filename.c_str() );
-				MakeDefault();
-				return false;
-			}
-
-			// get the number of joints
-			num = modelHandle->NumJoints();
-			if ( !num ) {
-				src.Warning( "Model '%s' has no joints", filename.c_str() );
-			}
-
-			// set up the joint hierarchy
-			joints.SetGranularity( 1 );
-			joints.SetNum( num );
-			jointParents.SetNum( num );
-			channelJoints[0].SetNum( num );
-			md5joints = modelHandle->GetJoints();
-			md5joint = md5joints;
-			for( i = 0; i < num; i++, md5joint++ ) {
-				joints[i].channel = ANIMCHANNEL_ALL;
-				joints[i].num = static_cast<jointHandle_t>( i );
-				if ( md5joint->parent ) {
-					joints[i].parentNum = static_cast<jointHandle_t>( md5joint->parent - md5joints );
-				} else {
-					joints[i].parentNum = INVALID_JOINT;
-				}
-				jointParents[i] = joints[i].parentNum;
-				channelJoints[0][i] = i;
-			}
-		} else if ( token == "remove" ) {
-			// removes any anims whos name matches
-			if( !src.ReadToken( &token2 ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
-				return false;
-			}
-			num = 0;
-			for( i = 0; i < anims.Num(); i++ ) {
-				if ( ( token2 == anims[ i ]->Name() ) || ( token2 == anims[ i ]->FullName() ) ) {
-					delete anims[ i ];
-					anims.RemoveIndex( i );
-					if ( i >= numDefaultAnims ) {
-						src.Warning( "Anim '%s' was not inherited.  Anim should be removed from the model def.", token2.c_str() );
-						MakeDefault();
-						return false;
-					}
-					i--;
-					numDefaultAnims--;
-					num++;
-					continue;
-				}
-			}
-			if ( !num ) {
-				src.Warning( "Couldn't find anim '%s' to remove", token2.c_str() );
-				MakeDefault();
-				return false;
-			}
-		} else if ( token == "anim" ) {
-			if ( !modelHandle ) {
-				src.Warning( "Must specify mesh before defining anims" );
-				MakeDefault();
-				return false;
-			}
-			if ( !ParseAnim( src, numDefaultAnims ) ) {
-				MakeDefault();
-				return false;
-			}
-		} else if ( token == "offset" ) {
-			if ( !src.Parse1DMatrix( 3, offset.ToFloatPtr() ) ) {
-				src.Warning( "Expected vector following 'offset'" );
-				MakeDefault();
-				return false;
-			}
-		} else if ( token == "channel" ) {
-			if ( !modelHandle ) {
-				src.Warning( "Must specify mesh before defining channels" );
-				MakeDefault();
-				return false;
-			}
-
-			// set the channel for a group of joints
-			if( !src.ReadToken( &token2 ) ) {
-				src.Warning( "Unexpected end of file" );
-				MakeDefault();
-				return false;
-			}
-			if ( !src.CheckTokenString( "(" ) ) {
-				src.Warning( "Expected { after '%s'\n", token2.c_str() );
-				MakeDefault();
-				return false;
-			}
-
-			for( i = ANIMCHANNEL_ALL + 1; i < ANIM_NumAnimChannels; i++ ) {
-				if ( !idStr::Icmp( channelNames[ i ], token2 ) ) {
-					break;
-				}
-			}
-
-			if ( i >= ANIM_NumAnimChannels ) {
-				src.Warning( "Unknown channel '%s'", token2.c_str() );
-				MakeDefault();
-				return false;
-			}
-
-			channel = i;
-			jointnames = "";
-
-			while( !src.CheckTokenString( ")" ) ) {
-				if( !src.ReadToken( &token2 ) ) {
-					src.Warning( "Unexpected end of file" );
-					MakeDefault();
-					return false;
-				}
-				jointnames += token2;
-				if ( ( token2 != "*" ) && ( token2 != "-" ) ) {
-					jointnames += " ";
-				}
-			}
-
-			GetJointList( jointnames, jointList );
-
-			channelJoints[ channel ].SetNum( jointList.Num() );
-			for( num = i = 0; i < jointList.Num(); i++ ) {
-				jointnum = jointList[ i ];
-				if ( joints[ jointnum ].channel != ANIMCHANNEL_ALL ) {
-					src.Warning( "Joint '%s' assigned to multiple channels", modelHandle->GetJointName( jointnum ) );
-					continue;
-				}
-				joints[ jointnum ].channel = channel;
-				channelJoints[ channel ][ num++ ] = jointnum;
-			}
-			channelJoints[ channel ].SetNum( num );
-		} else {
-			src.Warning( "unknown token '%s'", token.c_str() );
-			MakeDefault();
-			return false;
-		}
+	if ( !ok ) {
+		MakeDefault();
 	}
-
-	// shrink the anim list down to save space
-	anims.SetGranularity( 1 );
-	anims.SetNum( anims.Num() );
-
-	return true;
+	return ok;
 }
 
 /*

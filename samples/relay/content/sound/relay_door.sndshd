@@ -2,5 +2,5 @@ sound relay_door {
 	volume			-4
 	minDistance		5
 	maxDistance		40
-	sound/relay/door.wav
+	sample			sound/relay/door.wav
 }

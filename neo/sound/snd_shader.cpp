@@ -31,6 +31,36 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sound/snd_local.h"
 
+FIELD_TABLE( idSoundShader )
+	FIELD_LIST(		"sample",			FIELD_FILE,		"sound file, one of them is picked at random", "wav;ogg" )
+	FIELD_LIST(		"leadin",			FIELD_FILE,		"sound file that plays once before a looping sound", "wav;ogg" )
+	FIELD(			"description",		FIELD_STRING,	"",		"note for editors" )
+	FIELD(			"volume",			FIELD_FLOAT,	"1",	"volume in decibels" )
+	FIELD(			"leadinVolume",		FIELD_FLOAT,	"0",	"volume of the leadin in decibels, 0 for the normal one" )
+	FIELD(			"minDistance",		FIELD_FLOAT,	"1",	"distance in meters up to which it has its full volume" )
+	FIELD(			"maxDistance",		FIELD_FLOAT,	"10",	"distance in meters from which it can't be heard" )
+	FIELD(			"shakes",			FIELD_FLOAT,	"0",	"how strongly its loudness shakes the screen" )
+	FIELD_RANGE(	"soundClass",		FIELD_INT,		"0",	"group of sounds that can be faded together", 0.0f, SOUND_MAX_CLASSES - 1 )
+	FIELD(			"minSamples",		FIELD_INT,		"0",	"number of samples to keep if s_maxSoundsPerShader is lower" )
+	FIELD_OPTIONS(	"altSound",			FIELD_DECL,		"",		"sound of a light when it is broken", "sound" )
+	FIELD(			"looping",			FIELD_BOOL,		"0",	"repeat until it is stopped" )
+	FIELD(			"playonce",			FIELD_BOOL,		"0",	"never repeat, also on speakers that loop" )
+	FIELD(			"no_dups",			FIELD_BOOL,		"0",	"don't pick the same sample twice in a row" )
+	FIELD(			"no_flicker",		FIELD_BOOL,		"0",	"doesn't change lights that follow the sound" )
+	FIELD(			"no_occlusion",		FIELD_BOOL,		"0",	"goes straight through walls" )
+	FIELD(			"global",			FIELD_BOOL,		"0",	"same volume everywhere" )
+	FIELD(			"omnidirectional",	FIELD_BOOL,		"0",	"same volume from all speakers" )
+	FIELD(			"unclamped",		FIELD_BOOL,		"0",	"don't limit the volume" )
+	FIELD(			"private",			FIELD_BOOL,		"0",	"only the player who makes it hears it" )
+	FIELD(			"antiPrivate",		FIELD_BOOL,		"0",	"everyone but the player who makes it hears it" )
+	FIELD(			"mask_left",		FIELD_BOOL,		"0",	"play from the left speaker, without any mask it plays from all" )
+	FIELD(			"mask_right",		FIELD_BOOL,		"0",	"play from the right speaker" )
+	FIELD(			"mask_center",		FIELD_BOOL,		"0",	"play from the center speaker" )
+	FIELD(			"mask_backleft",	FIELD_BOOL,		"0",	"play from the back left speaker" )
+	FIELD(			"mask_backright",	FIELD_BOOL,		"0",	"play from the back right speaker" )
+	FIELD(			"mask_lfe",			FIELD_BOOL,		"0",	"play from the subwoofer" )
+END_FIELD_TABLE
+
 /*
 ===============
 idSoundShader::Init
@@ -38,7 +68,6 @@ idSoundShader::Init
 */
 void idSoundShader::Init( void ) {
 	desc = "<no description>";
-	errorDuringParse = false;
 	onDemand = false;
 	numEntries = 0;
 	numLeadins = 0;
@@ -99,7 +128,7 @@ bool idSoundShader::SetDefaultText( void ) {
 		idStr::snPrintf( generated, sizeof( generated ),
 						"sound %s // IMPLICITLY GENERATED\n"
 						"{\n"
-						"%s\n"
+						"sample \"%s\"\n"
 						"}\n", GetName(), wavname.c_str() );
 		SetText( generated );
 		return true;
@@ -116,8 +145,47 @@ DefaultDefinition
 const char *idSoundShader::DefaultDefinition() const {
 	return
 		"{\n"
-	"\t"	"_default.wav\n"
+	"\t"	"sample _default.wav\n"
 		"}";
+}
+
+/*
+===============
+idSoundShader::GetBlockFields
+===============
+*/
+bool idSoundShader::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	return !blockType[0] && fields.AddTable( "idSoundShader" );
+}
+
+/*
+===============
+idSoundShader::FindSample
+
+  voices are in a folder for each language
+===============
+*/
+idSoundSample *idSoundShader::FindSample( const char *name ) const {
+	idStr fileName = name;
+
+	fileName.BackSlashesToSlashes();
+	idStr lang = cvarSystem->GetCVarString( "sys_lang" );
+	if ( lang.Icmp( "english" ) != 0 && fileName.Find( "sound/vo/", false ) >= 0 ) {
+		idStr work = fileName;
+		work.ToLower();
+		work.StripLeading( "sound/vo/" );
+		work = va( "sound/vo/%s/%s", lang.c_str(), work.c_str() );
+		if ( fileSystem->ReadFile( work, NULL, NULL ) > 0 ) {
+			fileName = work;
+		} else {
+			// also try to find it with the .ogg extension
+			work.SetFileExtension( ".ogg" );
+			if ( fileSystem->ReadFile( work, NULL, NULL ) > 0 ) {
+				fileName = work;
+			}
+		}
+	}
+	return soundSystemLocal.soundCache->FindSound( fileName, onDemand );
 }
 
 /*
@@ -128,37 +196,34 @@ idSoundShader::Parse
 ===============
 */
 bool idSoundShader::Parse( const char *text, const int textLength ) {
-	idLexer	src;
-
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
-
-	// deeper functions can set this, which will cause MakeDefault() to be called at the end
-	errorDuringParse = false;
-
-	if ( !ParseShader( src ) || errorDuringParse ) {
-		MakeDefault();
-		return false;
-	}
-	return true;
-}
-
-/*
-===============
-idSoundShader::ParseShader
-===============
-*/
-bool idSoundShader::ParseShader( idLexer &src ) {
+	static const struct {
+		const char *	key;
+		int				flag;
+	} flags[] = {
+		{ "no_dups",			SSF_NO_DUPS },
+		{ "no_flicker",			SSF_NO_FLICKER },
+		{ "looping",			SSF_LOOPING },
+		{ "no_occlusion",		SSF_NO_OCCLUSION },
+		{ "private",			SSF_PRIVATE_SOUND },
+		{ "antiPrivate",		SSF_ANTI_PRIVATE_SOUND },
+		{ "playonce",			SSF_PLAY_ONCE },
+		{ "global",				SSF_GLOBAL },
+		{ "unclamped",			SSF_UNCLAMPED },
+		{ "omnidirectional",	SSF_OMNIDIRECTIONAL }
+	};
+	static const struct {
+		const char *	key;
+		int				speaker;
+	} speakers[] = {
+		{ "mask_center",		SPEAKER_CENTER },
+		{ "mask_left",			SPEAKER_LEFT },
+		{ "mask_right",			SPEAKER_RIGHT },
+		{ "mask_backright",		SPEAKER_BACKRIGHT },
+		{ "mask_backleft",		SPEAKER_BACKLEFT },
+		{ "mask_lfe",			SPEAKER_LFE }
+	};
+	idDeclBlock	block;
 	int			i;
-	idToken		token;
-
-	parms.minDistance = 1;
-	parms.maxDistance = 10;
-	parms.volume = 1;
-	parms.shakes = 0;
-	parms.soundShaderFlags = 0;
-	parms.soundClass = 0;
 
 	speakerMask = 0;
 	altSound = NULL;
@@ -170,194 +235,56 @@ bool idSoundShader::ParseShader( idLexer &src ) {
 	numEntries = 0;
 	numLeadins = 0;
 
+	if ( !ParseBlock( text, textLength, block ) ) {
+		MakeDefault();
+		return false;
+	}
+
 	int	maxSamples = idSoundSystemLocal::s_maxSoundsPerShader.GetInteger();
 	if ( com_makingBuild.GetBool() || maxSamples <= 0 || maxSamples > SOUND_MAX_LIST_WAVS ) {
 		maxSamples = SOUND_MAX_LIST_WAVS;
 	}
+	if ( block.HasKey( "minSamples" ) ) {
+		maxSamples = idMath::ClampInt( block.GetInt( "minSamples" ), SOUND_MAX_LIST_WAVS, maxSamples );
+	}
 
-	while ( 1 ) {
-		if ( !src.ExpectAnyToken( &token ) ) {
-			return false;
-		}
-		// end of definition
-		else if ( token == "}" ) {
-			break;
-		}
-		// minimum number of sounds
-		else if ( !token.Icmp( "minSamples" ) ) {
-			maxSamples = idMath::ClampInt( src.ParseInt(), SOUND_MAX_LIST_WAVS, maxSamples );
-		}
-		// description
-		else if ( !token.Icmp( "description" ) ) {
-			src.ReadTokenOnLine( &token );
-			desc = token.c_str();
-		}
-		// mindistance
-		else if ( !token.Icmp( "mindistance" ) ) {
-			parms.minDistance = src.ParseFloat();
-		}
-		// maxdistance
-		else if ( !token.Icmp( "maxdistance" ) ) {
-			parms.maxDistance = src.ParseFloat();
-		}
-		// shakes screen
-		else if ( !token.Icmp( "shakes" ) ) {
-			src.ExpectAnyToken( &token );
-			if ( token.type == TT_NUMBER ) {
-				parms.shakes = token.GetFloatValue();
-			} else {
-				src.UnreadToken( &token );
-				parms.shakes = 1.0f;
-			}
-		}
-		// reverb
-		else if ( !token.Icmp( "reverb" ) ) {
-			src.ParseFloat();
-			if ( !src.ExpectTokenString( "," ) ) {
-				src.FreeSource();
-				return false;
-			}
-			src.ParseFloat();
-			// no longer supported
-		}
-		// volume
-		else if ( !token.Icmp( "volume" ) ) {
-			parms.volume = src.ParseFloat();
-		}
-		// leadinVolume is used to allow light breaking leadin sounds to be much louder than the broken loop
-		else if ( !token.Icmp( "leadinVolume" ) ) {
-			leadinVolume = src.ParseFloat();
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_center" ) ) {
-			speakerMask |= 1<<SPEAKER_CENTER;
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_left" ) ) {
-			speakerMask |= 1<<SPEAKER_LEFT;
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_right" ) ) {
-			speakerMask |= 1<<SPEAKER_RIGHT;
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_backright" ) ) {
-			speakerMask |= 1<<SPEAKER_BACKRIGHT;
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_backleft" ) ) {
-			speakerMask |= 1<<SPEAKER_BACKLEFT;
-		}
-		// speaker mask
-		else if ( !token.Icmp( "mask_lfe" ) ) {
-			speakerMask |= 1<<SPEAKER_LFE;
-		}
-		// soundClass
-		else if ( !token.Icmp( "soundClass" ) ) {
-			parms.soundClass = src.ParseInt();
-			if ( parms.soundClass < 0 || parms.soundClass >= SOUND_MAX_CLASSES ) {
-				src.Warning( "SoundClass out of range" );
-				return false;
-			}
-		}
-		// altSound
-		else if ( !token.Icmp( "altSound" ) ) {
-			if ( !src.ExpectAnyToken( &token ) ) {
-				return false;
-			}
-			altSound = declManager->FindSound( token.c_str() );
-		}
-		// ordered
-		else if ( !token.Icmp( "ordered" ) ) {
-			// no longer supported
-		}
-		// no_dups
-		else if ( !token.Icmp( "no_dups" ) ) {
-			parms.soundShaderFlags |= SSF_NO_DUPS;
-		}
-		// no_flicker
-		else if ( !token.Icmp( "no_flicker" ) ) {
-			parms.soundShaderFlags |= SSF_NO_FLICKER;
-		}
-		// plain
-		else if ( !token.Icmp( "plain" ) ) {
-			// no longer supported
-		}
-		// looping
-		else if ( !token.Icmp( "looping" ) ) {
-			parms.soundShaderFlags |= SSF_LOOPING;
-		}
-		// no occlusion
-		else if ( !token.Icmp( "no_occlusion" ) ) {
-			parms.soundShaderFlags |= SSF_NO_OCCLUSION;
-		}
-		// private
-		else if ( !token.Icmp( "private" ) ) {
-			parms.soundShaderFlags |= SSF_PRIVATE_SOUND;
-		}
-		// antiPrivate
-		else if ( !token.Icmp( "antiPrivate" ) ) {
-			parms.soundShaderFlags |= SSF_ANTI_PRIVATE_SOUND;
-		}
-		// once
-		else if ( !token.Icmp( "playonce" ) ) {
-			parms.soundShaderFlags |= SSF_PLAY_ONCE;
-		}
-		// global
-		else if ( !token.Icmp( "global" ) ) {
-			parms.soundShaderFlags |= SSF_GLOBAL;
-		}
-		// unclamped
-		else if ( !token.Icmp( "unclamped" ) ) {
-			parms.soundShaderFlags |= SSF_UNCLAMPED;
-		}
-		// omnidirectional
-		else if ( !token.Icmp( "omnidirectional" ) ) {
-			parms.soundShaderFlags |= SSF_OMNIDIRECTIONAL;
-		}
-		// onDemand can't be a parms, because we must track all references and overrides would confuse it
-		else if ( !token.Icmp( "onDemand" ) ) {
-			// no longer loading sounds on demand
-			//onDemand = true;
-		}
+	desc = block.GetString( "description" );
+	parms.minDistance = block.GetFloat( "minDistance", 1.0f );
+	parms.maxDistance = block.GetFloat( "maxDistance", 10.0f );
+	parms.volume = block.GetFloat( "volume", 1.0f );
+	parms.shakes = block.GetFloat( "shakes" );
+	// allows light breaking leadin sounds to be much louder than the broken loop
+	leadinVolume = block.GetFloat( "leadinVolume" );
 
-		// the wave files
-		else if ( !token.Icmp( "leadin" ) ) {
-			// add to the leadin list
-			if ( !src.ReadToken( &token ) ) {
-				src.Warning( "Expected sound after leadin" );
-				return false;
-			}
-			if ( soundSystemLocal.soundCache && numLeadins < maxSamples ) {
-				leadins[ numLeadins ] = soundSystemLocal.soundCache->FindSound( token.c_str(), onDemand );
-				numLeadins++;
-			}
-		} else if ( token.Find( ".wav", false ) != -1 || token.Find( ".ogg", false ) != -1 ) {
-			// add to the wav list
-			if ( soundSystemLocal.soundCache && numEntries < maxSamples ) {
-				token.BackSlashesToSlashes();
-				idStr lang = cvarSystem->GetCVarString( "sys_lang" );
-				if ( lang.Icmp( "english" ) != 0 && token.Find( "sound/vo/", false ) >= 0 ) {
-					idStr work = token;
-					work.ToLower();
-					work.StripLeading( "sound/vo/" );
-					work = va( "sound/vo/%s/%s", lang.c_str(), work.c_str() );
-					if ( fileSystem->ReadFile( work, NULL, NULL ) > 0 ) {
-						token = work;
-					} else {
-						// also try to find it with the .ogg extension
-						work.SetFileExtension( ".ogg" );
-						if ( fileSystem->ReadFile( work, NULL, NULL ) > 0 ) {
-							token = work;
-						}
-					}
-				}
-				entries[ numEntries ] = soundSystemLocal.soundCache->FindSound( token.c_str(), onDemand );
-				numEntries++;
-			}
-		} else {
-			src.Warning( "unknown token '%s'", token.c_str() );
-			return false;
+	parms.soundClass = block.GetInt( "soundClass" );
+	if ( parms.soundClass < 0 || parms.soundClass >= SOUND_MAX_CLASSES ) {
+		common->Warning( "sound '%s': soundClass has to be from 0 to %d", GetName(), SOUND_MAX_CLASSES - 1 );
+		MakeDefault();
+		return false;
+	}
+
+	parms.soundShaderFlags = 0;
+	for( i = 0; i < (int)( sizeof( flags ) / sizeof( flags[0] ) ); i++ ) {
+		if ( block.GetBool( flags[i].key ) ) {
+			parms.soundShaderFlags |= flags[i].flag;
+		}
+	}
+	for( i = 0; i < (int)( sizeof( speakers ) / sizeof( speakers[0] ) ); i++ ) {
+		if ( block.GetBool( speakers[i].key ) ) {
+			speakerMask |= 1 << speakers[i].speaker;
+		}
+	}
+
+	if ( block.HasKey( "altSound" ) ) {
+		altSound = declManager->FindSound( block.GetString( "altSound" ) );
+	}
+
+	if ( soundSystemLocal.soundCache ) {
+		for( i = block.FindValue( "leadin" ); i != -1 && numLeadins < maxSamples; i = block.FindValue( "leadin", i ) ) {
+			leadins[ numLeadins++ ] = FindSample( block.GetValue( i ).value );
+		}
+		for( i = block.FindValue( "sample" ); i != -1 && numEntries < maxSamples; i = block.FindValue( "sample", i ) ) {
+			entries[ numEntries++ ] = FindSample( block.GetValue( i ).value );
 		}
 	}
 

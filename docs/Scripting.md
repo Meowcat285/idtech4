@@ -238,6 +238,74 @@ class RelayMap : idWorldspawn {
 A trigger with `"call" "PowerUp"` starts that function in a thread. GUIs do the same with `runScript`. If the class of
 the worldspawn has no function with that name, they use a global one.
 
+## Decl types
+
+A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys:
+
+```
+class FireMode {
+	idStr		name;
+
+	[field "shots per second" min 0]
+	float		rate = 1;
+}
+
+class WeaponDef : idDecl {
+	[field "health that a hit takes" min 0]
+	int			damage = 10;
+
+	[field "sounds of a shot, one is picked at random" decl "sound"]
+	array<idStr> sound;
+
+	[field "definition of the weapon it can be upgraded to"]
+	WeaponDef@	upgrade;
+
+	[field "ways to fire"]
+	array<FireMode@> mode;
+}
+```
+
+The decls are in `.decl` files in `decls/`, in the [common format](./Decls.md):
+
+```
+WeaponDef pistol {
+	damage 25
+	sound pistol_shot1
+	sound pistol_shot2
+	upgrade rifle
+
+	mode "burst" {
+		rate 10
+	}
+}
+```
+
+```
+WeaponDef@ pistol = cast<WeaponDef>( FindDecl( "WeaponDef", "pistol" ) );
+```
+
+These types can be fields of a decl, in addition to those of entities:
+
+| Type | Key |
+| --- | --- |
+| a handle to a decl class | the name of a decl. Entity classes can have these fields too |
+| `array` of any type except a handle to a class | repeated, with one entry per line |
+| `array` of handles to a class | a block for each object, with the fields of the class. If the class has an `idStr name`, it gets the name of the block |
+
+Decls exist without a map, so they can't hold entities.
+
+| Function | |
+| --- | --- |
+| `idDecl@ FindDecl( type, name )` | null if there is no such decl |
+| `int GetNumDecls( type )`, `idDecl@ GetDecl( type, index )` | for lists of all decls of a type. `GetDecl` can return null for a decl that was removed from its file |
+| `const idStr GetName()` | name of a decl |
+
+Everyone who asks for a decl gets the same object, so a change to it is visible everywhere, and savegames only store its
+name. `reloadDecls` reads changed files and sets the new values in the same objects.
+
+Global variables can't call `FindDecl` for their first value, because the scripts are compiled before the decls are
+read. An `abstract` class isn't a type, but others can inherit its fields.
+
 ## Threads
 
 A thread can stop for a while and go on in a later frame. `Main`, functions that triggers call, and functions that are
@@ -316,7 +384,8 @@ its default value gets the new default, and one that was changed keeps its value
 | `reloadScripts` | compiles the scripts again |
 | `listScriptThreads` | all threads and what they are waiting for |
 | `listScriptClasses` | the entity classes of the project |
-| `listFields <entityDef>` | all keys that an entity type can have |
+| `listFields <entityDef>`, `listFields <decl type> [block]` | all keys that an entity type or a decl type can have |
+| `reloadDecls` | reads the decl files that changed |
 | `writeScriptApi` | writes the list of all classes and functions |
 
 ## Limits

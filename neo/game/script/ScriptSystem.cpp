@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 #include "script/ScriptState.h"
 #include "script/ScriptSystem.h"
+#include "script/ScriptDecl.h"
 #include "script/ScriptThread.h"
 
 // a function that runs longer than this without waiting is stuck in a loop
@@ -169,6 +170,7 @@ idScriptSystem::idScriptSystem
 ================
 */
 idScriptSystem::idScriptSystem( void ) {
+	compiling = false;
 	engine = NULL;
 	module = NULL;
 	moduleCount = 0;
@@ -218,6 +220,7 @@ void idScriptSystem::Shutdown( void ) {
 	FreeThreads();
 	FreeSignals();
 	FreeClasses();
+	idDeclScript::ReleaseInstances();
 	console.Shutdown();
 	if ( module ) {
 		module->Discard();
@@ -312,7 +315,9 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 		fileSystem->FreeFile( buffer );
 	}
 
+	compiling = true;
 	ok = ( ok && newModule->Build() >= 0 && newFields.FindTypes( newModule ) && InitGlobalVars( newModule ) );
+	compiling = false;
 	timer.Stop();
 	if ( !ok ) {
 		newModule->Discard();
@@ -346,12 +351,14 @@ idScriptSystem::SetModule
 */
 void idScriptSystem::SetModule( asIScriptModule *newModule ) {
 	FreeClasses();
+	idDeclScript::ReleaseInstances();
 	if ( module ) {
 		module->Discard();
 	}
 	module = newModule;
 	fields = newFields;
 	FindClasses();
+	RegisterDecls();
 }
 
 /*
@@ -400,6 +407,147 @@ void idScriptSystem::FindClasses( void ) {
 			classes.Append( new idScriptClass( type, nativeType ) );
 		}
 	}
+}
+
+/*
+================
+idScriptSystem::RegisterDecls
+================
+*/
+void idScriptSystem::RegisterDecls( void ) {
+	asUINT i;
+
+	const asITypeInfo *baseType = module->GetTypeInfoByName( "idDecl" );
+	for( i = 0; i < module->GetObjectTypeCount(); i++ ) {
+		const asITypeInfo *type = module->GetObjectTypeByIndex( i );
+		if ( type == baseType || !type->DerivesFrom( baseType ) || ( type->GetFlags() & asOBJ_ABSTRACT ) ) {
+			continue;
+		}
+
+		const declType_t declType = declManager->GetDeclTypeFromName( type->GetName() );
+		if ( declType <= DECL_MAPDEF ) {
+			gameLocal.Warning( "script class '%s' can't be a decl type, because the engine has one with this name", type->GetName() );
+		} else if ( declType == DECL_MAX_TYPES ) {
+			// types stay when their class is removed, so it can come back
+			const int newType = declManager->GetNumDeclTypes();
+			if ( newType >= DECL_MAX_TYPES ) {
+				gameLocal.Warning( "too many decl types, '%s' is left out", type->GetName() );
+				continue;
+			}
+			declManager->RegisterDeclType( type->GetName(), static_cast<declType_t>( newType ), idDeclAllocator<idDeclScript> );
+		}
+	}
+
+	// reads the files again if they were loaded before, because they can have decls of new types
+	declManager->RegisterDeclFolder( "decls", ".decl", DECL_MAX_TYPES );
+}
+
+/*
+================
+idScriptSystem::FindDeclClass
+================
+*/
+asITypeInfo *idScriptSystem::FindDeclClass( const char *name ) const {
+	asUINT i;
+
+	if ( !module ) {
+		return NULL;
+	}
+	const asITypeInfo *baseType = module->GetTypeInfoByName( "idDecl" );
+	for( i = 0; i < module->GetObjectTypeCount(); i++ ) {
+		asITypeInfo *type = module->GetObjectTypeByIndex( i );
+		if ( type != baseType && type->DerivesFrom( baseType ) && !( type->GetFlags() & asOBJ_ABSTRACT ) && idStr::Icmp( type->GetName(), name ) == 0 ) {
+			return type;
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptSystem::FindDeclType
+================
+*/
+declType_t idScriptSystem::FindDeclType( const char *typeName ) const {
+	const declType_t type = declManager->GetDeclTypeFromName( typeName );
+
+	if ( compiling ) {
+		ThrowError( "global variables can't get decls when they are created, because the decls are loaded later" );
+		return DECL_MAX_TYPES;
+	}
+	if ( type <= DECL_MAPDEF || type == DECL_MAX_TYPES || !FindDeclClass( typeName ) ) {
+		ThrowError( va( "there is no script class '%s' that is a decl type", typeName ) );
+		return DECL_MAX_TYPES;
+	}
+	return type;
+}
+
+/*
+================
+idScriptSystem::FindDecl
+================
+*/
+asIScriptObject *idScriptSystem::FindDecl( const char *typeName, const char *name ) {
+	const declType_t type = FindDeclType( typeName );
+	if ( type == DECL_MAX_TYPES || !name[ 0 ] ) {
+		return NULL;
+	}
+
+	const idDecl *decl = declManager->FindType( type, name, false );
+	// a decl that was removed from its file is still known, but has no text
+	return ( decl && !decl->IsImplicit() ) ? static_cast<const idDeclScript *>( decl )->GetInstance() : NULL;
+}
+
+/*
+================
+idScriptSystem::GetNumDecls
+================
+*/
+int idScriptSystem::GetNumDecls( const char *typeName ) {
+	const declType_t type = FindDeclType( typeName );
+
+	return ( type != DECL_MAX_TYPES ) ? declManager->GetNumDecls( type ) : 0;
+}
+
+/*
+================
+idScriptSystem::GetDecl
+================
+*/
+asIScriptObject *idScriptSystem::GetDecl( const char *typeName, int index ) {
+	const declType_t type = FindDeclType( typeName );
+	if ( type == DECL_MAX_TYPES ) {
+		return NULL;
+	}
+	if ( index < 0 || index >= declManager->GetNumDecls( type ) ) {
+		ThrowError( va( "there is no %s with the number %d", typeName, index ) );
+		return NULL;
+	}
+
+	const idDecl *decl = declManager->DeclByIndex( type, index );
+	return decl->IsImplicit() ? NULL : static_cast<const idDeclScript *>( decl )->GetInstance();
+}
+
+/*
+================
+idScriptSystem::GetBlockFields
+================
+*/
+bool idScriptSystem::GetBlockFields( asITypeInfo *type, const char *path, idFieldList &list ) {
+	const asITypeInfo *blockType = fields.FindBlockClass( type, path );
+	if ( !blockType ) {
+		return false;
+	}
+
+	// only shows which values the constructor sets
+	asIScriptObject *instance = static_cast<asIScriptObject *>( engine->CreateScriptObject( blockType ) );
+	for( ; blockType; blockType = blockType->GetBaseType() ) {
+		fields.GetFields( blockType, instance, list );
+	}
+	if ( instance ) {
+		instance->Release();
+	}
+	return true;
 }
 
 /*

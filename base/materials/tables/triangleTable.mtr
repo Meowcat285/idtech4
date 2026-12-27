@@ -1,1 +1,3 @@
-table triangleTable { { 0, 1 , 0, -1 } }
+table triangleTable {
+	values	0 1 0 -1
+}

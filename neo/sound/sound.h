@@ -89,6 +89,7 @@ public:
 	virtual bool			SetDefaultText( void );
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual void			FreeData( void );
 	virtual void			List( void ) const;
 
@@ -124,7 +125,6 @@ private:
 	int						speakerMask;
 	const idSoundShader *	altSound;
 	idStr					desc;						// description
-	bool					errorDuringParse;
 	float					leadinVolume;				// allows light breaking leadin sounds to be much louder than the broken loop
 
 	idSoundSample *	leadins[SOUND_MAX_LIST_WAVS];
@@ -134,7 +134,7 @@ private:
 
 private:
 	void					Init( void );
-	bool					ParseShader( idLexer &src );
+	idSoundSample *			FindSample( const char *name ) const;
 };
 
 /*

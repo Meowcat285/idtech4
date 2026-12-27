@@ -1,1 +1,4 @@
-table squareTable { snap { 1, 0 } }
+table squareTable {
+	snap
+	values	1 0
+}

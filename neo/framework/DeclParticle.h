@@ -217,22 +217,18 @@ public:
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
+	virtual void			GetBlockTypes( const char *blockType, idStrList &types ) const;
 	virtual void			FreeData( void );
-
-	bool					Save( const char *fileName = NULL );
 
 	idList<idParticleStage *>stages;
 	idBounds				bounds;
 	float					depthHack;
 
 private:
-	bool					RebuildTextSource( void );
 	void					GetStageBounds( idParticleStage *stage );
-	idParticleStage *		ParseParticleStage( idLexer &src );
-	void					ParseParms( idLexer &src, float *parms, int maxParms );
-	void					ParseParametric( idLexer &src, idParticleParm *parm );
-	void					WriteStage( idFile *f, idParticleStage *stage );
-	void					WriteParticleParm( idFile *f, idParticleParm *parm, const char *name );
+	idParticleStage *		ParseStage( const idDeclBlock &block ) const;
+	void					ParseParametric( const idDeclBlock &block, const char *key, idParticleParm *parm ) const;
 };
 
 #endif /* !__DECLPARTICLE_H__ */
