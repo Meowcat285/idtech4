@@ -52,6 +52,18 @@ if [ "$os" != macos ]; then
 	cp "$bin/dhewm3ded$exe" "$pkg/"
 fi
 cp "$bin/game$lib" "$pkg/"
+if [ "$os" = macos ]; then
+	contents="$pkg/dhewm3.app/Contents"
+	if otool -L "$contents"/Frameworks/libvulkan*.dylib | grep -qE '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
+		# Homebrew's driver only works with more libraries from Homebrew, so the player has to install it
+		rm "$contents"/Frameworks/libvulkan*.dylib
+		rm -r "$contents/Resources/vulkan"
+		notes="Needs macOS 26 or newer, Apple silicon and a Vulkan driver from Homebrew (https://brew.sh):
+  brew install mesa vulkan-loader
+
+$notes"
+	fi
+fi
 # the game can't compile maps itself
 cp "$bin/mapcompiler$tool" "$pkg/"
 # the shader compiler for Vulkan and DirectX 12, on macOS it's in the app
