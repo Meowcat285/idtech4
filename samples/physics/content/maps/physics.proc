@@ -1,4 +1,6 @@
-mapProcFile003
+mapProcFile004
+
+checksums { /* geometry = */ 4020095891 /* lights = */ 3052553199 /* entities = */ 608402291 /* options = */ "010000110" }
 
 model { /* name = */ "crate_3" /* numSurfaces = */ 1
 
@@ -1239,7 +1241,7 @@ model { /* name = */ "_area0" /* numSurfaces = */ 2
 
 }
 
-shadowModel { /* name = */ "_prelight_light_0"
+shadowModel { /* name = */ "_prelight_light_0" /* light = */ 411475312
 
 /* numVerts = */ 36 /* noCaps = */ 30 /* noFrontCaps = */ 39 /* numIndexes = */ 48 /* planeBits = */ 36
 ( -736 280 84 ) ( -736 280 84 ) ( -736 280 0 ) ( -736 280 0 ) ( -736 280 84 ) 
@@ -1255,7 +1257,7 @@ shadowModel { /* name = */ "_prelight_light_0"
 23 25 27 8 6 4 10 8 4 26 24 22 
 }
 
-shadowModel { /* name = */ "_prelight_light_1"
+shadowModel { /* name = */ "_prelight_light_1" /* light = */ 2069163954
 
 /* numVerts = */ 84 /* noCaps = */ 48 /* noFrontCaps = */ 84 /* numIndexes = */ 120 /* planeBits = */ 36
 ( 228 100 128 ) ( 364.8000183105 280 6.8000001907 ) ( 228 30.8571357727 128 ) ( 474.0594177246 280 -90 ) ( 228 100 128 ) 
@@ -1284,7 +1286,7 @@ shadowModel { /* name = */ "_prelight_light_1"
 58 56 52 66 64 62 72 70 68 74 72 68 
 }
 
-shadowModel { /* name = */ "_prelight_light_2"
+shadowModel { /* name = */ "_prelight_light_2" /* light = */ 687565829
 
 /* numVerts = */ 186 /* noCaps = */ 102 /* noFrontCaps = */ 183 /* numIndexes = */ 264 /* planeBits = */ 38
 ( 220 -100 128 ) ( 0 -15.3846149445 -42.9230766296 ) ( 220 -100 128 ) ( 0 -15.3846149445 -42.9230766296 ) ( 220 -100 102.5 ) 
@@ -1342,7 +1344,7 @@ shadowModel { /* name = */ "_prelight_light_2"
 158 156 154 160 158 154 166 164 162 168 166 162 
 }
 
-shadowModel { /* name = */ "_prelight_light_3"
+shadowModel { /* name = */ "_prelight_light_3" /* light = */ 2290182903
 
 /* numVerts = */ 78 /* noCaps = */ 54 /* noFrontCaps = */ 81 /* numIndexes = */ 108 /* planeBits = */ 38
 ( -736 496 192 ) ( -960 720 71.25 ) ( -736 496 192 ) ( -960 720 71.25 ) ( -736 324 106 ) 
@@ -1369,7 +1371,7 @@ shadowModel { /* name = */ "_prelight_light_3"
 32 30 28 50 48 46 52 50 46 58 56 54 66 64 62 68 66 62 
 }
 
-shadowModel { /* name = */ "_prelight_light_4"
+shadowModel { /* name = */ "_prelight_light_4" /* light = */ 3006027845
 
 /* numVerts = */ 70 /* noCaps = */ 48 /* noFrontCaps = */ 78 /* numIndexes = */ 108 /* planeBits = */ 40
 ( 228 -100 128 ) ( 321.8823547363 -240 44.8235321045 ) ( 228 -100 32.4999961853 ) ( 321.8823547363 -240 -90 ) ( 228 -100 128 ) 
@@ -1394,7 +1396,7 @@ shadowModel { /* name = */ "_prelight_light_4"
 40 38 36 42 40 36 44 34 32 50 48 46 58 56 54 60 58 54 
 }
 
-shadowModel { /* name = */ "_prelight_light_5"
+shadowModel { /* name = */ "_prelight_light_5" /* light = */ 3186899379
 
 /* numVerts = */ 172 /* noCaps = */ 102 /* noFrontCaps = */ 177 /* numIndexes = */ 252 /* planeBits = */ 42
 ( 220 100 128 ) ( 0 -18.4615383148 -42.9230766296 ) ( 220 -20 102.5 ) ( 0 -240 -90 ) ( 220 100 102.5 ) 

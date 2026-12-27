@@ -1,4 +1,6 @@
-mapProcFile003
+mapProcFile004
+
+checksums { /* geometry = */ 4183951308 /* lights = */ 63953178 /* entities = */ 1765311903 /* options = */ "010000110" }
 
 model { /* name = */ "_area0" /* numSurfaces = */ 3
 
@@ -36,7 +38,7 @@ model { /* name = */ "_area0" /* numSurfaces = */ 3
 
 }
 
-shadowModel { /* name = */ "_prelight_light_main"
+shadowModel { /* name = */ "_prelight_main/light_main" /* light = */ 1547174902
 
 /* numVerts = */ 12 /* noCaps = */ 36 /* noFrontCaps = */ 48 /* numIndexes = */ 60 /* planeBits = */ 32
 ( 32 96 64 ) ( 293.0526428223 357.0526428223 -184 ) ( 32 160 64 ) ( 293.0526428223 525.4736938477 -184 ) ( 32 160 0 ) 

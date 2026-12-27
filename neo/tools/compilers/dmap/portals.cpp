@@ -30,8 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/compilers/dmap/dmap.h"
 
-interAreaPortal_t interAreaPortals[MAX_INTER_AREA_PORTALS];
-int					numInterAreaPortals;
+idList<interAreaPortal_t>	interAreaPortals;
 
 
 int		c_active_portals;
@@ -879,7 +878,7 @@ static void FindInterAreaPortals_r( node_t *node ) {
 		}
 
 		// see if we have created this portal before
-		for ( i = 0 ; i < numInterAreaPortals ; i++ ) {
+		for ( i = 0 ; i < interAreaPortals.Num() ; i++ ) {
 			iap = &interAreaPortals[i];
 
 			if ( side == iap->side &&
@@ -889,12 +888,11 @@ static void FindInterAreaPortals_r( node_t *node ) {
 			}
 		}
 
-		if ( i != numInterAreaPortals ) {
+		if ( i != interAreaPortals.Num() ) {
 			continue;	// already emited
 		}
 
-		iap = &interAreaPortals[numInterAreaPortals];
-		numInterAreaPortals++;
+		iap = &interAreaPortals.Alloc();
 		if ( side->planenum == p->onnode->planenum ) {
 			iap->area0 = p->nodes[0]->area;
 			iap->area1 = p->nodes[1]->area;
@@ -937,7 +935,7 @@ void FloodAreas( uEntity_t *e ) {
 
 	// identify all portals between areas if this is the world
 	if ( e == &dmapGlobals.uEntities[0] ) {
-		numInterAreaPortals = 0;
+		interAreaPortals.Clear();
 		FindInterAreaPortals_r( e->tree->headnode );
 	}
 }

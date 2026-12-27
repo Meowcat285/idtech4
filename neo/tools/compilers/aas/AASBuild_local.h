@@ -75,7 +75,8 @@ class idAASBuild {
 public:
 							idAASBuild( void );
 							~idAASBuild( void );
-	bool					Build( const idStr &fileName, const idAASSettings *settings );
+							// does nothing if the file is up to date, unless force is set
+	bool					Build( const idStr &fileName, const idAASSettings *settings, bool force );
 	bool					BuildReachability( const idStr &fileName, const idAASSettings *settings );
 	void					Shutdown( void );
 
@@ -92,7 +93,7 @@ private:
 
 private:	// map loading
 	void					ParseProcNodes( idLexer *src );
-	bool					LoadProcBSP( const char *name, ID_TIME_T minFileTime );
+	bool					LoadProcBSP( const idMapFile *mapFile );
 	void					DeleteProcBSP( void );
 	bool					ChoppedAwayByProcBSP( int nodeNum, idFixedWinding *w, const idVec3 &normal, const idVec3 &origin, const float radius );
 	void					ClipBrushSidesWithProcBSP( idBrushList &brushList );
@@ -102,6 +103,10 @@ private:	// map loading
 	idBrushList				AddBrushesForMapEntity( const idMapEntity *mapEnt, int entityNum, idBrushList brushList );
 	idBrushList				AddBrushesForMapFile( const idMapFile * mapFile, idBrushList brushList );
 	bool					CheckForEntities( const idMapFile *mapFile, idStrList &entityClassNames ) const;
+	unsigned int			GetBuildChecksum( const idMapFile *mapFile ) const;
+	bool					IsUpToDate( const char *fileName, unsigned int checksum ) const;
+	void					AddEnclosingBox( const idMapFile *mapFile, idBrushList &brushList ) const;
+	int						BuildBSP( const idMapFile *mapFile, idBrushBSP &bsp, bool enclose );
 	void					ChangeMultipleBoundingBoxContents_r( idBrushBSPNode *node, int mask );
 
 private:	// gravitational subdivision

@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/containers/PlaneSet.h"
 #include "idlib/MapFile.h"
+#include "framework/LevelBuild.h"
 #include "cm/CollisionModel.h"
 #include "renderer/tr_local.h"
 
@@ -182,6 +183,7 @@ typedef struct tree_s {
 typedef struct {
 	idRenderLightLocal	def;
 	char		name[MAX_QPATH];		// for naming the shadow volume surface and interactions
+	unsigned int	checksum;				// of its keys
 	srfTriangles_t	*shadowTris;
 } mapLight_t;
 
@@ -235,6 +237,7 @@ typedef enum {
 typedef struct {
 	// mapFileBase will contain the qpath without any extension: "maps/test_box"
 	char		mapFileBase[1024];
+	levelChecksums_t	checksums;		// what the .proc file is made from
 
 	idMapFile	*dmapFile;
 
@@ -339,15 +342,12 @@ void GLS_EndScene( void );
 
 // portals.cpp
 
-#define	MAX_INTER_AREA_PORTALS	1024
-
 typedef struct {
 	int		area0, area1;
 	side_t	*side;
 } interAreaPortal_t;
 
-extern	interAreaPortal_t interAreaPortals[MAX_INTER_AREA_PORTALS];
-extern	int					numInterAreaPortals;
+extern	idList<interAreaPortal_t>	interAreaPortals;
 
 bool FloodEntities( tree_t *tree );
 void FillOutside( uEntity_t *e );

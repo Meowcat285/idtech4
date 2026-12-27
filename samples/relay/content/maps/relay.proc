@@ -1,4 +1,6 @@
-mapProcFile003
+mapProcFile004
+
+checksums { /* geometry = */ 69691351 /* lights = */ 3782200762 /* entities = */ 4263148345 /* options = */ "010000110" }
 
 model { /* name = */ "relay/finish" /* numSurfaces = */ 0
 
@@ -606,7 +608,7 @@ nodes { /* numNodes = */ 159
 /* node 158 */ ( 1 0 0 256 ) -3 0
 }
 
-shadowModel { /* name = */ "_prelight_start/start_light"
+shadowModel { /* name = */ "_prelight_start/start_light" /* light = */ 3259178254
 
 /* numVerts = */ 308 /* noCaps = */ 264 /* noFrontCaps = */ 426 /* numIndexes = */ 588 /* planeBits = */ 55
 ( 384 288 0 ) ( 420 315 -15 ) ( 384 288 288 ) ( 420 315 300 ) ( 384 288 0 ) 
@@ -706,7 +708,7 @@ shadowModel { /* name = */ "_prelight_start/start_light"
 278 240 268 282 280 258 288 286 284 290 288 284 
 }
 
-shadowModel { /* name = */ "_prelight_hall/lamp_0/light"
+shadowModel { /* name = */ "_prelight_hall/lamp_0/light" /* light = */ 532868345
 
 /* numVerts = */ 442 /* noCaps = */ 486 /* noFrontCaps = */ 735 /* numIndexes = */ 984 /* planeBits = */ 61
 ( 184 256 0 ) ( 184 256 0 ) ( 48 256 112 ) ( 184 139.4285736084 34.2857170105 ) ( 184 256 0 ) 
@@ -855,7 +857,7 @@ shadowModel { /* name = */ "_prelight_hall/lamp_0/light"
 400 398 394 406 404 402 414 412 410 416 414 410 
 }
 
-shadowModel { /* name = */ "_prelight_hall/lamp_1/light"
+shadowModel { /* name = */ "_prelight_hall/lamp_1/light" /* light = */ 4204764471
 
 /* numVerts = */ 448 /* noCaps = */ 462 /* noFrontCaps = */ 705 /* numIndexes = */ 948 /* planeBits = */ 62
 ( -184 112 48 ) ( -184 112 48 ) ( -168 112 48 ) ( -184 96.3720932007 39.0697669983 ) ( -168 112 0 ) 
@@ -1003,7 +1005,7 @@ shadowModel { /* name = */ "_prelight_hall/lamp_1/light"
 406 404 400 414 412 410 416 414 410 422 420 418 
 }
 
-shadowModel { /* name = */ "_prelight_hall/lamp_2/light"
+shadowModel { /* name = */ "_prelight_hall/lamp_2/light" /* light = */ 558808016
 
 /* numVerts = */ 540 /* noCaps = */ 468 /* noFrontCaps = */ 732 /* numIndexes = */ 996 /* planeBits = */ 63
 ( 184 792 288 ) ( 184 792 288 ) ( 152 792 288 ) ( 184 794.3414306641 292.6829223633 ) ( 152 792 280 ) 
@@ -1172,7 +1174,7 @@ shadowModel { /* name = */ "_prelight_hall/lamp_2/light"
 496 494 492 498 496 492 
 }
 
-shadowModel { /* name = */ "_prelight_hall/lamp_3/light"
+shadowModel { /* name = */ "_prelight_hall/lamp_3/light" /* light = */ 2192536532
 
 /* numVerts = */ 520 /* noCaps = */ 504 /* noFrontCaps = */ 762 /* numIndexes = */ 1020 /* planeBits = */ 63
 ( 384 688 80 ) ( 536 629.5385131836 -36.9230766296 ) ( 384 688 64 ) ( 536 629.5385131836 -64.6153869629 ) ( 345.4117736816 688 80 ) 
@@ -1338,7 +1340,7 @@ shadowModel { /* name = */ "_prelight_hall/lamp_3/light"
 462 460 458 470 468 466 472 470 466 478 476 474 
 }
 
-shadowModel { /* name = */ "_prelight_relay/relay_dim"
+shadowModel { /* name = */ "_prelight_relay/relay_dim" /* light = */ 2442412953
 
 /* numVerts = */ 392 /* noCaps = */ 288 /* noFrontCaps = */ 492 /* numIndexes = */ 696 /* planeBits = */ 47
 ( 300 928 288 ) ( 300 928 288 ) ( 300 928 0 ) ( 300 928 0 ) ( 300 928 288 ) 
@@ -1461,7 +1463,7 @@ shadowModel { /* name = */ "_prelight_relay/relay_dim"
 328 330 334 348 346 344 356 354 352 358 356 352 
 }
 
-shadowModel { /* name = */ "_prelight_relay/relay_light"
+shadowModel { /* name = */ "_prelight_relay/relay_light" /* light = */ 612947664
 
 /* numVerts = */ 356 /* noCaps = */ 300 /* noFrontCaps = */ 498 /* numIndexes = */ 696 /* planeBits = */ 47
 ( 384 928 288 ) ( 420 911.875 295.3125 ) ( 384 928 0 ) ( 420 911.875 -19.6875 ) ( 384 928 288 ) 
@@ -1577,7 +1579,7 @@ shadowModel { /* name = */ "_prelight_relay/relay_light"
 328 326 324 330 328 324 320 330 324 318 320 324 
 }
 
-shadowModel { /* name = */ "_prelight_powered/light_0"
+shadowModel { /* name = */ "_prelight_powered/light_0" /* light = */ 2694495869
 
 /* numVerts = */ 422 /* noCaps = */ 252 /* noFrontCaps = */ 444 /* numIndexes = */ 636 /* planeBits = */ 31
 ( 256 256 0 ) ( 380 186.25 -29.0625 ) ( 256 256 0 ) ( 380 186.25 -29.0625 ) ( 210.4615783691 256 0 ) 
@@ -1703,7 +1705,7 @@ shadowModel { /* name = */ "_prelight_powered/light_0"
 394 392 388 400 398 396 
 }
 
-shadowModel { /* name = */ "_prelight_powered/light_1"
+shadowModel { /* name = */ "_prelight_powered/light_1" /* light = */ 610462027
 
 /* numVerts = */ 402 /* noCaps = */ 312 /* noFrontCaps = */ 504 /* numIndexes = */ 696 /* planeBits = */ 31
 ( 256 688 80 ) ( 380 633.75 89.6875 ) ( 380 688 80 ) ( 380 688 80 ) ( 380 688 64 ) 

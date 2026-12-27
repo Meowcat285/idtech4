@@ -3,7 +3,8 @@ level {
 	settings {
 		spawnclass	StartMap
 	}
-	section main {
+	prefab main {
 		id	ea3fc44b369c6b19
+		source	maps/start/main
 	}
 }

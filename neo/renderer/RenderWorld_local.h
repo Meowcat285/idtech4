@@ -80,6 +80,8 @@ typedef struct {
 } areaNode_t;
 
 
+class idMapFile;
+
 class idRenderWorldLocal : public idRenderWorld {
 public:
 							idRenderWorldLocal();
@@ -141,6 +143,8 @@ public:
 
 	idStr					mapName;				// ie: maps/tim_dm2.proc, written to demoFile
 	ID_TIME_T					mapTimeStamp;			// for fast reloads of the same level
+	unsigned int			mapGeometry;			// checksums of the level that is loaded
+	unsigned int			mapLights;
 
 	areaNode_t *			areaNodes;
 	int						numAreaNodes;
@@ -179,7 +183,7 @@ public:
 	// RenderWorld_load.cpp
 
 	idRenderModel *			ParseModel( idLexer *src );
-	idRenderModel *			ParseShadowModel( idLexer *src );
+	idRenderModel *			ParseShadowModel( idLexer *src, unsigned int &lightChecksum );
 	void					SetupAreaRefs();
 	void					ParseInterAreaPortals( idLexer *src );
 	void					ParseNodes( idLexer *src );
@@ -188,6 +192,10 @@ public:
 	void					ClearWorld();
 	void					FreeDefs();
 	void					TouchWorldModels( void );
+	bool					LoadProc( idLexer *src, const idMapFile *mapFile );
+
+	// RenderWorld_level.cpp
+	void					BuildFromLevel( const idMapFile &mapFile );
 	void					AddWorldModelEntities();
 	void					ClearPortalStates();
 	virtual	bool			InitFromMap( const char *mapName );
