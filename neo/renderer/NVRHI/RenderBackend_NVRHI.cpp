@@ -1534,7 +1534,11 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 				rb->window.reset( rb->graphics->CreateViewport( graphicsWindow, error ) );
 				if ( rb->window && RB_CreateObjects( error ) ) {
 					RB_CreatePicture();
-					started = true;
+					// some drivers only read the shaders now
+					started = RB_GetPipeline( 0, rb->pictureFramebuffer ) != NULL;
+					if ( !started ) {
+						error = "The graphics driver can't use shaders/gui.slang";
+					}
 				}
 			} );
 			if ( rb->graphics->HasFailed() ) {

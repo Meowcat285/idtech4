@@ -70,6 +70,7 @@ The program isn't linked with the library, so that it still starts with OpenGL i
 bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 	// stays loaded until the program ends, because it can't be unloaded safely
 	static createGlobalSession_t createGlobalSession = NULL;
+	static std::string libraryDirectory;
 
 	d3d12 = useD3D12;
 
@@ -80,6 +81,8 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 		}
 		if ( SDL_SharedObject *library = SDL_LoadObject( ( directory + name ).c_str() ) ) {
 			createGlobalSession = (createGlobalSession_t)SDL_LoadFunction( library, "slang_createGlobalSession2" );
+			const std::string path = directory + name;
+			libraryDirectory = path.substr( 0, path.find_last_of( "/\\" ) );
 		}
 	}
 	if ( createGlobalSession == NULL ) {
@@ -89,6 +92,10 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 	const SlangGlobalSessionDesc desc = {};
 	if ( SLANG_FAILED( createGlobalSession( &desc, global.writeRef() ) ) ) {
 		return SetError( error, "The shader compiler doesn't start", NULL );
+	}
+	// slang-glslang optimizes shaders for Vulkan, DXC makes the ones for DirectX 12
+	for ( const SlangPassThrough helper : { SLANG_PASS_THROUGH_GLSLANG, SLANG_PASS_THROUGH_SPIRV_OPT, SLANG_PASS_THROUGH_DXC } ) {
+		global->setDownstreamCompilerPath( helper, libraryDirectory.c_str() );
 	}
 	return true;
 }

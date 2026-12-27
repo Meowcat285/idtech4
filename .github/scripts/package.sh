@@ -56,7 +56,7 @@ cp "$bin/game$lib" "$pkg/"
 cp "$bin/mapcompiler$tool" "$pkg/"
 # the shader compiler for Vulkan and DirectX 12, on macOS it's in the app
 case "$os" in
-	linux) cp "$bin/libslang-compiler.so" "$pkg/" ;;
+	linux) cp "$bin"/libslang-{compiler,glslang-*}.so "$pkg/" ;;
 	windows) cp "$bin"/{slang-compiler,slang-glslang,dxcompiler,dxil}.dll "$pkg/" ;;
 esac
 # content of the engine, and the sample projects

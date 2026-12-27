@@ -69,6 +69,7 @@ FetchContent_Declare(slang
 )
 FetchContent_MakeAvailable(slang)
 
+# slang-glslang optimizes the shaders for Vulkan. Mesa 23.2 can't read some of them without that
 if(WIN32)
 	set(slang_libraries
 		"${slang_SOURCE_DIR}/bin/slang-compiler.dll"
@@ -77,9 +78,15 @@ if(WIN32)
 		"${dxc_SOURCE_DIR}/build/native/bin/x64/dxil.dll"
 	)
 elseif(APPLE)
-	set(slang_libraries "${slang_SOURCE_DIR}/lib/libslang-compiler.dylib")
+	set(slang_libraries
+		"${slang_SOURCE_DIR}/lib/libslang-compiler.dylib"
+		"${slang_SOURCE_DIR}/lib/libslang-glslang-${slang_version}.dylib"
+	)
 else()
-	set(slang_libraries "${slang_SOURCE_DIR}/lib/libslang-compiler.so")
+	set(slang_libraries
+		"${slang_SOURCE_DIR}/lib/libslang-compiler.so"
+		"${slang_SOURCE_DIR}/lib/libslang-glslang-${slang_version}.so"
+	)
 endif()
 
 set(device_dir "${CMAKE_CURRENT_LIST_DIR}/../../renderer/NVRHI")
