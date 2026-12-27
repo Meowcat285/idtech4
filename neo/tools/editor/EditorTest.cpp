@@ -532,10 +532,10 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 	// a material and its image have the same name
 	const asset_t	wall = find( "material", "textures/relay/wall" );
-	const int		faces = ReadFile( content + "/maps/relay/hall.prefab" ).count( " textures/relay/wall\n" );
+	const int		faces = ReadFile( content + "/maps/relay/hall.prefab" ).replace( "\r\n", "\n" ).count( " textures/relay/wall\n" );
 	newName = "textures/relay/brick";
 	window.RenameAsset( wall );
-	Check( "rename a material in a level, but not its image", faces > 0 && places > faces && ReadFile( content + "/maps/relay/hall.prefab" ).count( " textures/relay/brick\n" ) == faces
+	Check( "rename a material in a level, but not its image", faces > 0 && places > faces && ReadFile( content + "/maps/relay/hall.prefab" ).replace( "\r\n", "\n" ).count( " textures/relay/brick\n" ) == faces
 			&& QByteArray( editorEngine->GetDeclText( "material", "textures/relay/brick" ) ).contains( "textures/relay/wall.tga" ) );
 	newName = "textures/relay/stone";
 	window.RenameAsset( find( "Image", "wall.tga" ) );
@@ -549,7 +549,7 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 	Check( "rename a level with its prefabs and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.prefab" ) && ReadFile( content + "/maps/station.level" ).count( "maps/station/" ) == 4 && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
 	newName = "prefabs/lamps/ceiling";
 	window.RenameAsset( find( "Prefab", "hall_lamp.prefab" ) );
-	Check( "rename a prefab where it is placed", places == 4 && QFile::exists( content + "/prefabs/lamps/ceiling.prefab" ) && ReadFile( content + "/maps/station/hall.prefab" ).count( "source\tprefabs/lamps/ceiling\n" ) == 4 );
+	Check( "rename a prefab where it is placed", places == 4 && QFile::exists( content + "/prefabs/lamps/ceiling.prefab" ) && ReadFile( content + "/maps/station/hall.prefab" ).replace( "\r\n", "\n" ).count( "source\tprefabs/lamps/ceiling\n" ) == 4 );
 	Check( "the project starts with the renamed map", ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"startMap\"\t\t\"station\"" )
 			&& ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"Relay\"" ) );
 
