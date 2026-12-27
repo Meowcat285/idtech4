@@ -38,7 +38,9 @@ If you have questions concerning this license or the applicable additional terms
 	functions are the ones from GetProcAddress, which keep the images for Vulkan or DirectX 12. OpenGL
 	functions that draw something do nothing then, because ExecuteBackEndCommands replaces them.
 
-	So far there are no shadows, fog, soft particles and debug tools, and materials with programs for
+	Shadows are shadow maps instead of shadow volumes, see Shadow_NVRHI.cpp.
+
+	So far there are no fog, soft particles and debug tools, and materials with programs for
 	OpenGL are skipped.
 */
 

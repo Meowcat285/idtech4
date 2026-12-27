@@ -39,11 +39,6 @@ If you have questions concerning this license or the applicable additional terms
 //#define ID_DEBUG_MEMORY
 //#define ID_DEBUG_UNINITIALIZED_MEMORY
 
-// useful for network debugging, turns off 'LAN' checks, all IPs are classified 'internet'
-#ifndef ID_NOLANADDRESS
-	#define ID_NOLANADDRESS 0
-#endif
-
 // build an exe with no CVAR_CHEAT controls
 #ifndef ID_ALLOW_CHEATS
 	#define ID_ALLOW_CHEATS 0
@@ -77,8 +72,9 @@ DOOM III gold:	33
 
 dhewm WIP		42
 without CD keys, pure servers and downloads: 43
+GameNetworkingSockets:	44
 */
-#define ASYNC_PROTOCOL_MINOR	(43)
+#define ASYNC_PROTOCOL_MINOR	(44)
 #define ASYNC_PROTOCOL_VERSION	(( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR)
 
 #define MAX_ASYNC_CLIENTS		(32)

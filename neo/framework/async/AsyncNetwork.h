@@ -33,7 +33,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/MsgChannel.h"
 #include "framework/async/AsyncClient.h"
 #include "framework/async/AsyncServer.h"
-#include "framework/Compressor.h"
 #include "framework/Licensee.h"
 #include "framework/CVarSystem.h"
 #include "framework/UsercmdGen.h"
@@ -49,18 +48,16 @@ If you have questions concerning this license or the applicable additional terms
 
 // unreliable server -> client messages
 enum {
-	SERVER_UNRELIABLE_MESSAGE_EMPTY = 0,
-	SERVER_UNRELIABLE_MESSAGE_PING,
-	SERVER_UNRELIABLE_MESSAGE_GAMEINIT,
-	SERVER_UNRELIABLE_MESSAGE_SNAPSHOT
+	SERVER_UNRELIABLE_MESSAGE_SNAPSHOT = 0
 };
 
 // reliable server -> client messages
 enum {
-	SERVER_RELIABLE_MESSAGE_RELOAD = 0,
+	SERVER_RELIABLE_MESSAGE_REFUSED = 0,	// the first message for a client that can't join. Has to stay the same in all versions
+	SERVER_RELIABLE_MESSAGE_GAMEINIT,		// load a map, also the answer to CLIENT_RELIABLE_MESSAGE_CONNECT
+	SERVER_RELIABLE_MESSAGE_RELOAD,
 	SERVER_RELIABLE_MESSAGE_CLIENTINFO,
 	SERVER_RELIABLE_MESSAGE_SYNCEDCVARS,
-	SERVER_RELIABLE_MESSAGE_PRINT,
 	SERVER_RELIABLE_MESSAGE_DISCONNECT,
 	SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT,
 	SERVER_RELIABLE_MESSAGE_GAME,
@@ -69,26 +66,26 @@ enum {
 
 // unreliable client -> server messages
 enum {
-	CLIENT_UNRELIABLE_MESSAGE_EMPTY = 0,
-	CLIENT_UNRELIABLE_MESSAGE_PINGRESPONSE,
-	CLIENT_UNRELIABLE_MESSAGE_USERCMD
+	CLIENT_UNRELIABLE_MESSAGE_USERCMD = 0
 };
 
 // reliable client -> server messages
 enum {
-	CLIENT_RELIABLE_MESSAGE_CLIENTINFO = 0,
-	CLIENT_RELIABLE_MESSAGE_PRINT,
-	CLIENT_RELIABLE_MESSAGE_DISCONNECT,
+	CLIENT_RELIABLE_MESSAGE_CONNECT = 0,	// the first message of a client, followed by the protocol version. Has to stay the same in all versions
+	CLIENT_RELIABLE_MESSAGE_READY,			// the map is loaded
+	CLIENT_RELIABLE_MESSAGE_CLIENTINFO,
 	CLIENT_RELIABLE_MESSAGE_GAME
 };
 
-// server print messages
+// why the server refused a client
 enum {
-	SERVER_PRINT_MISC = 0,
-	SERVER_PRINT_BADVERSION,		// other version of the engine or the game, the client gives up
-	SERVER_PRINT_GAMEDENY,
-	SERVER_PRINT_BADCHALLENGE
+	SERVER_REFUSED_FULL = 0,				// the client tries again
+	SERVER_REFUSED_BADVERSION,				// other version of the engine or the game, the client gives up
+	SERVER_REFUSED_BY_GAME					// followed by the game's allowReply_t
 };
+
+// Searching for servers doesn't need a connection. It uses a port of its own, this far after the one for connections
+const int SERVER_INFO_PORT_OFFSET	= 10;
 
 class idAsyncNetwork {
 public:
@@ -120,7 +117,6 @@ public:
 	static idCVar			serverMaxClientRate;			// maximum outgoing rate to clients
 	static idCVar			clientMaxRate;					// maximum rate from server requested by client
 	static idCVar			serverMaxUsercmdRelay;			// maximum number of usercmds relayed to other clients
-	static idCVar			serverZombieTimeout;			// time out in seconds for zombie clients
 	static idCVar			serverClientTimeout;			// time out in seconds for connected clients
 	static idCVar			clientServerTimeout;			// time out in seconds for server
 	static idCVar			serverDrawClient;				// the server draws the view of this client

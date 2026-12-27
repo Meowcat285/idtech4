@@ -28,5 +28,6 @@ target_link_libraries(mapcompiler
 	physics
 	idlib
 	SDL3::SDL3
+	GameNetworkingSockets::static
 	${sys_libs}
 )

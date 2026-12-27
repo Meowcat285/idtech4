@@ -984,6 +984,7 @@ endif()
 		idlib
 		OpenAL::OpenAL
 		SDL3::SDL3
+		GameNetworkingSockets::static
 		${sys_libs}
 	)
 
@@ -1023,6 +1024,7 @@ endif()
 		physics
 		idlib
 		SDL3::SDL3
+		GameNetworkingSockets::static
 		${sys_libs}
 	)
 

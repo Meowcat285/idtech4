@@ -37,7 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/AsyncClient.h"
 
 const int SETUP_CONNECTION_RESEND_TIME	= 1000;
-const int EMPTY_RESEND_TIME				= 500;
 const int PREDICTION_FAST_ADJUST		= 4;
 
 /*
@@ -59,17 +58,13 @@ void idAsyncClient::Clear( void ) {
 	active = false;
 	realTime = 0;
 	clientTime = 0;
-	clientId = 0;
 	clientDataChecksum = 0;
 	clientNum = 0;
 	clientState = CS_DISCONNECTED;
 	clientPrediction = 0;
 	clientPredictTime = 0;
-	serverId = 0;
-	serverChallenge = 0;
-	serverMessageSequence = 0;
 	lastConnectTime = -9999;
-	lastEmptyTime = -9999;
+	connectSent = false;
 	lastPacketTime = -9999;
 	lastSnapshotTime = -9999;
 	snapshotGameFrame = 0;
@@ -119,8 +114,7 @@ void idAsyncClient::ShowConnectStatus( const char *status ) {
 		guiNetMenu->SetStateString( "status", status );
 		return;
 	}
-	// a late reply can still arrive after the connection was aborted
-	if ( clientState != CS_CHALLENGING && clientState != CS_CONNECTING ) {
+	if ( clientState != CS_CONNECTING ) {
 		return;
 	}
 	session->MessageBox( MSG_ABORT, status, common->GetLanguageDict()->GetString( "#str_04318" ), false, "abort" );
@@ -132,16 +126,13 @@ idAsyncClient::InitPort
 ==================
 */
 bool idAsyncClient::InitPort( void ) {
-	// if this is the first time we connect to a server, open the UDP port
-	if ( !clientPort.GetPort() ) {
-		if ( !clientPort.InitForPort( PORT_ANY ) ) {
+	// if this is the first time we search for servers, open the UDP port
+	if ( !infoPort.GetPort() ) {
+		if ( !infoPort.InitForPort( PORT_ANY ) ) {
 			common->Printf( "Couldn't open client network port.\n" );
 			return false;
 		}
 	}
-	// maintain it valid between connects and ui manager reloads
-	FindNetMenu();
-
 	return true;
 }
 
@@ -151,21 +142,7 @@ idAsyncClient::ClosePort
 ==================
 */
 void idAsyncClient::ClosePort( void ) {
-	clientPort.Close();
-}
-
-/*
-==================
-idAsyncClient::ClearPendingPackets
-==================
-*/
-void idAsyncClient::ClearPendingPackets( void ) {
-	int			size;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-	netadr_t	from;
-
-	while( clientPort.GetPacket( from, msgBuf, size, sizeof( msgBuf ) ) ) {
-	}
+	infoPort.Close();
 }
 
 /*
@@ -202,31 +179,21 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
 	// shutdown any current game. that includes network disconnect
 	session->Stop();
 
-	if ( !InitPort() ) {
-		return;
-	}
-
 	if ( cvarSystem->GetCVarBool( "net_serverDedicated" ) ) {
 		common->Printf( "Can't connect to a server as dedicated\n" );
 		return;
 	}
-
-	// trash any currently pending packets
-	ClearPendingPackets();
 
 	serverAddress = adr;
 
 	// clear the client state
 	Clear();
 
-	// get a pseudo random client id, but don't use the id which is reserved for connectionless packets
-	clientId = Sys_Milliseconds() & CONNECTIONLESS_MESSAGE_ID_MASK;
-
 	// the server only lets us in with the same version of the game
 	clientDataChecksum = idAsyncNetwork::GetContentChecksum();
 
-	// start challenging the server
-	clientState = CS_CHALLENGING;
+	// SetupConnection() does the rest
+	clientState = CS_CONNECTING;
 
 	active = true;
 
@@ -282,24 +249,7 @@ idAsyncClient::DisconnectFromServer
 ==================
 */
 void idAsyncClient::DisconnectFromServer( void ) {
-	idBitMsg	msg;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-
-	if ( clientState >= CS_CONNECTED ) {
-		// send reliable disconnect to server
-		msg.Init( msgBuf, sizeof( msgBuf ) );
-		msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
-		msg.WriteString( "disconnect" );
-
-		if ( !channel.SendReliableMessage( msg ) ) {
-			common->Error( "client->server reliable messages overflow\n" );
-		}
-
-		SendEmptyToServer( true );
-		SendEmptyToServer( true );
-		SendEmptyToServer( true );
-	}
-
+	// the server notices this
 	channel.Shutdown();
 	clientState = CS_DISCONNECTED;
 
@@ -312,6 +262,7 @@ idAsyncClient::GetServerInfo
 ==================
 */
 void idAsyncClient::GetServerInfo( const netadr_t adr ) {
+	netadr_t	infoAddress = adr;
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
@@ -320,11 +271,11 @@ void idAsyncClient::GetServerInfo( const netadr_t adr ) {
 	}
 
 	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
 	msg.WriteString( "getInfo" );
 	msg.WriteInt( serverList.GetChallenge() );	// challenge
 
-	clientPort.SendPacket( adr, msg.GetData(), msg.GetSize() );
+	infoAddress.port += SERVER_INFO_PORT_OFFSET;
+	infoPort.SendPacket( infoAddress, msg.GetData(), msg.GetSize() );
 }
 
 /*
@@ -377,14 +328,14 @@ void idAsyncClient::GetLANServers( void ) {
 	serverList.SetupLANScan();
 
 	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
 	msg.WriteString( "getInfo" );
 	msg.WriteInt( serverList.GetChallenge() );
 
+	memset( &broadcastAddress, 0, sizeof( broadcastAddress ) );
 	broadcastAddress.type = NA_BROADCAST;
 	for ( i = 0; i < MAX_SERVER_PORTS; i++ ) {
-		broadcastAddress.port = PORT_SERVER + i;
-		clientPort.SendPacket( broadcastAddress, msg.GetData(), msg.GetSize() );
+		broadcastAddress.port = PORT_SERVER + SERVER_INFO_PORT_OFFSET + i;
+		infoPort.SendPacket( broadcastAddress, msg.GetData(), msg.GetSize() );
 	}
 }
 
@@ -464,32 +415,6 @@ int idAsyncClient::GetIncomingRate( void ) const {
 
 /*
 ==================
-idAsyncClient::GetOutgoingCompression
-==================
-*/
-float idAsyncClient::GetOutgoingCompression( void ) const {
-	if ( clientState < CS_CONNECTED ) {
-		return 0.0f;
-	} else {
-		return channel.GetOutgoingCompression();
-	}
-}
-
-/*
-==================
-idAsyncClient::GetIncomingCompression
-==================
-*/
-float idAsyncClient::GetIncomingCompression( void ) const {
-	if ( clientState < CS_CONNECTED ) {
-		return 0.0f;
-	} else {
-		return channel.GetIncomingCompression();
-	}
-}
-
-/*
-==================
 idAsyncClient::GetIncomingPacketLoss
 ==================
 */
@@ -548,68 +473,6 @@ void idAsyncClient::SendUserInfoToServer( void ) {
 
 /*
 ==================
-idAsyncClient::SendEmptyToServer
-==================
-*/
-void idAsyncClient::SendEmptyToServer( bool force, bool mapLoad ) {
-	idBitMsg	msg;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-
-	if ( lastEmptyTime > realTime ) {
-		lastEmptyTime = realTime;
-	}
-
-	if ( !force && ( realTime - lastEmptyTime < EMPTY_RESEND_TIME ) ) {
-		return;
-	}
-
-	if ( idAsyncNetwork::verbose.GetInteger() ) {
-		common->Printf( "sending empty to server, gameInitId = %d\n", mapLoad ? GAME_INIT_ID_MAP_LOAD : gameInitId );
-	}
-
-	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteInt( serverMessageSequence );
-	msg.WriteInt( mapLoad ? GAME_INIT_ID_MAP_LOAD : gameInitId );
-	msg.WriteInt( snapshotSequence );
-	msg.WriteByte( CLIENT_UNRELIABLE_MESSAGE_EMPTY );
-
-	channel.SendMessage( clientPort, clientTime, msg );
-
-	while( channel.UnsentFragmentsLeft() ) {
-		channel.SendNextFragment( clientPort, clientTime );
-	}
-
-	lastEmptyTime = realTime;
-}
-
-/*
-==================
-idAsyncClient::SendPingResponseToServer
-==================
-*/
-void idAsyncClient::SendPingResponseToServer( int time ) {
-	idBitMsg	msg;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-
-	if ( idAsyncNetwork::verbose.GetInteger() == 2 ) {
-		common->Printf( "sending ping response to server, gameInitId = %d\n", gameInitId );
-	}
-
-	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteInt( serverMessageSequence );
-	msg.WriteInt( gameInitId );
-	msg.WriteInt( snapshotSequence );
-	msg.WriteByte( CLIENT_UNRELIABLE_MESSAGE_PINGRESPONSE );
-	msg.WriteInt( time );
-
-	channel.SendMessage( clientPort, clientTime, msg );
-	while( channel.UnsentFragmentsLeft() ) {
-		channel.SendNextFragment( clientPort, clientTime );
-	}
-}
-
-/*
-==================
 idAsyncClient::SendUsercmdsToServer
 ==================
 */
@@ -631,7 +494,6 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
 
 	// send the user commands to the server
 	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteInt( serverMessageSequence );
 	msg.WriteInt( gameInitId );
 	msg.WriteInt( snapshotSequence );
 	msg.WriteByte( CLIENT_UNRELIABLE_MESSAGE_USERCMD );
@@ -648,10 +510,7 @@ void idAsyncClient::SendUsercmdsToServer( void ) {
 		last = &userCmds[index][clientNum];
 	}
 
-	channel.SendMessage( clientPort, clientTime, msg );
-	while( channel.UnsentFragmentsLeft() ) {
-		channel.SendNextFragment( clientPort, clientTime );
-	}
+	channel.SendUnreliableMessage( msg );
 }
 
 /*
@@ -675,54 +534,70 @@ void idAsyncClient::InitGame( int serverGameInitId, int serverGameFrame, int ser
 
 /*
 ==================
+idAsyncClient::ProcessGameInitMessage
+
+The server let us in, or changes the map
+==================
+*/
+void idAsyncClient::ProcessGameInitMessage( const idBitMsg &msg ) {
+	int serverGameInitId, serverGameFrame, serverGameTime;
+	idDict serverSI;
+	idBitMsg outMsg;
+	byte msgBuf[MAX_MESSAGE_SIZE];
+
+	clientNum = msg.ReadByte();
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		clientNum = 0;
+		common->Error( "bad client number from server" );
+	}
+	serverGameInitId = msg.ReadInt();
+	serverGameFrame = msg.ReadInt();
+	serverGameTime = msg.ReadInt();
+	msg.ReadDeltaDict( serverSI, NULL );
+
+	if ( clientState == CS_CONNECTING ) {
+		common->Printf( "connected to %s with %d ping\n", Sys_NetAdrToString( serverAddress ), channel.GetPing() );
+		channel.SetTimeout( idAsyncNetwork::clientServerTimeout.GetInteger() );
+		clientPredictTime = clientPrediction = idMath::ClampInt( 0, idAsyncNetwork::clientMaxPrediction.GetInteger(), channel.GetPing() );
+	}
+	clientState = CS_CONNECTED;
+
+	InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
+
+	if ( idAsyncNetwork::verbose.GetInteger() ) {
+		common->Printf( "received gameinit, gameInitId = %d, gameFrame = %d, gameTime = %d\n", gameInitId, gameFrame, gameTime );
+	}
+
+	// mute sound
+	soundSystem->SetMute( true );
+
+	// load map
+	session->SetGUI( NULL, NULL );
+	sessLocal.ExecuteMapChange();
+
+	// the server sends snapshots from now on
+	outMsg.Init( msgBuf, sizeof( msgBuf ) );
+	outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_READY );
+	outMsg.WriteInt( gameInitId );
+	channel.SendReliableMessage( outMsg );
+
+	lastPacketTime = clientTime;
+}
+
+/*
+==================
 idAsyncClient::ProcessUnreliableServerMessage
 ==================
 */
 void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
 	int i, j, index, id, numDuplicatedUsercmds, aheadOfServer, numUsercmds, delta;
-	int serverGameInitId, serverGameFrame, serverGameTime;
-	idDict serverSI;
+	int serverGameInitId;
 	usercmd_t *last;
 
 	serverGameInitId = msg.ReadInt();
 
 	id = msg.ReadByte();
 	switch( id ) {
-		case SERVER_UNRELIABLE_MESSAGE_EMPTY: {
-			if ( idAsyncNetwork::verbose.GetInteger() ) {
-				common->Printf( "received empty message from server\n" );
-			}
-			break;
-		}
-		case SERVER_UNRELIABLE_MESSAGE_PING: {
-			if ( idAsyncNetwork::verbose.GetInteger() == 2 ) {
-				common->Printf( "received ping message from server\n" );
-			}
-			SendPingResponseToServer( msg.ReadInt() );
-			break;
-		}
-		case SERVER_UNRELIABLE_MESSAGE_GAMEINIT: {
-			serverGameFrame = msg.ReadInt();
-			serverGameTime = msg.ReadInt();
-			msg.ReadDeltaDict( serverSI, NULL );
-
-			InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
-
-			channel.ResetRate();
-
-			if ( idAsyncNetwork::verbose.GetInteger() ) {
-				common->Printf( "received gameinit, gameInitId = %d, gameFrame = %d, gameTime = %d\n", gameInitId, gameFrame, gameTime );
-			}
-
-			// mute sound
-			soundSystem->SetMute( true );
-
-			// load map
-			session->SetGUI( NULL, NULL );
-			sessLocal.ExecuteMapChange();
-
-			break;
-		}
 		case SERVER_UNRELIABLE_MESSAGE_SNAPSHOT: {
 			// if the snapshot is from a different game
 			if ( serverGameInitId != gameInitId ) {
@@ -742,9 +617,13 @@ void idAsyncClient::ProcessUnreliableServerMessage( const idBitMsg &msg ) {
 			game->ClientReadSnapshot( clientNum, snapshotSequence, snapshotGameFrame, snapshotGameTime, numDuplicatedUsercmds, aheadOfServer, msg );
 
 			// read user commands of other clients from the snapshot
-			for ( last = NULL, i = msg.ReadByte(); i < MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
+			for ( last = NULL, i = msg.ReadByte(); i != MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
+				// also at the end of the message, where -1 is read
+				if ( i < 0 || i > MAX_ASYNC_CLIENTS ) {
+					common->Error( "snapshot %d contains user commands for bad client %d", snapshotSequence, i );
+				}
 				numUsercmds = msg.ReadByte();
-				if ( numUsercmds > MAX_USERCMD_RELAY ) {
+				if ( numUsercmds < 0 || numUsercmds > MAX_USERCMD_RELAY ) {
 					common->Error( "snapshot %d contains too many user commands for client %d", snapshotSequence, i );
 					break;
 				}
@@ -813,215 +692,174 @@ idAsyncClient::ReadLocalizedServerString
 void idAsyncClient::ReadLocalizedServerString( const idBitMsg &msg, char *out, int maxLen ) {
 	msg.ReadString( out, maxLen );
 	// look up localized string. if the message is not an #str_ format, we'll just get it back unchanged
-	idStr::snPrintf( out, maxLen - 1, "%s", common->GetLanguageDict()->GetString( out ) );
+	const char *localized = common->GetLanguageDict()->GetString( out );
+	if ( localized != out ) {
+		idStr::Copynz( out, localized, maxLen );
+	}
 }
 
 /*
 ==================
-idAsyncClient::ProcessReliableServerMessages
+idAsyncClient::ProcessReliableServerMessage
 ==================
 */
-void idAsyncClient::ProcessReliableServerMessages( void ) {
-	idBitMsg	msg;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-	byte		id;
+void idAsyncClient::ProcessReliableServerMessage( const idBitMsg &msg ) {
+	int id = msg.ReadByte();
 
-	msg.Init( msgBuf, sizeof( msgBuf ) );
+	switch( id ) {
+		case SERVER_RELIABLE_MESSAGE_REFUSED: {
+			if ( clientState == CS_CONNECTING ) {
+				ProcessRefusedMessage( msg );
+			}
+			return;
+		}
+		case SERVER_RELIABLE_MESSAGE_GAMEINIT: {
+			ProcessGameInitMessage( msg );
+			return;
+		}
+	}
 
-	while ( channel.GetReliableMessage( msg ) ) {
-		id = msg.ReadByte();
-		switch( id ) {
-			case SERVER_RELIABLE_MESSAGE_CLIENTINFO: {
-				int clientNum;
-				clientNum = msg.ReadByte();
+	if ( clientState < CS_CONNECTED ) {
+		common->Printf( "unexpected reliable message %d from server\n", id );
+		return;
+	}
 
-				idDict &info = sessLocal.mapSpawnData.userInfo[ clientNum ];
-				bool haveBase = ( msg.ReadBits( 1 ) != 0 );
+	switch( id ) {
+		case SERVER_RELIABLE_MESSAGE_CLIENTINFO: {
+			int clientNum;
+			clientNum = msg.ReadByte();
+			if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+				common->Error( "bad client number %d from server", clientNum );
+			}
+
+			idDict &info = sessLocal.mapSpawnData.userInfo[ clientNum ];
+			bool haveBase = ( msg.ReadBits( 1 ) != 0 );
 
 #if ID_CLIENTINFO_TAGS
-				int checksum = info.Checksum();
-				int srv_checksum = msg.ReadInt();
-				if ( checksum != srv_checksum ) {
-					common->DPrintf( "SERVER_RELIABLE_MESSAGE_CLIENTINFO %d (haveBase: %s): != checksums srv: 0x%x local: 0x%x\n", clientNum, haveBase ? "true" : "false", checksum, srv_checksum );
-					info.Print();
-				} else {
-					common->DPrintf( "SERVER_RELIABLE_MESSAGE_CLIENTINFO %d (haveBase: %s): checksums ok 0x%x\n", clientNum, haveBase ? "true" : "false", checksum );
-				}
+			int checksum = info.Checksum();
+			int srv_checksum = msg.ReadInt();
+			if ( checksum != srv_checksum ) {
+				common->DPrintf( "SERVER_RELIABLE_MESSAGE_CLIENTINFO %d (haveBase: %s): != checksums srv: 0x%x local: 0x%x\n", clientNum, haveBase ? "true" : "false", checksum, srv_checksum );
+				info.Print();
+			} else {
+				common->DPrintf( "SERVER_RELIABLE_MESSAGE_CLIENTINFO %d (haveBase: %s): checksums ok 0x%x\n", clientNum, haveBase ? "true" : "false", checksum );
+			}
 #endif
 
-				if ( haveBase ) {
-					msg.ReadDeltaDict( info, &info );
-				} else {
-					msg.ReadDeltaDict( info, NULL );
-				}
-
-				// server forces us to a different userinfo
-				if ( clientNum == idAsyncClient::clientNum ) {
-					common->DPrintf( "local user info modified by server\n" );
-					cvarSystem->SetCVarsFromDict( info );
-					cvarSystem->ClearModifiedFlags( CVAR_USERINFO ); // don't emit back
-				}
-				game->SetUserInfo( clientNum, info, true, false );
-				break;
-			}
-			case SERVER_RELIABLE_MESSAGE_SYNCEDCVARS: {
-				idDict &info = sessLocal.mapSpawnData.syncedCVars;
+			if ( haveBase ) {
 				msg.ReadDeltaDict( info, &info );
-				cvarSystem->SetCVarsFromDict( info );
-				if ( !idAsyncNetwork::allowCheats.GetBool() ) {
-					cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
-				}
-				break;
+			} else {
+				msg.ReadDeltaDict( info, NULL );
 			}
-			case SERVER_RELIABLE_MESSAGE_PRINT: {
-				char string[MAX_STRING_CHARS];
-				msg.ReadString( string, MAX_STRING_CHARS );
-				common->Printf( "%s\n", string );
-				break;
+
+			// server forces us to a different userinfo
+			if ( clientNum == idAsyncClient::clientNum ) {
+				common->DPrintf( "local user info modified by server\n" );
+				cvarSystem->SetCVarsFromDict( info, CVAR_USERINFO );
+				cvarSystem->ClearModifiedFlags( CVAR_USERINFO ); // don't emit back
 			}
-			case SERVER_RELIABLE_MESSAGE_DISCONNECT: {
-				int clientNum;
-				char string[MAX_STRING_CHARS];
-				clientNum = msg.ReadInt( );
-				ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
-				if ( clientNum == idAsyncClient::clientNum ) {
-					session->Stop();
-					session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04319" ), true );
-					session->StartMenu();
-				} else {
-					common->Printf( "client %d %s\n", clientNum, string );
-					sessLocal.mapSpawnData.userInfo[ clientNum ].Clear();
-				}
-				break;
+			game->SetUserInfo( clientNum, info, true, false );
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_SYNCEDCVARS: {
+			idDict &info = sessLocal.mapSpawnData.syncedCVars;
+			msg.ReadDeltaDict( info, &info );
+			cvarSystem->SetCVarsFromDict( info, CVAR_NETWORKSYNC );
+			if ( !idAsyncNetwork::allowCheats.GetBool() ) {
+				cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
 			}
-			case SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT: {
-				int sequence;
-				sequence = msg.ReadInt();
-				if ( !game->ClientApplySnapshot( clientNum, sequence ) ) {
-					session->Stop();
-					common->Error( "couldn't apply snapshot %d", sequence );
-				}
-				break;
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_DISCONNECT: {
+			int clientNum;
+			char string[MAX_STRING_CHARS];
+			clientNum = msg.ReadInt( );
+			ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
+			if ( clientNum == idAsyncClient::clientNum ) {
+				session->Stop();
+				session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04319" ), true );
+				session->StartMenu();
+			} else if ( clientNum >= 0 && clientNum < MAX_ASYNC_CLIENTS ) {
+				common->Printf( "client %d %s\n", clientNum, string );
+				sessLocal.mapSpawnData.userInfo[ clientNum ].Clear();
 			}
-			case SERVER_RELIABLE_MESSAGE_RELOAD: {
-				if ( idAsyncNetwork::verbose.GetBool() ) {
-					common->Printf( "got MESSAGE_RELOAD from server\n" );
-				}
-				// the server restarts to load an addon, and is back when we reconnect
-				cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "reconnect\n" );
-				break;
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_APPLYSNAPSHOT: {
+			int sequence;
+			sequence = msg.ReadInt();
+			if ( !game->ClientApplySnapshot( clientNum, sequence ) ) {
+				session->Stop();
+				common->Error( "couldn't apply snapshot %d", sequence );
 			}
-			case SERVER_RELIABLE_MESSAGE_ENTERGAME: {
-				SendUserInfoToServer();
-				game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true, false );
-				cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
-				break;
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_RELOAD: {
+			if ( idAsyncNetwork::verbose.GetBool() ) {
+				common->Printf( "got MESSAGE_RELOAD from server\n" );
 			}
-			default: {
-				// pass reliable message on to game code
-				game->ClientProcessReliableMessage( clientNum, msg );
-				break;
-			}
+			// the server restarts to load an addon. This tries to connect until it is back
+			Reconnect();
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_ENTERGAME: {
+			SendUserInfoToServer();
+			game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true, false );
+			cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
+			break;
+		}
+		case SERVER_RELIABLE_MESSAGE_GAME: {
+			game->ClientProcessReliableMessage( clientNum, msg );
+			break;
+		}
+		default: {
+			common->Printf( "unknown reliable server message %d\n", id );
+			break;
 		}
 	}
 }
 
 /*
 ==================
-idAsyncClient::ProcessChallengeResponseMessage
+idAsyncClient::ProcessRefusedMessage
 ==================
 */
-void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const idBitMsg &msg ) {
-	char serverGame[ MAX_STRING_CHARS ];
+void idAsyncClient::ProcessRefusedMessage( const idBitMsg &msg ) {
+	char		string[ MAX_STRING_CHARS ];
+	int			reason, gameReply;
+	const char	*retpass;
 
-	if ( clientState != CS_CHALLENGING ) {
-		common->Printf( "Unwanted challenge response received.\n" );
-		return;
-	}
+	reason = msg.ReadInt();
+	gameReply = msg.ReadInt();
+	ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
+	common->Printf( "%s\n", string );
 
-	serverChallenge = msg.ReadInt();
-	serverId = msg.ReadShort();
-	msg.ReadString( serverGame, MAX_STRING_CHARS );
+	// SetupConnection() tries again after a while, unless this disconnects
+	channel.Shutdown();
+	lastConnectTime = clientTime;
 
-	if ( idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), serverGame ) ) {
-		common->Printf( "The server is running a different project (%s)\n", serverGame );
-		session->MessageBox( MSG_OK, va( "The server is running a different project (%s).", serverGame ), "Can't connect", true );
+	ShowConnectStatus( string );
+
+	if ( reason == SERVER_REFUSED_BY_GAME && gameReply == ALLOW_BADPASS ) {
+		retpass = session->MessageBox( MSG_PROMPT, common->GetLanguageDict()->GetString ( "#str_04321" ), string, true, "passprompt_ok" );
+		if ( retpass ) {
+			// #790
+			cvarSystem->SetCVarString( "password", "" );
+			cvarSystem->SetCVarString( "password", retpass );
+			// not earlier, retpass is a buffer that the next message box overwrites
+			ShowConnectStatus( va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( serverAddress ) ) );
+		} else {
+			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+		}
+	} else if ( reason == SERVER_REFUSED_BY_GAME && gameReply == ALLOW_NO ) {
+		session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04323" ), true );
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-		return;
+	} else if ( reason == SERVER_REFUSED_BADVERSION ) {
+		// asking again won't help
+		session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString( "#str_06735" ), true );
+		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 	}
-
-	common->Printf( "received challenge response 0x%x from %s\n", serverChallenge, Sys_NetAdrToString( from ) );
-
-	// start sending connect packets instead of challenge request packets
-	clientState = CS_CONNECTING;
-	lastConnectTime = -9999;
-
-	// take this address as the new server address.  This allows
-	// a server proxy to hand off connections to multiple servers
-	serverAddress = from;
-}
-
-/*
-==================
-idAsyncClient::ProcessConnectResponseMessage
-==================
-*/
-void idAsyncClient::ProcessConnectResponseMessage( const netadr_t from, const idBitMsg &msg ) {
-	int serverGameInitId, serverGameFrame, serverGameTime;
-	idDict serverSI;
-
-	if ( clientState >= CS_CONNECTED ) {
-		common->Printf( "Duplicate connect received.\n" );
-		return;
-	}
-	if ( clientState != CS_CONNECTING ) {
-		common->Printf( "Connect response packet while not connecting.\n" );
-		return;
-	}
-	if ( !Sys_CompareNetAdrBase( from, serverAddress ) ) {
-		common->Printf( "Connect response from a different server.\n" );
-		common->Printf( "%s should have been %s\n", Sys_NetAdrToString( from ), Sys_NetAdrToString( serverAddress ) );
-		return;
-	}
-
-	common->Printf( "received connect response from %s\n", Sys_NetAdrToString( from ) );
-
-	channel.Init( from, clientId );
-	clientNum = msg.ReadInt();
-	clientState = CS_CONNECTED;
-	lastPacketTime = -9999;
-
-	serverGameInitId = msg.ReadInt();
-	serverGameFrame = msg.ReadInt();
-	serverGameTime = msg.ReadInt();
-	msg.ReadDeltaDict( serverSI, NULL );
-
-	InitGame( serverGameInitId, serverGameFrame, serverGameTime, serverSI );
-
-	// load map
-	session->SetGUI( NULL, NULL );
-	sessLocal.ExecuteMapChange();
-
-	clientPredictTime = clientPrediction = idMath::ClampInt( 0, idAsyncNetwork::clientMaxPrediction.GetInteger(), clientTime - lastConnectTime );
-}
-
-/*
-==================
-idAsyncClient::ProcessDisconnectMessage
-==================
-*/
-void idAsyncClient::ProcessDisconnectMessage( const netadr_t from, const idBitMsg &msg ) {
-	if ( clientState == CS_DISCONNECTED ) {
-		common->Printf( "Disconnect packet while not connected.\n" );
-		return;
-	}
-	if ( !Sys_CompareNetAdrBase( from, serverAddress ) ) {
-		common->Printf( "Disconnect packet from unknown server.\n" );
-		return;
-	}
-	session->Stop();
-	session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString ( "#str_04320" ), NULL, true );
-	session->StartMenu();
+	// otherwise there is no room yet. The GUI has an abort button
 }
 
 /*
@@ -1040,6 +878,7 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
 
 	serverInfo.clients = 0;
 	serverInfo.adr = from;
+	serverInfo.adr.port -= SERVER_INFO_PORT_OFFSET;	// the port to connect to
 	serverInfo.challenge = msg.ReadInt();			// challenge
 	protocol = msg.ReadInt();
 	if ( protocol != ASYNC_PROTOCOL_VERSION ) {
@@ -1052,7 +891,7 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
 		common->Printf( "server IP = %s\n", Sys_NetAdrToString( serverInfo.adr ) );
 		serverInfo.serverInfo.Print();
 	}
-	for ( i = msg.ReadByte(); i < MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
+	for ( i = msg.ReadByte(); i >= 0 && i < MAX_ASYNC_CLIENTS && serverInfo.clients < MAX_ASYNC_CLIENTS; i = msg.ReadByte() ) {
 		serverInfo.pings[ serverInfo.clients ] = msg.ReadShort();
 		serverInfo.rate[ serverInfo.clients ] = msg.ReadInt();
 		msg.ReadString( serverInfo.nickname[ serverInfo.clients ], MAX_NICKLEN );
@@ -1068,139 +907,76 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
 
 /*
 ==================
-idAsyncClient::ProcessPrintMessage
+idAsyncClient::ProcessInfoMessages
+
+Answers to GetServerInfo() and GetLANServers()
 ==================
 */
-void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &msg ) {
-	char		string[ MAX_STRING_CHARS ];
-	int			opcode;
-	int			game_opcode = ALLOW_YES;
-	const char	*retpass;
+void idAsyncClient::ProcessInfoMessages( void ) {
+	int			size;
+	idBitMsg	msg;
+	byte		msgBuf[MAX_MESSAGE_SIZE];
+	char		string[MAX_STRING_CHARS];
+	netadr_t	from;
 
-	opcode = msg.ReadInt();
-	if ( opcode == SERVER_PRINT_GAMEDENY ) {
-		game_opcode = msg.ReadInt();
-	}
-	ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
-	common->Printf( "%s\n", string );
-	ShowConnectStatus( string );
-	if ( opcode == SERVER_PRINT_GAMEDENY ) {
-		if ( game_opcode == ALLOW_BADPASS ) {
-			retpass = session->MessageBox( MSG_PROMPT, common->GetLanguageDict()->GetString ( "#str_04321" ), string, true, "passprompt_ok" );
-			ClearPendingPackets();
-			if ( retpass ) {
-				// #790
-				cvarSystem->SetCVarString( "password", "" );
-				cvarSystem->SetCVarString( "password", retpass );
-				// not earlier, retpass is a buffer that the next message box overwrites
-				ShowConnectStatus( va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( serverAddress ) ) );
-			} else {
-				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-			}
-		} else if ( game_opcode == ALLOW_NO ) {
-			session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04323" ), true );
-			ClearPendingPackets();
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+	while( infoPort.GetPacket( from, msgBuf, size, sizeof( msgBuf ) ) ) {
+		msg.Init( msgBuf, sizeof( msgBuf ) );
+		msg.SetSize( size );
+		msg.BeginReading();
+		msg.ReadString( string, sizeof( string ) );
+		if ( idStr::Icmp( string, "infoResponse" ) == 0 ) {
+			ProcessInfoResponseMessage( from, msg );
 		}
-		// ALLOW_NOTYET just keeps running as usual. The GUI has an abort button
-	} else if ( opcode == SERVER_PRINT_BADVERSION ) {
-		// asking again won't help
-		session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString( "#str_06735" ), true );
-		ClearPendingPackets();
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-	} else if ( opcode == SERVER_PRINT_BADCHALLENGE && clientState >= CS_CONNECTING ) {
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "reconnect" );
 	}
 }
 
 /*
 ==================
-idAsyncClient::ConnectionlessMessage
+idAsyncClient::ProcessServerMessages
 ==================
 */
-void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &msg ) {
-	char string[MAX_STRING_CHARS];
+void idAsyncClient::ProcessServerMessages( void ) {
+	idBitMsg	msg;
+	byte		msgBuf[MAX_MESSAGE_SIZE];
+	bool		reliable;
 
-	msg.ReadString( string, sizeof( string ) );
+	msg.Init( msgBuf, sizeof( msgBuf ) );
 
-	// info response from a server, are accepted from any source
-	if ( idStr::Icmp( string, "infoResponse" ) == 0 ) {
-		ProcessInfoResponseMessage( from, msg );
-		return;
+	while( channel.ReceiveMessage( msg, reliable ) ) {
+		lastPacketTime = clientTime;
+		if ( reliable ) {
+			ProcessReliableServerMessage( msg );
+		} else if ( clientState >= CS_CONNECTED ) {
+			ProcessUnreliableServerMessage( msg );
+		}
 	}
 
-	// ignore if not from the current/last server
-	if ( !Sys_CompareNetAdrBase( from, serverAddress ) ) {
-		common->DPrintf( "got message '%s' from bad source: %s\n", string, Sys_NetAdrToString( from ) );
-		return;
-	}
-
-	// challenge response from the server we are connecting to
-	if ( idStr::Icmp( string, "challengeResponse" ) == 0 ) {
-		ProcessChallengeResponseMessage( from, msg );
-		return;
-	}
-
-	// connect response from the server we are connecting to
-	if ( idStr::Icmp( string, "connectResponse" ) == 0 ) {
-		ProcessConnectResponseMessage( from, msg );
-		return;
-	}
-
-	// a disconnect message from the server, which will happen if the server
-	// dropped the connection but is still getting packets from this client
-	if ( idStr::Icmp( string, "disconnect" ) == 0 ) {
-		ProcessDisconnectMessage( from, msg );
-		return;
-	}
-
-	// print request from server
-	if ( idStr::Icmp( string, "print" ) == 0 ) {
-		ProcessPrintMessage( from, msg );
-		return;
-	}
-
-	common->DPrintf( "ignored message from %s: %s\n", Sys_NetAdrToString( from ), string );
-}
-
-/*
-=================
-idAsyncClient::ProcessMessage
-=================
-*/
-void idAsyncClient::ProcessMessage( const netadr_t from, idBitMsg &msg ) {
-	int id;
-
-	id = msg.ReadShort();
-
-	// check for a connectionless packet
-	if ( id == CONNECTIONLESS_MESSAGE_ID ) {
-		ConnectionlessMessage( from, msg );
-		return;
-	}
-
+	// while connecting, SetupConnection() tries again
 	if ( clientState < CS_CONNECTED ) {
-		return;		// can't be a valid sequenced packet
-	}
-
-	if ( msg.GetRemaingData() < 4 ) {
-		common->DPrintf( "%s: tiny packet\n", Sys_NetAdrToString( from ) );
 		return;
 	}
 
-	// is this a packet from the server
-	if ( !Sys_CompareNetAdrBase( from, channel.GetRemoteAddress() ) || id != serverId ) {
-		common->DPrintf( "%s: sequenced server packet without connection\n", Sys_NetAdrToString( from ) );
-		return;
+	switch( channel.GetState() ) {
+		case CHANNEL_CLOSED_BY_PEER:
+			ConnectionLost( "#str_04320" );
+			break;
+		case CHANNEL_LOST:
+			ConnectionLost( "#str_04328" );
+			break;
+		default:
+			break;
 	}
+}
 
-	if ( !channel.Process( from, clientTime, msg, serverMessageSequence ) ) {
-		return;		// out of order, duplicated, fragment, etc.
-	}
-
-	lastPacketTime = clientTime;
-	ProcessReliableServerMessages();
-	ProcessUnreliableServerMessage( msg );
+/*
+==================
+idAsyncClient::ConnectionLost
+==================
+*/
+void idAsyncClient::ConnectionLost( const char *reason ) {
+	session->StopBox();
+	session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( reason ), common->GetLanguageDict()->GetString( "#str_04329" ), true );
+	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 }
 
 /*
@@ -1212,35 +988,38 @@ void idAsyncClient::SetupConnection( void ) {
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 
-	if ( clientTime - lastConnectTime < SETUP_CONNECTION_RESEND_TIME ) {
-		return;
+	switch( channel.GetState() ) {
+		case CHANNEL_CLOSED:
+			if ( clientTime - lastConnectTime >= SETUP_CONNECTION_RESEND_TIME ) {
+				common->Printf( "connecting to %s\n", Sys_NetAdrToString( serverAddress ) );
+				channel.Connect( serverAddress );
+				lastConnectTime = clientTime;
+				connectSent = false;
+			}
+			break;
+		case CHANNEL_CONNECTING:
+			break;
+		case CHANNEL_CONNECTED:
+			if ( connectSent ) {
+				break;
+			}
+			msg.Init( msgBuf, sizeof( msgBuf ) );
+			msg.WriteByte( CLIENT_RELIABLE_MESSAGE_CONNECT );
+			msg.WriteInt( ASYNC_PROTOCOL_VERSION );
+			msg.WriteString( cvarSystem->GetCVarString( "fs_game" ) );
+			msg.WriteInt( clientDataChecksum );
+			msg.WriteInt( idAsyncNetwork::clientMaxRate.GetInteger() );
+			msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
+			msg.WriteString( cvarSystem->GetCVarString( "password" ), -1, false );
+			channel.SendReliableMessage( msg );
+			connectSent = true;
+			break;
+		default:
+			// try again
+			channel.Shutdown();
+			lastConnectTime = clientTime;
+			break;
 	}
-
-	if ( clientState == CS_CHALLENGING ) {
-		common->Printf( "sending challenge to %s\n", Sys_NetAdrToString( serverAddress ) );
-		msg.Init( msgBuf, sizeof( msgBuf ) );
-		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
-		msg.WriteString( "challenge" );
-		msg.WriteInt( clientId );
-		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
-	} else if ( clientState == CS_CONNECTING ) {
-		common->Printf( "sending connect to %s with challenge 0x%x\n", Sys_NetAdrToString( serverAddress ), serverChallenge );
-		msg.Init( msgBuf, sizeof( msgBuf ) );
-		msg.WriteShort( CONNECTIONLESS_MESSAGE_ID );
-		msg.WriteString( "connect" );
-		msg.WriteInt( ASYNC_PROTOCOL_VERSION );
-		msg.WriteInt( clientDataChecksum );
-		msg.WriteInt( serverChallenge );
-		msg.WriteShort( clientId );
-		msg.WriteInt( cvarSystem->GetCVarInteger( "net_clientMaxRate" ) );
-		msg.WriteString( cvarSystem->GetCVarString( "com_guid" ) );
-		msg.WriteString( cvarSystem->GetCVarString( "password" ), -1, false );
-		clientPort.SendPacket( serverAddress, msg.GetData(), msg.GetSize() );
-	} else {
-		return;
-	}
-
-	lastConnectTime = clientTime;
 }
 
 /*
@@ -1266,18 +1045,6 @@ void idAsyncClient::SendReliableGameMessage( const idBitMsg &msg ) {
 
 /*
 ==================
-idAsyncClient::Idle
-==================
-*/
-void idAsyncClient::Idle( void ) {
-	// also need to read mouse for the connecting guis
-	usercmdGen->GetDirectUsercmd();
-
-	SendEmptyToServer();
-}
-
-/*
-==================
 idAsyncClient::UpdateTime
 ==================
 */
@@ -1297,69 +1064,39 @@ idAsyncClient::RunFrame
 ==================
 */
 void idAsyncClient::RunFrame( void ) {
-	int			msec, size;
-	bool		newPacket;
-	idBitMsg	msg;
-	byte		msgBuf[MAX_MESSAGE_SIZE];
-	netadr_t	from;
-
-	msec = UpdateTime( 100 );
-
-	if ( !clientPort.GetPort() ) {
-		return;
-	}
-
-	gameTimeResidual += msec;
-
-	// spin in place processing incoming packets until enough time lapsed to run a new game frame
-	do {
-
-		do {
-
-			// blocking read with game time residual timeout
-			newPacket = clientPort.GetPacketBlocking( from, msgBuf, size, sizeof( msgBuf ), USERCMD_MSEC - ( gameTimeResidual + clientPredictTime ) - 1 );
-			if ( newPacket ) {
-				msg.Init( msgBuf, sizeof( msgBuf ) );
-				msg.SetSize( size );
-				msg.BeginReading();
-				ProcessMessage( from, msg );
-			}
-
-			msec = UpdateTime( 100 );
-			gameTimeResidual += msec;
-
-		} while( newPacket );
-
-	} while( gameTimeResidual + clientPredictTime < USERCMD_MSEC );
-
-	// update server list
+	ProcessInfoMessages();
 	serverList.RunFrame();
 
 	if ( clientState == CS_DISCONNECTED ) {
-		usercmdGen->GetDirectUsercmd();
-		gameTimeResidual = USERCMD_MSEC - 1;
-		clientPredictTime = 0;
 		return;
 	}
 
-	// if not connected setup a connection
-	if ( clientState < CS_CONNECTED ) {
+	gameTimeResidual += UpdateTime( 100 );
+
+	// process incoming messages until enough time lapsed to run a new game frame
+	while( 1 ) {
+		Net_RunFrame();
+		ProcessServerMessages();
+		if ( clientState == CS_DISCONNECTED ) {
+			return;
+		}
+
+		gameTimeResidual += UpdateTime( 100 );
+		if ( clientState < CS_INGAME || gameTimeResidual + clientPredictTime >= USERCMD_MSEC ) {
+			break;
+		}
+		Sys_Sleep( 1 );
+	}
+
+	if ( clientState < CS_INGAME ) {
+		if ( clientState < CS_CONNECTED ) {
+			SetupConnection();
+		}
 		// also need to read mouse for the connecting guis
 		usercmdGen->GetDirectUsercmd();
-		SetupConnection();
-		gameTimeResidual = USERCMD_MSEC - 1;
-		clientPredictTime = 0;
-		return;
-	}
-
-	if ( CheckTimeout() ) {
-		return;
-	}
-
-	// if not yet in the game send empty messages to keep data flowing through the channel
-	if ( clientState < CS_INGAME ) {
-		Idle();
 		gameTimeResidual = 0;
+		// nothing else limits the frame rate now
+		Sys_Sleep( 1 );
 		return;
 	}
 
@@ -1406,32 +1143,4 @@ void idAsyncClient::RunFrame( void ) {
 			snapshotGameTime += USERCMD_MSEC;
 		}
 	}
-}
-
-/*
-==================
-idAsyncClient::PacifierUpdate
-==================
-*/
-void idAsyncClient::PacifierUpdate( void ) {
-	if ( !IsActive() ) {
-		return;
-	}
-	realTime = Sys_Milliseconds();
-	SendEmptyToServer( false, true );
-}
-
-/*
-===============
-idAsyncClient::CheckTimeout
-===============
-*/
-bool idAsyncClient::CheckTimeout( void ) {
-	if ( lastPacketTime > 0 && ( lastPacketTime + idAsyncNetwork::clientServerTimeout.GetInteger()*1000 < clientTime ) ) {
-		session->StopBox();
-		session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString ( "#str_04328" ), common->GetLanguageDict()->GetString ( "#str_04329" ), true );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
-		return true;
-	}
-	return false;
 }

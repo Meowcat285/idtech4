@@ -310,7 +310,7 @@ void idInternalCVar::Set( const char *newValue, bool force, bool fromServer ) {
 	if ( session && session->IsMultiplayer() && !fromServer ) {
 #ifndef ID_TYPEINFO
 		if ( ( flags & CVAR_NETWORKSYNC ) && idAsyncNetwork::client.IsActive() ) {
-			common->Printf( "%s is a synced over the network and cannot be changed on a multiplayer client.\n", nameString.c_str() );
+			common->Printf( "%s is synced over the network and cannot be changed on a multiplayer client.\n", nameString.c_str() );
 #if ID_ALLOW_CHEATS
 			common->Printf( "ID_ALLOW_CHEATS override!\n" );
 #else
@@ -460,7 +460,7 @@ public:
 	virtual void			WriteFlaggedVariables( int flags, const char *setCmd, idFile *f ) const;
 
 	virtual const idDict *	MoveCVarsToDict( int flags ) const;
-	virtual void			SetCVarsFromDict( const idDict &dict );
+	virtual void			SetCVarsFromDict( const idDict &dict, int flags );
 	virtual void			ResetCVar( const char *name );
 
 	void					RegisterInternal( idCVar *cvar );
@@ -927,13 +927,13 @@ const idDict* idCVarSystemLocal::MoveCVarsToDict( int flags ) const {
 idCVarSystemLocal::SetCVarsFromDict
 ============
 */
-void idCVarSystemLocal::SetCVarsFromDict( const idDict &dict ) {
+void idCVarSystemLocal::SetCVarsFromDict( const idDict &dict, int flags ) {
 	idInternalCVar *internal;
 
 	for( int i = 0; i < dict.GetNumKeyVals(); i++ ) {
 		const idKeyValue *kv = dict.GetKeyVal( i );
 		internal = FindInternal( kv->GetKey() );
-		if ( internal ) {
+		if ( internal && ( internal->GetFlags() & flags ) ) {
 			internal->InternalServerSetString( kv->GetValue() );
 		}
 	}

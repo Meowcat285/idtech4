@@ -1,6 +1,7 @@
 # Finds the libraries that the engine needs, or builds them from source.
 #
-# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL, angelscript and Jolt.
+# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL, angelscript, Jolt and
+# GameNetworkingSockets::static.
 #
 # This has to be included before any compiler flags are set, so that the engine's flags
 # don't get used for the libraries.
@@ -182,3 +183,6 @@ build_angelscript()
 
 # Jolt, always built from source for the same reason, and because its settings change the results
 build_jolt()
+
+# GameNetworkingSockets, distributions don't have it either
+include(NetworkLibraries)

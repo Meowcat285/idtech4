@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ui/Window.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 #include "Model_local.h"
 
@@ -661,6 +662,15 @@ void idRenderWorldLocal::CreateLightDefInteractions( idRenderLightLocal *ldef ) 
 
 /*
 =================
+R_UseShadowMaps
+=================
+*/
+bool R_UseShadowMaps( void ) {
+	return renderBackend.IsActive();
+}
+
+/*
+=================
 R_LinkLightSurf
 =================
 */
@@ -1020,7 +1030,7 @@ void R_AddLightSurfaces( void ) {
 		}
 
 		// add the prelight shadows for the static world geometry
-		if ( light->parms.prelightModel && r_useOptimizedShadows.GetBool() ) {
+		if ( light->parms.prelightModel && r_useOptimizedShadows.GetBool() && !R_UseShadowMaps() ) {
 
 			if ( !light->parms.prelightModel->NumSurfaces() ) {
 				common->Error( "no surfs in prelight model '%s'", light->parms.prelightModel->Name() );

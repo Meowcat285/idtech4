@@ -45,7 +45,6 @@ If you have questions concerning this license or the applicable additional terms
 
 typedef enum {
 	CS_DISCONNECTED,
-	CS_CHALLENGING,
 	CS_CONNECTING,
 	CS_CONNECTED,
 	CS_INGAME
@@ -67,7 +66,6 @@ public:
 	void				GetLANServers( void );
 	void				ListServers( void );
 	void				ClearServers( void );
-	bool				IsPortInitialized() { return clientPort.GetPort() != 0; }
 
 	bool				IsActive( void ) const { return active; }
 	int					GetLocalClientNum( void ) const { return clientNum; }
@@ -75,15 +73,12 @@ public:
 	int					GetTimeSinceLastPacket( void ) const;
 	int					GetOutgoingRate( void ) const;
 	int					GetIncomingRate( void ) const;
-	float				GetOutgoingCompression( void ) const;
-	float				GetIncomingCompression( void ) const;
 	float				GetIncomingPacketLoss( void ) const;
 	int					GetPredictedFrames( void ) const { return lastFrameDelta; }
 
 	void				RunFrame( void );
 	void				SendReliableGameMessage( const idBitMsg &msg );
 
-	void				PacifierUpdate( void );
 
 	idServerScan		serverList;
 
@@ -92,8 +87,7 @@ private:
 	int					realTime;					// absolute time
 
 	int					clientTime;					// client local time
-	idPort				clientPort;					// UDP port
-	int					clientId;					// client identification
+	idPort				infoPort;					// UDP port to search for servers
 	int					clientDataChecksum;			// checksum of the data used by the client
 	int					clientNum;					// client number on server
 	clientState_t		clientState;				// client state
@@ -101,13 +95,10 @@ private:
 	int					clientPredictTime;			// prediction time used to send user commands
 
 	netadr_t			serverAddress;				// IP address of server
-	int					serverId;					// server identification
-	int					serverChallenge;			// challenge from server
-	int					serverMessageSequence;		// sequence number of last server message
 
 	idMsgChannel		channel;					// message channel to server
-	int					lastConnectTime;			// last time a connect message was sent
-	int					lastEmptyTime;				// last time an empty message was sent
+	int					lastConnectTime;			// last time it tried to connect
+	bool				connectSent;				// CLIENT_RELIABLE_MESSAGE_CONNECT was sent
 	int					lastPacketTime;				// last time a packet was received from the server
 	int					lastSnapshotTime;			// last time a snapshot was received
 
@@ -127,31 +118,25 @@ private:
 	int					lastFrameDelta;
 
 	void				Clear( void );
-	void				ClearPendingPackets( void );
 	void				FindNetMenu( void );
 	void				ShowConnectStatus( const char *status );
 	void				DuplicateUsercmds( int frame, int time );
 	void				SendUserInfoToServer( void );
-	void				SendEmptyToServer( bool force = false, bool mapLoad = false );
-	void				SendPingResponseToServer( int time );
 	void				SendUsercmdsToServer( void );
 	void				InitGame( int serverGameInitId, int serverGameFrame, int serverGameTime, const idDict &serverSI );
+	void				ProcessGameInitMessage( const idBitMsg &msg );
+	void				ProcessRefusedMessage( const idBitMsg &msg );
 	void				ProcessUnreliableServerMessage( const idBitMsg &msg );
-	void				ProcessReliableServerMessages( void );
-	void				ProcessChallengeResponseMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessConnectResponseMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessDisconnectMessage( const netadr_t from, const idBitMsg &msg );
+	void				ProcessReliableServerMessage( const idBitMsg &msg );
+	void				ProcessServerMessages( void );
+	void				ProcessInfoMessages( void );
 	void				ProcessInfoResponseMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessPrintMessage( const netadr_t from, const idBitMsg &msg );
-	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
 	void				SetupConnection( void );
+	void				ConnectionLost( const char *reason );
 	static const char*	HandleGuiCommand( const char *cmd );
 	const char*			HandleGuiCommandInternal( const char *cmd );
-	void				Idle( void );
 	int					UpdateTime( int clamp );
 	void				ReadLocalizedServerString( const idBitMsg &msg, char* out, int maxLen );
-	bool				CheckTimeout( void );
 };
 
 #endif /* !__ASYNCCLIENT_H__ */

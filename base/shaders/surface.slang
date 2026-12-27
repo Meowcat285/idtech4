@@ -99,6 +99,16 @@ float4 DepthTestPixel( interpolated_t input ) : SV_Target {
 	return float4( input.color.rgb, 1.0 );
 }
 
+// for shadow maps of surfaces with holes
+[shader( "fragment" )]
+void ShadowTestPixel( interpolated_t input ) {
+	let alpha = image.Sample( imageSampler, input.texCoord.xy / input.texCoord.w ).a * input.color.a;
+
+	if ( FailsAlphaTest( alpha, draws[input.draw] ) ) {
+		discard;
+	}
+}
+
 // copies the finished picture to the window
 [shader( "fragment" )]
 float4 PicturePixel( interpolated_t input ) : SV_Target {

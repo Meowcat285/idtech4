@@ -25,20 +25,16 @@ If you have questions concerning this license or the applicable additional terms
 
 ===========================================================================
 */
-#include <signal.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
-#include <sys/time.h>
 #include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <sys/param.h>
 #include <sys/ioctl.h>
 #include <sys/uio.h>
 #include <errno.h>
-#include <sys/select.h>
 #include <net/if.h>
 #include <ifaddrs.h>
 
@@ -49,19 +45,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/posix/posix_public.h"
 
-idPort clientPort, serverPort;
-
-idCVar net_ip( "net_ip", "localhost", CVAR_SYSTEM, "local IP address" );
-idCVar net_port( "net_port", "", CVAR_SYSTEM | CVAR_INTEGER, "local IP port number" );
-
-typedef struct {
-	unsigned int ip;
-	unsigned int mask;
-} net_interface;
-
-#define			MAX_INTERFACES	32
-int				num_interfaces = 0;
-net_interface	netint[MAX_INTERFACES];
+idCVar net_ip( "net_ip", "localhost", CVAR_SYSTEM | CVAR_NOCHEAT, "local IP address" );
+idCVar net_port( "net_port", "", CVAR_SYSTEM | CVAR_NOCHEAT | CVAR_INTEGER, "local IP port number" );
 
 /*
 =============
@@ -203,69 +188,6 @@ const char *Sys_NetAdrToString( const netadr_t a ) {
 }
 
 /*
-==================
-Sys_IsLANAddress
-==================
-*/
-bool Sys_IsLANAddress( const netadr_t adr ) {
-	int i;
-	unsigned int ip;
-
-#if ID_NOLANADDRESS
-	common->Printf( "Sys_IsLANAddress: ID_NOLANADDRESS\n" );
-	return false;
-#endif
-
-	if ( adr.type == NA_LOOPBACK ) {
-		return true;
-	}
-
-	if ( adr.type != NA_IP ) {
-		return false;
-	}
-
-	if ( !num_interfaces ) {
-		return false;	// well, if there's no networking, there are no LAN addresses, right
-	}
-
-	for ( i = 0; i < num_interfaces; i++ ) {
-		ip = ntohl( *( unsigned int *)&adr.ip );
-		if( ( netint[i].ip & netint[i].mask ) == ( ip & netint[i].mask ) ) {
-			return true;
-		}
-	}
-
-	return false;
-}
-
-/*
-===================
-Sys_CompareNetAdrBase
-
-Compares without the port
-===================
-*/
-bool Sys_CompareNetAdrBase( const netadr_t a, const netadr_t b ) {
-	if ( a.type != b.type ) {
-		return false;
-	}
-
-	if ( a.type == NA_LOOPBACK ) {
-		return true;
-	}
-
-	if ( a.type == NA_IP ) {
-		if ( a.ip[0] == b.ip[0] && a.ip[1] == b.ip[1] && a.ip[2] == b.ip[2] && a.ip[3] == b.ip[3] ) {
-			return true;
-		}
-		return false;
-	}
-
-	common->Printf( "Sys_CompareNetAdrBase: bad address type\n" );
-	return false;
-}
-
-/*
 ====================
 NET_InitNetworking
 ====================
@@ -274,8 +196,6 @@ void Sys_InitNetworking(void)
 {
 	unsigned int ip, mask;
 	struct ifaddrs *ifap, *ifp;
-
-	num_interfaces = 0;
 
 	if( getifaddrs( &ifap ) < 0 ) {
 		common->FatalError( "InitNetworking: SIOCGIFCONF error - %s\n", strerror( errno ) );
@@ -309,13 +229,6 @@ void Sys_InitNetworking(void)
 							(mask >> 24) & 0xff, (mask >> 16) & 0xff,
 							(mask >> 8) & 0xff, mask & 0xff );
 		}
-
-		netint[ num_interfaces ].ip = ip;
-		netint[ num_interfaces ].mask = mask;
-		num_interfaces++;
-
-		if (num_interfaces >= MAX_INTERFACES)
-			break;
 	}
 	freeifaddrs(ifap);
 }
@@ -454,58 +367,6 @@ bool idPort::GetPacket( netadr_t &net_from, void *data, int &size, int maxSize )
 
 /*
 ==================
-idPort::GetPacketBlocking
-==================
-*/
-bool idPort::GetPacketBlocking( netadr_t &net_from, void *data, int &size, int maxSize, int timeout ) {
-	fd_set				set;
-	struct timeval		tv;
-	int					ret;
-
-	if ( !netSocket ) {
-		return false;
-	}
-
-	if ( timeout < 0 ) {
-		return GetPacket( net_from, data, size, maxSize );
-	}
-
-	FD_ZERO( &set );
-	FD_SET( netSocket, &set );
-
-	tv.tv_sec = timeout / 1000;
-	tv.tv_usec = ( timeout % 1000 ) * 1000;
-	ret = select( netSocket+1, &set, NULL, NULL, &tv );
-	if ( ret == -1 ) {
-		if ( errno == EINTR ) {
-			common->DPrintf( "idPort::GetPacketBlocking: select EINTR\n" );
-			return false;
-		} else {
-			common->Error( "idPort::GetPacketBlocking: select failed: %s\n", strerror( errno ) );
-		}
-	}
-
-	if ( ret == 0 ) {
-		// timed out
-		return false;
-	}
-	struct sockaddr_in from;
-	int fromlen;
-	fromlen = sizeof( from );
-	ret = recvfrom( netSocket, data, maxSize, 0, (struct sockaddr *)&from, (socklen_t *)&fromlen );
-	if ( ret == -1 ) {
-		// there should be no blocking errors once select declares things are good
-		common->DPrintf( "idPort::GetPacketBlocking: %s\n", strerror( errno ) );
-		return false;
-	}
-	assert( ret < maxSize );
-	SockadrToNetadr( &from, &net_from );
-	size = ret;
-	return true;
-}
-
-/*
-==================
 idPort::SendPacket
 ==================
 */
@@ -543,182 +404,4 @@ bool idPort::InitForPort( int portNumber ) {
 		return false;
 	}
 	return true;
-}
-
-//=============================================================================
-
-/*
-==================
-idTCP::idTCP
-==================
-*/
-idTCP::idTCP() {
-	fd = 0;
-	memset(&address, 0, sizeof(address));
-}
-
-/*
-==================
-idTCP::~idTCP
-==================
-*/
-idTCP::~idTCP() {
-	Close();
-}
-
-/*
-==================
-idTCP::Init
-==================
-*/
-bool idTCP::Init( const char *host, short port ) {
-	struct sockaddr_in sadr;
-	if ( !Sys_StringToNetAdr( host, &address, true ) ) {
-		common->Printf( "Couldn't resolve server name \"%s\"\n", host );
-		return false;
-	}
-	address.type = NA_IP;
-	if (!address.port) {
-		address.port = port;
-	}
-	common->Printf( "\"%s\" resolved to %i.%i.%i.%i:%i\n", host,
-		address.ip[0], address.ip[1], address.ip[2], address.ip[3],  address.port );
-	NetadrToSockadr(&address, &sadr);
-
-	if (fd) {
-		common->Warning("idTCP::Init: already initialized?\n");
-	}
-
-	if ((fd = socket(PF_INET, SOCK_STREAM, 0)) == -1) {
-		fd = 0;
-		common->Printf("ERROR: idTCP::Init: socket: %s\n", strerror(errno));
-		return false;
-	}
-
-	if ( connect( fd, (const sockaddr *)&sadr, sizeof( sadr ) ) == -1 ) {
-		common->Printf( "ERROR: idTCP::Init: connect: %s\n", strerror( errno ) );
-		close( fd );
-		fd = 0;
-		return false;
-	}
-
-	int status;
-	if ((status = fcntl(fd, F_GETFL, 0)) != -1) {
-		status |= O_NONBLOCK; /* POSIX */
-		status = fcntl(fd, F_SETFL, status);
-	}
-	if (status == -1) {
-		common->Printf("ERROR: idTCP::Init: fcntl / O_NONBLOCK: %s\n", strerror(errno));
-		close(fd);
-		fd = 0;
-		return false;
-	}
-
-	common->DPrintf("Opened TCP connection\n");
-	return true;
-}
-
-/*
-==================
-idTCP::Close
-==================
-*/
-void idTCP::Close() {
-	if (fd) {
-		close(fd);
-	}
-	fd = 0;
-}
-
-/*
-==================
-idTCP::Read
-==================
-*/
-int idTCP::Read(void *data, int size) {
-	int nbytes;
-
-	if (!fd) {
-		common->Printf("idTCP::Read: not initialized\n");
-		return -1;
-	}
-
-#if defined(_GNU_SOURCE) && defined(TEMP_FAILURE_RETRY)
-	// handle EINTR interrupted system call with TEMP_FAILURE_RETRY -  this is probably GNU libc specific
-	if ( ( nbytes = TEMP_FAILURE_RETRY( read( fd, data, size ) ) ) == -1 ) {
-#else
-	do {
-	  nbytes = read( fd, data, size );
-	} while ( nbytes == -1 && errno == EINTR );
-	if ( nbytes == -1 ) {
-#endif
-		if (errno == EAGAIN) {
-			return 0;
-		}
-		common->Printf("ERROR: idTCP::Read: %s\n", strerror(errno));
-		Close();
-		return -1;
-	}
-
-	// a successful read of 0 bytes indicates remote has closed the connection
-	if ( nbytes == 0 ) {
-		common->DPrintf( "idTCP::Read: read 0 bytes - assume connection closed\n" );
-		return -1;
-	}
-
-	return nbytes;
-}
-
-/*
-==================
-idTCP::Write
-==================
-*/
-
-static void got_SIGPIPE( int signum ) {
-	common->Printf( "idTCP: SIGPIPE\n" );
-}
-
-int	idTCP::Write(void *data, int size) {
-	int nbytes;
-
-	if ( !fd ) {
-		common->Printf( "idTCP::Write: not initialized\n");
-		return -1;
-	}
-
-	struct sigaction bak_action;
-	struct sigaction action;
-
-	action.sa_handler = got_SIGPIPE;
-	sigemptyset( &action.sa_mask );
-	action.sa_flags = 0;
-
-	if ( sigaction( SIGPIPE, &action, &bak_action ) != 0 ) {
-		common->Printf( "ERROR: idTCP::Write: failed to set temporary SIGPIPE handler\n" );
-		Close();
-		return -1;
-	}
-
-#if defined(_GNU_SOURCE) && defined(TEMP_FAILURE_RETRY)
-	// handle EINTR interrupted system call with TEMP_FAILURE_RETRY -  this is probably GNU libc specific
-	if ( ( nbytes = TEMP_FAILURE_RETRY ( write( fd, data, size ) ) ) == -1 ) {
-#else
-	  do {
-		nbytes = write( fd, data, size );
-	  } while ( nbytes == -1 && errno == EINTR );
-	  if ( nbytes == -1 ) {
-#endif
-		common->Printf( "ERROR: idTCP::Write: %s\n", strerror( errno ) );
-		Close();
-		return -1;
-	}
-
-	if ( sigaction( SIGPIPE, &bak_action, NULL ) != 0 ) {
-		common->Printf( "ERROR: idTCP::Write: failed to reset SIGPIPE handler\n" );
-		Close();
-		return -1;
-	}
-
-	return nbytes;
 }
