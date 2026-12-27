@@ -180,3 +180,6 @@ endif()
 
 # AngelScript, always built from source because Linux distributions have different versions of it
 build_angelscript()
+
+# GameNetworkingSockets
+include(NetworkLibraries)

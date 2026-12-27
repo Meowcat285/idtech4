@@ -933,6 +933,7 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
 # before the game is added to src_core
 include(tools/compilers/mapcompiler.cmake)
+include(tools/networktest/networktest.cmake)
 
 if(HARDLINK_GAME)
 	if(GAME)

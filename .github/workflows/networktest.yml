@@ -1,0 +1,48 @@
+name: Network library test
+on:
+  push:
+    branches:
+      - test-gamenetworkingsockets
+concurrency:
+  group: ${{github.workflow}}-${{github.ref}}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel, windows-2025 ]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install dependencies
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev libopenal-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev
+    - name: Configure and build
+      if: runner.os != 'Windows'
+      run: |
+        which ninja || brew install ninja
+        cmake -S neo -B build -G Ninja
+        time cmake --build build --target networktest
+    - name: Configure and build (Windows)
+      if: runner.os == 'Windows'
+      # the engine needs Ninja or Visual Studio's generator, this one finds the compiler by itself
+      run: |
+        cmake -S neo -B build -A x64
+        time cmake --build build --config RelWithDebInfo --target networktest --parallel
+    - name: Run
+      run: |
+        program=$(find build -name networktest -type f -o -name networktest.exe | head -1)
+        ls -l "$program"
+        case "$RUNNER_OS" in Linux) ldd "$program";; macOS) otool -L "$program";; esac
+        "$program"
+      timeout-minutes: 3
