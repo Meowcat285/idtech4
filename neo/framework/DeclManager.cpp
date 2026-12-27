@@ -87,13 +87,26 @@ public:
 	idStr						typeName;
 	declType_t					type;
 	idDecl *					(*allocator)( void );
+	idStr						folder;					// for new files
 };
 
-class idDeclFolder {
-public:
-	idStr						folder;
-	idStr						extension;
-	declType_t					defaultType;
+static const char *	DECL_FILE_EXTENSION		= ".decl";
+
+// every type had its own folder and extension before
+typedef struct oldDeclFiles_s {
+	const char *				folder;
+	const char *				extension;
+} oldDeclFiles_t;
+
+static const oldDeclFiles_t oldDeclFiles[] = {
+	{ "materials",		".mtr" },
+	{ "skins",			".skin" },
+	{ "sound",			".sndshd" },
+	{ "def",			".def" },
+	{ "fx",				".fx" },
+	{ "particles",		".prt" },
+	{ "af",				".af" },
+	{ "navigation",		".nav" },
 };
 
 class idDeclFile;
@@ -171,19 +184,28 @@ private:
 	idDeclLocal *				nextInFile;				// next decl in the decl file
 };
 
+// a decl that was skipped, because its type wasn't registered when the file was loaded
+class idUnknownDecl {
+public:
+	idStr						typeName;
+	int							line;
+};
+
 class idDeclFile {
 public:
 								idDeclFile();
-								idDeclFile( const char *fileName, declType_t defaultType );
+								idDeclFile( const char *fileName );
 
 	bool						HasChanged() const;
 	int							LoadAndParse();
 								// The decls that aren't in the file anymore become implicit, so another file can define them
 	void						RemoveMissing();
+								// True if the type of a skipped decl is registered now
+	bool						HasNewType() const;
+	void						WarnUnknownTypes() const;
 
 public:
 	idStr						fileName;
-	declType_t					defaultType;
 
 	ID_TIME_T						timestamp;
 	int							checksum;
@@ -192,6 +214,7 @@ public:
 	bool						lostDecls;				// some were gone when it was loaded the last time
 
 	idDeclLocal *				decls;
+	idList<idUnknownDecl>		unknownDecls;
 };
 
 class idDeclManagerLocal : public idDeclManager {
@@ -203,8 +226,8 @@ public:
 	virtual void				Reload( bool force );
 	virtual void				BeginLevelLoad();
 	virtual void				EndLevelLoad();
-	virtual void				RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ) );
-	virtual void				RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType );
+	virtual void				RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" );
+	virtual void				LoadNewTypes( bool allRegistered );
 	virtual int					GetChecksum( void ) const;
 	virtual int					GetNumDeclTypes( void ) const;
 	virtual int					GetNumDecls( declType_t type );
@@ -234,7 +257,7 @@ public:
 	virtual const idMaterial *		MaterialByIndex( int index, bool forceParse = true );
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true );
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true );
-	virtual bool				GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const;
+	virtual const char *		GetDeclFolder( declType_t type ) const;
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
@@ -243,12 +266,15 @@ public:
 
 	idDeclType *				GetDeclType( int type ) const { return declTypes[type]; }
 	const idDeclFile *			GetImplicitDeclFile( void ) const { return &implicitDecls; }
+	bool						AllTypesRegistered( void ) const { return allTypesRegistered; }
 
 private:
 	idList<idDeclType *>		declTypes;
-	idList<idDeclFolder *>		declFolders;
+	bool						allTypesRegistered;	// the types of the game and its scripts are there too
 
 	idList<idDeclFile *>		loadedFiles;
+	idHashIndex					loadedFilesHash;
+	int							numOldFiles;	// files with the extensions of oldDeclFiles
 	idHashIndex					hashTables[DECL_MAX_TYPES];
 	idList<idDeclLocal *>		linearLists[DECL_MAX_TYPES];
 	idDeclFile					implicitDecls;	// this holds all the decls that were created because explicit
@@ -261,7 +287,11 @@ private:
 	static idCVar				decl_show;
 
 private:
-	void						FindFiles( const idDeclFolder &folder, idList<idDeclFile *> &files, bool onlyNew );
+	int							FindLoadedFile( const char *fileName ) const;
+	idDeclFile *				AddLoadedFile( const char *fileName );
+								// Adds the files that aren't known yet
+	void						FindNewFiles( idList<idDeclFile *> &files );
+	void						WarnOldFiles( void );
 
 	static void					ListDecls_f( const idCmdArgs &args );
 	static void					ReloadDecls_f( const idCmdArgs &args );
@@ -568,9 +598,8 @@ void ListHuffmanFrequencies_f( const idCmdArgs &args ) {
 idDeclFile::idDeclFile
 ================
 */
-idDeclFile::idDeclFile( const char *fileName, declType_t defaultType ) {
+idDeclFile::idDeclFile( const char *fileName ) {
 	this->fileName = fileName;
-	this->defaultType = defaultType;
 	this->timestamp = 0;
 	this->checksum = 0;
 	this->fileSize = 0;
@@ -586,7 +615,6 @@ idDeclFile::idDeclFile
 */
 idDeclFile::idDeclFile() {
 	this->fileName = "<implicit file>";
-	this->defaultType = DECL_MAX_TYPES;
 	this->timestamp = 0;
 	this->checksum = 0;
 	this->fileSize = 0;
@@ -642,6 +670,31 @@ void idDeclFile::RemoveMissing() {
 
 /*
 ================
+idDeclFile::HasNewType
+================
+*/
+bool idDeclFile::HasNewType() const {
+	for ( int i = 0; i < unknownDecls.Num(); i++ ) {
+		if ( declManagerLocal.GetDeclTypeFromName( unknownDecls[ i ].typeName ) != DECL_MAX_TYPES ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idDeclFile::WarnUnknownTypes
+================
+*/
+void idDeclFile::WarnUnknownTypes() const {
+	for ( int i = 0; i < unknownDecls.Num(); i++ ) {
+		common->Warning( "file %s, line %d: unknown decl type '%s'", fileName.c_str(), unknownDecls[ i ].line, unknownDecls[ i ].typeName.c_str() );
+	}
+}
+
+/*
+================
 idDeclFile::LoadAndParse
 
 This is used during both the initial load, and any reloads
@@ -660,6 +713,8 @@ int idDeclFile::LoadAndParse() {
 	idStr		name;
 	idDeclLocal *newDecl;
 	bool		reparse;
+
+	unknownDecls.Clear();
 
 	// load the text
 	common->DPrintf( "...loading '%s'\n", fileName.c_str() );
@@ -727,20 +782,26 @@ int idDeclFile::LoadAndParse() {
 
 			} else {
 
-				if ( defaultType == DECL_MAX_TYPES ) {
-					// skip the whole decl
-					src.Warning( "unknown decl type '%s'", token.c_str() );
-					while( src.ReadToken( &token ) ) {
-						if ( token == "{" ) {
-							src.SkipBracedSection( false );
-							break;
-						}
-					}
-					continue;
+				idUnknownDecl unknown;
+				unknown.typeName = token;
+				unknown.line = src.GetLineNum();
+
+				// skip the whole decl
+				int numTokens = 0;
+				while( src.ReadToken( &token ) && token != "{" ) {
+					numTokens++;
 				}
-				src.UnreadToken( &token );
-				// use the default type
-				identifiedType = defaultType;
+				if ( token != "{" ) {
+					src.Warning( "Type without definition at end of file" );
+					break;
+				}
+				if ( numTokens > 0 ) {
+					unknownDecls.Append( unknown );
+				} else {
+					src.Warning( "'%s' needs a type and a name before the '{'", unknown.typeName.c_str() );
+				}
+				src.SkipBracedSection( false );
+				continue;
 			}
 		}
 
@@ -831,6 +892,11 @@ int idDeclFile::LoadAndParse() {
 
 	RemoveMissing();
 
+	// before that, the type can still come from the game or its scripts
+	if ( declManagerLocal.AllTypesRegistered() ) {
+		WarnUnknownTypes();
+	}
+
 	return checksum;
 }
 
@@ -851,9 +917,13 @@ idDeclManagerLocal::Init
 */
 void idDeclManagerLocal::Init( void ) {
 
+	idList<idDeclFile *> files;
+
 	common->Printf( "----- Initializing Decls -----\n" );
 
 	checksum = 0;
+	allTypesRegistered = false;
+	numOldFiles = 0;
 
 #ifdef USE_COMPRESSED_DECLS
 	SetupHuffman();
@@ -864,24 +934,24 @@ void idDeclManagerLocal::Init( void ) {
 #endif
 
 	// decls used throughout the engine
-	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable> );
-	RegisterDeclType( "material",			DECL_MATERIAL,		idDeclAllocator<idMaterial> );
-	RegisterDeclType( "skin",				DECL_SKIN,			idDeclAllocator<idDeclSkin> );
-	RegisterDeclType( "sound",				DECL_SOUND,			idDeclAllocator<idSoundShader> );
+	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable>, "materials/tables" );
+	RegisterDeclType( "material",			DECL_MATERIAL,		idDeclAllocator<idMaterial>, "materials" );
+	RegisterDeclType( "skin",				DECL_SKIN,			idDeclAllocator<idDeclSkin>, "skins" );
+	RegisterDeclType( "sound",				DECL_SOUND,			idDeclAllocator<idSoundShader>, "sound" );
 
-	RegisterDeclType( "entityDef",			DECL_ENTITYDEF,		idDeclAllocator<idDeclEntityDef> );
-	RegisterDeclType( "mapDef",				DECL_MAPDEF,		idDeclAllocator<idDeclEntityDef> );
-	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX> );
-	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle> );
-	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF> );
-	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation> );
-	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment> );
+	RegisterDeclType( "entityDef",			DECL_ENTITYDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
+	RegisterDeclType( "mapDef",				DECL_MAPDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
+	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX>, "fx" );
+	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle>, "particles" );
+	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF>, "af" );
+	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation>, "navigation" );
+	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment>, "environments" );
 
-	RegisterDeclFolder( "materials",		".mtr",				DECL_MATERIAL );
-	RegisterDeclFolder( "skins",			".skin",			DECL_SKIN );
-	RegisterDeclFolder( "sound",			".sndshd",			DECL_SOUND );
-	RegisterDeclFolder( "navigation",		".nav",				DECL_NAVIGATION );
-	RegisterDeclFolder( "environments",		".decl",			DECL_ENVIRONMENT );
+	FindNewFiles( files );
+	for ( int i = 0; i < files.Num(); i++ ) {
+		files[ i ]->LoadAndParse();
+	}
+	WarnOldFiles();
 
 	// add console commands
 	cmdSystem->AddCommand( "listDecls", ListDecls_f, CMD_FL_SYSTEM, "lists all decls" );
@@ -943,10 +1013,10 @@ void idDeclManagerLocal::Shutdown( void ) {
 
 	// free decl files
 	loadedFiles.DeleteContents( true );
+	loadedFilesHash.Free();
 
-	// free the decl types and folders
+	// free the decl types
 	declTypes.DeleteContents( true );
-	declFolders.DeleteContents( true );
 
 #ifdef USE_COMPRESSED_DECLS
 	ShutdownHuffman();
@@ -975,9 +1045,8 @@ void idDeclManagerLocal::Reload( bool force ) {
 			changed.Append( loadedFiles[i] );
 		}
 	}
-	for ( i = 0; i < declFolders.Num(); i++ ) {
-		FindFiles( *declFolders[i], changed, true );
-	}
+	FindNewFiles( changed );
+	WarnOldFiles();
 
 	for ( i = 0; i < changed.Num(); i++ ) {
 		changed[i]->LoadAndParse();
@@ -1112,48 +1181,81 @@ void idDecl::SetInheritedDefaults( idFieldList &fields ) const {
 idDeclManagerLocal::GetDeclFolder
 ===================
 */
-bool idDeclManagerLocal::GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const {
-	const idDeclFolder *found = NULL;
+const char *idDeclManagerLocal::GetDeclFolder( declType_t type ) const {
+	int typeIndex = (int)type;
 
-	for ( int i = 0; i < declFolders.Num(); i++ ) {
-		if ( declFolders[i]->defaultType == type || ( !found && declFolders[i]->defaultType == DECL_MAX_TYPES ) ) {
-			found = declFolders[i];
-		}
+	if ( typeIndex < 0 || typeIndex >= declTypes.Num() || declTypes[typeIndex] == NULL ) {
+		common->FatalError( "idDeclManager::GetDeclFolder: bad type: %i", typeIndex );
 	}
-	if ( !found ) {
-		return false;
-	}
-	folder = found->folder;
-	extension = found->extension;
-	return true;
+	return declTypes[typeIndex]->folder;
 }
 
 /*
 ===================
-idDeclManagerLocal::FindFiles
-
-Adds the files in a folder and the ones below it, or only the ones that aren't known yet
+idDeclManagerLocal::FindLoadedFile
 ===================
 */
-void idDeclManagerLocal::FindFiles( const idDeclFolder &folder, idList<idDeclFile *> &files, bool onlyNew ) {
-	int i, j;
-
-	idFileList *fileList = fileSystem->ListFilesTree( folder.folder, folder.extension, true );
-	for ( i = 0; i < fileList->GetNumFiles(); i++ ) {
-		const char *fileName = fileList->GetFile( i );
-		for ( j = 0; j < loadedFiles.Num(); j++ ) {
-			if ( loadedFiles[j]->fileName.Icmp( fileName ) == 0 ) {
-				break;
-			}
+int idDeclManagerLocal::FindLoadedFile( const char *fileName ) const {
+	const int hash = loadedFilesHash.GenerateKey( fileName, false );
+	for ( int i = loadedFilesHash.First( hash ); i >= 0; i = loadedFilesHash.Next( i ) ) {
+		if ( loadedFiles[i]->fileName.Icmp( fileName ) == 0 ) {
+			return i;
 		}
-		if ( j == loadedFiles.Num() ) {
-			loadedFiles.Append( new idDeclFile( fileName, folder.defaultType ) );
-			files.Append( loadedFiles[j] );
-		} else if ( !onlyNew ) {
-			files.Append( loadedFiles[j] );
+	}
+	return -1;
+}
+
+/*
+===================
+idDeclManagerLocal::AddLoadedFile
+===================
+*/
+idDeclFile *idDeclManagerLocal::AddLoadedFile( const char *fileName ) {
+	idDeclFile *file = new idDeclFile( fileName );
+	loadedFilesHash.Add( loadedFilesHash.GenerateKey( fileName, false ), loadedFiles.Append( file ) );
+	return file;
+}
+
+/*
+===================
+idDeclManagerLocal::FindNewFiles
+
+The files can be in any folder
+===================
+*/
+void idDeclManagerLocal::FindNewFiles( idList<idDeclFile *> &files ) {
+	idFileList *fileList = fileSystem->ListFilesTree( "", DECL_FILE_EXTENSION, true );
+	for ( int i = 0; i < fileList->GetNumFiles(); i++ ) {
+		if ( FindLoadedFile( fileList->GetFile( i ) ) < 0 ) {
+			files.Append( AddLoadedFile( fileList->GetFile( i ) ) );
 		}
 	}
 	fileSystem->FreeFileList( fileList );
+}
+
+/*
+===================
+idDeclManagerLocal::WarnOldFiles
+===================
+*/
+void idDeclManagerLocal::WarnOldFiles( void ) {
+	idStr	first;
+	int		num = 0;
+
+	for ( size_t i = 0; i < sizeof( oldDeclFiles ) / sizeof( oldDeclFiles[0] ); i++ ) {
+		idFileList *fileList = fileSystem->ListFilesTree( oldDeclFiles[i].folder, oldDeclFiles[i].extension, true );
+		if ( num == 0 && fileList->GetNumFiles() > 0 ) {
+			first = fileList->GetFile( 0 );
+		}
+		num += fileList->GetNumFiles();
+		fileSystem->FreeFileList( fileList );
+	}
+	// the editor reloads often
+	if ( num > numOldFiles ) {
+		common->Warning( "%i decl file%s with an old extension %s not loaded, like %s. All of them end in %s now, and utils/rename_decls.py renames them",
+							num, ( num == 1 ) ? "" : "s", ( num == 1 ) ? "is" : "are", first.c_str(), DECL_FILE_EXTENSION );
+	}
+	numOldFiles = num;
 }
 
 /*
@@ -1192,7 +1294,7 @@ void idDeclManagerLocal::EndLevelLoad() {
 idDeclManagerLocal::RegisterDeclType
 ===================
 */
-void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ) ) {
+void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder ) {
 	idDeclType *declType;
 
 	if ( type < declTypes.Num() && declTypes[(int)type] ) {
@@ -1204,6 +1306,7 @@ void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type
 	declType->typeName = typeName;
 	declType->type = type;
 	declType->allocator = allocator;
+	declType->folder = folder;
 
 	if ( (int)type + 1 > declTypes.Num() ) {
 		declTypes.AssureSize( (int)type + 1, NULL );
@@ -1213,34 +1316,18 @@ void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type
 
 /*
 ===================
-idDeclManagerLocal::RegisterDeclFolder
+idDeclManagerLocal::LoadNewTypes
 ===================
 */
-void idDeclManagerLocal::RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType ) {
-	int i;
-	idDeclFolder *declFolder;
-	idList<idDeclFile *> files;
+void idDeclManagerLocal::LoadNewTypes( bool allRegistered ) {
+	allTypesRegistered = allRegistered;
 
-	// check whether this folder / extension combination already exists
-	for ( i = 0; i < declFolders.Num(); i++ ) {
-		if ( declFolders[i]->folder.Icmp( folder ) == 0 && declFolders[i]->extension.Icmp( extension ) == 0 ) {
-			break;
+	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
+		if ( loadedFiles[i]->HasNewType() ) {
+			loadedFiles[i]->LoadAndParse();
+		} else if ( allTypesRegistered ) {
+			loadedFiles[i]->WarnUnknownTypes();
 		}
-	}
-	if ( i < declFolders.Num() ) {
-		declFolder = declFolders[i];
-	} else {
-		declFolder = new idDeclFolder;
-		declFolder->folder = folder;
-		declFolder->extension = extension;
-		declFolder->defaultType = defaultType;
-		declFolders.Append( declFolder );
-	}
-
-	// load and parse decl files
-	FindFiles( *declFolder, files, false );
-	for ( i = 0; i < files.Num(); i++ ) {
-		files[i]->LoadAndParse();
 	}
 }
 
@@ -1589,17 +1676,8 @@ idDecl *idDeclManagerLocal::CreateNewDecl( declType_t type, const char *name, co
 	idDeclFile *sourceFile;
 
 	// find existing source file or create a new one
-	for ( i = 0; i < loadedFiles.Num(); i++ ) {
-		if ( loadedFiles[i]->fileName.Icmp( fileName ) == 0 ) {
-			break;
-		}
-	}
-	if ( i < loadedFiles.Num() ) {
-		sourceFile = loadedFiles[i];
-	} else {
-		sourceFile = new idDeclFile( fileName, type );
-		loadedFiles.Append( sourceFile );
-	}
+	i = FindLoadedFile( fileName );
+	sourceFile = ( i >= 0 ) ? loadedFiles[i] : AddLoadedFile( fileName );
 
 	idDeclLocal *decl = new idDeclLocal;
 	decl->name = canonicalName;

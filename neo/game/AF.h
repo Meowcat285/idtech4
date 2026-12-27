@@ -99,7 +99,7 @@ public:
 	void					RemoveBindConstraints( void );
 
 protected:
-	idStr					name;				// name of the loaded .af file
+	idStr					name;				// name of the loaded decl
 	idPhysics_AF			physicsObj;			// articulated figure physics
 	idEntity *				self;				// entity using the animated model
 	idAnimator *			animator;			// animator on entity

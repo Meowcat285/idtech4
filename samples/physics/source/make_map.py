@@ -158,7 +158,7 @@ def Window():
 	window.world.Box( ( 64, -8, 0 ), ( 80, 8, 144 ), WALL )
 	glass = window.Add( "func_static", "glass", ( 0, 0, 80 ), model="glass", spawnclass="idBrittleFracture", friction=0.5 )
 	glass.Box( ( -63, -0.5, 17 ), ( 63, 0.5, 143 ), NODRAW, south=GLASS )
-	# the shape of the pieces, physics_debris.def has its full name
+	# the shape of the pieces, physics_debris.decl has its full name
 	window.Add( "func_static", "debris_model", ( 0, 40, 4 ), model="debris_model", hide=1 ).Box( ( -4, 34, 2 ), ( 4, 46, 6 ), MARK )
 	return window
 

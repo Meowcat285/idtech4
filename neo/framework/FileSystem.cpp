@@ -1353,7 +1353,7 @@ int idFileSystemLocal::GetFileList( const char *relativePath, const idStrList &e
 
 				for( j = 0; j < sysFiles.Num(); j++ ) {
 					// unique the match
-					if ( fullRelativePath ) {
+					if ( fullRelativePath && pathLength ) {
 						work = relativePath;
 						work += "/";
 						work += sysFiles[j];
@@ -1387,7 +1387,7 @@ int idFileSystemLocal::GetFileList( const char *relativePath, const idStrList &e
 				}
 
 				// ensure we have a path, and not just a filename containing the path
-				if ( name[ pathLength ] == '\0' || name[pathLength - 1] != '/' ) {
+				if ( name[ pathLength ] == '\0' || ( pathLength && name[pathLength - 1] != '/' ) ) {
 					continue;
 				}
 
@@ -1412,7 +1412,7 @@ int idFileSystemLocal::GetFileList( const char *relativePath, const idStrList &e
 				}
 
 				// unique the match
-				if ( fullRelativePath ) {
+				if ( fullRelativePath && pathLength ) {
 					work = relativePath;
 					work += "/";
 					work += name + pathLength;

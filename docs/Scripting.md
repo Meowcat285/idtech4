@@ -55,6 +55,7 @@ The engine calls these functions if a class has them:
 | `void Spawn()` | when the entity spawns. Other entities of the map may not exist yet, and it can't wait |
 | `void Main()` | in a thread of its own, which starts when the whole map has spawned. It can wait |
 | `void Think()` | every frame, after the C++ code of the entity. It can't wait. See [frame rate](#frame-rate) |
+| `int TakeDamage( idDeclDamage@ damage, int amount, idEntity@ inflictor, idEntity@ attacker )` | something damages the entity. Returns how much health it loses. See [damage](#damage) |
 | `void ClientMain()` | like `Main`, but for what players see and hear. See [multiplayer](#multiplayer) |
 | `void ClientThink()` | like `Think`, but for what players see and hear |
 
@@ -275,7 +276,7 @@ class WeaponDef : idDecl {
 }
 ```
 
-The decls are in `.decl` files in `decls/`, in the [common format](./Decls.md):
+The decls are in `.decl` files, usually in `decls/`, in the [common format](./Decls.md):
 
 ```
 WeaponDef pistol {
@@ -341,6 +342,44 @@ GameDamage@ fire = cast<GameDamage>( FindDecl( "damage", "flamethrower" ) );
 
 All damage decls are then objects of this class. Only one class can do that, or several that inherit from each other. The
 fields of the engine are properties with the same names, such as `fire.damage`, and scripts can only read them.
+
+The engine calls `TakeDamage` of an entity for everything that damages it, such as shots, explosions, triggers and falls.
+It can start something of its own, and it returns how much health the entity loses. This player burns, and wears armor
+that takes half of all other damage:
+
+```
+class BurningPlayer : idPlayer {
+	float		burnEnd = 0;
+	float		nextBurn = 0;
+	idEntity@	burnAttacker;
+
+	int TakeDamage( idDeclDamage@ damage, int amount, idEntity@ inflictor, idEntity@ attacker ) {
+		GameDamage@ gameDamage = cast<GameDamage>( damage );
+		if ( gameDamage.burnTime > 0 ) {
+			burnEnd = GetTime() + gameDamage.burnTime;
+			nextBurn = GetTime() + 1;
+			@burnAttacker = attacker;
+		}
+		return damage.GetName() == "burn" ? amount : amount / 2;
+	}
+
+	void Think() {
+		if ( health > 0 && GetTime() < burnEnd && GetTime() >= nextBurn ) {
+			nextBurn += 1;
+			Damage( this, null, burnAttacker, idVec3( 0, 0, 0 ), "burn" );
+		}
+	}
+}
+```
+
+- `amount` already includes god mode, so it can be 0. For characters it also includes the scale and the place of the hit.
+- `GetName()` of a decl is in lower case, however its file writes it.
+- `inflictor` is what hit the entity, such as a rocket, and `attacker` is who fired it. Both can be null.
+- Only the server calls it. It can't wait.
+- It is also called for dead characters, whose `health` is 0 or less.
+- Returning 0 prevents the loss of health. Players still get the knockback and the effects on their view.
+- If it damages an entity itself, that entity's `TakeDamage` is called too, so an entity that always damages itself in
+  it never ends and causes an error.
 
 ## Threads
 

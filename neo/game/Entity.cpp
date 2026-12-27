@@ -2914,7 +2914,7 @@ void idEntity::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 		return;
 	}
 
-	int	damage = damageDef->damage;
+	int	damage = gameLocal.scriptSystem.TakeDamage( this, damageDef, damageDef->damage, inflictor, attacker );
 
 	// inform the attacker that they hit someone
 	attacker->DamageFeedback( this, inflictor, damage );

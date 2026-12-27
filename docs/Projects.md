@@ -95,24 +95,24 @@ those, so keys that you add later also reach players who have played before.
 
 | Folder | |
 | --- | --- |
-| `def/` | `.def` files with entity definitions |
-| `materials/` | `.mtr` files with [materials](./Materials.md) and tables |
-| `environments/` | `.decl` files with the [brightness, bloom and colors](./Environments.md) of levels |
+| `def/` | entity definitions |
+| `materials/` | [materials](./Materials.md) and tables |
+| `environments/` | the [brightness, bloom and colors](./Environments.md) of levels |
 | `shaders/materials/` | the project's own [material models](./Materials.md#your-own-models), written in Slang |
-| `sound/` | `.sndshd` files with sound shaders, and the sounds |
+| `sound/` | sound shaders and the sounds |
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
-| `decls/` | `.decl` files with [damage](./Decls.md#damage) and the types that scripts add |
+| `decls/` | [damage](./Decls.md#damage) and the types that scripts add |
 | `script/` | scripts |
 | `maps/` | [levels](./Levels.md), their prefabs and their scripts |
 | `prefabs/` | prefabs that are useful in many places |
 | `guis/` | GUIs |
 | `strings/` | translated texts |
 
-Definitions can be spread over any number of files and folders. The files that come with the
-engine and the sample have one definition per file, in a file with the same name.
-[Decls.md](./Decls.md) describes their format.
+Definitions of all types are in `.decl` files. The folders for them in this table are only a convention, because the engine
+finds these files anywhere in `content/`. The files that come with the engine and the samples have one definition per file,
+in a file with the same name. [Decls.md](./Decls.md) describes their format.
 
 ## Scripts
 
@@ -120,13 +120,13 @@ The rules of a game and its own kinds of entities are written in AngelScript, in
 [Scripting.md](./Scripting.md) describes how.
 
 A new kind of entity is a script class together with an entity definition that uses it. In the
-sample, `def/relay_core.def` and `script/RelayCore.as` make a power core that can be picked up.
+sample, `def/relay_core.decl` and `script/RelayCore.as` make a power core that can be picked up.
 
 ### The player
 
 The player of the framework walks, jumps, crouches, swims and climbs, and has health and an
 inventory. It has no weapons and knows nothing about the items it carries, they are only names
-with a number. A project changes the player with its own `def/player.def` that inherits
+with a number. A project changes the player with its own `def/player.decl` that inherits
 `player_base`:
 
 ```
