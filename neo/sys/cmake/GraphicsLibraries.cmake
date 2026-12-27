@@ -80,6 +80,8 @@ add_library(graphicsdevice STATIC
 	"${device_dir}/Watchdog.h"
 	"${device_dir}/Watchdog.cpp"
 )
+# this file is included before the engine sets the version for everything else
+set_target_properties(graphicsdevice PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 target_include_directories(graphicsdevice PUBLIC "${device_dir}")
 # The engine doesn't set NDEBUG for RelWithDebInfo, but NVRHI is built with it, and the function table
 # that both share has more members without it
