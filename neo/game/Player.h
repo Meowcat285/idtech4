@@ -109,7 +109,7 @@ public:
 	bool					AI_TURN_LEFT;
 	bool					AI_TURN_RIGHT;
 
-	static const scriptBool_t scriptBools[];		// the ones above
+	SCRIPT_VARS_PROTOTYPE( idPlayer );				// the ones above
 
 	idUserInterface *		hud;				// MP: is NULL if not local player
 	idUserInterface *		cursor;
