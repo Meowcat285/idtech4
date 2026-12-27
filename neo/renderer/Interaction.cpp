@@ -670,7 +670,6 @@ idInteraction::CalcInteractionScissorRectangle
 */
 idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &viewFrustum ) {
 	idBounds		projectionBounds;
-	idScreenRect	portalRect;
 	idScreenRect	scissorRect;
 
 	if ( r_useInteractionScissors.GetInteger() == 0 ) {
@@ -697,14 +696,13 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 	}
 
 	if ( projectionBounds.IsCleared() ) {
-		return portalRect;
+		return lightDef->viewLight->scissorRect;
 	}
 
 	// derive a scissor rectangle from the projection bounds
 	scissorRect = R_ScreenRectFromViewFrustumBounds( projectionBounds );
 
-	// intersect with the portal crossing scissor rectangle
-	scissorRect.Intersect( portalRect );
+	scissorRect.Intersect( lightDef->viewLight->scissorRect );
 
 	if ( r_showInteractionScissors.GetInteger() > 0 ) {
 		R_ShowColoredScreenRect( scissorRect, lightDef->index );
@@ -765,8 +763,7 @@ bool idInteraction::CullInteractionByViewFrustum( const idFrustum &viewFrustum )
 ====================
 idInteraction::CreateInteraction
 
-Called when a entityDef and a lightDef are both present in a
-portalArea, and might be visible.  Performs cull checking before doing the expensive
+Called when an entityDef touches a lightDef, and might be visible.  Performs cull checking before doing the expensive
 computations.
 
 References tr.viewCount so lighting surfaces will only be created if the ambient surface is visible,
