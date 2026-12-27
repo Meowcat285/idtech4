@@ -317,6 +317,9 @@ name. `reloadDecls` reads changed files and sets the new values in the same obje
 Global variables can't call `FindDecl` for their first value, because the scripts are compiled before the decls are
 read. An `abstract` class isn't a type, but others can inherit its fields.
 
+`TableLookup( name, input )` returns the value of a [table](./Decls.md#tables), for example for a fade or the speed of a
+movement. It's an error if there is no such table.
+
 ### Damage
 
 [Damage decls](./Decls.md#damage) are a type that the engine has. Its class is `idDeclDamage`, and a class that inherits

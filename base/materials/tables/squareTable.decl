@@ -1,4 +1,6 @@
 table squareTable {
-	snap
-	values	1 0
+	type	step
+	xMax	1
+	point	0 1
+	point	0.5 0
 }
