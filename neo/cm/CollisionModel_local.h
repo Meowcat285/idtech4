@@ -287,15 +287,11 @@ Collision Map
 ===============================================================================
 */
 
-typedef struct cm_procNode_s {
-	idPlane plane;
-	int children[2];				// negative numbers are (-1 - areaNumber), 0 = solid
-} cm_procNode_t;
-
 class idCollisionModelManagerLocal : public idCollisionModelManager {
 public:
 	// load collision models from a map file
 	void			LoadMap( const idMapFile *mapFile );
+	void			CompileMap( const idMapFile *mapFile, bool force );
 	// frees all the collision models
 	void			FreeMap( void );
 
@@ -404,7 +400,6 @@ private:			// CollisionMap_trace.cpp
 	void			TraceTrmThroughNode( cm_traceWork_t *tw, cm_node_t *node );
 	void			TraceThroughAxialBSPTree_r( cm_traceWork_t *tw, cm_node_t *node, float p1f, float p2f, idVec3 &p1, idVec3 &p2);
 	void			TraceThroughModel( cm_traceWork_t *tw );
-	void			RecurseProcBSP_r( trace_t *results, int parentNodeNum, int nodeNum, float p1f, float p2f, const idVec3 &p1, const idVec3 &p2 );
 
 private:			// CollisionMap_load.cpp
 	bool			SetupJoltTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, struct joltTarget_s &target );
@@ -430,13 +425,7 @@ private:			// CollisionMap_load.cpp
 	void			FindInternalEdgesOnPolygon( cm_model_t *model, cm_polygon_t *p1, cm_polygon_t *p2 );
 	void			FindInternalPolygonEdges( cm_model_t *model, cm_node_t *node, cm_polygon_t *polygon );
 	void			FindInternalEdges( cm_model_t *model, cm_node_t *node );
-	void			FindContainedEdges( cm_model_t *model, cm_polygon_t *p );
-					// loading of proc BSP tree
-	void			ParseProcNodes( idLexer *src );
-	bool			LoadProcBSP( const idMapFile *mapFile );
 					// removal of contained polygons
-	int				R_ChoppedAwayByProcBSP( int nodeNum, idFixedWinding *w, const idVec3 &normal, const idVec3 &origin, const float radius );
-	int				ChoppedAwayByProcBSP( const idFixedWinding &w, const idPlane &plane, int contents );
 	void			ChopWindingListWithBrush( cm_windingList_t *list, cm_brush_t *b );
 	void			R_ChopWindingListWithTreeBrushes( cm_windingList_t *list, cm_node_t *node );
 	idFixedWinding *WindingOutsideBrushes( idFixedWinding *w, const idPlane &plane, int contents, int patch, cm_node_t *headNode );
@@ -474,7 +463,8 @@ private:			// CollisionMap_load.cpp
 	void			RemapEdges( cm_node_t *node, int *edgeRemap );
 	void			OptimizeArrays( cm_model_t *model );
 	void			FinishModel( cm_model_t *model );
-	void			BuildModels( const idMapFile *mapFile );
+	bool			SetupModels( const idMapFile *mapFile, bool force );
+	bool			BuildModels( const idMapFile *mapFile, bool force );
 	cmHandle_t		FindModel( const char *name );
 	cm_model_t *	CollisionModelForMapEntity( const idMapEntity *mapEnt );	// brush/patch model from .map
 	cm_model_t *	LoadRenderModel( const char *fileName );					// ASE/LWO models
@@ -524,9 +514,6 @@ private:			// collision map data
 	const idMaterial *trmMaterial;
 	idTraceModel	currentTrm;						// from the last call of SetupTrmModel
 	const idMaterial *currentTrmMaterial;
-					// for data pruning
-	int				numProcNodes;
-	cm_procNode_t *	procNodes;
 					// for retrieving contact points
 	bool			getContacts;
 	contactInfo_t *	contacts;

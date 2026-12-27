@@ -48,7 +48,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/Timer.h"
 #include "idlib/GLTF.h"
-#include "framework/LevelBuild.h"
 #include "renderer/Model.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld.h"
@@ -82,99 +81,6 @@ Proc BSP tree for data pruning
 */
 
 /*
-================
-idCollisionModelManagerLocal::ParseProcNodes
-================
-*/
-void idCollisionModelManagerLocal::ParseProcNodes( idLexer *src ) {
-	int i;
-
-	src->ExpectTokenString( "{" );
-
-	numProcNodes = src->ParseInt();
-	if ( numProcNodes < 0 ) {
-		src->Error( "ParseProcNodes: bad numProcNodes" );
-	}
-	procNodes = (cm_procNode_t *)Mem_ClearedAlloc( numProcNodes * sizeof( cm_procNode_t ) );
-
-	for ( i = 0; i < numProcNodes; i++ ) {
-		cm_procNode_t *node;
-
-		node = &procNodes[i];
-
-		src->Parse1DMatrix( 4, node->plane.ToFloatPtr() );
-		node->children[0] = src->ParseInt();
-		node->children[1] = src->ParseInt();
-	}
-
-	src->ExpectTokenString( "}" );
-}
-
-/*
-================
-idCollisionModelManagerLocal::LoadProcBSP
-
-  returns false if there is no .proc file for the level as it is now
-
-  FIXME: if the nodes would be at the start of the .proc file it would speed things up considerably
-================
-*/
-bool idCollisionModelManagerLocal::LoadProcBSP( const idMapFile *mapFile ) {
-	levelChecksums_t level, proc;
-	idStr filename;
-	idToken token;
-	idLexer *src;
-
-	// load it
-	filename = mapFile->GetName();
-	filename.SetFileExtension( PROC_FILE_EXT );
-	src = new idLexer( filename, LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
-	if ( !src->IsLoaded() ) {
-		delete src;
-		return false;
-	}
-
-	// with the tree of another version of the level, there would be holes in the collision models
-	LevelBuild_GetChecksums( *mapFile, level );
-	if ( !LevelBuild_ParseProcHeader( *src, proc ) || proc.geometry != level.geometry ) {
-		delete src;
-		return false;
-	}
-
-	// parse the file
-	while ( 1 ) {
-		if ( !src->ReadToken( &token ) ) {
-			break;
-		}
-
-		if ( token == "model" ) {
-			src->SkipBracedSection();
-			continue;
-		}
-
-		if ( token == "shadowModel" ) {
-			src->SkipBracedSection();
-			continue;
-		}
-
-		if ( token == "interAreaPortals" ) {
-			src->SkipBracedSection();
-			continue;
-		}
-
-		if ( token == "nodes" ) {
-			ParseProcNodes( src );
-			break;
-		}
-
-		src->Error( "idCollisionModelManagerLocal::LoadProcBSP: bad token \"%s\"", token.c_str() );
-	}
-
-	delete src;
-	return true;
-}
-
-/*
 ===============================================================================
 
 Free map
@@ -198,8 +104,6 @@ void idCollisionModelManagerLocal::Clear( void ) {
 	memset( trmPolygons, 0, sizeof( trmPolygons ) );
 	trmBrushes[0] = NULL;
 	trmMaterial = NULL;
-	numProcNodes = 0;
-	procNodes = NULL;
 	getContacts = false;
 	contacts = NULL;
 	maxContacts = 0;
@@ -947,93 +851,6 @@ Optimisation, removal of polygons contained within brushes or solid
 */
 
 /*
-============
-idCollisionModelManagerLocal::R_ChoppedAwayByProcBSP
-============
-*/
-int idCollisionModelManagerLocal::R_ChoppedAwayByProcBSP( int nodeNum, idFixedWinding *w, const idVec3 &normal, const idVec3 &origin, const float radius ) {
-	int res;
-	idFixedWinding back;
-	cm_procNode_t *node;
-	float dist;
-
-	do {
-		node = procNodes + nodeNum;
-		dist = node->plane.Normal() * origin + node->plane[3];
-		if ( dist > radius ) {
-			res = SIDE_FRONT;
-		}
-		else if ( dist < -radius ) {
-			res = SIDE_BACK;
-		}
-		else {
-			res = w->Split( &back, node->plane, CHOP_EPSILON );
-		}
-		if ( res == SIDE_FRONT ) {
-			nodeNum = node->children[0];
-		}
-		else if ( res == SIDE_BACK ) {
-			nodeNum = node->children[1];
-		}
-		else if ( res == SIDE_ON ) {
-			// continue with the side the winding faces
-			if ( node->plane.Normal() * normal > 0.0f ) {
-				nodeNum = node->children[0];
-			}
-			else {
-				nodeNum = node->children[1];
-			}
-		}
-		else {
-			// if either node is not solid
-			if ( node->children[0] < 0 || node->children[1] < 0 ) {
-				return false;
-			}
-			// only recurse if the node is not solid
-			if ( node->children[1] > 0 ) {
-				if ( !R_ChoppedAwayByProcBSP( node->children[1], &back, normal, origin, radius ) ) {
-					return false;
-				}
-			}
-			nodeNum = node->children[0];
-		}
-	} while ( nodeNum > 0 );
-	if ( nodeNum < 0 ) {
-		return false;
-	}
-	return true;
-}
-
-/*
-============
-idCollisionModelManagerLocal::ChoppedAwayByProcBSP
-============
-*/
-int idCollisionModelManagerLocal::ChoppedAwayByProcBSP( const idFixedWinding &w, const idPlane &plane, int contents ) {
-	idFixedWinding neww;
-	idBounds bounds;
-	float radius;
-	idVec3 origin;
-
-	// if the .proc file has no BSP tree
-	if ( procNodes == NULL ) {
-		return false;
-	}
-	// don't chop if the polygon is not solid
-	if ( !(contents & CONTENTS_SOLID) ) {
-		return false;
-	}
-	// make a local copy of the winding
-	neww = w;
-	neww.GetBounds( bounds );
-	origin = (bounds[1] - bounds[0]) * 0.5f;
-	radius = origin.Length() + CHOP_EPSILON;
-	origin = bounds[0] + origin;
-	//
-	return R_ChoppedAwayByProcBSP( 0, &neww, plane.Normal(), origin, radius );
-}
-
-/*
 =============
 idCollisionModelManagerLocal::ChopWindingWithBrush
 
@@ -1245,7 +1062,7 @@ idCollisionModelManagerLocal::WindingOutsideBrushes
 ============
 */
 idFixedWinding *idCollisionModelManagerLocal::WindingOutsideBrushes( idFixedWinding *w, const idPlane &plane, int contents, int primitiveNum, cm_node_t *headNode ) {
-	int i, windingLeft;
+	int i;
 
 	cm_windingList->bounds.Clear();
 	for ( i = 0; i < w->GetNumPoints(); i++ ) {
@@ -1273,24 +1090,7 @@ idFixedWinding *idCollisionModelManagerLocal::WindingOutsideBrushes( idFixedWind
 	if ( cm_windingList->numWindings == 1 ) {
 		return &cm_windingList->w[0];
 	}
-	// if not the world model
-	if ( numModels != 0 ) {
-		return w;
-	}
-	// check if winding fragments would be chopped away by the proc BSP tree
-	windingLeft = -1;
-	for ( i = 0; i < cm_windingList->numWindings; i++ ) {
-		if ( !ChoppedAwayByProcBSP( cm_windingList->w[i], plane, contents ) ) {
-			if ( windingLeft >= 0 ) {
-				return w;
-			}
-			windingLeft = i;
-		}
-	}
-	if ( windingLeft >= 0 ) {
-		return &cm_windingList->w[windingLeft];
-	}
-	return NULL;
+	return w;
 }
 
 /*
@@ -1837,31 +1637,6 @@ void idCollisionModelManagerLocal::FindInternalPolygonEdges( cm_model_t *model, 
 
 /*
 =============
-idCollisionModelManagerLocal::FindContainedEdges
-=============
-*/
-void idCollisionModelManagerLocal::FindContainedEdges( cm_model_t *model, cm_polygon_t *p ) {
-	int i, edgeNum;
-	cm_edge_t *edge;
-	idFixedWinding w;
-
-	for ( i = 0; i < p->numEdges; i++ ) {
-		edgeNum = p->edges[i];
-		edge = model->edges + abs(edgeNum);
-		if ( edge->internal ) {
-			continue;
-		}
-		w.Clear();
-		w += model->vertices[edge->vertexNum[INTSIGNBITSET(edgeNum)]].p;
-		w += model->vertices[edge->vertexNum[INTSIGNBITNOTSET(edgeNum)]].p;
-		if ( ChoppedAwayByProcBSP( w, p->plane, p->contents ) ) {
-			edge->internal = true;
-		}
-	}
-}
-
-/*
-=============
 idCollisionModelManagerLocal::FindInternalEdges
 =============
 */
@@ -1880,7 +1655,6 @@ void idCollisionModelManagerLocal::FindInternalEdges( cm_model_t *model, cm_node
 
 			FindInternalPolygonEdges( model, model->node, p );
 
-			//FindContainedEdges( model, p );
 		}
 		// if leaf node
 		if ( node->planeType == -1 ) {
@@ -2658,15 +2432,6 @@ void idCollisionModelManagerLocal::PolygonFromWinding( cm_model_t *model, idFixe
 	int contents;
 
 	contents = material->GetContentFlags();
-
-	// if this polygon is part of the world model
-	if ( numModels == 0 ) {
-		// if the polygon is fully chopped away by the proc bsp tree
-		if ( ChoppedAwayByProcBSP( *w, plane, contents ) ) {
-			model->numRemovedPolys++;
-			return;
-		}
-	}
 
 	// get one winding that is not or only partly contained in brushes
 	w = WindingOutsideBrushes( w, plane, contents, primitiveNum, model->node );
@@ -3544,23 +3309,23 @@ void idCollisionModelManagerLocal::ListModels( void ) {
 /*
 ================
 idCollisionModelManagerLocal::BuildModels
+
+Returns true if they aren't from a file
 ================
 */
-void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
+bool idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile, bool force ) {
 	int i;
 	const idMapEntity *mapEnt;
 
 	idTimer timer;
 	timer.Start();
 
-	if ( !LoadCollisionModelFile( mapFile->GetName(), mapFile->GetGeometryCRC() ) ) {
+	const bool upToDate = !force && LoadCollisionModelFile( mapFile->GetName(), mapFile->GetGeometryCRC() );
+	if ( !upToDate ) {
 
 		if ( !mapFile->GetNumEntities() ) {
-			return;
+			return false;
 		}
-
-		// load the .proc file bsp for data optimisation
-		const bool compiled = LoadProcBSP( mapFile );
 
 		// convert brushes and patches to collision data
 		for ( i = 0; i < mapFile->GetNumEntities(); i++ ) {
@@ -3575,15 +3340,6 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
 				numModels++;
 			}
 		}
-
-		// free the proc bsp which is only used for data optimization
-		Mem_Free( procNodes );
-		procNodes = NULL;
-
-		// write the collision models to a file, but not those of a level that isn't compiled
-		if ( compiled ) {
-			WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
-		}
 	}
 
 	timer.Stop();
@@ -3595,8 +3351,45 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
 	common->Printf( "%6i models\n", numModels );
 	PrintModelInfo( &model );
 	common->Printf( "%u msec to load collision data.\n", timer.Milliseconds() );
+
+	return !upToDate;
 }
 
+
+/*
+================
+idCollisionModelManagerLocal::SetupModels
+
+Returns true if they aren't from a file
+================
+*/
+bool idCollisionModelManagerLocal::SetupModels( const idMapFile *mapFile, bool force ) {
+	Clear();
+
+	// models
+	maxModels = MAX_SUBMODELS;
+	numModels = 0;
+	models = (cm_model_t **) Mem_ClearedAlloc( (maxModels+1) * sizeof(cm_model_t *) );
+
+	// setup hash to speed up finding shared vertices and edges
+	SetupHash();
+
+	// setup trace model structure
+	SetupTrmModelStructure();
+
+	// build collision models
+	const bool built = BuildModels( mapFile, force );
+
+	// save name and time stamp
+	mapName = mapFile->GetName();
+	mapFileTime = mapFile->GetFileTime();
+	loaded = true;
+
+	// shutdown the hash
+	ShutdownHash();
+
+	return built;
+}
 
 /*
 ================
@@ -3622,29 +3415,20 @@ void idCollisionModelManagerLocal::LoadMap( const idMapFile *mapFile ) {
 	}
 
 	// clear the collision map
-	Clear();
+	SetupModels( mapFile, false );
+}
 
-	// models
-	maxModels = MAX_SUBMODELS;
-	numModels = 0;
-	models = (cm_model_t **) Mem_ClearedAlloc( (maxModels+1) * sizeof(cm_model_t *) );
-
-	// setup hash to speed up finding shared vertices and edges
-	SetupHash();
-
-	// setup trace model structure
-	SetupTrmModelStructure();
-
-	// build collision models
-	BuildModels( mapFile );
-
-	// save name and time stamp
-	mapName = mapFile->GetName();
-	mapFileTime = mapFile->GetFileTime();
-	loaded = true;
-
-	// shutdown the hash
-	ShutdownHash();
+/*
+================
+idCollisionModelManagerLocal::CompileMap
+================
+*/
+void idCollisionModelManagerLocal::CompileMap( const idMapFile *mapFile, bool force ) {
+	FreeMap();
+	if ( SetupModels( mapFile, force ) ) {
+		WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
+	}
+	FreeMap();
 }
 
 /*
