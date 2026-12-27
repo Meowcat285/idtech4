@@ -33,7 +33,6 @@ class idScreenRect; // yay for include recursion
 
 #include "renderer/Image.h"
 #include "renderer/Interaction.h"
-#include "renderer/MegaTexture.h"
 #include "renderer/ModelDecal.h"
 #include "renderer/ModelOverlay.h"
 #include "renderer/RenderSystem.h"
@@ -446,8 +445,8 @@ typedef struct {
 	idImage *			diffuseImage;
 	idImage *			specularImage;
 
-	idVec4				diffuseColor;	// may have a light color baked into it, will be < tr.backEndRendererMaxLight
-	idVec4				specularColor;	// may have a light color baked into it, will be < tr.backEndRendererMaxLight
+	idVec4				diffuseColor;	// may have a light color baked into it, will be < MAX_LIGHT_VALUE
+	idVec4				specularColor;	// may have a light color baked into it, will be < MAX_LIGHT_VALUE
 	stageVertexColor_t	vertexColor;	// applies to both diffuse and specular
 
 	int					ambientLight;	// use tr.ambientNormalMap instead of normalization cube map
@@ -488,7 +487,6 @@ typedef struct {
 
 typedef struct {
 	renderCommand_t		commandId, *next;
-	GLenum	buffer;
 	int		frameCount;
 } setBufferCommand_t;
 
@@ -595,25 +593,6 @@ typedef struct {
 
 
 typedef struct {
-	int		current2DMap;
-	int		current3DMap;
-	int		currentCubeMap;
-	int		texEnv;
-	textureType_t	textureType;
-} tmu_t;
-
-const int MAX_MULTITEXTURE_UNITS =	8;
-typedef struct {
-	tmu_t		tmu[MAX_MULTITEXTURE_UNITS];
-	int			currenttmu;
-
-	int			faceCulling;
-	int			glStateBits;
-	bool		forceGlState;		// the next GL_State will ignore glStateBits and set everything
-} glstate_t;
-
-
-typedef struct {
 	int		c_surfaces;
 	int		c_shaders;
 	int		c_vertexes;
@@ -630,12 +609,14 @@ typedef struct {
 	int		c_shadowIndexes;
 	int		c_shadowVertexes;
 
-	int		c_vboIndexes;
 	float	c_overDraw;
 
 	float	maxLightValue;	// for light scale
 	int		msec;			// total msec for backend run
 } backEndCounters_t;
+
+// lights may be brighter than what a display can show
+const float MAX_LIGHT_VALUE = 999.0f;
 
 // all state modified by the back end is separated
 // from the front end state
@@ -654,16 +635,13 @@ typedef struct {
 	float				lightColor[4];		// evaluation of current light's color stage
 
 	float				lightScale;			// Every light color calaculation will be multiplied by this,
-											// which will guarantee that the result is < tr.backEndRendererMaxLight
+											// which will guarantee that the result is < MAX_LIGHT_VALUE
 											// A card with high dynamic range will have this set to 1.0
 	float				overBright;			// The amount that all light interactions must be multiplied by
 											// with post processing to get the desired total light level.
 											// A high dynamic range card will have this set to 1.0.
 
 	bool				currentRenderCopied;	// true if any material has already referenced _currentRender
-
-	// our OpenGL state deltas
-	glstate_t			glState;
 
 	int					c_copyFrameBuffer;
 } backEndState_t;
@@ -672,13 +650,8 @@ typedef struct {
 const int MAX_GUI_SURFACES	= 1024;		// default size of the drawSurfs list for guis, will
 										// be automatically expanded as needed
 
-typedef enum {
-	BE_ARB2,
-	BE_BAD
-} backEndName_t;
-
 typedef struct {
-	int		x, y, width, height;	// these are in physical, OpenGL Y-at-bottom pixels
+	int		x, y, width, height;	// these are in physical, Y-at-bottom pixels
 } renderCrop_t;
 static const int	MAX_RENDER_CROPS = 8;
 
@@ -693,9 +666,9 @@ public:
 	// external functions
 	virtual void			Init( void );
 	virtual void			Shutdown( void );
-	virtual void			InitOpenGL( void );
-	virtual void			ShutdownOpenGL( void );
-	virtual bool			IsOpenGLRunning( void ) const;
+	virtual void			InitGraphics( void );
+	virtual void			ShutdownGraphics( void );
+	virtual bool			IsGraphicsRunning( void ) const;
 	virtual bool			IsFullScreen( void ) const;
 	virtual int				GetScreenWidth( void ) const;
 	virtual int				GetScreenHeight( void ) const;
@@ -738,12 +711,11 @@ public:
 							~idRenderSystemLocal( void );
 
 	void					Clear( void );
-	void					SetBackEndRenderer();			// sets tr.backEndRenderer based on cvars
 	void					RenderViewToViewport( const renderView_t *renderView, idScreenRect *viewport );
 
 public:
 	// renderer globals
-	bool					registered;		// cleared at shutdown, set at InitOpenGL
+	bool					registered;		// cleared at shutdown, set at InitGraphics
 
 	bool					takingScreenshot;
 
@@ -757,13 +729,6 @@ public:
 
 	int						viewportOffset[2];	// for doing larger-than-window tiled renderings
 	int						tiledViewport[2];
-
-	// determines which back end to use, and if vertex programs are in use
-	backEndName_t			backEndRenderer;
-	bool					backEndRendererHasVertexPrograms;
-	float					backEndRendererMaxLight;	// 1.0 for standard, unlimited for floats
-														// determines how much overbrighting needs
-														// to be done post-process
 
 	idVec4					ambientLightVector;	// used for "ambient bump mapping"
 
@@ -793,7 +758,6 @@ public:
 	viewDef_t				lockSurfacesRealViewDef; // of actual player position
 
 	viewEntity_t			identitySpace;		// can use if we don't know viewDef->worldSpace is valid
-	int						stencilIncr, stencilDecr;	// GL_INCR / INCR_WRAP_EXT, GL_DECR / GL_DECR_EXT
 
 	renderCrop_t			renderCrops[MAX_RENDER_CROPS];
 	int						currentRenderCrop;
@@ -825,16 +789,13 @@ extern idCVar r_mode;					// video mode number
 extern idCVar r_displayRefresh;			// optional display refresh rate option for vid mode
 extern idCVar r_fullscreen;				// 0 = windowed, 1 = full screen
 extern idCVar r_fullscreenDesktop;		// 0: 'real' fullscreen mode 1: keep resolution 'desktop' fullscreen mode
-extern idCVar r_multiSamples;			// number of antialiasing samples
 extern idCVar r_windowResizable;		// DG: allow resizing and maximizing the window
 
 extern idCVar r_ignore;					// used for random debugging without defining new vars
 extern idCVar r_ignore2;				// used for random debugging without defining new vars
 extern idCVar r_znear;					// near Z clip plane
 
-extern idCVar r_finish;					// force a call to glFinish() every frame
-extern idCVar r_frontBuffer;			// draw to front buffer for debugging
-extern idCVar r_swapInterval;			// changes the GL swap interval
+extern idCVar r_swapInterval;			// wait for the display
 extern idCVar r_offsetFactor;			// polygon offset parameter
 extern idCVar r_offsetUnits;			// polygon offset parameter
 extern idCVar r_singleTriangle;			// only draw a single triangle per primitive
@@ -846,9 +807,7 @@ extern idCVar r_flareSize;				// scale the flare deforms from the material def
 
 extern idCVar r_gamma;					// changes gamma tables
 extern idCVar r_brightness;				// changes gamma tables
-extern idCVar r_gammaInShader;			// set gamma+brightness in shader instead of modifying system gamma tables
 
-extern idCVar r_renderer;				// arb2, etc
 
 extern idCVar r_checkBounds;			// compare all surface bounds with precalculated ones
 
@@ -872,18 +831,12 @@ extern idCVar r_usePreciseTriangleInteractions;	// 1 = do winding clipping to de
 extern idCVar r_useTurboShadow;			// 1 = use the infinite projection with W technique for dynamic shadows
 extern idCVar r_useExternalShadows;		// 1 = skip drawing caps when outside the light volume
 extern idCVar r_useOptimizedShadows;	// 1 = use the dmap generated static shadow volumes
-extern idCVar r_useShadowVertexProgram;	// 1 = do the shadow projection in the vertex program on capable cards
 extern idCVar r_useShadowProjectedCull;	// 1 = discard triangles outside light volume before shadowing
 extern idCVar r_useDeferredTangents;	// 1 = don't always calc tangents after deform
 extern idCVar r_useCachedDynamicModels;	// 1 = cache snapshots of dynamic models
-extern idCVar r_useTwoSidedStencil;		// 1 = do stencil shadows in one pass with different ops on each side
 extern idCVar r_useInfiniteFarZ;		// 1 = use the no-far-clip-plane trick
 extern idCVar r_useScissor;				// 1 = scissor clip as portals and lights are processed
 extern idCVar r_usePortals;				// 1 = use portals to perform area culling, otherwise draw everything
-extern idCVar r_useStateCaching;		// avoid redundant state changes in GL_*() calls
-extern idCVar r_useCombinerDisplayLists;// if 1, put all nvidia register combiner programming in display lists
-extern idCVar r_useVertexBuffers;		// if 0, don't use ARB_vertex_buffer_object for vertexes
-extern idCVar r_useIndexBuffers;		// if 0, don't use ARB_vertex_buffer_object for indexes
 extern idCVar r_useEntityCallbacks;		// if 0, issue the callback immediately at update time, rather than defering
 extern idCVar r_lightAllBackFaces;		// light all the back faces, even when they would be shadowed
 extern idCVar r_useDepthBoundsTest;     // use depth bounds test to reduce shadow fill
@@ -897,7 +850,6 @@ extern idCVar r_skipFrontEnd;			// bypasses all front end work, but 2D gui rende
 extern idCVar r_skipBackEnd;			// don't draw anything
 extern idCVar r_skipCopyTexture;		// do all rendering, but don't actually copyTexSubImage2D
 extern idCVar r_skipRender;				// skip 3D rendering, but pass 2D
-extern idCVar r_skipRenderContext;		// NULL the rendering context during backend 3D rendering
 extern idCVar r_skipTranslucent;		// skip the translucent interaction rendering
 extern idCVar r_skipAmbient;			// bypasses all non-interaction drawing
 extern idCVar r_skipNewAmbient;			// bypasses all vertex/fragment program ambients
@@ -909,21 +861,16 @@ extern idCVar r_skipParticles;			// 1 = don't render any particles
 extern idCVar r_skipUpdates;			// 1 = don't accept any entity or light updates, making everything static
 extern idCVar r_skipDeforms;			// leave all deform materials in their original state
 extern idCVar r_skipDynamicTextures;	// don't dynamically create textures
-extern idCVar r_skipLightScale;			// don't do any post-interaction light scaling, makes things dim on low-dynamic range cards
 extern idCVar r_skipBump;				// uses a flat surface instead of the bump map
 extern idCVar r_skipSpecular;			// use black for specular
 extern idCVar r_skipDiffuse;			// use black for diffuse
 extern idCVar r_skipOverlays;			// skip overlay surfaces
 extern idCVar r_skipROQ;
 
-extern idCVar r_ignoreGLErrors;
 
-extern idCVar r_forceLoadImages;		// draw all images to screen after registration
-extern idCVar r_demonstrateBug;			// used during development to show IHV's their problems
 extern idCVar r_screenFraction;			// for testing fill rate, the resolution of the entire screen can be changed
 
 extern idCVar r_showUnsmoothedTangents;	// highlight geometry rendered with unsmoothed tangents
-extern idCVar r_showSilhouette;			// highlight edges that are casting shadow planes
 extern idCVar r_showVertexColor;		// draws all triangles with the solid vertex color
 extern idCVar r_showUpdates;			// report entity and light updates and ref counts
 extern idCVar r_showDemo;				// report reads and writes to the demo file
@@ -946,8 +893,6 @@ extern idCVar r_showDominantTri;		// draw lines from vertexes to center of domin
 extern idCVar r_showTextureVectors;		// draw each triangles texture (tangent) vectors
 extern idCVar r_showLights;				// 1 = print light info, 2 = also draw volumes
 extern idCVar r_showLightCount;			// colors surfaces based on light count
-extern idCVar r_showShadows;			// visualize the stencil shadow volumes
-extern idCVar r_showShadowCount;		// colors screen based on shadow volume depth complexity
 extern idCVar r_showLightScissors;		// show light scissor rectangles
 extern idCVar r_showEntityScissors;		// show entity scissor rectangles
 extern idCVar r_showInteractionFrustums;// show a frustum for each interaction
@@ -973,8 +918,6 @@ extern idCVar r_singleLight;			// suppress all but one light
 extern idCVar r_singleEntity;			// suppress all but one entity
 extern idCVar r_singleArea;				// only draw the portal area the view is actually in
 extern idCVar r_singleSurface;			// suppress all but one surface on each entity
-extern idCVar r_shadowPolygonOffset;	// bias value added to depth test for stencil shadow drawing
-extern idCVar r_shadowPolygonFactor;	// scale value for stencil shadow drawing
 
 extern idCVar r_jitter;					// randomly subpixel jitter the projection matrix
 extern idCVar r_lightSourceRadius;		// for soft-shadow sampling
@@ -982,32 +925,22 @@ extern idCVar r_lockSurfaces;
 extern idCVar r_orderIndexes;			// perform index reorganization to optimize vertex use
 
 extern idCVar r_debugLineDepthTest;		// perform depth test on debug lines
-extern idCVar r_debugLineWidth;			// width of debug lines
 extern idCVar r_debugArrowStep;			// step size of arrow cone line rotation in degrees
 extern idCVar r_debugPolygonFilled;
 
 extern idCVar r_materialOverride;		// override all materials
 
-extern idCVar r_debugRenderToTexture;
 
-extern idCVar r_glDebugContext; // DG: use debug context to call logging callbacks on GL errors
 extern idCVar r_enableDepthCapture; // DG: disable capturing depth buffer, used for soft particles
 extern idCVar r_useSoftParticles;
 
 /*
 ====================================================================
 
-GL wrapper/helper functions
+HOW SOMETHING IS DRAWN
 
 ====================================================================
 */
-
-void	GL_SelectTexture( int unit );
-void	GL_CheckErrors( void );
-void	GL_ClearStateDelta( void );
-void	GL_State( int stateVector );
-void	GL_TexEnv( int env );
-void	GL_Cull( int cullType );
 
 const int GLS_SRCBLEND_ZERO						= 0x00000001;
 const int GLS_SRCBLEND_ONE						= 0x0;
@@ -1031,8 +964,7 @@ const int GLS_DSTBLEND_ONE_MINUS_DST_ALPHA		= 0x00000080;
 const int GLS_DSTBLEND_BITS						= 0x000000f0;
 
 
-// these masks are the inverse, meaning when set the glColorMask value will be 0,
-// preventing that channel from being written
+// these masks are the inverse, meaning that the channel isn't written if it is set
 const int GLS_DEPTHMASK							= 0x00000100;
 const int GLS_REDMASK							= 0x00000200;
 const int GLS_GREENMASK							= 0x00000400;
@@ -1054,16 +986,11 @@ const int GLS_ATEST_BITS						= 0x70000000;
 const int GLS_DEFAULT							= GLS_DEPTHFUNC_ALWAYS;
 
 void R_Init( void );
-void R_InitOpenGL( void );
+void R_InitGraphics( void );
 
 void R_DoneFreeType( void );
 
-void R_SetColorMappings( void );
-
 void R_ScreenShot_f( const idCmdArgs &args );
-void R_StencilShot( void );
-
-bool R_CheckExtension( const char *name );
 
 
 /*
@@ -1079,9 +1006,7 @@ typedef struct {
 	int			height;
 	bool		fullScreen;
 	bool		fullScreenDesktop;
-	bool		stereo;
 	int			displayHz; // TODO: SDL3 uses float
-	int			multiSamples;
 } glimpParms_t;
 
 bool		GLimp_Init( glimpParms_t parms );
@@ -1090,38 +1015,10 @@ bool		GLimp_Init( glimpParms_t parms );
 // fullscreen and try again.  If that also fails, the error will be fatal.
 
 bool		GLimp_SetScreenParms( glimpParms_t parms );
-// will set up gl up with the new parms
+// changes the window to the new parms
 
 void		GLimp_Shutdown( void );
-// Destroys the rendering context, closes the window, resets the resolution,
-// and resets the gamma ramps.
-
-void		GLimp_SwapBuffers( void );
-// Calls the system specific swapbuffers routine, and may also perform
-// other system specific cvar checks that happen every frame.
-// This will not be called if 'r_drawBuffer GL_FRONT'
-
-void		GLimp_SetGamma( unsigned short red[256],
-							unsigned short green[256],
-							unsigned short blue[256] );
-// Sets the hardware gamma ramps for gamma and brightness adjustment.
-// These are now taken as 16 bit values, so we can take full advantage
-// of dacs with >8 bits of precision
-
-void		GLimp_ResetGamma();
-// resets the gamma to what it was at startup
-
-// Returns false if the system only has a single processor
-
-void		GLimp_ActivateContext( void );
-void		GLimp_DeactivateContext( void );
-// These are used for managing SMP handoffs of the OpenGL context
-// between threads, and as a performance tunining aid.  Setting
-// 'r_skipRenderContext 1' will call GLimp_DeactivateContext() before
-// the 3D rendering code, and GLimp_ActivateContext() afterwards.  On
-// most OpenGL implementations, this will result in all OpenGL calls
-// being immediate returns, which lets us guage how much time is
-// being spent inside OpenGL.
+// Stops the renderer, closes the window and resets the resolution.
 
 const int GRAB_GRABMOUSE	= (1 << 0);
 const int GRAB_HIDECURSOR	= (1 << 1);
@@ -1204,7 +1101,6 @@ void R_LinkLightSurf( const drawSurf_t **link, const srfTriangles_t *tri, const 
 				   const idRenderLightLocal *light, const idMaterial *shader, const idScreenRect &scissor, bool viewInsideShadow );
 
 bool R_CreateAmbientCache( srfTriangles_t *tri, bool needsLighting );
-bool R_CreateLightingCache( const idRenderEntityLocal *ent, const idRenderLightLocal *light, srfTriangles_t *tri );
 void R_CreatePrivateShadowCache( srfTriangles_t *tri );
 void R_CreateVertexProgramShadowCache( srfTriangles_t *tri );
 
@@ -1274,129 +1170,13 @@ void RB_RenderDrawSurfListWithFunction( drawSurf_t **drawSurfs, int numDrawSurfs
 					  void (*triFunc_)( const drawSurf_t *) );
 void RB_RenderDrawSurfChainWithFunction( const drawSurf_t *drawSurfs,
 										void (*triFunc_)( const drawSurf_t *) );
-void RB_DrawShaderPasses( drawSurf_t **drawSurfs, int numDrawSurfs );
-void RB_LoadShaderTextureMatrix( const float *shaderRegisters, const textureStage_t *texture );
 void RB_GetShaderTextureMatrix( const float *shaderRegisters, const textureStage_t *texture, float matrix[16] );
 void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) );
 
-const shaderStage_t *RB_SetLightTexture( const idRenderLightLocal *light );
-
-void RB_DrawView( const void *data );
-
 void RB_DetermineLightScale( void );
-void RB_STD_LightScale( void );
-void RB_BeginDrawingView (void);
-
-/*
-============================================================
-
-DRAW_STANDARD
-
-============================================================
-*/
-
-void RB_DrawElementsWithCounters( const srfTriangles_t *tri );
-void RB_DrawShadowElementsWithCounters( const srfTriangles_t *tri, int numIndexes );
-void RB_STD_FillDepthBuffer( drawSurf_t **drawSurfs, int numDrawSurfs );
+void RB_RestoreLockedView( viewDef_t *viewDef );
 void RB_BindVariableStageImage( const textureStage_t *texture, const float *shaderRegisters );
-void RB_BindStageTexture( const float *shaderRegisters, const textureStage_t *texture, const drawSurf_t *surf );
-void RB_FinishStageTexture( const textureStage_t *texture, const drawSurf_t *surf );
-void RB_StencilShadowPass( const drawSurf_t *drawSurfs );
-void RB_STD_DrawView( void );
-void RB_STD_FogAllLights( void );
 void RB_BakeTextureMatrixIntoTexgen( idPlane lightProject[3], const float textureMatrix[16] );
-
-/*
-============================================================
-
-DRAW_*
-
-============================================================
-*/
-
-void	R_ARB2_Init( void );
-void	RB_ARB2_DrawInteractions( void );
-void	R_ReloadARBPrograms_f( const idCmdArgs &args );
-int		R_FindARBProgram( GLenum target, const char *program );
-
-typedef enum {
-	PROG_INVALID,
-	VPROG_INTERACTION,
-	VPROG_ENVIRONMENT,
-	VPROG_BUMPY_ENVIRONMENT,
-	VPROG_STENCIL_SHADOW,
-	FPROG_INTERACTION,
-	FPROG_ENVIRONMENT,
-	FPROG_BUMPY_ENVIRONMENT,
-	// SteveL #3878: soft particles
-	VPROG_SOFT_PARTICLE,
-	FPROG_SOFT_PARTICLE,
-	//
-	PROG_USER
-} program_t;
-
-/*
-
-  All vertex programs use the same constant register layout:
-
-c[4]	localLightOrigin
-c[5]	localViewOrigin
-c[6]	lightProjection S
-c[7]	lightProjection T
-c[8]	lightProjection Q
-c[9]	lightFalloff	S
-c[10]	bumpMatrix S
-c[11]	bumpMatrix T
-c[12]	diffuseMatrix S
-c[13]	diffuseMatrix T
-c[14]	specularMatrix S
-c[15]	specularMatrix T
-
-
-c[20]	light falloff tq constant
-
-// texture 0 was cube map
-// texture 1 will be the per-surface bump map
-// texture 2 will be the light falloff texture
-// texture 3 will be the light projection texture
-// texture 4 is the per-surface diffuse map
-// texture 5 is the per-surface specular map
-// texture 6 is the specular half angle cube map
-
-*/
-
-typedef enum {
-	PP_LIGHT_ORIGIN = 4,
-	PP_VIEW_ORIGIN,
-	PP_LIGHT_PROJECT_S,
-	PP_LIGHT_PROJECT_T,
-	PP_LIGHT_PROJECT_Q,
-	PP_LIGHT_FALLOFF_S,
-	PP_BUMP_MATRIX_S,
-	PP_BUMP_MATRIX_T,
-	PP_DIFFUSE_MATRIX_S,
-	PP_DIFFUSE_MATRIX_T,
-	PP_SPECULAR_MATRIX_S,
-	PP_SPECULAR_MATRIX_T,
-	PP_COLOR_MODULATE,
-	PP_COLOR_ADD, // 17
-
-	PP_LIGHT_FALLOFF_TQ = 20,	// only for NV programs - DG: unused
-	PP_GAMMA_BRIGHTNESS = 21, // DG: for gamma in shader: { r_brightness, r_brightness, r_brightness, 1/r_gamma }
-	// DG: for soft particles from TDM: reciprocal of _currentDepth size.
-	//     Lets us convert a screen position to a texcoord in _currentDepth
-	PP_CURDEPTH_RECIPR  = 22,
-	// DG: for soft particles from TDM: particle radius, given as { radius, 1/(fadeRange), 1/radius }
-	//     fadeRange is the particle diameter for alpha blends (like smoke), but the particle radius for additive
-	//     blends (light glares), because additive effects work differently. Fog is half as apparent when a wall
-	//     is in the middle of it. Light glares lose no visibility when they have something to reflect off.
-	PP_PARTICLE_RADIUS  = 23,
-	// DG: for soft particles from TDM: color channel mask.
-	//     Particles with additive blend need their RGB channels modifying to blend them out
-	//     Particles with an alpha blend need their alpha channel modifying.
-	PP_PARTICLE_COLCHAN_MASK = 24,
-} programParameter_t;
-
 
 /*
 ============================================================
@@ -1434,10 +1214,6 @@ calling this function may modify "facing" based on culling
 */
 
 srfTriangles_t *R_CreateVertexProgramTurboShadowVolume( const idRenderEntityLocal *ent,
-									 const srfTriangles_t *tri, const idRenderLightLocal *light,
-									 srfCullInfo_t &cullInfo );
-
-srfTriangles_t *R_CreateTurboShadowVolume( const idRenderEntityLocal *ent,
 									 const srfTriangles_t *tri, const idRenderLightLocal *light,
 									 srfCullInfo_t &cullInfo );
 
@@ -1617,9 +1393,6 @@ void RB_ClearDebugPolygons( int time );
 void RB_DrawBounds( const idBounds &bounds );
 void RB_ShowLights( drawSurf_t **drawSurfs, int numDrawSurfs );
 void RB_ShowLightCount( drawSurf_t **drawSurfs, int numDrawSurfs );
-void RB_PolygonClear( void );
-void RB_ScanStencilBuffer( void );
-void RB_ShowDestinationAlpha( void );
 void RB_ShowOverdraw( void );
 void RB_RenderDebugTools( drawSurf_t **drawSurfs, int numDrawSurfs );
 void RB_ShutdownDebugTools( void );
@@ -1631,9 +1404,6 @@ TR_BACKEND
 
 =============================================================
 */
-
-void RB_SetDefaultGLState( void );
-void RB_SetGL2D( void );
 
 void RB_ShowImages( void );
 

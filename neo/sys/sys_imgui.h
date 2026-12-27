@@ -26,8 +26,8 @@ inline bool IsImguiEnabled()
 	return imguiCtx != NULL;
 }
 
-// using void* instead of SDL_Window and SDL_GLContext to avoid dragging SDL headers into sys_imgui.h
-extern bool Init(void* sdlWindow, void* sdlGlContext);
+// using void* instead of SDL_Window to avoid dragging SDL headers into sys_imgui.h
+extern bool Init(void* sdlWindow);
 
 extern void Shutdown();
 
@@ -92,8 +92,8 @@ inline bool IsImguiEnabled()
 	return false;
 }
 
-// using void* instead of SDL_Window and SDL_GLContext to avoid dragging SDL headers into sys_imgui.h
-inline bool Init(void* sdlWindow, void* sdlGlContext)
+// using void* instead of SDL_Window to avoid dragging SDL headers into sys_imgui.h
+inline bool Init(void* sdlWindow)
 {
 	return false;
 }

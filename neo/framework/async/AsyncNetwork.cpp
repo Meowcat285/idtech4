@@ -299,14 +299,14 @@ void idAsyncNetwork::SpawnServer_f( const idCmdArgs &args ) {
 	switch ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) ) {
 		case 0:
 		case 2:
-			if ( !renderSystem->IsOpenGLRunning() ) {
-				common->Warning( "OpenGL is not running, net_serverDedicated == %d", cvarSystem->GetCVarInteger( "net_serverDedicated" ) );
+			if ( !renderSystem->IsGraphicsRunning() ) {
+				common->Warning( "The renderer is not running, net_serverDedicated == %d", cvarSystem->GetCVarInteger( "net_serverDedicated" ) );
 			}
 			break;
 		case 1:
-			if ( renderSystem->IsOpenGLRunning() ) {
+			if ( renderSystem->IsGraphicsRunning() ) {
 				Sys_ShowConsole( 1, false );
-				renderSystem->ShutdownOpenGL();
+				renderSystem->ShutdownGraphics();
 			}
 			soundSystem->SetMute( true );
 			soundSystem->ShutdownHW();

@@ -6,12 +6,12 @@ if(APPLE)
 	set(src_mapcompiler_sys sys/osx/DOOMController.mm sys/osx/macosx_misc.mm)
 endif()
 
-# Like the dedicated server it has no window, OpenGL or sound. It also never loads the game library
+# Like the dedicated server it has no window, renderer or sound. It also never loads the game library
 add_executable(mapcompiler EXCLUDE_FROM_ALL
 	${src_core}
 	${src_mapcompiler}
 	${src_stub_openal}
-	${src_stub_gl}
+	${src_stub_glimp}
 	${src_sys_base}
 	${src_mapcompiler_sys}
 	${src_debuggerServer}

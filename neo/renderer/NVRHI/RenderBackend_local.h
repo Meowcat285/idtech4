@@ -172,7 +172,7 @@ struct drawCall_t {
 
 typedef std::vector<byte> imageLevel_t;
 
-// one of OpenGL's textures
+// what an idImage has on the graphics card
 struct backendImage_t {
 	int							width = 0;
 	int							height = 0;
@@ -181,11 +181,7 @@ struct backendImage_t {
 	std::vector<imageLevel_t>	levels;					// not uploaded yet. All six sides of a cube, then the next smaller level
 	bool						isTarget = false;		// parts of the screen are copied to it
 
-	GLenum						minFilter = GL_NEAREST_MIPMAP_LINEAR;
-	GLenum						magFilter = GL_LINEAR;
-	GLenum						wrapS = GL_REPEAT;
-	GLenum						wrapT = GL_REPEAT;
-	float						maxAnisotropy = 1.0f;
+	imageSampler_t				sampler;
 
 	nvrhi::TextureHandle		texture;
 	nvrhi::FramebufferHandle	framebuffer;			// if isTarget
@@ -232,8 +228,6 @@ struct renderBackendState_t {
 	int									lastWindow = 0;
 	idShaderCompiler					compiler;
 	bool								d3d12 = false;
-	std::string							vendor;
-	std::string							renderer;
 
 	nvrhi::CommandListHandle			commandList;
 	shaderProgram_t						shaders[NUM_SHADERS];
@@ -243,12 +237,11 @@ struct renderBackendState_t {
 	std::map<std::array<int, 9>, nvrhi::GraphicsPipelineHandle>	pipelines;
 	std::map<std::string, nvrhi::SamplerHandle>	samplers;
 
-	std::map<GLuint, backendImage_t>	images;
+	std::map<int, backendImage_t>	images;
 	std::map<imageSetKey_t, imageSet_t>	imageSets;			// for shaders with more than one image
-	GLuint								lastImage = 0;
-	GLuint								boundImage = 0;
-	GLuint								boundCubeMap = 0;
-	GLuint								pixelsImage = 0;	// for glDrawPixels, 0 if it wasn't used
+	int									lastImage = 0;
+	int									boundImage = 0;
+	int									pixelsImage = 0;	// for DD_DrawPixels, 0 if it wasn't used
 
 	// what still has to be drawn in this frame's picture
 	bool								depthCopied = false;	// in this view
@@ -290,15 +283,14 @@ struct renderBackendState_t {
 	std::vector<idDrawVert>				staticUploads;			// the last ones, not uploaded yet
 };
 
-// the functions that replace OpenGL's have no other way to get this
+// the functions in DebugDraw.h have no other way to get this
 extern renderBackendState_t *	rb;
 
 // Image_NVRHI.cpp
 						// NULL if it isn't loaded or can't be used
 backendImage_t *		RB_FindImage( idImage *image );
-						// the image that was bound since the last RB_UnbindImages, or NULL
+						// the image that was bound last, or NULL
 backendImage_t *		RB_FindBoundImage();
-void					RB_UnbindImages();
 						// creates what the graphics card needs for it if that doesn't exist yet
 bool					RB_UseImage( backendImage_t &image );
 nvrhi::ISampler *		RB_GetSampler( const backendImage_t &image );
@@ -337,8 +329,6 @@ void					RB_ShutdownShadowMaps();
 // Debug_NVRHI.cpp
 void					RB_DrawDebugTools( const viewDef_t *viewDef );
 void					RB_DrawAllImages();
-						// NULL if the debug tools don't need this function of OpenGL
-void *					RB_GetDebugFunction( const char *name );
 
 // RenderBackend_NVRHI.cpp
 void					RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height );

@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld_local.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 idRenderSystemLocal	tr;
 idRenderSystem	*renderSystem = &tr;
@@ -68,12 +69,11 @@ static void R_PerformanceCounters( void ) {
 				megaBytes
 				);
 		} else {
-			common->Printf( "views:%i draws:%i tris:%i (shdw:%i) (vbo:%i) image:%5.1f MB\n",
+			common->Printf( "views:%i draws:%i tris:%i (shdw:%i) image:%5.1f MB\n",
 				tr.pc.c_numViews,
 				backEnd.pc.c_drawElements + backEnd.pc.c_shadowElements,
 				( backEnd.pc.c_drawIndexes + backEnd.pc.c_shadowIndexes ) / 3,
 				backEnd.pc.c_shadowIndexes / 3,
-				backEnd.pc.c_vboIndexes / 3,
 				megaBytes
 				);
 		}
@@ -239,27 +239,6 @@ See if some cvars that we watch have changed
 */
 static void R_CheckCvars( void ) {
 	globalImages->CheckCvars();
-
-	// gamma stuff
-	if ( r_gamma.IsModified() || r_brightness.IsModified() ) {
-		r_gamma.ClearModified();
-		r_brightness.ClearModified();
-		R_SetColorMappings();
-	}
-
-	if ( r_gammaInShader.IsModified() ) {
-		r_gammaInShader.ClearModified();
-		// reload shaders so they either add or remove the code for setting gamma/brightness in shader
-		R_ReloadARBPrograms_f( idCmdArgs() );
-
-		if ( r_gammaInShader.GetBool() ) {
-			common->Printf( "Will apply r_gamma and r_brightness in shaders\n" );
-			GLimp_ResetGamma(); // reset hardware gamma
-		} else {
-			common->Printf( "Will apply r_gamma and r_brightness in hardware (possibly on all screens)\n" );
-			R_SetColorMappings();
-		}
-	}
 
 	if ( r_swapInterval.IsModified() ) {
 		GLimp_SetSwapInterval( r_swapInterval.GetInteger() );
@@ -513,62 +492,6 @@ void idRenderSystemLocal::DrawBigStringExt( int x, int y, const char *string, co
 //======================================================================================
 
 /*
-==================
-SetBackEndRenderer
-
-Check for changes in the back end renderSystem, possibly invalidating cached data
-==================
-*/
-void idRenderSystemLocal::SetBackEndRenderer() {
-	if ( !r_renderer.IsModified() ) {
-		return;
-	}
-
-	bool oldVPstate = backEndRendererHasVertexPrograms;
-
-	backEndRenderer = BE_BAD;
-
-	if ( idStr::Icmp( r_renderer.GetString(), "arb2" ) == 0 ) {
-		if ( glConfig.allowARB2Path ) {
-			backEndRenderer = BE_ARB2;
-		}
-	}
-
-	// fallback
-	if ( backEndRenderer == BE_BAD ) {
-		// choose the best
-		if ( glConfig.allowARB2Path ) {
-			backEndRenderer = BE_ARB2;
-		}
-	}
-
-	backEndRendererHasVertexPrograms = false;
-	backEndRendererMaxLight = 1.0;
-
-	switch( backEndRenderer ) {
-	case BE_ARB2:
-		common->Printf( "using ARB2 renderSystem\n" );
-		backEndRendererHasVertexPrograms = true;
-		backEndRendererMaxLight = 999;
-		break;
-	default:
-		common->FatalError( "SetbackEndRenderer: bad back end" );
-	}
-
-	// clear the vertex cache if we are changing between
-	// using vertex programs and not, because specular and
-	// shadows will be different data
-	if ( oldVPstate != backEndRendererHasVertexPrograms ) {
-		vertexCache.PurgeAll();
-		if ( primaryWorld ) {
-			primaryWorld->FreeInteractions();
-		}
-	}
-
-	r_renderer.ClearModified();
-}
-
-/*
 ====================
 BeginFrame
 ====================
@@ -591,9 +514,6 @@ void idRenderSystemLocal::BeginFrame( int windowWidth, int windowHeight ) {
 			r_useScissor.SetBool( origUseScissor );
 		}
 	} // DG end
-
-	// determine which back end we will use
-	SetBackEndRenderer();
 
 	guiModel->Clear();
 
@@ -646,12 +566,6 @@ void idRenderSystemLocal::BeginFrame( int windowWidth, int windowHeight ) {
 	cmd = (setBufferCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );
 	cmd->commandId = RC_SET_BUFFER;
 	cmd->frameCount = frameCount;
-
-	if ( r_frontBuffer.GetBool() ) {
-		cmd->buffer = (int)GL_FRONT;
-	} else {
-		cmd->buffer = (int)GL_BACK;
-	}
 }
 
 void idRenderSystemLocal::WriteDemoPics() {
@@ -695,9 +609,6 @@ void idRenderSystemLocal::EndFrame( int *frontEndMsec, int *backEndMsec ) {
 
 	// check for dynamic changes that require some initialization
 	R_CheckCvars();
-
-	// check for errors
-	GL_CheckErrors();
 
 	// add the swapbuffers command
 	cmd = (emptyCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );
@@ -797,7 +708,7 @@ void	idRenderSystemLocal::CropRenderSize( int width, int height, bool makePowerO
 		}
 	}
 
-	// convert from virtual SCREEN_WIDTH/SCREEN_HEIGHT coordinates to physical OpenGL pixels
+	// convert from virtual SCREEN_WIDTH/SCREEN_HEIGHT coordinates to physical pixels, starting at the bottom left corner
 	renderView_t renderView;
 	renderView.x = 0;
 	renderView.y = 0;
@@ -933,13 +844,10 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	guiModel->Clear();
 	R_IssueRenderCommands();
 
-	qglReadBuffer( GL_BACK );
-
-	// include extra space for OpenGL padding to word boundaries
-	int	c = ( rc->width + 3 ) * rc->height;
+	int	c = rc->width * rc->height;
 	byte *data = (byte *)R_StaticAlloc( c * 3 );
 
-	qglReadPixels( rc->x, rc->y, rc->width, rc->height, GL_RGB, GL_UNSIGNED_BYTE, data );
+	renderBackend.ReadPixels( rc->x, rc->y, rc->width, rc->height, 3, data );
 
 	byte *data2 = (byte *)R_StaticAlloc( c * 4 );
 

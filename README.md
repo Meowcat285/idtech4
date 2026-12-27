@@ -111,7 +111,8 @@ The programs end up in `build/release/` or `build/debug/`. You can also start th
 - macOS: Apple's command line tools (`xcode-select --install`), and [Homebrew](https://brew.sh) for CMake, Ninja and Qt
 - Linux: `build.py` knows the packages for Debian, Ubuntu, Fedora and Arch. It has only been tested on Ubuntu
 
-The oldest version of macOS that the engine runs on is 13.
+The engine runs on macOS 26 or newer with Apple silicon, because its Vulkan driver needs that. `build.py` installs the
+driver from Homebrew if you don't have LunarG's Vulkan SDK. The map compiler also runs on macOS 13 and newer.
 
 ### Using CMake or an IDE
 
@@ -133,8 +134,8 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
 - Jolt Physics is always built from source and becomes part of the program.
-- NVRHI and Slang are for the renderer with Vulkan and DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
-  They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine with only the old OpenGL renderer.
+- NVRHI and Slang are for the renderer, which uses Vulkan or DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
+  They are always downloaded.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play

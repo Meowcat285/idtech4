@@ -32,13 +32,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/compilers/compiler_public.h"
 
-#ifdef WIN32
-#include <windows.h>
-#include <GL/gl.h>
-#include <GL/glu.h>
-#include "sys/win32/win_local.h"
-#endif
-
 /*
 
   render a normalmap tga file from an ase model for bump mapping
@@ -849,26 +842,6 @@ RenderBumpTriangles
 static void RenderBumpTriangles( srfTriangles_t *lowMesh, renderBump_t *rb ) {
 	int		i, j;
 
-	RB_SetGL2D();
-
-	qglDisable( GL_CULL_FACE );
-
-	qglColor3f( 1, 1, 1 );
-
-	qglMatrixMode( GL_PROJECTION );
-	qglLoadIdentity();
-	qglOrtho( 0, 1, 1, 0, -1, 1 );
-	qglDisable( GL_BLEND );
-	qglMatrixMode( GL_MODELVIEW );
-	qglLoadIdentity();
-
-	qglDisable( GL_DEPTH_TEST );
-
-	qglClearColor(1,0,0,1);
-	qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
-
-	qglColor3f( 1, 1, 1 );
-
 	// create smoothed normals for the surface, which might be
 	// different than the normals at the vertexes if the
 	// surface uses unsmoothedNormals, which only takes the
@@ -900,15 +873,6 @@ static void RenderBumpTriangles( srfTriangles_t *lowMesh, renderBump_t *rb ) {
 		Sys_GenerateEvents();
 
 		RasterizeTriangle( lowMesh, lowMeshNormals, j/3, rb );
-
-		qglClearColor(1,0,0,1);
-		qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
-		qglRasterPos2f( 0, 1 );
-		qglPixelZoom( glConfig.vidWidth / (float)rb->width, glConfig.vidHeight / (float)rb->height );
-		qglDrawPixels( rb->width, rb->height, GL_RGBA, GL_UNSIGNED_BYTE, rb->localPic );
-		qglPixelZoom( 1, 1 );
-		qglFlush();
-		GLimp_SwapBuffers();
 	}
 
 	Mem_Free( lowMeshNormals );
@@ -1258,11 +1222,65 @@ void RenderBump_f( const idCmdArgs &args ) {
 
 FLAT
 
-The flat case is trivial, and accomplished with hardware rendering
+The flat case is trivial: the model is drawn from the front, without perspective
 
 ==================================================================================
 */
 
+
+typedef struct {
+	float	x, y;			// in pixels, from the bottom left corner
+	float	depth;			// smaller is closer
+	idVec3	color;
+} flatPoint_t;
+
+/*
+==============
+DrawFlatTriangle
+
+Only draws triangles that face the viewer
+==============
+*/
+static void DrawFlatTriangle( const flatPoint_t points[3], byte *buffer, float *depthBuffer, int width, int height ) {
+	const flatPoint_t	&a = points[0], &b = points[1], &c = points[2];
+	const float			area = ( b.x - a.x ) * ( c.y - a.y ) - ( c.x - a.x ) * ( b.y - a.y );
+
+	if ( area >= 0.0f ) {
+		return;
+	}
+
+	const int	x1 = Max( 0, (int)idMath::Floor( Min( a.x, Min( b.x, c.x ) ) ) );
+	const int	y1 = Max( 0, (int)idMath::Floor( Min( a.y, Min( b.y, c.y ) ) ) );
+	const int	x2 = Min( width - 1, (int)idMath::Ceil( Max( a.x, Max( b.x, c.x ) ) ) );
+	const int	y2 = Min( height - 1, (int)idMath::Ceil( Max( a.y, Max( b.y, c.y ) ) ) );
+
+	for ( int y = y1 ; y <= y2 ; y++ ) {
+		for ( int x = x1 ; x <= x2 ; x++ ) {
+			// how much each point counts at the center of the pixel
+			const float	px = x + 0.5f, py = y + 0.5f;
+			const float	fa = ( ( b.x - px ) * ( c.y - py ) - ( c.x - px ) * ( b.y - py ) ) / area;
+			const float	fb = ( ( c.x - px ) * ( a.y - py ) - ( a.x - px ) * ( c.y - py ) ) / area;
+			const float	fc = 1.0f - fa - fb;
+
+			if ( fa < 0.0f || fb < 0.0f || fc < 0.0f ) {
+				continue;
+			}
+
+			const int	pixel = y * width + x;
+			const float	depth = fa * a.depth + fb * b.depth + fc * c.depth;
+			if ( depth > depthBuffer[pixel] ) {
+				continue;
+			}
+			depthBuffer[pixel] = depth;
+
+			const idVec3	color = fa * a.color + fb * b.color + fc * c.color;
+			for ( int i = 0 ; i < 3 ; i++ ) {
+				buffer[pixel*4+i] = idMath::ClampInt( 0, 255, idMath::FtoiFast( color[i] + 0.5f ) );
+			}
+			buffer[pixel*4+3] = 255;
+		}
+	}
+}
 
 /*
 ==============
@@ -1339,45 +1357,28 @@ void RenderBumpFlat_f( const idCmdArgs &args ) {
 	bounds = mesh->bounds;
 
 
-	// for small images, the viewport may be less than the minimum window
-	qglViewport( 0, 0, width, height );
-
-	qglEnable( GL_CULL_FACE );
-	qglCullFace( GL_FRONT );
-	qglDisable( GL_STENCIL_TEST );
-	qglDisable( GL_SCISSOR_TEST );
-	qglDisable( GL_ALPHA_TEST );
-	qglDisable( GL_BLEND );
-	qglEnable( GL_DEPTH_TEST );
-	qglDisable( GL_TEXTURE_2D );
-	qglDepthMask( GL_TRUE );
-	qglDepthFunc( GL_LEQUAL );
-
-	qglColor3f( 1, 1, 1 );
-
-	qglMatrixMode( GL_PROJECTION );
-	qglLoadIdentity();
-	qglOrtho( bounds[0][0], bounds[1][0], bounds[0][2],
-		bounds[1][2], -( bounds[0][1] - 1 ), -( bounds[1][1] + 1 ) );
-
-	qglMatrixMode( GL_MODELVIEW );
-	qglLoadIdentity();
-
 	// flat maps are automatically anti-aliased
 
 	idStr	filename;
 	int		j, k, c;
 	byte	*buffer;
+	float	*depthBuffer;
 	int		*sumBuffer, *colorSumBuffer;
 	bool	flat;
 	int		sample;
+	float	xScale, yScale;
+	flatPoint_t	points[3];
+
+	xScale = width / ( bounds[1][0] - bounds[0][0] );
+	yScale = height / ( bounds[1][2] - bounds[0][2] );
 
 	sumBuffer = (int *)Mem_Alloc( width * height * 4 * 4 );
 	memset( sumBuffer, 0, width * height * 4 * 4 );
 	buffer = (byte *)Mem_Alloc( width * height * 4 );
+	depthBuffer = (float *)Mem_Alloc( width * height * sizeof( depthBuffer[0] ) );
 
 	colorSumBuffer = (int *)Mem_Alloc( width * height * 4 * 4 );
-	memset( sumBuffer, 0, width * height * 4 * 4 );
+	memset( colorSumBuffer, 0, width * height * 4 * 4 );
 
 	flat = false;
 //flat = true;
@@ -1389,89 +1390,51 @@ void RenderBumpFlat_f( const idCmdArgs &args ) {
 		yOff = ( ( sample / 4 ) / 4.0 ) * ( bounds[1][2] - bounds[0][2] ) / height;
 
 		for ( int colorPass = 0 ; colorPass < 2 ; colorPass++ ) {
-			qglClearColor(0.5,0.5,0.5,0);
-			qglClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
+			for ( i = 0 ; i < width * height ; i++ ) {
+				buffer[i*4+0] = buffer[i*4+1] = buffer[i*4+2] = 128;
+				buffer[i*4+3] = 0;
+				depthBuffer[i] = idMath::INFINITY;
+			}
 
-			qglBegin( GL_TRIANGLES );
 			for ( i = 0 ; i < highPolyModel->NumSurfaces() ; i++ ) {
 				const modelSurface_t *surf = highPolyModel->Surface( i );
 
 				mesh = surf->geometry;
 
-				if ( colorPass ) {
-					// just render the surface color for artist visualization
-					for ( j = 0 ; j < mesh->numIndexes ; j+=3 ) {
-						for ( k = 0 ; k < 3 ; k++ ) {
-							int		v;
-							float	*a;
+				for ( j = 0 ; j < mesh->numIndexes ; j+=3 ) {
+					idPlane		plane;
 
-							v = mesh->indexes[j+k];
-							qglColor3ubv( mesh->verts[v].color );
-							a = mesh->verts[v].xyz.ToFloatPtr();
-							qglVertex3f( a[0] + xOff, a[2] + yOff, a[1] );
-						}
+					if ( flat ) {
+						plane.FromPoints( mesh->verts[mesh->indexes[j+0]].xyz, mesh->verts[mesh->indexes[j+1]].xyz, mesh->verts[mesh->indexes[j+2]].xyz );
 					}
-				} else {
-					// render as normal map
-					// we can either flat shade from the plane,
-					// or smooth shade from the vertex normals
-					for ( j = 0 ; j < mesh->numIndexes ; j+=3 ) {
-						if ( flat ) {
-							idPlane		plane;
-							idVec3		*a, *b, *c;
-							int			v1, v2, v3;
 
-							v1 = mesh->indexes[j+0];
-							v2 = mesh->indexes[j+1];
-							v3 = mesh->indexes[j+2];
+					for ( k = 0 ; k < 3 ; k++ ) {
+						const idDrawVert	&vert = mesh->verts[mesh->indexes[j+k]];
 
-							a = &mesh->verts[ v1 ].xyz;
-							b = &mesh->verts[ v2 ].xyz;
-							c = &mesh->verts[ v3 ].xyz;
+						points[k].x = ( vert.xyz[0] + xOff - bounds[0][0] ) * xScale;
+						points[k].y = ( vert.xyz[2] + yOff - bounds[0][2] ) * yScale;
+						points[k].depth = vert.xyz[1];
 
-							plane.FromPoints( *a, *b, *c );
-
+						if ( colorPass ) {
+							// just render the surface color for artist visualization
+							points[k].color.Set( vert.color[0], vert.color[1], vert.color[2] );
+						} else if ( surf->shader->GetSurfaceFlags() & SURF_NULLNORMAL ) {
 							// NULLNORMAL is used by the artists to force an area to reflect no
 							// light at all
-							if ( surf->shader->GetSurfaceFlags() & SURF_NULLNORMAL ) {
-								qglColor3f( 0.5, 0.5, 0.5 );
-							} else {
-								qglColor3f( 0.5 + 0.5*plane[0], 0.5 - 0.5*plane[2], 0.5 - 0.5*plane[1] );
-							}
-
-							qglVertex3f( (*a)[0] + xOff, (*a)[2] + yOff, (*a)[1] );
-							qglVertex3f( (*b)[0] + xOff, (*b)[2] + yOff, (*b)[1] );
-							qglVertex3f( (*c)[0] + xOff, (*c)[2] + yOff, (*c)[1] );
+							points[k].color.Set( 127.5f, 127.5f, 127.5f );
 						} else {
-							for ( k = 0 ; k < 3 ; k++ ) {
-								int		v;
-								float	*n;
-								float	*a;
+							// render as normal map
+							// we can either flat shade from the plane,
+							// or smooth shade from the vertex normals
+							const idVec3	&n = flat ? plane.Normal() : vert.normal;
 
-								v = mesh->indexes[j+k];
-								n = mesh->verts[v].normal.ToFloatPtr();
-
-								// NULLNORMAL is used by the artists to force an area to reflect no
-								// light at all
-								if ( surf->shader->GetSurfaceFlags() & SURF_NULLNORMAL ) {
-									qglColor3f( 0.5, 0.5, 0.5 );
-								} else {
-								// we are going to flip the normal Z direction
-									qglColor3f( 0.5 + 0.5*n[0], 0.5 - 0.5*n[2], 0.5 - 0.5*n[1] );
-								}
-
-								a = mesh->verts[v].xyz.ToFloatPtr();
-								qglVertex3f( a[0] + xOff, a[2] + yOff, a[1] );
-							}
+							// we are going to flip the normal Z direction
+							points[k].color.Set( 127.5f + 127.5f * n[0], 127.5f - 127.5f * n[2], 127.5f - 127.5f * n[1] );
 						}
 					}
+					DrawFlatTriangle( points, buffer, depthBuffer, width, height );
 				}
 			}
-
-			qglEnd();
-			qglFlush();
-			GLimp_SwapBuffers();
-			qglReadPixels( 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, buffer );
 
 			c = width * height;
 
@@ -1553,6 +1516,7 @@ void RenderBumpFlat_f( const idCmdArgs &args ) {
 
 	// free our work buffer
 	Mem_Free( buffer );
+	Mem_Free( depthBuffer );
 	Mem_Free( sumBuffer );
 	Mem_Free( colorSumBuffer );
 

@@ -271,7 +271,7 @@ void idGuiModel::EmitFullScreen( void ) {
 
 	viewDef->floatTime = tr.frameShaderTime;
 
-	// qglOrtho( 0, GetVirtualWidth(), GetVirtualHeight(), 0, 0, 1 );
+	// an orthographic projection from 0, 0 to GetVirtualWidth(), GetVirtualHeight()
 	viewDef->projectionMatrix[0] = 2.0f / tr.GetVirtualWidth();
 	viewDef->projectionMatrix[5] = -2.0f / tr.GetVirtualHeight();
 	viewDef->projectionMatrix[10] = -2.0f / 1.0f;
