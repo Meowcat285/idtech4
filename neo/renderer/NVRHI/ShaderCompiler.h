@@ -47,12 +47,17 @@ class idShaderCompiler {
 public:
 									// loads the compiler, which is a library next to the program
 	bool							Init( bool d3d12, std::string &error );
-									// for example Compile( "gui", "GuiVertex", ... ) for shaders/gui.slang
+									// for example Compile( "surface", "SurfaceVertex", ... ) for shaders/surface.slang
 	bool							Compile( const char *module, const char *entryPoint, std::vector<uint8_t> &code, std::string &error );
+									// otherwise a file that was already used isn't read again
+	void							ForgetFiles() { session = nullptr; }
 	const char *					GetVersion() const { return global->getBuildTagString(); }
 
 private:
+	bool							StartSession( std::string &error );
+
 	Slang::ComPtr<slang::IGlobalSession>	global;
+	Slang::ComPtr<slang::ISession>	session;
 	bool							d3d12 = false;
 };
 

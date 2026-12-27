@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the HUD of Relay with Vulkan or DirectX 12, and checks that it's there.
+"""Draws the first room of Relay with Vulkan or DirectX 12, and checks that the room and the HUD are there.
 
 usage: test_renderer.py <dhewm3> <vulkan|d3d12>
-Set the variable SCREENSHOTS to a folder to keep the picture. The 3D view is still black."""
+Set the variable SCREENSHOTS to a folder to keep the picture."""
 
 import os
 import shutil
@@ -15,7 +15,8 @@ from pathlib import Path
 NAMES = {"vulkan": "Vulkan", "d3d12": "DirectX 12"}
 
 
-def bright_pixels(path):
+def count_pixels(path):
+	"""How many pixels of the room are lit, from 0 to 1, and how many belong to the number at the bottom left"""
 	data = path.read_bytes()
 	start, _, width, height, _, bits = struct.unpack_from("<IIiiHH", data, 10)
 	if data[:2] != b"BM" or bits != 24:
@@ -23,16 +24,17 @@ def bright_pixels(path):
 	print(f"screenshot with {width} x {height} pixels")
 	row = (width * 3 + 3) // 4 * 4
 
-	def is_bright(x, y):
-		# the rows start at the bottom
+	def color(x, y):
+		# the rows start at the bottom, and blue comes first
 		pixel = start + (height - 1 - y) * row + x * 3
-		return max(data[pixel:pixel + 3]) > 100
+		return data[pixel:pixel + 3]
 
 	# a rough picture for the log
 	for top in range(0, height, 16):
-		print("".join("#" if any(is_bright(x, y) for y in range(top, min(top + 16, height), 2) for x in range(left, min(left + 8, width), 2)) else "."
-			for left in range(0, width, 8)))
-	return sum(1 for y in range(height) for x in range(width) if is_bright(x, y))
+		print("".join(" .:-=+*#%@"[max(color(left + 4, min(top + 8, height - 1))) * 10 // 256] for left in range(0, width - 4, 8)))
+	lit = sum(1 for y in range(0, height, 2) for x in range(0, width, 2) if max(color(x, y)) > 40) / (width * height / 4)
+	corner = [color(x, y) for y in range(height * 9 // 10, height) for x in range(width // 5)]
+	return lit, sum(1 for blue, green, red in corner if blue > 150 and green > 150 and red < 170)
 
 
 def main():
@@ -68,9 +70,11 @@ def main():
 		folder = Path(os.environ["SCREENSHOTS"])
 		folder.mkdir(parents=True, exist_ok=True)
 		shutil.copy(pictures[0], folder / f"{api}.bmp")
-	count = bright_pixels(pictures[0])
-	print(f"{count} bright pixels")
-	if count < 500:
+	lit, number = count_pixels(pictures[0])
+	print(f"{lit:.0%} of the picture is lit, and the number has {number} pixels")
+	if lit < 0.3:
+		sys.exit("the room isn't there")
+	if number < 50:
 		sys.exit("the HUD isn't there")
 
 

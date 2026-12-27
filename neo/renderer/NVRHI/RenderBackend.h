@@ -38,7 +38,8 @@ If you have questions concerning this license or the applicable additional terms
 	functions are the ones from GetProcAddress, which keep the images for Vulkan or DirectX 12. OpenGL
 	functions that draw something do nothing then, because ExecuteBackEndCommands replaces them.
 
-	So far it only draws in 2D: the console, menus, HUD and videos. 3D views stay black.
+	So far there are no shadows, fog, soft particles and debug tools, and materials with programs for
+	OpenGL are skipped.
 */
 
 struct ImDrawData;
