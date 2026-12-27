@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QTreeWidget>
 
 #include <cstdio>
+#include <type_traits>
 
 #include "tools/editor/AssetDialogs.h"
 #include "tools/editor/ClassBox.h"
@@ -59,6 +60,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
+
+// newer versions of Qt take a QPointF and mark the QPoint as deprecated, older ones only have that
+typedef std::conditional<std::is_constructible<QDragEnterEvent, QPointF, Qt::DropActions, const QMimeData *, Qt::MouseButtons, Qt::KeyboardModifiers>::value,
+							QPointF, QPoint>::type dragPoint_t;
 
 static const char *weaponScript =
 	"class WeaponStage {\n"
@@ -641,7 +646,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		Check( qPrintable( "browse to " + name ), asset && window.browser->ShowAsset( asset->Key() ) );
 		const QModelIndex	index = window.browser->model.Find( asset->Key() );
 		QScopedPointer<QMimeData> data( window.browser->model.mimeData( { index } ) );
-		QDragEnterEvent		enter( QPoint( 5, 5 ), Qt::CopyAction, data.data(), Qt::LeftButton, Qt::NoModifier );
+		QDragEnterEvent		enter( dragPoint_t( 5, 5 ), Qt::CopyAction, data.data(), Qt::LeftButton, Qt::NoModifier );
 		QApplication::sendEvent( target, &enter );
 		if ( !( window.browser->model.flags( index ) & Qt::ItemIsDragEnabled ) || !enter.isAccepted() ) {
 			return false;
