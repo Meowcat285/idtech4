@@ -1,0 +1,10 @@
+// for characters of about the size of a person
+navigation humanoid {
+	mins			-16 -16 0
+	maxs			16 16 72
+	maxStepHeight	18
+	minFloorCos		0.7
+	ledgeDistance	8
+	cellSize		2
+	tileSize		512
+}

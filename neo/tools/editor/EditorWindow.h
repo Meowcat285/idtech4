@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/AssetBrowser.h"
 #include "tools/editor/AssetList.h"
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/AssetPicker.h"
 #include "tools/editor/AssetPreview.h"
 #include "tools/editor/AssetReferences.h"
 #include "tools/editor/ConsolePanel.h"
@@ -73,6 +74,7 @@ public:
 	void					RenameAsset( const asset_t &asset );
 	void					DeleteAsset( const asset_t &asset );
 	std::function<int( idAssetDialog &dialog )>	runDialog;
+	std::function<int( idAssetPickDialog &dialog )>	runPicker;
 	QAction *				playAction;
 	QAction *				saveAction;
 	QAction *				undoAction;
@@ -101,7 +103,8 @@ private:
 
 	virtual QString			PickAsset( const fieldInfo_t &field ) override;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) override;
-	virtual void			BrowseAssets( const fieldInfo_t &field, const QString &value ) override;
+	virtual QString			ChooseAsset( const fieldInfo_t &field, const QString &value ) override;
+	virtual void			EditAsset( const fieldInfo_t &field, const QString &value ) override;
 	virtual void			ShowAssetFile( const fieldInfo_t &field, const QString &value ) override;
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) override;
 	const asset_t *			FindAsset( const fieldInfo_t &field, const QString &value );

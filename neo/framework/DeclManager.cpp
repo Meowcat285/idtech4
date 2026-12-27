@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclAF.h"
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclFX.h"
+#include "framework/DeclNavigation.h"
 #include "framework/DeclParticle.h"
 #include "framework/DeclSkin.h"
 #include "framework/DeclTable.h"
@@ -871,10 +872,12 @@ void idDeclManagerLocal::Init( void ) {
 	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX> );
 	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle> );
 	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF> );
+	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation> );
 
 	RegisterDeclFolder( "materials",		".mtr",				DECL_MATERIAL );
 	RegisterDeclFolder( "skins",			".skin",			DECL_SKIN );
 	RegisterDeclFolder( "sound",			".sndshd",			DECL_SOUND );
+	RegisterDeclFolder( "navigation",		".nav",				DECL_NAVIGATION );
 
 	// add console commands
 	cmdSystem->AddCommand( "listDecls", ListDecls_f, CMD_FL_SYSTEM, "lists all decls" );

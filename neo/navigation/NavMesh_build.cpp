@@ -99,41 +99,6 @@ static const char *FindKey( const idDict &epairs, const idDict *def, const char 
 
 /*
 ================
-NavMesh_GetSettings
-================
-*/
-bool NavMesh_GetSettings( const char *type, navSettings_t &settings ) {
-	const idDict *def = FindEntityDef( type );
-
-	if ( !def ) {
-		common->Warning( "there is no entityDef for the navigation type '%s'", type );
-		return false;
-	}
-
-	def->GetVector( "mins", "-16 -16 0", settings.bounds[0] );
-	def->GetVector( "maxs", "16 16 72", settings.bounds[1] );
-	settings.maxStepHeight = def->GetFloat( "maxStepHeight", "18" );
-	settings.minFloorCos = def->GetFloat( "minFloorCos", "0.7" );
-	settings.ledgeDistance = def->GetFloat( "ledgeDistance", "8" );
-	settings.cellSize = def->GetFloat( "cellSize", "2" );
-	settings.tileSize = def->GetFloat( "tileSize", "512" );
-
-	if ( settings.bounds.IsCleared() || settings.bounds[1].x <= 0.0f || settings.bounds[1].z <= 0.0f ) {
-		common->Warning( "the navigation type '%s' has no valid size", type );
-		return false;
-	}
-	if ( settings.cellSize < 0.5f ) {
-		common->Warning( "the cellSize of the navigation type '%s' has to be 0.5 or more", type );
-		settings.cellSize = 0.5f;
-	}
-	// a tile has 16 to 1024 cells on each side
-	settings.tileSize = idMath::ClampFloat( settings.cellSize * 16.0f, settings.cellSize * 1024.0f, settings.tileSize );
-
-	return true;
-}
-
-/*
-================
 NavMesh_LevelHasCharacters
 ================
 */

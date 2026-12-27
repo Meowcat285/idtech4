@@ -240,7 +240,7 @@ idCVar g_testDeath(					"g_testDeath",				"0",			CVAR_GAME | CVAR_BOOL, "" );
 idCVar g_exportMask(				"g_exportMask",				"",				CVAR_GAME, "" );
 idCVar g_flushSave(					"g_flushSave",				"0",			CVAR_GAME | CVAR_BOOL, "1 = don't buffer file writing for save games." );
 
-idCVar nav_type(					"nav_type",					"0",			CVAR_GAME | CVAR_INTEGER, "number of the type in nav_types that nav_show and ai_testPredictPath use, starting at 0", 0, 63 );
+idCVar nav_type(					"nav_type",					"humanoid",		CVAR_GAME, "name of the navigation decl whose mesh nav_show and ai_testPredictPath use", idCmdSystem::ArgCompletion_Decl<DECL_NAVIGATION> );
 idCVar nav_show(					"nav_show",					"0",			CVAR_GAME | CVAR_INTEGER, "draws the navigation mesh around the player, closed areas are red. 2 = also the borders that AI walks along", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 
 idCVar g_reloadScripts(				"g_reloadScripts",			"1",			CVAR_GAME | CVAR_BOOL, "compile AngelScript files again when they change while a map is running" );
