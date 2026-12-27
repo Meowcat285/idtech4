@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 
 #include "cm/CollisionModel_local.h"
+#include "cm/CollisionModel_jolt.h"
 
 /*
 ===============================================================================
@@ -780,6 +781,12 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 	assert( ((byte *)&start) < ((byte *)results) || ((byte *)&start) >= (((byte *)results) + sizeof( trace_t )) );
 	assert( ((byte *)&end) < ((byte *)results) || ((byte *)&end) >= (((byte *)results) + sizeof( trace_t )) );
 	assert( ((byte *)&trmAxis) < ((byte *)results) || ((byte *)&trmAxis) >= (((byte *)results) + sizeof( trace_t )) );
+
+	joltTarget_t joltTarget;
+	if ( SetupJoltTarget( model, modelOrigin, modelAxis, joltTarget ) ) {
+		Jolt_Translation( results, start, end, trm, trmAxis, contentMask, joltTarget );
+		return;
+	}
 
 	memset( results, 0, sizeof( *results ) );
 

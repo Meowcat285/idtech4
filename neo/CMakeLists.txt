@@ -578,6 +578,12 @@ set(src_cm
 
 add_globbed_headers(src_cm "cm")
 
+# the parts that use Jolt, see the target physics below
+set(src_physics
+	cm/CollisionModel_jolt.cpp
+	cm/PhysicsWorld_jolt.cpp
+)
+
 set(src_dmap
 	tools/compilers/dmap/dmap.cpp
 	tools/compilers/dmap/facebsp.cpp
@@ -825,6 +831,7 @@ set(src_game
 	game/physics/Physics_Parametric.cpp
 	game/physics/Physics_Player.cpp
 	game/physics/Physics_RigidBody.cpp
+	game/physics/RigidBodySimulation.cpp
 	game/physics/Physics_Static.cpp
 	game/physics/Physics_StaticMulti.cpp
 	game/physics/Push.cpp
@@ -927,6 +934,17 @@ endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
+# Everything that includes Jolt's headers is in a library of its own, because they need C++17
+# and the rest of the engine is C++11
+add_library(physics STATIC ${src_physics})
+set_target_properties(physics PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+target_link_libraries(physics idlib Jolt)
+if(D3_COMPILER_IS_GCC_OR_CLANG)
+	# Jolt uses infinity
+	target_compile_options(physics PRIVATE -fno-finite-math-only)
+endif()
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_physics})
+
 # before the game is added to src_core
 include(tools/compilers/mapcompiler.cmake)
 
@@ -962,6 +980,7 @@ endif()
 	set_target_properties(${DHEWM3BINARY} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/sys/osx/Info.plist)
 
 	target_link_libraries(${DHEWM3BINARY}
+		physics
 		idlib
 		OpenAL::OpenAL
 		SDL3::SDL3
@@ -1002,6 +1021,7 @@ endif()
 	# it only needs OpenAL's headers, the functions are in the stub
 	target_include_directories(${DHEWM3BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
 	target_link_libraries(${DHEWM3BINARY}ded
+		physics
 		idlib
 		SDL3::SDL3
 		GameNetworkingSockets::static

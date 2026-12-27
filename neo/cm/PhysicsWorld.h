@@ -1,0 +1,117 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+
+#ifndef __PHYSICSWORLD_H__
+#define __PHYSICSWORLD_H__
+
+/*
+===============================================================================
+
+	Simulation of rigid bodies.
+
+	Moves all bodies of a world together, so that they can push, carry and stack each
+	other. Everything is in the engine's units. The physics world knows nothing about
+	entities, the game decides what is in it (see game/physics/RigidBodySimulation.h).
+
+===============================================================================
+*/
+
+typedef struct physicsBody_s {
+	// The shape, either a trace model or a collision model (see idCollisionModelManager::GetPhysicsModel).
+	// Bodies that move need a trace model
+	const idTraceModel *		trm;
+	const struct joltModel_s *	model;
+	const idMaterial *			material;			// of the trace model
+
+	int							entityNum;			// bodies of the same entity don't collide
+	int							ownerNum;			// neither with their owner, nor with other bodies of it. -1 without one
+	int							teamNum;			// neither do bodies of the same team
+	int							id;					// of the clip model
+	int							contents;
+	int							clipMask;			// contents that stop the body
+
+	bool						world;				// part of the level, never moves
+
+	idVec3						origin;
+	idMat3						axis;
+
+	// only for bodies that move
+	float						mass;				// 0 if the body doesn't move
+	idMat3						inertiaTensor;		// relative to the center of mass
+	float						linearDamping;		// part of the velocity that is lost each second
+	float						angularDamping;
+	float						friction;			// 0 = ice, 1 = rubber
+	float						bouncyness;			// 0 = none, 1 = bounces back with the same speed
+	idVec3						gravity;
+} physicsBody_t;
+
+typedef struct physicsBodyState_s {
+	idVec3						origin;
+	idMat3						axis;
+	idVec3						linearVelocity;		// of the center of mass
+	idVec3						angularVelocity;	// in radians per second
+	bool						awake;				// false if the body came to rest
+} physicsBodyState_t;
+
+// something new that a moving body touched during the last step
+typedef struct physicsCollision_s {
+	int							body;
+	contactInfo_t				c;					// the normal points towards the body
+	idVec3						velocity;			// of the body at that point before the collision, relative to what it hit
+	float						impulse;			// size of the impulse along the normal
+	bool						otherMoves;			// true if the simulation moves the other one as well
+} physicsCollision_t;
+
+class idPhysicsWorld {
+public:
+	virtual						~idPhysicsWorld( void ) {}
+
+	// returns a handle or -1 if there is no shape for the body
+	virtual int					AddBody( const physicsBody_t &body ) = 0;
+	virtual void				RemoveBody( int body ) = 0;
+
+	// puts a body somewhere else, bodies that touch it don't notice
+	virtual void				SetPosition( int body, const idVec3 &origin, const idMat3 &axis ) = 0;
+	virtual void				SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) = 0;
+	// force and torque for the next step
+	virtual void				AddForce( int body, const idVec3 &force, const idVec3 &torque ) = 0;
+	virtual void				SetAwake( int body, bool awake ) = 0;
+	virtual void				GetState( int body, physicsBodyState_t &state ) const = 0;
+
+	// moves all bodies. Bodies with the given gravity are simulated a bit more precisely than others
+	virtual void				Step( float seconds, const idVec3 &gravity ) = 0;
+
+	virtual int					GetNumCollisions( void ) const = 0;
+	virtual const physicsCollision_t &GetCollision( int index ) const = 0;
+};
+
+// use idCollisionModelManager::AllocPhysicsWorld, the game library can't reach this one
+idPhysicsWorld *				Jolt_AllocPhysicsWorld( void );
+
+#endif /* !__PHYSICSWORLD_H__ */
