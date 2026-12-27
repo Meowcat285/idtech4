@@ -54,6 +54,7 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
 - [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
 - [docs/Materials.md](./docs/Materials.md) describes materials, and how to write shaders for them
+- [docs/Environments.md](./docs/Environments.md) describes the brightness, bloom and colors of a level
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/Physics.md](./docs/Physics.md) describes physics and objects that can be moved
@@ -174,10 +175,12 @@ which are listed in [Changelog.md](./Changelog.md).
 
 The job system comes from [_Doom 3 BFG Edition_](https://github.com/id-Software/DOOM-3-BFG), also by id Software, and from
 [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
-from it. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
+from it. So do parts of the renderer. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
 
 The variable frame rate is modeled on the one in _Doom 3 BFG Edition_. Many of the places in the game code that needed
 changes for it were found by the work on high frame rates in dhewm3 and [The Dark Mod](https://www.thedarkmod.com).
+
+Smooth edges come from [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez and others.
 
 Connections between players use [GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets) by Valve.
 
@@ -230,6 +233,36 @@ THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+## SMAA
+
+base/shaders/SMAA.hlsl, neo/renderer/SMAA/*
+
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com)
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com)
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es)
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com)
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to
+do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software. As clarification, there
+is no requirement that the copyright notice and permission be included in
+binary distributions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Jolt Physics
 

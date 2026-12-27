@@ -97,6 +97,7 @@ those, so keys that you add later also reach players who have played before.
 | --- | --- |
 | `def/` | `.def` files with entity definitions |
 | `materials/` | `.mtr` files with [materials](./Materials.md) and tables |
+| `environments/` | `.decl` files with the [brightness, bloom and colors](./Environments.md) of levels |
 | `shaders/materials/` | the project's own [material models](./Materials.md#your-own-models), written in Slang |
 | `sound/` | `.sndshd` files with sound shaders, and the sounds |
 | `models/` | models and animations, in the glTF format |
