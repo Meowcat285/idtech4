@@ -205,6 +205,10 @@ void R_CreateEntityRefs( idRenderEntityLocal *def ) {
 		R_LocalPointToGlobal( def->modelMatrix, v, transformed[i] );
 	}
 
+	idBounds bounds;
+	bounds.FromPoints( transformed, 8 );
+	def->treeHandle = def->world->entityTree.Add( bounds, def->index );
+
 	// bump the view count so we can tell if an
 	// area already has a reference
 	tr.viewCount++;
@@ -446,7 +450,6 @@ void R_DeriveLightData( idRenderLightLocal *light ) {
 R_CreateLightRefs
 =================
 */
-#define	MAX_LIGHT_VERTS	40
 void R_CreateLightRefs( idRenderLightLocal *light ) {
 	idVec3	points[MAX_LIGHT_VERTS];
 	int		i;
@@ -477,6 +480,10 @@ void R_CreateLightRefs( idRenderLightLocal *light ) {
 	if ( light->areaNum == -1 ) {
 		light->areaNum = light->world->PointInArea( light->parms.origin );
 	}
+
+	idBounds bounds;
+	bounds.FromPoints( points, tri->numVerts );
+	light->treeHandle = light->world->lightTree.Add( bounds, light->index );
 
 	// bump the view count so we can tell if an
 	// area already has a reference
@@ -608,6 +615,11 @@ void R_FreeLightDefDerivedData( idRenderLightLocal *ldef ) {
 		ldef->firstInteraction->UnlinkAndFree();
 	}
 
+	if ( ldef->treeHandle != -1 ) {
+		ldef->world->lightTree.Remove( ldef->treeHandle );
+		ldef->treeHandle = -1;
+	}
+
 	// free all the references to the light
 	for ( lref = ldef->references ; lref ; lref = nextRef ) {
 		nextRef = lref->ownerNext;
@@ -673,6 +685,11 @@ void R_FreeEntityDefDerivedData( idRenderEntityLocal *def, bool keepDecals, bool
 	if ( !keepCachedDynamicModel ) {
 		delete def->cachedDynamicModel;
 		def->cachedDynamicModel = NULL;
+	}
+
+	if ( def->treeHandle != -1 ) {
+		def->world->entityTree.Remove( def->treeHandle );
+		def->treeHandle = -1;
 	}
 
 	// free the entityRefs from the areas
@@ -835,7 +852,7 @@ void R_ReCreateWorldReferences( void ) {
 			// the world model entities are put specifically in a single
 			// area, instead of just pushing their bounds into the tree
 			if ( i < rw->numPortalAreas ) {
-				rw->AddEntityRefToArea( def, &rw->portalAreas[i] );
+				rw->AddWorldModelRefs( def, i );
 			} else {
 				R_CreateEntityRefs( def );
 			}

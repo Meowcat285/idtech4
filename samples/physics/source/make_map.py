@@ -157,8 +157,8 @@ def Room():
 	room.Add( "info_player_start", "start", ( 0, -440, 8 ), angle=90 )
 	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ),
 							( -480, -760 ), ( 0, -760 ), ( 480, -760 ) ) ):
-		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.42 0.45 0.5" )
-	room.Add( "light", "ambient", ( 0, -256, 192 ), light_radius="1000 1050 500", _color="0.12 0.12 0.14", texture="lights/ambient" )
+		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.56 0.6 0.67" )
+	room.Add( "light", "ambient", ( 0, -256, 192 ), light_radius="1000 1050 500", _color="0.2 0.2 0.23", texture="lights/ambient" )
 	return room
 
 

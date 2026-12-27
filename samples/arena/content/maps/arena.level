@@ -261,35 +261,35 @@ level {
 		classname	light
 		origin	-330 -200 250
 		light_radius	520 520 420
-		_color	0.45 0.48 0.55
+		_color	0.56 0.6 0.68
 	}
 	entity light_-1_1 {
 		id	a7852b2cc4b12e28
 		classname	light
 		origin	-330 200 250
 		light_radius	520 520 420
-		_color	0.45 0.48 0.55
+		_color	0.56 0.6 0.68
 	}
 	entity light_1_-1 {
 		id	f8e2a1d103f05627
 		classname	light
 		origin	330 -200 250
 		light_radius	520 520 420
-		_color	0.45 0.48 0.55
+		_color	0.56 0.6 0.68
 	}
 	entity light_1_1 {
 		id	ec73b314f76c9cbd
 		classname	light
 		origin	330 200 250
 		light_radius	520 520 420
-		_color	0.45 0.48 0.55
+		_color	0.56 0.6 0.68
 	}
 	entity ambient {
 		id	f77689d97b180c2a
 		classname	light
 		origin	0 0 144
 		light_radius	900 900 500
-		_color	0.14 0.14 0.17
+		_color	0.2 0.2 0.24
 		texture	lights/ambient
 	}
 }

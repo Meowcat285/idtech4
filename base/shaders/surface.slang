@@ -41,16 +41,16 @@ SamplerState					imageSampler : register( s0, space1 );
 [[vk::binding( 1, 1 )]]
 Texture2D<float>				sceneDepth : register( t1, space1 );	// only for the shaders that need distances
 
-struct interpolated_t {
-	float4						position : SV_Position;
-	float4						texCoord : TEXCOORD0;
-	float4						color : COLOR;
-	float						clipDistance : TEXCOORD1;
-	nointerpolation uint		draw : DRAW;
+public struct interpolated_t {
+	public float4				position : SV_Position;
+	public float4				texCoord : TEXCOORD0;
+	public float4				color : COLOR;
+	public float				clipDistance : TEXCOORD1;
+	public nointerpolation uint	draw : DRAW;
 };
 
 [shader( "vertex" )]
-interpolated_t SurfaceVertex( vertex_t input ) {
+public interpolated_t SurfaceVertex( vertex_t input ) {
 	let parms = draws[input.draw];
 	interpolated_t output;
 
@@ -63,7 +63,7 @@ interpolated_t SurfaceVertex( vertex_t input ) {
 		texCoord = float4( output.position.xy, 0.0, output.position.w );
 	}
 	output.texCoord = float4( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ), texCoord.zw );
-	output.color = saturate( parms.color ) * VertexColor( input.color, parms.vertexColor );
+	output.color = StageColor( input.color, parms );
 	output.clipDistance = dot( float4( input.position, 1.0 ), parms.clipPlane );
 	output.draw = input.draw;
 	return output;

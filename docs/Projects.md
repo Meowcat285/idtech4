@@ -88,7 +88,8 @@ The engine looks for a file in these places, in this order:
 A project replaces a file of the engine by having one with the same path. Files that the tools
 write, like compiled maps, go to `content/`. Savegames, configs and screenshots go to the save
 folder. If there is a `content/project.cfg` it runs after the engine's `default.cfg`, which makes
-it the place for default settings and key bindings of the game.
+it the place for default settings and key bindings of the game. A player's config only has the keys that differ from
+those, so keys that you add later also reach players who have played before.
 
 ## Content
 
@@ -146,6 +147,12 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 
 [Levels.md](./Levels.md) describes the files of a level.
 
+Levels don't have to be closed to run fast. In every frame the engine draws the largest walls into a small depth buffer
+on the CPU and skips all models and lights that are completely behind them. Only triangles of at least 256 square units
+hide something, and only if their material is opaque and has no `if` in its stages. Doors and other moving models count
+too. `r_showOcclusion 1` prints what was in view, what was skipped and how long that took, and `r_useOcclusionCulling 0`
+turns it off.
+
 A level can be played right after a change. If it isn't compiled, or its brushes or patches changed since then, the
 engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. All
 of the level counts as one area, so doors don't stop sound and the whole level has the same location name. AI navigation
@@ -171,7 +178,8 @@ For `maps/start.level` it writes these files next to it:
 | `start.lin` | the way out of the level if it has a leak |
 
 A level has a leak if there is a way from one of its entities to the space outside. It can be played like that, and
-`mapcompiler` prints a warning, because the engine then draws more than it has to. For AI navigation such a level is put
+`mapcompiler` prints a warning, because doors then don't stop sound and rooms have no location names of their own. For
+AI navigation such a level is put
 into a box that ends at its sides, with room to walk on top of everything.
 
 The exit code is 0 if all levels were compiled. A missing level or any other error makes it 1.

@@ -80,6 +80,7 @@ enum shader_t {
 	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
 	SHADER_SHOW_DEPTH,			// for r_showDepth
+	SHADER_TONE_MAP,			// from the scene to the picture
 	SHADER_PICTURE,				// copies the finished picture to the window
 	NUM_SHADERS
 };
@@ -105,7 +106,7 @@ struct drawParms_t {
 	float						alphaReference;
 	float						gammaExponent;
 	float						brightness;
-	unsigned int				unused;
+	unsigned int				linearColor;
 };
 
 // the same as in common.slang
@@ -155,8 +156,10 @@ struct drawGeometry_t {
 struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
 	bool						copyDepth = false;		// to depthCopy, and nothing else
+	bool						clearScene = false;		// and nothing else
 	bool						toShadowAtlas = false;	// instead of the framebuffer
-	nvrhi::FramebufferHandle	framebuffer;			// NULL for the frame's own picture
+	bool						toScene = false;		// see renderBackendState_t::drawingScene
+	nvrhi::FramebufferHandle	framebuffer;			// NULL for the scene or the frame's own picture
 	shader_t					shader = SHADER_IMAGE;
 	nvrhi::BindingSetHandle		images;
 	int							stateBits = 0;			// GLS_* bits for blending, color masks and depth
@@ -186,6 +189,7 @@ struct backendImage_t {
 	nvrhi::TextureHandle		texture;
 	nvrhi::FramebufferHandle	framebuffer;			// if isTarget
 	nvrhi::BindingSetHandle		bindings;				// NULL if anything above has changed
+	nvrhi::BindingSetHandle		linearBindings;			// the same image, but shaders get linear colors
 	int							frameUsed = -1;
 
 	int							NumSides() const { return isCube ? 6 : 1; }
@@ -196,8 +200,10 @@ struct imageUpload_t {
 	std::vector<imageLevel_t>	levels;
 };
 
+static const nvrhi::Format SCENE_FORMAT = nvrhi::Format::RGBA16_FLOAT;
+
 static const int MAX_SHADER_IMAGES = 5;
-typedef std::array<void *, MAX_SHADER_IMAGES * 2> imageSetKey_t;	// textures and samplers
+typedef std::pair<std::array<void *, MAX_SHADER_IMAGES * 2>, int> imageSetKey_t;	// textures and samplers, and which are colors
 
 struct imageSet_t {
 	nvrhi::BindingSetHandle		bindings;
@@ -209,7 +215,13 @@ struct shaderProgram_t {
 	nvrhi::ShaderHandle			pixelShader;
 };
 
-// a window, and the picture that is drawn before it's copied there
+/*
+	A window, and what is drawn before it's copied there.
+
+	3D views are drawn to the scene. Its colors are linear, so that adding the light of two lamps gives twice as
+	much light, and can be brighter than the screen. Tone mapping then turns them into what a screen can show and
+	puts them in the picture. The console, the HUD and menus go straight to the picture, in the colors of the screen.
+*/
 struct renderTarget_t {
 	std::unique_ptr<idGraphicsViewport>	viewport;			// NULL if the picture isn't shown
 	nvrhi::TextureHandle				picture;
@@ -217,6 +229,9 @@ struct renderTarget_t {
 	backendImage_t						depthCopy;			// shaders can read this one
 	nvrhi::FramebufferHandle			pictureFramebuffer;
 	nvrhi::BindingSetHandle				pictureBindings;
+	nvrhi::TextureHandle				scene;
+	nvrhi::FramebufferHandle			sceneFramebuffer;
+	nvrhi::BindingSetHandle				sceneBindings;
 };
 
 struct renderBackendState_t {
@@ -246,6 +261,9 @@ struct renderBackendState_t {
 	// what still has to be drawn in this frame's picture
 	bool								depthCopied = false;	// in this view
 	bool								pictureStarted = false;
+	bool								pictureUsed = false;	// something is in the picture already
+	bool								drawingScene = false;	// draw calls and copies are for the scene, and not for the picture
+	bool								sceneStarted = false;
 	nvrhi::Color						clearColor = nvrhi::Color( 0.0f, 0.0f, 0.0f, 1.0f );	// see r_clear
 	int									frameNum = 0;		// also counts parts of frames
 	std::vector<imageUpload_t>			uploads;
@@ -286,6 +304,9 @@ struct renderBackendState_t {
 // the functions in DebugDraw.h have no other way to get this
 extern renderBackendState_t *	rb;
 
+// RenderBackend_NVRHI.cpp
+void					RB_ToneMap();
+
 // Image_NVRHI.cpp
 						// NULL if it isn't loaded or can't be used
 backendImage_t *		RB_FindImage( idImage *image );
@@ -294,8 +315,11 @@ backendImage_t *		RB_FindBoundImage();
 						// creates what the graphics card needs for it if that doesn't exist yet
 bool					RB_UseImage( backendImage_t &image );
 nvrhi::ISampler *		RB_GetSampler( const backendImage_t &image );
-						// for shaders with more than one image. All of them have to be used already
-nvrhi::IBindingSet *	RB_GetImageSet( backendImage_t * const *images, int numImages );
+						// for shaders with one image. It has to be used already
+nvrhi::IBindingSet *	RB_GetImageBindings( backendImage_t &image );
+						// for shaders with more than one image. colorImages has a bit for each one that isn't a normal map
+						// or something else that has no colors
+nvrhi::IBindingSet *	RB_GetImageSet( backendImage_t * const *images, int numImages, int colorImages );
 void					RB_FreeUnusedImageSets();
 
 // Draw_NVRHI.cpp

@@ -177,6 +177,11 @@ Configs and the `bind` command use these names:
 - `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,
   they get smaller, starting with those of the lights that are farthest away. 4096 needs 64 MB of video memory, 8192
   needs 256 MB.
+- `r_exposure`: how bright 3D views are (default: 0). Each step of 1 doubles the light, and -1 halves it. The HUD and
+  menus stay the same.
+- `r_toneMapping`: what happens to light that is brighter than the screen. `0` cuts it off, `1` only changes bright
+  colors (default), `2` has more contrast, like film.
+- `r_lightScale`: how many times as bright as its color a light is (default: 5).
 - `r_shadowMapBlur`: how soft the edges of shadows are, in pixels of the shadow map (default: 2.5).
 - `r_shadowMapSamples`: how often a shadow map is read for each pixel (default: 16). Fewer are faster, `1` gives hard
   edges.
