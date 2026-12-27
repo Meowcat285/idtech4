@@ -31,7 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 idRenderBackend renderBackend;
 
 static const char *r_graphicsApiArgs[] = { "opengl", "vulkan", "d3d12", NULL };
-static idCVar r_graphicsApi( "r_graphicsApi", "opengl", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: opengl, vulkan, or d3d12 on Windows. The last two are in development and don't draw shadows and fog yet. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
+static idCVar r_graphicsApi( "r_graphicsApi", "opengl", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: opengl, vulkan, or d3d12 on Windows. The last two are in development and don't draw fog yet. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
 static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
 static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
 
@@ -58,6 +58,8 @@ static const struct {
 	{ "cube", "ReflectVertex", "BumpyReflectPixel", 2 },
 	{ "surface", "SurfaceVertex", "DepthPixel", 1 },
 	{ "surface", "SurfaceVertex", "DepthTestPixel", 1 },
+	{ "surface", "SurfaceVertex", NULL, 1 },
+	{ "surface", "SurfaceVertex", "ShadowTestPixel", 1 },
 	{ "interaction", "InteractionVertex", "InteractionPixel", MAX_SHADER_IMAGES },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
 };
@@ -98,8 +100,14 @@ static bool RB_LoadShaders( std::string &error ) {
 			vertexShader = RB_LoadShader( shaderSources[i].module, shaderSources[i].vertexShader, nvrhi::ShaderType::Vertex, error );
 		}
 		shaders[i].vertexShader = vertexShader;
+		if ( !shaders[i].vertexShader ) {
+			return false;
+		}
+		if ( shaderSources[i].pixelShader == NULL ) {
+			continue;
+		}
 		shaders[i].pixelShader = RB_LoadShader( shaderSources[i].module, shaderSources[i].pixelShader, nvrhi::ShaderType::Pixel, error );
-		if ( !shaders[i].vertexShader || !shaders[i].pixelShader ) {
+		if ( !shaders[i].pixelShader ) {
 			return false;
 		}
 	}
@@ -192,7 +200,7 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	const float offsetFactor = draw.polygonOffset != 0.0f ? r_offsetFactor.GetFloat() : 0.0f;
 	const int offsetUnits = idMath::Ftoi( r_offsetUnits.GetFloat() * draw.polygonOffset );
 	const std::array<int, 8> key = { draw.shader, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
-										idMath::Ftoi( offsetFactor * 1000.0f ), (int)info.colorFormats[0], (int)info.depthFormat };
+										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat };
 	nvrhi::GraphicsPipelineHandle &pipeline = rb->pipelines[key];
 	if ( pipeline ) {
 		return pipeline;
@@ -418,7 +426,7 @@ True if only the parameters are different
 ================
 */
 static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
+	return !b.clearDepth && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
 			&& a.geometry.firstIndex == b.geometry.firstIndex && a.geometry.numIndexes == b.geometry.numIndexes
 			&& a.geometry.firstVertex == b.geometry.firstVertex && a.geometry.isStatic == b.geometry.isStatic
 			&& a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
@@ -470,20 +478,26 @@ static void RB_RecordDrawCalls() {
 		RB_UploadBuffer( rb->drawNumberBuffer, numbers, nvrhi::BufferDesc().setIsVertexBuffer( true ).setDebugName( "Draw numbers" ).setInitialState( nvrhi::ResourceStates::VertexBuffer ) );
 		bool changed = RB_UploadBuffer( rb->parmsBuffer, rb->parms, nvrhi::BufferDesc().setStructStride( sizeof( drawParms_t ) ).setDebugName( "Draw parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->interactionParmsBuffer, rb->interactionParms, nvrhi::BufferDesc().setStructStride( sizeof( interactionParms_t ) ).setDebugName( "Interaction parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
-		if ( changed ) {
+		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		if ( changed || !rb->parmsBindings ) {
 			nvrhi::BindingSetDesc desc;
 			desc.bindings = {
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 0, rb->parmsBuffer ),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 1, rb->interactionParmsBuffer ),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV( 2, rb->shadowViewsBuffer ),
+				nvrhi::BindingSetItem::Texture_SRV( 3, rb->shadowAtlas ),
+				nvrhi::BindingSetItem::Sampler( 0, rb->shadowSampler ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
+			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
+			rb->shadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 		}
 	}
 
 	for ( size_t i = 0; i < rb->drawCalls.size(); ) {
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
-			commandList->clearDepthStencilTexture( rb->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
+			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
 			i++;
 			continue;
 		}
@@ -493,13 +507,13 @@ static void RB_RecordDrawCalls() {
 			numInstances++;
 		}
 
-		nvrhi::IFramebuffer *framebuffer = draw.framebuffer ? draw.framebuffer : rb->pictureFramebuffer;
+		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer : rb->pictureFramebuffer;
 		nvrhi::GraphicsState state;
 		state.pipeline = RB_GetPipeline( draw, framebuffer );
 		if ( state.pipeline != NULL ) {
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
-			state.bindings = { rb->parmsBindings, draw.images };
+			state.bindings = { draw.toShadowAtlas ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
 			state.vertexBuffers = {
 				nvrhi::VertexBufferBinding().setBuffer( draw.geometry.isStatic ? rb->staticVertexBuffer : rb->vertexBuffer ).setSlot( 0 ),
 				nvrhi::VertexBufferBinding().setBuffer( rb->drawNumberBuffer ).setSlot( 1 ),
@@ -521,6 +535,7 @@ static void RB_RecordDrawCalls() {
 	rb->indexesInFrame.clear();
 	rb->parms.clear();
 	rb->interactionParms.clear();
+	rb->shadowViews.clear();
 	rb->drawCalls.clear();
 	rb->frameNum++;
 	RB_FreeUnusedImageSets();
@@ -706,6 +721,7 @@ static void RB_ShowPicture() {
 	RB_CheckDevice();
 	rb->pictureStarted = false;
 	RB_CreatePicture();
+	RB_CreateShadowAtlas();
 }
 
 /*
@@ -719,6 +735,7 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 	}
 	if ( !rb->pictureStarted && rb->drawCalls.empty() ) {
 		RB_CreatePicture();
+		RB_CreateShadowAtlas();
 	}
 	// the memory can have been used for something else since then
 	rb->vertexesInFrame.clear();
@@ -793,7 +810,8 @@ static bool RB_CreateObjects( std::string &error ) {
 	nvrhi::BindingLayoutDesc layoutDesc;
 	layoutDesc.visibility = nvrhi::ShaderType::AllGraphics;
 	layoutDesc.registerSpaceIsDescriptorSet = true;
-	layoutDesc.bindings = { nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 0 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 1 ) };
+	layoutDesc.bindings = { nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 0 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 1 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -868,13 +886,17 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 				rb->window.reset( rb->graphics->CreateViewport( graphicsWindow, error ) );
 				if ( rb->window && RB_CreateObjects( error ) ) {
 					RB_CreatePicture();
+					RB_CreateShadowAtlas();
 					// some drivers only read the shaders now
 					started = true;
 					for ( int i = 0; i < NUM_SHADERS && started; i++ ) {
 						drawCall_t draw;
 						draw.shader = (shader_t)i;
-						if ( RB_GetPipeline( draw, rb->pictureFramebuffer ) == NULL ) {
-							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader, shaderSources[i].module );
+						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
+							RB_InitShadowDrawCall( draw, draw.shader );
+						}
+						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : rb->pictureFramebuffer ) == NULL ) {
+							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader != NULL ? shaderSources[i].pixelShader : shaderSources[i].vertexShader, shaderSources[i].module );
 							started = false;
 						}
 					}
@@ -912,6 +934,7 @@ void idRenderBackend::Shutdown() {
 	if ( state == NULL ) {
 		return;
 	}
+	RB_ShutdownShadowMaps();
 	// nothing can be freed safely after the graphics system has stopped working
 	if ( !rb->graphics || ( !rb->graphics->HasFailed() && rb->graphics->WaitForIdle() ) ) {
 		delete state;

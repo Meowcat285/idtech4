@@ -7,6 +7,7 @@ set(renderer_sources
 	renderer/NVRHI/RenderBackend.h
 	renderer/NVRHI/RenderBackend_local.h
 	renderer/NVRHI/RenderBackend_NVRHI.cpp
+	renderer/NVRHI/Shadow_NVRHI.cpp
 	renderer/NVRHI/ShaderCompiler.h
 	renderer/NVRHI/ShaderCompiler.cpp
 )

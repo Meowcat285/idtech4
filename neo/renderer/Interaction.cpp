@@ -899,8 +899,14 @@ void idInteraction::CreateInteraction( const idRenderModel *model ) {
 			interactionGenerated = true;
 		}
 
+		if ( R_UseShadowMaps() ) {
+			if ( HasShadows() && shader->SurfaceCastsShadow() ) {
+				sint->castsShadow = true;
+				interactionGenerated = true;
+			}
+
 		// if the interaction has shadows and this surface casts a shadow
-		if ( HasShadows() && shader->SurfaceCastsShadow() && tri->silEdges != NULL ) {
+		} else if ( HasShadows() && shader->SurfaceCastsShadow() && tri->silEdges != NULL ) {
 
 			// if the light has an optimized shadow volume, don't create shadows for any models that are part of the base areas
 			if ( lightDef->parms.prelightModel == NULL || !model->IsStaticWorldModel() || !r_useOptimizedShadows.GetBool() ) {
@@ -1003,6 +1009,46 @@ static bool R_PotentiallyInsideInfiniteShadow( const srfTriangles_t *occluder,
 
 	// the view is definitely not inside the projected shadow
 	return false;
+}
+
+/*
+==================
+idInteraction::IsShadowSuppressed
+
+checks for view specific shadow suppression (player shadows, etc)
+==================
+*/
+bool idInteraction::IsShadowSuppressed( void ) const {
+	if ( r_skipSuppress.GetBool() ) {
+		return false;
+	}
+	if ( entityDef->parms.suppressShadowInViewID && entityDef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
+		return true;
+	}
+	return entityDef->parms.suppressShadowInLightID && entityDef->parms.suppressShadowInLightID == lightDef->parms.lightId;
+}
+
+/*
+==================
+idInteraction::AddShadowMapSurface
+
+The surface itself is drawn to the light's shadow maps, so it's also needed if it isn't in view
+==================
+*/
+void idInteraction::AddShadowMapSurface( surfaceInteraction_t *sint ) {
+	srfTriangles_t *tri = sint->ambientTris;
+
+	if ( tri->numIndexes == 0 || IsShadowSuppressed() ) {
+		return;
+	}
+	if ( !tri->ambientCache && !R_CreateAmbientCache( tri, sint->shader->ReceivesLighting() ) ) {
+		return;		// out of vertex memory
+	}
+	vertexCache.Touch( tri->ambientCache );
+
+	viewLight_t *vLight = lightDef->viewLight;
+	R_LinkLightSurf( sint->shader->TestMaterialFlag( MF_NOSELFSHADOW ) ? &vLight->localShadows : &vLight->globalShadows,
+		tri, entityDef->viewEntity, lightDef, sint->shader, vLight->scissorRect, false );
 }
 
 /*
@@ -1165,22 +1211,18 @@ void idInteraction::AddActiveInteraction( void ) {
 			}
 		}
 
+		if ( sint->castsShadow && r_shadows.GetBool() ) {
+			AddShadowMapSurface( sint );
+		}
+
 		srfTriangles_t *shadowTris = sint->shadowTris;
 
 		// the shadows will always have to be added, unless we can tell they
 		// are from a surface in an unconnected area
 		if ( shadowTris ) {
 
-			// check for view specific shadow suppression (player shadows, etc)
-			if ( !r_skipSuppress.GetBool() ) {
-				if ( entityDef->parms.suppressShadowInViewID &&
-					entityDef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
-					continue;
-				}
-				if ( entityDef->parms.suppressShadowInLightID &&
-					entityDef->parms.suppressShadowInLightID == lightDef->parms.lightId ) {
-					continue;
-				}
+			if ( IsShadowSuppressed() ) {
+				continue;
 			}
 
 			// cull static shadows that have a non-empty bounds

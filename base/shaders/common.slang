@@ -76,10 +76,12 @@ public struct interactionParms_t {
 	public float4				diffuseColor;
 	public float4				specularColor;
 	public float4				ambientDirection;	// in the surface's space, if W isn't 0
+	public float4				modelMatrix[3];		// from the model's space to the world's, one row for each axis
+	public float4				globalLightOrigin;
 	public uint					vertexColor;
-	public uint					unused0;		// not a uint3, which would start at a multiple of 16 bytes
-	public uint					unused1;
-	public uint					unused2;
+	public uint					firstShadowView;	// see shadow.slang
+	public uint					numShadowViews;		// 0 without shadows
+	public uint					unused;
 };
 
 [[vk::binding( 0, 0 )]]
