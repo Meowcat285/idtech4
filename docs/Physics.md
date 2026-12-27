@@ -7,8 +7,11 @@
 | --- | --- |
 | Collision detection, for everything including players, AI and projectiles | Jolt |
 | Moveable entities, including exploding barrels | Jolt |
-| Projectiles, debris and broken glass | the original code moves them, Jolt finds what they hit |
-| Players, AI, movers and ragdolls | the original code moves them, Jolt finds what they hit |
+| Debris and broken glass | Jolt |
+| Projectiles | the original code moves them, Jolt finds what they hit. It also stays like that, because they hit the detailed models of characters |
+| Ragdolls and chains | Jolt |
+| Vehicles, and other articulated figures with a suspension or a motor in their contacts | the original code moves them, Jolt finds what they hit |
+| Players, AI and movers | the original code moves them, Jolt finds what they hit |
 
 Until everything uses Jolt, `physics_jolt 0` in the console brings the original code back for comparing them. Load the map
 again after changing it, for example with `map start`.
@@ -34,9 +37,28 @@ up to 32 edges. These keys matter the most:
 | `nodrop` | `0` | `1`: stays where it is in the map until something touches it. Otherwise it's put on the floor below at the start |
 | `init_velocity` | `0 0 0` | speed at the start |
 
-**`friction` has changed:** it was a value without a unit before, with a default of `0.05`. Multiply an old value by about 10.
+**`friction` has changed**, and so have `contact_friction` of debris and `friction` of breakable glass: it was a value without a unit before, with a default of `0.05`. Multiply an old value by about 10.
 
 The editor's list of fields shows all of them.
+
+## Ragdolls
+
+An `articulatedFigure` declaration describes the bodies of a ragdoll and the joints between them, and nothing has changed
+in its format. `samples/physics/content/def/physics_ragdoll.def` is a complete example. Two things are easy to miss:
+
+- The model needs an animation called `af_pose`. Any animation in which it stands still works.
+- The first body has to use the joint `origin`.
+
+`idAFEntity_Generic` entities are ragdolls from the start. Characters have the name of the declaration in their key
+`ragdoll` and turn into one when they die.
+
+Fixed, ball and socket, universal, hinge, slider and spring joints all work with Jolt, also with limits, friction and
+`selfCollision`. A joint that starts outside of its limits returns to them more slowly than before, without a jolt.
+
+With `mod both` or `mod position`, bodies now move their joints to the right place. Before, the parts of the model came apart
+as soon as the figure turned.
+
+In multiplayer, the server doesn't send ragdolls in the map to the clients. That hasn't changed.
 
 ## Update rates
 
@@ -50,5 +72,6 @@ game yet, because the original code around it doesn't have such an option.
 ## C++
 
 - `gameLocal.clip` works like before, with either code behind it.
-- `idPhysics_RigidBody::SetSimulated( true )` hands an object to Jolt. Objects without it move on their own like before.
+- `idPhysics_RigidBody::SetSimulated( true )` and `idPhysics_AF::SetSimulated( true )` hand an object or a ragdoll to Jolt.
+  Without it they move on their own like before.
 - `idCollisionModelManager::AllocPhysicsWorld` makes a separate world, see `neo/cm/PhysicsWorld.h`.

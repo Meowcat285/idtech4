@@ -474,13 +474,10 @@ idPhysics_RigidBody::idPhysics_RigidBody( void ) {
 	noContact = false;
 
 	simulated = false;
-	sim.handle = -1;
+	sim.body.handle = -1;
 	sim.failed = false;
-	sim.awake = false;
 	sim.moved = false;
-	sim.checked = false;
 	memset( &sim.last, 0, sizeof( sim.last ) );
-	memset( &sim.parms, 0, sizeof( sim.parms ) );
 
 	hasMaster = false;
 	isOrientated = false;
@@ -755,7 +752,7 @@ void idPhysics_RigidBody::SetSimulated( bool simulate ) {
 	}
 	sim.moved = false;
 	sim.failed = false;
-	sim.collisions.Clear();
+	sim.body.collisions.Clear();
 }
 
 /*
@@ -884,41 +881,11 @@ idPhysics_RigidBody::EvaluateSimulated
 ================
 */
 void idPhysics_RigidBody::EvaluateSimulated( void ) {
-	int i;
-	idEntity *ent;
-
 	sim.moved = false;
 
-	for ( i = 0; i < sim.collisions.Num(); i++ ) {
-		// a copy, because Collide could do anything
-		const physicsCollision_t collision = sim.collisions[i];
-		trace_t trace;
-
-		ent = gameLocal.entities[collision.c.entityNum];
-		if ( ent == NULL ) {
-			continue;
-		}
-
-		memset( &trace, 0, sizeof( trace ) );
-		trace.endpos = current.i.position;
-		trace.endAxis = current.i.orientation;
-		trace.c = collision.c;
-		if ( self->Collide( trace, collision.velocity ) ) {
-			Rest();
-		}
-
-		// the simulation can't move the other one
-		if ( !collision.otherMoves && gameLocal.entities[collision.c.entityNum] == ent ) {
-			impactInfo_t info;
-			ent->GetImpactInfo( self, collision.c.id, collision.c.point, &info );
-			if ( info.invMass > 0.0f ) {
-				// it was calculated for something that doesn't move at all
-				float impulse = collision.impulse * inverseMass / ( inverseMass + info.invMass );
-				ent->ApplyImpulse( self, collision.c.id, collision.c.point, -impulse * collision.c.normal );
-			}
-		}
+	if ( idRigidBodySimulation::ReportCollisions( self, sim.body, current.i.position, current.i.orientation, inverseMass ) ) {
+		Rest();
 	}
-	sim.collisions.SetNum( 0, false );
 
 	DebugDraw();
 
@@ -928,17 +895,7 @@ void idPhysics_RigidBody::EvaluateSimulated( void ) {
 
 	if ( current.atRest < 0 ) {
 		// the simulation wakes up other simulated bodies if necessary
-		for ( i = 0; i < contactEntities.Num(); i++ ) {
-			ent = contactEntities[i].GetEntity();
-			if ( ent == NULL ) {
-				contactEntities.RemoveIndex( i-- );
-				continue;
-			}
-			idPhysics *physics = ent->GetPhysics();
-			if ( !physics->IsType( idPhysics_RigidBody::Type ) || static_cast<idPhysics_RigidBody *>( physics )->sim.handle == -1 ) {
-				ent->ActivatePhysics( self );
-			}
-		}
+		ActivateContactEntities( true );
 	}
 
 	current.pushVelocity.Zero();

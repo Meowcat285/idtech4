@@ -1,0 +1,54 @@
+prefab bounce {
+	version	1
+	entity box_0 {
+		id	f16a69cfcdd3b063
+		classname	moveable
+		origin	-60 0 250
+		model	box_0
+		nodrop	1
+		bouncyness	0
+		brush {
+			id	e029d331ff2fcd5c
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity box_1 {
+		id	e6d7d23443be865a
+		classname	moveable
+		origin	0 0 250
+		model	box_1
+		nodrop	1
+		bouncyness	0.5
+		brush {
+			id	f981e4433bbefee8
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity box_2 {
+		id	e4fec8e603c448dd
+		classname	moveable
+		origin	60 0 250
+		model	box_2
+		nodrop	1
+		bouncyness	0.9
+		brush {
+			id	a4e284eb39b4d33a
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+}

@@ -1,0 +1,251 @@
+prefab wall {
+	version	1
+	prefab crate_0_0 {
+		id	abae96479460c542
+		source	prefabs/crate
+		origin	-80 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_0_1 {
+		id	a5e5ac75d20ad3c4
+		source	prefabs/crate
+		origin	-47.5 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_0_2 {
+		id	ec6e329276df60ee
+		source	prefabs/crate
+		origin	-15 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_0_3 {
+		id	a85e58d9815bff8e
+		source	prefabs/crate
+		origin	17.5 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_0_4 {
+		id	aeb37d9ebf05e682
+		source	prefabs/crate
+		origin	50 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_0_5 {
+		id	a902e693bee9b5fa
+		source	prefabs/crate
+		origin	82.5 0 16.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_1_0 {
+		id	ad7b18d1b63d37df
+		source	prefabs/crate
+		origin	-64 0 48.5
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_1_1 {
+		id	e324e8a3dce823bd
+		source	prefabs/crate
+		origin	-31.5 0 48.5
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_1_2 {
+		id	fbe9546a0fdf5fe9
+		source	prefabs/crate
+		origin	1 0 48.5
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_1_3 {
+		id	f45fc3ea4921ab98
+		source	prefabs/crate
+		origin	33.5 0 48.5
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_1_4 {
+		id	f59b64048ca66cb9
+		source	prefabs/crate
+		origin	66 0 48.5
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_0 {
+		id	f830555cdd73de54
+		source	prefabs/crate
+		origin	-80 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_1 {
+		id	e364c264dd6e2db3
+		source	prefabs/crate
+		origin	-47.5 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_2 {
+		id	a49f6522f9d41517
+		source	prefabs/crate
+		origin	-15 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_3 {
+		id	e5fdecf1cf5c9649
+		source	prefabs/crate
+		origin	17.5 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_4 {
+		id	bd83de7452bf29f8
+		source	prefabs/crate
+		origin	50 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_2_5 {
+		id	fe1461955953f5d0
+		source	prefabs/crate
+		origin	82.5 0 80.75
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_3_0 {
+		id	ba4f18385fa5e274
+		source	prefabs/crate
+		origin	-64 0 113
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_3_1 {
+		id	afd4fec484836428
+		source	prefabs/crate
+		origin	-31.5 0 113
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_3_2 {
+		id	e9afaa4674bb4320
+		source	prefabs/crate
+		origin	1 0 113
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_3_3 {
+		id	a15944fc9d4c8653
+		source	prefabs/crate
+		origin	33.5 0 113
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_3_4 {
+		id	a85183373de7a1af
+		source	prefabs/crate
+		origin	66 0 113
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_0 {
+		id	f74b60047dfa1834
+		source	prefabs/crate
+		origin	-80 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_1 {
+		id	b5c73e7757a84f09
+		source	prefabs/crate
+		origin	-47.5 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_2 {
+		id	b5d941f014c81610
+		source	prefabs/crate
+		origin	-15 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_3 {
+		id	fd7bb7b0177e3264
+		source	prefabs/crate
+		origin	17.5 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_4 {
+		id	fb77383cff7166d5
+		source	prefabs/crate
+		origin	50 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	prefab crate_4_5 {
+		id	eeace3ca835fd995
+		source	prefabs/crate
+		origin	82.5 0 145.25
+		override crate {
+			bouncyness	0.1
+		}
+	}
+	entity ball {
+		id	a544b6926b6250f1
+		classname	moveable
+		origin	0 -360 60
+		model	ball
+		mass	200
+		init_velocity	0 700 120
+		nodrop	1
+		brush {
+			id	e5a41d61f2b5b209
+			side	0 0 1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 -1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.809017 0.5877853 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.309017 0.9510565 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.309017 0.9510565 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.809017 0.5877853 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1 1.224647e-16 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.809017 -0.5877853 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.309017 -0.9510565 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.309017 -0.9510565 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.809017 -0.5877853 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		}
+	}
+}
