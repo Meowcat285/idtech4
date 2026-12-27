@@ -90,6 +90,17 @@ const idEventDef EV_StopSpline( "stopSpline", NULL );
 const idEventDef EV_IsMoving( "isMoving", NULL, 'd' );
 const idEventDef EV_IsRotating( "isRotating", NULL, 'd' );
 
+FIELD_TABLE( idMover )
+	FIELD(			"move_time",	FIELD_FLOAT,	"1",			"seconds that every move takes" )
+	FIELD(			"move_speed",	FIELD_FLOAT,	"0",			"units per second, used instead of move_time" )
+	FIELD(			"accel_time",	FIELD_FLOAT,	"0",			"seconds to speed up" )
+	FIELD(			"decel_time",	FIELD_FLOAT,	"0",			"seconds to slow down" )
+	FIELD(			"damage",		FIELD_FLOAT,	"0",			"damage to things that block it" )
+	FIELD(			"solid",		FIELD_BOOL,		"1",			"other things collide with it" )
+	FIELD(			"nopush",		FIELD_BOOL,		"0",			"doesn't push other things" )
+	FIELD_OPTIONS(	"guiTarget*",	FIELD_ENTITY,	"",				"entity whose screens show the state of this one", "idEntity" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idMover )
 	EVENT( EV_FindGuiTargets,		idMover::Event_FindGuiTargets )
 	EVENT( EV_SetCallback,	idMover::Event_SetCallback )
@@ -1572,6 +1583,19 @@ idElevator
 const idEventDef EV_PostArrival( "postArrival", NULL );
 const idEventDef EV_GotoFloor( "gotoFloor", "d" );
 
+FIELD_TABLE( idElevator )
+	FIELD(			"floor",		FIELD_INT,		"1",			"floor that it starts on" )
+	FIELD(			"floorPos_*",	FIELD_VECTOR,	"",				"position of the floor with this number" )
+	FIELD_OPTIONS(	"innerdoor",	FIELD_ENTITY,	"",				"door that is part of the elevator", "idDoor" )
+	FIELD(			"trigger",		FIELD_BOOL,		"0",			"activating it moves it to triggerFloor" )
+	FIELD(			"triggerFloor",	FIELD_INT,		"0",			"floor that it goes to when it is activated" )
+	FIELD(			"returnFloor",	FIELD_INT,		"0",			"floor that it goes back to" )
+	FIELD(			"returnTime",	FIELD_FLOAT,	"0",			"seconds until it goes back" )
+	FIELD(			"pauseOnFloor",	FIELD_INT,		"-1",			"floor that it waits on when it passes it, -1 for none" )
+	FIELD(			"pauseTime",	FIELD_FLOAT,	"0",			"seconds that it waits there" )
+	FIELD_OPTIONS(	"statusGui*",	FIELD_ENTITY,	"",				"entity whose screens show the floor", "idEntity" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover, idElevator )
 	EVENT( EV_Activate,				idElevator::Event_Activate )
 	EVENT( EV_TeamBlocked,			idElevator::Event_TeamBlocked )
@@ -2074,6 +2098,19 @@ const idEventDef EV_Mover_ReturnToPos1( "<returntopos1>", NULL );
 const idEventDef EV_Mover_MatchTeam( "<matchteam>", "dd" );
 const idEventDef EV_Mover_Enable( "enable", NULL );
 const idEventDef EV_Mover_Disable( "disable", NULL );
+
+FIELD_TABLE( idMover_Binary )
+	FIELD(			"wait",				FIELD_FLOAT,	"0",			"seconds until it goes back, -1 to stay" )
+	FIELD(			"team",				FIELD_STRING,	"",				"all movers with the same team move together" )
+	FIELD_OPTIONS(	"buddy*",			FIELD_ENTITY,	"",				"light or other entity that changes together with it", "idEntity" )
+	FIELD(			"updateStatus",		FIELD_INT,		"0",			"shows its lock on screens and lights, 1 when it is locked and unlocked, 2 also when it opens" )
+	FIELD(			"toggle",			FIELD_BOOL,		"0",			"stays until it is activated again" )
+	FIELD(			"continuous",		FIELD_BOOL,		"0",			"opens and closes all the time" )
+	FIELD(			"solid",			FIELD_BOOL,		"1",			"other things collide with it" )
+	FIELD(			"nopush",			FIELD_BOOL,		"0",			"doesn't push other things" )
+	FIELD_OPTIONS(	"guiTarget*",		FIELD_ENTITY,	"",				"entity whose screens show the state of this one", "idEntity" )
+	FIELD_OPTIONS(	"triggerBlocked*",	FIELD_ENTITY,	"",				"entity that it activates when something blocks it", "idEntity" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idMover_Binary )
 	EVENT( EV_FindGuiTargets,			idMover_Binary::Event_FindGuiTargets )
@@ -3094,6 +3131,27 @@ const idEventDef EV_Door_Lock( "lock", "d" );
 const idEventDef EV_Door_IsOpen( "isOpen", NULL, 'f' );
 const idEventDef EV_Door_IsLocked( "isLocked", NULL, 'f' );
 
+FIELD_TABLE( idDoor )
+	FIELD(			"movedir",			FIELD_FLOAT,	"0",			"direction that it opens to: an angle, -1 for up, -2 for down" )
+	FIELD(			"speed",			FIELD_FLOAT,	"400",			"units per second" )
+	FIELD(			"time",				FIELD_FLOAT,	"",				"seconds that it takes to open, used instead of speed" )
+	FIELD(			"wait",				FIELD_FLOAT,	"3",			"seconds until it closes, -1 stays open" )
+	FIELD(			"lip",				FIELD_FLOAT,	"8",			"units that stay visible when it is open" )
+	FIELD(			"damage",			FIELD_FLOAT,	"0",			"damage to things that block it" )
+	FIELD(			"crusher",			FIELD_BOOL,		"0",			"doesn't open again when something blocks it" )
+	FIELD(			"triggersize",		FIELD_FLOAT,	"120",			"distance at which it opens" )
+	FIELD(			"no_touch",			FIELD_BOOL,		"0",			"only opens when it is activated" )
+	FIELD(			"start_open",		FIELD_BOOL,		"0",			"starts open" )
+	FIELD_RANGE(	"locked",			FIELD_INT,		"0",			"1 is locked and opens when it is activated, 2 is locked and only gets unlocked by that", 0.0f, 2.0f )
+	FIELD(			"requires",			FIELD_STRING,	"",				"item that the player needs to open it" )
+	FIELD(			"removeItem",		FIELD_INT,		"0",			"takes the needed item away" )
+	FIELD_OPTIONS(	"syncLock",			FIELD_ENTITY,	"",				"other door that this one doesn't open together with", "idDoor" )
+	FIELD(			"delay",			FIELD_FLOAT,	"0",			"seconds until it opens for the first time, with continuous" )
+	FIELD_OPTIONS(	"snd_locked",		FIELD_DECL,		"",				"sound of a locked door", "sound" )
+	FIELD_OPTIONS(	"triggerOpened*",	FIELD_ENTITY,	"",				"entity that it activates when it is open", "idEntity" )
+	FIELD_OPTIONS(	"triggerClosed*",	FIELD_ENTITY,	"",				"entity that it activates when it is closed", "idEntity" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover_Binary, idDoor )
 	EVENT( EV_TeamBlocked,				idDoor::Event_TeamBlocked )
 	EVENT( EV_PartBlocked,				idDoor::Event_PartBlocked )
@@ -3959,6 +4017,18 @@ idPlat
 ===============================================================================
 */
 
+FIELD_TABLE( idPlat )
+	FIELD(			"speed",		FIELD_FLOAT,	"100",			"units per second" )
+	FIELD(			"time",			FIELD_FLOAT,	"",				"seconds that it takes, used instead of speed" )
+	FIELD(			"height",		FIELD_FLOAT,	"",				"how far it goes down, by default its own height minus lip" )
+	FIELD(			"lip",			FIELD_FLOAT,	"8",			"units that stay visible when it is down" )
+	FIELD(			"wait",			FIELD_FLOAT,	"1",			"seconds that it stays up" )
+	FIELD(			"accel_time",	FIELD_FLOAT,	"0.25",			"seconds to speed up" )
+	FIELD(			"decel_time",	FIELD_FLOAT,	"0.25",			"seconds to slow down" )
+	FIELD(			"damage",		FIELD_FLOAT,	"0",			"damage to things that block it" )
+	FIELD(			"no_touch",		FIELD_BOOL,		"0",			"only moves when it is activated" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover_Binary, idPlat )
 	EVENT( EV_Touch,			idPlat::Event_Touch )
 	EVENT( EV_TeamBlocked,		idPlat::Event_TeamBlocked )
@@ -4198,6 +4268,12 @@ idMover_Periodic
 ===============================================================================
 */
 
+FIELD_TABLE( idMover_Periodic )
+	FIELD(			"damage",	FIELD_FLOAT,	"0",			"damage to things that block it" )
+	FIELD(			"solid",	FIELD_BOOL,		"1",			"other things collide with it" )
+	FIELD(			"nopush",	FIELD_BOOL,		"0",			"doesn't push other things" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idMover_Periodic )
 	EVENT( EV_TeamBlocked,		idMover_Periodic::Event_TeamBlocked )
 	EVENT( EV_PartBlocked,		idMover_Periodic::Event_PartBlocked )
@@ -4313,6 +4389,13 @@ idRotater
 ===============================================================================
 */
 
+FIELD_TABLE( idRotater )
+	FIELD(			"speed",	FIELD_FLOAT,	"100",			"degrees per second" )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts turning" )
+	FIELD(			"x_axis",	FIELD_BOOL,		"0",			"turns around the X axis" )
+	FIELD(			"y_axis",	FIELD_BOOL,		"0",			"turns around the Y axis" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover_Periodic, idRotater )
 	EVENT( EV_Activate,			idRotater::Event_Activate )
 END_CLASS
@@ -4412,6 +4495,14 @@ idBobber
 ===============================================================================
 */
 
+FIELD_TABLE( idBobber )
+	FIELD(			"speed",	FIELD_FLOAT,	"4",			"seconds for a full cycle" )
+	FIELD(			"height",	FIELD_FLOAT,	"32",			"how far it moves" )
+	FIELD_RANGE(	"phase",	FIELD_FLOAT,	"0",			"where in the cycle it starts", 0.0f, 1.0f )
+	FIELD(			"x_axis",	FIELD_BOOL,		"0",			"moves along the X axis" )
+	FIELD(			"y_axis",	FIELD_BOOL,		"0",			"moves along the Y axis" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover_Periodic, idBobber )
 END_CLASS
 
@@ -4473,6 +4564,12 @@ idPendulum
 ===============================================================================
 */
 
+FIELD_TABLE( idPendulum )
+	FIELD(			"speed",	FIELD_FLOAT,	"30",			"how many degrees it swings to each side" )
+	FIELD_RANGE(	"phase",	FIELD_FLOAT,	"0",			"where in the cycle it starts", 0.0f, 1.0f )
+	FIELD(			"freq",		FIELD_FLOAT,	"",				"swings per second, by default what its length gives" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMover_Periodic, idPendulum )
 END_CLASS
 
@@ -4533,6 +4630,13 @@ idBobber
 
 ===============================================================================
 */
+
+FIELD_TABLE( idRiser )
+	FIELD(			"height",	FIELD_FLOAT,	"32",			"how far it goes up" )
+	FIELD(			"time",		FIELD_FLOAT,	"4",			"seconds that it takes" )
+	FIELD(			"solid",	FIELD_BOOL,		"1",			"other things collide with it" )
+	FIELD(			"nopush",	FIELD_BOOL,		"0",			"doesn't push other things" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idMover_Periodic, idRiser )
 EVENT( EV_Activate,				idRiser::Event_Activate )

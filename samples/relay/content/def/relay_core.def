@@ -3,7 +3,6 @@ entityDef relay_core {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"A power core. The player picks it up by walking close to it."
-	"editor_light glow"			"light that goes out when the core is picked up"
 
 	"spawnclass"				"RelayCore"
 	"start_on"					"1"

@@ -47,6 +47,15 @@ If you have questions concerning this license or the applicable additional terms
 const idEventDef EV_Fx_KillFx( "_killfx" );
 const idEventDef EV_Fx_Action( "_fxAction", "e" );		// implemented by subclasses
 
+FIELD_TABLE( idEntityFx )
+	FIELD_OPTIONS(	"fx",				FIELD_DECL,		"",				"effect that it plays", "fx" )
+	FIELD(			"start",			FIELD_BOOL,		"0",			"plays when the map starts" )
+	FIELD(			"restart",			FIELD_FLOAT,	"0",			"seconds after the end until it plays again, 0 for never" )
+	FIELD(			"triggered",		FIELD_BOOL,		"0",			"only plays when it is activated" )
+	FIELD(			"fxActionDelay",	FIELD_FLOAT,	"0",			"seconds until it can be activated again" )
+	FIELD(			"test",				FIELD_BOOL,		"0",			"plays all the time, to try an effect" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idEntityFx )
 EVENT( EV_Activate,		idEntityFx::Event_Trigger )
 EVENT( EV_Fx_KillFx,	idEntityFx::Event_ClearFx )

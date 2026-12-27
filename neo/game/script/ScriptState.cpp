@@ -1049,11 +1049,22 @@ void idScriptStateReader::ReadMembers( scriptStateObject_t &object ) {
 
 	if ( object.kind == SCRIPTOBJECT_CLASS ) {
 		asIScriptObject *instance = static_cast<asIScriptObject *>( object.pointer );
+		idList<bool> found;
+		found.AssureSize( instance ? instance->GetPropertyCount() : 0, false );
+
 		file->ReadInt( num );
 		for( i = 0; i < num; i++ ) {
 			file->ReadString( name );
 			const int index = instance ? FindProperty( instance, name ) : -1;
+			if ( index >= 0 ) {
+				found[ index ] = true;
+			}
 			ReadValue( index >= 0 ? instance->GetAddressOfProperty( index ) : NULL, index >= 0 ? instance->GetPropertyTypeId( index ) : 0 );
+		}
+		for( i = 0; i < found.Num(); i++ ) {
+			if ( !found[ i ] ) {
+				object.newMembers.Append( instance->GetPropertyName( i ) );
+			}
 		}
 	} else if ( object.kind == SCRIPTOBJECT_ARRAY ) {
 		CScriptArray *array = static_cast<CScriptArray *>( object.pointer );
@@ -1069,7 +1080,7 @@ idScriptStateReader::ReadEntity
 ================
 */
 void idScriptStateReader::ReadEntity( bool reload ) {
-	int		entityNum, num;
+	int		i, entityNum, num;
 	idStr	className;
 
 	file->ReadInt( entityNum );
@@ -1100,6 +1111,14 @@ void idScriptStateReader::ReadEntity( bool reload ) {
 	if ( instance ) {
 		instance->AddRef();
 		ent->scriptInstance = instance;
+
+		// fields that the class didn't have before
+		const idStrList &newMembers = objects[ num ].newMembers;
+		for( i = 0; i < newMembers.Num(); i++ ) {
+			if ( gameLocal.scriptSystem.GetFields().SetValue( instance, newMembers[ i ], ent->spawnArgs, false ) ) {
+				gameLocal.scriptSystem.AddEntityField( ent, newMembers[ i ] );
+			}
+		}
 	}
 }
 

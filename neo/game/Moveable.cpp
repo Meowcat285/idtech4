@@ -46,6 +46,32 @@ const idEventDef EV_SetOwnerFromSpawnArgs( "<setOwnerFromSpawnArgs>" );
 const idEventDef EV_IsAtRest( "isAtRest", NULL, 'd' );
 const idEventDef EV_EnableDamage( "enableDamage", "f" );
 
+FIELD_TABLE( idMoveable )
+	FIELD(			"clipshrink",			FIELD_INT,		"0",			"units that its collision model is smaller than the visible one" )
+	FIELD(			"density",				FIELD_FLOAT,	"0.5",			"mass per volume, used if there is no mass" )
+	FIELD(			"mass",					FIELD_FLOAT,	"",				"mass in kilograms" )
+	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.05",			"how much it resists sliding", 0.0f, 1.0f )
+	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.6",			"how much it bounces back", 0.0f, 1.0f )
+	FIELD(			"explode",				FIELD_BOOL,		"0",			"is destroyed when it runs out of health" )
+	FIELD(			"unbindondeath",		FIELD_BOOL,		"0",			"stops moving with another entity when it is destroyed" )
+	FIELD(			"broken",				FIELD_MODEL,	"",				"model that it gets when it is destroyed" )
+	FIELD_OPTIONS(	"fx_collide",			FIELD_DECL,		"",				"effect of a hard collision", "fx" )
+	FIELD_OPTIONS(	"def_damage",			FIELD_DECL,		"",				"damage to what it hits", "entityDef" )
+	FIELD(			"damageWhenActive",		FIELD_BOOL,		"0",			"only does damage after it was activated" )
+	FIELD(			"minDamageVelocity",	FIELD_FLOAT,	"100",			"speed at which it starts to do damage" )
+	FIELD(			"maxDamageVelocity",	FIELD_FLOAT,	"200",			"speed at which it does the full damage" )
+	FIELD(			"nodrop",				FIELD_BOOL,		"0",			"stays where it is until something moves it" )
+	FIELD(			"noimpact",				FIELD_BOOL,		"0",			"shots don't move it" )
+	FIELD(			"notPushable",			FIELD_BOOL,		"0",			"can't be pushed" )
+	FIELD(			"nonsolid",				FIELD_BOOL,		"0",			"players and characters go through it" )
+	FIELD(			"allowStep",			FIELD_BOOL,		"1",			"characters can step on it" )
+	FIELD(			"initialSplineTime",	FIELD_INT,		"300",			"milliseconds until it has its full speed on a spline" )
+	FIELD(			"init_velocity",		FIELD_VECTOR,	"0 0 0",		"speed at the start, in units per second" )
+	FIELD(			"init_avelocity",		FIELD_VECTOR,	"0 0 0",		"rotation at the start, in degrees per second" )
+	FIELD(			"init_velocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_velocity" )
+	FIELD(			"init_avelocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_avelocity" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idMoveable )
 	EVENT( EV_Activate,					idMoveable::Event_Activate )
 	EVENT( EV_BecomeNonSolid,			idMoveable::Event_BecomeNonSolid )
@@ -730,6 +756,23 @@ idExplodingBarrel
 */
 const idEventDef EV_Respawn( "<respawn>" );
 const idEventDef EV_TriggerTargets( "<triggertargets>" );
+
+FIELD_TABLE( idExplodingBarrel )
+	FIELD(			"health",				FIELD_INT,		"5",			"damage that it takes until it burns" )
+	FIELD(			"burn",					FIELD_FLOAT,	"0",			"seconds that it burns until it explodes" )
+	FIELD_OPTIONS(	"def_splash_damage",	FIELD_DECL,		"damage_explosion",		"damage of the explosion", "entityDef" )
+	FIELD_OPTIONS(	"def_debris*",			FIELD_DECL,		"",				"piece that flies away", "entityDef" )
+	FIELD(			"model_damage",			FIELD_STRING,	"",				"model or particle that shows while it burns" )
+	FIELD(			"model_detonate",		FIELD_STRING,	"",				"model or particle of the explosion" )
+	FIELD_OPTIONS(	"mtr_lightexplode",		FIELD_DECL,		"",				"material of the explosion's light", "material" )
+	FIELD(			"light_radius",			FIELD_FLOAT,	"0",			"radius of the explosion's light" )
+	FIELD(			"time",					FIELD_FLOAT,	"0",			"seconds that the explosion's light lasts" )
+	FIELD_OPTIONS(	"mtr_burnmark",			FIELD_DECL,		"",				"mark that it leaves on the floor", "material" )
+	FIELD(			"respawn",				FIELD_FLOAT,	"0",			"seconds until it comes back, 0 for never" )
+	FIELD(			"respawn_range",		FIELD_INT,		"256",			"no player can be closer than this when it comes back" )
+	FIELD(			"respawn_again",		FIELD_INT,		"10",			"seconds until it tries again if a player was too close" )
+	FIELD(			"triggerTargets",		FIELD_BOOL,		"0",			"activates its targets when it explodes" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idBarrel, idExplodingBarrel )
 	EVENT( EV_Activate,					idExplodingBarrel::Event_Activate )
