@@ -123,6 +123,33 @@ public:
 	virtual void			Inherited( const char *key, const char *value ) = 0;
 };
 
+typedef struct editorCommand_s {
+	const char *			name;
+	const char *			description;
+	bool					isCVar;				// the rest is only for cvars
+	bool					isReadOnly;			// can't be changed in the console
+	const char *			value;
+	const char *			defaultValue;
+	const char *			options;			// separated by semicolons
+	float					valueMin;			// there is no range if both are the same
+	float					valueMax;
+} editorCommand_t;
+
+class idCommandVisitor {
+public:
+	virtual					~idCommandVisitor() {}
+
+	virtual void			Command( const editorCommand_t &command ) = 0;
+};
+
+class idArgumentVisitor {
+public:
+	virtual					~idArgumentVisitor() {}
+
+							// the name of the command and one argument that it can have
+	virtual void			Argument( const char *line ) = 0;
+};
+
 // receives everything that the engine prints, also from other threads
 class idEditorHost {
 public:
@@ -150,6 +177,11 @@ public:
 	virtual void			Reload( bool scripts ) = 0;
 							// runs a console command
 	virtual void			ExecuteCommand( const char *text ) = 0;
+							// goes through all commands and cvars, in no particular order
+	virtual void			ListCommands( idCommandVisitor &visitor ) = 0;
+							// Goes through what can follow the name of the command in this line. Many commands don't tell.
+							// The result can have more than what fits to the start of an argument
+	virtual void			ListArguments( const char *line, idArgumentVisitor &visitor ) = 0;
 
 	virtual int				NumDeclTypes() const = 0;
 	virtual const char *	GetDeclTypeName( int type ) const = 0;
