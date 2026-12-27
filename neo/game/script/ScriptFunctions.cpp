@@ -33,12 +33,14 @@ If you have questions concerning this license or the applicable additional terms
 #include "Entity.h"
 #include "Game_local.h"
 #include "script/ScriptSystem.h"
+#include "script/ScriptTypes.h"
 #include "script/ScriptWrapper.h"
 
 /*
 ===============================================================================
 
-	Functions and methods that are declared with SCRIPT_FUNCTION and SCRIPT_METHOD
+	Functions that are declared with SCRIPT_FUNCTION, SCRIPT_METHOD, SCRIPT_CONSTRUCTOR,
+	SCRIPT_CONVERSION, SCRIPT_FACTORY and SCRIPT_FUNCDEF
 
 ===============================================================================
 */
@@ -50,7 +52,8 @@ idScriptFunctionDef *idScriptFunctionDef::functions = NULL;
 idScriptFunctionDef::idScriptFunctionDef
 ================
 */
-idScriptFunctionDef::idScriptFunctionDef( const char *className, const char *returnType, const char *name, const char *parms, void ( *function )( asIScriptGeneric *gen ) ) {
+idScriptFunctionDef::idScriptFunctionDef( scriptDefKind_t kind, const char *className, const char *returnType, const char *name, const char *parms, void ( *function )( asIScriptGeneric *gen ) ) {
+	this->kind = kind;
 	this->className = className;
 	this->returnType = returnType;
 	this->name = name;
@@ -105,7 +108,16 @@ static void ParseParm( idStr text, bool hasName, scriptParm_t &parm ) {
 		text.CapLength( text.Length() - 1 );
 		text.StripTrailing( ' ' );
 	}
-	parm.type = text;
+	if ( text.Cmpn( "SCRIPT_ARRAY(", 13 ) == 0 ) {
+		text = text.Mid( 13, text.Length() - 14 );
+		text.Strip( ' ' );
+		text = "array<" + text + ">";
+	}
+	if ( text.Cmpn( "SCRIPT_CALLBACK(", 16 ) == 0 ) {
+		text = text.Mid( 16, text.Length() - 17 );
+		text.Strip( ' ' );
+	}
+	parm.type = idScriptTypeDef::GetScriptName( text );
 	parm.isEntity = ( ( parm.isReference || parm.isPointer ) && IsEntityClass( text ) );
 }
 
@@ -221,57 +233,140 @@ static idStr ScriptTypeOf( const scriptParm_t &parm, bool isResult, bool native 
 
 /*
 ================
+idScriptFunctionDef::GetDecl
+
+The declaration that the engine gets. Constructors and factories can have any name there
+================
+*/
+idStr idScriptFunctionDef::GetDecl( void ) const {
+	int						i;
+	idList<scriptParm_t>	list;
+	scriptParm_t			result;
+	idStr					decl;
+
+	GetParms( list, result );
+	const bool isMethod = ( kind == SCRIPT_DEF_FUNCTION && className );
+	const bool isEntityMethod = ( isMethod && IsEntityClass( className ) );
+	const bool returnsDecl = ( result.type.Cmp( "scriptDecl_t" ) == 0 );
+	const bool native = ( isEntityMethod || IsNative( list, result ) );
+
+	if ( native && className && !isEntityMethod ) {
+		common->Error( "The function '%s%s' of '%s' can't use entities", name, parms, className );
+	}
+	if ( isMethod && !list.Num() ) {
+		common->Error( "The method '%s' of '%s' needs the object as its first parameter", name, className );
+	}
+
+	decl = ( returnsDecl ? idStr( "void" ) : ScriptTypeOf( result, true, true ) ) + " ";
+	if ( !name[ 0 ] ) {
+		decl += "f";
+	} else {
+		decl += native ? GetNativeName() : idStr( name );
+	}
+	decl += "(";
+	if ( isEntityMethod ) {
+		decl += "int self";
+	}
+	for( i = isMethod ? 1 : 0; i < list.Num(); i++ ) {
+		const scriptParm_t &parm = list[ i ];
+		if ( parm.isReference && !parm.isConst && !parm.isEntity ) {
+			common->Error( "The script function '%s' can't change its parameter '%s'", name[ 0 ] ? name : className, parm.name.c_str() );
+		}
+		decl += ( decl[ decl.Length() - 1 ] == '(' ) ? "" : ", ";
+		decl += ScriptTypeOf( parm, false, true ) + " " + parm.name;
+		if ( !native && parm.defaultValue.Length() ) {
+			decl += " = " + parm.defaultValue;
+		}
+	}
+	if ( returnsDecl ) {
+		decl += ( decl[ decl.Length() - 1 ] == '(' ) ? "?&out result" : ", ?&out result";
+	}
+	decl += ")";
+
+	if ( isMethod && !isEntityMethod && list[ 0 ].isConst ) {
+		decl += " const";
+	}
+	if ( kind == SCRIPT_DEF_CONVERSION ) {
+		decl += " explicit";
+	}
+	return decl;
+}
+
+/*
+================
+idScriptFunctionDef::HasDefaultConstructor
+================
+*/
+bool idScriptFunctionDef::HasDefaultConstructor( const char *className ) {
+	idList<scriptParm_t>	parms;
+	scriptParm_t			result;
+
+	for( const idScriptFunctionDef *def = functions; def; def = def->next ) {
+		if ( def->kind == SCRIPT_DEF_CONSTRUCTOR && idStr::Cmp( def->className, className ) == 0 ) {
+			def->GetParms( parms, result );
+			if ( !parms.Num() ) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/*
+================
+idScriptFunctionDef::RegisterFuncdefs
+
+Before the other functions, which can have them as parameters
+================
+*/
+void idScriptFunctionDef::RegisterFuncdefs( asIScriptEngine *engine ) {
+	int									i;
+	idList<const idScriptFunctionDef *>	list;
+
+	GetSorted( list );
+	for( i = 0; i < list.Num(); i++ ) {
+		if ( list[ i ]->kind == SCRIPT_DEF_FUNCDEF ) {
+			const idStr decl = list[ i ]->GetDecl();
+			Script_CheckResult( engine->RegisterFuncdef( decl ), decl );
+		}
+	}
+}
+
+/*
+================
 idScriptFunctionDef::Register
 ================
 */
 void idScriptFunctionDef::Register( asIScriptEngine *engine ) {
-	int									i, j;
+	int									i;
 	idList<const idScriptFunctionDef *>	list;
 	idList<scriptParm_t>				parms;
+	scriptParm_t						result;
 
 	GetSorted( list );
 	for( i = 0; i < list.Num(); i++ ) {
 		const idScriptFunctionDef &	def = *list[ i ];
-		const bool					isEntityMethod = ( def.className && IsEntityClass( def.className ) );
-		scriptParm_t				result;
-		idStr						decl;
+		const asSFuncPtr			function = asFUNCTION( def.function );
 
-		def.GetParms( parms, result );
-		const bool returnsDecl = ( result.type.Cmp( "scriptDecl_t" ) == 0 );
-		const bool native = ( isEntityMethod || def.IsNative( parms, result ) );
-
-		decl = ( returnsDecl ? idStr( "void" ) : ScriptTypeOf( result, true, true ) ) + " " + ( native ? def.GetNativeName() : idStr( def.name ) ) + "(";
-		if ( isEntityMethod ) {
-			decl += "int self";
-		}
-		for( j = def.className ? 1 : 0; j < parms.Num(); j++ ) {
-			const scriptParm_t &parm = parms[ j ];
-			if ( parm.isReference && !parm.isConst && !parm.isEntity ) {
-				common->Error( "The script function '%s' can't change its parameter '%s'", def.name, parm.name.c_str() );
-			}
-			decl += ( decl[ decl.Length() - 1 ] == '(' ) ? "" : ", ";
-			decl += ScriptTypeOf( parm, false, true ) + " " + parm.name;
-			if ( !native && parm.defaultValue.Length() ) {
-				decl += " = " + parm.defaultValue;
-			}
-		}
-		if ( returnsDecl ) {
-			decl += ( decl[ decl.Length() - 1 ] == '(' ) ? "?&out result" : ", ?&out result";
-		}
-		decl += ")";
-
-		if ( def.className && !isEntityMethod ) {
-			if ( native ) {
-				common->Error( "The method '%s' of '%s' can't use entities", def.name, def.className );
-			}
-			if ( parms[ 0 ].isConst ) {
-				decl += " const";
-			}
-			Script_CheckResult( engine->RegisterObjectMethod( def.className, decl, asFUNCTION( def.function ), asCALL_GENERIC ), decl );
+		if ( def.kind == SCRIPT_DEF_FUNCDEF ) {
 			continue;
 		}
-		engine->SetDefaultNamespace( native ? "__native" : "" );
-		Script_CheckResult( engine->RegisterGlobalFunction( decl, asFUNCTION( def.function ), asCALL_GENERIC ), decl );
+
+		const idStr decl = def.GetDecl();
+		if ( def.kind != SCRIPT_DEF_FUNCTION ) {
+			const asEBehaviours behaviour = ( def.kind == SCRIPT_DEF_FACTORY ) ? asBEHAVE_FACTORY : asBEHAVE_CONSTRUCT;
+			const char *name = idScriptTypeDef::GetScriptName( def.className );
+			Script_CheckResult( engine->RegisterObjectBehaviour( name, behaviour, decl, function, asCALL_GENERIC ), va( "%s: %s", name, decl.c_str() ) );
+			continue;
+		}
+
+		def.GetParms( parms, result );
+		if ( def.className && !IsEntityClass( def.className ) ) {
+			Script_CheckResult( engine->RegisterObjectMethod( def.className, decl, function, asCALL_GENERIC ), decl );
+			continue;
+		}
+		engine->SetDefaultNamespace( ( def.className || def.IsNative( parms, result ) ) ? "__native" : "" );
+		Script_CheckResult( engine->RegisterGlobalFunction( decl, function, asCALL_GENERIC ), decl );
 		engine->SetDefaultNamespace( "" );
 	}
 }
@@ -338,7 +433,7 @@ void idScriptFunctionDef::GenerateFunctions( idStr &source ) {
 	GetSorted( list );
 	for( i = 0; i < list.Num(); i++ ) {
 		list[ i ]->GetParms( parms, result );
-		if ( !list[ i ]->className && list[ i ]->IsNative( parms, result ) ) {
+		if ( list[ i ]->kind == SCRIPT_DEF_FUNCTION && !list[ i ]->className && list[ i ]->IsNative( parms, result ) ) {
 			list[ i ]->Generate( source );
 		}
 	}
@@ -355,7 +450,7 @@ void idScriptFunctionDef::GenerateMethods( const char *className, idStr &source 
 
 	GetSorted( list );
 	for( i = 0; i < list.Num(); i++ ) {
-		if ( list[ i ]->className && idStr::Cmp( list[ i ]->className, className ) == 0 ) {
+		if ( list[ i ]->kind == SCRIPT_DEF_FUNCTION && list[ i ]->className && idStr::Cmp( list[ i ]->className, className ) == 0 ) {
 			list[ i ]->Generate( source );
 		}
 	}

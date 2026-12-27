@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 
 #include "Mover.h"
+#include "script/ScriptTypes.h"
 
 // a mover will update any gui entities in it's target list with
 // a key/val pair of "mover" "state" from below.. guis can represent
@@ -51,6 +52,19 @@ idMover
 
 ===============================================================================
 */
+
+SCRIPT_CONSTANT( UP, DIR_UP )
+SCRIPT_CONSTANT( DOWN, DIR_DOWN )
+SCRIPT_CONSTANT( LEFT, DIR_LEFT )
+SCRIPT_CONSTANT( RIGHT, DIR_RIGHT )
+SCRIPT_CONSTANT( FORWARD, DIR_FORWARD )
+SCRIPT_CONSTANT( BACK, DIR_BACK )
+SCRIPT_CONSTANT( REL_UP, DIR_REL_UP )
+SCRIPT_CONSTANT( REL_DOWN, DIR_REL_DOWN )
+SCRIPT_CONSTANT( REL_LEFT, DIR_REL_LEFT )
+SCRIPT_CONSTANT( REL_RIGHT, DIR_REL_RIGHT )
+SCRIPT_CONSTANT( REL_FORWARD, DIR_REL_FORWARD )
+SCRIPT_CONSTANT( REL_BACK, DIR_REL_BACK )
 
 const idEventDef EV_FindGuiTargets( "<FindGuiTargets>", NULL );
 const idEventDef EV_TeamBlocked( "teamBlocked", "ee" );
