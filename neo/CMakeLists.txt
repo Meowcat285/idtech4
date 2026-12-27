@@ -1022,21 +1022,59 @@ endif()
 endif()
 
 if(EDITOR)
+	include(tools/style/style.cmake)
 	include(tools/editor/editor.cmake)
 	include(tools/launcher/launcher.cmake)
 endif()
 
 if(GAME AND NOT HARDLINK_GAME)
-	add_library(game SHARED ${src_game})
-	
+	# The framework is compiled once, for the engine's own game library and for the one of a
+	# project with C++ code. These aren't a static library, because nothing refers to most entity
+	# classes by name and the linker would leave them out
+	add_library(framework OBJECT ${src_game})
+
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
-	
-	set_target_properties(game PROPERTIES PREFIX "")
-	set_target_properties(game PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
-	target_include_directories(game PRIVATE "${CMAKE_SOURCE_DIR}/game")
-	set_target_properties(game PROPERTIES LINK_FLAGS "${ldflags}")
-	set_target_properties(game PROPERTIES INSTALL_NAME_DIR "@executable_path")
-	target_link_libraries(game idlib angelscript)
+
+	# adds a library with the framework and more source files
+	function(add_game_library target)
+		add_library(${target} SHARED $<TARGET_OBJECTS:framework> ${ARGN})
+		set_target_properties(${target} PROPERTIES PREFIX "")
+		set_target_properties(${target} PROPERTIES LINK_FLAGS "${ldflags}")
+		set_target_properties(${target} PROPERTIES INSTALL_NAME_DIR "@executable_path")
+		set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
+		target_link_libraries(${target} idlib angelscript)
+	endfunction()
+
+	set_target_properties(framework PROPERTIES POSITION_INDEPENDENT_CODE ON)
+	set_target_properties(framework PROPERTIES COMPILE_DEFINITIONS "GAME_DLL")
+	target_include_directories(framework PRIVATE "${CMAKE_SOURCE_DIR}/game")
+	target_link_libraries(framework PRIVATE idlib angelscript)
+
+	add_game_library(game)
+
+	# build.py sets these for projects with C++ code, see docs/Cpp.md
+	set(PROJECT_DIR "" CACHE PATH "Project whose C++ code is built by the target project_game")
+	set(PROJECT_LIBRARY "" CACHE STRING "\"gameLibrary\" of that project")
+	if(PROJECT_DIR)
+		if(NOT PROJECT_LIBRARY)
+			message(FATAL_ERROR "PROJECT_DIR also needs PROJECT_LIBRARY")
+		endif()
+		file(GLOB_RECURSE src_project CONFIGURE_DEPENDS "${PROJECT_DIR}/source/*.cpp" "${PROJECT_DIR}/source/*.h")
+		add_game_library(project_game ${src_project})
+		source_group(TREE "${PROJECT_DIR}/source" PREFIX project FILES ${src_project})
+
+		target_compile_definitions(project_game PRIVATE GAME_DLL)
+		target_include_directories(project_game PRIVATE "${PROJECT_DIR}/source" "${CMAKE_SOURCE_DIR}/game")
+		# the generator expressions keep Visual Studio and Xcode from adding a folder for the configuration
+		set_target_properties(project_game PROPERTIES
+			OUTPUT_NAME "${PROJECT_LIBRARY}"
+			RUNTIME_OUTPUT_DIRECTORY "${PROJECT_DIR}/binaries$<0:>"
+			LIBRARY_OUTPUT_DIRECTORY "${PROJECT_DIR}/binaries$<0:>"
+			ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/project$<0:>"
+		)
+		# for libraries and compiler options that a project needs
+		include("${PROJECT_DIR}/source/project.cmake" OPTIONAL)
+	endif()
 
 	if(NOT APPLE AND NOT WIN32)
 		install(TARGETS game

@@ -1,0 +1,6 @@
+entityDef example_entity {
+	"spawnclass"		"ExampleEntity"
+	"editor_usage"		"Floats up and down, made in C++"
+	"height"			"16"
+	"cycleTime"			"2"
+}

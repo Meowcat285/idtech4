@@ -52,6 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/launcher/ExportDialog.h"
 #include "tools/launcher/LauncherWindow.h"
 #include "tools/launcher/NewProjectDialog.h"
+#include "tools/style/EditorStyle.h"
 
 /*
 ===============================================================================
@@ -124,7 +125,7 @@ void idProjectDelegate::paint( QPainter *painter, const QStyleOptionViewItem &op
 	const QPalette::ColorGroup group = ( option.state & QStyle::State_Active ) ? QPalette::Active : QPalette::Inactive;
 	const QColor text = option.palette.color( group, selected ? QPalette::HighlightedText : QPalette::Text );
 	QColor faint = text;
-	faint.setAlphaF( 0.7f );
+	faint.setAlphaF( selected ? 0.9f : 0.7f );
 
 	const QRect		inner = option.rect.adjusted( 12, 8, -12, -8 );
 	const QRect		tile( inner.left(), inner.top(), inner.height(), inner.height() );
@@ -134,7 +135,7 @@ void idProjectDelegate::paint( QPainter *painter, const QStyleOptionViewItem &op
 	}
 	painter->setPen( Qt::NoPen );
 	painter->setBrush( error.isEmpty() ? QColor::fromHsl( hue, 110, 95 ) : QColor( 128, 128, 128 ) );
-	painter->drawRoundedRect( tile, 6, 6 );
+	painter->drawRoundedRect( tile, 3, 3 );
 	QFont font = option.font;
 	font.setBold( true );
 	font.setPixelSize( tile.height() / 2 );
@@ -182,11 +183,9 @@ idLauncherWindow::idLauncherWindow() {
 	resize( 760, 520 );
 	setAcceptDrops( true );
 
-	search = new QLineEdit;
-	search->setPlaceholderText( "Search projects" );
-	search->setClearButtonEnabled( true );
-	QPushButton *addButton = new QPushButton( "Add Existing..." );
-	QPushButton *newButton = new QPushButton( "New Project..." );
+	search = CreateSearchField( "Search projects" );
+	QPushButton *addButton = new QPushButton( idEditorStyle::Icon( ICON_ADD ), "Add Existing..." );
+	QPushButton *newButton = new QPushButton( idEditorStyle::Icon( ICON_NEW ), "New Project..." );
 	QHBoxLayout *top = new QHBoxLayout;
 	top->addWidget( search, 1 );
 	top->addWidget( addButton );
@@ -210,10 +209,10 @@ idLauncherWindow::idLauncherWindow() {
 
 	status = new QLabel;
 	status->setTextFormat( Qt::PlainText );
-	removeButton = new QPushButton( "Remove from List" );
-	folderButton = new QPushButton( "Show Folder" );
-	exportButton = new QPushButton( "Export..." );
-	openButton = new QPushButton( "Open" );
+	removeButton = new QPushButton( idEditorStyle::Icon( ICON_REMOVE ), "Remove from List" );
+	folderButton = new QPushButton( idEditorStyle::Icon( ICON_FOLDER ), "Show Folder" );
+	exportButton = new QPushButton( idEditorStyle::Icon( ICON_EXPORT ), "Export..." );
+	openButton = new QPushButton( idEditorStyle::Icon( ICON_PLAY ), "Open" );
 	openButton->setDefault( true );
 	QHBoxLayout *bottom = new QHBoxLayout;
 	bottom->addWidget( status, 1 );

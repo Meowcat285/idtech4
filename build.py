@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -329,7 +330,8 @@ def qt_options(args):
 	return [f"-DCMAKE_PREFIX_PATH={qt.as_posix()}"]
 
 
-def build(args, targets, editor=False):
+def build(args, targets, editor=False, project=None):
+	"""project is the folder of a project whose C++ code gets built too."""
 	options = compiler_options()
 	if editor:
 		options += qt_options(args)
@@ -341,6 +343,12 @@ def build(args, targets, editor=False):
 	if args.dedicated and not editor:
 		options.append("-DDEDICATED=ON")
 		targets.append("dhewm3ded")
+	if not editor:
+		# also without a project, because CMake would remember the last one
+		options += [f"-DPROJECT_DIR={project.as_posix() if project else ''}"]
+		options += [f"-DPROJECT_LIBRARY={game_library(project_file(project)) if project else ''}"]
+		if project:
+			targets.append("project_game")
 	options += [f"-D{option}" for option in args.define]
 
 	directory = build_directory(args, editor)
@@ -365,18 +373,74 @@ def find_project(name):
 	raise BuildError(f"{path} isn't a project. It has to be a folder with an .idproject file in it, or that file")
 
 
+def project_file(project):
+	return project if project.is_file() else sorted(project.glob("*.idproject"))[0]
+
+
+def game_library(file):
+	"""The "gameLibrary" of a project file, or None."""
+	text = re.sub(r"/\*.*?\*/|//[^\n]*", "", file.read_text(encoding="utf-8"), flags=re.DOTALL)
+	match = re.search(r'"gameLibrary"\s+"([^"]*)"', text, re.IGNORECASE)
+	return match.group(1) if match and match.group(1) else None
+
+
+def cpp_folder(project):
+	"""The folder of a project if it has C++ code, otherwise None."""
+	file = project_file(project)
+	has_code = any((file.parent / "source").rglob("*.cpp"))
+	if has_code and not game_library(file):
+		say(f'{file.name} has no "gameLibrary", so the C++ code in source/ isn\'t used')
+	return file.parent if has_code and game_library(file) else None
+
+
 def command_build(args):
+	project = find_project(args.project) if args.project else None
+	folder = cpp_folder(project) if project else None
 	prepare(args)
-	build(args, ["dhewm3", "game"])
+	build(args, ["dhewm3", "game"], project=folder)
 	say(f"Built {program(args, 'dhewm3')}")
+	if folder:
+		say(f"Built the C++ code of the project into {folder / 'binaries'}")
+	return 0
+
+
+def command_addcpp(args):
+	"""Turns a project that only has scripts into one with C++ code."""
+	if not args.project:
+		raise BuildError("which project? For example: build addcpp path/to/MyGame")
+	file = project_file(find_project(args.project))
+	folder = file.parent
+	if game_library(file):
+		raise BuildError(f"{file.name} already has a \"gameLibrary\"")
+
+	name = re.sub(r"[^A-Za-z0-9_]", "", file.stem) or "Game"
+	text = file.read_text(encoding="utf-8")
+	brace = text.find("{")
+	if brace == -1:
+		raise BuildError(f"{file} isn't a valid project file")
+
+	template = ROOT / "templates" / "cpp"
+	files = [path.relative_to(template) for path in sorted(template.rglob("*")) if path.is_file()]
+	# never replaces anything, for example when the line in the project file was removed by hand
+	if not any((folder / "source").rglob("*.cpp")):
+		for path in files:
+			if not (folder / path).exists():
+				(folder / path).parent.mkdir(parents=True, exist_ok=True)
+				shutil.copyfile(template / path, folder / path)
+				say(f"Added {folder / path}")
+
+	file.write_text(f'{text[:brace + 1]}\n\t"gameLibrary"\t"{name}"{text[brace + 1:]}', encoding="utf-8")
+	say(f"Added \"gameLibrary\" to {file}")
+	say(f"Build and run it with: build run {args.project}")
 	return 0
 
 
 def command_run(args):
 	# before building, so that a typing mistake shows up right away
 	project = find_project(args.project or ROOT / "samples" / "relay")
+	folder = cpp_folder(project)
 	prepare(args)
-	build(args, ["dhewm3", "game"])
+	build(args, ["dhewm3", "game"], project=folder)
 	return start([program(args, "dhewm3"), "+set", "fs_project", project] + args.arguments)
 
 
@@ -451,9 +515,9 @@ def parse_arguments(arguments):
 		description="Builds and runs the engine.",
 		epilog="Arguments after -- are passed to the program, for example: build run samples/relay -- +map relay",
 	)
-	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "rendertest", "clean"],
-		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, build the map compiler, or delete all builds")
-	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none")
+	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "rendertest", "addcpp", "clean"],
+		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, build the map compiler, add C++ code to a project, or delete all builds")
+	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none. For build and addcpp the project with the C++ code")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
 	parser.add_argument("--no-run", action="store_true", help="only build the editor, the launcher or the renderer test")
@@ -461,7 +525,7 @@ def parse_arguments(arguments):
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
 	args = parser.parse_args(arguments)
-	if args.project and args.command != "run":
+	if args.project and args.command not in ("build", "run", "addcpp"):
 		parser.error(f"{args.command} doesn't need a project")
 	if args.dedicated and args.command == "editor":
 		parser.error("the dedicated server is part of the game build")
@@ -474,7 +538,7 @@ def main():
 		sys.exit("Python 3.8 or newer is needed")
 	args = parse_arguments(sys.argv[1:])
 	commands = {"build": command_build, "run": command_run, "editor": command_editor, "launcher": command_launcher,
-		"mapcompiler": command_mapcompiler, "rendertest": command_rendertest, "clean": command_clean}
+		"mapcompiler": command_mapcompiler, "rendertest": command_rendertest, "addcpp": command_addcpp, "clean": command_clean}
 	try:
 		return commands[args.command](args)
 	except BuildError as error:

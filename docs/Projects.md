@@ -11,6 +11,8 @@ MyGame/
 	source/				source of that library, only for projects with C++ code
 ```
 
+New projects only use scripts. [Cpp.md](./Cpp.md) describes how to add C++ code.
+
 ## Making a project
 
 The [launcher](../neo/tools/launcher/README.md) creates, lists and opens projects: `./build.py launcher`, or

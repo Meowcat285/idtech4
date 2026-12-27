@@ -18,6 +18,10 @@ They were written for _Doom 3_, so the files they mention aren't part of this en
 GUIs of a project go into `content/guis/`. Its [project file](./Projects.md#the-project-file) sets the main menu, and
 its [player](./Projects.md#the-player) sets the HUD.
 
+The engine shows `guis/netmenu.gui` while it connects to a server, if the project has one. `gui::status` is the text to
+show, and the command `abort` cancels the connection. Without this file the engine uses its own message box,
+[`base/guis/msg.gui`](../base/guis/msg.gui).
+
 ## Testing a GUI
 
 `testGUI guis/mygui.gui` in the [console](../Configuration.md#the-console) shows a GUI, and `Esc` closes it. After

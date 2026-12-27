@@ -318,6 +318,8 @@ started with `StartThread` are threads.
 | `int StartThread( function )` | returns the number of the thread |
 | `WaitForThread( thread )`, `KillThread( thread )` | |
 
+A thread that runs a function of an entity ends when the entity is removed.
+
 ### Frame rate
 
 The number of frames per second depends on the display and on `com_engineHz`, and it can change while the game runs.
@@ -331,8 +333,6 @@ void Think() {
 ```
 
 `Wait( seconds )` takes the same time at any rate.
-
-A thread that runs a function of an entity ends when the entity is removed.
 
 ## Errors
 
