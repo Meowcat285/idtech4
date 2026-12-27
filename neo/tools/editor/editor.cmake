@@ -42,6 +42,8 @@ set(src_editor
 	tools/editor/AssetReferences.h
 	tools/editor/ClassBox.cpp
 	tools/editor/ClassBox.h
+	tools/editor/ListPopup.cpp
+	tools/editor/ListPopup.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
 	tools/editor/DeclDocument.cpp

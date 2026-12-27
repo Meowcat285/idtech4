@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLEDITOR_H__
 #define __DECLEDITOR_H__
 
+#include <QtCore/QPointer>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QWidget>
 
@@ -36,7 +37,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/DeclDocument.h"
 #include "tools/editor/DeclForm.h"
+#include "tools/editor/ListPopup.h"
 
+class QFormLayout;
 class QLabel;
 class QPlainTextEdit;
 class QStackedWidget;
@@ -83,7 +86,10 @@ private:
 	bool					updating;
 	blockPath_t				blockPath;
 
-	QLabel *				title;
+	QFormLayout *			header;
+	QLineEdit *				nameField;
+	QLineEdit *				fileField;
+	QLabel *				status;
 	QLabel *				note;
 	QLabel *				errorLabel;
 	QToolButton *			formButton;
@@ -110,7 +116,11 @@ private:
 /*
 ===============================================================================
 
-	All decls that are open, with a tab for each one.
+	All decls that are open, with a tab for each one and a toolbar for the one in
+	front.
+
+	While it's locked, every decl opens in a new tab. Otherwise it takes the place of
+	the one in front.
 
 ===============================================================================
 */
@@ -126,6 +136,11 @@ public:
 	idDeclEditor *			Current() const;
 	int						NumOpen() const;
 	idDeclEditor *			Editor( int index ) const;
+
+	void					SetLocked( bool lock );
+	bool					IsLocked() const { return locked; }
+							// a list of all decls to open one
+	void					OpenWithList();
 
 							// these return false if the user has to do something first
 	bool					Save( idDeclEditor *editor );
@@ -156,13 +171,27 @@ public:
 							// shows a question. The self test has its own answers
 	std::function<QMessageBox::StandardButton( const QString &question, QMessageBox::StandardButtons buttons )>	ask;
 
+	// for the self test
+	QPointer<idListPopup>	popup;
+
 private:
 	const idAssetList &		assets;
 	idAssetPicker *			picker;
 	QString					projectContent;
 	QStackedWidget *		pages;
 	QTabWidget *			tabs;
+	bool					locked;
+	QToolButton *			openButton;
+	QToolButton *			saveButton;
+	QToolButton *			saveAllButton;
+	QToolButton *			showButton;
+	QToolButton *			undoButton;
+	QToolButton *			redoButton;
+	QToolButton *			lockButton;
 
+	QWidget *				CreateToolBar();
+	void					UpdateToolBar();
+	void					Changed();
 	void					UpdateTab( idDeclEditor *editor );
 };
 

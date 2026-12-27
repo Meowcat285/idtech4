@@ -26,147 +26,13 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#include <QtCore/QCoreApplication>
-#include <QtGui/QKeyEvent>
-#include <QtGui/QScreen>
-#include <QtWidgets/QHeaderView>
-#include <QtWidgets/QLineEdit>
-#include <QtWidgets/QTreeWidget>
-#include <QtWidgets/QVBoxLayout>
+#include <QtGui/QWheelEvent>
 
 #include "tools/editor/ClassBox.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/style/EditorStyle.h"
 
 #include <algorithm>
-
-static const int POPUP_WIDTH	= 420;
-static const int POPUP_HEIGHT	= 360;
-
-/*
-================
-idClassPopup::idClassPopup
-================
-*/
-idClassPopup::idClassPopup( const QString &current, QWidget *parent ) : QFrame( parent, Qt::Popup ) {
-	setAttribute( Qt::WA_DeleteOnClose );
-	// so that another click on the box closes the list instead of opening it again
-	setAttribute( Qt::WA_NoMouseReplay );
-	setFrameShape( QFrame::StyledPanel );
-
-	search = CreateSearchField( "Search classes" );
-	search->installEventFilter( this );
-	list = new QTreeWidget;
-	list->setHeaderLabels( { "Class", "Inherits from", "Made in" } );
-	list->setRootIsDecorated( false );
-	list->setUniformRowHeights( true );
-	list->setFocusPolicy( Qt::NoFocus );
-	list->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
-	list->setAccessibleName( "Classes" );
-
-	QTreeWidgetItem *		selected = NULL;
-	editorClass_t			entityClass;
-	QVector<QStringList>	classes;
-	for ( int i = 0; editorEngine->GetEntityClass( i, entityClass ); i++ ) {
-		classes.append( { QString::fromUtf8( entityClass.name ), QString::fromUtf8( entityClass.baseName ), entityClass.isScript ? "Script" : "C++" } );
-	}
-	std::sort( classes.begin(), classes.end(), []( const QStringList &a, const QStringList &b ) {
-		// the ones from scripts first
-		return a[2] != b[2] ? a[2] > b[2] : a[0].compare( b[0], Qt::CaseInsensitive ) < 0;
-	} );
-	for ( const QStringList &columns : classes ) {
-		QTreeWidgetItem *item = new QTreeWidgetItem( list, columns );
-		if ( columns[0] == current ) {
-			selected = item;
-		}
-	}
-	list->header()->setStretchLastSection( true );
-	list->setColumnWidth( 0, 185 );
-	list->setColumnWidth( 1, 150 );
-
-	QVBoxLayout *layout = new QVBoxLayout( this );
-	layout->setContentsMargins( 4, 4, 4, 4 );
-	layout->addWidget( search );
-	layout->addWidget( list, 1 );
-	setFocusProxy( search );
-	resize( POPUP_WIDTH, POPUP_HEIGHT );
-
-	connect( search, &QLineEdit::textChanged, this, [this]() { Filter(); } );
-	connect( list, &QTreeWidget::itemClicked, this, [this]() { PickCurrent(); } );
-	if ( selected ) {
-		list->setCurrentItem( selected );
-		list->scrollToItem( selected, QAbstractItemView::PositionAtCenter );
-	}
-}
-
-/*
-================
-idClassPopup::Filter
-================
-*/
-void idClassPopup::Filter() {
-	QTreeWidgetItem *	first = NULL;
-	const QString		text = search->text().trimmed();
-
-	for ( int i = 0; i < list->topLevelItemCount(); i++ ) {
-		QTreeWidgetItem *item = list->topLevelItem( i );
-		// the base class too, so that all kinds of movers can be found with the name of one
-		const bool visible = item->text( 0 ).contains( text, Qt::CaseInsensitive ) || item->text( 1 ).contains( text, Qt::CaseInsensitive );
-		item->setHidden( !visible );
-		// a class with the name itself is more likely than one that inherits from it
-		if ( visible && ( !first || ( item->text( 0 ).contains( text, Qt::CaseInsensitive ) && !first->text( 0 ).contains( text, Qt::CaseInsensitive ) ) ) ) {
-			first = item;
-		}
-	}
-	list->setCurrentItem( first );
-}
-
-/*
-================
-idClassPopup::PickCurrent
-================
-*/
-void idClassPopup::PickCurrent() {
-	const QTreeWidgetItem *item = list->currentItem();
-
-	if ( !item || item->isHidden() ) {
-		return;
-	}
-	const QString name = item->text( 0 );
-	const auto pick = onPick;
-	// the form with the box can be made again after this
-	close();
-	if ( pick ) {
-		pick( name );
-	}
-}
-
-/*
-================
-idClassPopup::eventFilter
-
-The search keeps the focus, but moves through the list
-================
-*/
-bool idClassPopup::eventFilter( QObject *object, QEvent *event ) {
-	if ( object == search && event->type() == QEvent::KeyPress ) {
-		switch ( static_cast<QKeyEvent *>( event )->key() ) {
-			case Qt::Key_Up:
-			case Qt::Key_Down:
-			case Qt::Key_PageUp:
-			case Qt::Key_PageDown:
-				QCoreApplication::sendEvent( list, event );
-				return true;
-			case Qt::Key_Return:
-			case Qt::Key_Enter:
-				PickCurrent();
-				return true;
-			default:
-				break;
-		}
-	}
-	return QFrame::eventFilter( object, event );
-}
 
 /*
 ================
@@ -208,24 +74,27 @@ idClassBox::showPopup
 ================
 */
 void idClassBox::showPopup() {
+	editorClass_t		entityClass;
+	QList<QStringList>	classes;
+
 	if ( popup ) {
 		return;
 	}
-	popup = new idClassPopup( itemText( 0 ), this );
-	popup->onPick = onPick;
-
-	// below the box, or above it if there isn't enough space
-	const QRect available = screen()->availableGeometry();
-	popup->resize( qMax( width(), POPUP_WIDTH ), POPUP_HEIGHT );
-	QPoint position = mapToGlobal( QPoint( width() - popup->width(), height() ) );
-	if ( position.y() + popup->height() > available.bottom() ) {
-		position.setY( mapToGlobal( QPoint( 0, 0 ) ).y() - popup->height() );
+	for ( int i = 0; editorEngine->GetEntityClass( i, entityClass ); i++ ) {
+		classes.append( { QString::fromUtf8( entityClass.name ), QString::fromUtf8( entityClass.baseName ), entityClass.isScript ? "Script" : "C++" } );
 	}
-	position.setX( qBound( available.left(), position.x(), qMax( available.left(), available.right() - popup->width() ) ) );
-	position.setY( qMax( available.top(), position.y() ) );
-	popup->move( position );
-	popup->show();
-	popup->search->setFocus();
+	std::sort( classes.begin(), classes.end(), []( const QStringList &a, const QStringList &b ) {
+		// the ones from scripts first
+		return a[2] != b[2] ? a[2] > b[2] : a[0].compare( b[0], Qt::CaseInsensitive ) < 0;
+	} );
+	popup = new idListPopup( "Search classes", { "Class", "Inherits from", "Made in" }, { 185, 150 }, classes, this );
+	popup->onPick = [this]( const QStringList &columns ) {
+		if ( onPick ) {
+			onPick( columns[0] );
+		}
+	};
+	popup->Select( itemText( 0 ) );
+	popup->ShowAt( this );
 }
 
 /*

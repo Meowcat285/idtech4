@@ -31,44 +31,16 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtCore/QPointer>
 #include <QtWidgets/QComboBox>
-#include <QtWidgets/QFrame>
 
 #include <functional>
 
-class QLineEdit;
-class QTreeWidget;
+#include "tools/editor/ListPopup.h"
 
 /*
 ===============================================================================
 
-	The list of all classes that an entityDef can have, with a search. Classes from
-	scripts come first.
-
-===============================================================================
-*/
-
-class idClassPopup : public QFrame {
-public:
-							idClassPopup( const QString &current, QWidget *parent );
-
-	std::function<void( const QString &name )>	onPick;
-
-	// for the self test
-	QLineEdit *				search;
-	QTreeWidget *			list;
-	void					PickCurrent();
-
-protected:
-	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
-
-private:
-	void					Filter();
-};
-
-/*
-===============================================================================
-
-	Shows a class, and opens the list when it's clicked.
+	Shows the class of an entityDef, and opens a list of all classes that it can have
+	when it's clicked. Classes from scripts come first.
 
 ===============================================================================
 */
@@ -85,7 +57,7 @@ public:
 
 	// for the self test
 	bool					IsKnown() const { return known; }
-	QPointer<idClassPopup>	popup;
+	QPointer<idListPopup>	popup;
 
 protected:
 	virtual void			wheelEvent( QWheelEvent *event ) override;
