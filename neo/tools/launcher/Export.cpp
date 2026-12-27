@@ -131,16 +131,16 @@ The engine can only load compiled maps
 */
 static bool CheckMaps( const QString &content, const QString &startMap, QStringList &warnings, QString &error ) {
 	const QDir		maps( content + "/maps" );
-	QDirIterator	it( maps.path(), { "*.map" }, QDir::Files, QDirIterator::Subdirectories );
+	QDirIterator	it( maps.path(), { "*.level" }, QDir::Files, QDirIterator::Subdirectories );
 	QStringList		missing;
 
-	if ( !startMap.isEmpty() && !maps.exists( startMap + ".map" ) ) {
+	if ( !startMap.isEmpty() && !maps.exists( startMap + ".level" ) ) {
 		error = QString( "The start map %1 doesn't exist." ).arg( startMap );
 		return false;
 	}
 	while ( it.hasNext() ) {
 		QString name = maps.relativeFilePath( it.next() );
-		name.chop( 4 );
+		name.chop( 6 );
 		if ( maps.exists( name + ".proc" ) && maps.exists( name + ".cm" ) ) {
 			continue;
 		}

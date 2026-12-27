@@ -29,31 +29,72 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "framework/File.h"
 #include "framework/FileSystem.h"
+#include "framework/Common.h"
+#include "idlib/DeclBlock.h"
+#include "idlib/containers/HashIndex.h"
+#include "idlib/hashing/CRC32.h"
 
 #include "idlib/MapFile.h"
 
+#include <random>
+
 /*
 ===============
-FloatCRC
+AppendFloats
+
+Writes the shortest text that gives the same number again
 ===============
 */
-ID_INLINE unsigned int FloatCRC( float f ) {
-	return *(unsigned int *)&f;
+static void AppendFloats( idStr &text, const float *values, int num ) {
+	char	buffer[32];
+
+	for ( int i = 0; i < num; i++ ) {
+		// there is no reason to keep the sign of a zero
+		const float value = ( values[i] == 0.0f ) ? 0.0f : values[i];
+
+		for ( int precision = 6; precision <= 9; precision++ ) {
+			idStr::snPrintf( buffer, sizeof( buffer ), "%.*g", precision, value );
+			if ( (float)atof( buffer ) == value ) {
+				break;
+			}
+		}
+		if ( text.Length() ) {
+			text += " ";
+		}
+		text += buffer;
+	}
 }
 
 /*
 ===============
-StringCRC
+ParseFloats
+
+Returns the text after the numbers, or NULL if there aren't enough
 ===============
 */
-ID_INLINE unsigned int StringCRC( const char *str ) {
-	unsigned int i, crc;
+static const char *ParseFloats( const char *text, float *values, int num ) {
+	for ( int i = 0; i < num; i++ ) {
+		char *end;
 
-	crc = 0;
-	for ( i = 0; str[i]; i++ ) {
-		crc ^= str[i] << (i & 3);
+		values[i] = (float)strtod( text, &end );
+		if ( end == text ) {
+			return NULL;
+		}
+		text = end;
 	}
-	return crc;
+	while ( *text == ' ' ) {
+		text++;
+	}
+	return text;
+}
+
+/*
+===============
+BlockWarning
+===============
+*/
+static void BlockWarning( const char *fileName, int line, const char *problem ) {
+	idLib::common->Warning( "file %s, line %d: %s", fileName, line, problem );
 }
 
 /*
@@ -215,34 +256,86 @@ idMapPatch *idMapPatch::Parse( idLexer &src, const idVec3 &origin, bool patchDef
 
 /*
 ============
-idMapPatch::Write
+idMapPatch::FromBlock
 ============
 */
-bool idMapPatch::Write( idFile *fp, int primitiveNum, const idVec3 &origin ) const {
-	int i, j;
-	const idDrawVert *v;
+idMapPatch *idMapPatch::FromBlock( const idDeclBlock &block, const char *fileName ) {
+	float	size[2], subdivisions[2], v[5];
+	int		numVerts = 0;
 
-	if ( GetExplicitlySubdivided() ) {
-		fp->WriteFloatString( "// primitive %d\n{\n patchDef3\n {\n", primitiveNum );
-		fp->WriteFloatString( "  \"%s\"\n  ( %d %d %d %d 0 0 0 )\n", GetMaterial(), GetWidth(), GetHeight(), GetHorzSubdivisions(), GetVertSubdivisions());
-	} else {
-		fp->WriteFloatString( "// primitive %d\n{\n patchDef2\n {\n", primitiveNum );
-		fp->WriteFloatString( "  \"%s\"\n  ( %d %d 0 0 0 )\n", GetMaterial(), GetWidth(), GetHeight());
+	if ( block.GetFloats( "size", size, 2 ) != 2 || size[0] < 1.0f || size[1] < 1.0f || size[0] > 1024.0f || size[1] > 1024.0f ) {
+		BlockWarning( fileName, block.GetLine(), "a patch needs a valid size" );
+		return NULL;
 	}
 
-	fp->WriteFloatString( "  (\n" );
-	for ( i = 0; i < GetWidth(); i++ ) {
-		fp->WriteFloatString( "   ( " );
-		for ( j = 0; j < GetHeight(); j++ ) {
-			v = &verts[ j * GetWidth() + i ];
-			fp->WriteFloatString( " ( %f %f %f %f %f )", v->xyz[0] + origin[0],
-								v->xyz[1] + origin[1], v->xyz[2] + origin[2], v->st[0], v->st[1] );
+	idMapPatch *patch = new idMapPatch( (int)size[0], (int)size[1] );
+	patch->SetSize( (int)size[0], (int)size[1] );
+
+	for ( int i = 0; i < block.NumValues(); i++ ) {
+		const declValue_t &value = block.GetValue( i );
+
+		if ( !value.key.Icmp( "vertex" ) ) {
+			if ( numVerts >= patch->GetNumVertices() || !ParseFloats( value.value, v, 5 ) ) {
+				BlockWarning( fileName, value.line, "too many vertices for the size of the patch, or not five numbers" );
+				delete patch;
+				return NULL;
+			}
+			idDrawVert &vert = (*patch)[ numVerts++ ];
+			vert.xyz.Set( v[0], v[1], v[2] );
+			vert.st.Set( v[3], v[4] );
+		} else if ( !value.key.Icmp( "id" ) ) {
+			patch->id = value.value;
+		} else if ( !value.key.Icmp( "material" ) ) {
+			patch->SetMaterial( value.value );
+		} else if ( value.key.Icmp( "size" ) != 0 && value.key.Icmp( "subdivisions" ) != 0 ) {
+			patch->epairs.Set( value.key, value.value );
 		}
-		fp->WriteFloatString( " )\n" );
 	}
-	fp->WriteFloatString( "  )\n }\n}\n" );
+	if ( numVerts != patch->GetNumVertices() ) {
+		BlockWarning( fileName, block.GetLine(), "not enough vertices for the size of the patch" );
+		delete patch;
+		return NULL;
+	}
+	if ( block.GetFloats( "subdivisions", subdivisions, 2 ) == 2 ) {
+		patch->SetHorzSubdivisions( (int)subdivisions[0] );
+		patch->SetVertSubdivisions( (int)subdivisions[1] );
+		patch->SetExplicitlySubdivided( true );
+	}
+	return patch;
+}
 
-	return true;
+/*
+============
+idMapPatch::ToBlock
+============
+*/
+void idMapPatch::ToBlock( idDeclBlock &block ) const {
+	block.AddValue( "id", id );
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		block.AddValue( epairs.GetKeyVal( i )->GetKey(), epairs.GetKeyVal( i )->GetValue() );
+	}
+	block.AddValue( "material", GetMaterial() );
+	block.AddValue( "size", va( "%d %d", GetWidth(), GetHeight() ) );
+	if ( GetExplicitlySubdivided() ) {
+		block.AddValue( "subdivisions", va( "%d %d", GetHorzSubdivisions(), GetVertSubdivisions() ) );
+	}
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		idStr text;
+		AppendFloats( text, verts[i].xyz.ToFloatPtr(), 3 );
+		AppendFloats( text, verts[i].st.ToFloatPtr(), 2 );
+		block.AddValue( "vertex", text );
+	}
+}
+
+/*
+============
+idMapPatch::Translate
+============
+*/
+void idMapPatch::Translate( const idVec3 &translation ) {
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		verts[i].xyz += translation;
+	}
 }
 
 /*
@@ -251,19 +344,16 @@ idMapPatch::GetGeometryCRC
 ===============
 */
 unsigned int idMapPatch::GetGeometryCRC( void ) const {
-	int i, j;
+	const int info[4] = { GetWidth(), GetHeight(), GetHorzSubdivisions(), GetVertSubdivisions() };
 	unsigned int crc;
 
-	crc = GetHorzSubdivisions() ^ GetVertSubdivisions();
-	for ( i = 0; i < GetWidth(); i++ ) {
-		for ( j = 0; j < GetHeight(); j++ ) {
-			crc ^= FloatCRC( verts[j * GetWidth() + i].xyz.x );
-			crc ^= FloatCRC( verts[j * GetWidth() + i].xyz.y );
-			crc ^= FloatCRC( verts[j * GetWidth() + i].xyz.z );
-		}
+	CRC32_InitChecksum( crc );
+	CRC32_UpdateChecksum( crc, info, sizeof( info ) );
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		CRC32_UpdateChecksum( crc, verts[i].xyz.ToFloatPtr(), sizeof( idVec3 ) );
 	}
-
-	crc ^= StringCRC( GetMaterial() );
+	CRC32_UpdateChecksum( crc, GetMaterial(), strlen( GetMaterial() ) );
+	CRC32_FinishChecksum( crc );
 
 	return crc;
 }
@@ -478,33 +568,78 @@ idMapBrush *idMapBrush::ParseQ3( idLexer &src, const idVec3 &origin ) {
 
 /*
 ============
-idMapBrush::Write
+idMapBrush::FromBlock
 ============
 */
-bool idMapBrush::Write( idFile *fp, int primitiveNum, const idVec3 &origin ) const {
-	int i;
-	idMapBrushSide *side;
+idMapBrush *idMapBrush::FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName ) {
+	float v[10];
 
-	fp->WriteFloatString( "// primitive %d\n{\n brushDef3\n {\n", primitiveNum );
+	idMapBrush *brush = new idMapBrush();
 
-	// write brush epairs
-	for ( i = 0; i < epairs.GetNumKeyVals(); i++) {
-		fp->WriteFloatString( "  \"%s\" \"%s\"\n", epairs.GetKeyVal(i)->GetKey().c_str(), epairs.GetKeyVal(i)->GetValue().c_str());
+	for ( int i = 0; i < block.NumValues(); i++ ) {
+		const declValue_t &value = block.GetValue( i );
+
+		if ( !value.key.Icmp( "side" ) ) {
+			const char *material = ParseFloats( value.value, v, 10 );
+			if ( !material || !material[0] ) {
+				BlockWarning( fileName, value.line, "the side of a brush needs ten numbers and a material" );
+				delete brush;
+				return NULL;
+			}
+			idMapBrushSide *side = new idMapBrushSide();
+			side->plane.SetNormal( idVec3( v[0], v[1], v[2] ) );
+			side->plane[3] = v[3];
+			side->texMat[0].Set( v[4], v[5], v[6] );
+			side->texMat[1].Set( v[7], v[8], v[9] );
+			side->material = material;
+			side->origin = textureOrigin;
+			brush->AddSide( side );
+		} else if ( !value.key.Icmp( "id" ) ) {
+			brush->id = value.value;
+		} else {
+			brush->epairs.Set( value.key, value.value );
+		}
 	}
+	return brush;
+}
 
-	// write brush sides
-	for ( i = 0; i < GetNumSides(); i++ ) {
-		side = GetSide( i );
-		fp->WriteFloatString( "  ( %f %f %f %f ) ", side->plane[0], side->plane[1], side->plane[2], side->plane[3] );
-		fp->WriteFloatString( "( ( %f %f %f ) ( %f %f %f ) ) \"%s\" 0 0 0\n",
-							side->texMat[0][0], side->texMat[0][1], side->texMat[0][2],
-								side->texMat[1][0], side->texMat[1][1], side->texMat[1][2],
-									side->material.c_str() );
+/*
+============
+idMapBrush::ToBlock
+============
+*/
+void idMapBrush::ToBlock( idDeclBlock &block ) const {
+	block.AddValue( "id", id );
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		block.AddValue( epairs.GetKeyVal( i )->GetKey(), epairs.GetKeyVal( i )->GetValue() );
 	}
+	for ( int i = 0; i < GetNumSides(); i++ ) {
+		const idMapBrushSide *side = GetSide( i );
+		idStr text;
 
-	fp->WriteFloatString( " }\n}\n" );
+		AppendFloats( text, side->plane.ToFloatPtr(), 4 );
+		AppendFloats( text, side->texMat[0].ToFloatPtr(), 3 );
+		AppendFloats( text, side->texMat[1].ToFloatPtr(), 3 );
+		text += " ";
+		text += side->material;
+		block.AddValue( "side", text );
+	}
+}
 
-	return true;
+/*
+============
+idMapBrush::Translate
+
+The textures move with the brush
+============
+*/
+void idMapBrush::Translate( const idVec3 &translation ) {
+	for ( int i = 0; i < GetNumSides(); i++ ) {
+		idMapBrushSide *side = GetSide( i );
+
+		side->plane[3] -= side->plane.Normal() * translation;
+		side->origin -= translation;
+	}
 }
 
 /*
@@ -513,18 +648,15 @@ idMapBrush::GetGeometryCRC
 ===============
 */
 unsigned int idMapBrush::GetGeometryCRC( void ) const {
-	int i, j;
-	idMapBrushSide *mapSide;
 	unsigned int crc;
 
-	crc = 0;
-	for ( i = 0; i < GetNumSides(); i++ ) {
-		mapSide = GetSide(i);
-		for ( j = 0; j < 4; j++ ) {
-			crc ^= FloatCRC( mapSide->GetPlane()[j] );
-		}
-		crc ^= StringCRC( mapSide->GetMaterial() );
+	CRC32_InitChecksum( crc );
+	for ( int i = 0; i < GetNumSides(); i++ ) {
+		const idMapBrushSide *mapSide = GetSide( i );
+		CRC32_UpdateChecksum( crc, mapSide->GetPlane().ToFloatPtr(), 4 * sizeof( float ) );
+		CRC32_UpdateChecksum( crc, mapSide->GetMaterial(), strlen( mapSide->GetMaterial() ) );
 	}
+	CRC32_FinishChecksum( crc );
 
 	return crc;
 }
@@ -639,40 +771,124 @@ idMapEntity *idMapEntity::Parse( idLexer &src, bool worldSpawn, float version ) 
 
 /*
 ============
-idMapEntity::Write
+idMapEntity::FromBlock
 ============
 */
-bool idMapEntity::Write( idFile *fp, int entityNum ) const {
-	int i;
-	idMapPrimitive *mapPrim;
-	idVec3 origin;
+idMapEntity *idMapEntity::FromBlock( const idDeclBlock &block, const char *fileName ) {
+	idMapEntity *mapEnt = new idMapEntity();
 
-	fp->WriteFloatString( "// entity %d\n{\n", entityNum );
-
-	// write entity epairs
-	for ( i = 0; i < epairs.GetNumKeyVals(); i++) {
-		fp->WriteFloatString( "\"%s\" \"%s\"\n", epairs.GetKeyVal(i)->GetKey().c_str(), epairs.GetKeyVal(i)->GetValue().c_str());
+	if ( block.GetName()[0] ) {
+		mapEnt->epairs.Set( "name", block.GetName() );
 	}
+	for ( int i = 0; i < block.NumValues(); i++ ) {
+		const declValue_t &value = block.GetValue( i );
 
-	epairs.GetVector( "origin", "0 0 0", origin );
-
-	// write pritimives
-	for ( i = 0; i < GetNumPrimitives(); i++ ) {
-		mapPrim = GetPrimitive( i );
-
-		switch( mapPrim->GetType() ) {
-			case idMapPrimitive::TYPE_BRUSH:
-				static_cast<idMapBrush*>(mapPrim)->Write( fp, i, origin );
-				break;
-			case idMapPrimitive::TYPE_PATCH:
-				static_cast<idMapPatch*>(mapPrim)->Write( fp, i, origin );
-				break;
+		if ( !value.key.Icmp( "id" ) ) {
+			mapEnt->id = value.value;
+		} else {
+			mapEnt->epairs.Set( value.key, value.value );
 		}
 	}
 
-	fp->WriteFloatString( "}\n" );
+	const idVec3 origin = mapEnt->epairs.GetVector( "origin" );
 
-	return true;
+	for ( int i = 0; i < block.NumBlocks(); i++ ) {
+		const idDeclBlock &child = block.GetBlock( i );
+		idMapPrimitive *primitive = NULL;
+
+		if ( !idStr::Icmp( child.GetType(), "brush" ) ) {
+			primitive = idMapBrush::FromBlock( child, origin, fileName );
+		} else if ( !idStr::Icmp( child.GetType(), "patch" ) ) {
+			primitive = idMapPatch::FromBlock( child, fileName );
+		} else {
+			BlockWarning( fileName, child.GetLine(), va( "an entity can't have a block '%s'", child.GetType() ) );
+		}
+		if ( !primitive ) {
+			delete mapEnt;
+			return NULL;
+		}
+		mapEnt->AddPrimitive( primitive );
+	}
+	return mapEnt;
+}
+
+/*
+============
+PrimitiveToBlock
+============
+*/
+static void PrimitiveToBlock( const idMapPrimitive *primitive, idDeclBlock &parent ) {
+	switch( primitive->GetType() ) {
+		case idMapPrimitive::TYPE_BRUSH:
+			static_cast<const idMapBrush *>( primitive )->ToBlock( parent.AddBlock( "brush", "" ) );
+			break;
+		case idMapPrimitive::TYPE_PATCH:
+			static_cast<const idMapPatch *>( primitive )->ToBlock( parent.AddBlock( "patch", "" ) );
+			break;
+	}
+}
+
+/*
+============
+idMapEntity::ToBlock
+============
+*/
+void idMapEntity::ToBlock( idDeclBlock &block ) const {
+	block.SetName( epairs.GetString( "name" ) );
+	block.AddValue( "id", id );
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = epairs.GetKeyVal( i );
+		if ( kv->GetKey().Icmp( "name" ) != 0 && kv->GetKey().Icmp( "id" ) != 0 ) {
+			block.AddValue( kv->GetKey(), kv->GetValue() );
+		}
+	}
+	for ( int i = 0; i < GetNumPrimitives(); i++ ) {
+		PrimitiveToBlock( GetPrimitive( i ), block );
+	}
+}
+
+/*
+============
+idMapEntity::Translate
+============
+*/
+void idMapEntity::Translate( const idVec3 &translation ) {
+	idVec3 v;
+
+	if ( translation == vec3_origin ) {
+		return;
+	}
+
+	idStr origin;
+	v = epairs.GetVector( "origin" ) + translation;
+	AppendFloats( origin, v.ToFloatPtr(), 3 );
+	epairs.Set( "origin", origin );
+
+	if ( epairs.GetVector( "light_origin", "", v ) ) {
+		idStr lightOrigin;
+		v += translation;
+		AppendFloats( lightOrigin, v.ToFloatPtr(), 3 );
+		epairs.Set( "light_origin", lightOrigin );
+	}
+
+	// the points of a curve aren't relative to the entity: "3 ( x y z x y z x y z )"
+	const idKeyValue *kv = epairs.MatchPrefix( "curve_" );
+	if ( kv ) {
+		const idStr key = kv->GetKey();
+		const idStr oldCurve = kv->GetValue();
+		idStr curve;
+		const int numPoints = atoi( oldCurve );
+		const char *text = strchr( oldCurve, '(' );
+
+		for ( int i = 0; i < numPoints && text; i++ ) {
+			text = ParseFloats( text + ( i == 0 ), v.ToFloatPtr(), 3 );
+			v += translation;
+			AppendFloats( curve, v.ToFloatPtr(), 3 );
+		}
+		if ( text ) {
+			epairs.Set( key, va( "%d ( %s )", numPoints, curve.c_str() ) );
+		}
+	}
 }
 
 /*
@@ -690,81 +906,327 @@ idMapEntity::GetGeometryCRC
 ===============
 */
 unsigned int idMapEntity::GetGeometryCRC( void ) const {
-	int i;
 	unsigned int crc;
-	idMapPrimitive	*mapPrim;
 
-	crc = 0;
-	for ( i = 0; i < GetNumPrimitives(); i++ ) {
-		mapPrim = GetPrimitive( i );
+	CRC32_InitChecksum( crc );
+	for ( int i = 0; i < GetNumPrimitives(); i++ ) {
+		const idMapPrimitive *mapPrim = GetPrimitive( i );
+		unsigned int primitiveCRC = 0;
 
 		switch( mapPrim->GetType() ) {
 			case idMapPrimitive::TYPE_BRUSH:
-				crc ^= static_cast<idMapBrush*>(mapPrim)->GetGeometryCRC();
+				primitiveCRC = static_cast<const idMapBrush *>( mapPrim )->GetGeometryCRC();
 				break;
 			case idMapPrimitive::TYPE_PATCH:
-				crc ^= static_cast<idMapPatch*>(mapPrim)->GetGeometryCRC();
+				primitiveCRC = static_cast<const idMapPatch *>( mapPrim )->GetGeometryCRC();
 				break;
 		}
+		CRC32_UpdateChecksum( crc, &primitiveCRC, sizeof( primitiveCRC ) );
 	}
+	CRC32_FinishChecksum( crc );
 
 	return crc;
 }
 
 /*
 ===============
-idMapFile::Parse
+idMapFile::ReadBlock
 ===============
 */
-bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
-	// no string concatenation for epairs and allow path names for materials
-	idLexer src( LEXFL_NOSTRINGCONCAT | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWPATHNAMES );
-	idToken token;
-	idStr fullName;
-	idMapEntity *mapEnt;
-	int i, j, k;
+bool idMapFile::ReadBlock( const char *fileName, const char *type, idDeclBlock &block ) {
+	char *		buffer;
+	ID_TIME_T	time;
 
-	name = filename;
-	name.StripFileExtension();
-	fullName = name;
-	hasPrimitiveData = false;
-
-	if ( !ignoreRegion ) {
-		// try loading a .reg file first
-		fullName.SetFileExtension( "reg" );
-		src.LoadFile( fullName, osPath );
+	const int length = idLib::fileSystem->ReadFile( fileName, (void **)&buffer, &time );
+	if ( length < 0 ) {
+		idLib::common->Warning( "couldn't read %s", fileName );
+		return false;
 	}
+	const bool valid = block.ParseDecl( buffer, length, fileName, 1 );
+	idLib::fileSystem->FreeFile( buffer );
 
-	if ( !src.IsLoaded() ) {
-		// now try a .map file
-		fullName.SetFileExtension( "map" );
-		src.LoadFile( fullName, osPath );
-		if ( !src.IsLoaded() ) {
-			// didn't get anything at all
+	if ( !valid ) {
+		return false;
+	}
+	if ( idStr::Icmp( block.GetType(), type ) != 0 ) {
+		BlockWarning( fileName, block.GetLine(), va( "expected '%s' and found '%s'", type, block.GetType() ) );
+		return false;
+	}
+	if ( block.GetInt( "version" ) != LEVEL_VERSION ) {
+		idLib::common->Warning( "%s has version %d, but this engine reads version %d", fileName, block.GetInt( "version" ), LEVEL_VERSION );
+		return false;
+	}
+	if ( time > fileTime ) {
+		fileTime = time;
+	}
+	return true;
+}
+
+/*
+===============
+IsSectionName
+
+They are the names of files and in front of the names of entities
+===============
+*/
+static bool IsSectionName( const char *name ) {
+	for ( int i = 0; name[i]; i++ ) {
+		if ( !idStr::CharIsAlpha( name[i] ) && !idStr::CharIsNumeric( name[i] ) && name[i] != '_' && name[i] != '-' ) {
 			return false;
 		}
 	}
+	return name[0] != '\0';
+}
 
-	version = OLD_MAP_VERSION;
-	fileTime = src.GetFileTime();
-	entities.DeleteContents( true );
-
-	if ( src.CheckTokenString( "Version" ) ) {
-		src.ReadTokenOnLine( &token );
-		version = token.GetFloatValue();
-	}
-
-	while( 1 ) {
-		mapEnt = idMapEntity::Parse( src, ( entities.Num() == 0 ), version );
-		if ( !mapEnt ) {
-			break;
+/*
+===============
+FindName
+===============
+*/
+static int FindName( const idHashIndex &hash, const idStrList &names, const char *name ) {
+	for ( int i = hash.First( hash.GenerateKey( name, false ) ); i != -1; i = hash.Next( i ) ) {
+		if ( names[i].Icmp( name ) == 0 ) {
+			return i;
 		}
-		entities.Append( mapEnt );
+	}
+	return -1;
+}
+
+/*
+===============
+idMapFile::RenameEntities
+
+Puts the prefix in front of these names, and changes everything in the entities that refers to them
+===============
+*/
+void idMapFile::RenameEntities( int first, int last, const idStrList &names, const char *prefix ) {
+	idHashIndex hash;
+
+	for ( int i = 0; i < names.Num(); i++ ) {
+		hash.Add( hash.GenerateKey( names[i], false ), i );
+	}
+	for ( int i = first; i < last; i++ ) {
+		idDict &epairs = entities[i]->epairs;
+
+		for ( int j = 0; j < epairs.GetNumKeyVals(); j++ ) {
+			const idKeyValue *kv = epairs.GetKeyVal( j );
+
+			// a light can have the name "light"
+			if ( kv->GetKey().Icmp( "classname" ) == 0 || FindName( hash, names, kv->GetValue() ) == -1 ) {
+				continue;
+			}
+			const idStr key = kv->GetKey();
+			const idStr value = idStr( prefix ) + kv->GetValue();
+			epairs.Set( key, value );
+		}
+	}
+}
+
+/*
+===============
+idMapFile::ParseSection
+===============
+*/
+bool idMapFile::ParseSection( const char *fileName, const idVec3 &origin, int section ) {
+	idDeclBlock block;
+
+	if ( !ReadBlock( fileName, "section", block ) ) {
+		return false;
+	}
+	for ( int i = 0; i < block.NumValues(); i++ ) {
+		if ( block.GetValue( i ).key.Icmp( "version" ) != 0 ) {
+			BlockWarning( fileName, block.GetValue( i ).line, va( "unknown key '%s'", block.GetValue( i ).key.c_str() ) );
+		}
+	}
+	for ( int i = 0; i < block.NumBlocks(); i++ ) {
+		const idDeclBlock &child = block.GetBlock( i );
+
+		if ( !idStr::Icmp( child.GetType(), "brush" ) ) {
+			idMapBrush *brush = idMapBrush::FromBlock( child, vec3_origin, fileName );
+			if ( !brush ) {
+				return false;
+			}
+			brush->Translate( origin );
+			brush->section = section;
+			entities[0]->AddPrimitive( brush );
+		} else if ( !idStr::Icmp( child.GetType(), "patch" ) ) {
+			idMapPatch *patch = idMapPatch::FromBlock( child, fileName );
+			if ( !patch ) {
+				return false;
+			}
+			patch->Translate( origin );
+			patch->section = section;
+			entities[0]->AddPrimitive( patch );
+		} else if ( !idStr::Icmp( child.GetType(), "entity" ) ) {
+			idMapEntity *mapEnt = idMapEntity::FromBlock( child, fileName );
+			if ( !mapEnt ) {
+				return false;
+			}
+			if ( !idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "worldspawn" ) ) {
+				BlockWarning( fileName, child.GetLine(), "the keys of the world belong into the settings of the level" );
+				delete mapEnt;
+				return false;
+			}
+			mapEnt->Translate( origin );
+			mapEnt->section = section;
+			entities.Append( mapEnt );
+		} else {
+			BlockWarning( fileName, child.GetLine(), va( "unknown block '%s'", child.GetType() ) );
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+===============
+idMapFile::ParseLevel
+
+parentSection is the section that this level is in, or -1 for the main level
+===============
+*/
+bool idMapFile::ParseLevel( const char *levelName, const idVec3 &origin, int parentSection, idStrList &openLevels ) {
+	idDeclBlock	block;
+	idStrList	sectionNames;
+	idStrList	names;				// of all entities so far
+	idHashIndex	hash;
+	const idStr	fileName = idStr( levelName ) + ".level";
+
+	for ( int i = 0; i < openLevels.Num(); i++ ) {
+		if ( openLevels[i].Icmp( levelName ) == 0 ) {
+			idLib::common->Warning( "%s contains itself", fileName.c_str() );
+			return false;
+		}
+	}
+	openLevels.Append( levelName );
+
+	if ( !ReadBlock( fileName, "level", block ) ) {
+		return false;
+	}
+	for ( int i = 0; i < block.NumValues(); i++ ) {
+		if ( block.GetValue( i ).key.Icmp( "version" ) != 0 ) {
+			BlockWarning( fileName, block.GetValue( i ).line, va( "unknown key '%s'", block.GetValue( i ).key.c_str() ) );
+		}
 	}
 
-	SetGeometryCRC();
+	for ( int i = 0; i < block.NumBlocks(); i++ ) {
+		const idDeclBlock &child = block.GetBlock( i );
 
-	// if the map has a worldspawn
+		if ( !idStr::Icmp( child.GetType(), "settings" ) ) {
+			// only the settings of the main level count
+			for ( int j = 0; j < child.NumValues() && parentSection == -1; j++ ) {
+				entities[0]->epairs.Set( child.GetValue( j ).key, child.GetValue( j ).value );
+			}
+			continue;
+		}
+		if ( idStr::Icmp( child.GetType(), "section" ) != 0 ) {
+			BlockWarning( fileName, child.GetLine(), va( "unknown block '%s'", child.GetType() ) );
+			return false;
+		}
+
+		mapSection_t section;
+		section.name = child.GetName();
+		section.origin.Zero();
+		section.loadByScript = false;
+
+		if ( !IsSectionName( section.name ) ) {
+			BlockWarning( fileName, child.GetLine(), "a section needs a name of letters, numbers, _ and -" );
+			return false;
+		}
+		if ( sectionNames.FindIndex( section.name ) != -1 ) {
+			BlockWarning( fileName, child.GetLine(), va( "there are two sections with the name '%s'", section.name.c_str() ) );
+			return false;
+		}
+		sectionNames.Append( section.name );
+
+		for ( int j = 0; j < child.NumValues(); j++ ) {
+			const declValue_t &value = child.GetValue( j );
+
+			if ( !value.key.Icmp( "id" ) ) {
+				section.id = value.value;
+			} else if ( !value.key.Icmp( "level" ) ) {
+				section.level = value.value;
+				section.level.StripFileExtension();
+			} else if ( !value.key.Icmp( "origin" ) ) {
+				if ( !ParseFloats( value.value, section.origin.ToFloatPtr(), 3 ) ) {
+					BlockWarning( fileName, value.line, "an origin has three numbers" );
+					return false;
+				}
+			} else if ( !value.key.Icmp( "load" ) && ( !value.value.Icmp( "always" ) || !value.value.Icmp( "script" ) ) ) {
+				section.loadByScript = ( value.value.Icmp( "script" ) == 0 );
+			} else {
+				BlockWarning( fileName, value.line, va( "unknown key or value '%s %s'", value.key.c_str(), value.value.c_str() ) );
+			}
+		}
+
+		int sectionNum = parentSection;
+		if ( parentSection == -1 ) {
+			sectionNum = sections.Append( section );
+		}
+		const int firstEntity = entities.Num();
+		const idVec3 sectionOrigin = origin + section.origin;
+
+		if ( section.level.Length() ) {
+			idStrList levelNames;
+
+			if ( !ParseLevel( section.level, sectionOrigin, sectionNum, openLevels ) ) {
+				return false;
+			}
+			// the same level can be there several times, so its entities get the name of the section in front
+			for ( int j = firstEntity; j < entities.Num(); j++ ) {
+				if ( entities[j]->epairs.GetString( "name" )[0] ) {
+					levelNames.Append( entities[j]->epairs.GetString( "name" ) );
+				}
+			}
+			RenameEntities( firstEntity, entities.Num(), levelNames, section.name + "/" );
+		} else {
+			idStrList duplicates;
+
+			if ( !ParseSection( idStr( levelName ) + "/" + section.name + ".section", sectionOrigin, sectionNum ) ) {
+				return false;
+			}
+			// two people can give the same name to something in their sections
+			for ( int j = firstEntity; j < entities.Num(); j++ ) {
+				const char *entityName = entities[j]->epairs.GetString( "name" );
+				if ( entityName[0] && FindName( hash, names, entityName ) != -1 ) {
+					idLib::common->Warning( "%s: '%s' is also in another section, the one in '%s' is now '%s/%s'",
+							fileName.c_str(), entityName, section.name.c_str(), section.name.c_str(), entityName );
+					duplicates.AddUnique( entityName );
+				}
+			}
+			if ( duplicates.Num() ) {
+				RenameEntities( firstEntity, entities.Num(), duplicates, section.name + "/" );
+				if ( parentSection == -1 ) {
+					for ( int j = 0; j < duplicates.Num(); j++ ) {
+						sections[ sectionNum ].renamed.Append( section.name + "/" + duplicates[j] );
+					}
+				}
+			}
+		}
+
+		for ( int j = firstEntity; j < entities.Num(); j++ ) {
+			const char *entityName = entities[j]->epairs.GetString( "name" );
+			if ( entityName[0] ) {
+				hash.Add( hash.GenerateKey( entityName, false ), names.Append( entityName ) );
+			}
+		}
+	}
+
+	openLevels.RemoveIndex( openLevels.Num() - 1 );
+	return true;
+}
+
+/*
+===============
+idMapFile::ApplyWorldSettings
+
+Handles the keys of the world that change the other entities
+===============
+*/
+void idMapFile::ApplyWorldSettings( void ) {
+	idMapEntity *mapEnt;
+	int i, j, k;
+
 	if ( entities.Num() ) {
 
 		// "removeEntities" "classname" can be set in the worldspawn to remove all entities with the given classname
@@ -819,9 +1281,160 @@ bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
 			}
 		}
 	}
+}
+
+/*
+===============
+idMapFile::Parse
+===============
+*/
+bool idMapFile::Parse( const char *filename ) {
+	idStrList openLevels;
+
+	name = filename;
+	name.StripFileExtension();
+	hasPrimitiveData = false;
+	fileTime = 0;
+	entities.DeleteContents( true );
+	sections.Clear();
+
+	idMapEntity *world = new idMapEntity();
+	world->primitives.Resize( 1024, 256 );
+	world->epairs.Set( "classname", "worldspawn" );
+	entities.Append( world );
+
+	if ( !ParseLevel( name, vec3_origin, -1, openLevels ) ) {
+		entities.DeleteContents( true );
+		sections.Clear();
+		return false;
+	}
+
+	SetGeometryCRC();
+	ApplyWorldSettings();
 
 	hasPrimitiveData = true;
 	return true;
+}
+
+/*
+===============
+idMapFile::Import
+===============
+*/
+bool idMapFile::Import( const char *osPath ) {
+	// no string concatenation for epairs and allow path names for materials
+	idLexer src( LEXFL_NOSTRINGCONCAT | LEXFL_NOSTRINGESCAPECHARS | LEXFL_ALLOWPATHNAMES );
+	idToken token;
+	idMapEntity *mapEnt;
+
+	name = osPath;
+	name.StripFileExtension();
+	hasPrimitiveData = false;
+	entities.DeleteContents( true );
+	sections.Clear();
+
+	if ( !src.LoadFile( osPath, true ) ) {
+		return false;
+	}
+	fileTime = src.GetFileTime();
+
+	float version = OLD_MAP_VERSION;
+	if ( src.CheckTokenString( "Version" ) ) {
+		src.ReadTokenOnLine( &token );
+		version = token.GetFloatValue();
+	}
+	while( 1 ) {
+		mapEnt = idMapEntity::Parse( src, ( entities.Num() == 0 ), version );
+		if ( !mapEnt ) {
+			break;
+		}
+		entities.Append( mapEnt );
+	}
+	if ( !entities.Num() || idStr::Icmp( entities[0]->epairs.GetString( "classname" ), "worldspawn" ) != 0 ) {
+		idLib::common->Warning( "%s doesn't start with the worldspawn", osPath );
+		entities.DeleteContents( true );
+		return false;
+	}
+
+	SetGeometryCRC();
+	hasPrimitiveData = true;
+	return true;
+}
+
+/*
+===============
+idMapFile::CompleteIds
+
+Gives an id to everything that has none, or the same as something else because it was copied.
+They start with a letter, so they are never read as a number.
+===============
+*/
+void idMapFile::CompleteIds( void ) {
+	std::random_device	random;
+	idStrList			ids;
+	idHashIndex			hash;
+	idList<idStr *>		all;
+
+	for ( int i = 0; i < sections.Num(); i++ ) {
+		all.Append( &sections[i].id );
+	}
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		if ( entities[i]->section != -1 && sections[ entities[i]->section ].level.Length() ) {
+			// the other level can be there twice
+			continue;
+		}
+		if ( i > 0 ) {
+			all.Append( &entities[i]->id );
+		}
+		for ( int j = 0; j < entities[i]->GetNumPrimitives(); j++ ) {
+			idMapPrimitive *primitive = entities[i]->GetPrimitive( j );
+			if ( primitive->section == -1 || !sections[ primitive->section ].level.Length() ) {
+				all.Append( &primitive->id );
+			}
+		}
+	}
+	for ( int i = 0; i < all.Num(); i++ ) {
+		while( all[i]->Length() == 0 || FindName( hash, ids, *all[i] ) != -1 ) {
+			*all[i] = va( "%08x%08x", (unsigned int)random() | 0xa0000000, (unsigned int)random() );
+		}
+		hash.Add( hash.GenerateKey( *all[i], false ), ids.Append( *all[i] ) );
+	}
+}
+
+/*
+===============
+idMapFile::WriteBlock
+===============
+*/
+bool idMapFile::WriteBlock( const char *fileName, const idDeclBlock &block ) const {
+	idStr	text;
+	char *	buffer;
+
+	block.Write( text );
+
+	const int length = idLib::fileSystem->ReadFile( fileName, (void **)&buffer, NULL );
+	if ( length >= 0 ) {
+		const bool same = ( length == text.Length() && memcmp( buffer, text.c_str(), length ) == 0 );
+		idLib::fileSystem->FreeFile( buffer );
+		if ( same ) {
+			return true;
+		}
+	}
+
+	idLib::common->Printf( "writing %s...\n", fileName );
+
+	idFile *file = idLib::fileSystem->OpenFileWrite( fileName, "fs_devpath" );
+	if ( !file ) {
+		idLib::common->Warning( "Couldn't open %s\n", fileName );
+		return false;
+	}
+	const bool written = ( file->Write( text.c_str(), text.Length() ) == text.Length() );
+	idLib::fileSystem->CloseFile( file );
+
+	if ( !written ) {
+		idLib::common->Warning( "Couldn't write %s\n", fileName );
+	}
+	return written;
 }
 
 /*
@@ -829,37 +1442,117 @@ bool idMapFile::Parse( const char *filename, bool ignoreRegion, bool osPath ) {
 idMapFile::Write
 ============
 */
-bool idMapFile::Write( const char *fileName, const char *ext, bool fromBasePath ) {
-	int i;
-	idStr qpath;
-	idFile *fp;
+bool idMapFile::Write( const char *fileName ) {
+	idStr	levelName = fileName;
+	int		i, j, defaultSection;
 
-	qpath = fileName;
-	qpath.SetFileExtension( ext );
-
-	idLib::common->Printf( "writing %s...\n", qpath.c_str() );
-
-	if ( fromBasePath ) {
-		fp = idLib::fileSystem->OpenFileWrite( qpath, "fs_devpath" );
-	}
-	else {
-		fp = idLib::fileSystem->OpenExplicitFileWrite( qpath );
-	}
-
-	if ( !fp ) {
-		idLib::common->Warning( "Couldn't open %s\n", qpath.c_str() );
+	levelName.StripFileExtension();
+	if ( !entities.Num() ) {
 		return false;
 	}
 
-	fp->WriteFloatString( "Version %f\n", (float) CURRENT_MAP_VERSION );
-
-	for ( i = 0; i < entities.Num(); i++ ) {
-		entities[i]->Write( fp, i );
+	// what the game or an importer added goes to the first section that isn't another level
+	for ( defaultSection = 0; defaultSection < sections.Num(); defaultSection++ ) {
+		if ( !sections[ defaultSection ].level.Length() ) {
+			break;
+		}
+	}
+	if ( defaultSection == sections.Num() ) {
+		mapSection_t section;
+		section.name = "main";
+		section.origin.Zero();
+		section.loadByScript = false;
+		sections.Append( section );
 	}
 
-	idLib::fileSystem->CloseFile( fp );
+	for ( i = 0; i < entities.Num(); i++ ) {
+		if ( i > 0 && entities[i]->section == -1 ) {
+			entities[i]->section = defaultSection;
+		}
+		for ( j = 0; j < entities[i]->GetNumPrimitives(); j++ ) {
+			idMapPrimitive *primitive = entities[i]->GetPrimitive( j );
+			if ( primitive->section == -1 ) {
+				primitive->section = ( i > 0 ) ? entities[i]->section : defaultSection;
+			}
+		}
+	}
+	CompleteIds();
 
-	return true;
+	idDeclBlock level;
+	level.SetType( "level" );
+	level.AddValue( "version", va( "%d", LEVEL_VERSION ) );
+
+	const idDict &settings = entities[0]->epairs;
+	idDeclBlock &settingsBlock = level.AddBlock( "settings", "" );
+	for ( i = 0; i < settings.GetNumKeyVals(); i++ ) {
+		if ( settings.GetKeyVal( i )->GetKey().Icmp( "classname" ) != 0 ) {
+			settingsBlock.AddValue( settings.GetKeyVal( i )->GetKey(), settings.GetKeyVal( i )->GetValue() );
+		}
+	}
+
+	for ( i = 0; i < sections.Num(); i++ ) {
+		const mapSection_t &section = sections[i];
+
+		idDeclBlock &block = level.AddBlock( "section", section.name );
+		block.AddValue( "id", section.id );
+		if ( section.level.Length() ) {
+			block.AddValue( "level", section.level );
+		}
+		if ( section.origin != vec3_origin ) {
+			idStr origin;
+			AppendFloats( origin, section.origin.ToFloatPtr(), 3 );
+			block.AddValue( "origin", origin );
+		}
+		if ( section.loadByScript ) {
+			block.AddValue( "load", "script" );
+		}
+		if ( section.level.Length() ) {
+			continue;
+		}
+
+		idDeclBlock file;
+		file.SetType( "section" );
+		file.SetName( section.name );
+		file.AddValue( "version", va( "%d", LEVEL_VERSION ) );
+
+		for ( j = 0; j < entities[0]->GetNumPrimitives(); j++ ) {
+			idMapPrimitive *primitive = entities[0]->GetPrimitive( j );
+
+			if ( primitive->section != i ) {
+				continue;
+			}
+			if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
+				static_cast<idMapBrush *>( primitive )->Translate( -section.origin );
+				PrimitiveToBlock( primitive, file );
+				static_cast<idMapBrush *>( primitive )->Translate( section.origin );
+			} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
+				static_cast<idMapPatch *>( primitive )->Translate( -section.origin );
+				PrimitiveToBlock( primitive, file );
+				static_cast<idMapPatch *>( primitive )->Translate( section.origin );
+			}
+		}
+		for ( j = 1; j < entities.Num(); j++ ) {
+			if ( entities[j]->section != i ) {
+				continue;
+			}
+			const idDict epairs = entities[j]->epairs;
+
+			for ( int k = 0; k < section.renamed.Num(); k++ ) {
+				for ( int n = 0; n < epairs.GetNumKeyVals(); n++ ) {
+					if ( epairs.GetKeyVal( n )->GetValue().Icmp( section.renamed[k] ) == 0 ) {
+						entities[j]->epairs.Set( epairs.GetKeyVal( n )->GetKey(), section.renamed[k].c_str() + section.name.Length() + 1 );
+					}
+				}
+			}
+			entities[j]->Translate( -section.origin );
+			entities[j]->ToBlock( file.AddBlock( "entity", "" ) );
+			entities[j]->epairs = epairs;
+		}
+		if ( !WriteBlock( levelName + "/" + section.name + ".section", file ) ) {
+			return false;
+		}
+	}
+	return WriteBlock( levelName + ".level", level );
 }
 
 /*
@@ -868,12 +1561,12 @@ idMapFile::SetGeometryCRC
 ===============
 */
 void idMapFile::SetGeometryCRC( void ) {
-	int i;
-
-	geometryCRC = 0;
-	for ( i = 0; i < entities.Num(); i++ ) {
-		geometryCRC ^= entities[i]->GetGeometryCRC();
+	CRC32_InitChecksum( geometryCRC );
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		const unsigned int entityCRC = entities[i]->GetGeometryCRC();
+		CRC32_UpdateChecksum( geometryCRC, &entityCRC, sizeof( entityCRC ) );
 	}
+	CRC32_FinishChecksum( geometryCRC );
 }
 
 /*

@@ -1,0 +1,9 @@
+level {
+	version	1
+	settings {
+		spawnclass	StartMap
+	}
+	section main {
+		id	ea3fc44b369c6b19
+	}
+}

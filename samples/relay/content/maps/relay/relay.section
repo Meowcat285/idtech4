@@ -1,0 +1,149 @@
+section relay {
+	version	1
+	brush {
+		id	e66f9e263ac42a4b
+		side	1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -1360 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/floor
+		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	e6db1e79b74dcacf
+		side	1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -1360 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 256 0.0078125 0 0 0 0.0078125 0 textures/relay/ceiling
+	}
+	brush {
+		id	b8d069371867b63b
+		side	1 0 0 192 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	-1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -1344 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 960 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	a68cb02d1201692a
+		side	1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 192 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 1 0 -1344 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 960 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	ac86a7e980e7f651
+		side	1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -1360 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 1344 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	eaab0f7a8b749739
+		side	1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -960 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	fa6be60d00237fd9
+		side	1 0 0 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -960 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	bf933edfd5c82f15
+		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -960 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	e8435cee2edfb238
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -1248 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 1120 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	aa97d02973bdf2e2
+		side	1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -1200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 1168 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -160 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	entity ring {
+		id	b2350490a1be4938
+		classname	func_rotating
+		origin	0 1184 184
+		model	ring
+		speed	90
+		brush {
+			id	bc708912cac23c50
+			side	1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	-1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+		}
+		brush {
+			id	ffe74e3d84039844
+			side	1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	-1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 1 0 -40 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 -1 0 -40 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+		}
+	}
+	entity relay_dim {
+		id	f56e43ef2d6da0ff
+		classname	light
+		origin	0 1040 200
+		light_radius	300 300 260
+		_color	0.3 0.36 0.48
+	}
+	entity relay_light {
+		id	fed178ace5888e00
+		classname	light
+		origin	0 1100 210
+		light_radius	420 420 320
+		_color	0.4 0.9 1
+		start_off	1
+	}
+	entity finish {
+		id	bd97413fa6ea9336
+		classname	trigger_once
+		origin	0 1184 48
+		call	PowerUp
+		model	finish
+		brush {
+			id	e694026d5ebcc378
+			side	1 0 0 -112 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+			side	-1 0 0 -112 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+			side	0 1 0 -112 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+			side	0 -1 0 -112 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+			side	0 0 1 -48 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+			side	0 0 -1 -48 0.0078125 0 0 0 0.0078125 0 textures/common/trigger
+		}
+	}
+}

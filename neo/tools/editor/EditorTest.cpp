@@ -98,7 +98,7 @@ CreateTestProject
 QString CreateTestProject( const QString &engine, const QString &folder ) {
 	const QDir source( engine + "/samples/relay" );
 
-	QDirIterator it( source.path(), { "*.idproject", "*.def", "*.gui", "*.map", "*.proc", "*.cm", "*.as", "*.mtr", "*.sndshd", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
+	QDirIterator it( source.path(), { "*.idproject", "*.def", "*.gui", "*.level", "*.section", "*.proc", "*.cm", "*.as", "*.mtr", "*.sndshd", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
 	while ( it.hasNext() ) {
 		const QString target = folder + '/' + source.relativeFilePath( it.next() );
 		QDir().mkpath( QFileInfo( target ).path() );
@@ -229,8 +229,8 @@ static void TestBrowser( idEditorWindow &window, const QDir &pictures ) {
 	browser.search->setText( "PIST" );
 	Check( "a search finds assets in all folders below", model.NumAssets() == 1 && model.Asset( model.index( 0, 0 ) )->name == "pistol" );
 	browser.search->clear();
-	browser.typeBox->setCurrentIndex( browser.typeBox->findData( "Map" ) );
-	Check( "a type shows assets in all folders below", model.NumAssets() == 1 && model.Asset( model.index( 0, 0 ) )->name == "relay.map" );
+	browser.typeBox->setCurrentIndex( browser.typeBox->findData( "Level" ) );
+	Check( "a type shows assets in all folders below", model.NumAssets() == 1 && model.Asset( model.index( 0, 0 ) )->name == "relay.level" );
 	browser.typeBox->setCurrentIndex( browser.typeBox->findData( "material" ) );
 	Check( "materials are found", model.NumAssets() > 0 );
 	Wait( 1000 );

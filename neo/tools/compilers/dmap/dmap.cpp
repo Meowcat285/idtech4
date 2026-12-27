@@ -325,16 +325,6 @@ bool Dmap( const idCmdArgs &args ) {
 	stripped.StripFileExtension();
 	idStr::Copynz( dmapGlobals.mapFileBase, stripped, sizeof(dmapGlobals.mapFileBase) );
 
-	bool region = false;
-	// if this isn't a regioned map, delete the last saved region map
-	if ( passedName.Right( 4 ) != ".reg" ) {
-		idStr::snPrintf( path, sizeof(path), "%s.reg", dmapGlobals.mapFileBase );
-		fileSystem->RemoveFile( path );
-	} else {
-		region = true;
-	}
-
-
 	passedName = stripped;
 
 	// delete any old line leak files
@@ -381,7 +371,7 @@ bool Dmap( const idCmdArgs &args ) {
 			common->Printf( "%5.0f seconds to create collision map\n", ( end - start ) * 0.001f );
 		}
 
-		if ( !noAAS && !region ) {
+		if ( !noAAS ) {
 			// create AAS files
 			succeeded = RunAAS( args );
 		}

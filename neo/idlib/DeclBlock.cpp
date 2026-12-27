@@ -245,12 +245,22 @@ Numbers, lists of numbers and names can be written as they are.
 ================
 */
 bool idDeclBlock::NeedsQuotes( const char *text ) {
-	int i;
+	int		i;
+	bool	inName = false;
 
 	if ( !text[0] ) {
 		return true;
 	}
 	for( i = 0; text[i]; i++ ) {
+		// the lexer drops the letter from numbers like 1.5f or 3u
+		if ( !inName && i > 0 && strchr( "fFlLuU", text[i] ) && ( idStr::CharIsNumeric( text[i - 1] ) || text[i - 1] == '.' ) ) {
+			return true;
+		}
+		if ( text[i] == ' ' || text[i] == '-' ) {
+			inName = false;
+		} else if ( ( i == 0 || text[i - 1] == ' ' || text[i - 1] == '-' ) && ( idStr::CharIsAlpha( text[i] ) || text[i] == '_' ) ) {
+			inName = true;
+		}
 		if ( text[i] == '/' && ( text[i + 1] == '/' || text[i + 1] == '*' ) ) {
 			return true;
 		}

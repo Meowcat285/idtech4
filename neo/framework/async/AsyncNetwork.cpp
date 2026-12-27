@@ -104,7 +104,8 @@ int idAsyncNetwork::GetContentChecksum( void ) {
 	static const char *content[][2] = {
 		{ "script",	".as" },
 		{ "maps",	".as" },
-		{ "maps",	".map" }
+		{ "maps",	".level" },
+		{ "maps",	".section" }
 	};
 	unsigned int crc;
 

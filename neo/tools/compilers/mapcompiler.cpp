@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/LangDict.h"
 #include "idlib/math/Simd.h"
+#include "idlib/MapFile.h"
 #include "framework/Common.h"
 #include "framework/CmdSystem.h"
 #include "framework/CVarSystem.h"
@@ -300,6 +301,7 @@ static const compilerOption_t compilerOptions[] = {
 typedef struct compilerArgs_s {
 	bool					verbose;
 	bool					onlyAAS;
+	idStr					import;				// an old .map file to turn into a level
 	idStr					project;
 	idStrList				maps;
 	idStrList				options;			// for the compilers, with their values
@@ -310,6 +312,7 @@ static const char *usage =
 	"Compiles maps, which has to be done after every change to their geometry or lights.\n"
 	"\n"
 	"usage: mapcompiler [options] <project> <map> [<map> ...]\n"
+	"       mapcompiler -import <file.map> <project> <map>\n"
 	"\n"
 	"  <project>          the folder of a project, or its .idproject file\n"
 	"  <map>              name of a map in the project's content/maps folder\n"
@@ -327,6 +330,7 @@ static const char *usage =
 	"  -shadowOpt <0-5>   how much to optimize shadows, 1 is the default\n"
 	"  -usePatches, -playerFlood, -writeBrushMap, -noOptimize\n"
 	"                     options for AI navigation, only together with -onlyAAS\n"
+	"  -import <file.map> make a new level from a .map file of another editor, without compiling it\n"
 	"  +set <name> <value>  set a console variable, for example fs_basepath\n"
 	"\n"
 	"The exit code is 0 if all maps were compiled, and 1 if anything failed.\n"
@@ -383,6 +387,13 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 				args.onlyAAS = true;
 				continue;
 			}
+			if ( !idStr::Icmp( arg, "-import" ) ) {
+				if ( ++i >= argc ) {
+					return UsageError( "a file is missing after ", arg );
+				}
+				args.import = argv[i];
+				continue;
+			}
 			const compilerOption_t *option = FindOption( arg + 1 );
 			if ( !option ) {
 				return UsageError( "unknown option ", arg );
@@ -420,6 +431,9 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 	}
 	if ( args.maps.Num() == 0 ) {
 		return UsageError( "the name of a map is missing", "" );
+	}
+	if ( args.import.Length() && ( args.maps.Num() != 1 || args.options.Num() || args.onlyAAS ) ) {
+		return UsageError( "-import makes a single level, without other options", "" );
 	}
 	return true;
 }
@@ -491,6 +505,31 @@ static bool CompileMap( const compilerArgs_t &args, const char *map ) {
 
 /*
 ================
+ImportMap
+================
+*/
+static bool ImportMap( const char *file, const char *map ) {
+	idMapFile	mapFile;
+	idStr		name = map;
+
+	name.BackSlashesToSlashes();
+	name.StripFileExtension();
+	if ( name.Icmpn( "maps/", 5 ) != 0 ) {
+		name = "maps/" + name;
+	}
+	if ( fileSystem->ReadFile( name + ".level", NULL, NULL ) >= 0 ) {
+		common->Warning( "%s.level already exists", name.c_str() );
+		return false;
+	}
+	if ( !mapFile.Import( file ) ) {
+		common->Warning( "couldn't read %s", file );
+		return false;
+	}
+	return mapFile.Write( name );
+}
+
+/*
+================
 main
 ================
 */
@@ -516,6 +555,15 @@ int main( int argc, char **argv ) {
 
 	try {
 		InitSystems( args );
+
+		if ( args.import.Length() ) {
+			if ( !ImportMap( args.import, args.maps[0] ) ) {
+				fflush( stdout );
+				fprintf( stderr, "ERROR: %s wasn't imported, see above\n", args.import.c_str() );
+				Exit( 1 );
+			}
+			Exit( 0 );
+		}
 
 		for ( int i = 0; i < args.maps.Num(); i++ ) {
 			if ( !CompileMap( args, args.maps[i] ) ) {
