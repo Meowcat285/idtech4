@@ -33,7 +33,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/AssetBrowser.h"
 #include "tools/editor/AssetList.h"
+#include "tools/editor/AssetDialogs.h"
 #include "tools/editor/AssetPreview.h"
+#include "tools/editor/AssetReferences.h"
 #include "tools/editor/ConsolePanel.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/launcher/ProjectRunner.h"
@@ -62,10 +64,15 @@ public:
 
 	// for the self test
 	idAssetList				assets;
+	idAssetReferences		references;
 	idAssetBrowser *		browser;
 	idAssetPreview *		preview;
 	idConsolePanel *		console;
 	idDeclPanel *			decls;
+							// asks for a new name, or whether to delete the asset. The self test clicks the buttons itself
+	void					RenameAsset( const asset_t &asset );
+	void					DeleteAsset( const asset_t &asset );
+	std::function<int( idAssetDialog &dialog )>	runDialog;
 	QAction *				playAction;
 	QAction *				saveAction;
 	QAction *				undoAction;
@@ -85,6 +92,7 @@ private:
 
 	void					CreateMenus( QDockWidget *previewDock, QDockWidget *consoleDock );
 	void					OpenAsset( const asset_t &asset );
+	void					ShowUses( const asset_t &asset );
 	void					OpenProject();
 	void					Play( const QString &map );
 	void					CheckEngine();

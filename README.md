@@ -36,7 +36,7 @@ tools for _Doom Eternal_.
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
 | Editor | opens a project, shows its assets and edits its decls, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
-| Asset browser | works: folders, search, types, pictures and a preview. Renaming and deleting are planned |
+| Asset browser | works: folders, search, types, pictures, a preview, renaming, deleting, and finding what uses an asset |
 | General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
 | Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 

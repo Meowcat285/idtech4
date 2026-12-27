@@ -658,6 +658,32 @@ bool idDeclPanel::SaveAll() {
 
 /*
 ================
+idDeclPanel::SaveBeforeChanges
+================
+*/
+bool idDeclPanel::SaveBeforeChanges() {
+	for ( int i = 0; i < NumOpen(); i++ ) {
+		Editor( i )->FinishTyping();
+	}
+	return !IsModified() || ( ask( "Some open decls have to be saved first. Do you want to save them?", QMessageBox::Save | QMessageBox::Cancel ) == QMessageBox::Save && SaveAll() );
+}
+
+/*
+================
+idDeclPanel::Forget
+================
+*/
+void idDeclPanel::Forget( const asset_t &asset ) {
+	for ( int i = NumOpen() - 1; i >= 0; i-- ) {
+		const asset_t open = Editor( i )->document.Asset();
+		if ( open.type == asset.type && open.name == asset.name ) {
+			Close( Editor( i ) );
+		}
+	}
+}
+
+/*
+================
 idDeclPanel::Close
 ================
 */

@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QUrl>
 #include <QtGui/QCloseEvent>
 #include <QtGui/QDesktopServices>
+#include <QtGui/QShortcut>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QFileDialog>
@@ -54,7 +55,7 @@ If you have questions concerning this license or the applicable additional terms
 idEditorWindow::idEditorWindow
 ================
 */
-idEditorWindow::idEditorWindow( const QString &file, const QString &projectContent, const QString &engineContent, idConsoleLog &log ) : projectFile( file ), refreshTimer( NULL ), failed( false ) {
+idEditorWindow::idEditorWindow( const QString &file, const QString &projectContent, const QString &engineContent, idConsoleLog &log ) : references( assets, projectContent, file ), projectFile( file ), refreshTimer( NULL ), failed( false ) {
 	const QString name = QString::fromUtf8( editorEngine->GetProjectName() );
 
 	setWindowTitle( name + " - Editor" );
@@ -109,7 +110,12 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 				ShowDecls();
 			} );
 		}
+		menu.addSeparator();
+		menu.addAction( idEditorStyle::Icon( ICON_SEARCH ), "What Uses This...", this, [this, asset]() { ShowUses( asset ); } );
+		menu.addAction( "Rename...", this, [this, asset]() { RenameAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
+		menu.addAction( "Delete...", this, [this, asset]() { DeleteAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
 	};
+	runDialog = []( idAssetDialog &dialog ) { return dialog.exec(); };
 	decls->onChanged = [this]() { UpdateActions(); };
 	decls->onSaved = [this]() { Refresh(); };
 	UpdateActions();
@@ -176,6 +182,26 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 			decls->Current()->document.undo.redo();
 		}
 	} );
+
+	edit->addSeparator();
+	// only while the browser has the focus, because Delete is also needed in text
+	const auto forSelected = [this, edit]( const QString &label, const QKeySequence &key, void ( idEditorWindow::*action )( const asset_t &asset ), bool change ) {
+		QAction *entry = edit->addAction( label, this, [this, action, change]() {
+			const asset_t *selected = browser->Selected();
+			if ( selected && ( !change || idAssetReferences::CanChange( *selected ) ) ) {
+				( this->*action )( asset_t( *selected ) );
+			} else {
+				statusBar()->showMessage( selected ? "Assets of the engine can't be changed" : "Select an asset in the browser first", 8000 );
+			}
+		} );
+		if ( !key.isEmpty() ) {
+			QShortcut *shortcut = new QShortcut( key, browser, entry, &QAction::trigger, Qt::WidgetWithChildrenShortcut );
+			shortcut->setAutoRepeat( false );
+		}
+	};
+	forSelected( "&What Uses This...", QKeySequence(), &idEditorWindow::ShowUses, false );
+	forSelected( "Re&name Asset...", QKeySequence( Qt::Key_F2 ), &idEditorWindow::RenameAsset, true );
+	forSelected( "&Delete Asset...", QKeySequence( QKeySequence::Delete ), &idEditorWindow::DeleteAsset, true );
 
 	QMenu *view = menuBar()->addMenu( "&View" );
 	view->addAction( previewDock->toggleViewAction() );
@@ -248,6 +274,63 @@ void idEditorWindow::OpenAsset( const asset_t &asset ) {
 	}
 	if ( !QDesktopServices::openUrl( QUrl::fromLocalFile( asset.path ) ) ) {
 		statusBar()->showMessage( QString( "This computer has no program for .%1 files" ).arg( QFileInfo( asset.path ).suffix() ), 8000 );
+	}
+}
+
+/*
+================
+idEditorWindow::ShowUses
+================
+*/
+void idEditorWindow::ShowUses( const asset_t &asset ) {
+	// it stays open while the user looks at the places
+	idAssetDialog *dialog = new idAssetDialog( references, asset, ASSETDIALOG_USES, this );
+	dialog->setAttribute( Qt::WA_DeleteOnClose );
+	dialog->onShow = [this]( const assetUse_t &use ) { browser->ShowAsset( use.asset.Key() ); };
+	dialog->show();
+}
+
+/*
+================
+idEditorWindow::RenameAsset
+================
+*/
+void idEditorWindow::RenameAsset( const asset_t &asset ) {
+	if ( !decls->SaveBeforeChanges() ) {
+		return;
+	}
+	// the list of places has to fit to the files
+	Refresh();
+	idAssetDialog dialog( references, asset, ASSETDIALOG_RENAME, this );
+	if ( runDialog( dialog ) != QDialog::Accepted ) {
+		return;
+	}
+	const QString newName = dialog.NewName();
+	const QString newFile = references.NewFile( asset, newName );
+	decls->Forget( asset );
+	Refresh();
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].type == asset.type && ( asset.kind == ASSET_DECL ? assets[ i ].name.compare( newName, Qt::CaseInsensitive ) == 0 : assets[ i ].file == newFile ) ) {
+			browser->ShowAsset( assets[ i ].Key() );
+			break;
+		}
+	}
+}
+
+/*
+================
+idEditorWindow::DeleteAsset
+================
+*/
+void idEditorWindow::DeleteAsset( const asset_t &asset ) {
+	if ( !decls->SaveBeforeChanges() ) {
+		return;
+	}
+	Refresh();
+	idAssetDialog dialog( references, asset, ASSETDIALOG_DELETE, this );
+	if ( runDialog( dialog ) == QDialog::Accepted ) {
+		decls->Forget( asset );
+		Refresh();
 	}
 }
 

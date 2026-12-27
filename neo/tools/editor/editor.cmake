@@ -32,10 +32,14 @@ target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL)
 set(src_editor
 	tools/editor/AssetBrowser.cpp
 	tools/editor/AssetBrowser.h
+	tools/editor/AssetDialogs.cpp
+	tools/editor/AssetDialogs.h
 	tools/editor/AssetList.cpp
 	tools/editor/AssetList.h
 	tools/editor/AssetPreview.cpp
 	tools/editor/AssetPreview.h
+	tools/editor/AssetReferences.cpp
+	tools/editor/AssetReferences.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
 	tools/editor/DeclDocument.cpp

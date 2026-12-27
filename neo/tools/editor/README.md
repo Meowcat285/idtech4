@@ -30,6 +30,19 @@ Every decl is an asset, no matter how many are in a file. Every other file is on
   editor has its own.
 - **Play** (`F5`) starts the project in the game build. The menu of a map has *Play This Map*.
 
+The menu of an asset, or *Edit*, also has:
+
+- **What Uses This** lists every place in decls, maps, scripts and GUIs that has the name of the asset. Comments are left out.
+  The engine looks names up while the game runs, so another thing with the same name can be in the list, and a name that
+  a script puts together isn't.
+- **Rename** (`F2`) shows the same list and changes the checked places too. A decl's file gets the new name if it had the
+  old one and nothing else is in it. A path with other folders moves the asset. The compiled files of a map move with it.
+  A map that uses a renamed material or model has to be compiled again.
+- **Delete** moves the file to the trash, and shows first what uses it. A decl that shares its file with others is only
+  removed from the file, and that can't be undone.
+
+Assets of the engine can't be renamed or deleted.
+
 The editor looks for changed, new and deleted files whenever its window is activated, and with `Ctrl + R`. Changed scripts
 are compiled again. If they have errors, the console shows them, and the last working decl types stay.
 
@@ -63,7 +76,8 @@ engine puts a copy of its file into the project.
 ## Tests
 
 `editor --selftest <directory>` changes files in a copy of the Relay sample while it's open, checks the browser, the
-preview, the console and the decl editor, saves pictures and returns 0 if everything passed. On Linux it doesn't run as root.
+preview, the console, the decl editor, renaming and deleting, saves pictures and returns 0 if everything passed. On
+Linux it doesn't run as root.
 
 `editor --viewport` shows the engine's rendered view in two Qt viewports, which is what the map editor will use. With
 `--selftest <directory>` it checks rendering, a Qt control, selecting, resizing, undocking and hiding.
@@ -80,6 +94,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetBrowser`, `Thumbnails`, `AssetPreview` | show them |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
 | `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form for a block and the control for one value |
+| `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel` | the output of the engine and its commands |
 | `EditorTest` | the self test |
 | `ViewportTest`, `ViewportEngine`, `glimp_host` | the test of the rendered view, its boundary and the engine side of it. `viewporttest/` has its materials |
