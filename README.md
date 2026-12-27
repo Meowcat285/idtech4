@@ -152,7 +152,8 @@ has tried to attack it yet. Connections are encrypted, but nothing proves who th
 network between the two computers could still pretend to be the server.
 
 `spawnServer` in the console starts a server, `LANScan` and `listServers` find the ones in the local network, and
-`connect` takes an address or a number from that list. Everyone needs the same version of the game: the server refuses
+`connect` takes an address or a number from that list. A game can make its own
+[server browser](./docs/Scripting.md#finding-and-joining-servers) with scripts. Everyone needs the same version of the game: the server refuses
 players whose scripts, decls (such as entity definitions and materials) or maps are different. To find out which file it
 is, set `net_verbose 1` on both sides and compare the `content:` lines in the console.
 

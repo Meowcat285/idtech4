@@ -133,4 +133,7 @@ void						Script_RegisterConsoleTypes( asIScriptEngine *engine );
 							// after all types are registered
 void						Script_RegisterConsoleApi( asIScriptEngine *engine );
 
+// ScriptServers.cpp
+void						Script_RegisterServerApi( asIScriptEngine *engine );
+
 #endif /* !__SCRIPTCONSOLE_H__ */

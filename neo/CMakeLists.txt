@@ -829,6 +829,7 @@ set(src_game
 	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
 	game/script/ScriptNetwork.cpp
+	game/script/ScriptServers.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp
