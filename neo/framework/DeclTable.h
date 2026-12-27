@@ -35,6 +35,67 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
+	idTableCurve
+
+	A curve through points at any position. It has the same value at its ends for
+	everything before the first and after the last point.
+
+===============================================================================
+*/
+
+typedef enum {
+	TABLE_LINEAR,			// straight lines
+	TABLE_SPLINE,			// a smooth curve, which never goes higher or lower than the points beside it
+	TABLE_STEP,				// keeps the value of a point up to the next one
+	NUM_TABLE_TYPES
+} tableType_t;
+
+class idTableCurve {
+public:
+							idTableCurve( void ) { Clear(); }
+
+	void					Clear( void );
+							// two points with the same x are a jump from the first one to the second
+	void					AddPoint( float x, float y );
+							// call this after everything else was set
+	void					Finish( void );
+
+							// the value for any input
+	float					Lookup( float x ) const;
+							// the same for an input in the range, without clamping or repeating it
+	float					Evaluate( float x ) const;
+
+	int						NumPoints( void ) const { return points.Num(); }
+	size_t					Allocated( void ) const { return points.Allocated(); }
+
+							// returns -1 if there is no such type
+	static int				TypeForName( const char *name );
+
+	tableType_t				type;
+							// The part of the curve that is used. It goes from the first to the last point if the
+							// maximum isn't higher than the minimum
+	float					xMin;
+	float					xMax;
+							// the values are limited to this, if the maximum is higher than the minimum
+	float					yMin;
+	float					yMax;
+	bool					clamp;			// otherwise the curve repeats
+
+private:
+	typedef struct point_s {
+		float				x;
+		float				y;
+		float				slope;			// for splines
+	} point_t;
+
+	idList<point_t>			points;			// sorted by x
+
+	bool					FindSegment( int from, int step, float &width, float &slope ) const;
+};
+
+/*
+===============================================================================
+
 	tables are used to map a floating point input value to a floating point
 	output value, with optional wrap / clamp and interpolation
 
@@ -43,7 +104,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class idDeclTable : public idDecl {
 public:
-	DECL_PROTOTYPE( "table", "materials/tables", "values that materials look up, such as the curve of a flicker" )
+	DECL_PROTOTYPE( "table", "materials/tables", "a curve that materials and scripts look up, such as a flicker" )
 
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
@@ -51,12 +112,11 @@ public:
 	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual void			FreeData( void );
 
-	float					TableLookup( float index ) const;
+							// virtual, because the game library uses it too
+	virtual float			TableLookup( float index ) const;
 
 private:
-	bool					clamp;
-	bool					snap;
-	idList<float>			values;
+	idTableCurve			curve;
 };
 
 #endif /* !__DECLTABLE_H__ */

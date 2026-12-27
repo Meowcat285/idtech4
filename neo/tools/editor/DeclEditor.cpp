@@ -57,6 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/PickBox.h"
+#include "tools/editor/TableEditor.h"
 #include "tools/style/EditorStyle.h"
 
 #include <algorithm>
@@ -76,7 +77,7 @@ static const char *		DECL_FILE_EXTENSION		= ".decl";
 idDeclEditor::idDeclEditor
 ================
 */
-idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : document( asset ), hasForm( false ), updating( false ) {
+idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : idAssetEditor( asset ), hasForm( false ), updating( false ) {
 	const auto readOnly = []( const QString &name ) {
 		QLineEdit *field = new QLineEdit;
 		QPalette faint;
@@ -215,6 +216,15 @@ bool idDeclEditor::Load() {
 
 /*
 ================
+idDeclEditor::Title
+================
+*/
+QString idDeclEditor::Title() const {
+	return document.Asset().name.section( '/', -1 );
+}
+
+/*
+================
 idDeclEditor::Refresh
 ================
 */
@@ -226,10 +236,10 @@ void idDeclEditor::Refresh( const asset_t *asset ) {
 
 /*
 ================
-idDeclEditor::FinishTyping
+idAssetEditor::FinishTyping
 ================
 */
-void idDeclEditor::FinishTyping() {
+void idAssetEditor::FinishTyping() {
 	QPointer<QLineEdit> edit = qobject_cast<QLineEdit *>( QApplication::focusWidget() );
 
 	if ( edit && isAncestorOf( edit ) && edit->isModified() ) {
@@ -365,7 +375,7 @@ bool idDeclEditor::eventFilter( QObject *object, QEvent *event ) {
 idDeclPanel::idDeclPanel
 ================
 */
-idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker ) : assets( assetList ), picker( assetPicker ), locked( true ) {
+idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker ) : assets( assetList ), picker( assetPicker ), mainTabs( NULL ), locked( true ) {
 	QLabel *hint = new QLabel( "Double-click a decl in the asset browser to edit it here" );
 	hint->setAlignment( Qt::AlignCenter );
 	hint->setWordWrap( true );
@@ -388,10 +398,89 @@ idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPick
 	UpdateToolBar();
 
 	connect( tabs, &QTabWidget::tabCloseRequested, this, [this]( int index ) { Close( Editor( index ) ); } );
-	connect( tabs, &QTabWidget::currentChanged, this, [this]() { Changed(); } );
+	connect( tabs, &QTabWidget::currentChanged, this, [this]() {
+		active = Current();
+		Changed();
+	} );
+	connect( qApp, &QApplication::focusChanged, this, [this]( QWidget *, QWidget *now ) {
+		for ( idAssetEditor *editor : AllEditors() ) {
+			if ( now && editor != active && ( editor == now || editor->isAncestorOf( now ) ) ) {
+				active = editor;
+				Changed();
+				return;
+			}
+		}
+	} );
 	ask = [this]( const QString &question, QMessageBox::StandardButtons buttons ) {
 		return QMessageBox::question( this, "Decl Editor", question, buttons );
 	};
+}
+
+/*
+================
+idDeclPanel::SetMainTabs
+================
+*/
+void idDeclPanel::SetMainTabs( QTabWidget *widget ) {
+	mainTabs = widget;
+	connect( mainTabs, &QTabWidget::tabCloseRequested, this, [this]( int index ) {
+		if ( index > 0 ) {
+			Close( static_cast<idAssetEditor *>( mainTabs->widget( index ) ) );
+		}
+	} );
+	connect( mainTabs, &QTabWidget::currentChanged, this, [this]( int index ) {
+		active = index > 0 ? static_cast<idAssetEditor *>( mainTabs->widget( index ) ) : Current();
+		Changed();
+	} );
+}
+
+/*
+================
+idDeclPanel::AllEditors
+================
+*/
+QList<idAssetEditor *> idDeclPanel::AllEditors() const {
+	QList<idAssetEditor *> editors;
+
+	for ( int i = 0; i < NumOpen(); i++ ) {
+		editors.append( Editor( i ) );
+	}
+	for ( int i = 1; mainTabs && i < mainTabs->count(); i++ ) {
+		editors.append( static_cast<idAssetEditor *>( mainTabs->widget( i ) ) );
+	}
+	return editors;
+}
+
+/*
+================
+idDeclPanel::Active
+================
+*/
+idAssetEditor *idDeclPanel::Active() const {
+	if ( AllEditors().contains( active.data() ) ) {
+		return active.data();
+	}
+	return mainTabs && mainTabs->currentIndex() > 0 ? static_cast<idAssetEditor *>( mainTabs->currentWidget() ) : Current();
+}
+
+/*
+================
+idDeclPanel::ShowEditor
+================
+*/
+void idDeclPanel::ShowEditor( idAssetEditor *editor ) {
+	( tabs->indexOf( editor ) >= 0 ? tabs : mainTabs )->setCurrentWidget( editor );
+	active = editor;
+	Changed();
+}
+
+/*
+================
+idDeclPanel::HasOwnEditor
+================
+*/
+bool idDeclPanel::HasOwnEditor( const asset_t &asset ) {
+	return asset.kind == ASSET_DECL && asset.type.compare( "table", Qt::CaseInsensitive ) == 0;
 }
 
 /*
@@ -544,14 +633,14 @@ void idDeclPanel::SetLocked( bool lock ) {
 idDeclPanel::OpenWithList
 ================
 */
-void idDeclPanel::OpenWithList() {
+void idDeclPanel::OpenWithList( const QString &type, const QWidget *anchor ) {
 	QList<QStringList> rows;
 
 	if ( popup ) {
 		return;
 	}
 	for ( int i = 0; i < assets.Num(); i++ ) {
-		if ( assets[ i ].kind == ASSET_DECL ) {
+		if ( assets[ i ].kind == ASSET_DECL && ( type.isEmpty() || assets[ i ].type == type ) ) {
 			rows.append( { assets[ i ].name, assets[ i ].type, assets[ i ].file } );
 		}
 	}
@@ -565,7 +654,7 @@ void idDeclPanel::OpenWithList() {
 			}
 		}
 	};
-	popup->ShowAt( openButton );
+	popup->ShowAt( anchor ? anchor : openButton );
 }
 
 /*
@@ -600,13 +689,40 @@ idDeclEditor *idDeclPanel::Current() const {
 idDeclPanel::Open
 ================
 */
-bool idDeclPanel::Open( const asset_t &asset ) {
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		const asset_t &open = Editor( i )->document.Asset();
-		if ( open.type == asset.type && open.name == asset.name ) {
-			tabs->setCurrentIndex( i );
+bool idDeclPanel::Open( const asset_t &asset, bool asDecl ) {
+	for ( idAssetEditor *open : AllEditors() ) {
+		if ( open->document.Asset().type != asset.type || open->document.Asset().name != asset.name ) {
+			continue;
+		}
+		if ( asDecl && tabs->indexOf( open ) < 0 ) {
+			// two editors would overwrite each other's changes
+			if ( !Close( open ) ) {
+				return true;
+			}
+			break;
+		}
+		ShowEditor( open );
+		return true;
+	}
+	if ( mainTabs && !asDecl && HasOwnEditor( asset ) ) {
+		idTableEditor *table = new idTableEditor( asset, picker );
+		if ( !table->Load() ) {
+			delete table;
+			return false;
+		}
+		// the text can't be corrected there
+		if ( table->document.Error().isEmpty() ) {
+			table->onChanged = [this, table]() { UpdateTab( table ); };
+			table->onSave = [this, table]() { Save( table ); };
+			table->onOpen = [this]( QWidget *button ) { OpenWithList( "table", button ); };
+			mainTabs->addTab( table, QString() );
+			AddRecent( asset );
+			UpdateTab( table );
+			ShowEditor( table );
+			table->setFocus();
 			return true;
 		}
+		delete table;
 	}
 	idDeclEditor *editor = new idDeclEditor( asset, picker );
 	if ( !editor->Load() ) {
@@ -625,10 +741,11 @@ bool idDeclPanel::Open( const asset_t &asset ) {
 			Editor( i )->form->Rebuild();
 		}
 	};
-	tabs->setCurrentIndex( tabs->addTab( editor, QString() ) );
+	tabs->addTab( editor, QString() );
 	AddRecent( editor->document.Asset() );
 	pages->setCurrentIndex( 1 );
 	UpdateTab( editor );
+	ShowEditor( editor );
 	return true;
 }
 
@@ -637,16 +754,17 @@ bool idDeclPanel::Open( const asset_t &asset ) {
 idDeclPanel::UpdateTab
 ================
 */
-void idDeclPanel::UpdateTab( idDeclEditor *editor ) {
-	const int		index = tabs->indexOf( editor );
+void idDeclPanel::UpdateTab( idAssetEditor *editor ) {
+	QTabWidget *	bar = tabs->indexOf( editor ) >= 0 ? tabs : mainTabs;
+	const int		index = bar ? bar->indexOf( editor ) : -1;
 	const asset_t &	asset = editor->document.Asset();
 
 	if ( index < 0 ) {
 		return;
 	}
-	QString label = asset.name.section( '/', -1 ) + ( editor->document.IsModified() ? "*" : "" );
-	tabs->setTabText( index, label.replace( '&', "&&" ) );
-	tabs->setTabToolTip( index, asset.type + ' ' + asset.name );
+	QString label = editor->Title() + ( editor->document.IsModified() ? "*" : "" );
+	bar->setTabText( index, label.replace( '&', "&&" ) );
+	bar->setTabToolTip( index, asset.type + ' ' + asset.name );
 	Changed();
 }
 
@@ -655,7 +773,7 @@ void idDeclPanel::UpdateTab( idDeclEditor *editor ) {
 idDeclPanel::Save
 ================
 */
-bool idDeclPanel::Save( idDeclEditor *editor ) {
+bool idDeclPanel::Save( idAssetEditor *editor ) {
 	QString error;
 
 	editor->FinishTyping();
@@ -669,7 +787,7 @@ bool idDeclPanel::Save( idDeclEditor *editor ) {
 		result = editor->document.Save( projectContent, true, error );
 	}
 	if ( result != SAVE_OK ) {
-		tabs->setCurrentWidget( editor );
+		ShowEditor( editor );
 		ask( QString( "%1 can't be saved.\n\n%2" ).arg( name, error ), QMessageBox::Ok );
 		return false;
 	}
@@ -686,9 +804,9 @@ idDeclPanel::SaveAll
 ================
 */
 bool idDeclPanel::SaveAll() {
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		Editor( i )->FinishTyping();
-		if ( Editor( i )->document.IsModified() && !Save( Editor( i ) ) ) {
+	for ( idAssetEditor *editor : AllEditors() ) {
+		editor->FinishTyping();
+		if ( editor->document.IsModified() && !Save( editor ) ) {
 			return false;
 		}
 	}
@@ -701,8 +819,8 @@ idDeclPanel::SaveBeforeChanges
 ================
 */
 bool idDeclPanel::SaveBeforeChanges() {
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		Editor( i )->FinishTyping();
+	for ( idAssetEditor *editor : AllEditors() ) {
+		editor->FinishTyping();
 	}
 	return !IsModified() || ( ask( "Some open decls have to be saved first. Do you want to save them?", QMessageBox::Save | QMessageBox::Cancel ) == QMessageBox::Save && SaveAll() );
 }
@@ -713,10 +831,10 @@ idDeclPanel::Forget
 ================
 */
 void idDeclPanel::Forget( const asset_t &asset ) {
-	for ( int i = NumOpen() - 1; i >= 0; i-- ) {
-		const asset_t open = Editor( i )->document.Asset();
+	for ( idAssetEditor *editor : AllEditors() ) {
+		const asset_t open = editor->document.Asset();
 		if ( open.type == asset.type && open.name == asset.name ) {
-			Close( Editor( i ) );
+			Close( editor );
 		}
 	}
 }
@@ -726,7 +844,7 @@ void idDeclPanel::Forget( const asset_t &asset ) {
 idDeclPanel::Close
 ================
 */
-bool idDeclPanel::Close( idDeclEditor *editor ) {
+bool idDeclPanel::Close( idAssetEditor *editor ) {
 	editor->FinishTyping();
 	if ( editor->document.IsModified() ) {
 		const QMessageBox::StandardButton answer = ask( QString( "Do you want to save the changes to %1?" ).arg( editor->document.Asset().name ),
@@ -736,7 +854,8 @@ bool idDeclPanel::Close( idDeclEditor *editor ) {
 		}
 	}
 	editor->onChanged = NULL;
-	tabs->removeTab( tabs->indexOf( editor ) );
+	QTabWidget *bar = tabs->indexOf( editor ) >= 0 ? tabs : mainTabs;
+	bar->removeTab( bar->indexOf( editor ) );
 	editor->deleteLater();
 	pages->setCurrentIndex( NumOpen() > 0 ? 1 : 0 );
 	Changed();
@@ -749,8 +868,8 @@ idDeclPanel::IsModified
 ================
 */
 bool idDeclPanel::IsModified() const {
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		if ( Editor( i )->document.IsModified() ) {
+	for ( const idAssetEditor *editor : AllEditors() ) {
+		if ( editor->document.IsModified() ) {
 			return true;
 		}
 	}
@@ -765,10 +884,10 @@ idDeclPanel::CanClose
 bool idDeclPanel::CanClose() {
 	QStringList names;
 
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		Editor( i )->FinishTyping();
-		if ( Editor( i )->document.IsModified() ) {
-			names.append( Editor( i )->document.Asset().name );
+	for ( idAssetEditor *editor : AllEditors() ) {
+		editor->FinishTyping();
+		if ( editor->document.IsModified() ) {
+			names.append( editor->document.Asset().name );
 		}
 	}
 	if ( names.isEmpty() ) {
@@ -785,15 +904,15 @@ idDeclPanel::Refresh
 ================
 */
 void idDeclPanel::Refresh() {
-	for ( int i = 0; i < NumOpen(); i++ ) {
-		const asset_t	open = Editor( i )->document.Asset();
+	for ( idAssetEditor *editor : AllEditors() ) {
+		const asset_t	open = editor->document.Asset();
 		const asset_t *	now = NULL;
 		for ( int j = 0; j < assets.Num() && !now; j++ ) {
 			if ( assets[ j ].kind == ASSET_DECL && assets[ j ].type == open.type && assets[ j ].name == open.name ) {
 				now = &assets[ j ];
 			}
 		}
-		Editor( i )->Refresh( now );
+		editor->Refresh( now );
 	}
 }
 

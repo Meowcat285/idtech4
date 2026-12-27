@@ -361,6 +361,13 @@ SCRIPT_FUNCTION( int, Max, ( int a, int b ) ) { return a > b ? a : b; }
 SCRIPT_FUNCTION( float, Min, ( float a, float b ) ) { return a < b ? a : b; }
 SCRIPT_FUNCTION( float, Max, ( float a, float b ) ) { return a > b ? a : b; }
 SCRIPT_FUNCTION( float, Clamp, ( float value, float min, float max ) ) { return idMath::ClampFloat( min, max, value ); }
+SCRIPT_FUNCTION( float, TableLookup, ( const idStr &table, float input ) ) {
+	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), table, false ) );
+	if ( !decl ) {
+		throw idScriptException( va( "there is no table '%s'", table.c_str() ) );
+	}
+	return decl->TableLookup( input );
+}
 SCRIPT_FUNCTION( float, AngleNormalize180, ( float angle ) ) { return idMath::AngleNormalize180( angle ); }
 
 SCRIPT_FUNCTION( idStr, GetCVarString, ( const idStr &name ) ) { return cvarSystem->GetCVarString( name ); }

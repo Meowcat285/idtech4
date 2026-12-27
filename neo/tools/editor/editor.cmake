@@ -52,6 +52,8 @@ set(src_editor
 	tools/editor/ListPopup.h
 	tools/editor/PickBox.cpp
 	tools/editor/PickBox.h
+	tools/editor/CurveView.cpp
+	tools/editor/CurveView.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
 	tools/editor/DeclDocument.cpp
@@ -64,6 +66,8 @@ set(src_editor
 	tools/editor/EditorTest.h
 	tools/editor/EditorWindow.cpp
 	tools/editor/EditorWindow.h
+	tools/editor/TableEditor.cpp
+	tools/editor/TableEditor.h
 	tools/editor/Thumbnails.cpp
 	tools/editor/Thumbnails.h
 	tools/editor/ValueEdit.cpp
