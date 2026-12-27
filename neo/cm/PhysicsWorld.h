@@ -33,7 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Simulation of rigid bodies.
+	Simulation of rigid bodies and the joints between them.
 
 	Moves all bodies of a world together, so that they can push, carry and stack each
 	other. Everything is in the engine's units. The physics world knows nothing about
@@ -49,7 +49,7 @@ typedef struct physicsBody_s {
 	const struct joltModel_s *	model;
 	const idMaterial *			material;			// of the trace model
 
-	int							entityNum;			// bodies of the same entity don't collide
+	int							entityNum;			// bodies of the same entity only collide if both have selfCollision
 	int							ownerNum;			// neither with their owner, nor with other bodies of it. -1 without one
 	int							teamNum;			// neither do bodies of the same team
 	int							id;					// of the clip model
@@ -57,6 +57,7 @@ typedef struct physicsBody_s {
 	int							clipMask;			// contents that stop the body
 
 	bool						world;				// part of the level, never moves
+	bool						selfCollision;
 
 	idVec3						origin;
 	idMat3						axis;
@@ -79,6 +80,35 @@ typedef struct physicsBodyState_s {
 	bool						awake;				// false if the body came to rest
 } physicsBodyState_t;
 
+typedef enum {
+	PHYSICSJOINT_FIXED,								// no movement at all
+	PHYSICSJOINT_BALL,								// turns around a point
+	PHYSICSJOINT_HINGE,								// turns around axis[0]
+	PHYSICSJOINT_SLIDER,							// moves along axis[0]
+	PHYSICSJOINT_DISTANCE							// keeps the distance between the anchors in a range
+} physicsJointType_t;
+
+// Holds the first body at the second one. Anchors and axes are in the space of their body. The axes
+// of both bodies are the same while the joint is in its neutral position
+typedef struct physicsJoint_s {
+	physicsJointType_t			type;
+	int							body1;
+	int							body2;				// -1 for a place in the level
+	bool						collide;			// false if the bodies never collide, without a second one the level is meant
+	idVec3						anchor1;
+	idVec3						anchor2;
+	idMat3						axis1;
+	idMat3						axis2;
+
+	// for a ball: how far axis[0] of the first body may turn towards axis[1] and axis[2] of the second one, in degrees
+	// for a hinge: how far it may turn in both directions
+	// for a distance: the shortest and the longest one
+	// 180 or more is no limit for angles
+	float						limit[2];
+	bool						pyramid;			// the limits of a ball are a pyramid instead of a cone
+	bool						noTwist;			// a ball doesn't turn around axis[0]
+} physicsJoint_t;
+
 // something new that a moving body touched during the last step
 typedef struct physicsCollision_s {
 	int							body;
@@ -98,11 +128,27 @@ public:
 
 	// puts a body somewhere else, bodies that touch it don't notice
 	virtual void				SetPosition( int body, const idVec3 &origin, const idMat3 &axis ) = 0;
+	// lets something without a mass, that has joints, arrive there at the end of the next step
+	virtual void				MoveTo( int body, const idVec3 &origin, const idMat3 &axis ) = 0;
 	virtual void				SetVelocity( int body, const idVec3 &linearVelocity, const idVec3 &angularVelocity ) = 0;
 	// force and torque for the next step
 	virtual void				AddForce( int body, const idVec3 &force, const idVec3 &torque ) = 0;
 	virtual void				SetAwake( int body, bool awake ) = 0;
+	virtual void				SetFriction( int body, float friction ) = 0;
+	// the time of a body can pass slower or faster than for others, everything else is in its own time
+	virtual void				SetTimeScale( int body, float scale ) = 0;
 	virtual void				GetState( int body, physicsBodyState_t &state ) const = 0;
+
+	// something without a shape that joints can be attached to, use MoveTo and RemoveBody for it
+	virtual int					AddAnchor( const idVec3 &origin, const idMat3 &axis ) = 0;
+
+	// Returns a handle or -1. Removing a body also removes its joints
+	virtual int					AddJoint( const physicsJoint_t &joint ) = 0;
+	virtual void				RemoveJoint( int joint ) = 0;
+	// the torque of the friction is the force that holds the joint together times this, 0 for none
+	virtual void				SetJointFriction( int joint, float friction ) = 0;
+	// turns the first body of a hinge around the axis, in radians per second
+	virtual void				SetJointMotor( int joint, bool enable, float speed ) = 0;
 
 	// moves all bodies. Bodies with the given gravity are simulated a bit more precisely than others
 	virtual void				Step( float seconds, const idVec3 &gravity ) = 0;

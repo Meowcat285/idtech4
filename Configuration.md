@@ -176,7 +176,7 @@ Configs and the `bind` command use these names:
 - `r_graphicsApi`: `vulkan` (default), `d3d12` for DirectX 12 on Windows, or `opengl` for the old renderer, which will be
   removed later. It needs a `vid_restart`. If Vulkan or DirectX 12 can't start, the engine prints why and uses OpenGL.
   Those two don't draw material stages with their own OpenGL programs (`vertexProgram` and `fragmentProgram`), and debug
-  lines are always one pixel wide. The editor's 3D view still uses OpenGL.
+  lines are always one pixel wide.
 - `r_graphicsValidation`: `1` checks how the new renderer uses Vulkan or DirectX 12 and prints mistakes. That needs the
   Vulkan SDK, or the "Graphics Tools" of Windows.
 - `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper

@@ -274,7 +274,7 @@ Only between frames, because it loses what was drawn
 static void RB_CreatePicture() {
 	const int width = Max( glConfig.vidWidth, 1 );
 	const int height = Max( glConfig.vidHeight, 1 );
-	if ( rb->picture && rb->picture->getDesc().width == width && rb->picture->getDesc().height == height ) {
+	if ( rb->target->picture && rb->target->picture->getDesc().width == width && rb->target->picture->getDesc().height == height ) {
 		return;
 	}
 
@@ -288,32 +288,32 @@ static void RB_CreatePicture() {
 	desc.keepInitialState = true;
 	desc.clearValue = nvrhi::Color( 0.0f, 0.0f, 0.0f, 1.0f );
 	desc.useClearValue = true;
-	rb->picture = rb->device->createTexture( desc );
+	rb->target->picture = rb->device->createTexture( desc );
 
 	desc.format = nvrhi::Format::D32;
 	desc.debugName = "Depth";
 	desc.initialState = nvrhi::ResourceStates::DepthWrite;
 	desc.clearValue = nvrhi::Color( 1.0f );
-	rb->depth = rb->device->createTexture( desc );
+	rb->target->depth = rb->device->createTexture( desc );
 	desc.useClearValue = false;
 	desc.debugName = "Copy of the depth";
 	desc.initialState = nvrhi::ResourceStates::ShaderResource;
-	rb->depthCopy.width = width;
-	rb->depthCopy.height = height;
-	rb->depthCopy.minFilter = rb->depthCopy.magFilter = GL_NEAREST;
-	rb->depthCopy.wrapS = rb->depthCopy.wrapT = GL_CLAMP_TO_EDGE;
-	rb->depthCopy.texture = rb->device->createTexture( desc );
-	rb->pictureFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->picture ).setDepthAttachment( rb->depth ) );
+	rb->target->depthCopy.width = width;
+	rb->target->depthCopy.height = height;
+	rb->target->depthCopy.minFilter = rb->target->depthCopy.magFilter = GL_NEAREST;
+	rb->target->depthCopy.wrapS = rb->target->depthCopy.wrapT = GL_CLAMP_TO_EDGE;
+	rb->target->depthCopy.texture = rb->device->createTexture( desc );
+	rb->target->pictureFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->target->picture ).setDepthAttachment( rb->target->depth ) );
 
 	backendImage_t sampling;
 	sampling.minFilter = sampling.magFilter = GL_LINEAR;
 	sampling.wrapS = sampling.wrapT = GL_CLAMP_TO_EDGE;
 	nvrhi::BindingSetDesc setDesc;
 	setDesc.bindings = {
-		nvrhi::BindingSetItem::Texture_SRV( 0, rb->picture ),
+		nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->picture ),
 		nvrhi::BindingSetItem::Sampler( 0, RB_GetSampler( sampling ) ),
 	};
-	rb->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
+	rb->target->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
 }
 
 /*
@@ -339,7 +339,7 @@ static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Vie
 
 	drawCall_t draw;
 	draw.framebuffer = framebuffer;
-	draw.images = rb->pictureBindings;
+	draw.images = rb->target->pictureBindings;
 	draw.viewport = viewport;
 	draw.scissor = nvrhi::Rect( info.width, info.height );
 	draw.geometry.firstIndex = (int)rb->indexes.size();
@@ -372,7 +372,7 @@ The coordinates start at the bottom, like all of OpenGL's. The first row of Open
 ================
 */
 void RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height ) {
-	if ( !rb->picture || width <= 0 || height <= 0 ) {
+	if ( !rb->target->picture || width <= 0 || height <= 0 ) {
 		return;
 	}
 	image.isTarget = true;
@@ -381,8 +381,8 @@ void RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y
 	if ( !RB_UseImage( image ) || !image.framebuffer ) {
 		return;
 	}
-	const float pictureWidth = (float)rb->picture->getDesc().width;
-	const float pictureHeight = (float)rb->picture->getDesc().height;
+	const float pictureWidth = (float)rb->target->picture->getDesc().width;
+	const float pictureHeight = (float)rb->target->picture->getDesc().height;
 	const nvrhi::Viewport viewport( (float)imageX, (float)( imageX + width ), (float)imageY, (float)( imageY + height ), 0.0f, 1.0f );
 	RB_CopyRectangle( image.framebuffer, viewport, x / pictureWidth, ( pictureHeight - y ) / pictureHeight,
 						( x + width ) / pictureWidth, ( pictureHeight - y - height ) / pictureHeight, false );
@@ -468,7 +468,7 @@ static void RB_RecordDrawCalls() {
 	rb->uploads.clear();
 
 	if ( !rb->pictureStarted ) {
-		commandList->clearTextureFloat( rb->picture, nvrhi::AllSubresources, nvrhi::Color( 0.0f, 0.0f, 0.0f, 1.0f ) );
+		commandList->clearTextureFloat( rb->target->picture, nvrhi::AllSubresources, rb->clearColor );
 		rb->pictureStarted = true;
 	}
 
@@ -509,12 +509,12 @@ static void RB_RecordDrawCalls() {
 	for ( size_t i = 0; i < rb->drawCalls.size(); ) {
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
-			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
+			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->target->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
 			i++;
 			continue;
 		}
 		if ( draw.copyDepth ) {
-			commandList->copyTexture( rb->depthCopy.texture, nvrhi::TextureSlice(), rb->depth, nvrhi::TextureSlice() );
+			commandList->copyTexture( rb->target->depthCopy.texture, nvrhi::TextureSlice(), rb->target->depth, nvrhi::TextureSlice() );
 			i++;
 			continue;
 		}
@@ -524,7 +524,7 @@ static void RB_RecordDrawCalls() {
 			numInstances++;
 		}
 
-		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer : rb->pictureFramebuffer;
+		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer : rb->target->pictureFramebuffer;
 		nvrhi::GraphicsState state;
 		state.pipeline = RB_GetPipeline( draw, framebuffer );
 		if ( state.pipeline != NULL ) {
@@ -587,18 +587,18 @@ start at a multiple of 4 bytes, like in OpenGL
 void RB_ReadPicture( int x, int y, int width, int height, int bytesPerPixel, byte *pixels ) {
 	const int rowBytes = ( width * bytesPerPixel + 3 ) & ~3;
 	memset( pixels, 0, rowBytes * height );
-	if ( rb->graphics->HasFailed() || !rb->picture ) {
+	if ( rb->graphics->HasFailed() || !rb->target->picture ) {
 		return;
 	}
 
 	rb->graphics->Guard( [&]() {
-		nvrhi::TextureDesc desc = rb->picture->getDesc();
+		nvrhi::TextureDesc desc = rb->target->picture->getDesc();
 		const nvrhi::StagingTextureHandle staging = rb->device->createStagingTexture( desc, nvrhi::CpuAccessMode::Read );
 		rb->commandList->open();
 		if ( !rb->drawCalls.empty() ) {
 			RB_RecordDrawCalls();
 		}
-		rb->commandList->copyTexture( staging, nvrhi::TextureSlice(), rb->picture, nvrhi::TextureSlice() );
+		rb->commandList->copyTexture( staging, nvrhi::TextureSlice(), rb->target->picture, nvrhi::TextureSlice() );
 		rb->commandList->close();
 		rb->graphics->Execute( rb->commandList );
 		if ( !rb->graphics->WaitForIdle() ) {
@@ -630,8 +630,8 @@ RB_Rectangle
 ================
 */
 nvrhi::Rect RB_Rectangle( int x, int y, int width, int height ) {
-	const int pictureWidth = rb->picture->getDesc().width;
-	const int pictureHeight = rb->picture->getDesc().height;
+	const int pictureWidth = rb->target->picture->getDesc().width;
+	const int pictureHeight = rb->target->picture->getDesc().height;
 	nvrhi::Rect rect;
 	rect.minX = idMath::ClampInt( 0, pictureWidth, x );
 	rect.maxX = idMath::ClampInt( rect.minX, pictureWidth, x + width );
@@ -650,10 +650,10 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 	const ImVec2 position = drawData->DisplayPos;
 	const ImVec2 size = drawData->DisplaySize;
 	const ImVec2 scale = drawData->FramebufferScale;
-	if ( !rb->picture || size.x <= 0.0f || size.y <= 0.0f ) {
+	if ( !rb->target->picture || size.x <= 0.0f || size.y <= 0.0f ) {
 		return;
 	}
-	const int pictureHeight = rb->picture->getDesc().height;
+	const int pictureHeight = rb->target->picture->getDesc().height;
 
 	drawParms_t parms;
 	RB_InitParms( parms );
@@ -713,12 +713,15 @@ Ends the frame
 */
 static void RB_ShowPicture() {
 	rb->graphics->Guard( []() {
-		nvrhi::IFramebuffer *target = rb->window->BeginFrame( glConfig.vidWidth, glConfig.vidHeight, GLimp_GetSwapInterval() != 0 );
+		nvrhi::IFramebuffer *framebuffer = NULL;
+		if ( rb->target->viewport ) {
+			framebuffer = rb->target->viewport->BeginFrame( glConfig.vidWidth, glConfig.vidHeight, GLimp_GetSwapInterval() != 0 );
+		}
 		if ( rb->graphics->HasFailed() ) {
 			return;
 		}
-		if ( target != NULL ) {
-			RB_CopyRectangle( target, target->getFramebufferInfo().getViewport(), 0.0f, 0.0f, 1.0f, 1.0f, true );
+		if ( framebuffer != NULL ) {
+			RB_CopyRectangle( framebuffer, framebuffer->getFramebufferInfo().getViewport(), 0.0f, 0.0f, 1.0f, 1.0f, true );
 		}
 		{
 			idWatchedStep step( "record the frame" );
@@ -726,8 +729,8 @@ static void RB_ShowPicture() {
 			RB_RecordDrawCalls();
 			rb->commandList->close();
 		}
-		if ( target != NULL ) {
-			rb->window->EndFrame( rb->commandList );
+		if ( framebuffer != NULL ) {
+			rb->target->viewport->EndFrame( rb->commandList );
 		} else {
 			// for example if the window is minimized. Images can still be uploaded or copied
 			rb->graphics->Execute( rb->commandList );
@@ -765,9 +768,13 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 			case RC_DRAW_VIEW:
 				RB_DrawView( ( (const drawSurfsCommand_t *)cmd )->viewDef );
 				break;
-			case RC_SET_BUFFER:
+			case RC_SET_BUFFER: {
+				idVec3 color( 0.0f, 0.0f, 0.0f );
+				RB_GetClearColor( color );
+				rb->clearColor = nvrhi::Color( color[0], color[1], color[2], 1.0f );
 				backEnd.frameCount = ( (const setBufferCommand_t *)cmd )->frameCount;
 				break;
+			}
 			case RC_SWAP_BUFFERS:
 				RB_DrawAllImages();
 				D3::ImGuiHooks::EndFrame();
@@ -861,6 +868,89 @@ static bool RB_CreateObjects( std::string &error ) {
 
 /*
 ================
+RB_CreateViewport
+================
+*/
+static bool RB_CreateViewport( renderTarget_t &target, const renderWindow_t &window, std::string &error ) {
+	graphicsWindow_t graphicsWindow;
+	graphicsWindow.handle = window.handle;
+	graphicsWindow.keepVulkanSurface = window.keepVulkanSurface;
+	if ( window.createVulkanSurface != NULL ) {
+		graphicsWindow.createVulkanSurface = [&window]( void *vulkanInstance ) {
+			return window.createVulkanSurface( vulkanInstance, window.owner );
+		};
+	}
+	target.viewport.reset( rb->graphics->CreateViewport( graphicsWindow, error ) );
+	return target.viewport != NULL;
+}
+
+/*
+================
+idRenderBackend::AddWindow
+================
+*/
+int idRenderBackend::AddWindow( const renderWindow_t &window ) {
+	if ( rb == NULL || rb->graphics->HasFailed() ) {
+		return -1;
+	}
+	std::string	error;
+	bool		created = false;
+	const int	number = ++rb->lastWindow;
+
+	rb->graphics->Guard( [&]() {
+		created = RB_CreateViewport( rb->targets[number], window, error );
+	} );
+	RB_CheckDevice();
+	if ( !created ) {
+		common->Warning( "Can't draw to a window: %s", error.c_str() );
+		rb->targets.erase( number );
+		return -1;
+	}
+	return number;
+}
+
+/*
+================
+idRenderBackend::RemoveWindow
+================
+*/
+void idRenderBackend::RemoveWindow( int number ) {
+	if ( rb == NULL ) {
+		return;
+	}
+	const auto found = rb->targets.find( number );
+	if ( number == 0 || found == rb->targets.end() ) {
+		return;
+	}
+	if ( rb->target == &found->second ) {
+		UseWindow( 0 );
+	}
+	rb->graphics->Guard( [&]() { found->second.viewport.reset(); } );
+	if ( rb->graphics->HasFailed() ) {
+		// the driver can still be using it
+		(void)found->second.viewport.release();
+		return;
+	}
+	rb->targets.erase( found );
+}
+
+/*
+================
+idRenderBackend::UseWindow
+================
+*/
+void idRenderBackend::UseWindow( int number ) {
+	if ( rb == NULL ) {
+		return;
+	}
+	const auto found = rb->targets.find( number );
+	if ( found != rb->targets.end() ) {
+		rb->target = &found->second;
+	}
+}
+
+/*
+================
 idRenderBackend::Init
 ================
 */
@@ -884,12 +974,6 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		parms.vulkanLibrary = window.vulkanLibrary;
 	}
 
-	graphicsWindow_t graphicsWindow;
-	graphicsWindow.handle = window.handle;
-	if ( window.createVulkanSurface != NULL ) {
-		graphicsWindow.createVulkanSurface = window.createVulkanSurface;
-	}
-
 	common->Printf( "Initializing %s\n", GetApiName() );
 	std::string error;
 	bool started = false;
@@ -901,8 +985,9 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		if ( rb->graphics ) {
 			rb->graphics->Guard( [&]() {
 				rb->device = rb->graphics->GetDevice();
-				rb->window.reset( rb->graphics->CreateViewport( graphicsWindow, error ) );
-				if ( rb->window && RB_CreateObjects( error ) ) {
+				rb->target = &rb->targets[0];
+				const bool hasWindow = window.handle != NULL || window.createVulkanSurface != NULL;
+				if ( ( !hasWindow || RB_CreateViewport( *rb->target, window, error ) ) && RB_CreateObjects( error ) ) {
 					RB_CreatePicture();
 					RB_CreateShadowAtlas();
 					// some drivers only read the shaders now
@@ -913,7 +998,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
 							RB_InitShadowDrawCall( draw, draw.shader );
 						}
-						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : rb->pictureFramebuffer ) == NULL ) {
+						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : rb->target->pictureFramebuffer ) == NULL ) {
 							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader != NULL ? shaderSources[i].pixelShader : shaderSources[i].vertexShader, shaderSources[i].module );
 							started = false;
 						}

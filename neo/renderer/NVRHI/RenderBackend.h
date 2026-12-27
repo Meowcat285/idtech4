@@ -45,10 +45,14 @@ If you have questions concerning this license or the applicable additional terms
 
 struct ImDrawData;
 
-// what sys/glimp.cpp knows about the window
+// What the owner of the window knows about it, which is sys/glimp.cpp or the editor
 struct renderWindow_t {
 	void *				handle;							// HWND on Windows, CAMetalLayer * on macOS
-	uint64_t			(*createVulkanSurface)( void *vulkanInstance );		// for other systems
+	unsigned long long	(*createVulkanSurface)( void *vulkanInstance, void *owner );	// for other systems
+	void *				owner;							// for createVulkanSurface
+	bool				keepVulkanSurface;				// the owner destroys that surface
+
+						// these are for all windows, so only Init uses them
 	const char * const *vulkanExtensions;				// that createVulkanSurface needs
 	int					numVulkanExtensions;
 	const char *		vulkanLibrary;					// NULL for the system's
@@ -62,10 +66,20 @@ class idRenderBackend {
 public:
 						// if the user has chosen something else than OpenGL
 	bool				IsWanted() const;
-						// prints a warning and returns false if it doesn't work on this computer
+						// Prints a warning and returns false if it doesn't work on this computer.
+						// The window is number 0. Without a handle or a function there is none, but it can
+						// still draw pictures, and glReadPixels returns the last one
 	bool				Init( const renderWindow_t &window );
 	void				Shutdown();
 	bool				IsActive() const { return state != NULL; }
+
+	// for programs with more than one window
+						// returns its number, or -1 with a warning
+	int					AddWindow( const renderWindow_t &window );
+						// before the window goes away
+	void				RemoveWindow( int number );
+						// The next frames are shown there. Only between frames
+	void				UseWindow( int number );
 
 						// "Vulkan" or "DirectX 12"
 	const char *		GetApiName() const;
@@ -83,12 +97,15 @@ private:
 
 #else
 
-// for programs without a window, and for the editor
+// for programs without a window
 class idRenderBackend {
 public:
 	bool				IsWanted() const { return false; }
 	bool				Init( const renderWindow_t &window ) { return false; }
 	void				Shutdown() {}
+	int					AddWindow( const renderWindow_t &window ) { return -1; }
+	void				RemoveWindow( int number ) {}
+	void				UseWindow( int number ) {}
 	bool				IsActive() const { return false; }
 	const char *		GetApiName() const { return ""; }
 	void *				GetProcAddress( const char *name ) const { return NULL; }

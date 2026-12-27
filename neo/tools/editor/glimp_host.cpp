@@ -27,26 +27,26 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 /*
-	Replaces sys/glimp.cpp when the engine doesn't own its window. The host creates the
-	windows and the OpenGL context, the renderer only borrows them.
+	Replaces sys/glimp.cpp when the engine doesn't own its windows. The editor creates them and tells
+	renderBackend about them, see idViewportEngine::AddWindow.
 */
 
 #include "sys/platform.h"
+#include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/tr_local.h"
 
 #include "tools/editor/ViewportEngine.h"
 #include "tools/editor/glimp_host.h"
 
-static idViewportHost *	host = NULL;
-static int				swapInterval = 0;
+static viewportGraphics_t	hostGraphics;
 
 /*
 ===================
-GLimp_SetHost
+GLimp_SetGraphics
 ===================
 */
-void GLimp_SetHost( idViewportHost *viewportHost ) {
-	host = viewportHost;
+void GLimp_SetGraphics( const viewportGraphics_s &graphics ) {
+	hostGraphics = graphics;
 }
 
 /*
@@ -55,38 +55,25 @@ GLimp_Init
 ===================
 */
 bool GLimp_Init( glimpParms_t parms ) {
-	viewportFormat_t format;
+	renderWindow_t noWindow = {};
 
-	if ( !host ) {
-		common->Warning( "GLimp_Init: no viewport host" );
-		return false;
+	noWindow.vulkanLibrary = hostGraphics.vulkanLibrary;
+	noWindow.vulkanExtensions = &hostGraphics.vulkanExtension;
+	noWindow.numVulkanExtensions = hostGraphics.vulkanExtension != NULL ? 1 : 0;
+	if ( !renderBackend.Init( noWindow ) ) {
+		// there is nothing else to try, and this becomes an exception that the editor catches
+		common->FatalError( "Can't start %s. The output in the terminal says why.", renderBackend.GetApiName() );
 	}
-
-	host->ActivateContext();
-	host->GetFormat( format );
-
-	common->Printf( "Using the host's OpenGL context: %d color bits, %d alpha, %d depth, %d stencil, %dx MSAA\n",
-					format.colorBits, format.alphaBits, format.depthBits, format.stencilBits, format.multiSamples );
-
-	if ( format.stencilBits < 8 || format.depthBits < 16 ) {
-		common->Warning( "GLimp_Init: the host's context has no usable depth or stencil buffer" );
-		return false;
-	}
-
-	GLimp_UpdateWindowSize();
 
 	glConfig.isFullscreen = false;
-	glConfig.colorBits = format.colorBits;
-	glConfig.alphabits = format.alphaBits;
-	glConfig.depthBits = format.depthBits;
-	glConfig.stencilBits = format.stencilBits;
+	glConfig.colorBits = 24;
+	glConfig.alphabits = 8;
+	glConfig.depthBits = 32;
+	glConfig.stencilBits = 0;
 	glConfig.displayFrequency = 0;
 	glConfig.isWayland = false;
 	glConfig.haveDebugContext = false;
-
-	// The renderer needs destination alpha and leaves arbitrary values in it. Desktops that
-	// blend windows would show those as holes, so have RB_SwapBuffers() make it opaque.
-	glConfig.shouldFillWindowAlpha = true;
+	glConfig.shouldFillWindowAlpha = false;
 
 	return true;
 }
@@ -97,7 +84,7 @@ GLimp_SetScreenParms
 ===================
 */
 bool GLimp_SetScreenParms( glimpParms_t parms ) {
-	// the host decides about the window
+	// the editor decides about the windows
 	return true;
 }
 
@@ -107,7 +94,7 @@ GLimp_Shutdown
 ===================
 */
 void GLimp_Shutdown() {
-	// the context belongs to the host
+	renderBackend.Shutdown();
 }
 
 /*
@@ -116,7 +103,7 @@ GLimp_SwapBuffers
 ===================
 */
 void GLimp_SwapBuffers() {
-	host->SwapBuffers();
+	// renderBackend does it
 }
 
 /*
@@ -142,7 +129,6 @@ GLimp_ActivateContext
 ===================
 */
 void GLimp_ActivateContext() {
-	host->ActivateContext();
 }
 
 /*
@@ -151,7 +137,6 @@ GLimp_DeactivateContext
 ===================
 */
 void GLimp_DeactivateContext() {
-	host->DeactivateContext();
 }
 
 /*
@@ -160,7 +145,7 @@ GLimp_ExtensionPointer
 ===================
 */
 GLExtension_t GLimp_ExtensionPointer( const char *name ) {
-	return (GLExtension_t)host->GetProcAddress( name );
+	return (GLExtension_t)renderBackend.GetProcAddress( name );
 }
 
 /*
@@ -169,7 +154,7 @@ GLimp_GrabInput
 ===================
 */
 void GLimp_GrabInput( int flags ) {
-	// input arrives through the host
+	// input arrives through Qt
 }
 
 /*
@@ -178,8 +163,6 @@ GLimp_SetSwapInterval
 ===================
 */
 bool GLimp_SetSwapInterval( int interval ) {
-	// fixed when the host creates the context
-	swapInterval = 0;
 	return interval == 0;
 }
 
@@ -189,7 +172,8 @@ GLimp_GetSwapInterval
 ===================
 */
 int GLimp_GetSwapInterval() {
-	return swapInterval;
+	// waiting for vsync in every window would divide the frame rate by their number
+	return 0;
 }
 
 /*
@@ -207,13 +191,7 @@ GLimp_UpdateWindowSize
 ===================
 */
 void GLimp_UpdateWindowSize() {
-	viewportFormat_t format;
-
-	host->GetFormat( format );
-	glConfig.vidWidth = format.width;
-	glConfig.vidHeight = format.height;
-	glConfig.winWidth = format.width;
-	glConfig.winHeight = format.height;
+	// every frame has the size of its window
 }
 
 /*
@@ -222,14 +200,10 @@ GLimp_GetCurState
 ===================
 */
 glimpParms_t GLimp_GetCurState() {
-	glimpParms_t		ret = {};
-	viewportFormat_t	format;
+	glimpParms_t ret = {};
 
-	host->GetFormat( format );
-	ret.width = format.width;
-	ret.height = format.height;
-	ret.multiSamples = format.multiSamples;
-	ret.displayHz = (int)( format.displayHz + 0.5f );
+	ret.width = glConfig.vidWidth;
+	ret.height = glConfig.vidHeight;
 	return ret;
 }
 
@@ -239,8 +213,5 @@ GLimp_GetDisplayRefresh
 ===================
 */
 float GLimp_GetDisplayRefresh() {
-	viewportFormat_t format;
-
-	host->GetFormat( format );
-	return format.displayHz;
+	return 0.0f;		// unknown, the editor has its own timer
 }

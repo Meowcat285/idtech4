@@ -213,11 +213,23 @@ struct shaderProgram_t {
 	nvrhi::ShaderHandle			pixelShader;
 };
 
+// a window, and the picture that is drawn before it's copied there
+struct renderTarget_t {
+	std::unique_ptr<idGraphicsViewport>	viewport;			// NULL if the picture isn't shown
+	nvrhi::TextureHandle				picture;
+	nvrhi::TextureHandle				depth;
+	backendImage_t						depthCopy;			// shaders can read this one
+	nvrhi::FramebufferHandle			pictureFramebuffer;
+	nvrhi::BindingSetHandle				pictureBindings;
+};
+
 struct renderBackendState_t {
 	// destroyed in the opposite order
 	std::unique_ptr<idGraphicsDevice>	graphics;
 	nvrhi::DeviceHandle					device;
-	std::unique_ptr<idGraphicsViewport>	window;
+	std::map<int, renderTarget_t>		targets;			// by the number of the window. The first one always exists
+	renderTarget_t *					target = NULL;		// for this frame
+	int									lastWindow = 0;
 	idShaderCompiler					compiler;
 	bool								d3d12 = false;
 	std::string							vendor;
@@ -238,14 +250,10 @@ struct renderBackendState_t {
 	GLuint								boundCubeMap = 0;
 	GLuint								pixelsImage = 0;	// for glDrawPixels, 0 if it wasn't used
 
-	// this frame's picture, and what still has to be drawn in it
-	nvrhi::TextureHandle				picture;
-	nvrhi::TextureHandle				depth;
-	backendImage_t						depthCopy;			// shaders can read this one
+	// what still has to be drawn in this frame's picture
 	bool								depthCopied = false;	// in this view
-	nvrhi::FramebufferHandle			pictureFramebuffer;
-	nvrhi::BindingSetHandle				pictureBindings;
 	bool								pictureStarted = false;
+	nvrhi::Color						clearColor = nvrhi::Color( 0.0f, 0.0f, 0.0f, 1.0f );	// see r_clear
 	int									frameNum = 0;		// also counts parts of frames
 	std::vector<imageUpload_t>			uploads;
 	std::vector<idDrawVert>				vertexes;

@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Entity.h"
 #include "Game_local.h"
 
+#include "physics/Physics_AF.h"
 #include "physics/Physics_RigidBody.h"
 #include "physics/RigidBodySimulation.h"
 
@@ -69,7 +70,7 @@ SameBody
 static bool SameBody( const physicsBody_t &a, const physicsBody_t &b ) {
 	return	a.trm == b.trm && a.model == b.model && a.material == b.material &&
 			a.entityNum == b.entityNum && a.ownerNum == b.ownerNum && a.teamNum == b.teamNum &&
-			a.id == b.id && a.contents == b.contents && a.clipMask == b.clipMask &&
+			a.selfCollision == b.selfCollision && a.id == b.id && a.contents == b.contents && a.clipMask == b.clipMask &&
 			a.mass == b.mass && a.inertiaTensor == b.inertiaTensor &&
 			a.linearDamping == b.linearDamping && a.angularDamping == b.angularDamping &&
 			a.friction == b.friction && a.bouncyness == b.bouncyness && a.gravity == b.gravity;
@@ -112,9 +113,14 @@ void idRigidBodySimulation::Shutdown( void ) {
 	int i;
 
 	for ( i = 0; i < bodies.Num(); i++ ) {
-		bodies[i]->sim.handle = -1;
+		Forget( bodies[i]->sim.body );
 	}
 	bodies.Clear();
+	for ( i = 0; i < figures.Num(); i++ ) {
+		ForgetFigure( figures[i] );
+	}
+	figures.Clear();
+	simBodies.Clear();
 	obstacles.Clear();
 	delete world;
 	world = NULL;
@@ -136,11 +142,151 @@ idRigidBodySimulation::RemoveBody
 ================
 */
 void idRigidBodySimulation::RemoveBody( idPhysics_RigidBody *body ) {
-	if ( body->sim.handle != -1 ) {
-		world->RemoveBody( body->sim.handle );
-		body->sim.handle = -1;
-	}
+	Forget( body->sim.body );
 	bodies.Remove( body );
+}
+
+/*
+================
+idRigidBodySimulation::AddFigure
+================
+*/
+void idRigidBodySimulation::AddFigure( idPhysics_AF *figure ) {
+	figures.AddUnique( figure );
+}
+
+/*
+================
+idRigidBodySimulation::RemoveFigure
+================
+*/
+void idRigidBodySimulation::RemoveFigure( idPhysics_AF *figure ) {
+	ForgetFigure( figure );
+	figures.Remove( figure );
+}
+
+/*
+================
+idRigidBodySimulation::Forget
+
+  the world also removes the joints of a body, so forget them first
+================
+*/
+void idRigidBodySimulation::Forget( simBody_t &sim ) {
+	if ( sim.handle != -1 ) {
+		world->RemoveBody( sim.handle );
+		simBodies[sim.handle] = NULL;
+		sim.handle = -1;
+	}
+}
+
+/*
+================
+idRigidBodySimulation::Forget
+================
+*/
+void idRigidBodySimulation::Forget( simJoint_t &sim ) {
+	if ( sim.handle != -1 ) {
+		world->RemoveJoint( sim.handle );
+		sim.handle = -1;
+	}
+}
+
+/*
+================
+idRigidBodySimulation::ForgetFigure
+================
+*/
+void idRigidBodySimulation::ForgetFigure( idPhysics_AF *figure ) {
+	int i;
+
+	for ( i = 0; i < figure->constraints.Num(); i++ ) {
+		Forget( figure->constraints[i]->sim );
+	}
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		Forget( figure->bodies[i]->sim );
+	}
+	if ( figure->masterBody ) {
+		Forget( figure->masterBody->sim );
+	}
+	figure->simulating = false;
+}
+
+/*
+================
+idRigidBodySimulation::Moves
+================
+*/
+bool idRigidBodySimulation::Moves( const idPhysics *physics ) {
+	if ( physics->IsType( idPhysics_RigidBody::Type ) ) {
+		return static_cast<const idPhysics_RigidBody *>( physics )->sim.body.handle != -1;
+	}
+	if ( physics->IsType( idPhysics_AF::Type ) ) {
+		return static_cast<const idPhysics_AF *>( physics )->simulating;
+	}
+	return false;
+}
+
+/*
+================
+idRigidBodySimulation::ReportCollisions
+================
+*/
+bool idRigidBodySimulation::ReportCollisions( idEntity *self, simBody_t &sim, const idVec3 &origin, const idMat3 &axis, float inverseMass ) {
+	int i;
+	bool stop = false;
+
+	// the entity could do anything to the body
+	idList<physicsCollision_t> collisions = sim.collisions;
+	sim.collisions.SetNum( 0, false );
+
+	for ( i = 0; i < collisions.Num(); i++ ) {
+		const physicsCollision_t &collision = collisions[i];
+		trace_t trace;
+
+		idEntity *ent = gameLocal.entities[collision.c.entityNum];
+		if ( ent == NULL || ent == self ) {
+			continue;
+		}
+
+		memset( &trace, 0, sizeof( trace ) );
+		trace.endpos = origin;
+		trace.endAxis = axis;
+		trace.c = collision.c;
+		stop |= self->Collide( trace, collision.velocity );
+
+		// the simulation can't move the other one
+		if ( !collision.otherMoves && gameLocal.entities[collision.c.entityNum] == ent ) {
+			impactInfo_t info;
+			ent->GetImpactInfo( self, collision.c.id, collision.c.point, &info );
+			if ( info.invMass > 0.0f ) {
+				// it was calculated for something that doesn't move at all
+				float impulse = collision.impulse * inverseMass / ( inverseMass + info.invMass );
+				ent->ApplyImpulse( self, collision.c.id, collision.c.point, -impulse * collision.c.normal );
+			}
+		}
+	}
+	return stop;
+}
+
+/*
+================
+idRigidBodySimulation::Create
+================
+*/
+bool idRigidBodySimulation::Create( simBody_t &sim, const physicsBody_t &parms ) {
+	sim.handle = world->AddBody( parms );
+	sim.parms = parms;
+	sim.awake = false;
+	sim.checked = false;
+	if ( sim.handle == -1 ) {
+		return false;
+	}
+	while ( simBodies.Num() <= sim.handle ) {
+		simBodies.Append( NULL );
+	}
+	simBodies[sim.handle] = &sim;
+	return true;
 }
 
 /*
@@ -209,34 +355,32 @@ void idRigidBodySimulation::UpdateBody( idPhysics_RigidBody *body ) {
 	parms.bouncyness = body->bouncyness;
 	parms.gravity = body->gravityVector;
 
-	if ( sim.handle != -1 && !SameBody( parms, sim.parms ) ) {
-		world->RemoveBody( sim.handle );
-		sim.handle = -1;
+	if ( sim.body.handle != -1 && !SameBody( parms, sim.body.parms ) ) {
+		Forget( sim.body );
 	}
-	if ( sim.handle == -1 ) {
-		sim.handle = world->AddBody( parms );
-		sim.parms = parms;
-		sim.failed = ( sim.handle == -1 );
+	if ( sim.body.handle == -1 ) {
+		sim.failed = !Create( sim.body, parms );
 		if ( sim.failed ) {
 			gameLocal.Warning( "no simulation for the shape of '%s'", body->self->name.c_str() );
 			return;
 		}
-		sim.awake = false;
 		created = true;
 	} else if ( current.i.position != sim.last.position || current.i.orientation != sim.last.orientation ) {
-		world->SetPosition( sim.handle, current.i.position, current.i.orientation );
+		world->SetPosition( sim.body.handle, current.i.position, current.i.orientation );
 	}
 	if ( created || current.i.linearMomentum != sim.last.linearMomentum || current.i.angularMomentum != sim.last.angularMomentum ) {
-		world->SetVelocity( sim.handle, body->GetLinearVelocity(), body->GetAngularVelocity() );
+		world->SetVelocity( sim.body.handle, body->GetLinearVelocity(), body->GetAngularVelocity() );
 	}
-	if ( ( current.atRest < 0 ) != sim.awake ) {
-		sim.awake = ( current.atRest < 0 );
-		world->SetAwake( sim.handle, sim.awake );
+	if ( ( current.atRest < 0 ) != sim.body.awake ) {
+		sim.body.awake = ( current.atRest < 0 );
+		world->SetAwake( sim.body.handle, sim.body.awake );
 	}
 	sim.last = current.i;
+	sim.body.clipModel = body->clipModel;
+	sim.body.linearVelocity = body->GetLinearVelocity();
 
 	if ( current.externalForce != vec3_origin || current.externalTorque != vec3_origin ) {
-		world->AddForce( sim.handle, current.externalForce, current.externalTorque );
+		world->AddForce( sim.body.handle, current.externalForce, current.externalTorque );
 	}
 }
 
@@ -286,6 +430,34 @@ void idRigidBodySimulation::AddObstacle( const idClipModel *clipModel ) {
 
 /*
 ================
+SimForClipModel
+
+  returns NULL if the simulation doesn't move it
+================
+*/
+static simBody_t *SimForClipModel( const idClipModel *clipModel ) {
+	idPhysics *physics = clipModel->GetEntity()->GetPhysics();
+
+	if ( !idRigidBodySimulation::Moves( physics ) ) {
+		return NULL;
+	}
+	if ( physics->IsType( idPhysics_AF::Type ) ) {
+		idPhysics_AF *figure = static_cast<idPhysics_AF *>( physics );
+		for ( int i = 0; i < figure->GetNumBodies(); i++ ) {
+			if ( figure->GetBody( i )->GetClipModel() == clipModel ) {
+				return &figure->GetBody( i )->GetSim();
+			}
+		}
+		return NULL;
+	}
+	if ( physics->GetClipModel() != clipModel ) {
+		return NULL;
+	}
+	return &static_cast<idPhysics_RigidBody *>( physics )->GetSim();
+}
+
+/*
+================
 idRigidBodySimulation::AddObstacles
 
   Adds everything that a body could touch during this frame. A body that is at rest needs its
@@ -294,20 +466,22 @@ idRigidBodySimulation::AddObstacles
 */
 void idRigidBodySimulation::AddObstacles( float seconds ) {
 	int i, j, num;
-	idList<idPhysics_RigidBody *> check;
+	idList<simBody_t *> check;
 	static idClipModel *clipModels[MAX_GENTITIES];
 
-	for ( i = 0; i < bodies.Num(); i++ ) {
-		bodies[i]->sim.checked = false;
-		if ( bodies[i]->sim.handle != -1 && bodies[i]->sim.awake ) {
-			bodies[i]->sim.checked = true;
-			check.Append( bodies[i] );
+	for ( i = 0; i < simBodies.Num(); i++ ) {
+		simBody_t *body = simBodies[i];
+		if ( body != NULL ) {
+			body->checked = body->awake;
+			if ( body->awake ) {
+				check.Append( body );
+			}
 		}
 	}
 
 	for ( i = 0; i < check.Num(); i++ ) {
-		idPhysics_RigidBody *body = check[i];
-		float distance = ( body->GetLinearVelocity().Length() + body->gravityVector.Length() * seconds ) * seconds;
+		const simBody_t *body = check[i];
+		float distance = ( body->linearVelocity.Length() + body->parms.gravity.Length() * seconds ) * seconds;
 		num = gameLocal.clip.ClipModelsTouchingBounds( body->clipModel->GetAbsBounds().Expand( distance + 4.0f ), -1, clipModels, MAX_GENTITIES );
 		for ( j = 0; j < num; j++ ) {
 			const idClipModel *clipModel = clipModels[j];
@@ -315,18 +489,15 @@ void idRigidBodySimulation::AddObstacles( float seconds ) {
 			if ( clipModel == body->clipModel || clipModel->IsRenderModel() || ent == NULL ) {
 				continue;
 			}
-			idPhysics *physics = ent->GetPhysics();
-			if ( physics->IsType( idPhysics_RigidBody::Type ) && physics->GetClipModel() == clipModel ) {
-				idPhysics_RigidBody *other = static_cast<idPhysics_RigidBody *>( physics );
-				if ( other->sim.handle != -1 ) {
-					if ( !other->sim.checked ) {
-						other->sim.checked = true;
-						check.Append( other );
-					}
-					continue;
+			simBody_t *other = SimForClipModel( clipModel );
+			if ( other != NULL ) {
+				if ( !other->checked ) {
+					other->checked = true;
+					check.Append( other );
 				}
+				continue;
 			}
-			if ( clipModel->GetContents() & body->clipMask ) {
+			if ( clipModel->GetContents() & body->parms.clipMask ) {
 				AddObstacle( clipModel );
 			}
 		}
@@ -353,8 +524,8 @@ void idRigidBodySimulation::ReadBody( idPhysics_RigidBody *body ) {
 	physicsBodyState_t state;
 	rigidBodyPState_t &current = body->current;
 
-	world->GetState( body->sim.handle, state );
-	if ( !state.awake && !body->sim.awake ) {
+	world->GetState( body->sim.body.handle, state );
+	if ( !state.awake && !body->sim.body.awake ) {
 		return;
 	}
 
@@ -373,7 +544,7 @@ void idRigidBodySimulation::ReadBody( idPhysics_RigidBody *body ) {
 	current.externalTorque.Zero();
 	current.lastTimeStep = MS2SEC( gameLocal.time - gameLocal.previousTime );
 
-	body->sim.awake = state.awake;
+	body->sim.body.awake = state.awake;
 	body->sim.last = current.i;
 	body->sim.moved = true;
 
@@ -381,6 +552,280 @@ void idRigidBodySimulation::ReadBody( idPhysics_RigidBody *body ) {
 
 	// for the entity's visuals and collisions, also in the frame in which the body comes to rest
 	body->self->BecomeActive( TH_PHYSICS );
+}
+
+/*
+================
+idRigidBodySimulation::CanSimulate
+================
+*/
+bool idRigidBodySimulation::CanSimulate( const idPhysics_AF *figure ) const {
+	int i;
+
+	if ( figure->bodies.Num() == 0 || figure->self == NULL || figure->self->GetPhysics() != figure ) {
+		return false;
+	}
+	if ( !figure->IsSimulated() || ( figure->noImpact && figure->current.atRest >= 0 ) ) {
+		return false;
+	}
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		if ( !figure->bodies[i]->clipModel->IsLinked() ) {
+			return false;
+		}
+	}
+	if ( gameLocal.inCinematic && g_cinematic.GetBool() && !figure->self->cinematic ) {
+		return false;
+	}
+	return figure->GetTimeStep( gameLocal.time - gameLocal.previousTime, gameLocal.time ) > 0.0f;
+}
+
+/*
+================
+idRigidBodySimulation::UpdateFigure
+================
+*/
+void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) {
+	int i;
+	physicsBody_t parms;
+	const float timeStep = figure->GetTimeStep( gameLocal.time - gameLocal.previousTime, gameLocal.time );
+	const bool atRest = ( figure->current.atRest >= 0 );
+	const bool selfCollision = figure->selfCollision && !af_skipSelfCollision.GetBool();
+	bool created = false;
+
+	if ( figure->changedAF ) {
+		figure->BuildTrees();			// for the mass
+		figure->changedAF = false;
+	}
+	figure->UpdateFrictionDents( gameLocal.time );
+	const float frictionScale = af_skipFriction.GetBool() ? 0.0f : figure->GetContactFrictionScale();
+
+	// create everything again if a body has changed, because its joints have to be new as well
+	idList<physicsBody_t> allParms;
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		const idAFBody *body = figure->bodies[i];
+		ParmsForClipModel( parms, body->clipModel );
+		parms.origin = body->current->worldOrigin;
+		parms.axis = body->current->worldAxis;
+		parms.clipMask = figure->enableCollision ? body->clipMask : 0;
+		parms.selfCollision = selfCollision && body->fl.selfCollision;
+		parms.mass = body->mass;
+		parms.inertiaTensor = body->inertiaTensor;
+		// these are the part that is lost in 1/60 second
+		parms.linearDamping = -USERCMD_HZ * idMath::Log( 1.0f - idMath::ClampFloat( 0.0f, 0.99f, body->linearFriction ) );
+		parms.angularDamping = -USERCMD_HZ * idMath::Log( 1.0f - idMath::ClampFloat( 0.0f, 0.99f, body->angularFriction ) );
+		parms.friction = 0.0f;			// can change all the time, see below
+		parms.bouncyness = body->bouncyness;
+		parms.gravity = figure->gravityVector;
+		if ( body->sim.handle == -1 || !SameBody( parms, body->sim.parms ) ) {
+			created = true;
+		}
+		allParms.Append( parms );
+	}
+	if ( created ) {
+		ForgetFigure( figure );
+		for ( i = 0; i < figure->bodies.Num(); i++ ) {
+			if ( !Create( figure->bodies[i]->sim, allParms[i] ) ) {
+				gameLocal.Warning( "no simulation for the shape of body '%s' of '%s'", figure->bodies[i]->name.c_str(), figure->self->name.c_str() );
+				ForgetFigure( figure );
+				figure->simFailed = true;
+				return;
+			}
+		}
+		figure->simulating = true;
+		figure->simAtRest = true;
+	}
+
+	if ( figure->masterBody ) {
+		simBody_t &sim = figure->masterBody->sim;
+		idVec3 origin;
+		idMat3 axis;
+		figure->self->GetMasterPosition( origin, axis );
+		if ( sim.handle == -1 ) {
+			sim.handle = world->AddAnchor( origin, axis );
+			while ( simBodies.Num() <= sim.handle ) {
+				simBodies.Append( NULL );
+			}
+		} else if ( ( origin - sim.parms.origin ).LengthSqr() > Square( 128.0f ) ) {
+			world->SetPosition( sim.handle, origin, axis );
+		} else if ( origin != sim.parms.origin || axis != sim.parms.axis ) {
+			world->MoveTo( sim.handle, origin, axis );
+		}
+		sim.parms.origin = origin;
+		sim.parms.axis = axis;
+	}
+
+	// the forces of the springs. They aren't linear, so Jolt's own springs can't be used
+	if ( !atRest ) {
+		for ( i = 0; i < figure->constraints.Num(); i++ ) {
+			if ( figure->constraints[i]->type == CONSTRAINT_SPRING ) {
+				figure->constraints[i]->Evaluate( 1.0f / timeStep );
+			}
+		}
+	}
+
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		idAFBody *body = figure->bodies[i];
+		simBody_t &sim = body->sim;
+		const AFBodyPState_t &current = *body->current;
+
+		world->SetTimeScale( sim.handle, timeStep / seconds );
+		world->SetFriction( sim.handle, body->contactFriction * frictionScale );
+		if ( !created && ( current.worldOrigin != body->simLast.worldOrigin || current.worldAxis != body->simLast.worldAxis ) ) {
+			world->SetPosition( sim.handle, current.worldOrigin, current.worldAxis );
+		}
+		if ( created || current.spatialVelocity != body->simLast.spatialVelocity ) {
+			world->SetVelocity( sim.handle, current.spatialVelocity.SubVec3( 0 ), current.spatialVelocity.SubVec3( 1 ) );
+		}
+		if ( atRest != figure->simAtRest ) {
+			sim.awake = !atRest;
+			world->SetAwake( sim.handle, sim.awake );
+		}
+		if ( !atRest ) {
+			world->AddForce( sim.handle, current.externalForce.SubVec3( 0 ), current.externalForce.SubVec3( 1 ) );
+		}
+		body->simLast = current;
+		sim.clipModel = body->clipModel;
+		sim.linearVelocity = current.spatialVelocity.SubVec3( 0 );
+	}
+	figure->simAtRest = atRest;
+
+	if ( created || !atRest ) {
+		for ( i = 0; i < figure->constraints.Num(); i++ ) {
+			UpdateJoint( figure, figure->constraints[i], timeStep );
+		}
+	}
+}
+
+/*
+================
+idRigidBodySimulation::UpdateJoint
+================
+*/
+void idRigidBodySimulation::UpdateJoint( idPhysics_AF *figure, idAFConstraint *constraint, float seconds ) {
+	simJoint_t &sim = constraint->sim;
+	simJoint_t joint;
+
+	memset( &joint, 0, sizeof( joint ) );
+	if ( !constraint->GetJoint( joint, seconds ) ) {
+		Forget( sim );
+		return;
+	}
+	joint.parms.collide = !constraint->fl.noCollision;
+	joint.parms.body1 = constraint->body1->sim.handle;
+	joint.parms.body2 = -1;
+	if ( constraint->body2 ) {
+		joint.parms.body2 = constraint->body2->sim.handle;
+	} else if ( figure->masterBody ) {
+		joint.parms.body2 = figure->masterBody->sim.handle;
+	}
+	if ( af_skipLimits.GetBool() && ( joint.parms.type == PHYSICSJOINT_BALL || joint.parms.type == PHYSICSJOINT_HINGE ) ) {
+		joint.parms.limit[0] = joint.parms.limit[1] = 180.0f;
+	}
+	if ( af_skipFriction.GetBool() ) {
+		joint.friction = 0.0f;
+	}
+
+	if ( sim.handle != -1 && memcmp( &joint.parms, &sim.parms, sizeof( joint.parms ) ) != 0 ) {
+		Forget( sim );
+	}
+	if ( sim.handle == -1 ) {
+		joint.handle = world->AddJoint( joint.parms );
+		if ( joint.handle == -1 ) {
+			return;
+		}
+		world->SetJointFriction( joint.handle, joint.friction );
+		world->SetJointMotor( joint.handle, joint.motor, joint.motorSpeed );
+	} else {
+		joint.handle = sim.handle;
+		if ( joint.friction != sim.friction ) {
+			world->SetJointFriction( joint.handle, joint.friction );
+		}
+		if ( joint.motor || sim.motor ) {
+			world->SetJointMotor( joint.handle, joint.motor, joint.motorSpeed );
+		}
+	}
+	memcpy( &sim, &joint, sizeof( sim ) );
+}
+
+/*
+================
+idRigidBodySimulation::ReadFigure
+
+  The figure itself decides when it comes to rest, see idPhysics_AF::TestIfAtRest. It stays at rest if
+  something that hardly moves touches it, or several of them on a pile would keep waking up each other
+================
+*/
+void idRigidBodySimulation::ReadFigure( idPhysics_AF *figure ) {
+	int i;
+	bool awake = false;
+	bool moved = false;
+	bool wasAwake = false;
+	idList<physicsBodyState_t> states;
+	const float timeStep = figure->GetTimeStep( gameLocal.time - gameLocal.previousTime, gameLocal.time );
+
+	states.SetNum( figure->bodies.Num() );
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		const idAFBody *body = figure->bodies[i];
+		const physicsBodyState_t &state = states[i];
+		world->GetState( body->sim.handle, states[i] );
+		awake |= state.awake;
+		wasAwake |= body->sim.awake;
+		moved |= state.awake && (	( state.origin - body->simLast.worldOrigin ).LengthSqr() > Square( 1.0f ) ||
+									( state.axis[0] - body->simLast.worldAxis[0] ).LengthSqr() > Square( 0.05f ) ||
+									( state.axis[1] - body->simLast.worldAxis[1] ).LengthSqr() > Square( 0.05f ) ||
+									state.linearVelocity.LengthSqr() > Square( Max( figure->suspendVelocity[0], 5.0f ) ) );
+	}
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		figure->bodies[i]->sim.awake = awake;
+	}
+
+	if ( figure->current.atRest >= 0 ) {
+		if ( !moved ) {
+			return;
+		}
+		figure->current.activateTime = 0.0f;
+	} else if ( !awake ) {
+		if ( !wasAwake ) {
+			return;
+		}
+		if ( figure->comeToRest ) {
+			figure->current.atRest = gameLocal.time;
+			figure->simAtRest = true;
+		} else {
+			for ( i = 0; i < figure->bodies.Num(); i++ ) {
+				figure->bodies[i]->sim.awake = true;
+				world->SetAwake( figure->bodies[i]->sim.handle, true );
+			}
+		}
+	}
+	if ( awake ) {
+		if ( figure->current.atRest >= 0 ) {
+			figure->current.noMoveTime = 0.0f;
+		}
+		figure->current.atRest = -1;
+		figure->simAtRest = false;
+	}
+
+	for ( i = 0; i < figure->bodies.Num(); i++ ) {
+		idAFBody *body = figure->bodies[i];
+		const physicsBodyState_t &state = states[i];
+		AFBodyPState_t &current = *body->current;
+		idVec6 velocity;
+
+		velocity.SubVec3( 0 ) = awake ? state.linearVelocity : vec3_origin;
+		velocity.SubVec3( 1 ) = awake ? state.angularVelocity : vec3_origin;
+		body->acceleration.SubVec6( 0 ) = ( velocity - current.spatialVelocity ) * ( 1.0f / timeStep );
+		current.worldOrigin = state.origin;
+		current.worldAxis = state.axis;
+		current.spatialVelocity = velocity;
+		current.externalForce.Zero();
+		body->simLast = current;
+
+		body->clipModel->Link( gameLocal.clip, figure->self, body->clipModel->GetId(), current.worldOrigin, current.worldAxis );
+	}
+	figure->simMoved = true;
+
+	figure->self->BecomeActive( TH_PHYSICS );
 }
 
 /*
@@ -393,7 +838,7 @@ void idRigidBodySimulation::RunFrame( void ) {
 	bool awake = false;
 	const float seconds = MS2SEC( gameLocal.time - gameLocal.previousTime );
 
-	if ( bodies.Num() == 0 || seconds <= 0.0f ) {
+	if ( ( bodies.Num() == 0 && figures.Num() == 0 ) || seconds <= 0.0f ) {
 		return;
 	}
 	if ( world == NULL ) {
@@ -402,16 +847,21 @@ void idRigidBodySimulation::RunFrame( void ) {
 	frame++;
 
 	for ( i = 0; i < bodies.Num(); i++ ) {
-		idPhysics_RigidBody *body = bodies[i];
-		if ( !CanSimulate( body ) ) {
-			if ( body->sim.handle != -1 ) {
-				world->RemoveBody( body->sim.handle );
-				body->sim.handle = -1;
-			}
-			continue;
+		if ( CanSimulate( bodies[i] ) ) {
+			UpdateBody( bodies[i] );
+		} else {
+			Forget( bodies[i]->sim.body );
 		}
-		UpdateBody( body );
-		awake |= ( body->sim.handle != -1 && body->sim.awake );
+	}
+	for ( i = 0; i < figures.Num(); i++ ) {
+		if ( CanSimulate( figures[i] ) ) {
+			UpdateFigure( figures[i], seconds );
+		} else if ( figures[i]->simulating ) {
+			ForgetFigure( figures[i] );
+		}
+	}
+	for ( i = 0; i < simBodies.Num(); i++ ) {
+		awake |= ( simBodies[i] != NULL && simBodies[i]->awake );
 	}
 	if ( !awake ) {
 		return;
@@ -422,18 +872,20 @@ void idRigidBodySimulation::RunFrame( void ) {
 	world->Step( seconds, gameLocal.GetGravity() );
 
 	for ( i = 0; i < bodies.Num(); i++ ) {
-		if ( bodies[i]->sim.handle != -1 ) {
+		if ( bodies[i]->sim.body.handle != -1 ) {
 			ReadBody( bodies[i] );
+		}
+	}
+	for ( i = 0; i < figures.Num(); i++ ) {
+		if ( figures[i]->simulating ) {
+			ReadFigure( figures[i] );
 		}
 	}
 
 	for ( i = 0; i < world->GetNumCollisions(); i++ ) {
 		const physicsCollision_t &collision = world->GetCollision( i );
-		for ( int j = 0; j < bodies.Num(); j++ ) {
-			if ( bodies[j]->sim.handle == collision.body ) {
-				bodies[j]->sim.collisions.Append( collision );
-				break;
-			}
+		if ( simBodies[collision.body] != NULL ) {
+			simBodies[collision.body]->collisions.Append( collision );
 		}
 	}
 }

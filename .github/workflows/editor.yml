@@ -13,12 +13,12 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y xvfb openbox
+        sudo apt-get install -y xvfb openbox mesa-vulkan-drivers vulkan-validationlayers
     - name: Build
       run: ./build.py launcher --yes --no-run
     - name: Self test
       run: |
-        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest && build/editor-release/editor --viewport --selftest selftest/viewport'
+        xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest && build/editor-release/editor --viewport --validation --selftest selftest/viewport'
     - uses: actions/upload-artifact@v7
       if: always()
       with:
@@ -48,14 +48,13 @@ jobs:
       timeout-minutes: 5
     - name: Self test of the viewport
       run: |
-        # the software renderer of these machines doesn't draw the same every time, so one run says little
-        for i in 1 2 3 4; do
-          build/editor-release/editor.app/Contents/MacOS/editor --viewport --selftest selftest/viewport
-        done &
-        PID=$!
-        # if it hangs, show where
-        ( sleep 180; sample editor 3 -mayDie -file sample.txt > /dev/null 2>&1 && head -150 sample.txt; pkill editor ) &
-        wait $PID
+        # KosmicKrisp, the Vulkan driver, needs macOS 26 and Metal 4, which these virtual machines don't have.
+        # So this only checks that the viewport says so and ends
+        echo "::notice::No Vulkan on this machine, so the viewport can only be tested on a real Mac"
+        build/editor-release/editor.app/Contents/MacOS/editor --viewport --selftest selftest/viewport 2>&1 | tee viewport.txt &
+        ( sleep 60; pkill editor ) &
+        wait %1
+        grep -q "Can't start Vulkan" viewport.txt
       timeout-minutes: 5
     - name: Picture of the whole screen
       if: always()
@@ -91,11 +90,16 @@ jobs:
       shell: cmd
       run: build.bat launcher --yes --no-run
     - name: Self test
-      # these machines have no graphics card, so the viewport uses the software renderer that comes with Qt
+      # these machines have no graphics card, so the viewport uses Microsoft's software renderer
       run: |
         build/editor-release/editor.exe --selftest selftest
-        cp build/qt/*/bin/opengl32sw.dll build/editor-release/
-        QT_OPENGL=software build/editor-release/editor.exe --viewport --selftest selftest/viewport
+        build/editor-release/editor.exe --viewport --api d3d12 --software --validation --selftest selftest/viewport-d3d12
+        # and the Vulkan loader and software renderer that come with Edge
+        EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
+        cp "$EDGE/vulkan-1.dll" build/editor-release/
+        export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
+        build/editor-release/editor.exe --viewport --selftest selftest/viewport-vulkan
+        rm build/editor-release/vulkan-1.dll
       timeout-minutes: 5
     - uses: actions/upload-artifact@v7
       if: always()

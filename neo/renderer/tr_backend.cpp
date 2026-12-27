@@ -431,6 +431,31 @@ void RB_SetGL2D( void ) {
 
 /*
 =============
+RB_GetClearColor
+
+Clears the screen for debugging. Automatically enabled with several other debug tools
+that might leave unrendered portions of the screen. Returns false if it doesn't have to be cleared
+=============
+*/
+bool RB_GetClearColor( idVec3 &color ) {
+	if ( !r_clear.GetFloat() && idStr::Length( r_clear.GetString() ) == 1 && !r_lockSurfaces.GetBool() && !r_singleArea.GetBool() && !r_showOverDraw.GetBool() ) {
+		return false;
+	}
+	if ( sscanf( r_clear.GetString(), "%f %f %f", &color[0], &color[1], &color[2] ) == 3 ) {
+		return true;
+	}
+	if ( r_clear.GetInteger() == 2 ) {
+		color.Set( 0.0f, 0.0f, 0.0f );
+	} else if ( r_showOverDraw.GetBool() ) {
+		color.Set( 1.0f, 1.0f, 1.0f );
+	} else {
+		color.Set( 0.4f, 0.0f, 0.25f );
+	}
+	return true;
+}
+
+/*
+=============
 RB_SetBuffer
 
 =============
@@ -446,20 +471,9 @@ static void	RB_SetBuffer( const void *data ) {
 
 	qglDrawBuffer( cmd->buffer );
 
-	// clear screen for debugging
-	// automatically enable this with several other debug tools
-	// that might leave unrendered portions of the screen
-	if ( r_clear.GetFloat() || idStr::Length( r_clear.GetString() ) != 1 || r_lockSurfaces.GetBool() || r_singleArea.GetBool() || r_showOverDraw.GetBool() ) {
-		float c[3];
-		if ( sscanf( r_clear.GetString(), "%f %f %f", &c[0], &c[1], &c[2] ) == 3 ) {
-			qglClearColor( c[0], c[1], c[2], 1 );
-		} else if ( r_clear.GetInteger() == 2 ) {
-			qglClearColor( 0.0f, 0.0f,  0.0f, 1.0f );
-		} else if ( r_showOverDraw.GetBool() ) {
-			qglClearColor( 1.0f, 1.0f, 1.0f, 1.0f );
-		} else {
-			qglClearColor( 0.4f, 0.0f, 0.25f, 1.0f );
-		}
+	idVec3 color;
+	if ( RB_GetClearColor( color ) ) {
+		qglClearColor( color[0], color[1], color[2], 1.0f );
 		qglClear( GL_COLOR_BUFFER_BIT );
 	}
 }

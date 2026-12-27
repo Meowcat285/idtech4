@@ -93,7 +93,7 @@ if(NOT MSVC) # GCC/clang or compatible, hopefully
 	endif()
 endif()
 
-if(CORE AND NEW_RENDERER)
+if((CORE OR EDITOR) AND NEW_RENDERER)
 	include(GraphicsLibraries)
 endif()
 
@@ -958,6 +958,10 @@ if(HARDLINK_GAME)
 	endif()
 endif()# HARDLINK_GAME
 
+if((CORE OR EDITOR) AND NEW_RENDERER)
+	include(renderer/NVRHI/renderer.cmake)
+endif()
+
 if(CORE)
 	add_executable(${DHEWM3BINARY} WIN32 MACOSX_BUNDLE
 		${src_core}
@@ -981,7 +985,7 @@ endif()
 	set_target_properties(${DHEWM3BINARY} PROPERTIES LINK_FLAGS "${ldflags}")
 	set_target_properties(${DHEWM3BINARY} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/sys/osx/Info.plist)
 
-	target_link_libraries(${DHEWM3BINARY}
+	target_link_libraries(${DHEWM3BINARY} PRIVATE
 		physics
 		idlib
 		OpenAL::OpenAL
@@ -991,7 +995,7 @@ endif()
 	)
 
 	if(NEW_RENDERER)
-		include(renderer/NVRHI/renderer.cmake)
+		add_renderer(${DHEWM3BINARY} ${DHEWM3BINARY})
 	endif()
 
 	if(NOT APPLE AND NOT WIN32)
