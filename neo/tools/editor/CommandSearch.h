@@ -35,6 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QString>
 #include <QtWidgets/QDialog>
 
+#include "tools/editor/EditorEngine.h"
+
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -53,6 +55,7 @@ typedef struct commandInfo_s {
 	QString					name;
 	QString					description;
 	bool					isCVar;				// the rest is only for cvars
+	editorFieldType_t		type;
 	bool					isReadOnly;
 	QString					value;
 	QString					defaultValue;
@@ -60,6 +63,17 @@ typedef struct commandInfo_s {
 	float					valueMin;			// there is no range if both are the same
 	float					valueMax;
 } commandInfo_t;
+
+// the entries of the box beside the search
+typedef enum {
+	KIND_ALL,
+	KIND_COMMANDS,
+	KIND_CVARS,
+	KIND_BOOL,
+	KIND_FLOAT,
+	KIND_INTEGER,
+	KIND_STRING
+} commandKind_t;
 
 // all commands and cvars, sorted by name
 QList<commandInfo_t>		ListCommands();

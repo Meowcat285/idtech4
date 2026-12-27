@@ -63,9 +63,8 @@ class idPropertyLabel;
 	What an entityDef inherits and its class are above the form, with the name of the
 	decl. The user's favorites come first, then the properties of each class.
 
-	A list has its items below it. They can be values with the same field or blocks,
-	which have properties of their own. The controls for those are only made while the
-	block is open.
+	A list has its items below it. Only one block of the decl is shown at a time, and
+	whoever has the form decides which one.
 
 ===============================================================================
 */
@@ -101,6 +100,14 @@ public:
 
 							// call this when the text has changed. Keeps the controls if they still fit
 	void					Update();
+							// shows another block of the decl
+	void					SetBlock( const blockPath_t &path );
+							// the types of blocks that can be inside one
+	QStringList				BlockTypes( const blockPath_t &path ) const;
+							// the clipboard is the same for properties and blocks
+	void					CopyBlocks( const QList<blockPath_t> &paths ) const;
+	void					PasteInto( const blockPath_t &here );
+	static bool				CanPaste();
 							// for questions before something is removed
 	std::function<bool( const QString &question )>	ask;
 							// says why something isn't possible
@@ -122,6 +129,8 @@ public:
 	void					SetCount( const QString &list, int count );
 							// for what is dragged with the mouse
 	idPropertyLabel *		FindLabel( const QString &key ) const;
+							// moves the mouse there and returns the button to remove it, or NULL if it has none
+	QToolButton *			Hover( const QString &key );
 							// copies these properties, or pastes to where one is
 	void					Copy( const QStringList &keys );
 	void					Paste( const QString &key );
@@ -146,21 +155,19 @@ private:
 	typedef enum {
 		ROW_VALUE,				// a key that can only be there once
 		ROW_LIST,				// one of several with the same field
-		ROW_ADD,				// the name of a list, which adds another one to it
-		ROW_BLOCK,				// a block, with its properties below it
-		ROW_BLOCKS				// the name of all blocks of a type, which adds another one
+		ROW_ADD					// the name of a list, which adds another one to it
 	} rowKind_t;
 
 	typedef struct row_s {
 		rowKind_t			kind = ROW_VALUE;
 		fieldInfo_t			field = fieldInfo_t();
-		QString				key;				// or the type of the block
+		QString				key;
 		QString				path;				// what it's called in the whole decl
 		QString				name;				// what the user sees, if it isn't made from the key
-		blockPath_t			block;				// where the value is, or the block itself
+		blockPath_t			block;				// where the value is
 		int					index = -1;			// of the value in the block, -1 if it isn't there
 		int					group = 0;
-		int					parent = -1;		// the row of the list or block that it's in
+		int					parent = -1;		// the row of the list that it's in
 		int					depth = 0;
 		bool				known = true;		// a field describes it
 		idValueEdit *		edit = NULL;
@@ -170,8 +177,8 @@ private:
 		QToolButton *		count = NULL;
 		QWidget *			line = NULL;
 
-		bool				IsHead() const { return kind == ROW_ADD || kind == ROW_BLOCKS; }
-		bool				IsItem() const { return kind == ROW_LIST || kind == ROW_BLOCK; }
+		bool				IsHead() const { return kind == ROW_ADD; }
+		bool				IsItem() const { return kind == ROW_LIST; }
 	} row_t;
 
 	typedef struct rowTree_s {
@@ -187,6 +194,7 @@ private:
 
 	idDeclDocument &		document;
 	idAssetPicker *			picker;
+	blockPath_t				blockPath;
 	QList<row_t>			rows;				// from the top to the bottom, with everything in a row right after it
 	QList<group_t>			groups;
 	QScrollArea *			scroll;
@@ -194,19 +202,20 @@ private:
 	QFormLayout *			header;
 	bool					headerVisible;
 	bool					rebuild;
-	bool					filtering;			// everything was made, also what is in closed blocks
 	QSet<QString>			folded;				// groups and lists
 	static QSet<QString>	lastFolded;			// the same in the next decl
-	QSet<blockPath_t>		opened;				// blocks
 	int						selected;			// a row, or -1
 	QSet<int>				selection;			// with all other items of the list that are selected
 	int						dropPlace;			// where a dragged item goes, or -1
 	int						dropLine;			// the same as a position on the page
 	QPointer<QWidget>		page;
 	QPointer<QToolButton>	removeButton;		// beside the selected row, for items of a list
+	QPointer<QToolButton>	hoverButton;		// the same beside the row under the mouse
+	int						hoverLine;			// the mouse as a position on the page, or -1
 
-	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
-	void					FindBlockRows( const blockPath_t &path, const QString &prefix, std::vector<rowTree_t> &found, QList<group_t> &newGroups );
+	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) const;
+	void					FindBlockRows( std::vector<rowTree_t> &found, QList<group_t> &newGroups ) const;
+	QString					BlockPrefix() const;
 	void					ArrangeRows( std::vector<rowTree_t> &found, QList<group_t> &newGroups ) const;
 	void					AppendRows( const std::vector<rowTree_t> &found, int parent, int depth, int group, QList<row_t> &newRows ) const;
 	void					CreateControls();
@@ -216,7 +225,6 @@ private:
 	void					Filter();
 	bool					IsOpen( const row_t &row ) const;
 	void					Toggle( int rowIndex );
-	void					OpenBlocks( const blockPath_t &path );
 	void					Edited( int rowIndex, const QString &value );
 	void					ButtonClicked( int rowIndex );
 	void					FillMenu( int rowIndex, QMenu &menu );
@@ -226,13 +234,14 @@ private:
 	void					FoldAll( bool fold );
 	void					SelectRow( int rowIndex );
 	void					UpdateMarker();
+	QToolButton *			CreateRemoveButton();
+	bool					PlaceRemoveButton( QToolButton *button, int rowIndex );
+	void					UpdateHover();
 	QRect					RowArea( int rowIndex ) const;
 	void					PaintPage( QPainter &painter );
 
 	void					CopyRows( const QList<int> &copied );
-	void					PasteAt( int rowIndex );
 	QList<int>				RowsFor( int rowIndex ) const;
-	static bool				CanPaste();
 	QString					FreeKey( const blockPath_t &path, const QString &listKey ) const;
 	void					ChangeParent( const row_t &row, const QString &value );
 
@@ -250,8 +259,6 @@ private:
 	void					AskCount( int head );
 	void					Drag( int rowIndex, const QPoint &position );
 	void					Drop( int rowIndex, const QPoint &position );
-							// the place of a block has changed. -1 if it's gone
-	void					ChangeOpened( const blockPath_t &parent, const std::function<int( int )> &newPlace );
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
 	QString					FavoriteId( const row_t &row ) const { return document.Asset().type + ' ' + row.key; }
 	bool					IsHeader( const row_t &row ) const { return groups[ row.group ].name == HEADER_GROUP; }

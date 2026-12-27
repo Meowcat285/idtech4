@@ -88,7 +88,7 @@ idField::TypeName
 */
 const char *idField::TypeName( fieldType_t type ) {
 	static const char *names[ NUM_FIELD_TYPES ] = {
-		"bool", "int", "float", "string", "vector", "angles", "color", "choice", "entity", "decl", "model", "file", "function", "numbers", "parm"
+		"bool", "int", "float", "string", "vector", "angles", "color", "choice", "flags", "entity", "decl", "model", "file", "function", "numbers", "parm"
 	};
 
 	return ( type >= 0 && type < NUM_FIELD_TYPES ) ? names[ type ] : "unknown";

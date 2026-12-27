@@ -303,6 +303,8 @@ void idEditorEngineLocal::VisitCVar( const char *name ) {
 	command.name			= name;
 	command.description		= cvar->GetDescription();
 	command.isCVar			= true;
+	command.type			= ( cvar->GetFlags() & CVAR_BOOL ) ? EDITFIELD_BOOL : ( cvar->GetFlags() & CVAR_INTEGER ) ? EDITFIELD_INT
+								: ( cvar->GetFlags() & CVAR_FLOAT ) ? EDITFIELD_FLOAT : EDITFIELD_STRING;
 	command.isReadOnly		= ( cvar->GetFlags() & ( CVAR_ROM | CVAR_INIT ) ) != 0;
 	command.value			= cvar->GetString();
 	command.defaultValue	= cvarSystem->GetCVarDefault( name );
