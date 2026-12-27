@@ -116,6 +116,10 @@ public:
 	void					RenameBlock( const blockPath_t &path, const QString &name );
 							// changes places with the block before or after it. Returns false if there is none
 	bool					MoveBlock( const blockPath_t &path, int direction );
+							// Some blocks or values of a block change places: what is at places[ order[ i ] ] goes to places[ i ].
+							// Blocks take the comments above them along, and values only leave their key
+	void					ReorderBlocks( const blockPath_t &path, const QList<int> &places, const QList<int> &order );
+	void					ReorderValues( const blockPath_t &path, const QList<int> &places, const QList<int> &order );
 
 	QUndoStack				undo;
 							// the text has changed

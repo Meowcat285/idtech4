@@ -45,8 +45,6 @@ class QPlainTextEdit;
 class QStackedWidget;
 class QTabWidget;
 class QToolButton;
-class QTreeWidget;
-class QTreeWidgetItem;
 
 /*
 ===============================================================================
@@ -70,7 +68,6 @@ public:
 	void					FinishTyping();
 	void					ShowText( bool show );
 	bool					HasForm() const { return hasForm; }
-	void					SelectBlock( const blockPath_t &path );
 
 	idDeclDocument			document;
 							// the text, or whether it is saved, has changed
@@ -79,12 +76,10 @@ public:
 	// for the self test
 	idDeclForm *			form;
 	QPlainTextEdit *		text;
-	QTreeWidget *			tree;
 
 private:
 	bool					hasForm;
 	bool					updating;
-	blockPath_t				blockPath;
 
 	QFormLayout *			header;
 	QLineEdit *				nameField;
@@ -95,20 +90,9 @@ private:
 	QToolButton *			formButton;
 	QToolButton *			textButton;
 	QStackedWidget *		pages;
-	QWidget *				blockPanel;
-	QLineEdit *				blockName;
-	QToolButton *			addButton;
-	QToolButton *			duplicateButton;
-	QToolButton *			upButton;
-	QToolButton *			downButton;
-	QToolButton *			removeButton;
 
-	void					CreateBlockPanel();
 	void					Changed();
 	void					UpdateHeader();
-	void					UpdateTree();
-	void					AddTreeItems( QTreeWidgetItem *parent, const docBlock_t &block, const blockPath_t &path );
-	void					UpdateBlockButtons();
 	void					UpdateText();
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
 };

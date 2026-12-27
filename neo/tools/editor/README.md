@@ -82,9 +82,11 @@ description, key, type, default and range. The line at the bottom shows the key 
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
   it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
-- The cross beside an item of a list removes it.
-- Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove
-  them.
+- A list shows how many items it has, and `+` adds one. Drag an item by its name to move it. The cross beside it removes it, and
+  its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
+  `Ctrl` and a click on the number of items change it.
+- Blocks, like the stages of a particle, are items of a list too, and can have a name. Click the number of one to see its
+  properties. The search also looks into closed ones.
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
@@ -117,7 +119,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetBrowser`, `Thumbnails`, `AssetPreview` | show them |
 | `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
-| `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form for a block and the control for one value |
+| `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form with everything in a decl, and the control for one value |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |

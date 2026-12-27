@@ -29,11 +29,13 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLFORM_H__
 #define __DECLFORM_H__
 
+#include <QtCore/QHash>
 #include <QtCore/QPointer>
 #include <QtCore/QSet>
 #include <QtWidgets/QWidget>
 
 #include <functional>
+#include <vector>
 
 #include "tools/editor/DeclDocument.h"
 #include "tools/editor/ValueEdit.h"
@@ -42,6 +44,7 @@ class QAction;
 class QFormLayout;
 class QLineEdit;
 class QMenu;
+class QPainter;
 class QScrollArea;
 class QToolButton;
 class idPropertyForm;
@@ -50,7 +53,7 @@ class idPropertyLabel;
 /*
 ===============================================================================
 
-	A form for the keys of one block of a decl. It's made from the fields that the
+	A form for the keys and blocks of a decl. It's made from the fields that the
 	engine has for the type, so it works for every type, also for those that a
 	project adds.
 
@@ -59,6 +62,10 @@ class idPropertyLabel;
 
 	What an entityDef inherits and its class are above the form, with the name of the
 	decl. The user's favorites come first, then the properties of each class.
+
+	A list has its items below it. They can be values with the same field or blocks,
+	which have properties of their own. The controls for those are only made while the
+	block is open.
 
 ===============================================================================
 */
@@ -92,14 +99,13 @@ public:
 							// the rows above the form, which only fit while it can be seen
 	void					ShowHeader( bool show );
 
-							// the block that it shows
-	void					SetBlock( const blockPath_t &path );
 							// call this when the text has changed. Keeps the controls if they still fit
 	void					Update();
-							// types of blocks that can be in this one
-	const QStringList &		BlockTypes() const { return blockTypes; }
+							// for questions before something is removed
+	std::function<bool( const QString &question )>	ask;
 
-	// for the self test. The number is for lists
+	// For the self test. A property inside a block is "stage[0].time", and an item of a list "target[1]".
+	// The number is for keys that are there several times
 	idValueEdit *			FindEdit( const QString &key, int number = 0 ) const;
 	bool					IsSet( const QString &key ) const;
 	int						NumVisible() const;
@@ -108,6 +114,12 @@ public:
 	bool					ClickMenu( const QString &key, const QString &entry );
 							// all properties from the top to the bottom, without the ones that are hidden
 	QStringList				VisibleKeys() const;
+							// the numbers of items in a list
+	void					SelectItems( const QString &list, const QList<int> &items );
+	void					MoveItems( const QString &list, const QList<int> &items, int before );
+	void					SetCount( const QString &list, int count );
+							// for what is dragged with the mouse
+	idPropertyLabel *		FindLabel( const QString &key ) const;
 	void					Select( const QString &key );
 	void					Fold( const QString &name );
 	QLineEdit *				search;
@@ -129,24 +141,38 @@ private:
 	typedef enum {
 		ROW_VALUE,				// a key that can only be there once
 		ROW_LIST,				// one of several with the same field
-		ROW_ADD					// the name of a list, which adds another one to it
+		ROW_ADD,				// the name of a list, which adds another one to it
+		ROW_BLOCK,				// a block, with its properties below it
+		ROW_BLOCKS				// the name of all blocks of a type, which adds another one
 	} rowKind_t;
 
 	typedef struct row_s {
-		rowKind_t			kind;
-		fieldInfo_t			field;
-		QString				key;
-		int					index;				// of the value in the block, -1 if it isn't there
-		idValueEdit *		edit;
-		idPropertyLabel *	label;
-		QToolButton *		button;
-		QWidget *			line;
-		int					group;
-		bool				inList;				// below a ROW_ADD
-		bool				known;				// a field describes it
-		idPropertyLabel *	mark;				// has the heart, if it isn't the label
-		QToolButton *		count;
+		rowKind_t			kind = ROW_VALUE;
+		fieldInfo_t			field = fieldInfo_t();
+		QString				key;				// or the type of the block
+		QString				path;				// what it's called in the whole decl
+		QString				name;				// what the user sees, if it isn't made from the key
+		blockPath_t			block;				// where the value is, or the block itself
+		int					index = -1;			// of the value in the block, -1 if it isn't there
+		int					group = 0;
+		int					parent = -1;		// the row of the list or block that it's in
+		int					depth = 0;
+		bool				known = true;		// a field describes it
+		idValueEdit *		edit = NULL;
+		idPropertyLabel *	label = NULL;
+		idPropertyLabel *	mark = NULL;		// has the heart, if it isn't the label
+		QToolButton *		button = NULL;
+		QToolButton *		count = NULL;
+		QWidget *			line = NULL;
+
+		bool				IsHead() const { return kind == ROW_ADD || kind == ROW_BLOCKS; }
+		bool				IsItem() const { return kind == ROW_LIST || kind == ROW_BLOCK; }
 	} row_t;
+
+	typedef struct rowTree_s {
+		row_t				row;
+		std::vector<rowTree_s>	children;
+	} rowTree_t;
 
 	typedef struct group_s {
 		QString				name;
@@ -156,30 +182,39 @@ private:
 
 	idDeclDocument &		document;
 	idAssetPicker *			picker;
-	blockPath_t				path;
-	QList<row_t>			rows;
+	QList<row_t>			rows;				// from the top to the bottom, with everything in a row right after it
 	QList<group_t>			groups;
-	QStringList				blockTypes;
 	QScrollArea *			scroll;
 	idPropertyForm *		form;
 	QFormLayout *			header;
 	bool					headerVisible;
 	bool					rebuild;
+	bool					filtering;			// everything was made, also what is in closed blocks
 	QSet<QString>			folded;				// groups and lists
 	static QSet<QString>	lastFolded;			// the same in the next decl
+	QSet<blockPath_t>		opened;				// blocks
 	int						selected;			// a row, or -1
+	QSet<int>				selection;			// with all other items of the list that are selected
 	int						hovered;			// the row under the mouse, or -1
-	QPointer<QWidget>		marker;				// the color behind the row under the mouse, or the selected one
-	QPointer<QToolButton>	removeButton;		// beside the marker, for items of a list
+	int						dropPlace;			// where a dragged item goes, or -1
+	int						dropLine;			// the same as a position on the page
+	QPointer<QWidget>		page;
+	QPointer<QToolButton>	removeButton;		// beside the row under the mouse, for items of a list
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
+	void					FindBlockRows( const blockPath_t &path, const QString &prefix, std::vector<rowTree_t> &found, QList<group_t> &newGroups );
+	void					ArrangeRows( std::vector<rowTree_t> &found, QList<group_t> &newGroups ) const;
+	void					AppendRows( const std::vector<rowTree_t> &found, int parent, int depth, int group, QList<row_t> &newRows ) const;
 	void					CreateControls();
 	void					CreateRow( int index );
 	void					UpdateValues();
+	bool					IsFiltering() const;
 	void					Filter();
+	bool					IsOpen( const row_t &row ) const;
+	void					Toggle( int rowIndex );
+	void					OpenBlocks( const blockPath_t &path );
 	void					Edited( int rowIndex, const QString &value );
 	void					ButtonClicked( int rowIndex );
-	void					ArrangeRows( QList<row_t> &newRows, QList<group_t> &newGroups ) const;
 	void					FillMenu( int rowIndex, QMenu &menu );
 	void					SetFolded( const QString &name, bool fold );
 	void					ChangeOptions();
@@ -187,11 +222,32 @@ private:
 	void					FoldAll( bool fold );
 	void					SelectRow( int rowIndex );
 	void					UpdateMarker();
+	QRect					RowArea( int rowIndex ) const;
+	void					PaintPage( QPainter &painter );
+
+	// lists. An item is its number in the list
+	int						FindRow( const QString &key ) const;
+	QList<int>				ItemRows( int head ) const;
+	QList<int>				ItemsFor( int rowIndex ) const;
+	bool					CanReorder( int head ) const;
+	void					AddItem( int head );
+	void					InsertItem( int head, int before );
+	void					DuplicateItems( int head, const QList<int> &items );
+	void					RemoveItems( int head, const QList<int> &items );
+	void					MoveItems( int head, const QList<int> &items, int before );
+	void					ChangeCount( int head, int count );
+	void					AskCount( int head );
+	void					Drag( int rowIndex, const QPoint &position );
+	void					Drop( int rowIndex, const QPoint &position );
+							// the place of a block has changed. -1 if it's gone
+	void					ChangeOpened( const blockPath_t &parent, const std::function<int( int )> &newPlace );
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
 	QString					FavoriteId( const row_t &row ) const { return document.Asset().type + ' ' + row.key; }
 	bool					IsHeader( const row_t &row ) const { return groups[ row.group ].name == HEADER_GROUP; }
 	void					AddKey( const QString &key );
 	QString					RowId( const row_t &row ) const;
+							// lists are folded in every decl of the type, no matter which block they are in
+	QString					FoldName( const row_t &row ) const;
 };
 
 #endif /* !__DECLFORM_H__ */

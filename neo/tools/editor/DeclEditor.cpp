@@ -48,11 +48,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
-#include <QtWidgets/QSplitter>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolButton>
-#include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QVBoxLayout>
 
 #include "tools/editor/DeclEditor.h"
@@ -68,36 +66,6 @@ If you have questions concerning this license or the applicable additional terms
 
 ===============================================================================
 */
-
-/*
-================
-PathToData
-
-A tree item keeps the way to its block as text
-================
-*/
-static QString PathToData( const blockPath_t &path ) {
-	QStringList parts;
-
-	for ( const int index : path ) {
-		parts.append( QString::number( index ) );
-	}
-	return parts.join( '/' );
-}
-
-/*
-================
-DataToPath
-================
-*/
-static blockPath_t DataToPath( const QString &data ) {
-	blockPath_t path;
-
-	for ( const QString &part : data.split( '/', Qt::SkipEmptyParts ) ) {
-		path.append( part.toInt() );
-	}
-	return path;
-}
 
 /*
 ================
@@ -171,16 +139,8 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	text->setUndoRedoEnabled( false );
 	text->installEventFilter( this );
 
-	CreateBlockPanel();
-	QSplitter *splitter = new QSplitter( Qt::Vertical );
-	splitter->addWidget( blockPanel );
-	splitter->addWidget( form );
-	splitter->setStretchFactor( 0, 1 );
-	splitter->setStretchFactor( 1, 3 );
-	splitter->setChildrenCollapsible( false );
-
 	pages = new QStackedWidget;
-	pages->addWidget( splitter );
+	pages->addWidget( form );
 	pages->addWidget( text );
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
@@ -215,86 +175,6 @@ idDeclEditor::~idDeclEditor() {
 	// clearing the steps would still report changes
 	onChanged = NULL;
 	document.onChanged = NULL;
-}
-
-/*
-================
-idDeclEditor::CreateBlockPanel
-================
-*/
-void idDeclEditor::CreateBlockPanel() {
-	blockPanel = new QWidget;
-	tree = new QTreeWidget;
-	tree->setHeaderHidden( true );
-	tree->setMinimumHeight( 70 );
-	tree->setAccessibleName( "Blocks of the decl" );
-
-	const auto button = [this]( editorIcon_t icon, const QString &tip, const std::function<void()> &action ) {
-		QToolButton *b = new QToolButton;
-		b->setIcon( idEditorStyle::Icon( icon ) );
-		b->setToolTip( tip );
-		b->setAccessibleName( tip );
-		connect( b, &QToolButton::clicked, this, action );
-		return b;
-	};
-	addButton = button( ICON_ADD, "Add a block inside the selected one", [this]() {
-		QMenu menu;
-		for ( const QString &type : form->BlockTypes() ) {
-			menu.addAction( type, this, [this, type]() {
-				blockPath_t added = blockPath;
-				added.append( document.Block( blockPath )->blocks.size() );
-				document.AddBlock( blockPath, type, QString() );
-				SelectBlock( added );
-			} );
-		}
-		menu.exec( addButton->mapToGlobal( QPoint( 0, addButton->height() ) ) );
-	} );
-	duplicateButton = button( ICON_NEW, "Duplicate the block", [this]() {
-		blockPath_t copy = blockPath;
-		copy.last()++;
-		document.DuplicateBlock( blockPath );
-		SelectBlock( copy );
-	} );
-	const auto move = [this]( int direction ) {
-		blockPath_t moved = blockPath;
-		moved.last() += direction;
-		if ( document.MoveBlock( blockPath, direction ) ) {
-			SelectBlock( moved );
-		}
-	};
-	upButton = button( ICON_UP, "Move the block up", [move]() { move( -1 ); } );
-	downButton = button( ICON_DOWN, "Move the block down", [move]() { move( 1 ); } );
-	removeButton = button( ICON_REMOVE, "Remove the block", [this]() { document.RemoveBlock( blockPath ); } );
-
-	blockName = new QLineEdit;
-	blockName->setPlaceholderText( "Name of the block" );
-	blockName->setAccessibleName( "Name of the block" );
-	connect( blockName, &QLineEdit::editingFinished, this, [this]() {
-		if ( blockName->isModified() ) {
-			blockName->setModified( false );
-			document.RenameBlock( blockPath, blockName->text().trimmed() );
-		}
-	} );
-
-	QHBoxLayout *bar = new QHBoxLayout;
-	bar->addWidget( addButton );
-	bar->addWidget( duplicateButton );
-	bar->addWidget( upButton );
-	bar->addWidget( downButton );
-	bar->addWidget( removeButton );
-	bar->addWidget( blockName, 1 );
-	QVBoxLayout *layout = new QVBoxLayout( blockPanel );
-	layout->setContentsMargins( 0, 0, 0, 0 );
-	layout->addLayout( bar );
-	layout->addWidget( tree, 1 );
-
-	connect( tree, &QTreeWidget::currentItemChanged, this, [this]( QTreeWidgetItem *item ) {
-		if ( !updating && item ) {
-			blockPath = DataToPath( item->data( 0, Qt::UserRole ).toString() );
-			form->SetBlock( blockPath );
-			UpdateBlockButtons();
-		}
-	} );
 }
 
 /*
@@ -371,11 +251,7 @@ void idDeclEditor::Changed() {
 	if ( pages->currentIndex() == 1 ) {
 		UpdateText();
 	} else if ( document.Error().isEmpty() ) {
-		while ( !document.Block( blockPath ) ) {
-			blockPath.removeLast();
-		}
-		form->SetBlock( blockPath );
-		UpdateTree();
+		form->Update();
 	}
 	// materials don't have the common format, so there is nothing to say about them until they are saved
 	const bool error = hasForm && !document.Error().isEmpty();
@@ -408,78 +284,6 @@ void idDeclEditor::UpdateHeader() {
 	note->setVisible( asset.root == ROOT_ENGINE );
 	if ( status->text().isEmpty() || pages->currentIndex() == 1 ) {
 		status->setText( QString( "Decl: %1:%2" ).arg( asset.type, asset.name ) );
-	}
-}
-
-/*
-================
-idDeclEditor::AddTreeItems
-================
-*/
-void idDeclEditor::AddTreeItems( QTreeWidgetItem *parent, const docBlock_t &block, const blockPath_t &path ) {
-	parent->setText( 0, block.name.isEmpty() ? block.type : block.type + ' ' + block.name );
-	parent->setData( 0, Qt::UserRole, PathToData( path ) );
-	for ( int i = 0; i < (int)block.blocks.size(); i++ ) {
-		blockPath_t child = path;
-		child.append( i );
-		AddTreeItems( new QTreeWidgetItem( parent ), block.blocks[ i ], child );
-	}
-}
-
-/*
-================
-idDeclEditor::UpdateTree
-================
-*/
-void idDeclEditor::UpdateTree() {
-	const docBlock_t &root = document.Root();
-
-	blockPanel->setVisible( !root.blocks.empty() || !blockPath.isEmpty() || !form->BlockTypes().isEmpty() );
-	updating = true;
-	tree->clear();
-	AddTreeItems( new QTreeWidgetItem( tree ), root, blockPath_t() );
-	tree->expandAll();
-	QTreeWidgetItem *item = tree->topLevelItem( 0 );
-	for ( const int index : blockPath ) {
-		item = item->child( index );
-	}
-	tree->setCurrentItem( item );
-	updating = false;
-	UpdateBlockButtons();
-}
-
-/*
-================
-idDeclEditor::UpdateBlockButtons
-================
-*/
-void idDeclEditor::UpdateBlockButtons() {
-	const docBlock_t *	block = document.Block( blockPath );
-	const bool			child = block && !blockPath.isEmpty();
-	const int			siblings = child ? (int)document.Block( blockPath.mid( 0, blockPath.size() - 1 ) )->blocks.size() : 0;
-
-	addButton->setEnabled( !form->BlockTypes().isEmpty() );
-	duplicateButton->setEnabled( child );
-	upButton->setEnabled( child && blockPath.last() > 0 );
-	downButton->setEnabled( child && blockPath.last() < siblings - 1 );
-	removeButton->setEnabled( child );
-	blockName->setEnabled( child );
-	const QString name = child ? block->name : QString();
-	if ( blockName->text() != name ) {
-		blockName->setText( name );
-	}
-}
-
-/*
-================
-idDeclEditor::SelectBlock
-================
-*/
-void idDeclEditor::SelectBlock( const blockPath_t &path ) {
-	if ( document.Block( path ) ) {
-		blockPath = path;
-		form->SetBlock( blockPath );
-		UpdateTree();
 	}
 }
 

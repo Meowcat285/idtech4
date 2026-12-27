@@ -978,7 +978,7 @@ QIcon idEditorStyle::standardIcon( StandardPixmap standardIcon, const QStyleOpti
 idPropertyLabel::idPropertyLabel
 ================
 */
-idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ), dotted( true ), favorite( false ), arrow( false ), expanded( true ), modified( false ), selected( false ) {
+idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ), pressed( false ), dragging( false ), dotted( true ), favorite( false ), arrow( false ), expanded( true ), modified( false ), selected( false ) {
 	setTextFormat( Qt::PlainText );
 }
 
@@ -1081,6 +1081,13 @@ idPropertyLabel::mousePressEvent
 ================
 */
 void idPropertyLabel::mousePressEvent( QMouseEvent *event ) {
+	if ( event->button() == Qt::LeftButton && onDrag ) {
+		pressed = true;
+		dragging = false;
+		pressPosition = event->globalPosition().toPoint();
+		event->accept();
+		return;
+	}
 	if ( event->button() == Qt::LeftButton && onClick ) {
 		// this can delete the label
 		const std::function<void()> click = onClick;
@@ -1089,6 +1096,49 @@ void idPropertyLabel::mousePressEvent( QMouseEvent *event ) {
 		return;
 	}
 	QLabel::mousePressEvent( event );
+}
+
+/*
+================
+idPropertyLabel::mouseMoveEvent
+================
+*/
+void idPropertyLabel::mouseMoveEvent( QMouseEvent *event ) {
+	const QPoint position = event->globalPosition().toPoint();
+
+	if ( pressed ) {
+		dragging |= ( position - pressPosition ).manhattanLength() >= QApplication::startDragDistance();
+		if ( dragging ) {
+			const std::function<void( const QPoint & )> drag = onDrag;
+			drag( position );
+		}
+		return;
+	}
+	QLabel::mouseMoveEvent( event );
+}
+
+/*
+================
+idPropertyLabel::mouseReleaseEvent
+================
+*/
+void idPropertyLabel::mouseReleaseEvent( QMouseEvent *event ) {
+	if ( event->button() != Qt::LeftButton || !pressed ) {
+		QLabel::mouseReleaseEvent( event );
+		return;
+	}
+	const bool drop = dragging;
+	pressed = false;
+	dragging = false;
+	// these can delete the label
+	const std::function<void()> click = onClick;
+	const std::function<void( const QPoint & )> dropped = onDrop;
+	const QPoint position = event->globalPosition().toPoint();
+	if ( drop && dropped ) {
+		dropped( position );
+	} else if ( !drop && click ) {
+		click();
+	}
 }
 
 /*
