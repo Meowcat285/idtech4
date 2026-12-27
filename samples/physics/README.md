@@ -14,16 +14,17 @@ A test level for physics, which also works as a playground. After a second, ever
 - a crate that hits a hanging chain
 - barrels and crates to push around
 - a character that walks over steps and a ramp, and back
+- a car that drives over bumps and a ramp, turns around and comes back, and one that is parked on a slope. Look at one
+  up close and press E to get in or out
 - a pool for swimming, with a ladder to climb
 
 `./build.py run samples/physics` runs it. After 12 seconds, it prints to the console where everything is, and how far
-the joints of the ragdolls came apart at most. It also prints how far the character has walked.
-
-`physics_jolt 0` and then `map physics` in the console show the same with the original code of id Tech 4, and
-`physics_jolt 1` goes back to Jolt. See [docs/Physics.md](../../docs/Physics.md).
+the joints of the ragdolls came apart at most. It also prints how far the character has walked, and
+where the cars are.
 
 To see that it's the same at other rates, start it with
-`./build.py run samples/physics -- +set com_engineHz 30`.
+`./build.py run samples/physics -- +set com_engineHz 30`. [docs/Physics.md](../../docs/Physics.md) explains how to use physics
+in a project.
 
 | File | |
 | --- | --- |
@@ -31,8 +32,9 @@ To see that it's the same at other rates, start it with
 | `content/maps/physics/` | a prefab for each part of the test, such as the stairs, the tower and the lift |
 | `content/prefabs/` | the crate and the barrel, which several of those use |
 | `content/maps/physics.as` | starts everything and prints the results |
-| `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
+| `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that explains how to drive |
 | `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
 | `content/def/physics_walker.def`, `content/script/PhysicsWalker.as` | the character that walks around |
-| `source/make_ragdoll.py` | makes the model of the ragdolls and the character |
+| `content/def/physics_car.def` | the car |
+| `source/make_models.py` | makes the models of the ragdolls, the character and the car |
 | `source/make_map.py` | makes the level and its prefabs. Run `mapcompiler /path/to/samples/physics physics` after changing something |

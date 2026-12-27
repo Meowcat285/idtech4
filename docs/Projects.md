@@ -88,14 +88,16 @@ The engine looks for a file in these places, in this order:
 A project replaces a file of the engine by having one with the same path. Files that the tools
 write, like compiled maps, go to `content/`. Savegames, configs and screenshots go to the save
 folder. If there is a `content/project.cfg` it runs after the engine's `default.cfg`, which makes
-it the place for default settings and key bindings of the game.
+it the place for default settings and key bindings of the game. A player's config only has the keys that differ from
+those, so keys that you add later also reach players who have played before.
 
 ## Content
 
 | Folder | |
 | --- | --- |
 | `def/` | `.def` files with entity definitions |
-| `materials/` | `.mtr` files with materials and tables |
+| `materials/` | `.mtr` files with [materials](./Materials.md) and tables |
+| `shaders/materials/` | the project's own [material models](./Materials.md#your-own-models), written in Slang |
 | `sound/` | `.sndshd` files with sound shaders, and the sounds |
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |

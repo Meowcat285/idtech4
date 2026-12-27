@@ -45,6 +45,7 @@ idAsyncClient::idAsyncClient
 ==================
 */
 idAsyncClient::idAsyncClient( void ) {
+	connectionError = CONNECTION_OK;
 	guiNetMenu = NULL;
 	Clear();
 }
@@ -64,6 +65,7 @@ void idAsyncClient::Clear( void ) {
 	clientPrediction = 0;
 	clientPredictTime = 0;
 	lastConnectTime = -9999;
+	lastAnswerTime = 0;
 	connectSent = false;
 	lastPacketTime = -9999;
 	lastSnapshotTime = -9999;
@@ -114,7 +116,7 @@ void idAsyncClient::ShowConnectStatus( const char *status ) {
 		guiNetMenu->SetStateString( "status", status );
 		return;
 	}
-	if ( clientState != CS_CONNECTING ) {
+	if ( clientState != CS_CONNECTING || !idAsyncNetwork::showMessages.GetBool() ) {
 		return;
 	}
 	session->MessageBox( MSG_ABORT, status, common->GetLanguageDict()->GetString( "#str_04318" ), false, "abort" );
@@ -188,6 +190,7 @@ void idAsyncClient::ConnectToServer( const netadr_t adr ) {
 
 	// clear the client state
 	Clear();
+	SetConnectionError( CONNECTION_OK, "" );
 
 	// the server only lets us in with the same version of the game
 	clientDataChecksum = idAsyncNetwork::GetContentChecksum();
@@ -220,19 +223,26 @@ idAsyncClient::ConnectToServer
 void idAsyncClient::ConnectToServer( const char *address ) {
 	int serverNum;
 	netadr_t adr;
+	const char *error = NULL;
 
 	if ( idStr::IsNumeric( address ) ) {
 		serverNum = atoi( address );
 		if ( serverNum < 0 || serverNum >= serverList.Num() ) {
-			session->MessageBox( MSG_OK, va( common->GetLanguageDict()->GetString( "#str_06733" ), serverNum ), common->GetLanguageDict()->GetString( "#str_06735" ), true );
-			return;
+			error = va( common->GetLanguageDict()->GetString( "#str_06733" ), serverNum );
+		} else {
+			adr = serverList[ serverNum ].adr;
 		}
-		adr = serverList[ serverNum ].adr;
-	} else {
-		if ( !Sys_StringToNetAdr( address, &adr, true ) ) {
-			session->MessageBox( MSG_OK, va( common->GetLanguageDict()->GetString( "#str_06734" ), address ), common->GetLanguageDict()->GetString( "#str_06735" ), true );
-			return;
+	} else if ( !Sys_StringToNetAdr( address, &adr, true ) ) {
+		error = va( common->GetLanguageDict()->GetString( "#str_06734" ), address );
+	}
+	if ( error ) {
+		// a game that is running goes on
+		SetConnectionError( CONNECTION_BAD_ADDRESS, error );
+		common->Printf( "%s\n", GetConnectionErrorText() );
+		if ( idAsyncNetwork::showMessages.GetBool() ) {
+			session->MessageBox( MSG_OK, GetConnectionErrorText(), common->GetLanguageDict()->GetString( "#str_06735" ), true );
 		}
+		return;
 	}
 	if ( !adr.port ) {
 		adr.port = PORT_SERVER;
@@ -272,7 +282,7 @@ void idAsyncClient::GetServerInfo( const netadr_t adr ) {
 
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	msg.WriteString( "getInfo" );
-	msg.WriteInt( serverList.GetChallenge() );	// challenge
+	msg.WriteInt( serverList.StartQuery() );	// challenge
 
 	infoAddress.port += SERVER_INFO_PORT_OFFSET;
 	infoPort.SendPacket( infoAddress, msg.GetData(), msg.GetSize() );
@@ -325,11 +335,9 @@ void idAsyncClient::GetLANServers( void ) {
 		return;
 	}
 
-	serverList.SetupLANScan();
-
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	msg.WriteString( "getInfo" );
-	msg.WriteInt( serverList.GetChallenge() );
+	msg.WriteInt( serverList.StartLANScan() );
 
 	memset( &broadcastAddress, 0, sizeof( broadcastAddress ) );
 	broadcastAddress.type = NA_BROADCAST;
@@ -556,6 +564,8 @@ void idAsyncClient::ProcessGameInitMessage( const idBitMsg &msg ) {
 	msg.ReadDeltaDict( serverSI, NULL );
 
 	if ( clientState == CS_CONNECTING ) {
+		// it may have been full before
+		SetConnectionError( CONNECTION_OK, "" );
 		common->Printf( "connected to %s with %d ping\n", Sys_NetAdrToString( serverAddress ), channel.GetPing() );
 		channel.SetTimeout( idAsyncNetwork::clientServerTimeout.GetInteger() );
 		clientPredictTime = clientPrediction = idMath::ClampInt( 0, idAsyncNetwork::clientMaxPrediction.GetInteger(), channel.GetPing() );
@@ -778,11 +788,10 @@ void idAsyncClient::ProcessReliableServerMessage( const idBitMsg &msg ) {
 			int clientNum;
 			char string[MAX_STRING_CHARS];
 			clientNum = msg.ReadInt( );
+			const connectionError_t error = msg.ReadByte() == CONNECTION_KICKED ? CONNECTION_KICKED : CONNECTION_CLOSED;
 			ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
 			if ( clientNum == idAsyncClient::clientNum ) {
-				session->Stop();
-				session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04319" ), true );
-				session->StartMenu();
+				ConnectionFailed( error, string, "#str_04319" );
 			} else if ( clientNum >= 0 && clientNum < MAX_ASYNC_CLIENTS ) {
 				common->Printf( "client %d %s\n", clientNum, string );
 				sessLocal.mapSpawnData.userInfo[ clientNum ].Clear();
@@ -834,34 +843,40 @@ void idAsyncClient::ProcessRefusedMessage( const idBitMsg &msg ) {
 	reason = msg.ReadInt();
 	gameReply = msg.ReadInt();
 	ReadLocalizedServerString( msg, string, MAX_STRING_CHARS );
-	common->Printf( "%s\n", string );
 
 	// SetupConnection() tries again after a while, unless this disconnects
 	channel.Shutdown();
-	lastConnectTime = clientTime;
-
-	ShowConnectStatus( string );
+	lastConnectTime = lastAnswerTime = clientTime;
 
 	if ( reason == SERVER_REFUSED_BY_GAME && gameReply == ALLOW_BADPASS ) {
+		if ( !idAsyncNetwork::showMessages.GetBool() ) {
+			ConnectionFailed( CONNECTION_BAD_PASSWORD, string, "#str_04323" );
+			return;
+		}
+		ShowConnectStatus( string );
+		SetConnectionError( CONNECTION_BAD_PASSWORD, string );
 		retpass = session->MessageBox( MSG_PROMPT, common->GetLanguageDict()->GetString ( "#str_04321" ), string, true, "passprompt_ok" );
 		if ( retpass ) {
 			// #790
 			cvarSystem->SetCVarString( "password", "" );
 			cvarSystem->SetCVarString( "password", retpass );
 			// not earlier, retpass is a buffer that the next message box overwrites
+			SetConnectionError( CONNECTION_OK, "" );
 			ShowConnectStatus( va( common->GetLanguageDict()->GetString( "#str_06749" ), Sys_NetAdrToString( serverAddress ) ) );
 		} else {
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 		}
 	} else if ( reason == SERVER_REFUSED_BY_GAME && gameReply == ALLOW_NO ) {
-		session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString ( "#str_04323" ), true );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+		ConnectionFailed( CONNECTION_REFUSED, string, "#str_06735" );
 	} else if ( reason == SERVER_REFUSED_BADVERSION ) {
 		// asking again won't help
-		session->MessageBox( MSG_OK, string, common->GetLanguageDict()->GetString( "#str_06735" ), true );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+		ConnectionFailed( CONNECTION_BAD_VERSION, string, "#str_06735" );
+	} else {
+		// the GUI has an abort button
+		common->Printf( "%s\n", string );
+		SetConnectionError( reason == SERVER_REFUSED_FULL ? CONNECTION_SERVER_FULL : CONNECTION_NOT_READY, string );
+		ShowConnectStatus( string );
 	}
-	// otherwise there is no room yet. The GUI has an abort button
 }
 
 /*
@@ -903,6 +918,10 @@ void idAsyncClient::ProcessInfoResponseMessage( const netadr_t from, const idBit
 		serverInfo.clients++;
 	}
 	index = serverList.InfoResponse( serverInfo );
+
+	if ( index < 0 ) {
+		return;
+	}
 
 	common->Printf( "%d: server %s - protocol %d.%d - %s\n", index, Sys_NetAdrToString( serverInfo.adr ), protocol >> 16, protocol & 0xffff, serverInfo.serverInfo.GetString( "si_name" ) );
 }
@@ -960,10 +979,10 @@ void idAsyncClient::ProcessServerMessages( void ) {
 
 	switch( channel.GetState() ) {
 		case CHANNEL_CLOSED_BY_PEER:
-			ConnectionLost( "#str_04320" );
+			ConnectionFailed( CONNECTION_CLOSED, "#str_04320", "#str_04329" );
 			break;
 		case CHANNEL_LOST:
-			ConnectionLost( "#str_04328" );
+			ConnectionFailed( CONNECTION_LOST, "#str_04328", "#str_04329" );
 			break;
 		default:
 			break;
@@ -972,12 +991,29 @@ void idAsyncClient::ProcessServerMessages( void ) {
 
 /*
 ==================
-idAsyncClient::ConnectionLost
+idAsyncClient::SetConnectionError
 ==================
 */
-void idAsyncClient::ConnectionLost( const char *reason ) {
+void idAsyncClient::SetConnectionError( connectionError_t error, const char *text ) {
+	connectionError = error;
+	connectionErrorText = common->GetLanguageDict()->GetString( text );
+}
+
+/*
+==================
+idAsyncClient::ConnectionFailed
+
+Also when the server ends a connection
+==================
+*/
+void idAsyncClient::ConnectionFailed( connectionError_t error, const char *text, const char *title ) {
+	SetConnectionError( error, text );
+	common->Printf( "%s\n", GetConnectionErrorText() );
+
 	session->StopBox();
-	session->MessageBox( MSG_OK, common->GetLanguageDict()->GetString( reason ), common->GetLanguageDict()->GetString( "#str_04329" ), true );
+	if ( idAsyncNetwork::showMessages.GetBool() ) {
+		session->MessageBox( MSG_OK, GetConnectionErrorText(), common->GetLanguageDict()->GetString( title ), true );
+	}
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 }
 
@@ -989,6 +1025,12 @@ idAsyncClient::SetupConnection
 void idAsyncClient::SetupConnection( void ) {
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
+
+	const int timeout = idAsyncNetwork::clientConnectTimeout.GetInteger();
+	if ( timeout > 0 && clientTime - lastAnswerTime >= SEC2MS( timeout ) ) {
+		ConnectionFailed( CONNECTION_NO_ANSWER, "#str_06750", "#str_06735" );
+		return;
+	}
 
 	switch( channel.GetState() ) {
 		case CHANNEL_CLOSED:

@@ -29,7 +29,6 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __PHYSICS_AF_H__
 #define __PHYSICS_AF_H__
 
-#include "idlib/math/Lcp.h"
 
 #include "physics/Physics_Base.h"
 #include "physics/RigidBodySimulation.h"
@@ -39,10 +38,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	Articulated Figure physics
 
-	Employs a constraint force based dynamic simulation using a lagrangian
-	multiplier method to solve for the constraint forces.
-
-	With SetSimulated, the figure is moved by Jolt instead, see RigidBodySimulation.h.
+	Bodies that are connected by constraints, like a ragdoll or a vehicle.
+	Jolt moves them together with everything else, see RigidBodySimulation.h.
 
 ===================================================================================
 */
@@ -50,24 +47,14 @@ If you have questions concerning this license or the applicable additional terms
 class idAFConstraint;
 class idAFConstraint_Fixed;
 class idAFConstraint_BallAndSocketJoint;
-class idAFConstraint_BallAndSocketJointFriction;
 class idAFConstraint_UniversalJoint;
-class idAFConstraint_UniversalJointFriction;
-class idAFConstraint_CylindricalJoint;
 class idAFConstraint_Hinge;
-class idAFConstraint_HingeFriction;
-class idAFConstraint_HingeSteering;
 class idAFConstraint_Slider;
-class idAFConstraint_Line;
-class idAFConstraint_Plane;
 class idAFConstraint_Spring;
-class idAFConstraint_Contact;
-class idAFConstraint_ContactFriction;
 class idAFConstraint_ConeLimit;
 class idAFConstraint_PyramidLimit;
 class idAFConstraint_Suspension;
 class idAFBody;
-class idAFTree;
 class idPhysics_AF;
 
 typedef enum {
@@ -76,14 +63,8 @@ typedef enum {
 	CONSTRAINT_BALLANDSOCKETJOINT,
 	CONSTRAINT_UNIVERSALJOINT,
 	CONSTRAINT_HINGE,
-	CONSTRAINT_HINGESTEERING,
 	CONSTRAINT_SLIDER,
-	CONSTRAINT_CYLINDRICALJOINT,
-	CONSTRAINT_LINE,
-	CONSTRAINT_PLANE,
 	CONSTRAINT_SPRING,
-	CONSTRAINT_CONTACT,
-	CONSTRAINT_FRICTION,
 	CONSTRAINT_CONELIMIT,
 	CONSTRAINT_PYRAMIDLIMIT,
 	CONSTRAINT_SUSPENSION
@@ -100,7 +81,6 @@ typedef enum {
 class idAFConstraint {
 
 	friend class idPhysics_AF;
-	friend class idAFTree;
 	friend class idRigidBodySimulation;
 
 public:
@@ -111,11 +91,9 @@ public:
 	idAFBody *				GetBody1( void ) const { return body1; }
 	idAFBody *				GetBody2( void ) const { return body2; }
 	void					SetPhysics( idPhysics_AF *p ) { physics = p; }
-	const idVecX &			GetMultiplier( void );
 	virtual void			SetBody1( idAFBody *body );
 	virtual void			SetBody2( idAFBody *body );
 	virtual void			DebugDraw( void );
-	virtual void			GetForce( idAFBody *body, idVec6 &force );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
 	virtual void			GetCenter( idVec3 &center );
@@ -129,36 +107,15 @@ protected:
 	idAFBody *				body2;						// second constrained body, NULL for world
 	idPhysics_AF *			physics;					// for adding additional constraints like limits
 
-							// simulation variables set by Evaluate
-	idMatX					J1, J2;						// matrix with left hand side of constraint equations
-	idVecX					c1, c2;						// right hand side of constraint equations
-	idVecX					lo, hi, e;					// low and high bounds and lcp epsilon
-	idAFConstraint *		boxConstraint;				// constraint the boxIndex refers to
-	int						boxIndex[6];				// indexes for special box constrained variables
-
-							// simulation variables used during calculations
-	idMatX					invI;						// transformed inertia
-	idMatX					J;							// transformed constraint matrix
-	idVecX					s;							// temp solution
-	idVecX					lm;							// lagrange multipliers
-	int						firstIndex;					// index of the first constraint row in the lcp matrix
-
 	struct constraintFlags_s {
-		bool				allowPrimary		: 1;	// true if the constraint can be used as a primary constraint
-		bool				frameConstraint		: 1;	// true if this constraint is added to the frame constraints
 		bool				noCollision			: 1;	// true if body1 and body2 never collide with each other
-		bool				isPrimary			: 1;	// true if this is a primary constraint
-		bool				isZero				: 1;	// true if 's' is zero during calculations
 	} fl;
 
-	simJoint_t				sim;						// if Jolt moves the figure
+	simJoint_t				sim;						// in the physics world
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 							// describes the constraint for Jolt, returns false if it doesn't hold anything
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-	void					InitSize( int size );
 };
 
 // fixed or rigid joint which allows zero degrees of freedom
@@ -183,8 +140,6 @@ protected:
 	idMat3					relAxis;					// rotation of body1 relative to body2
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 	void					InitOffset( void );
 };
@@ -202,11 +157,9 @@ public:
 	void					SetConeLimit( const idVec3 &coneAxis, const float coneAngle, const idVec3 &body1Axis );
 	void					SetPyramidLimit( const idVec3 &pyramidAxis, const idVec3 &baseAxis,
 											const float angle1, const float angle2, const idVec3 &body1Axis );
-	void					SetLimitEpsilon( const float e );
 	void					SetFriction( const float f ) { friction = f; }
 	float					GetFriction( void ) const;
 	virtual void			DebugDraw( void );
-	virtual void			GetForce( idAFBody *body, idVec6 &force );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
 	virtual void			GetCenter( idVec3 &center );
@@ -219,30 +172,9 @@ protected:
 	float					friction;					// joint friction
 	idAFConstraint_ConeLimit *coneLimit;				// cone shaped limit
 	idAFConstraint_PyramidLimit *pyramidLimit;			// pyramid shaped limit
-	idAFConstraint_BallAndSocketJointFriction *fc;		// friction constraint
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-};
-
-// ball and socket joint friction
-class idAFConstraint_BallAndSocketJointFriction : public idAFConstraint {
-
-public:
-							idAFConstraint_BallAndSocketJointFriction( void );
-	void					Setup( idAFConstraint_BallAndSocketJoint *cc );
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-	idAFConstraint_BallAndSocketJoint *joint;
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // universal, Cardan or Hooke joint which allows 2 degrees of freedom
@@ -260,11 +192,9 @@ public:
 	void					SetConeLimit( const idVec3 &coneAxis, const float coneAngle );
 	void					SetPyramidLimit( const idVec3 &pyramidAxis, const idVec3 &baseAxis,
 											const float angle1, const float angle2 );
-	void					SetLimitEpsilon( const float e );
 	void					SetFriction( const float f ) { friction = f; }
 	float					GetFriction( void ) const;
 	virtual void			DebugDraw( void );
-	virtual void			GetForce( idAFBody *body, idVec6 &force );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
 	virtual void			GetCenter( idVec3 &center );
@@ -281,47 +211,9 @@ protected:
 	float					friction;					// joint friction
 	idAFConstraint_ConeLimit *coneLimit;				// cone shaped limit
 	idAFConstraint_PyramidLimit *pyramidLimit;			// pyramid shaped limit
-	idAFConstraint_UniversalJointFriction *fc;			// friction constraint
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-};
-
-// universal joint friction
-class idAFConstraint_UniversalJointFriction : public idAFConstraint {
-
-public:
-							idAFConstraint_UniversalJointFriction( void );
-	void					Setup( idAFConstraint_UniversalJoint *cc );
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-	idAFConstraint_UniversalJoint *joint;			// universal joint
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
-};
-
-// cylindrical joint which allows 2 degrees of freedom
-// constrains body1 to lie on a line relative to body2 and allows only translation along and rotation about the line
-class idAFConstraint_CylindricalJoint : public idAFConstraint {
-
-public:
-							idAFConstraint_CylindricalJoint( const idStr &name, idAFBody *body1, idAFBody *body2 );
-	virtual void			DebugDraw( void );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // hinge, revolute or pin joint which allows 1 degree of freedom
@@ -338,14 +230,12 @@ public:
 	idVec3					GetAxis( void ) const;
 	void					SetNoLimit( void );
 	void					SetLimit( const idVec3 &axis, const float angle, const idVec3 &body1Axis );
-	void					SetLimitEpsilon( const float e );
 	float					GetAngle( void ) const;
 	void					SetSteerAngle( const float degrees );
 	void					SetSteerSpeed( const float speed );
 	void					SetFriction( const float f ) { friction = f; }
 	float					GetFriction( void ) const;
 	virtual void			DebugDraw( void );
-	virtual void			GetForce( idAFBody *body, idVec6 &force );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
 	virtual void			GetCenter( idVec3 &center );
@@ -360,59 +250,12 @@ protected:
 	idMat3					initialAxis;				// initial axis of body1 relative to body2
 	float					friction;					// hinge friction
 	idAFConstraint_ConeLimit *coneLimit;				// cone limit
-	idAFConstraint_HingeSteering *steering;				// steering
-	idAFConstraint_HingeFriction *fc;					// friction constraint
+	bool					steering;					// turns to an angle by itself
+	float					steerAngle;					// in degrees
+	float					steerSpeed;					// degrees in 1/60 second, 0 for as fast as possible
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-};
-
-// hinge joint friction
-class idAFConstraint_HingeFriction : public idAFConstraint {
-
-public:
-							idAFConstraint_HingeFriction( void );
-	void					Setup( idAFConstraint_Hinge *cc );
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-	idAFConstraint_Hinge *	hinge;						// hinge
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
-};
-
-// constrains two bodies attached to each other with a hinge to get a specified relative orientation
-class idAFConstraint_HingeSteering : public idAFConstraint {
-
-public:
-							idAFConstraint_HingeSteering( void );
-	void					Setup( idAFConstraint_Hinge *cc );
-	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }
-	void					SetSteerSpeed( const float speed ) { steerSpeed = speed; }
-	float					GetSteerSpeed( float angle, float timeStep ) const;		// degrees per second
-	void					SetEpsilon( const float e ) { epsilon = e; }
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-	virtual void			Save( idSaveGame *saveFile ) const;
-	virtual void			Restore( idRestoreGame *saveFile );
-
-protected:
-	idAFConstraint_Hinge *	hinge;						// hinge
-	float					steerAngle;					// desired steer angle in degrees
-	float					steerSpeed;					// steer speed
-	float					epsilon;					// lcp epsilon
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // slider, prismatic or translational constraint which allows 1 degree of freedom
@@ -435,49 +278,7 @@ protected:
 	idMat3					relAxis;					// rotation of body1 relative to body2
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-};
-
-// line constraint which allows 4 degrees of freedom
-// constrains body1 to lie on a line relative to body2, does not constrain the orientation.
-class idAFConstraint_Line : public idAFConstraint {
-
-public:
-							idAFConstraint_Line( const idStr &name, idAFBody *body1, idAFBody *body2 );
-	virtual void			DebugDraw( void );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
-};
-
-// plane constraint which allows 5 degrees of freedom
-// constrains body1 to lie in a plane relative to body2, does not constrain the orientation.
-class idAFConstraint_Plane : public idAFConstraint {
-
-public:
-							idAFConstraint_Plane( const idStr &name, idAFBody *body1, idAFBody *body2 );
-	void					SetPlane( const idVec3 &normal, const idVec3 &anchor );
-	virtual void			DebugDraw( void );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-	virtual void			Save( idSaveGame *saveFile ) const;
-	virtual void			Restore( idRestoreGame *saveFile );
-
-protected:
-	idVec3					anchor1;					// anchor in body1 space
-	idVec3					anchor2;					// anchor in body2 space
-	idVec3					planeNormal;				// plane normal in body2 space
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // spring constraint which allows 6 or 5 degrees of freedom based on the spring limits
@@ -489,6 +290,8 @@ public:
 	void					SetAnchor( const idVec3 &worldAnchor1, const idVec3 &worldAnchor2 );
 	void					SetSpring( const float stretch, const float compress, const float damping, const float restLength );
 	void					SetLimit( const float minLength, const float maxLength );
+							// Jolt's springs are linear and these aren't, so their forces are added before each step
+	void					AddForces( void );
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
@@ -507,50 +310,7 @@ protected:
 	float					maxLength;					// maximum spring length
 
 protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
-};
-
-// constrains body1 to either be in contact with or move away from body2
-class idAFConstraint_Contact : public idAFConstraint {
-
-public:
-							idAFConstraint_Contact( void );
-							~idAFConstraint_Contact( void );
-	void					Setup( idAFBody *b1, idAFBody *b2, contactInfo_t &c );
-	const contactInfo_t &	GetContact( void ) const { return contact; }
-	virtual void			DebugDraw( void );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-	virtual void			GetCenter( idVec3 &center );
-
-protected:
-	contactInfo_t			contact;					// contact information
-	idAFConstraint_ContactFriction *fc;					// contact friction
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
-};
-
-// contact friction
-class idAFConstraint_ContactFriction : public idAFConstraint {
-
-public:
-							idAFConstraint_ContactFriction( void );
-	void					Setup( idAFConstraint_Contact *cc );
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
-	virtual void			DebugDraw( void );
-	virtual void			Translate( const idVec3 &translation );
-	virtual void			Rotate( const idRotation &rotation );
-
-protected:
-	idAFConstraint_Contact *cc;							// contact constraint
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // constrains an axis attached to body1 to be inside a cone relative to body2
@@ -562,8 +322,6 @@ public:
 									const float coneAngle, const idVec3 &body1Axis );
 	void					SetAnchor( const idVec3 &coneAnchor );
 	void					SetBody1Axis( const idVec3 &body1Axis );
-	void					SetEpsilon( const float e ) { epsilon = e; }
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
 	void					GetLimit( physicsJoint_t &joint ) const;
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
@@ -576,13 +334,6 @@ protected:
 	idVec3					coneAxis;					// cone axis in body2 space
 	idVec3					body1Axis;					// axis in body1 space that should stay within the cone
 	float					cosAngle;					// cos( coneAngle / 2 )
-	float					sinHalfAngle;				// sin( coneAngle / 4 )
-	float					cosHalfAngle;				// cos( coneAngle / 4 )
-	float					epsilon;					// lcp epsilon
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // constrains an axis attached to body1 to be inside a pyramid relative to body2
@@ -595,8 +346,6 @@ public:
 									const float pyramidAngle1, const float pyramidAngle2, const idVec3 &body1Axis );
 	void					SetAnchor( const idVec3 &pyramidAxis );
 	void					SetBody1Axis( const idVec3 &body1Axis );
-	void					SetEpsilon( const float e ) { epsilon = e; }
-	bool					Add( idPhysics_AF *phys, float invTimeStep );
 	void					GetLimit( physicsJoint_t &joint ) const;
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
@@ -609,13 +358,6 @@ protected:
 	idMat3					pyramidBasis;				// pyramid basis in body2 space with base[2] being the pyramid axis
 	idVec3					body1Axis;					// axis in body1 space that should stay within the cone
 	float					cosAngle[2];				// cos( pyramidAngle / 2 )
-	float					sinHalfAngle[2];			// sin( pyramidAngle / 4 )
-	float					cosHalfAngle[2];			// cos( pyramidAngle / 4 )
-	float					epsilon;					// lcp epsilon
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 // vehicle suspension
@@ -624,15 +366,24 @@ class idAFConstraint_Suspension : public idAFConstraint {
 public:
 							idAFConstraint_Suspension( void );
 
-	void					Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, idClipModel *clipModel );
+							// origin is the center of the wheel when the vehicle stands on it, the first axis points forward
+	void					Setup( const char *name, idAFBody *body, const idVec3 &origin, const idMat3 &axis, const float radius, const float width );
+							// how far the wheel can move, the force of its spring for each unit from the bottom and for
+							// each unit per second, and how much of the force on the wheel its friction can hold
 	void					SetSuspension( const float up, const float down, const float k, const float d, const float f );
 
-	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }
+	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }		// to the right
+	void					SetBrakeForce( const float force ) { brakeForce = force; }			// stops the motor as well
 	void					EnableMotor( const bool enable ) { motorEnabled = enable; }
 	void					SetMotorForce( const float force ) { motorForce = force; }
 	void					SetMotorVelocity( const float vel ) { motorVelocity = vel; }
-	void					SetEpsilon( const float e ) { epsilon = e; }
 	const idVec3			GetWheelOrigin( void ) const;
+	bool					IsOnGround( void ) const { return trace.fraction < 1.0f; }
+	const contactInfo_t &	GetGroundContact( void ) const { return trace.c; }					// only the point and the normal
+
+							// for the simulation with Jolt
+	void					GetWheel( physicsWheel_t &wheel, physicsWheelControl_t &control ) const;
+	void					SetWheelState( const physicsWheelState_t &state );
 
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
@@ -650,14 +401,11 @@ protected:
 	bool					motorEnabled;				// whether the motor is enabled or not
 	float					motorForce;					// motor force
 	float					motorVelocity;				// desired velocity
-	idClipModel *			wheelModel;					// wheel model
+	float					brakeForce;					// maximum force of the brakes, 0 if they aren't used
+	float					wheelRadius;
+	float					wheelWidth;
 	idVec3					wheelOffset;				// wheel position relative to body1
 	trace_t					trace;						// contact point with the ground
-	float					epsilon;					// lcp epsilon
-
-protected:
-	virtual void			Evaluate( float invTimeStep );
-	virtual void			ApplyFriction( float invTimeStep );
 };
 
 
@@ -678,7 +426,6 @@ typedef struct AFBodyPState_s {
 class idAFBody {
 
 	friend class idPhysics_AF;
-	friend class idAFTree;
 	friend class idRigidBodySimulation;
 
 public:
@@ -688,10 +435,10 @@ public:
 
 	void					Init( void );
 	const idStr &			GetName( void ) const { return name; }
-	const idVec3 &			GetWorldOrigin( void ) const { return current->worldOrigin; }
-	const idMat3 &			GetWorldAxis( void ) const { return current->worldAxis; }
-	const idVec3 &			GetLinearVelocity( void ) const { return current->spatialVelocity.SubVec3(0); }
-	const idVec3 &			GetAngularVelocity( void ) const { return current->spatialVelocity.SubVec3(1); }
+	const idVec3 &			GetWorldOrigin( void ) const { return current.worldOrigin; }
+	const idMat3 &			GetWorldAxis( void ) const { return current.worldAxis; }
+	const idVec3 &			GetLinearVelocity( void ) const { return current.spatialVelocity.SubVec3(0); }
+	const idVec3 &			GetAngularVelocity( void ) const { return current.spatialVelocity.SubVec3(1); }
 	idVec3					GetPointVelocity( const idVec3 &point ) const;
 	const idVec3 &			GetCenterOfMass( void ) const { return centerOfMass; }
 	void					SetClipModel( idClipModel *clipModel );
@@ -699,32 +446,20 @@ public:
 	void					SetClipMask( const int mask ) { clipMask = mask; fl.clipMaskSet = true; }
 	int						GetClipMask( void ) const { return clipMask; }
 	void					SetSelfCollision( const bool enable ) { fl.selfCollision = enable; }
-	void					SetWorldOrigin( const idVec3 &origin ) { current->worldOrigin = origin; }
-	void					SetWorldAxis( const idMat3 &axis ) { current->worldAxis = axis; }
-	void					SetLinearVelocity( const idVec3 &linear ) const { current->spatialVelocity.SubVec3(0) = linear; }
-	void					SetAngularVelocity( const idVec3 &angular ) const { current->spatialVelocity.SubVec3(1) = angular; }
+	void					SetWorldOrigin( const idVec3 &origin ) { current.worldOrigin = origin; }
+	void					SetWorldAxis( const idMat3 &axis ) { current.worldAxis = axis; }
+	void					SetLinearVelocity( const idVec3 &linear ) { current.spatialVelocity.SubVec3(0) = linear; }
+	void					SetAngularVelocity( const idVec3 &angular ) { current.spatialVelocity.SubVec3(1) = angular; }
 	void					SetFriction( float linear, float angular, float contact );
 	float					GetContactFriction( void ) const { return contactFriction; }
 	void					SetBouncyness( float bounce );
 	float					GetBouncyness( void ) const { return bouncyness; }
 	void					SetDensity( float density, const idMat3 &inertiaScale = mat3_identity );
 	float					GetInverseMass( void ) const { return invMass; }
-	idMat3					GetInverseWorldInertia( void ) const { return current->worldAxis.Transpose() * inverseInertiaTensor * current->worldAxis; }
-
-	void					SetFrictionDirection( const idVec3 &dir );
-	bool					GetFrictionDirection( idVec3 &dir ) const;
-
-	void					SetContactMotorDirection( const idVec3 &dir );
-	bool					GetContactMotorDirection( idVec3 &dir ) const;
-	void					SetContactMotorVelocity( float vel ) { contactMotorVelocity = vel; }
-	float					GetContactMotorVelocity( void ) const { return contactMotorVelocity; }
-	void					SetContactMotorForce( float force ) { contactMotorForce = force; }
-	float					GetContactMotorForce( void ) const { return contactMotorForce; }
+	idMat3					GetInverseWorldInertia( void ) const { return current.worldAxis.Transpose() * inverseInertiaTensor * current.worldAxis; }
 
 	void					AddForce( const idVec3 &point, const idVec3 &force );
-	void					InverseWorldSpatialInertiaMultiply( idVecX &dst, const float *v ) const;
 	simBody_t &				GetSim( void ) { return sim; }
-	idVec6 &				GetResponseForce( int index ) { return reinterpret_cast<idVec6 &>(response[ index * 8 ]); }
 
 	void					Save( idSaveGame *saveFile );
 	void					Restore( idRestoreGame *saveFile );
@@ -732,21 +467,13 @@ public:
 private:
 							// properties
 	idStr					name;						// name of body
-	idAFBody *				parent;						// parent of this body
-	idList<idAFBody *>		children;					// children of this body
 	idClipModel *			clipModel;					// model used for collision detection
-	idAFConstraint *		primaryConstraint;			// primary constraint (this->constraint->body1 = this)
 	idList<idAFConstraint *>constraints;				// all constraints attached to this body
-	idAFTree *				tree;						// tree structure this body is part of
 	float					linearFriction;				// translational friction
 	float					angularFriction;			// rotational friction
 	float					contactFriction;			// friction with contact surfaces
 	float					bouncyness;					// bounce
 	int						clipMask;					// contents this body collides with
-	idVec3					frictionDir;				// specifies a single direction of friction in body space
-	idVec3					contactMotorDir;			// contact motor direction
-	float					contactMotorVelocity;		// contact motor velocity
-	float					contactMotorForce;			// maximum force applied to reach the motor velocity
 
 							// derived properties
 	float					mass;						// mass of body
@@ -756,62 +483,20 @@ private:
 	idMat3					inverseInertiaTensor;		// inverse inertia tensor
 
 							// physics state
-	AFBodyPState_t			state[2];
-	AFBodyPState_t *		current;					// current physics state
-	AFBodyPState_t *		next;						// next physics state
+	AFBodyPState_t			current;					// current physics state
 	AFBodyPState_t			saved;						// saved physics state
 	idVec3					atRestOrigin;				// origin at rest
 	idMat3					atRestAxis;					// axis at rest
 
-	simBody_t				sim;						// if Jolt moves the figure
+	simBody_t				sim;						// in the physics world
 	AFBodyPState_t			simLast;					// what the simulation has, for finding changes made by the game
 
-							// simulation variables used during calculations
-	idMatX					inverseWorldSpatialInertia;	// inverse spatial inertia in world space
-	idMatX					I, invI;					// transformed inertia
-	idMatX					J;							// transformed constraint matrix
-	idVecX					s;							// temp solution
-	idVecX					totalForce;					// total force acting on body
-	idVecX					auxForce;					// force from auxiliary constraints
-	idVecX					acceleration;				// acceleration
-	float *					response;					// forces on body in response to auxiliary constraint forces
-	int *					responseIndex;				// index to response forces
-	int						numResponses;				// number of response forces
-	int						maxAuxiliaryIndex;			// largest index of an auxiliary constraint constraining this body
-	int						maxSubTreeAuxiliaryIndex;	// largest index of an auxiliary constraint constraining this body or one of it's children
+	idVec6					acceleration;				// for finding out if it is at rest
 
 	struct bodyFlags_s {
 		bool				clipMaskSet			: 1;	// true if this body has a clip mask set
 		bool				selfCollision		: 1;	// true if this body can collide with other bodies of this AF
-		bool				spatialInertiaSparse: 1;	// true if the spatial inertia matrix is sparse
-		bool				useFrictionDir		: 1;	// true if a single friction direction should be used
-		bool				useContactMotorDir	: 1;	// true if a contact motor should be used
-		bool				isZero				: 1;	// true if 's' is zero during calculations
 	} fl;
-};
-
-
-//===============================================================
-//
-//	idAFTree
-//
-//===============================================================
-
-class idAFTree {
-	friend class idPhysics_AF;
-
-public:
-	void					Factor( void ) const;
-	void					Solve( int auxiliaryIndex = 0 ) const;
-	void					Response( const idAFConstraint *constraint, int row, int auxiliaryIndex ) const;
-	void					CalculateForces( float timeStep ) const;
-	void					SetMaxSubTreeAuxiliaryIndex( void );
-	void					SortBodies( void );
-	void					SortBodies_r( idList<idAFBody*>&sortedList, idAFBody *body );
-	void					DebugDraw( const idVec4 &color ) const;
-
-private:
-	idList<idAFBody *>		sortedBodies;
 };
 
 
@@ -828,11 +513,6 @@ typedef struct AFPState_s {
 	float					lastTimeStep;				// last time step
 	idVec6					pushVelocity;				// velocity with which the af is pushed
 } AFPState_t;
-
-typedef struct AFCollision_s {
-	trace_t					trace;
-	idAFBody *				body;
-} AFCollision_t;
 
 
 class idPhysics_AF : public idPhysics_Base {
@@ -851,7 +531,6 @@ public:
 							// initialisation
 	int						AddBody( idAFBody *body );	// returns body id
 	void					AddConstraint( idAFConstraint *constraint );
-	void					AddFrameConstraint( idAFConstraint *constraint );
 							// force a body to have a certain id
 	void					ForceBodyId( idAFBody *body, int newId );
 							// get body or constraint id
@@ -873,8 +552,6 @@ public:
 	void					DeleteBody( const int id );
 	void					DeleteConstraint( const char *constraintName );
 	void					DeleteConstraint( const int id );
-							// get all the contact constraints acting on the body
-	int						GetBodyContactConstraints( const int id, idAFConstraint_Contact *contacts[], int maxContacts ) const;
 							// set the default friction for bodies
 	void					SetDefaultFriction( float linear, float angular, float contact );
 							// suspend settings
@@ -914,9 +591,6 @@ public:
 	void					LockWorldConstraints( const bool lock ) { worldConstraintsLocked = lock; }
 							// set force pushable
 	void					SetForcePushable( const bool enable ) { forcePushable = enable; }
-							// Let Jolt move the figure together with other bodies. Figures with suspensions or
-							// bodies with a motor or a direction for their friction, like vehicles, aren't
-	void					SetSimulated( bool simulate );
 							// update the clip model positions
 	void					UpdateClipModels( void );
 
@@ -988,15 +662,9 @@ public:	// common physics interface
 
 private:
 							// articulated figure
-	idList<idAFTree *>		trees;							// tree structures
 	idList<idAFBody *>		bodies;							// all bodies
 	idList<idAFConstraint *>constraints;					// all frame independent constraints
-	idList<idAFConstraint *>primaryConstraints;				// list with primary constraints
-	idList<idAFConstraint *>auxiliaryConstraints;			// list with auxiliary constraints
-	idList<idAFConstraint *>frameConstraints;				// constraints that only live one frame
-	idList<idAFConstraint_Contact *>contactConstraints;		// contact constraints
 	idList<int>				contactBodies;					// body id for each contact
-	idList<AFCollision_t>	collisions;						// collisions
 	bool					changedAF;						// true when the articulated figure just changed
 
 							// properties
@@ -1035,7 +703,6 @@ private:
 	bool					enableCollision;				// if true collision detection is enabled
 	bool					selfCollision;					// if true the self collision is allowed
 	bool					comeToRest;						// if true the figure can come to rest
-	bool					linearTime;						// if true use the linear time algorithm
 	bool					noImpact;						// if true do not activate when another object collides
 	bool					worldConstraintsLocked;			// if true world constraints cannot be moved
 	bool					forcePushable;					// if true can be pushed even when bound to a master
@@ -1045,43 +712,19 @@ private:
 	AFPState_t				saved;
 
 	idAFBody *				masterBody;						// master body
-	idLCP *					lcp;							// linear complementarity problem solver
 
-	bool					simulated;						// see SetSimulated
 	bool					simFailed;						// true if the shape of a body can't be simulated
 	bool					simulating;						// true if the bodies are in the physics world
 	bool					simAtRest;						// what the simulation was told about it
 	bool					simMoved;						// true if there is something new for Evaluate
 
 private:
-	bool					IsSimulated( void ) const;
-	void					EvaluateSimulated( float timeStep );
 	float					GetTimeStep( int timeStepMSec, int endTimeMSec ) const;
 	void					UpdateFrictionDents( int endTimeMSec );
-	void					BuildTrees( void );
-	bool					IsClosedLoop( const idAFBody *body1, const idAFBody *body2 ) const;
-	void					PrimaryFactor( void );
-	void					EvaluateBodies( float timeStep );
-	void					EvaluateConstraints( float timeStep );
-	void					AddFrameConstraints( void );
-	void					RemoveFrameConstraints( void );
-	void					ApplyFriction( float timeStep, float endTimeMSec );
-	void					PrimaryForces( float timeStep  );
-	void					AuxiliaryForces( float timeStep );
-	void					VerifyContactConstraints( void );
-	void					SetupContactConstraints( void );
-	void					ApplyContactForces( void );
-	void					Evolve( float timeStep );
+	void					UpdateStructure( void );
 	idEntity *				SetupCollisionForBody( idAFBody *body ) const;
-	bool					CollisionImpulse( float timeStep, idAFBody *body, trace_t &collision );
-	bool					ApplyCollisions( float timeStep );
-	void					CheckForCollisions( float timeStep );
-	void					ClearExternalForce( void );
-	void					AddGravity( void );
-	void					SwapStates( void );
 	bool					TestIfAtRest( float timeStep );
 	void					Rest( void );
-	void					AddPushVelocity( const idVec6 &pushVelocity );
 	void					DebugDraw( void );
 };
 

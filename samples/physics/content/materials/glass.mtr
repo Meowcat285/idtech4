@@ -1,12 +1,10 @@
 // breaks, see the barrel_bomb and the glass in the map
+
 material textures/physics/glass {
-	solid
-	translucent
-	twosided
-	noshadows
-	{
-		blend	blend
-		map		_white
-		color	0.4, 0.6, 0.7, 0.35
-	}
+	model		unlit
+	blend		translucent
+	color		0.4 0.6 0.7 0.35
+	twoSided	1
+	noShadows	1
+	solid		1
 }

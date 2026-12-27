@@ -546,58 +546,6 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			return;
 		}
 
-
-		if ( !idStr::Icmp( cmd, "UpdateServers" ) || !idStr::Icmp( cmd, "RefreshServers" ) ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "LANScan" );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "FilterServers" ) ) {
-			idAsyncNetwork::client.serverList.ApplyFilter( );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortServerName" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_SERVERNAME );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortGame" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_GAME );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortPlayers" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_PLAYERS );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortPing" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_PING );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortGameType" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_GAMETYPE );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "sortMap" ) ) {
-			idAsyncNetwork::client.serverList.SetSorting( SORT_MAP );
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "serverList" ) ) {
-			idAsyncNetwork::client.serverList.GUIUpdateSelected();
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "LANConnect" ) ) {
-			int sel = guiActive->State().GetInt( "serverList_selid_0" );
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "Connect %d\n", sel ) );
-			return;
-		}
-
 		if ( !idStr::Icmp( cmd, "MAPScan" ) ) {
 			const char *gametype = cvarSystem->GetCVarString( "si_gameType" );
 			if ( gametype == NULL || *gametype == 0 || idStr::Icmp( gametype, "singleplayer" ) == 0 ) {
@@ -737,6 +685,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 
 		if ( !idStr::Icmp( cmd, "resetdefaults" ) ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "exec default.cfg" );
+			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "bindDefaults" );
 			guiMainMenu->SetKeyBindingNames();
 			continue;
 		}
@@ -883,6 +832,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_NOW, args.Argv( icmd++ ) );
 			if ( idStr::Icmp( "cvar_restart", args.Argv( icmd - 1 ) ) == 0 ) {
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "exec default.cfg" );
+				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "bindDefaults" );
 				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "setMachineSpec\n" );
 
 				//Make sure that any r_brightness changes take effect

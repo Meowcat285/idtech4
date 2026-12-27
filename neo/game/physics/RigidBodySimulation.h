@@ -36,13 +36,14 @@ class idPhysics;
 class idPhysics_RigidBody;
 class idPhysics_AF;
 class idAFConstraint;
+class idAFBody;
 class idClipModel;
 class idEntity;
 
 /*
 ===============================================================================
 
-	Moves the rigid bodies and articulated figures that use SetSimulated, all
+	Moves articulated figures and the rigid bodies that use SetSimulated, all
 	together and before the entities think.
 
 	A body only exists in the physics world while nothing else controls it. The clip
@@ -62,6 +63,8 @@ typedef struct simBody_s {
 	idVec3					linearVelocity;
 	physicsBody_t			parms;
 	idList<physicsCollision_t> collisions;	// since the last Evaluate
+	int						wheels;			// in the physics world, -1 without wheels
+	idList<physicsWheel_t>	wheelParms;
 } simBody_t;
 
 // what the simulation knows about a constraint of an articulated figure
@@ -131,6 +134,8 @@ private:
 	bool					CanSimulate( const idPhysics_AF *figure ) const;
 	void					UpdateFigure( idPhysics_AF *figure, float seconds );
 	void					UpdateJoint( idPhysics_AF *figure, idAFConstraint *constraint, float seconds );
+	void					UpdateWheels( idPhysics_AF *figure, idAFBody *body );
+	void					ReadWheels( idPhysics_AF *figure, idAFBody *body );
 	void					ReadFigure( idPhysics_AF *figure );
 	void					ForgetFigure( idPhysics_AF *figure );
 

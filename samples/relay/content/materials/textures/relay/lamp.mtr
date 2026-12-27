@@ -1,8 +1,6 @@
 material textures/relay/lamp {
-	qer_editorimage	_white
-	noshadows
-	{
-		map		_white
-		color	1.7, 1.84, 2, 1	// brighter than the screen, so that it looks like a light
-	}
+	model		unlit
+	color		0.85 0.92 1
+	brightness	4.7		// brighter than the screen, so that it looks like a light
+	noShadows	1
 }

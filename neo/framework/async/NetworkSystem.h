@@ -30,6 +30,9 @@ If you have questions concerning this license or the applicable additional terms
 #define __NETWORKSYSTEM_H__
 
 #include "idlib/BitMsg.h"
+#include "sys/sys_public.h"
+#include "framework/BuildDefines.h"
+#include "framework/async/ServerScan.h"
 
 /*
 ===============================================================================
@@ -38,6 +41,21 @@ If you have questions concerning this license or the applicable additional terms
 
 ===============================================================================
 */
+
+// why the last connection to a server failed or ended
+typedef enum {
+	CONNECTION_OK,
+	CONNECTION_BAD_ADDRESS,				// the address can't be found
+	CONNECTION_NO_ANSWER,
+	CONNECTION_SERVER_FULL,				// the client tries again until there is room
+	CONNECTION_NOT_READY,				// the same for a server that is loading a map
+	CONNECTION_BAD_PASSWORD,
+	CONNECTION_REFUSED,					// by the rules of the game
+	CONNECTION_BAD_VERSION,				// other version of the engine or the game
+	CONNECTION_KICKED,
+	CONNECTION_CLOSED,					// the server ended or dropped the client
+	CONNECTION_LOST						// the server stopped answering
+} connectionError_t;
 
 class idNetworkSystem {
 public:
@@ -59,6 +77,18 @@ public:
 	virtual int				ClientGetOutgoingRate( void );
 	virtual int				ClientGetIncomingRate( void );
 	virtual float			ClientGetIncomingPacketLoss( void );
+
+							// servers for a list that the game shows
+	virtual void			SearchServers( void );						// in the local network, clears the list
+	virtual bool			QueryServer( const char *address );			// adds a single one, returns false if the address can't be found
+	virtual bool			IsSearchingServers( void );					// true while answers can still arrive
+	virtual int				GetNumServers( void );
+	virtual const networkServer_t *	GetServer( int num );				// NULL if there is none with this number
+
+	virtual bool			IsConnecting( void );
+	virtual connectionError_t	GetConnectionError( void );				// kept until the next connection
+	virtual const char *	GetConnectionErrorText( void );
+	virtual void			ClearConnectionError( void );
 };
 
 extern idNetworkSystem *	networkSystem;

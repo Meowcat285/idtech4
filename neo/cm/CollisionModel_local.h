@@ -34,13 +34,11 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-#include "idlib/math/Pluecker.h"
 #include "cm/CollisionModel.h"
 
 #define MIN_NODE_SIZE						64.0f
 #define MAX_NODE_POLYGONS					128
 #define CM_MAX_POLYGON_EDGES				64
-#define CIRCLE_APPROXIMATION_LENGTH			64.0f
 
 #define	MAX_SUBMODELS						2048
 #define	TRACE_MODEL_HANDLE					MAX_SUBMODELS
@@ -82,16 +80,12 @@ Collision model
 typedef struct cm_vertex_s {
 	idVec3					p;					// vertex point
 	int						checkcount;			// for multi-check avoidance
-	unsigned int			side;				// each bit tells at which side this vertex passes one of the trace model edges
-	unsigned int			sideSet;			// each bit tells if sidedness for the trace model edge has been calculated yet
 } cm_vertex_t;
 
 typedef struct cm_edge_s {
 	int						checkcount;			// for multi-check avoidance
 	unsigned short			internal;			// a trace model can never collide with internal edges
 	unsigned short			numUsers;			// number of polygons using this edge
-	unsigned int			side;				// each bit tells at which side of this edge one of the trace model vertices passes
-	unsigned int			sideSet;			// each bit tells if sidedness for the trace model vertex has been calculated yet
 	int						vertexNum[2];		// start and end point of edge
 	idVec3					normal;				// edge normal
 } cm_edge_t;
@@ -198,90 +192,6 @@ typedef struct cm_model_s {
 /*
 ===============================================================================
 
-Data used during collision detection calculations
-
-===============================================================================
-*/
-
-typedef struct cm_trmVertex_s {
-	int used;										// true if this vertex is used for collision detection
-	idVec3 p;										// vertex position
-	idVec3 endp;									// end point of vertex after movement
-	int polygonSide;								// side of polygon this vertex is on (rotational collision)
-	idPluecker pl;									// pluecker coordinate for vertex movement
-	idVec3 rotationOrigin;							// rotation origin for this vertex
-	idBounds rotationBounds;						// rotation bounds for this vertex
-} cm_trmVertex_t;
-
-typedef struct cm_trmEdge_s {
-	int used;										// true when vertex is used for collision detection
-	idVec3 start;									// start of edge
-	idVec3 end;										// end of edge
-	int vertexNum[2];								// indexes into cm_traceWork_t->vertices
-	idPluecker pl;									// pluecker coordinate for edge
-	idVec3 cross;									// (z,-y,x) of cross product between edge dir and movement dir
-	idBounds rotationBounds;						// rotation bounds for this edge
-	idPluecker plzaxis;								// pluecker coordinate for rotation about the z-axis
-	unsigned short bitNum;							// vertex bit number
-} cm_trmEdge_t;
-
-typedef struct cm_trmPolygon_s {
-	int used;
-	idPlane plane;									// polygon plane
-	int numEdges;									// number of edges
-	int edges[MAX_TRACEMODEL_POLYEDGES];			// index into cm_traceWork_t->edges
-	idBounds rotationBounds;						// rotation bounds for this polygon
-} cm_trmPolygon_t;
-
-typedef struct cm_traceWork_s {
-	int numVerts;
-	cm_trmVertex_t vertices[MAX_TRACEMODEL_VERTS];	// trm vertices
-	int numEdges;
-	cm_trmEdge_t edges[MAX_TRACEMODEL_EDGES+1];		// trm edges
-	int numPolys;
-	cm_trmPolygon_t polys[MAX_TRACEMODEL_POLYS];	// trm polygons
-	cm_model_t *model;								// model colliding with
-	idVec3 start;									// start of trace
-	idVec3 end;										// end of trace
-	idVec3 dir;										// trace direction
-	idBounds bounds;								// bounds of full trace
-	idBounds size;									// bounds of transformed trm relative to start
-	idVec3 extents;									// largest of abs(size[0]) and abs(size[1]) for BSP trace
-	int contents;									// ignore polygons that do not have any of these contents flags
-	trace_t trace;									// collision detection result
-
-	bool rotation;									// true if calculating rotational collision
-	bool pointTrace;								// true if only tracing a point
-	bool positionTest;								// true if not tracing but doing a position test
-	bool isConvex;									// true if the trace model is convex
-	bool axisIntersectsTrm;							// true if the rotation axis intersects the trace model
-	bool getContacts;								// true if retrieving contacts
-	bool quickExit;									// set to quickly stop the collision detection calculations
-
-	idVec3 origin;									// origin of rotation in model space
-	idVec3 axis;									// rotation axis in model space
-	idMat3 matrix;									// rotates axis of rotation to the z-axis
-	float angle;									// angle for rotational collision
-	float maxTan;									// max tangent of half the positive angle used instead of fraction
-	float radius;									// rotation radius of trm start
-	idRotation modelVertexRotation;					// inverse rotation for model vertices
-
-	contactInfo_t *contacts;						// array with contacts
-	int maxContacts;								// max size of contact array
-	int numContacts;								// number of contacts found
-
-	idPlane heartPlane1;							// polygons should be near anough the trace heart planes
-	float maxDistFromHeartPlane1;
-	idPlane heartPlane2;
-	float maxDistFromHeartPlane2;
-	idPluecker polygonEdgePlueckerCache[CM_MAX_POLYGON_EDGES];
-	idPluecker polygonVertexPlueckerCache[CM_MAX_POLYGON_EDGES];
-	idVec3 polygonRotationOriginCache[CM_MAX_POLYGON_EDGES];
-} cm_traceWork_t;
-
-/*
-===============================================================================
-
 Collision Map
 
 ===============================================================================
@@ -352,62 +262,8 @@ public:
 	// write a collision model file for the map entity
 	bool			WriteCollisionModelForMapEntity( const idMapEntity *mapEnt, const char *filename, const bool testTraceModel = true );
 
-private:			// CollisionMap_translate.cpp
-	int				TranslateEdgeThroughEdge( idVec3 &cross, idPluecker &l1, idPluecker &l2, float *fraction );
-	void			TranslateTrmEdgeThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *poly, cm_trmEdge_t *trmEdge );
-	void			TranslateTrmVertexThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *poly, cm_trmVertex_t *v, int bitNum );
-	void			TranslatePointThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *poly, cm_trmVertex_t *v );
-	void			TranslateVertexThroughTrmPolygon( cm_traceWork_t *tw, cm_trmPolygon_t *trmpoly, cm_polygon_t *poly, cm_vertex_t *v, idVec3 &endp, idPluecker &pl );
-	bool			TranslateTrmThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *p );
-	void			SetupTranslationHeartPlanes( cm_traceWork_t *tw );
-	void			SetupTrm( cm_traceWork_t *tw, const idTraceModel *trm );
-
-private:			// CollisionMap_rotate.cpp
-	int				CollisionBetweenEdgeBounds( cm_traceWork_t *tw, const idVec3 &va, const idVec3 &vb,
-											const idVec3 &vc, const idVec3 &vd, float tanHalfAngle,
-											idVec3 &collisionPoint, idVec3 &collisionNormal );
-	int				RotateEdgeThroughEdge( cm_traceWork_t *tw, const idPluecker &pl1,
-											const idVec3 &vc, const idVec3 &vd,
-											const float minTan, float &tanHalfAngle );
-	int				EdgeFurthestFromEdge( cm_traceWork_t *tw, const idPluecker &pl1,
-											const idVec3 &vc, const idVec3 &vd,
-											float &tanHalfAngle, float &dir );
-	void			RotateTrmEdgeThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *poly, cm_trmEdge_t *trmEdge );
-	int				RotatePointThroughPlane( const cm_traceWork_t *tw, const idVec3 &point, const idPlane &plane,
-											const float angle, const float minTan, float &tanHalfAngle );
-	int				PointFurthestFromPlane( const cm_traceWork_t *tw, const idVec3 &point, const idPlane &plane,
-											const float angle, float &tanHalfAngle, float &dir );
-	int				RotatePointThroughEpsilonPlane( const cm_traceWork_t *tw, const idVec3 &point, const idVec3 &endPoint,
-											const idPlane &plane, const float angle, const idVec3 &origin,
-											float &tanHalfAngle, idVec3 &collisionPoint, idVec3 &endDir );
-	void			RotateTrmVertexThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *poly, cm_trmVertex_t *v, int vertexNum);
-	void			RotateVertexThroughTrmPolygon( cm_traceWork_t *tw, cm_trmPolygon_t *trmpoly, cm_polygon_t *poly,
-											cm_vertex_t *v, idVec3 &rotationOrigin );
-	bool			RotateTrmThroughPolygon( cm_traceWork_t *tw, cm_polygon_t *p );
-	void			BoundsForRotation( const idVec3 &origin, const idVec3 &axis, const idVec3 &start, const idVec3 &end, idBounds &bounds );
-	void			Rotation180( trace_t *results, const idVec3 &rorg, const idVec3 &axis,
-									const float startAngle, const float endAngle, const idVec3 &start,
-									const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
-									cmHandle_t model, const idVec3 &origin, const idMat3 &modelAxis );
-
-private:			// CollisionMap_contents.cpp
-	bool			TestTrmVertsInBrush( cm_traceWork_t *tw, cm_brush_t *b );
-	bool			TestTrmInPolygon( cm_traceWork_t *tw, cm_polygon_t *p );
-	cm_node_t *		PointNode( const idVec3 &p, cm_model_t *model );
-	int				PointContents( const idVec3 p, cmHandle_t model );
-	int				TransformedPointContents( const idVec3 &p, cmHandle_t model, const idVec3 &origin, const idMat3 &modelAxis );
-	int				ContentsTrm( trace_t *results, const idVec3 &start,
-									const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
-									cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
-
-private:			// CollisionMap_trace.cpp
-	void			TraceTrmThroughNode( cm_traceWork_t *tw, cm_node_t *node );
-	void			TraceThroughAxialBSPTree_r( cm_traceWork_t *tw, cm_node_t *node, float p1f, float p2f, idVec3 &p1, idVec3 &p2);
-	void			TraceThroughModel( cm_traceWork_t *tw );
-	void			RecurseProcBSP_r( trace_t *results, int parentNodeNum, int nodeNum, float p1f, float p2f, const idVec3 &p1, const idVec3 &p2 );
-
 private:			// CollisionMap_load.cpp
-	bool			SetupJoltTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, struct joltTarget_s &target );
+	bool			SetupTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, struct joltTarget_s &target );
 	void			Clear( void );
 	void			FreeTrmModelStructure( void );
 					// model deallocation
@@ -526,12 +382,4 @@ private:			// collision map data
 					// for data pruning
 	int				numProcNodes;
 	cm_procNode_t *	procNodes;
-					// for retrieving contact points
-	bool			getContacts;
-	contactInfo_t *	contacts;
-	int				maxContacts;
-	int				numContacts;
 };
-
-// for debugging
-extern idCVar cm_debugCollision;
