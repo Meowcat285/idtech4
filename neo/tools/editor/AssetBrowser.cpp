@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include <QtCore/QDir>
+#include <QtCore/QMimeData>
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
@@ -86,6 +87,8 @@ static QString ParentFolder( const QString &folder ) {
 
 ===============================================================================
 */
+
+const char *	idAssetModel::MIME_TYPE = "application/x-idtech4-asset";
 
 /*
 ================
@@ -248,6 +251,31 @@ QVariant idAssetModel::data( const QModelIndex &index, int role ) const {
 
 /*
 ================
+idAssetModel::flags
+================
+*/
+Qt::ItemFlags idAssetModel::flags( const QModelIndex &index ) const {
+	const Qt::ItemFlags base = QAbstractTableModel::flags( index );
+	return Asset( index ) ? base | Qt::ItemIsDragEnabled : base;
+}
+
+/*
+================
+idAssetModel::mimeData
+================
+*/
+QMimeData *idAssetModel::mimeData( const QModelIndexList &indexes ) const {
+	QMimeData *data = new QMimeData;
+
+	// a row has several columns, but only one asset can be selected
+	if ( !indexes.isEmpty() ) {
+		data->setData( MIME_TYPE, Key( indexes.first() ).toUtf8() );
+	}
+	return data;
+}
+
+/*
+================
 idAssetModel::headerData
 ================
 */
@@ -340,6 +368,11 @@ idAssetBrowser::idAssetBrowser( const idAssetList &assetList, const QString &pro
 	list->setUniformRowHeights( true );
 	list->setIconSize( QSize( 20, 20 ) );
 	list->setAccessibleName( "Assets" );
+	for ( QAbstractItemView *view : { (QAbstractItemView *)grid, (QAbstractItemView *)list } ) {
+		view->setDragEnabled( true );
+		view->setDragDropMode( QAbstractItemView::DragOnly );
+		view->setDefaultDropAction( Qt::CopyAction );
+	}
 	list->header()->resizeSection( idAssetModel::COLUMN_NAME, 300 );
 	list->header()->resizeSection( idAssetModel::COLUMN_TYPE, 110 );
 	// both show the same selection

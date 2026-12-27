@@ -81,7 +81,13 @@ description, key, type, default and range. The line at the bottom shows the key 
 - Clicking *Class* (`spawnclass`) opens a list of all classes that an entity can have, from the engine, the C++ code of the
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
-  it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
+  it show the current asset in the main browser and clear the field (the eraser). An asset can also be dragged from the browser to a field
+  that it fits.
+- *Inherit* has a pencil that opens the parent. After a change it asks whether to take all properties from the new parent, which
+  removes what the decl sets itself. A decl can't inherit from itself, also not through others.
+- `Ctrl` and `Shift` select several properties. `Ctrl + C`, `Ctrl + V` or the menu copy them to another place or decl. Items of a
+  list are added to the list there, and others replace the value. It asks first if the type is a different one. `Delete`
+  reverts the selected property or removes the selected items.
 - A list shows how many items it has, and `+` adds one. Click the name of an item to select it, and
   drag it by its name to move it. The cross beside the selected one removes it, and its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
   `Ctrl` and a click on the number of items change it.
