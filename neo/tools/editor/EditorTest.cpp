@@ -33,6 +33,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
+#include <QtCore/QMimeData>
+#include <QtGui/QClipboard>
+#include <QtGui/QDropEvent>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtWidgets/QApplication>
@@ -399,6 +402,11 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	Check( "fewer items", names() == "one" );
 	Check( "insert a block", form.ClickMenu( "stage[0]", "Insert Above" ) && names() == " one" );
 
+	form.Copy( { "stage[1]" } );
+	form.Paste( "stage[0]" );
+	Check( "copy and paste a block", names() == " one one" && document.Error().isEmpty() );
+	window.undoAction->trigger();
+
 	// with the mouse
 	Wait( 200 );
 	idPropertyLabel *label = form.FindLabel( "stage[1]" );
@@ -540,6 +548,11 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	const asset_t *lamp = FindAsset( window.assets, "entityDef", "test_lamp_red" );
 	Check( "open an entityDef", lamp && window.decls->Open( asset_t( *lamp ) ) );
 	idDeclForm &form = *window.decls->Current()->form;
+	bool agree = false;
+	int questions = 0;
+	QString told;
+	form.ask = [&]( const QString & ) { questions++; return agree; };
+	form.tell = [&]( const QString &message ) { told = message; };
 	const auto value = [&form]( const QString &key ) { return form.FindEdit( key ) ? form.FindEdit( key )->Value() : QString( "none" ); };
 	Check( "inherited values", value( "light_radius" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idLight" && !form.IsSet( "light_radius" ) );
 	Check( "its own values", value( "_color" ) == "1 0 0" && form.IsSet( "_color" ) );
@@ -603,6 +616,45 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	Check( "clear the parent", value( "inherit" ).isEmpty() );
 	window.undoAction->trigger();
 
+	// the parent
+	form.FindEdit( "inherit" )->Enter( "test_lamp_red" );
+	Check( "a decl can't inherit from itself", told.contains( "itself" ) && value( "inherit" ) == "test_lamp" );
+	WriteFile( content + "/def/test_lamp_child.def", "entityDef test_lamp_child {\n\t\"inherit\"\t\"test_lamp_red\"\n}\n" );
+	window.Refresh();
+	form.FindEdit( "inherit" )->Enter( "test_lamp_child" );
+	Check( "or from one that inherits from it", told.contains( "test_lamp_child already" ) && value( "inherit" ) == "test_lamp" );
+	questions = 0;
+	form.FindEdit( "inherit" )->Enter( "relay_core" );
+	Check( "a new parent asks for the properties", questions == 1 && value( "inherit" ) == "relay_core" && form.IsSet( "_color" ) );
+	window.undoAction->trigger();
+	agree = true;
+	form.FindEdit( "inherit" )->Enter( "relay_core" );
+	Check( "all properties of the new parent", value( "inherit" ) == "relay_core" && !form.IsSet( "_color" ) );
+	window.undoAction->trigger();
+	Check( "undo it in one step", value( "inherit" ) == "test_lamp" && form.IsSet( "_color" ) );
+	agree = false;
+
+	// dragging an asset to a value
+	const auto drop = [&]( const QString &type, const QString &name ) {
+		const asset_t *		asset = FindAsset( window.assets, type, name );
+		idValueEdit *		target = form.FindEdit( "inherit" );
+		Check( qPrintable( "browse to " + name ), asset && window.browser->ShowAsset( asset->Key() ) );
+		const QModelIndex	index = window.browser->model.Find( asset->Key() );
+		QScopedPointer<QMimeData> data( window.browser->model.mimeData( { index } ) );
+		QDragEnterEvent		enter( QPoint( 5, 5 ), Qt::CopyAction, data.data(), Qt::LeftButton, Qt::NoModifier );
+		QApplication::sendEvent( target, &enter );
+		if ( !( window.browser->model.flags( index ) & Qt::ItemIsDragEnabled ) || !enter.isAccepted() ) {
+			return false;
+		}
+		QDropEvent			dropped( QPointF( 5, 5 ), Qt::CopyAction, data.data(), Qt::LeftButton, Qt::NoModifier );
+		QApplication::sendEvent( target, &dropped );
+		Wait( 20 );
+		return true;
+	};
+	Check( "drop an asset on a value", drop( "entityDef", "relay_core" ) && value( "inherit" ) == "relay_core" );
+	window.undoAction->trigger();
+	Check( "one that doesn't fit is refused", !drop( "WeaponDef", "pistol" ) && value( "inherit" ) == "test_lamp" );
+
 	QString selected;
 	const auto oldSelect = form.onSelect;
 	form.onSelect = [&]( const QString &key, const QString &path ) { selected = key + ' ' + path; };
@@ -624,6 +676,18 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	Check( "duplicate a value", form.ClickMenu( "target", "Duplicate" ) && value( "target1" ) == "target2_value" && value( "target3" ) == "target1_value" );
 	form.SelectItems( "target*", { 0, 1, 2, 3 } );
 	Check( "remove several values", form.ClickMenu( "target", "Remove" ) && !form.IsSet( "target" ) && !form.IsSet( "target3" ) );
+	undo.setIndex( before );
+
+	// copy and paste
+	form.FindEdit( "light_radius" )->Enter( "1 2 3" );
+	form.Reset( "target*" );
+	form.FindEdit( "target" )->Enter( "door" );
+	form.Copy( { "light_radius", "_color", "target*" } );
+	Check( "properties are copied as text", QApplication::clipboard()->text().contains( "light_radius\t1 2 3\n" ) && QApplication::clipboard()->text().count( '\n' ) == 3 );
+	form.FindEdit( "light_radius" )->Enter( "4 5 6" );
+	const int beforePaste = undo.index();
+	form.Paste( "_color" );
+	Check( "paste them, with one more item in the list", value( "light_radius" ) == "1 2 3" && value( "target" ) == "door" && value( "target1" ) == "door" && undo.index() == beforePaste + 1 );
 	undo.setIndex( before );
 
 	const int unfolded = form.NumVisible();

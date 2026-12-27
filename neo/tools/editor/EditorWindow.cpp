@@ -477,6 +477,20 @@ QString idEditorWindow::PickAsset( const fieldInfo_t &field ) {
 
 /*
 ================
+idEditorWindow::ValueForAsset
+================
+*/
+QString idEditorWindow::ValueForAsset( const fieldInfo_t &field, const QString &assetKey ) {
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].Key() == assetKey ) {
+			return AssetValue( field, assets[ i ] );
+		}
+	}
+	return QString();
+}
+
+/*
+================
 idEditorWindow::FindAsset
 
 Tells the user if there is none
