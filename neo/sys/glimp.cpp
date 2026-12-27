@@ -64,7 +64,7 @@ static void SetSDLIcon()
 	SDL_DestroySurface(icon);
 }
 
-
+#if !defined( __APPLE__ ) && !defined( _WIN32 )
 /*
 ===================
 CreateVulkanSurface
@@ -77,6 +77,7 @@ static uint64_t CreateVulkanSurface( void *vulkanInstance ) {
 	}
 	return (uint64_t)surface;
 }
+#endif
 
 /*
 ===================
