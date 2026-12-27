@@ -57,7 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 // overridable events
 const idEventDef EV_PostSpawn( "<postspawn>", NULL );
 const idEventDef EV_FindTargets( "<findTargets>", NULL );
-const idEventDef EV_Touch( "<touch>", "et" );
+const idEventDef EV_Touch( "touch", "et" );
 const idEventDef EV_GetName( "getName", NULL, 's' );
 const idEventDef EV_SetName( "setName", "s" );
 const idEventDef EV_Activate( "activate", "e" );
@@ -88,10 +88,10 @@ const idEventDef EV_GetSize( "getSize", NULL, 'v' );
 const idEventDef EV_SetSize( "setSize", "vv" );
 const idEventDef EV_GetMins( "getMins", NULL, 'v' );
 const idEventDef EV_GetMaxs( "getMaxs", NULL, 'v' );
-const idEventDef EV_IsHidden( "isHidden", NULL, 'd' );
+const idEventDef EV_IsHidden( "isHidden", NULL, 'b' );
 const idEventDef EV_Hide( "hide", NULL );
 const idEventDef EV_Show( "show", NULL );
-const idEventDef EV_Touches( "touches", "E", 'd' );
+const idEventDef EV_Touches( "touches", "E", 'b' );
 const idEventDef EV_ClearSignal( "clearSignal", "d" );
 const idEventDef EV_GetShaderParm( "getShaderParm", "d", 'f' );
 const idEventDef EV_SetShaderParm( "setShaderParm", "df" );
@@ -120,6 +120,12 @@ const idEventDef EV_DistanceTo( "distanceTo", "E", 'f' );
 const idEventDef EV_DistanceToPoint( "distanceToPoint", "v", 'f' );
 const idEventDef EV_StartFx( "startFx", "s" );
 const idEventDef EV_SetNeverDormant( "setNeverDormant", "d" );
+
+SCRIPT_VARS( idEntity )
+	SCRIPT_VAR( health )
+END_SCRIPT_VARS( idEntity )
+
+SCRIPT_MIXIN( idEntity )
 
 FIELD_TABLE( idEntity )
 	FIELD(			"name",						FIELD_STRING,	"",				"name that other entities and scripts use" )

@@ -39,7 +39,7 @@ const idEventDef EV_World_AllowPlayer( "allowPlayer", "ss", 's' );
 const idEventDef EV_World_PlayerJoined( "playerJoined", "e" );
 const idEventDef EV_World_PlayerLeft( "playerLeft", "e" );
 const idEventDef EV_World_PlayerKilled( "playerKilled", "eE" );
-const idEventDef EV_World_CanDamagePlayer( "canDamagePlayer", "eE", 'd' );
+const idEventDef EV_World_CanDamagePlayer( "canDamagePlayer", "eE", 'b' );
 const idEventDef EV_World_SelectSpawnPoint( "selectSpawnPoint", "e", 'E' );
 
 /*

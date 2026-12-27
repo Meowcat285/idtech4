@@ -29,7 +29,8 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
 
 - **Entity types:** a class that inherits from `idEntity` or another entity class. Scripts get a class with the same
   name, so they can use it, inherit from it and replace its functions.
-- **Functions for scripts:** each event of the class is a script function with an upper case first letter.
+- **Functions for scripts:** each event of the class is a script function with an upper case first letter. C++ functions
+  and variables can be used in scripts too, see [below](#functions-and-variables-for-scripts).
 - **Keys:** `FIELD_TABLE` describes the keys that the entity definition and the map can set, for editors and `listFields`.
 - **Commands and CVars:** a static `idCVar` works in any file.
 - **Decl types:** a class that inherits from `idDecl`, see [below](#decl-types).
@@ -68,6 +69,57 @@ const idDeclWeapon *weapon = static_cast<const idDeclWeapon *>( declManager->Fin
 
 The numbers are given out when the engine starts, and can be different the next time or on another computer. Files and
 network messages need the name of the type instead, which `declManager->GetDeclNameFromType` returns.
+
+## Functions and variables for scripts
+
+`SCRIPT_FUNCTION` makes a function that scripts can call, and `SCRIPT_METHOD` one that belongs to a class. What scripts
+see is made from the C++ parameters, so there is nothing else to register. Both need `script/ScriptWrapper.h`:
+
+```
+SCRIPT_FUNCTION( ExampleEntity *, FindHighest, ( const idVec3 &origin, float radius DEFAULT( 512 ) ) ) {
+	...
+}
+
+SCRIPT_METHOD( void, ExampleEntity, MoveTo, ( ExampleEntity &self, idEntity &target, idEntity *activator ) ) {
+	self.SetOrigin( target.GetPhysics()->GetOrigin() );
+}
+```
+
+A script calls them with `FindHighest( GetWorldOrigin() )` and `example.MoveTo( target, null )`.
+
+| C++ | In scripts |
+| --- | --- |
+| `bool`, `int`, `float` | the same |
+| `const idStr &`, `const idVec3 &`, `const idAngles &`, `const idDict &`, `const trace_t &` | an object that the function only reads. They are returned by value, without `const` and `&` |
+| `ExampleEntity &` | an entity of this class. `null` is an error in the script |
+| `ExampleEntity *` | an entity of this class or `null`, also as the type that the function returns |
+| `threadFunc_t *` | a function to start with `gameLocal.scriptSystem.StartThread` |
+| `DEFAULT( 512 )` | the value if the script leaves the parameter out. It's written like in a script, so an entity can have `DEFAULT( null )` |
+
+The first parameter of a method is the object. If it's `const`, the method is `const` in scripts as well. An error in a
+function is reported with `throw idScriptException( "text" )`, and the console shows the line of the script.
+
+Scripts can read and change the variables that a class lists. The type comes from the variable, which can be a `bool`,
+`int`, `float`, `idStr`, `idVec3` or `idAngles`:
+
+```
+class ExampleEntity : public idEntity {
+public:
+	CLASS_PROTOTYPE( ExampleEntity );
+	SCRIPT_VARS_PROTOTYPE( ExampleEntity );
+	...
+
+SCRIPT_VARS( ExampleEntity )
+	SCRIPT_VAR( height )
+	SCRIPT_VAR( cycleTime )
+END_SCRIPT_VARS( ExampleEntity )
+```
+
+Some functions are easier to write as a script. With `SCRIPT_MIXIN( ExampleEntity )` in the C++ code, everything in the
+script code `mixin class ExampleEntity_Script` becomes a part of the class. `base/script/EngineClasses.as` does this for
+`idEntity` and `idAI`.
+
+Events that return a bool have the return type `'b'`, as in `idEventDef EV_IsHigh( "isHigh", NULL, 'b' )`.
 
 ## More libraries
 

@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 #define D_EVENT_ENTITY				'e'
 #define	D_EVENT_ENTITY_NULL			'E'			// event can handle NULL entity pointers
 #define D_EVENT_TRACE				't'
+#define D_EVENT_BOOL				'b'			// only as the type that an event returns, with ReturnInt or ReturnFloat
 
 #define MAX_EVENTS					4096
 
