@@ -26,7 +26,7 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 /*
-	One light that shines on one surface. Does the same as glprogs/interaction.vfp.
+	One light that shines on one surface: diffuse and specular light on a bump mapped surface.
 */
 
 module interaction;

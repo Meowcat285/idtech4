@@ -27,7 +27,6 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "framework/CVarSystem.h"
-#include "renderer/qgl.h"
 
 // vertex cache calls should only be made by the front end
 
@@ -41,9 +40,7 @@ typedef enum {
 } vertBlockTag_t;
 
 typedef struct vertCache_s {
-	GLuint			vbo;
-	void			*virtMem;			// only one of vbo / virtMem will be set
-	bool			indexBuffer;		// holds indexes instead of vertexes
+	void			*virtMem;
 
 	intptr_t		offset;
 	int				size;				// may be larger than the amount asked for, due
@@ -53,7 +50,7 @@ typedef struct vertCache_s {
 	struct vertCache_s *next, *prev;	// may be on the static list or one of the frame lists
 	int				frameUsed;			// it can't be purged if near the current frame
 
-	// only for renderBackend, which has its own copy
+	// for renderBackend, which has its own copy
 	int				uploadGeneration;	// 0 if it's new
 	int				uploadedVertex;
 } vertCache_t;
@@ -64,33 +61,23 @@ public:
 	void			Init();
 	void			Shutdown();
 
-	// just for gfxinfo printing
-	bool			IsFast();
-
-	// called when vertex programs are enabled or disabled, because
+	// called when the renderer restarts, because
 	// the cached data is no longer valid
 	void			PurgeAll();
 
-	// Tries to allocate space for the given data in fast vertex
-	// memory, and copies it over.
+	// Allocates space for the given data and copies it over.
+	// renderBackend copies what it draws into its own buffers.
 	// Alloc does NOT do a touch, which allows purging of things
 	// created at level load time even if a frame hasn't passed yet.
 	// These allocations can be purged, which will zero the pointer.
-	void			Alloc( void *data, int bytes, vertCache_t **buffer, bool indexBuffer = false );
+	void			Alloc( void *data, int bytes, vertCache_t **buffer );
 
-	// This will be a real pointer with virtual memory,
-	// but it will be an int offset cast to a pointer of ARB_vertex_buffer_object
 	void *			Position( vertCache_t *buffer );
-
-	// if r_useIndexBuffers is enabled, but you need to draw something without
-	// an indexCache, this must be called to reset GL_ELEMENT_ARRAY_BUFFER_ARB
-	void			UnbindIndex();
 
 	// automatically freed at the end of the next frame
 	// used for specular texture coordinates and gui drawing, which
 	// will change every frame.
 	// will return NULL if the vertex cache is completely full
-	// As with Position(), this may not actually be a pointer you can access.
 	vertCache_t	*	AllocFrameTemp( void *data, int bytes );
 
 	// notes that a buffer is used this frame, so it can't be purged
@@ -127,10 +114,6 @@ private:
 
 	int				currentFrame;			// for purgable block tracking
 	int				listNum;				// currentFrame % NUM_VERTEX_FRAMES, determines which tempBuffers to use
-
-	bool			virtualMemory;			// not fast stuff
-
-	bool			allocatingTempBuffer;	// force GL_STREAM_DRAW_ARB
 
 	vertCache_t		*tempBuffers[NUM_VERTEX_FRAMES];		// allocated at startup
 	bool			tempOverflow;			// had to alloc a temp in static memory

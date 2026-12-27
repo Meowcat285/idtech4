@@ -30,12 +30,12 @@ If you have questions concerning this license or the applicable additional terms
 
 idRenderBackend renderBackend;
 
-static const char *r_graphicsApiArgs[] = { "vulkan", "d3d12", "opengl", NULL };
-static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: vulkan, d3d12 on Windows, or opengl for the old renderer. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
+static const char *r_graphicsApiArgs[] = { "vulkan", "d3d12", NULL };
+static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: vulkan, or d3d12 on Windows. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
 static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
 static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
 
-// the functions that replace OpenGL's have no other way to get this
+// the functions in DebugDraw.h have no other way to get this
 renderBackendState_t *	rb = NULL;
 
 /*
@@ -129,7 +129,7 @@ R_ReloadShaders_f
 static void R_ReloadShaders_f( const idCmdArgs &args ) {
 	std::string error;
 	if ( rb == NULL ) {
-		common->Printf( "Only Vulkan and DirectX 12 use these shaders, see r_graphicsApi\n" );
+		common->Printf( "The renderer isn't running\n" );
 	} else if ( RB_LoadShaders( error ) ) {
 		common->Printf( "Loaded the shaders\n" );
 	} else {
@@ -300,14 +300,13 @@ static void RB_CreatePicture() {
 	desc.initialState = nvrhi::ResourceStates::ShaderResource;
 	rb->target->depthCopy.width = width;
 	rb->target->depthCopy.height = height;
-	rb->target->depthCopy.minFilter = rb->target->depthCopy.magFilter = GL_NEAREST;
-	rb->target->depthCopy.wrapS = rb->target->depthCopy.wrapT = GL_CLAMP_TO_EDGE;
+	rb->target->depthCopy.sampler.linearMin = rb->target->depthCopy.sampler.linearMag = false;
+	rb->target->depthCopy.sampler.repeat = TR_CLAMP;
 	rb->target->depthCopy.texture = rb->device->createTexture( desc );
 	rb->target->pictureFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->target->picture ).setDepthAttachment( rb->target->depth ) );
 
 	backendImage_t sampling;
-	sampling.minFilter = sampling.magFilter = GL_LINEAR;
-	sampling.wrapS = sampling.wrapT = GL_CLAMP_TO_EDGE;
+	sampling.sampler.repeat = TR_CLAMP;
 	nvrhi::BindingSetDesc setDesc;
 	setDesc.bindings = {
 		nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->picture ),
@@ -347,10 +346,8 @@ static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Vie
 	draw.geometry.firstVertex = (int)rb->vertexes.size();
 	if ( toWindow ) {
 		draw.shader = SHADER_PICTURE;
-		if ( r_gammaInShader.GetBool() ) {
-			parms.brightness = r_brightness.GetFloat();
-			parms.gammaExponent = 1.0f / Max( r_gamma.GetFloat(), 0.01f );
-		}
+		parms.brightness = r_brightness.GetFloat();
+		parms.gammaExponent = 1.0f / Max( r_gamma.GetFloat(), 0.01f );
 	}
 
 	for ( int i = 0; i < 4; i++ ) {
@@ -368,7 +365,7 @@ static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Vie
 ================
 RB_CopyPicture
 
-The coordinates start at the bottom, like all of OpenGL's. The first row of OpenGL's images is the bottom one, too
+The coordinates start at the bottom, and the first row of an image is the bottom one, too
 ================
 */
 void RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height ) {
@@ -581,7 +578,7 @@ static void RB_CheckDevice() {
 RB_ReadPicture
 
 Waits for the graphics card, so this is only for screenshots. The first row is the bottom one, and rows
-start at a multiple of 4 bytes, like in OpenGL
+start at a multiple of 4 bytes
 ================
 */
 void RB_ReadPicture( int x, int y, int width, int height, int bytesPerPixel, byte *pixels ) {
@@ -678,7 +675,7 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 			rb->indexes.push_back( index );
 		}
 		for ( const ImDrawCmd &cmd : list->CmdBuffer ) {
-			const auto image = rb->images.find( (GLuint)cmd.GetTexID() );
+			const auto image = rb->images.find( (int)cmd.GetTexID() );
 			if ( cmd.UserCallback != NULL || image == rb->images.end() || image->second.isCube || !RB_UseImage( image->second ) ) {
 				continue;
 			}
@@ -766,6 +763,7 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 			case RC_NOP:
 				break;
 			case RC_DRAW_VIEW:
+				RB_RestoreLockedView( ( (const drawSurfsCommand_t *)cmd )->viewDef );
 				RB_DrawView( ( (const drawSurfsCommand_t *)cmd )->viewDef );
 				break;
 			case RC_SET_BUFFER: {
@@ -804,21 +802,21 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 
 /*
 ================
-idRenderBackend::IsWanted
-================
-*/
-bool idRenderBackend::IsWanted() const {
-	return idStr::Icmp( r_graphicsApi.GetString(), "opengl" ) != 0;
-}
-
-/*
-================
 idRenderBackend::GetApiName
 ================
 */
 const char *idRenderBackend::GetApiName() const {
 	const bool d3d12 = rb != NULL ? rb->d3d12 : idStr::Icmp( r_graphicsApi.GetString(), "d3d12" ) == 0;
 	return d3d12 ? "DirectX 12" : "Vulkan";
+}
+
+/*
+================
+idRenderBackend::GetRenderer
+================
+*/
+const char *idRenderBackend::GetRenderer() const {
+	return rb != NULL ? rb->graphics->GetName().c_str() : "";
 }
 
 /*
@@ -1021,8 +1019,6 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		Shutdown();
 		return false;
 	}
-	rb->renderer = rb->graphics->GetName();
-	rb->vendor = GetApiName();
 	Watchdog_SetReport( rb->graphics->GetReport() );
 	common->Printf( "%s%s", rb->graphics->GetReport().c_str(), va( "Shader compiler: Slang %s\n", rb->compiler.GetVersion() ) );
 	return true;

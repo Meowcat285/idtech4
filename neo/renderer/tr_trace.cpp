@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/DebugDraw.h"
 
 //#define TEST_TRACE
 
@@ -318,7 +319,7 @@ void RB_DrawExpandedTriangles( const srfTriangles_t *tri, const float radius, co
 		dir[1].Normalize();
 		dir[2].Normalize();
 
-		qglBegin( GL_LINE_LOOP );
+		DD_Begin( DD_LINE_LOOP );
 
 		for ( j = 0; j < 3; j++ ) {
 			k = ( j + 1 ) % 3;
@@ -333,22 +334,22 @@ void RB_DrawExpandedTriangles( const srfTriangles_t *tri, const float radius, co
 			dir[5].Normalize();
 
 			point = p[k] + dir[j] * radius;
-			qglVertex3f( point[0], point[1], point[2] );
+			DD_Vertex( point[0], point[1], point[2] );
 
 			point = p[k] + dir[3] * radius;
-			qglVertex3f( point[0], point[1], point[2] );
+			DD_Vertex( point[0], point[1], point[2] );
 
 			point = p[k] + dir[4] * radius;
-			qglVertex3f( point[0], point[1], point[2] );
+			DD_Vertex( point[0], point[1], point[2] );
 
 			point = p[k] + dir[5] * radius;
-			qglVertex3f( point[0], point[1], point[2] );
+			DD_Vertex( point[0], point[1], point[2] );
 
 			point = p[k] + dir[k] * radius;
-			qglVertex3f( point[0], point[1], point[2] );
+			DD_Vertex( point[0], point[1], point[2] );
 		}
 
-		qglEnd();
+		DD_End();
 	}
 }
 
@@ -383,8 +384,6 @@ void RB_ShowTrace( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 	end = start + 4000 * backEnd.viewDef->renderView.viewaxis[0];
 
 	// check and draw the surfaces
-	qglDisableClientState( GL_TEXTURE_COORD_ARRAY );
-	GL_TexEnv( GL_MODULATE );
 
 	globalImages->whiteImage->Bind();
 
@@ -406,30 +405,30 @@ void RB_ShowTrace( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 			continue;
 		}
 
-		qglLoadMatrixf( surf->space->modelViewMatrix );
+		DD_LoadMatrix( surf->space->modelViewMatrix );
 
 		// highlight the surface
-		GL_State( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
+		DD_State( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
 
-		qglColor4f( 1, 0, 0, 0.25 );
+		DD_Color( 1, 0, 0, 0.25 );
 		RB_DrawElementsImmediate( tri );
 
 		// draw the bounding box
-		GL_State( GLS_DEPTHFUNC_ALWAYS );
+		DD_State( GLS_DEPTHFUNC_ALWAYS );
 
-		qglColor4f( 1, 1, 1, 1 );
+		DD_Color( 1, 1, 1, 1 );
 		RB_DrawBounds( tri->bounds );
 
 		if ( radius != 0.0f ) {
 			// draw the expanded triangles
-			qglColor4f( 0.5f, 0.5f, 1.0f, 1.0f );
+			DD_Color( 0.5f, 0.5f, 1.0f, 1.0f );
 			RB_DrawExpandedTriangles( tri, radius, localStart );
 		}
 
 		// check the exact surfaces
 		hit = R_LocalTrace( localStart, localEnd, radius, tri );
 		if ( hit.fraction < 1.0 ) {
-			qglColor4f( 1, 1, 1, 1 );
+			DD_Color( 1, 1, 1, 1 );
 			RB_DrawBounds( idBounds( hit.point ).Expand( 1 ) );
 		}
 	}

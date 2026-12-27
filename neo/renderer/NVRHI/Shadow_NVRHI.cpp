@@ -63,7 +63,7 @@ struct shadowCaster_t {
 struct shadowMap_t {
 	const viewLight_t *			vLight;
 	bool						withLocal;			// also what doesn't shadow others of its kind, see MF_NOSELFSHADOW
-	float						viewProjection[16];	// from the world, like OpenGL's
+	float						viewProjection[16];	// from the world
 	idVec3						corners[8];			// of the space that it covers
 	int							numCorners;
 	float						texelSize;			// of the whole width in the world, for a W of 1

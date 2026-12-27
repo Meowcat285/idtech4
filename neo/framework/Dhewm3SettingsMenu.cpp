@@ -1571,30 +1571,16 @@ static CVarOption videoOptionsImmediately[] = {
 		AddDescrTooltip( "The game's logic runs at this rate too" );
 	} ),
 	CVarOption( "image_anisotropy", []( idCVar& cvar ) {
-		const char* descr = "Max Texture Anisotropy";
-		if ( glConfig.maxTextureAnisotropy > 1 )
-		{
-			int texAni = cvar.GetInteger();
-			const char* fmtStr = (texAni > 1) ? "%d" : "No Anisotropic Filtering";
-			ImGui::SliderInt( "Anisotropic Filtering", &texAni, 1,
-			                  glConfig.maxTextureAnisotropy, fmtStr,
-			                  ImGuiSliderFlags_AlwaysClamp );
-			if ( texAni != cvar.GetInteger() ) {
-				cvar.SetInteger( texAni );
-			}
-		} else {
-			ImGui::BeginDisabled();
-			int texAni = 0;
-			ImGui::SliderInt( "Anisotropic Filtering", &texAni, 1, 8, "Not supported" );
-			ImGui::EndDisabled();
-			descr = "Anisotropic filtering is not supported by this system!";
+		int texAni = cvar.GetInteger();
+		const char* fmtStr = (texAni > 1) ? "%d" : "No Anisotropic Filtering";
+		if ( ImGui::SliderInt( "Anisotropic Filtering", &texAni, 1, 16, fmtStr, ImGuiSliderFlags_AlwaysClamp ) ) {
+			cvar.SetInteger( texAni );
 		}
-		AddCVarOptionTooltips( cvar, descr );
+		AddCVarOptionTooltips( cvar, "Max Texture Anisotropy" );
 	} ),
 	CVarOption( "r_windowResizable", "Make dhewm3 window resizable", OT_BOOL ),
 	CVarOption( "r_brightness", "Brightness", OT_FLOAT, 0.5f, 2.0f ),
 	CVarOption( "r_gamma", "Gamma", OT_FLOAT, 0.5f, 3.0f ),
-	CVarOption( "r_gammaInShader", "Apply gamma and brightness in shaders", OT_BOOL ),
 	CVarOption( "r_screenshotFormat", []( idCVar& cvar ) {
 		// "Screenshot format. 0 = TGA (default), 1 = BMP, 2 = PNG, 3 = JPG"
 		int curFormat = idMath::ClampInt( 0, 3, cvar.GetInteger() );
@@ -1644,11 +1630,8 @@ static bool initialFullscreen = false;
 static bool initialFullscreenDesktop = false;
 static int initialMode = 0;
 static int initialCustomVidRes[2];
-static int initialMSAAmode = 0;
 static int qualityPreset = 0;
 static int initialUsePrecomprTextures = 0;
-static int initialUseCompression = 0;
-static int initialUseNormalCompr = 0;
 
 static void SetVideoStuffFromCVars()
 {
@@ -1667,8 +1650,6 @@ static void SetVideoStuffFromCVars()
 	initialFullscreen = r_fullscreen.GetBool();
 	initialFullscreenDesktop = r_fullscreenDesktop.GetBool();
 
-	initialMSAAmode = r_multiSamples.GetInteger();
-
 	qualityPreset = com_machineSpec.GetInteger();
 	if ( qualityPreset == -1 ) {
 		// if it's not set, most probably setMachineSpec hasn't been run yet
@@ -1679,8 +1660,6 @@ static void SetVideoStuffFromCVars()
 	}
 
 	initialUsePrecomprTextures = globalImages->image_usePrecompressedTextures.GetInteger();
-	initialUseCompression = globalImages->image_useCompression.GetInteger();
-	initialUseNormalCompr = globalImages->image_useNormalCompression.GetInteger();
 }
 
 static bool VideoHasResettableChanges()
@@ -1698,16 +1677,7 @@ static bool VideoHasResettableChanges()
 	{
 		return true;
 	}
-	if ( initialMSAAmode != r_multiSamples.GetInteger() ) {
-		return true;
-	}
 	if ( initialUsePrecomprTextures != globalImages->image_usePrecompressedTextures.GetInteger() ) {
-		return true;
-	}
-	if( initialUseCompression != globalImages->image_useCompression.GetInteger() ) {
-		return true;
-	}
-	if ( initialUseNormalCompr != globalImages->image_useNormalCompression.GetInteger() ) {
 		return true;
 	}
 
@@ -1727,18 +1697,7 @@ static bool VideoHasApplyableChanges()
 	{
 		return true;
 	}
-	if ( r_multiSamples.GetInteger() != curState.multiSamples ) {
-		return true;
-	}
-
 	if ( initialUsePrecomprTextures != globalImages->image_usePrecompressedTextures.GetInteger() ) {
-		return true;
-	}
-	// Note: value of image_useNormalCompression is only relevant if image_usePrecompressedTextures is enabled
-	if ( initialUsePrecomprTextures
-	    && (initialUseNormalCompr != globalImages->image_useNormalCompression.GetInteger()
-	       || initialUseCompression != globalImages->image_useCompression.GetInteger()) )
-	{
 		return true;
 	}
 
@@ -1749,11 +1708,8 @@ static bool VideoHasApplyableChanges()
 static void ApplyVideoSettings()
 {
 	const char* cmd = "vid_restart partial\n";
-	if ( initialUsePrecomprTextures != globalImages->image_usePrecompressedTextures.GetInteger()
-	    || initialUseNormalCompr != globalImages->image_useNormalCompression.GetInteger()
-	    || initialUseCompression != globalImages->image_useCompression.GetInteger() )
-	{
-		// these need a full restart (=> textures must be reloaded)
+	if ( initialUsePrecomprTextures != globalImages->image_usePrecompressedTextures.GetInteger() ) {
+		// this needs a full restart (=> textures must be reloaded)
 		cmd = "vid_restart\n";
 	}
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, cmd );
@@ -1768,10 +1724,7 @@ static void VideoResetChanges()
 	r_fullscreen.SetBool( initialFullscreen );
 	r_fullscreenDesktop.SetBool( initialFullscreenDesktop );
 
-	r_multiSamples.SetInteger( initialMSAAmode );
 	globalImages->image_usePrecompressedTextures.SetInteger( initialUsePrecomprTextures );
-	globalImages->image_useCompression.SetInteger( initialUseCompression );
-	globalImages->image_useNormalCompression.SetInteger( initialUseNormalCompr );
 }
 
 static void InitVideoOptionsMenu()
@@ -1809,15 +1762,7 @@ static void DrawVideoOptionsMenu()
 	ImGui::SameLine();
 	if ( ImGui::Button( "Load Quality Preset" ) ) {
 		com_machineSpec.SetInteger( qualityPreset ); // TODO: or always set this even if button is not pressed?
-		// execMachineSpec might change the MSAA value, so remember the old one (that's currently used)
-		const int oldMSAA = r_multiSamples.GetInteger();
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "execMachineSpec nores\n" );
-
-		if ( oldMSAA > 0 && qualityPreset >= 2 ) {
-			// the user already changed the MSAA at some point, and chose High or Ultra Quality,
-			// which both set MSAA to 0 - restore users setting
-			r_multiSamples.SetInteger( oldMSAA );
-		}
 	}
 	AddTooltip( "Sets lots of rendering-related CVars based on the selected quality" );
 
@@ -1883,7 +1828,7 @@ static void DrawVideoOptionsMenu()
 	// resolution info text
 	// in SDL3 it's a Display ID, in SDL2 a Display Index, in both cases the value
 	// can be fed into SDL_GetDisplayBounds()
-	SDL_DisplayID sdlDisplayId_x = SDL_GetDisplayForWindow( SDL_GL_GetCurrentWindow() );
+	SDL_DisplayID sdlDisplayId_x = SDL_GetDisplayForWindow( SDL_GetWindowFromID( (SDL_WindowID)(intptr_t)ImGui::GetMainViewport()->PlatformHandle ) );
 	SDL_Rect displayRect = {};
 	SDL_GetDisplayBounds( sdlDisplayId_x, &displayRect );
 	if ( (int)glConfig.winWidth != glConfig.vidWidth ) {
@@ -1900,58 +1845,15 @@ static void DrawVideoOptionsMenu()
 		ImGui::TextDisabled( "Display Size: %d x %d", displayRect.w, displayRect.h );
 	}
 
-	// MSAA
-	static const char* msaaLevels[] = { "No Antialiasing", "2x", "4x", "8x", "16x" };
-	int msaa = r_multiSamples.GetInteger();
-	int msaaModeIndex = Min( 4, ( msaa > 1 ) ? idMath::ILog2( msaa ) : 0 );
-	const char* curLvl = msaaLevels[msaaModeIndex];
-	if ( ImGui::SliderInt( "Antialiasing (MSAA)", &msaaModeIndex, 0, 4, curLvl, ImGuiSliderFlags_NoInput ) ) {
-		msaa = ( msaaModeIndex > 0 ) ? ( 1 << msaaModeIndex ) : 0;
-		r_multiSamples.SetInteger( msaa );
-	}
-	AddCVarOptionTooltips( r_multiSamples, "Note: Not all GPUs/drivers support all modes, esp. not 16x!" );
-
 	int usePreComprTex = globalImages->image_usePrecompressedTextures.GetInteger();
 	if ( ImGui::Combo( "Use precompressed (.dds) textures", &usePreComprTex,
 	                   "No, only uncompressed\0Yes, no matter which format\0Only if high quality (BPCT/BC7)\0" ) )
 	{
 		globalImages->image_usePrecompressedTextures.SetInteger(usePreComprTex);
-		// by default I guess people also want compressed normal maps when using this
-		// especially relevant for retexturing packs that only ship BC7 DDS files
-		// (otherwise the lowres TGA normalmaps would be used)
-		if ( usePreComprTex ) {
-			cvarSystem->SetCVarInteger( "image_useNormalCompression", 2 );
-		}
 	}
 	const char* descr = "Use precompressed (.dds) textures. Faster loading, use less VRAM, possibly worse image quality.\n"
 			"May also be used by highres retexturing packs for BC7-compressed textures (there image quality is not noticeably impaired)";
 	AddCVarOptionTooltips( globalImages->image_usePrecompressedTextures, descr );
-
-	int useCompression = globalImages->image_useCompression.GetInteger();
-	if ( ImGui::Combo( "Compress uncompressed textures on load", &useCompression,
-	                   "Leave uncompressed (best quality)\0Compress with S3TC (aka DXT aka BC1-3)\0Compress with BPCT (BC7)\0" ) )
-	{
-		globalImages->image_useCompression.SetInteger(useCompression);
-	}
-	descr = "When loading non-precompressed textures, compress them so they use less VRAM.\n"
-			"Uncompressed has best quality. BC7 has better quality than S3TC, but may increase loading times";
-	AddCVarOptionTooltips( globalImages->image_useCompression, descr );
-
-	ImGui::BeginDisabled( !usePreComprTex && !useCompression );
-	bool useNormalCompr = globalImages->image_useNormalCompression.GetBool();
-	if ( ImGui::Checkbox( "Use compressed normalmaps", &useNormalCompr ) ) {
-		// image_useNormalCompression 1 is not supported by modern GPUs
-		globalImages->image_useNormalCompression.SetInteger(useNormalCompr ? 2 : 0);
-	}
-	if ( usePreComprTex ) {
-		const char* descr = "Also use precompressed textures for normalmaps or compress them on load.\n"
-		                    "Uncompressed often has better quality, but uses more VRAM.\n"
-		                    "When using highres retexturing packs, you should definitely enable this.";
-		AddCVarOptionTooltips( globalImages->image_useNormalCompression, descr );
-	} else {
-		AddTooltip( "Can only be used if (pre)compressed textures are enabled!" );
-	}
-	ImGui::EndDisabled();
 
 	// Apply Button
 	if ( !VideoHasApplyableChanges() ) {
@@ -1988,16 +1890,11 @@ static void DrawVideoOptionsMenu()
 
 	ImGui::Separator();
 
-	if ( ImGui::TreeNode("OpenGL Info") ) {
+	if ( ImGui::TreeNode("Graphics Card") ) {
 		ImGui::BeginDisabled();
 
-		ImGui::Text( "OpenGL vendor: %s", glConfig.vendor_string );
-		ImGui::Text( "OpenGL renderer: %s", glConfig.renderer_string );
-		ImGui::Text( "OpenGL version: %s", glConfig.version_string );
-
-		if ( glConfig.glDebugOutputAvailable && glConfig.haveDebugContext ) {
-			ImGui::Text( "    using an OpenGL debug context to show warnings from the OpenGL driver" );
-		}
+		ImGui::Text( "Graphics card: %s", glConfig.renderer_string );
+		ImGui::Text( "Graphics system: %s", glConfig.api_string );
 
 		ImGui::EndDisabled();
 		ImGui::TreePop();

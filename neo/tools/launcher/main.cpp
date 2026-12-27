@@ -190,7 +190,7 @@ static void TestWindow( const QString &location, const QDir &pictures ) {
 StartsWithProject
 
 Runs an exported game until it says in its log which project it loaded and that noclip is hidden, if it should be.
-That happens before it needs OpenGL, which build machines may not have
+That happens before it needs Vulkan, which build machines may not have
 ================
 */
 static bool StartsWithProject( const exportJob_t &job, const QString &name, bool hidden ) {
@@ -243,7 +243,7 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name, bool
 ================
 HasShaderCompiler
 
-The game only draws with Vulkan or DirectX 12 if it finds one, and otherwise uses OpenGL
+The game can't draw without it
 ================
 */
 static bool HasShaderCompiler( const QString &folder ) {
