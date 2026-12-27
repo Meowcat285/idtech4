@@ -134,6 +134,6 @@ void						Script_RegisterConsoleTypes( asIScriptEngine *engine );
 void						Script_RegisterConsoleApi( asIScriptEngine *engine );
 
 // ScriptServers.cpp
-void						Script_RegisterServerApi( asIScriptEngine *engine );
+void						Script_RegisterServerTypes( asIScriptEngine *engine );
 
 #endif /* !__SCRIPTCONSOLE_H__ */

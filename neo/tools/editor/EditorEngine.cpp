@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Console.h"
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclManager.h"
+#include "framework/DeclTable.h"
 #include "framework/EventLoop.h"
 #include "framework/FileSystem.h"
 #include "framework/Game.h"
@@ -78,6 +79,7 @@ public:
 	virtual unsigned char *	ReadImage( const char *name, int &width, int &height );
 	virtual void			FreeImage( unsigned char *pixels );
 	virtual const char *	GetMaterialImage( const char *name );
+	virtual void			SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num );
 
 private:
 	idStr					error;
@@ -743,4 +745,29 @@ const char *idEditorEngineLocal::GetMaterialImage( const char *name ) {
 		error = e.error;
 	}
 	return imageName;
+}
+
+/*
+================
+idEditorEngineLocal::SampleCurve
+================
+*/
+void idEditorEngineLocal::SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num ) {
+	idTableCurve table;
+
+	table.type = (tableType_t)Max( 0, idTableCurve::TypeForName( curve.type ) );
+	table.clamp = curve.clamp;
+	table.xMin = curve.xMin;
+	table.xMax = curve.xMax;
+	table.yMin = curve.yMin;
+	table.yMax = curve.yMax;
+	for( int i = 0; i < curve.numPoints; i++ ) {
+		table.AddPoint( curve.points[ i * 2 ], curve.points[ i * 2 + 1 ] );
+	}
+	table.Finish();
+	curve.xMin = table.xMin;
+	curve.xMax = table.xMax;
+	for( int i = 0; i < num; i++ ) {
+		outputs[ i ] = table.Evaluate( inputs[ i ] );
+	}
 }

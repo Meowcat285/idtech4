@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/Class.h"
 #include "gamesys/Event.h"
 #include "Game_local.h"
+#include "script/ScriptVars.h"
 
 /*
 ===============================================================================
@@ -130,6 +131,7 @@ public:
 
 public:
 	ABSTRACT_PROTOTYPE( idEntity );
+	SCRIPT_VARS_PROTOTYPE( idEntity );
 
 							idEntity();
 							~idEntity();
@@ -437,13 +439,6 @@ private:
 	void					Event_StartFx( const char *fx );
 	void					Event_SetNeverDormant( int enable );
 };
-
-// bool of an entity class that scripts can use like one of their own. This has to come after idEntity,
-// because the size of pointers to members depends on the class with some compilers
-typedef struct scriptBool_s {
-	const char *			name;
-	bool idEntity::*		member;
-} scriptBool_t;
 
 /*
 ===============================================================================
