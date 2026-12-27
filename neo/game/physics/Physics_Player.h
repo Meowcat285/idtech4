@@ -173,6 +173,8 @@ private:
 	float					CmdScale( const usercmd_t &cmd ) const;
 	void					Accelerate( const idVec3 &wishdir, const float wishspeed, const float accel );
 	bool					SlideMove( bool gravity, bool stepUp, bool stepDown, bool push );
+	bool					JoltMove( bool gravity, bool stepUp, bool stepDown, bool push, bool &clipped );
+	bool					PushObject( const contactInfo_t &hit, idVec3 &velocity );
 	void					Friction( void );
 	void					WaterJumpMove( void );
 	void					WaterMove( void );

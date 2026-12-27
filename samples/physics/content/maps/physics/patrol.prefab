@@ -1,0 +1,67 @@
+prefab patrol {
+	version	1
+	brush {
+		id	f12db996371ae6b2
+		side	1 0 0 96 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -120 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	b225400e6a985f63
+		side	1 0 0 72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	b0c611f4593f7a0a
+		side	1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	fe16a5d79e96aed4
+		side	1 0 0 -32 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	e633d28405b55861
+		side	-1 0 0 32 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0.4472136 0 0.8944272 -57.24334 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+	}
+	entity goal_0 {
+		id	bf74ceb7176a0cc1
+		classname	path_corner
+		origin	-184 0 8
+	}
+	entity goal_1 {
+		id	bd8f2db64d57153c
+		classname	path_corner
+		origin	-8 0 56
+	}
+	entity goal_2 {
+		id	a183000870006d62
+		classname	path_corner
+		origin	192 0 8
+	}
+	entity walker {
+		id	ac0c8325b473876d
+		classname	physics_walker
+		origin	-220 0 1
+	}
+}

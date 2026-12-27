@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
+#include "Moveable.h"
 
 #include "physics/Physics_Player.h"
 
@@ -54,6 +55,7 @@ const float PM_NOCLIPFRICTION	= 12.0f;
 
 const float MIN_WALK_NORMAL		= 0.7f;		// can't walk on very steep slopes
 const float OVERCLIP			= 1.001f;
+const float PM_PUSHFORCE		= 120000.0f;	// moves about 200 units of mass over a normal floor
 
 // movementFlags
 const int PMF_DUCKED			= 1;		// set when ducking
@@ -159,6 +161,147 @@ void idPhysics_Player::Accelerate( const idVec3 &wishdir, const float wishspeed,
 
 /*
 ==================
+idPhysics_Player::PushObject
+
+  Pushes a moveable that is in the way. Returns false if it can't be pushed, otherwise the
+  velocity gets as fast as the object
+==================
+*/
+bool idPhysics_Player::PushObject( const contactInfo_t &hit, idVec3 &velocity ) {
+	int i;
+	idEntity *ent = gameLocal.entities[hit.entityNum];
+
+	if ( ent == NULL || !ent->IsType( idMoveable::Type ) || !ent->GetPhysics()->IsPushable() || IsGroundEntity( hit.entityNum ) ) {
+		return false;
+	}
+	if ( !( ent->GetPhysics()->GetClipMask() & GetContents() ) ) {
+		return false;
+	}
+
+	// only push to the side, not into the floor
+	idVec3 dir = -hit.normal;
+	dir -= ( dir * gravityNormal ) * gravityNormal;
+	if ( dir.Normalize() < 0.5f ) {
+		return false;
+	}
+
+	// a flat side has no single point that is touched, so take the one in front of the player. At the height of the
+	// object's center, or it would fall over
+	idPhysics *physics = ent->GetPhysics();
+	const idBounds &bounds = physics->GetAbsBounds();
+	idVec3 point = current.origin + ( ( hit.point - current.origin ) * hit.normal ) * hit.normal;
+	for ( i = 0; i < 3; i++ ) {
+		point[i] = idMath::ClampFloat( bounds[0][i], bounds[1][i], point[i] );
+	}
+	const idVec3 center = bounds.GetCenter();
+	point += ( ( center - point ) * gravityNormal ) * gravityNormal;
+
+	impactInfo_t info;
+	ent->GetImpactInfo( self, hit.id, point, &info );
+	if ( info.invMass <= 0.0f ) {
+		return false;
+	}
+
+	const float speed = velocity * dir;
+	const float objectSpeed = info.velocity * dir;
+	if ( speed <= objectSpeed ) {
+		return true;
+	}
+	const float impulse = Min( ( speed - objectSpeed ) / info.invMass, PM_PUSHFORCE * frametime );
+	const float newSpeed = Max( 0.0f, objectSpeed + impulse * info.invMass );
+
+	// it was already pushed if this is a frame that is predicted again
+	if ( gameLocal.isNewFrame ) {
+		ent->ApplyImpulse( self, hit.id, point, dir * impulse );
+	}
+	velocity -= ( speed - Min( speed, newSpeed ) ) * dir;
+	return true;
+}
+
+/*
+==================
+idPhysics_Player::JoltMove
+
+  The same as SlideMove with Jolt. Returns false if that isn't possible
+==================
+*/
+bool idPhysics_Player::JoltMove( bool gravity, bool stepUp, bool stepDown, bool push, bool &clipped ) {
+	int i, j;
+	characterMove_t move;
+	physicsCharacterMove_t result;
+	idVec3 velocity = current.velocity;
+	idVec3 endVelocity = current.velocity;
+
+	if ( gravity ) {
+		endVelocity = current.velocity + gravityVector * frametime;
+		velocity = ( current.velocity + endVelocity ) * 0.5f;
+		if ( groundPlane ) {
+			// slide along the ground plane
+			velocity.ProjectOntoPlane( groundTrace.c.normal, OVERCLIP );
+		}
+	}
+
+	if ( stepUp && !groundPlane && !ladder ) {
+		// near the ground the player can move up stairs smoothly while jumping
+		trace_t trace;
+		gameLocal.clip.Translation( trace, current.origin, current.origin + maxStepHeight * gravityNormal, clipModel, clipModel->GetAxis(), clipMask, self );
+		stepUp = ( trace.fraction < 1.0f && ( trace.c.normal * -gravityNormal ) > MIN_WALK_NORMAL );
+	}
+
+	move.self = self;
+	move.clipModel = clipModel;
+	move.clipMask = clipMask;
+	move.origin = current.origin;
+	move.velocity = velocity;
+	move.gravityNormal = gravityNormal;
+	move.seconds = frametime;
+	move.stepUp = stepUp ? maxStepHeight : 0.0f;
+	move.stepDown = ( stepDown && groundPlane ) ? maxStepHeight : 0.0f;
+	move.minFloorCosine = MIN_WALK_NORMAL;
+	if ( !gameLocal.characterMovement.Move( move, result ) ) {
+		return false;
+	}
+
+	current.origin = result.origin;
+	clipped = ( result.numHits > 0 );
+
+	if ( result.steppedUp || result.steppedDown ) {
+		current.stepUp += result.stepHeight;
+		current.movementFlags |= result.steppedUp ? PMF_STEPPED_UP : PMF_STEPPED_DOWN;
+	}
+
+	const idVec3 oldVelocity = velocity;
+	for ( i = j = 0; i < result.numHits; i++ ) {
+		const contactInfo_t hit = result.hits[i];
+		const bool floor = ( hit.normal * -gravityNormal ) > MIN_WALK_NORMAL;
+
+		if ( push && !floor && hit.entityNum != ENTITYNUM_WORLD && PushObject( hit, velocity ) ) {
+			continue;			// goes on with the speed of the object
+		}
+		if ( result.steppedUp && !floor ) {
+			continue;			// the side of the step
+		}
+		if ( oldVelocity * hit.normal < 0.0f ) {
+			// let the entity know about the collision
+			trace_t trace;
+			memset( &trace, 0, sizeof( trace ) );
+			trace.endpos = current.origin;
+			trace.endAxis = clipModel->GetAxis();
+			trace.c = hit;
+			self->Collide( trace, oldVelocity );
+		}
+		result.hits[j++] = hit;
+	}
+	result.numHits = j;
+
+	idCharacterMovement::ClipVelocity( velocity, result );
+	idCharacterMovement::ClipVelocity( endVelocity, result );
+	current.velocity = gravity ? endVelocity : velocity;
+	return true;
+}
+
+/*
+==================
 idPhysics_Player::SlideMove
 
 Returns true if the velocity was clipped in some way
@@ -174,6 +317,10 @@ bool idPhysics_Player::SlideMove( bool gravity, bool stepUp, bool stepDown, bool
 	idVec3		end, stepEnd, primal_velocity, endVelocity, endClipVelocity, clipVelocity;
 	trace_t		trace, stepTrace, downTrace;
 	bool		nearGround, stepped, pushed;
+
+	if ( JoltMove( gravity, stepUp, stepDown, push, pushed ) ) {
+		return pushed;
+	}
 
 	numbumps = 4;
 

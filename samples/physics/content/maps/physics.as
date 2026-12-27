@@ -26,6 +26,8 @@ class PhysicsMap : idWorldspawn {
 	array<idStr>		boneEnds = { "chest", "head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "upperleg_l", "lowerleg_l", "upperleg_r", "lowerleg_r" };
 	array<float>		boneLengths;
 
+	PhysicsWalker@		walker;
+
 	/*
 	=====================
 	Main
@@ -56,7 +58,10 @@ class PhysicsMap : idWorldspawn {
 		Find( "chain/box" );
 		FindRagdolls( { "stairs/ragdoll", "pile/ragdoll_0", "pile/ragdoll_1", "pile/ragdoll_2" } );
 
+		@walker = cast<PhysicsWalker>( FindEntity( "patrol/walker" ) );
+
 		Wait( 1 );
+		walker.Patrol( { FindEntity( "patrol/goal_1" ), FindEntity( "patrol/goal_2" ), FindEntity( "patrol/goal_1" ), FindEntity( "patrol/goal_0" ) } );
 		for ( uint i = 0; i < things.length(); i++ ) {
 			things[i].Activate( this );
 		}
@@ -210,6 +215,9 @@ class PhysicsMap : idWorldspawn {
 			Print( "ragdoll " + ragdolls[i].GetName() + " at " + origin.x + " " + origin.y + " " + origin.z
 				+ " stretched " + stretch[i] + " rest " + ragdollRestTimes[i] + "\n" );
 		}
+
+		idVec3 origin = walker.GetWorldOrigin();
+		Print( "walker at " + origin.x + " " + origin.y + " " + origin.z + " arrived " + walker.arrivals + " times, highest " + walker.highest + "\n" );
 
 		idStr text = "After " + int( TEST_SECONDS ) + " seconds: " + resting + " of " + int( things.length() ) + " are at rest, "
 			+ standing + " of 8 in the tower are where they were";

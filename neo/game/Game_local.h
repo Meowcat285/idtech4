@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "physics/Clip.h"
 #include "physics/Push.h"
 #include "physics/RigidBodySimulation.h"
+#include "physics/CharacterMovement.h"
 #include "script/ScriptSystem.h"
 #include "ai/AAS.h"
 #include "anim/Anim.h"
@@ -250,6 +251,7 @@ public:
 	idClip					clip;					// collision detection
 	idPush					push;					// geometric pushing
 	idRigidBodySimulation	rigidBodySimulation;	// moves the rigid bodies
+	idCharacterMovement		characterMovement;		// moves players and monsters
 	idPVS					pvs;					// potential visible set
 
 	idTestModel *			testmodel;				// for development testing of models
