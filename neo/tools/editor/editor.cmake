@@ -80,7 +80,12 @@ target_link_libraries(editor PRIVATE
 	GameNetworkingSockets::static
 	${sys_libs}
 )
+if(NEW_RENDERER)
+	add_renderer(editor engine_editor)
+endif()
 if(APPLE)
+	target_sources(editor PRIVATE renderer/NVRHI/MetalLayer.mm)
+	target_link_libraries(editor PRIVATE "-framework AppKit" "-framework Metal" "-framework QuartzCore")
 	# CMAKE_SKIP_RPATH is on for the engine, but Qt's frameworks are found through it:
 	# in the app after macdeployqt, otherwise where Qt is installed
 	target_link_libraries(editor PRIVATE
@@ -97,6 +102,7 @@ else()
 endif()
 add_custom_command(TARGET editor POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_directory "${editor_dir}/viewporttest" "${editor_data_dir}"
+	COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/../base/shaders" "${editor_data_dir}/base/shaders"
 )
 if(WIN32)
 	# copies Qt next to the program, so that it can be started without build.py
