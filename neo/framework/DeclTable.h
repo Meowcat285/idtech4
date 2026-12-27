@@ -43,6 +43,8 @@ If you have questions concerning this license or the applicable additional terms
 
 class idDeclTable : public idDecl {
 public:
+	DECL_PROTOTYPE( "table", "materials/tables", "values that materials look up, such as the curve of a flicker" )
+
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );

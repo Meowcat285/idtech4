@@ -87,11 +87,11 @@ void R_ReloadMaterialModels( const idStrList *names ) {
 	}
 
 	// they can have other settings now
-	for ( i = 0; i < declManager->GetNumDecls( DECL_MATERIAL ); i++ ) {
-		const idMaterial *material = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, i, false ) );
+	for ( i = 0; i < declManager->GetNumDecls( idMaterial::DeclType() ); i++ ) {
+		const idMaterial *material = static_cast<const idMaterial *>( declManager->DeclByIndex( idMaterial::DeclType(), i, false ) );
 		if ( material->IsValid() && material->GetModel() != NULL && material->GetModel()->index < reloaded.Num() && reloaded[material->GetModel()->index] ) {
 			const_cast<idMaterial *>( material )->Invalidate();
-			declManager->DeclByIndex( DECL_MATERIAL, i, true );
+			declManager->DeclByIndex( idMaterial::DeclType(), i, true );
 		}
 	}
 }

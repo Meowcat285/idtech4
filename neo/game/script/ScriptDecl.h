@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SCRIPTDECL_H__
 #define __SCRIPTDECL_H__
 
+#include "idlib/containers/LinkList.h"
+
 /*
 ===============================================================================
 

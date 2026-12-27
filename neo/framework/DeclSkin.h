@@ -48,6 +48,8 @@ typedef struct {
 
 class idDeclSkin : public idDecl {
 public:
+	DECL_PROTOTYPE( "skin", "skins", "other materials for a model" )
+
 	virtual size_t			Size( void ) const;
 	virtual bool			SetDefaultText( void );
 	virtual const char *	DefaultDefinition( void ) const;

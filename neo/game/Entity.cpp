@@ -282,7 +282,7 @@ void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_
 
 	modelDef = NULL;
 	if ( temp[0] != '\0' ) {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, temp, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), temp, false ) );
 		if ( modelDef ) {
 			renderEntity->hModel = modelDef->ModelHandle();
 		}
@@ -793,7 +793,7 @@ const char * idEntity::GetEntityDefName( void ) const {
 	if ( entityDefNumber < 0 ) {
 		return "*unknown*";
 	}
-	return declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false )->GetName();
+	return declManager->DeclByIndex( idDeclEntityDef::DeclType(), entityDefNumber, false )->GetName();
 }
 
 /*
@@ -1637,7 +1637,7 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
 
 		msg.Init( msgBuf, sizeof( msgBuf ) );
 		msg.BeginWriting();
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_SOUND, shader->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idSoundShader::DeclType(), shader->Index() ) );
 		msg.WriteByte( channel );
 		ServerSendEvent( EVENT_STARTSOUNDSHADER, &msg, false, -1 );
 	}
@@ -4630,8 +4630,8 @@ bool idEntity::ClientReceiveEvent( int event, int time, const idBitMsg &msg ) {
 				common->DPrintf( "ent 0x%x: start sound shader too old (%d ms)\n", entityNumber, gameLocal.realClientTime - time );
 				return true;
 			}
-			index = gameLocal.ClientRemapDecl( DECL_SOUND, msg.ReadInt() );
-			if ( index >= 0 && index < declManager->GetNumDecls( DECL_SOUND ) ) {
+			index = gameLocal.ClientRemapDecl( idSoundShader::DeclType(), msg.ReadInt() );
+			if ( index >= 0 && index < declManager->GetNumDecls( idSoundShader::DeclType() ) ) {
 				shader = declManager->SoundByIndex( index, false );
 				channel = (s_channelType)msg.ReadByte();
 				StartSoundShader( shader, channel, 0, false, NULL );
@@ -4932,8 +4932,8 @@ void idAnimatedEntity::AddDamageEffect( const trace_t &collision, const idVec3 &
 		msg.WriteFloat( localOrigin[2] );
 		msg.WriteDir( localNormal, 24 );
 		msg.WriteDir( localDir, 24 );
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, def->Index() ) );
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_MATERIAL, collision.c.material->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idDeclDamage::DeclType(), def->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idMaterial::DeclType(), collision.c.material->Index() ) );
 		ServerSendEvent( EVENT_ADD_DAMAGE_EFFECT, &msg, false, -1 );
 	}
 }
@@ -5014,7 +5014,7 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 		de->jointNum = jointNum;
 		de->localOrigin = localOrigin;
 		de->localNormal = localNormal;
-		de->type = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, bleed ) );
+		de->type = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), bleed ) );
 		de->time = gameLocal.time;
 	}
 }
@@ -5077,10 +5077,10 @@ bool idAnimatedEntity::ClientReceiveEvent( int event, int time, const idBitMsg &
 			localOrigin[2] = msg.ReadFloat();
 			localNormal = msg.ReadDir( 24 );
 			localDir = msg.ReadDir( 24 );
-			damageDefIndex = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadInt() );
-			materialIndex = gameLocal.ClientRemapDecl( DECL_MATERIAL, msg.ReadInt() );
-			const idDeclDamage *damageDef = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, damageDefIndex ) );
-			const idMaterial *collisionMaterial = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, materialIndex ) );
+			damageDefIndex = gameLocal.ClientRemapDecl( idDeclDamage::DeclType(), msg.ReadInt() );
+			materialIndex = gameLocal.ClientRemapDecl( idMaterial::DeclType(), msg.ReadInt() );
+			const idDeclDamage *damageDef = static_cast<const idDeclDamage *>( declManager->DeclByIndex( idDeclDamage::DeclType(), damageDefIndex ) );
+			const idMaterial *collisionMaterial = static_cast<const idMaterial *>( declManager->DeclByIndex( idMaterial::DeclType(), materialIndex ) );
 			AddLocalDamageEffect( jointNum, localOrigin, localNormal, localDir, damageDef, collisionMaterial );
 			return true;
 		}

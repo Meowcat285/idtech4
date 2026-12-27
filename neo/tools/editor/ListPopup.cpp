@@ -64,7 +64,12 @@ idListPopup::idListPopup( const QString &hint, const QStringList &headers, const
 
 	QList<QTreeWidgetItem *> items;
 	for ( const QStringList &columns : rows ) {
-		items.append( new QTreeWidgetItem( columns ) );
+		QTreeWidgetItem *item = new QTreeWidgetItem( columns );
+		for ( int i = 0; i < columns.size(); i++ ) {
+			// it can be too long for the column
+			item->setToolTip( i, columns[ i ] );
+		}
+		items.append( item );
 	}
 	list->addTopLevelItems( items );
 	int width = LAST_WIDTH;

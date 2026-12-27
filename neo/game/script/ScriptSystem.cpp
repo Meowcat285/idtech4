@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/FileSystem.h"
 
 #include "gamesys/SysCvar.h"
+#include "DeclDamage.h"
 #include "Entity.h"
 #include "Player.h"
 #include "WorldSpawn.h"
@@ -195,6 +196,7 @@ idScriptSystem::idScriptSystem( void ) {
 	currentThread = NULL;
 	threadCount = 0;
 	nextFileCheck = 0;
+	numNativeDeclTypes = 0;
 }
 
 /*
@@ -217,6 +219,8 @@ void idScriptSystem::Init( void ) {
 	Script_RegisterApi( engine );
 	Script_RegisterEvents( engine );
 	Script_GenerateClasses( classSource );
+
+	numNativeDeclTypes = declManager->GetNumDeclTypes();
 
 	Compile();
 }
@@ -474,16 +478,11 @@ void idScriptSystem::RegisterDecls( void ) {
 		}
 
 		const declType_t declType = declManager->GetDeclTypeFromName( type->GetName() );
-		if ( declType < DECL_NUM_ENGINE_TYPES ) {
+		if ( declType < numNativeDeclTypes ) {
 			gameLocal.Warning( "script class '%s' can't be a decl type, because the engine has one with this name", type->GetName() );
 		} else if ( declType == DECL_MAX_TYPES ) {
 			// types stay when their class is removed, so it can come back
-			const int newType = declManager->GetNumDeclTypes();
-			if ( newType >= DECL_MAX_TYPES ) {
-				gameLocal.Warning( "too many decl types, '%s' is left out", type->GetName() );
-				continue;
-			}
-			declManager->RegisterDeclType( type->GetName(), static_cast<declType_t>( newType ), idDeclAllocator<idDeclScript> );
+			declManager->RegisterDeclType( type->GetName(), idDeclAllocator<idDeclScript> );
 		}
 	}
 
@@ -539,7 +538,7 @@ declType_t idScriptSystem::FindDeclType( const char *typeName ) const {
 		ThrowError( "global variables can't get decls when they are created, because the decls are loaded later" );
 		return DECL_MAX_TYPES;
 	}
-	if ( type == DECL_MAX_TYPES || ( type < DECL_NUM_ENGINE_TYPES && type != DECL_DAMAGE ) || !FindDeclClass( typeName ) ) {
+	if ( type == DECL_MAX_TYPES || ( type < numNativeDeclTypes && type != idDeclDamage::DeclType() ) || !FindDeclClass( typeName ) ) {
 		ThrowError( va( "there is no script class '%s' that is a decl type", typeName ) );
 		return DECL_MAX_TYPES;
 	}

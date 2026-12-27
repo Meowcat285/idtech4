@@ -213,6 +213,7 @@ public:
 //
 class idDeclParticle : public idDecl {
 public:
+	DECL_PROTOTYPE( "particle", "particles", "smoke, sparks and other effects of many small sprites" )
 
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;

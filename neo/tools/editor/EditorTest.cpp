@@ -183,6 +183,10 @@ static void TestScripts( idEditorWindow &window, const QString &content ) {
 	Check( "the type can be chosen", window.browser->typeBox->findData( "WeaponDef" ) >= 0 );
 
 	window.console->Clear();
+	WriteFile( script, QByteArray( weaponScript ).replace( ": idDecl", "" ) );
+	window.Refresh();
+	Check( "only decl types can have a description", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0 );
+	window.console->Clear();
 	WriteFile( script, "class WeaponDef : idDecl {\n" );
 	window.Refresh();
 	Check( "a new script error is shown", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0 );

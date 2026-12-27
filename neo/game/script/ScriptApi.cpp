@@ -550,7 +550,7 @@ Native_GetDamageValue
 */
 static void Native_GetDamageValue( asIScriptGeneric *gen ) {
 	const char *name = *static_cast<idStr *>( gen->GetArgAddress( 0 ) );
-	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( DECL_DAMAGE, name, false ) : NULL );
+	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( idDeclDamage::DeclType(), name, false ) : NULL );
 
 	if ( !decl ) {
 		throw idScriptException( "this damage isn't from a file" );

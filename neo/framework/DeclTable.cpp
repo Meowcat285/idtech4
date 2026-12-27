@@ -38,6 +38,8 @@ FIELD_TABLE( idDeclTable )
 	FIELD(			"clamp",	FIELD_BOOL,		"0",	"keep the last value for higher inputs, otherwise the table repeats" )
 END_FIELD_TABLE
 
+DECL_DECLARATION( idDeclTable );
+
 /*
 =================
 idDeclTable::TableLookup

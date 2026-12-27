@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "framework/DeclEntityDef.h"
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
@@ -744,7 +745,7 @@ void idTestModel::TestModel_f( const idCmdArgs &args ) {
 	if ( entityDef ) {
 		dict = *entityDef;
 	} else {
-		if ( declManager->FindType( DECL_MODELDEF, name, false ) ) {
+		if ( declManager->FindType( idDeclModelDef::DeclType(), name, false ) ) {
 			dict.Set( "model", name );
 		} else {
 			// allow map models with underscore prefixes to be tested during development
@@ -777,13 +778,13 @@ idTestModel::ArgCompletion_TestModel
 void idTestModel::ArgCompletion_TestModel( const idCmdArgs &args, void(*callback)( const char *s ) ) {
 	int i, num;
 
-	num = declManager->GetNumDecls( DECL_ENTITYDEF );
+	num = declManager->GetNumDecls( idDeclEntityDef::DeclType() );
 	for ( i = 0; i < num; i++ ) {
-		callback( idStr( args.Argv( 0 ) ) + " " + declManager->DeclByIndex( DECL_ENTITYDEF, i , false )->GetName() );
+		callback( idStr( args.Argv( 0 ) ) + " " + declManager->DeclByIndex( idDeclEntityDef::DeclType(), i , false )->GetName() );
 	}
-	num = declManager->GetNumDecls( DECL_MODELDEF );
+	num = declManager->GetNumDecls( idDeclModelDef::DeclType() );
 	for ( i = 0; i < num; i++ ) {
-		callback( idStr( args.Argv( 0 ) ) + " " + declManager->DeclByIndex( DECL_MODELDEF, i , false )->GetName() );
+		callback( idStr( args.Argv( 0 ) ) + " " + declManager->DeclByIndex( idDeclModelDef::DeclType(), i , false )->GetName() );
 	}
 	cmdSystem->ArgCompletion_FolderExtension( args, callback, "models/", false, ".gltf", ".glb", ".ase", ".ma", NULL );
 }
