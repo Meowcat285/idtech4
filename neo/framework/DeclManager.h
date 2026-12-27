@@ -331,6 +331,10 @@ public:
 	virtual const idMaterial *		MaterialByIndex( int index, bool forceParse = true ) = 0;
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true ) = 0;
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true ) = 0;
+
+									// Returns the folder for new files with decls of a type, and their extension. Types
+									// without a folder of their own use the one that can have all types
+	virtual bool					GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const = 0;
 };
 
 extern idDeclManager *		declManager;

@@ -262,6 +262,10 @@ void idEditorIconEngine::AddLines( QPainterPath &path ) const {
 			line( { { 3.5, 7 }, { 8, 2.5 }, { 12.5, 7 } } );
 			line( { { 8, 2.5 }, { 8, 13.5 } } );
 			break;
+		case ICON_DOWN:
+			line( { { 3.5, 9 }, { 8, 13.5 }, { 12.5, 9 } } );
+			line( { { 8, 13.5 }, { 8, 2.5 } } );
+			break;
 		case ICON_UNDO:
 			line( { { 5.5, 2.5 }, { 2.5, 5.5 }, { 5.5, 8.5 } } );
 			path.moveTo( 2.5, 5.5 );
