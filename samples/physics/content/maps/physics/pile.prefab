@@ -1,0 +1,24 @@
+prefab pile {
+	version	1
+	entity ragdoll_0 {
+		id	ea33c05524089dc3
+		classname	physics_ragdoll
+		origin	0 0 20
+		angle	0
+		nodrop	1
+	}
+	entity ragdoll_1 {
+		id	b3aa24d039376d1e
+		classname	physics_ragdoll
+		origin	6 0 100
+		angle	70
+		nodrop	1
+	}
+	entity ragdoll_2 {
+		id	ad6a9832e2bccd70
+		classname	physics_ragdoll
+		origin	12 0 180
+		angle	140
+		nodrop	1
+	}
+}

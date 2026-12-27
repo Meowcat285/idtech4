@@ -1,0 +1,46 @@
+prefab chain {
+	version	1
+	entity chain {
+		id	ea57c68138d8d605
+		classname	physics_chain
+		origin	0 0 384
+		model	link
+		links	8
+		length	240
+		width	6
+	}
+	entity link {
+		id	ed889172c557da72
+		classname	func_static
+		origin	0 60 20
+		model	link
+		hide	1
+		brush {
+			id	b4853ffc387173b8
+			side	1 0 0 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1 0 0 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 -1 0 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 1 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 -1 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		}
+	}
+	entity box {
+		id	b1593b509b137596
+		classname	moveable
+		origin	0 -90 200
+		model	box
+		nodrop	1
+		init_velocity	0 500 150
+		mass	20
+		brush {
+			id	f8d98037f03a935b
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+}

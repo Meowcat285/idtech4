@@ -1,0 +1,91 @@
+prefab playground {
+	version	1
+	prefab barrel_0 {
+		id	ac026621eb0c1d20
+		source	prefabs/barrel
+		origin	80 0 24.25
+	}
+	prefab barrel_1 {
+		id	efd90dfe53ae4589
+		source	prefabs/barrel
+		origin	130 0 24.25
+	}
+	prefab barrel_2 {
+		id	e0a00f4af3a3f30e
+		source	prefabs/barrel
+		origin	180 0 24.25
+	}
+	prefab barrel_3 {
+		id	aa79273ae40f3d38
+		source	prefabs/barrel
+		origin	230 0 24.25
+	}
+	entity box_0 {
+		id	bf9c5f5b84e9c116
+		classname	moveable
+		origin	-200 0 12.25
+		model	box_0
+		nodrop	1
+		mass	10
+		brush {
+			id	ef42eff9f6dc4d5e
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity box_1 {
+		id	bffe63fc47227645
+		classname	moveable
+		origin	-150 0 16.25
+		model	box_1
+		nodrop	1
+		mass	30
+		brush {
+			id	a4c3c1e0abf8d44e
+			side	1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity box_2 {
+		id	ed8fefc113170b36
+		classname	moveable
+		origin	-100 0 20.25
+		model	box_2
+		nodrop	1
+		mass	50
+		brush {
+			id	ae6e8bd6718a3d09
+			side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity box_3 {
+		id	f5ecb524b86c74c3
+		classname	moveable
+		origin	-50 0 24.25
+		model	box_3
+		nodrop	1
+		mass	70
+		brush {
+			id	a0eb294c77d060d8
+			side	1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+}

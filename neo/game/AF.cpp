@@ -177,7 +177,7 @@ bool idAF::UpdateAnimation( void ) {
 		bodyOrigin = physicsObj.GetOrigin( jointMods[i].bodyId );
 		bodyAxis = physicsObj.GetAxis( jointMods[i].bodyId );
 		axis = jointMods[i].jointBodyAxis.Transpose() * ( bodyAxis * renderAxis.Transpose() );
-		origin = ( bodyOrigin - jointMods[i].jointBodyOrigin * axis - renderOrigin ) * renderAxis.Transpose();
+		origin = ( bodyOrigin - renderOrigin ) * renderAxis.Transpose() - jointMods[i].jointBodyOrigin * axis;
 		animator->SetAFPoseJointMod( jointMods[i].jointHandle, jointMods[i].jointMod, axis, origin );
 	}
 	animator->FinishAFPose( modifiedAnim, GetBounds().Expand( POSE_BOUNDS_EXPANSION ), gameLocal.time );
@@ -877,6 +877,7 @@ bool idAF::Load( idEntity *ent, const char *fileName ) {
 
 	// initialize articulated figure physics
 	physicsObj.SetGravity( gameLocal.GetGravity() );
+	physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
 	physicsObj.SetClipMask( file->clipMask );
 	physicsObj.SetDefaultFriction( file->defaultLinearFriction, file->defaultAngularFriction, file->defaultContactFriction );
 	physicsObj.SetSuspendSpeed( file->suspendVelocity, file->suspendAcceleration );
