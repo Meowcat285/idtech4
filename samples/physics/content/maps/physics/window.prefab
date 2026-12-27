@@ -1,0 +1,86 @@
+prefab window {
+	version	1
+	brush {
+		id	a9144d49f16b4536
+		side	1 0 0 64 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -80 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -144 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	b8b576c66be55025
+		side	1 0 0 -80 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 64 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -144 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	entity bomb {
+		id	b9b7158a6c46b354
+		classname	moveable
+		origin	0 -66 24.25
+		model	bomb
+		spawnclass	idExplodingBarrel
+		nodrop	1
+		mass	30
+		def_debris0	physics_debris
+		def_debris1	physics_debris
+		def_debris2	physics_debris
+		def_debris3	physics_debris
+		def_debris4	physics_debris
+		def_debris5	physics_debris
+		def_debris6	physics_debris
+		def_debris7	physics_debris
+		brush {
+			id	fee6058a7494ab0c
+			side	0 0 1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 -1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	1 0 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.809017 0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.309017 0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.309017 0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.809017 0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1 1.224647e-16 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.809017 -0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.309017 -0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.309017 -0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0.809017 -0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		}
+	}
+	entity glass {
+		id	a9d71968d61c08af
+		classname	func_static
+		origin	0 0 80
+		model	glass
+		spawnclass	idBrittleFracture
+		friction	0.5
+		brush {
+			id	b84617e5dfd9aa48
+			side	1 0 0 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+			side	-1 0 0 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+			side	0 1 0 -0.5 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+			side	0 -1 0 -0.5 0.0078125 0 0 0 0.0078125 0 textures/physics/glass
+			side	0 0 1 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+			side	0 0 -1 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		}
+	}
+	entity debris_model {
+		id	b4290ed871d5b197
+		classname	func_static
+		origin	0 40 4
+		model	debris_model
+		hide	1
+		brush {
+			id	ec6e676c3664cf12
+			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 -1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 1 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 -1 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		}
+	}
+}

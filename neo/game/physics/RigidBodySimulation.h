@@ -32,22 +32,46 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "cm/PhysicsWorld.h"
 
+class idPhysics;
 class idPhysics_RigidBody;
+class idPhysics_AF;
+class idAFConstraint;
 class idClipModel;
+class idEntity;
 
 /*
 ===============================================================================
 
-	Moves the rigid bodies that use idPhysics_RigidBody::SetSimulated, all together
-	and before the entities think.
+	Moves the rigid bodies and articulated figures that use SetSimulated, all
+	together and before the entities think.
 
 	A body only exists in the physics world while nothing else controls it. The clip
 	models of other entities near bodies that are awake become obstacles, which
 	the bodies can't move. What the bodies hit is passed on when their entities
-	think, in idPhysics_RigidBody::Evaluate.
+	think, in idPhysics_RigidBody::Evaluate and idPhysics_AF::Evaluate.
 
 ===============================================================================
 */
+
+// what the simulation knows about a body
+typedef struct simBody_s {
+	int						handle;			// in the physics world, -1 if it isn't there
+	bool					awake;
+	bool					checked;
+	const idClipModel *		clipModel;
+	idVec3					linearVelocity;
+	physicsBody_t			parms;
+	idList<physicsCollision_t> collisions;	// since the last Evaluate
+} simBody_t;
+
+// what the simulation knows about a constraint of an articulated figure
+typedef struct simJoint_s {
+	int						handle;			// in the physics world, -1 if it isn't there
+	float					friction;
+	bool					motor;
+	float					motorSpeed;
+	physicsJoint_t			parms;
+} simJoint_t;
 
 class idRigidBodySimulation {
 public:
@@ -59,6 +83,20 @@ public:
 
 	void					AddBody( idPhysics_RigidBody *body );
 	void					RemoveBody( idPhysics_RigidBody *body );
+
+	void					AddFigure( idPhysics_AF *figure );
+	void					RemoveFigure( idPhysics_AF *figure );
+
+							// for bodies and constraints that are about to be deleted
+	void					Forget( simBody_t &sim );
+	void					Forget( simJoint_t &sim );
+
+							// true if the simulation moves something with these physics at the moment
+	static bool				Moves( const idPhysics *physics );
+
+							// tells the entity and what it hit about the collisions of a body. Returns true if
+							// the entity wants to stop, it could also have changed its physics
+	static bool				ReportCollisions( idEntity *self, simBody_t &sim, const idVec3 &origin, const idMat3 &axis, float inverseMass );
 
 	// moves all bodies from gameLocal.previousTime to gameLocal.time
 	void					RunFrame( void );
@@ -73,12 +111,23 @@ private:
 
 	idPhysicsWorld *		world;			// NULL until there is a body
 	idList<idPhysics_RigidBody *> bodies;
+	idList<idPhysics_AF *>	figures;
+	idList<simBody_t *>		simBodies;		// by handle, NULL for obstacles
 	idList<obstacle_t>		obstacles;
 	int						frame;
 
 	void					CreateWorld( void );
+	bool					Create( simBody_t &sim, const physicsBody_t &parms );
+
 	bool					CanSimulate( const idPhysics_RigidBody *body ) const;
 	void					UpdateBody( idPhysics_RigidBody *body );
+
+	bool					CanSimulate( const idPhysics_AF *figure ) const;
+	void					UpdateFigure( idPhysics_AF *figure, float seconds );
+	void					UpdateJoint( idPhysics_AF *figure, idAFConstraint *constraint, float seconds );
+	void					ReadFigure( idPhysics_AF *figure );
+	void					ForgetFigure( idPhysics_AF *figure );
+
 	void					AddObstacles( float seconds );
 	void					AddObstacle( const idClipModel *clipModel );
 	void					ReadBody( idPhysics_RigidBody *body );

@@ -1,0 +1,28 @@
+prefab lift {
+	version	1
+	entity lift {
+		id	b91439ff7eb5ab3f
+		classname	func_mover
+		origin	0 0 4
+		model	lift
+		brush {
+			id	f3948dbdce3389c8
+			side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 -1 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		}
+	}
+	prefab crate_0 {
+		id	f2193e04934b05cf
+		source	prefabs/crate
+		origin	-20 0 24.25
+	}
+	prefab crate_1 {
+		id	ee906fa7cc3bdcbd
+		source	prefabs/crate
+		origin	30 0 24.25
+	}
+}
