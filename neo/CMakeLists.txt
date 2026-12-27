@@ -726,6 +726,7 @@ set(src_idlib
 	idlib/Str.cpp
 	idlib/Parser.cpp
 	idlib/MapFile.cpp
+	idlib/MapMesh.cpp
 	idlib/CmdArgs.cpp
 	idlib/Token.cpp
 	idlib/Base64.cpp

@@ -105,6 +105,14 @@ static void UpdatePrimitive( unsigned int &crc, const idMapPrimitive *primitive 
 			CRC32_UpdateChecksum( crc, ( *patch )[i].st.ToFloatPtr(), sizeof( idVec2 ) );
 		}
 		UpdateMaterial( crc, patch->GetMaterial() );
+	} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+		const idMapMesh *mesh = static_cast<const idMapMesh *>( primitive );
+		const unsigned int meshCRC = mesh->GetDrawCRC();
+
+		CRC32_UpdateChecksum( crc, &meshCRC, sizeof( meshCRC ) );
+		for ( int i = 0; i < mesh->GetNumMaterials(); i++ ) {
+			UpdateMaterial( crc, mesh->GetMaterial( i ) );
+		}
 	}
 }
 

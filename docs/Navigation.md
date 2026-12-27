@@ -46,13 +46,13 @@ A mesh is only built if the level has a character that uses it, or once a script
 
 ## What the mesh is made of
 
-The mesh covers the brushes, patches and solid models of the level, and `func_static` entities. Things that move, such as
+The mesh covers the meshes, brushes, patches and solid models of the level, and `func_static` entities. Things that move, such as
 lifts and crates, aren't in it. Two materials change it without being visible or stopping players:
 
 | Material keyword | |
 | --- | --- |
 | `navsolid` | AI doesn't walk here |
-| `navobstacle` | for the brushes of `func_nav_obstacle` |
+| `navobstacle` | for the volumes of `func_nav_obstacle` |
 
 `textures/editor/navobstacle` has the second one.
 
