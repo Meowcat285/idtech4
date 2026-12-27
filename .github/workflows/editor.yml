@@ -1,21 +1,37 @@
 name: Editor
-# build.yml runs this for pull requests that change something it covers
+# build.yml runs this for pull requests and pushes to master that change something it covers
 on:
   workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # CMake reads these. build.yml can't pass on its own
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
 jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v6
+    - name: Set start time
+      run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+    - name: Compiler cache
+      uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+      with:
+        key: editor-linux
+        max-size: 600M
+        # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
+        save: ${{ github.ref == 'refs/heads/master' }}
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y xvfb openbox mesa-vulkan-drivers vulkan-validationlayers
     - name: Build
       run: ./build.py launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Remove old files from the compiler cache
+      if: github.ref == 'refs/heads/master'
+      run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
     - name: Self test
       run: |
         xvfb-run -a -s "-screen 0 1400x900x24" sh -c 'openbox & sleep 2; build/editor-release/editor --selftest selftest && build/editor-release/editor --viewport --validation --selftest selftest/viewport'
@@ -39,10 +55,22 @@ jobs:
     runs-on: xcode-27
     steps:
     - uses: actions/checkout@v6
+    - name: Set start time
+      run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+    - name: Compiler cache
+      uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+      with:
+        key: editor-macos
+        max-size: 600M
+        # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
+        save: ${{ github.ref == 'refs/heads/master' }}
     - name: Build
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
       run: ./build.py launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Remove old files from the compiler cache
+      if: github.ref == 'refs/heads/master'
+      run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
     - name: Self test
       run: build/editor-release/editor.app/Contents/MacOS/editor --selftest selftest
       timeout-minutes: 5
@@ -86,9 +114,21 @@ jobs:
         shell: bash
     steps:
     - uses: actions/checkout@v6
+    - name: Set start time
+      run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+    - name: Compiler cache
+      uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
+      with:
+        key: editor-windows
+        max-size: 600M
+        # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
+        save: ${{ github.ref == 'refs/heads/master' }}
     - name: Build
       shell: cmd
       run: build.bat launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Remove old files from the compiler cache
+      if: github.ref == 'refs/heads/master'
+      run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
     - name: Self test
       # these machines have no graphics card, so the viewport uses Microsoft's software renderer
       run: |

@@ -27,6 +27,8 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include <QtCore/QSignalBlocker>
+#include <QtCore/QMimeData>
+#include <QtGui/QDropEvent>
 #include <QtGui/QContextMenuEvent>
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QCheckBox>
@@ -40,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QToolButton>
 
 #include "tools/editor/ClassBox.h"
+#include "tools/editor/AssetBrowser.h"
 #include "tools/editor/ValueEdit.h"
 #include "tools/style/EditorStyle.h"
 
@@ -49,7 +52,7 @@ idValueEdit::idValueEdit
 ================
 */
 idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ),
-							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), colorButton( NULL ), clearButton( NULL ), showButton( NULL ), editButton( NULL ) {
+							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), dropping( false ), colorButton( NULL ), clearButton( NULL ), showButton( NULL ), editButton( NULL ) {
 	QHBoxLayout *layout = new QHBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
 	layout->setSpacing( 3 );
@@ -120,6 +123,7 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 		connect( colorButton, &QToolButton::clicked, this, [this]() { ChooseColor(); } );
 	} else if ( IsAsset() ) {
 		text->setPlaceholderText( "NULL" );
+		setAcceptDrops( true );
 		const auto choose = [this, button]() {
 			QToolButton *b = button( NUM_EDITORICONS, "Choose an asset" );
 			b->setText( "..." );
@@ -136,7 +140,7 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 			showButton = button( ICON_BROWSER, "Show in Asset Browser" );
 			connect( showButton, &QToolButton::clicked, this, [this]() { picker->ShowAsset( field, value ); } );
 		}
-		clearButton = button( ICON_CLOSE, parent ? "Clear parent decl" : "Clear" );
+		clearButton = button( ICON_CLEAR, parent ? "Clear parent decl" : "Clear" );
 		connect( clearButton, &QToolButton::clicked, this, [this]() { Edit( QString() ); } );
 		if ( parent ) {
 			choose();
@@ -159,6 +163,59 @@ void idValueEdit::ApplyFromBrowser() {
 
 	if ( !picked.isEmpty() ) {
 		Edit( picked );
+	}
+}
+
+/*
+================
+idValueEdit::DroppedValue
+
+An empty text if it isn't an asset or doesn't fit
+================
+*/
+QString idValueEdit::DroppedValue( const QMimeData *data ) const {
+	return IsAsset() && data->hasFormat( idAssetModel::MIME_TYPE ) ? picker->ValueForAsset( field, QString::fromUtf8( data->data( idAssetModel::MIME_TYPE ) ) ) : QString();
+}
+
+/*
+================
+idValueEdit::dragEnterEvent
+================
+*/
+void idValueEdit::dragEnterEvent( QDragEnterEvent *event ) {
+	if ( !DroppedValue( event->mimeData() ).isEmpty() ) {
+		event->setDropAction( Qt::CopyAction );
+		event->accept();
+		dropping = true;
+		UpdateValid();
+	}
+}
+
+/*
+================
+idValueEdit::dragLeaveEvent
+================
+*/
+void idValueEdit::dragLeaveEvent( QDragLeaveEvent * ) {
+	dropping = false;
+	UpdateValid();
+}
+
+/*
+================
+idValueEdit::dropEvent
+================
+*/
+void idValueEdit::dropEvent( QDropEvent *event ) {
+	const QString dropped = DroppedValue( event->mimeData() );
+
+	dropping = false;
+	UpdateValid();
+	if ( !dropped.isEmpty() ) {
+		event->setDropAction( Qt::CopyAction );
+		event->accept();
+		// the form can be made again, which has to wait until the drag is over
+		QMetaObject::invokeMethod( this, [this, dropped]() { Edit( dropped ); }, Qt::QueuedConnection );
 	}
 }
 
@@ -364,6 +421,10 @@ void idValueEdit::UpdateValid() {
 		QPalette palette;
 		if ( !ok || modified ) {
 			palette.setColor( QPalette::Text, idEditorStyle::Color( ok ? COLOR_ACCENT_BRIGHT : COLOR_ERROR ) );
+		}
+		if ( dropping ) {
+			palette.setColor( QPalette::Base, idEditorStyle::Color( COLOR_ACCENT ) );
+			palette.setColor( QPalette::Text, Qt::white );
 		}
 		edit->setPalette( palette );
 	};

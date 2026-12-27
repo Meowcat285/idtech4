@@ -582,22 +582,54 @@ void idDeclDocument::AddBlock( const blockPath_t &path, const QString &type, con
 	}
 	const QByteArray	indent = ItemIndent( *block );
 	QByteArray			line = indent + editorEngine->FormatWord( type.toUtf8(), false );
-	int					after = block->bodyStart;
 
 	if ( !name.isEmpty() ) {
 		line += " \"" + QString( name ).replace( '"', '\'' ).toUtf8() + '"';
 	}
 	line += " {\n" + indent + '}';
-	if ( !block->values.isEmpty() ) {
-		after = block->values.last().end;
+	AppendBlock( *block, line, QString( "Add %1" ).arg( type ) );
+}
+
+/*
+================
+idDeclDocument::AppendBlock
+================
+*/
+void idDeclDocument::AppendBlock( const docBlock_t &block, QByteArray line, const QString &action ) {
+	int after = block.bodyStart;
+
+	if ( !block.values.isEmpty() ) {
+		after = block.values.last().end;
 	}
-	if ( !block->blocks.empty() ) {
-		after = qMax( after, block->blocks.back().end );
+	if ( !block.blocks.empty() ) {
+		after = qMax( after, block.blocks.back().end );
 	}
-	if ( after != block->bodyStart ) {
+	if ( after != block.bodyStart ) {
 		line.prepend( '\n' );
 	}
-	SetText( InsertLine( *block, after, line ), QString( "Add %1" ).arg( type ) );
+	SetText( InsertLine( block, after, line ), action );
+}
+
+/*
+================
+idDeclDocument::BlockText
+================
+*/
+QByteArray idDeclDocument::BlockText( const blockPath_t &path ) const {
+	const docBlock_t *block = Block( path );
+	return block ? text.mid( block->start, block->end - block->start ) : QByteArray();
+}
+
+/*
+================
+idDeclDocument::PasteBlock
+================
+*/
+void idDeclDocument::PasteBlock( const blockPath_t &path, const QByteArray &blockText ) {
+	const docBlock_t *block = Block( path );
+	if ( block && !blockText.isEmpty() ) {
+		AppendBlock( *block, ItemIndent( *block ) + blockText, "Paste" );
+	}
 }
 
 /*

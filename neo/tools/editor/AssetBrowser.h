@@ -92,6 +92,11 @@ public:
 	virtual int				columnCount( const QModelIndex &parent = QModelIndex() ) const override;
 	virtual QVariant		data( const QModelIndex &index, int role ) const override;
 	virtual QVariant		headerData( int section, Qt::Orientation orientation, int role ) const override;
+							// an asset can be dragged to a value of a decl. The data is its key
+	static const char *		MIME_TYPE;
+	virtual Qt::ItemFlags	flags( const QModelIndex &index ) const override;
+	virtual QStringList		mimeTypes() const override { return { MIME_TYPE }; }
+	virtual QMimeData *		mimeData( const QModelIndexList &indexes ) const override;
 
 private:
 	const idAssetList &		assets;

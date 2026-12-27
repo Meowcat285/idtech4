@@ -111,6 +111,9 @@ public:
 	void					AddValue( const blockPath_t &path, const QString &key, const QString &value );
 	void					RemoveValue( const blockPath_t &path, int index );
 	void					AddBlock( const blockPath_t &path, const QString &type, const QString &name );
+							// a block as text, which gets a place after everything else
+	QByteArray				BlockText( const blockPath_t &path ) const;
+	void					PasteBlock( const blockPath_t &path, const QByteArray &blockText );
 	void					RemoveBlock( const blockPath_t &path );
 	void					DuplicateBlock( const blockPath_t &path );
 	void					RenameBlock( const blockPath_t &path, const QString &name );
@@ -148,6 +151,7 @@ private:
 	QByteArray				InsertLine( const docBlock_t &block, int after, const QByteArray &line ) const;
 	QByteArray				ItemIndent( const docBlock_t &block ) const;
 	int						WithComments( int start ) const;
+	void					AppendBlock( const docBlock_t &block, QByteArray line, const QString &action );
 };
 
 #endif /* !__DECLDOCUMENT_H__ */

@@ -26,11 +26,16 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QMimeData>
 #include <QtCore/QPointer>
 #include <QtCore/QSettings>
 #include <QtGui/QAction>
 #include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFormLayout>
@@ -174,6 +179,7 @@ idDeclForm::idDeclForm
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
 							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ) {
 	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
+	tell = [this]( const QString &message ) { QMessageBox::information( window(), "Decl Editor", message ); };
 	search = CreateSearchField( "Decl Properties" );
 	search->setAccessibleName( "Search properties" );
 
@@ -667,6 +673,8 @@ void idDeclForm::CreateControls() {
 			RemoveItems( rows[ row ].parent, ItemsFor( row ) );
 		}
 	} );
+	// so that the keyboard works for what is selected
+	page->setFocusPolicy( Qt::ClickFocus );
 	page->installEventFilter( this );
 	if ( options.fontSize != 100 ) {
 		QFont font = QApplication::font();
@@ -819,12 +827,16 @@ void idDeclForm::CreateRow( int index ) {
 		row.label->onClick = [this, index]() {
 			const bool several = QApplication::keyboardModifiers() & ( Qt::ControlModifier | Qt::ShiftModifier );
 			SelectRow( index );
+			page->setFocus();
 			if ( !several ) {
 				Toggle( index );
 			}
 		};
 	} else if ( !row.label->onClick ) {
-		row.label->onClick = [this, index]() { SelectRow( index ); };
+		row.label->onClick = [this, index]() {
+			SelectRow( index );
+			page->setFocus();
+		};
 	}
 	if ( row.IsItem() && row.parent >= 0 && CanReorder( row.parent ) ) {
 		row.label->onDrag = [this, index]( const QPoint &position ) { Drag( index, position ); };
@@ -888,6 +900,11 @@ void idDeclForm::FillMenu( int rowIndex, QMenu &menu ) {
 	menu.addSeparator();
 	if ( row.edit ) {
 		menu.addAction( "Copy Value", this, [value]() { QApplication::clipboard()->setText( value ); } );
+	}
+	if ( !IsHeader( row ) ) {
+		const QList<int> copied = RowsFor( rowIndex );
+		menu.addAction( copied.size() > 1 ? QString( "Copy %1 Properties" ).arg( copied.size() ) : QString( "Copy Property" ), this, [this, copied]() { CopyRows( copied ); } );
+		menu.addAction( "Paste Properties", this, [this, rowIndex]() { PasteAt( rowIndex ); } )->setEnabled( CanPaste() );
 	}
 	menu.addAction( "Copy Key", this, [row]() { QApplication::clipboard()->setText( row.key ); } );
 	menu.addAction( "Copy Full Path", this, [row]() { QApplication::clipboard()->setText( row.path ); } );
@@ -1013,11 +1030,12 @@ void idDeclForm::Select( const QString &key ) {
 ================
 idDeclForm::SelectRow
 
-Ctrl and Shift select several items of the same list
+Ctrl and Shift select several. After an item of a list, Shift stays in that list
 ================
 */
 void idDeclForm::SelectRow( int rowIndex ) {
 	const Qt::KeyboardModifiers	modifiers = QApplication::keyboardModifiers();
+	const bool					several = selected >= 0 && !IsHeader( rows[ rowIndex ] ) && !IsHeader( rows[ selected ] );
 	const bool					sameList = selected >= 0 && rows[ rowIndex ].IsItem() && rows[ rowIndex ].parent >= 0 && rows[ rowIndex ].parent == rows[ selected ].parent && rows[ selected ].IsItem();
 
 	if ( sameList && ( modifiers & Qt::ShiftModifier ) ) {
@@ -1028,7 +1046,15 @@ void idDeclForm::SelectRow( int rowIndex ) {
 			}
 		}
 		// the first one stays, so that another click changes the range
-	} else if ( sameList && ( modifiers & Qt::ControlModifier ) ) {
+	} else if ( several && ( modifiers & Qt::ShiftModifier ) ) {
+		selection.clear();
+		for ( int i = 0; i < rows.size(); i++ ) {
+			const bool isBetween = i >= qMin( selected, rowIndex ) && i <= qMax( selected, rowIndex );
+			if ( isBetween && !IsHeader( rows[ i ] ) && form->isRowVisible( rows[ i ].line ) ) {
+				selection.insert( i );
+			}
+		}
+	} else if ( several && ( modifiers & Qt::ControlModifier ) ) {
 		if ( selection.size() > 1 && selection.contains( rowIndex ) ) {
 			selection.remove( rowIndex );
 			selected = *selection.constBegin();
@@ -1121,6 +1147,27 @@ idDeclForm::eventFilter
 ================
 */
 bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
+	if ( object == page && ( event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress ) && selected >= 0 && selected < rows.size() && !IsHeader( rows[ selected ] ) ) {
+		const QKeyEvent *	key = static_cast<QKeyEvent *>( event );
+		const bool			copy = key->matches( QKeySequence::Copy );
+		const bool			paste = key->matches( QKeySequence::Paste );
+		const bool			remove = key->matches( QKeySequence::Delete );
+		if ( copy || paste || remove ) {
+			event->accept();
+			if ( event->type() == QEvent::KeyPress ) {
+				if ( copy ) {
+					CopyRows( RowsFor( selected ) );
+				} else if ( paste ) {
+					PasteAt( selected );
+				} else if ( rows[ selected ].IsItem() && rows[ selected ].parent >= 0 ) {
+					RemoveItems( rows[ selected ].parent, ItemsFor( selected ) );
+				} else if ( rows[ selected ].index >= 0 ) {
+					ButtonClicked( selected );
+				}
+			}
+			return true;
+		}
+	}
 	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
 		// after the rows have their new places
 		QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
@@ -1277,7 +1324,9 @@ void idDeclForm::Edited( int rowIndex, const QString &value ) {
 	// nothing is what it already is without the key
 	const bool reset = value.isEmpty() && row.field.defaultValue.isEmpty() && row.kind == ROW_VALUE && row.known;
 
-	if ( row.kind == ROW_BLOCK ) {
+	if ( IsHeader( row ) && row.key == "inherit" ) {
+		ChangeParent( row, value );
+	} else if ( row.kind == ROW_BLOCK ) {
 		document.RenameBlock( row.block, value.trimmed() );
 	} else if ( reset ) {
 		document.RemoveValue( row.block, row.index );
@@ -1285,6 +1334,257 @@ void idDeclForm::Edited( int rowIndex, const QString &value ) {
 		document.SetValue( row.block, row.index, value );
 	} else {
 		document.AddValue( row.block, row.key, value );
+	}
+}
+
+/*
+================
+idDeclForm::ChangeParent
+
+An entityDef can't inherit from itself, also not through others
+================
+*/
+void idDeclForm::ChangeParent( const row_t &row, const QString &value ) {
+	class idParentVisitor : public idDeclVisitor {
+	public:
+		QString				parent;
+		int					depth = 0;
+
+		virtual void		BeginBlock( const char *, const char *, int, int, int ) override { depth++; }
+		virtual void		EndBlock() override { depth--; }
+		virtual void		Value( const char *key, const char *parentName, int, int, int ) override {
+								if ( depth == 1 && parent.isEmpty() && QString::fromUtf8( key ).compare( "inherit", Qt::CaseInsensitive ) == 0 ) {
+									parent = QString::fromUtf8( parentName );
+								}
+							}
+	};
+	const QString	type = document.Asset().type;
+	const QString	self = document.Asset().name;
+	QStringList		above;
+
+	for ( QString name = value; !name.isEmpty() && !above.contains( name, Qt::CaseInsensitive ); ) {
+		if ( name.compare( self, Qt::CaseInsensitive ) == 0 ) {
+			UpdateValues();
+			tell( above.isEmpty() ? QString( "%1 can't inherit from itself." ).arg( self ) : QString( "%1 can't inherit from %2, because %2 already inherits from %1." ).arg( self, value ) );
+			return;
+		}
+		above.append( name );
+		idParentVisitor		visitor;
+		const QByteArray	text = editorEngine->GetDeclText( type.toUtf8(), name.toUtf8() );
+		if ( text.isEmpty() || !editorEngine->ParseDecl( type.toUtf8(), text, visitor ) ) {
+			break;
+		}
+		name = visitor.parent;
+	}
+
+	QList<int> own;
+	for ( int i = 0; i < document.Root().values.size(); i++ ) {
+		if ( document.Root().values[ i ].key.compare( "inherit", Qt::CaseInsensitive ) != 0 ) {
+			own.append( i );
+		}
+	}
+	const bool takeAll = !value.isEmpty() && !own.isEmpty() && ask( QString( "Take all properties from %1? This removes everything that %2 sets itself." ).arg( value, self ) );
+	document.undo.beginMacro( "Change the parent" );
+	for ( int i = own.size() - 1; takeAll && i >= 0; i-- ) {
+		document.RemoveValue( blockPath_t(), own[ i ] );
+	}
+	const int index = document.Root().Find( "inherit" );
+	if ( value.isEmpty() ) {
+		document.RemoveValue( row.block, index );
+	} else if ( index >= 0 ) {
+		document.SetValue( row.block, index, value );
+	} else {
+		document.AddValue( row.block, "inherit", value );
+	}
+	document.undo.endMacro();
+}
+
+/*
+================
+idDeclForm::FreeKey
+
+For a list like target*: target, target1 or target2, the first one that isn't there
+================
+*/
+QString idDeclForm::FreeKey( const blockPath_t &path, const QString &listKey ) const {
+	const docBlock_t *	block = document.Block( path );
+	const QString		start = listKey.endsWith( '*' ) ? listKey.chopped( 1 ) : listKey;
+	QString				key = start;
+
+	for ( int i = 1; listKey.endsWith( '*' ) && block && block->Find( key ) >= 0; i++ ) {
+		key = start + QString::number( i );
+	}
+	return key;
+}
+
+/*
+================
+idDeclForm::RowsFor
+================
+*/
+QList<int> idDeclForm::RowsFor( int rowIndex ) const {
+	QList<int> found = { rowIndex };
+
+	if ( selection.contains( rowIndex ) ) {
+		found = selection.values();
+		std::sort( found.begin(), found.end() );
+	}
+	return found;
+}
+
+static const char *PROPERTIES_MIME_TYPE = "application/x-idtech4-properties";
+
+/*
+================
+idDeclForm::CopyRows
+
+As text for other programs too. A list stands for all of its items
+================
+*/
+void idDeclForm::CopyRows( const QList<int> &copied ) {
+	QList<int>	all;
+	QJsonArray	list;
+	QStringList	lines;
+
+	for ( const int row : copied ) {
+		// what is in a copied block is already part of it
+		bool isInside = false;
+		for ( int parent = rows[ row ].parent; parent >= 0; parent = rows[ parent ].parent ) {
+			isInside |= copied.contains( parent );
+		}
+		if ( !isInside ) {
+			all.append( rows[ row ].IsHead() ? ItemRows( row ) : QList<int>( { row } ) );
+		}
+	}
+	for ( const int i : all ) {
+		const row_t &	row = rows[ i ];
+		QJsonObject		entry;
+		if ( row.kind == ROW_BLOCK ) {
+			const QByteArray text = document.BlockText( row.block );
+			entry[ "types" ] = document.TypePath( row.block.mid( 0, row.block.size() - 1 ) );
+			entry[ "block" ] = QString::fromUtf8( text );
+			lines.append( QString::fromUtf8( text ) );
+		} else {
+			const QString value = row.edit->Value();
+			entry[ "types" ] = document.TypePath( row.block );
+			entry[ "key" ] = row.key;
+			entry[ "value" ] = value;
+			if ( row.parent >= 0 && rows[ row.parent ].kind == ROW_ADD ) {
+				entry[ "list" ] = rows[ row.parent ].key;
+			}
+			lines.append( QString::fromUtf8( editorEngine->FormatWord( row.key.toUtf8(), false ) ) + '\t' + QString::fromUtf8( editorEngine->FormatWord( value.toUtf8(), true ) ) );
+		}
+		list.append( entry );
+	}
+	if ( list.isEmpty() ) {
+		return;
+	}
+	QJsonObject content;
+	content[ "type" ] = document.Asset().type;
+	content[ "properties" ] = list;
+	QMimeData *data = new QMimeData;
+	data->setData( PROPERTIES_MIME_TYPE, QJsonDocument( content ).toJson( QJsonDocument::Compact ) );
+	data->setText( lines.join( '\n' ) + '\n' );
+	QApplication::clipboard()->setMimeData( data );
+}
+
+/*
+================
+idDeclForm::CanPaste
+================
+*/
+bool idDeclForm::CanPaste() {
+	const QMimeData *data = QApplication::clipboard()->mimeData();
+	return data && data->hasFormat( PROPERTIES_MIME_TYPE );
+}
+
+/*
+================
+idDeclForm::PasteAt
+
+Properties go to the closest block around the row that has the type that they were copied from
+================
+*/
+void idDeclForm::PasteAt( int rowIndex ) {
+	if ( !CanPaste() ) {
+		return;
+	}
+	const QJsonObject	content = QJsonDocument::fromJson( QApplication::clipboard()->mimeData()->data( PROPERTIES_MIME_TYPE ) ).object();
+	const QJsonArray	list = content[ "properties" ].toArray();
+	const QString		type = content[ "type" ].toString();
+	const blockPath_t	here = rows[ rowIndex ].block;
+	const bool			sameType = type.compare( document.Asset().type, Qt::CaseInsensitive ) == 0;
+	QList<blockPath_t>	places;
+	bool				fits = sameType;
+
+	for ( const QJsonValue &entry : list ) {
+		const QString	types = entry.toObject()[ "types" ].toString();
+		blockPath_t		place = here;
+		while ( !place.isEmpty() && document.TypePath( place ).compare( types, Qt::CaseInsensitive ) != 0 ) {
+			place.removeLast();
+		}
+		if ( document.TypePath( place ).compare( types, Qt::CaseInsensitive ) != 0 ) {
+			fits = false;
+			place = here;
+		}
+		places.append( place );
+	}
+	if ( list.isEmpty() || ( !fits && !ask( sameType ? QString( "The properties come from another kind of block. Paste them here anyway?" )
+			: QString( "The properties come from the type %1, and this is a %2. Paste them anyway?" ).arg( type, document.Asset().type ) ) ) ) {
+		return;
+	}
+	document.undo.beginMacro( "Paste" );
+	for ( int i = 0; i < list.size(); i++ ) {
+		const QJsonObject	entry = list[ i ].toObject();
+		const docBlock_t *	block = document.Block( places[ i ] );
+		if ( !block ) {
+			break;
+		}
+		if ( entry.contains( "block" ) ) {
+			document.PasteBlock( places[ i ], entry[ "block" ].toString().toUtf8() );
+			continue;
+		}
+		const QString	key = entry[ "key" ].toString();
+		const QString	value = entry[ "value" ].toString();
+		const QString	listKey = entry[ "list" ].toString();
+		const int		index = block->Find( key );
+		if ( index >= 0 && !listKey.isEmpty() ) {
+			// one more in the list
+			document.AddValue( places[ i ], FreeKey( places[ i ], listKey ), value );
+		} else if ( index >= 0 ) {
+			document.SetValue( places[ i ], index, value );
+		} else {
+			document.AddValue( places[ i ], key, value );
+		}
+	}
+	document.undo.endMacro();
+}
+
+/*
+================
+idDeclForm::Copy
+================
+*/
+void idDeclForm::Copy( const QStringList &keys ) {
+	QList<int> copied;
+	for ( const QString &key : keys ) {
+		const int row = FindRow( key );
+		if ( row >= 0 ) {
+			copied.append( row );
+		}
+	}
+	CopyRows( copied );
+}
+
+/*
+================
+idDeclForm::Paste
+================
+*/
+void idDeclForm::Paste( const QString &key ) {
+	const int row = FindRow( key );
+	if ( row >= 0 ) {
+		PasteAt( row );
 	}
 }
 
@@ -1418,16 +1718,7 @@ void idDeclForm::AddItem( int head ) {
 		opened.insert( added );
 		document.AddBlock( row.block, row.key, QString() );
 	} else {
-		QString key = row.key;
-		if ( key.endsWith( '*' ) ) {
-			// target, target1, target2: the first one that is free
-			key.chop( 1 );
-			const QString start = key;
-			for ( int i = 1; block->Find( key ) >= 0; i++ ) {
-				key = start + QString::number( i );
-			}
-		}
-		document.AddValue( row.block, key, row.field.defaultValue );
+		document.AddValue( row.block, FreeKey( row.block, row.key ), row.field.defaultValue );
 	}
 
 	// the new one is where the user goes on
