@@ -2544,6 +2544,9 @@ void idCommonLocal::LoadGameDLL( void ) {
 	}
 
 	if ( !gameDLL ) {
+		if ( project.GetGameLibrary()[0] ) {
+			common->FatalError( "couldn't load the project's game library '%s'. Build it with ./build.py build %s", s.c_str(), project.GetRootPath() );
+		}
 		common->FatalError( "couldn't load game dynamic library '%s'", dll );
 		return;
 	}
