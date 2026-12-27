@@ -154,6 +154,15 @@ idScriptClass::~idScriptClass( void ) {
 
 /*
 ================
+idScriptClass::GetBaseName
+================
+*/
+const char *idScriptClass::GetBaseName( void ) const {
+	return type->GetBaseType()->GetName();
+}
+
+/*
+================
 idScriptClass::GetName
 ================
 */
@@ -1706,7 +1715,7 @@ void idScriptSystem::ListScriptClasses_f( const idCmdArgs &args ) {
 	int i;
 
 	for( i = 0; i < classes.Num(); i++ ) {
-		gameLocal.Printf( "%-30s %-30s %s\n", classes[ i ]->GetName(), classes[ i ]->type->GetBaseType()->GetName(), classes[ i ]->nativeType->classname );
+		gameLocal.Printf( "%-30s %-30s %s\n", classes[ i ]->GetName(), classes[ i ]->GetBaseName(), classes[ i ]->nativeType->classname );
 	}
 	gameLocal.Printf( "%d script classes\n", classes.Num() );
 }

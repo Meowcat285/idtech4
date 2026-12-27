@@ -828,6 +828,36 @@ bool idGameEdit::GetEntityFields( const char *entityDef, idFieldList &fields ) c
 
 /*
 ================
+idGameEdit::GetEntityClass
+================
+*/
+bool idGameEdit::GetEntityClass( int index, entityClass_t &entityClass ) const {
+	const idScriptClass *	scriptClass;
+	int						i;
+
+	// abstract script classes aren't in the list, but the C++ class below one can be abstract too
+	for( i = 0; ( scriptClass = gameLocal.scriptSystem.GetClassByNum( i ) ) != NULL; i++ ) {
+		if ( !scriptClass->nativeType->isAbstract && index-- == 0 ) {
+			entityClass.name		= scriptClass->GetName();
+			entityClass.baseName	= scriptClass->GetBaseName();
+			entityClass.isScript	= true;
+			return true;
+		}
+	}
+	for( i = 0; i < idClass::GetNumTypes(); i++ ) {
+		const idTypeInfo *type = idClass::GetType( i );
+		if ( type->IsType( idEntity::Type ) && !type->isAbstract && index-- == 0 ) {
+			entityClass.name		= type->classname;
+			entityClass.baseName	= type->superclass;
+			entityClass.isScript	= false;
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
 idGameEdit::SpawnEntityDef
 ================
 */

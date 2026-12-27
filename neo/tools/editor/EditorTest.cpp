@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <cstdio>
 
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/ClassBox.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
@@ -443,6 +444,35 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	const auto value = [&form]( const QString &key ) { return form.FindEdit( key ) ? form.FindEdit( key )->Value() : QString( "none" ); };
 	Check( "inherited values", value( "light_radius" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idLight" && !form.IsSet( "light_radius" ) );
 	Check( "its own values", value( "_color" ) == "1 0 0" && form.IsSet( "_color" ) );
+
+	// the list of classes
+	const auto classBox = [&form]() { return form.FindEdit( "spawnclass" )->ClassBox(); };
+	const auto openClasses = [&]( const QString &search ) {
+		classBox()->showPopup();
+		idClassPopup *popup = classBox()->popup;
+		popup->search->setText( search );
+		return popup;
+	};
+	const auto isListed = []( const idClassPopup *popup, const QString &name, const QString &made ) {
+		const QList<QTreeWidgetItem *> found = popup->list->findItems( name, Qt::MatchExactly | Qt::MatchCaseSensitive );
+		return found.size() == 1 && found.first()->text( 2 ) == made;
+	};
+	idClassPopup *popup = openClasses( "" );
+	Check( "the classes of the engine and of scripts are listed", isListed( popup, "idMover", "C++" ) && isListed( popup, "RelayCore", "Script" ) && popup->list->topLevelItem( 0 )->text( 2 ) == "Script" );
+	Check( "classes that can't be an entity aren't", popup->list->findItems( "idEntity", Qt::MatchExactly ).isEmpty() && popup->list->findItems( "idPhysics", Qt::MatchStartsWith ).isEmpty()
+			&& popup->list->findItems( "WeaponDef", Qt::MatchExactly ).isEmpty() );
+	Check( "the current class is selected", popup->list->currentItem() != NULL );
+	popup->search->setText( "relaycore" );
+	Wait( 100 );
+	popup->grab().save( pictures.filePath( "classes.png" ) );
+	popup->PickCurrent();
+	Check( "a class from the list is set, with its fields", value( "spawnclass" ) == "RelayCore" && form.IsSet( "spawnclass" ) && form.FindEdit( "pickupDistance" ) );
+	window.undoAction->trigger();
+	Check( "undo the class", value( "spawnclass" ) == "idLight" && !form.IsSet( "spawnclass" ) && classBox()->IsKnown() );
+	window.decls->Current()->document.AddValue( {}, "spawnclass", "idNothing" );
+	Check( "an unknown class stays and is marked", value( "spawnclass" ) == "idNothing" && !classBox()->IsKnown() );
+	window.undoAction->trigger();
+
 	form.FindEdit( "inherit" )->Enter( "" );
 	Check( "without inherit the fields are different", !form.FindEdit( "light_radius" ) );
 	window.undoAction->trigger();

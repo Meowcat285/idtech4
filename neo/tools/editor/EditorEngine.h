@@ -77,8 +77,16 @@ typedef enum {
 	EDITFIELD_FUNCTION,
 	EDITFIELD_NUMBERS,
 	EDITFIELD_PARM,
-	NUM_EDITFIELDS
+	NUM_EDITFIELDS,
+	// only in the editor: the class of an entityDef
+	EDITFIELD_CLASS = NUM_EDITFIELDS
 } editorFieldType_t;
+
+typedef struct editorClass_s {
+	const char *			name;
+	const char *			baseName;			// the class that it inherits from
+	bool					isScript;
+} editorClass_t;
 
 typedef struct editorField_s {
 	const char *			name;				// ends with a * for all keys that start with it
@@ -160,6 +168,9 @@ public:
 							// too, like "column/text", and is empty for the decl itself. The text is needed because
 							// the keys of an entityDef depend on its class. Returns false if the type has no list of keys
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor ) = 0;
+							// Goes through the classes that an entityDef can have, first the ones from scripts. Start
+							// with 0. Returns false after the last one
+	virtual bool			GetEntityClass( int index, editorClass_t &entityClass ) = 0;
 							// how a key, a name or a value is written in a decl, with quotes if it needs them
 	virtual const char *	FormatWord( const char *word, bool isValue ) = 0;
 							// the folder for new decls of a type, and the extension with its dot

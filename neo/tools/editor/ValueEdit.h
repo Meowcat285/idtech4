@@ -40,6 +40,7 @@ class QCheckBox;
 class QComboBox;
 class QLineEdit;
 class QToolButton;
+class idClassBox;
 
 /*
 ===============================================================================
@@ -88,6 +89,7 @@ public:
 
 	// for the self test: types a value and leaves the field
 	void					Enter( const QString &newValue );
+	idClassBox *			ClassBox() const { return classBox; }
 
 protected:
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
@@ -98,6 +100,7 @@ private:
 	QString					value;
 	QCheckBox *				check;
 	QComboBox *				combo;
+	idClassBox *			classBox;
 	QLineEdit *				text;
 	QLineEdit *				numbers[3];
 	QToolButton *			colorButton;

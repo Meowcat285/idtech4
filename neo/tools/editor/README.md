@@ -59,6 +59,8 @@ description, default and range.
 - Keys that the decl sets itself have an orange name. The arrow beside them removes the key, so the default or the inherited
   value is back. *Set here* hides all others.
 - An `entityDef` shows what it inherits. Its keys depend on `spawnclass` and are grouped by class.
+- Clicking `spawnclass` opens a list of all classes that an entity can have, from the engine, the C++ code of the project and
+  its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
 - Fields for decls, models and files complete what you type. The left arrow takes the asset that is selected in the
   browser, and the magnifying glass shows the current one there.
 - Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove

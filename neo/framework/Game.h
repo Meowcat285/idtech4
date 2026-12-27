@@ -231,6 +231,12 @@ class idEntity;
 class idMD5Anim;
 
 // FIXME: this interface needs to be reworked but it properly separates code for the time being
+typedef struct entityClass_s {
+	const char *				name;
+	const char *				baseName;		// the class that it inherits from
+	bool						isScript;
+} entityClass_t;
+
 class idGameEdit {
 public:
 	virtual						~idGameEdit( void ) {}
@@ -309,6 +315,10 @@ public:
 	virtual int					MapGetEntitiesMatchingClassWithString( const char *classname, const char *match, const char *list[], const int max ) const;
 	virtual void				MapRemoveEntity( const char *name ) const;
 	virtual void				MapEntityTranslate( const char *name, const idVec3 &v ) const;
+
+								// Goes through the classes that an entityDef can have as its spawnclass, first the ones
+								// from scripts. Start with 0. Returns false after the last one
+	virtual bool				GetEntityClass( int index, entityClass_t &entityClass ) const;
 };
 
 extern idGameEdit *				gameEdit;
@@ -322,7 +332,7 @@ extern idGameEdit *				gameEdit;
 ===============================================================================
 */
 
-const int GAME_API_VERSION		= 14;
+const int GAME_API_VERSION		= 15;
 
 typedef struct {
 
