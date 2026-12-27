@@ -172,7 +172,7 @@ idDeclForm::idDeclForm
 ================
 */
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
-							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), hovered( -1 ), dropPlace( -1 ), dropLine( 0 ) {
+							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ) {
 	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
 	search = CreateSearchField( "Decl Properties" );
 	search->setAccessibleName( "Search properties" );
@@ -601,7 +601,6 @@ void idDeclForm::Update() {
 	selected = -1;
 	selection.clear();
 	dropPlace = -1;
-	hovered = -1;
 	rows = newRows;
 	groups = newGroups;
 	if ( first && options.expandChanges ) {
@@ -662,7 +661,6 @@ void idDeclForm::CreateControls() {
 	removeButton->setAccessibleName( "Remove" );
 	removeButton->setFocusPolicy( Qt::NoFocus );
 	removeButton->hide();
-	removeButton->installEventFilter( this );
 	connect( removeButton, &QToolButton::clicked, this, [this]() {
 		const int row = removeButton->property( "row" ).toInt();
 		if ( row < rows.size() && rows[ row ].IsItem() ) {
@@ -841,8 +839,6 @@ void idDeclForm::CreateRow( int index ) {
 	}
 	for ( QWidget *part : parts ) {
 		part->setContextMenuPolicy( Qt::CustomContextMenu );
-		part->setProperty( "row", index );
-		part->installEventFilter( this );
 		connect( part, &QWidget::customContextMenuRequested, this, [this, index, part]( const QPoint &position ) {
 			if ( !selection.contains( index ) ) {
 				SelectRow( index );
@@ -1081,17 +1077,16 @@ void idDeclForm::UpdateMarker() {
 	}
 	for ( int i = 0; i < rows.size(); i++ ) {
 		if ( !IsHeader( rows[ i ] ) ) {
-			rows[ i ].label->SetSelected( i == hovered || selection.contains( i ) );
+			rows[ i ].label->SetSelected( selection.contains( i ) );
 		}
 	}
-	const int	shown = hovered >= 0 ? hovered : selected;
-	const bool	removable = shown >= 0 && dropPlace < 0 && rows[ shown ].IsItem() && rows[ shown ].parent >= 0 && form->isRowVisible( rows[ shown ].line );
+	const bool removable = selected >= 0 && dropPlace < 0 && rows[ selected ].IsItem() && rows[ selected ].parent >= 0 && form->isRowVisible( rows[ selected ].line );
 	removeButton->setVisible( removable );
 	if ( removable ) {
-		const QRect area = RowArea( shown );
-		removeButton->setProperty( "row", shown );
+		const QRect area = RowArea( selected );
+		removeButton->setProperty( "row", selected );
 		// the arrow of a block stays free
-		const int arrow = rows[ shown ].kind == ROW_BLOCK ? 12 : 0;
+		const int arrow = rows[ selected ].kind == ROW_BLOCK ? 12 : 0;
 		removeButton->setGeometry( area.left() - area.height() - 1 - arrow, area.top(), area.height(), area.height() );
 		removeButton->raise();
 	}
@@ -1102,7 +1097,7 @@ void idDeclForm::UpdateMarker() {
 ================
 idDeclForm::PaintPage
 
-The color behind the selected rows and the one under the mouse, and the line where a dragged item goes
+The color behind the selected rows, and the line where a dragged item goes
 ================
 */
 void idDeclForm::PaintPage( QPainter &painter ) {
@@ -1110,7 +1105,7 @@ void idDeclForm::PaintPage( QPainter &painter ) {
 	painter.setPen( Qt::NoPen );
 	painter.setBrush( idEditorStyle::Color( COLOR_ACCENT ) );
 	for ( int i = 0; i < rows.size(); i++ ) {
-		if ( ( i == hovered || selection.contains( i ) ) && !IsHeader( rows[ i ] ) && form->isRowVisible( rows[ i ].line ) ) {
+		if ( selection.contains( i ) && !IsHeader( rows[ i ] ) && form->isRowVisible( rows[ i ].line ) ) {
 			painter.drawRoundedRect( RowArea( i ), 3, 3 );
 		}
 	}
@@ -1126,14 +1121,6 @@ idDeclForm::eventFilter
 ================
 */
 bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
-	if ( event->type() == QEvent::Enter || event->type() == QEvent::Leave ) {
-		// leaving one part of a row comes before entering the next one
-		const QVariant row = object->property( "row" );
-		if ( row.isValid() ) {
-			hovered = event->type() == QEvent::Enter && row.toInt() < rows.size() ? row.toInt() : -1;
-			QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
-		}
-	}
 	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
 		// after the rows have their new places
 		QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
@@ -1701,7 +1688,6 @@ void idDeclForm::Drag( int rowIndex, const QPoint &position ) {
 		selected = rowIndex;
 	}
 	dropPlace = -1;
-	hovered = -1;
 	for ( int i = 0; i <= all.size(); i++ ) {
 		if ( i == all.size() ) {
 			// after everything in the last one

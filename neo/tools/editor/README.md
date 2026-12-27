@@ -82,8 +82,8 @@ description, key, type, default and range. The line at the bottom shows the key 
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
   it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
-- A list shows how many items it has, and `+` adds one. Drag an item by its name to move it. The cross beside it removes it, and
-  its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
+- A list shows how many items it has, and `+` adds one. Click the name of an item to select it, and
+  drag it by its name to move it. The cross beside the selected one removes it, and its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
   `Ctrl` and a click on the number of items change it.
 - Blocks, like the stages of a particle, are items of a list too, and can have a name. Click the number of one to see its
   properties. The search also looks into closed ones.

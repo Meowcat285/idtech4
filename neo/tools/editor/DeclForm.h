@@ -195,11 +195,10 @@ private:
 	QSet<blockPath_t>		opened;				// blocks
 	int						selected;			// a row, or -1
 	QSet<int>				selection;			// with all other items of the list that are selected
-	int						hovered;			// the row under the mouse, or -1
 	int						dropPlace;			// where a dragged item goes, or -1
 	int						dropLine;			// the same as a position on the page
 	QPointer<QWidget>		page;
-	QPointer<QToolButton>	removeButton;		// beside the row under the mouse, for items of a list
+	QPointer<QToolButton>	removeButton;		// beside the selected row, for items of a list
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
 	void					FindBlockRows( const blockPath_t &path, const QString &prefix, std::vector<rowTree_t> &found, QList<group_t> &newGroups );
