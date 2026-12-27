@@ -45,7 +45,7 @@ FIELD_TABLE( idBrittleFracture )
 	FIELD(			"angularVelocityScale",	FIELD_FLOAT,	"40",			"how fast the pieces turn" )
 	FIELD(			"shardMass",			FIELD_FLOAT,	"20",			"mass of a piece" )
 	FIELD(			"density",				FIELD_FLOAT,	"0.1",			"mass per volume of the pieces" )
-	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.4",			"how much the pieces resist sliding", 0.0f, 1.0f )
+	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.4",			"how much the pieces resist sliding, from 0 for ice to 1 for rubber", 0.0f, 1.0f )
 	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.01",			"how much the pieces bounce back", 0.0f, 1.0f )
 	FIELD_OPTIONS(	"fx",					FIELD_DECL,		"",				"effect when it breaks", "fx" )
 	FIELD(			"disableFracture",		FIELD_BOOL,		"0",			"can't break until it is activated" )
@@ -829,6 +829,7 @@ void idBrittleFracture::DropShard( shard_t *shard, const idVec3 &point, const id
 
 	// setup the physics
 	shard->physicsObj.SetSelf( this );
+	shard->physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
 	shard->physicsObj.SetClipModel( shard->clipModel, density );
 	shard->physicsObj.SetMass( shardMass );
 	shard->physicsObj.SetOrigin( origin );

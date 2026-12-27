@@ -1493,7 +1493,7 @@ FIELD_TABLE( idDebris )
 	FIELD_RANGE(	"bounce",				FIELD_FLOAT,	"0",			"how much it bounces back", 0.0f, 1.0f )
 	FIELD(			"linear_friction",		FIELD_FLOAT,	"0",			"how much the air slows it down" )
 	FIELD(			"angular_friction",		FIELD_FLOAT,	"0",			"how much the air slows its rotation down" )
-	FIELD(			"contact_friction",		FIELD_FLOAT,	"0",			"how much it resists sliding" )
+	FIELD_RANGE(	"contact_friction",		FIELD_FLOAT,	"0",			"how much it resists sliding, from 0 for ice to 1 for rubber", 0.0f, 1.0f )
 	FIELD(			"fuse",					FIELD_FLOAT,	"0",			"seconds until it is gone" )
 	FIELD(			"detonate_on_fuse",		FIELD_BOOL,		"0",			"explodes at the end of fuse" )
 	FIELD(			"detonate_on_death",	FIELD_BOOL,		"0",			"explodes when it is destroyed" )
@@ -1641,6 +1641,7 @@ void idDebris::Launch( void ) {
 	Unbind();
 
 	physicsObj.SetSelf( this );
+	physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
 
 	// check if a clip model is set
 	const char *clipModelName;
