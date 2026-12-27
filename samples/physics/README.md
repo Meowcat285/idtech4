@@ -9,6 +9,7 @@ A test level for physics, which also works as a playground. After a second, ever
 - a row of dominoes
 - a small box with 4000 units per second, which must not get through a thin wall
 - two crates on a lift
+- a barrel that explodes next to a window, for debris and broken glass
 - barrels and crates to push around
 
 `./build.py run samples/physics` runs it. After 12 seconds, it prints to the console where everything is.

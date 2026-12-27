@@ -110,6 +110,30 @@ Version 2
   ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
  }
 }
+// primitive 9
+{
+ brushDef3
+ {
+  ( 1 0 0 -416 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 400 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 256 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -272 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -144 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 10
+{
+ brushDef3
+ {
+  ( 1 0 0 -560 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 544 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 256 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -272 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -144 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
 }
 // entity 1
 {
@@ -1385,6 +1409,83 @@ Version 2
 // entity 66
 {
 "classname" "moveable"
+"name" "bomb"
+"origin" "480 -330 24.25"
+"model" "bomb"
+"spawnclass" "idExplodingBarrel"
+"nodrop" "1"
+"mass" "30"
+"def_debris0" "physics_debris"
+"def_debris1" "physics_debris"
+"def_debris2" "physics_debris"
+"def_debris3" "physics_debris"
+"def_debris4" "physics_debris"
+"def_debris5" "physics_debris"
+"def_debris6" "physics_debris"
+"def_debris7" "physics_debris"
+// primitive 0
+{
+ brushDef3
+ {
+  ( 0 0 1 -24 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 0 -1 -24 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 1 0 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0.809017 0.5877853 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0.309017 0.9510565 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -0.309017 0.9510565 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -0.809017 0.5877853 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -1 1.224647e-16 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -0.809017 -0.5877853 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -0.309017 -0.9510565 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0.309017 -0.9510565 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0.809017 -0.5877853 0 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+ }
+}
+}
+// entity 67
+{
+"classname" "func_static"
+"name" "glass"
+"origin" "480 -264 80"
+"model" "glass"
+"spawnclass" "idBrittleFracture"
+"friction" "0.5"
+// primitive 0
+{
+ brushDef3
+ {
+  ( 1 0 0 -63 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/common/nodraw" 0 0 0
+  ( -1 0 0 -63 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/common/nodraw" 0 0 0
+  ( 0 1 0 -0.5 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/common/nodraw" 0 0 0
+  ( 0 -1 0 -0.5 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/physics/glass" 0 0 0
+  ( 0 0 1 -63 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/common/nodraw" 0 0 0
+  ( 0 0 -1 -63 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/common/nodraw" 0 0 0
+ }
+}
+}
+// entity 68
+{
+"classname" "func_static"
+"name" "debris_model"
+"origin" "750 -500 4"
+"model" "debris_model"
+"hide" "1"
+// primitive 0
+{
+ brushDef3
+ {
+  ( 1 0 0 -4 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -1 0 0 -4 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 1 0 -6 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 -1 0 -6 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 0 1 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 0 -1 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+ }
+}
+}
+// entity 69
+{
+"classname" "moveable"
 "name" "barrel_0"
 "origin" "80 -300 24.25"
 "model" "barrel_0"
@@ -1409,7 +1510,7 @@ Version 2
  }
 }
 }
-// entity 67
+// entity 70
 {
 "classname" "moveable"
 "name" "barrel_1"
@@ -1436,7 +1537,7 @@ Version 2
  }
 }
 }
-// entity 68
+// entity 71
 {
 "classname" "moveable"
 "name" "barrel_2"
@@ -1463,7 +1564,7 @@ Version 2
  }
 }
 }
-// entity 69
+// entity 72
 {
 "classname" "moveable"
 "name" "barrel_3"
@@ -1490,7 +1591,7 @@ Version 2
  }
 }
 }
-// entity 70
+// entity 73
 {
 "classname" "moveable"
 "name" "crate_0"
@@ -1511,7 +1612,7 @@ Version 2
  }
 }
 }
-// entity 71
+// entity 74
 {
 "classname" "moveable"
 "name" "crate_1"
@@ -1532,7 +1633,7 @@ Version 2
  }
 }
 }
-// entity 72
+// entity 75
 {
 "classname" "moveable"
 "name" "crate_2"
@@ -1553,7 +1654,7 @@ Version 2
  }
 }
 }
-// entity 73
+// entity 76
 {
 "classname" "moveable"
 "name" "crate_3"

@@ -17,6 +17,7 @@ WALL	= "textures/dev/dark"
 CRATE	= "textures/dev/orange"
 MARK	= "textures/dev/green"
 NODRAW	= "textures/common/nodraw"
+GLASS	= "textures/physics/glass"
 
 
 class Entity:
@@ -135,6 +136,22 @@ def MakeMap():
 	entities.append( lift )
 	Crate( "lift_0", ( -620, -100, 24.25 ), ( 32, 32, 32 ), bouncyness=0, nodrop=1 )
 	Crate( "lift_1", ( -570, -100, 24.25 ), ( 32, 32, 32 ), bouncyness=0, nodrop=1 )
+
+	# a barrel that explodes, throws pieces around and breaks a window
+	bomb = Entity( "moveable", "bomb", ( 480, -330, 24.25 ), model="bomb", spawnclass="idExplodingBarrel", nodrop=1, mass=30 )
+	bomb.Cylinder( ( 480, -330, 24.25 ), 14, 48, 10, MARK )
+	for i in range( 8 ):
+		bomb.keys[ "def_debris%d" % i ] = "physics_debris"
+	entities.append( bomb )
+	world.Box( ( 400, -272, 0 ), ( 416, -256, 144 ), WALL )
+	world.Box( ( 544, -272, 0 ), ( 560, -256, 144 ), WALL )
+	glass = Entity( "func_static", "glass", ( 480, -264, 80 ), model="glass", spawnclass="idBrittleFracture", friction=0.5 )
+	glass.Box( ( 417, -264.5, 17 ), ( 543, -263.5, 143 ), NODRAW, south=GLASS )
+	entities.append( glass )
+	# the shape of the pieces
+	debris = Entity( "func_static", "debris_model", ( 750, -500, 4 ), model="debris_model", hide=1 )
+	debris.Box( ( 746, -506, 2 ), ( 754, -494, 6 ), MARK )
+	entities.append( debris )
 
 	# to play with
 	for i in range( 4 ):

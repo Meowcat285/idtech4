@@ -7,7 +7,8 @@
 | --- | --- |
 | Collision detection, for everything including players, AI and projectiles | Jolt |
 | Moveable entities, including exploding barrels | Jolt |
-| Projectiles, debris and broken glass | the original code moves them, Jolt finds what they hit |
+| Debris and broken glass | Jolt |
+| Projectiles | the original code moves them, Jolt finds what they hit. It also stays like that, because they hit the detailed models of characters |
 | Players, AI, movers and ragdolls | the original code moves them, Jolt finds what they hit |
 
 Until everything uses Jolt, `physics_jolt 0` in the console brings the original code back for comparing them. Load the map
@@ -34,7 +35,7 @@ up to 32 edges. These keys matter the most:
 | `nodrop` | `0` | `1`: stays where it is in the map until something touches it. Otherwise it's put on the floor below at the start |
 | `init_velocity` | `0 0 0` | speed at the start |
 
-**`friction` has changed:** it was a value without a unit before, with a default of `0.05`. Multiply an old value by about 10.
+**`friction` has changed**, and so have `contact_friction` of debris and `friction` of breakable glass: it was a value without a unit before, with a default of `0.05`. Multiply an old value by about 10.
 
 The editor's list of fields shows all of them.
 

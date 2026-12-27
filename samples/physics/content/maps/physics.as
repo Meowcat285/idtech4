@@ -48,6 +48,7 @@ class PhysicsMap : idWorldspawn {
 			things[i].Activate( this );
 		}
 		StartThread( threadFunc_t( this.RunLift ) );
+		StartThread( threadFunc_t( this.RunBomb ) );
 
 		float start = GetTime();
 		while( GetTime() - start < TEST_SECONDS ) {
@@ -102,6 +103,16 @@ class PhysicsMap : idWorldspawn {
 			WaitFor( lift );
 			Wait( 0.5 );
 		}
+	}
+
+	/*
+	=====================
+	RunBomb
+	=====================
+	*/
+	void RunBomb() {
+		Wait( 3 );
+		FindEntity( "bomb" ).Activate( this );
 	}
 
 	/*
