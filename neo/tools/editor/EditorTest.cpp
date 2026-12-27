@@ -46,6 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeView>
 #include <QtWidgets/QTreeWidget>
@@ -977,11 +978,22 @@ static void TestConsole( idEditorWindow &window, const QDir &pictures ) {
 
 	console.searchButton->click();
 	Check( "the search shows commands and cvars", search.isVisible() && row( "listCvars" ) && row( "com_engineHz" ) );
-	search.kind->setCurrentIndex( 1 );
+	search.kind->setCurrentIndex( KIND_CVARS );
 	Check( "only cvars", !row( "listCvars" ) && row( "com_engineHz" ) );
-	search.kind->setCurrentIndex( 2 );
+	search.kind->setCurrentIndex( KIND_COMMANDS );
 	Check( "only commands", row( "listCvars" ) && !row( "com_engineHz" ) );
-	search.kind->setCurrentIndex( 0 );
+	search.kind->setCurrentIndex( KIND_BOOL );
+	Check( "only bool cvars", row( "com_purgeAll" ) && !row( "com_engineHz" ) && !row( "fs_project" ) && !row( "listCvars" ) );
+	search.kind->setCurrentIndex( KIND_INTEGER );
+	Check( "only integer cvars", !row( "com_purgeAll" ) && row( "com_engineHz" ) && !row( "fs_project" ) );
+	search.search->setText( "purge" );
+	Check( "the type and the text both count", !row( "com_purgeAll" ) );
+	search.kind->setCurrentIndex( KIND_BOOL );
+	Check( "the text is kept for another type", row( "com_purgeAll" ) );
+	search.search->clear();
+	search.kind->setCurrentIndex( KIND_STRING );
+	Check( "only string cvars", !row( "com_purgeAll" ) && !row( "com_engineHz" ) && row( "fs_project" ) );
+	search.kind->setCurrentIndex( KIND_ALL );
 	search.search->setText( "LISTS cvars" );
 	Check( "the search finds words in descriptions", row( "listCvars" ) && !row( "com_engineHz" ) );
 	search.search->setText( "hz engine" );
@@ -996,6 +1008,24 @@ static void TestConsole( idEditorWindow &window, const QDir &pictures ) {
 	QCoreApplication::sendEvent( search.search, &enter );
 	Check( "a result goes to the console", !search.isVisible() && input->text() == "com_engineHz " );
 	input->clear();
+
+	QScrollBar *bar = console.text->verticalScrollBar();
+	input->setText( "listCvars" );
+	press( Qt::Key_Return );
+	Check( "new text scrolls to the end", bar->maximum() > 0 && bar->value() == bar->maximum() );
+	const int position = bar->value();
+	console.autoScroll->setChecked( false );
+	input->setText( "listCmds" );
+	press( Qt::Key_Return );
+	Check( "without Auto Scroll the text stays", bar->value() == position && bar->maximum() > position );
+	console.autoScroll->setChecked( true );
+	console.wrapLines->setChecked( false );
+	Check( "lines don't have to wrap", console.text->lineWrapMode() == QPlainTextEdit::NoWrap );
+	console.wrapLines->setChecked( true );
+	Check( "wrap the lines again", console.text->lineWrapMode() == QPlainTextEdit::WidgetWidth );
+	console.grab().save( pictures.filePath( "console.png" ) );
+	console.clearButton->click();
+	Check( "clear the console", console.text->toPlainText().isEmpty() );
 }
 
 /*

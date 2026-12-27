@@ -53,8 +53,11 @@ running map don't exist or do nothing here.
 
 - `Tab` completes a command, a cvar or an argument, for example the file for `exec`. If there are several matches, it lists
   them with their values and descriptions. `Tab` again or the arrow keys go through them, and `Enter` runs the line.
-- **Search** finds commands and cvars by words in their names and descriptions. It shows the value, the default and the
-  range of a cvar. Values that aren't the default are orange. `Enter` or a double-click puts the name into the console.
+- The buttons beside the line clear the console, open its settings and search it. The settings are *Wrap Lines* and
+  *Auto Scroll*, which follows new text as long as the end is visible.
+- The search finds commands and cvars by words in their names and descriptions, and the box beside it leaves only commands
+  or cvars of one type, like *Bool CVars*. It shows the value, the default and the range of a cvar. Values that aren't the
+  default are orange. `Enter` or a double-click puts the name into the console.
 
 ## Decl editor
 
