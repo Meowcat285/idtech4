@@ -122,6 +122,8 @@ public:
 	void					SetCount( const QString &list, int count );
 							// for what is dragged with the mouse
 	idPropertyLabel *		FindLabel( const QString &key ) const;
+							// moves the mouse there and returns the button to remove it, or NULL if it has none
+	QToolButton *			Hover( const QString &key );
 							// copies these properties, or pastes to where one is
 	void					Copy( const QStringList &keys );
 	void					Paste( const QString &key );
@@ -204,6 +206,8 @@ private:
 	int						dropLine;			// the same as a position on the page
 	QPointer<QWidget>		page;
 	QPointer<QToolButton>	removeButton;		// beside the selected row, for items of a list
+	QPointer<QToolButton>	hoverButton;		// the same beside the row under the mouse
+	int						hoverLine;			// the mouse as a position on the page, or -1
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
 	void					FindBlockRows( const blockPath_t &path, const QString &prefix, std::vector<rowTree_t> &found, QList<group_t> &newGroups );
@@ -226,6 +230,9 @@ private:
 	void					FoldAll( bool fold );
 	void					SelectRow( int rowIndex );
 	void					UpdateMarker();
+	QToolButton *			CreateRemoveButton();
+	bool					PlaceRemoveButton( QToolButton *button, int rowIndex );
+	void					UpdateHover();
 	QRect					RowArea( int rowIndex ) const;
 	void					PaintPage( QPainter &painter );
 

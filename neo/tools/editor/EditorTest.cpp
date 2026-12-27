@@ -737,6 +737,14 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	form.MoveItems( "target*", { 2 }, 0 );
 	Check( "the values of a list change places", value( "target" ) == "target2_value" && value( "target1" ) == "target_value" && value( "target2" ) == "target1_value" );
 	Check( "duplicate a value", form.ClickMenu( "target", "Duplicate" ) && value( "target1" ) == "target2_value" && value( "target3" ) == "target1_value" );
+	form.SelectItems( "target*", { 3 } );
+	Wait( 50 );
+	Check( "the button to remove an item is also beside the one under the mouse", form.Hover( "target1" ) && !form.Hover( "target3" ) && !form.Hover( "light_radius" ) );
+	if ( QToolButton *remove = form.Hover( "target1" ) ) {
+		remove->click();
+	}
+	Check( "it only removes that one", value( "target" ) == "target2_value" && !form.IsSet( "target1" ) && value( "target2" ) == "target_value" && value( "target3" ) == "target1_value" );
+	window.undoAction->trigger();
 	form.SelectItems( "target*", { 0, 1, 2, 3 } );
 	Check( "remove several values", form.ClickMenu( "target", "Remove" ) && !form.IsSet( "target" ) && !form.IsSet( "target3" ) );
 	undo.setIndex( before );
