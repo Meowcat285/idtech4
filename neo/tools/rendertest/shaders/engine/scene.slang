@@ -40,6 +40,7 @@ module scene;
 __exported import material;
 
 public static const int NUM_LIGHTS = 2;
+static const uint NO_NUMBER = 0xffffffff;
 
 [[vk::binding( 256 )]]
 cbuffer view_t : register( b0 ) {
@@ -50,18 +51,25 @@ cbuffer view_t : register( b0 ) {
 	float4					eyePosition;
 };
 
+struct object_t {
+	float4x4				modelMatrix;
+	float4					color;
+	float4					parms;							// roughness, metallic, 1 for skinned, light for the shadow map
+};
+
 // written for every draw call, like the render parms of RBDOOM-3-BFG
 [[vk::binding( 257 )]]
 cbuffer draw_t : register( b1 ) {
-	float4x4				modelMatrix;
-	float4					objectColor;
-	float4					objectParms;					// roughness, metallic, 1 for skinned, light for the shadow map
+	object_t				drawObject;
 };
 
 [[vk::binding( 0 )]]
 StructuredBuffer<float4>	joints : register( t0 );		// three rows for each joint
 [[vk::binding( 1 )]]
 Texture2DArray<float>		shadowMaps : register( t1 );
+// written once for all draw calls, like the engine does it
+[[vk::binding( 2 )]]
+StructuredBuffer<object_t>	objects : register( t2 );
 [[vk::binding( 128 )]]
 SamplerComparisonState		shadowSampler : register( s0 );
 
@@ -71,6 +79,7 @@ public struct vertex_t {
 	public float2			texCoord : TEXCOORD0;
 	public uint4			jointIndexes : JOINTS;
 	public float4			jointWeights : WEIGHTS;
+	public uint				number : NUMBER;				// in objects, or NO_NUMBER for drawObject
 };
 
 public struct interpolated_t {
@@ -78,18 +87,32 @@ public struct interpolated_t {
 	public float3			position : POSITION;
 	public float3			normal : NORMAL;
 	public float2			texCoord : TEXCOORD0;
+	public nointerpolation float4	color : COLOR0;
+	public nointerpolation float2	roughMetal : COLOR1;
 };
+
+/*
+================
+GetObject
+================
+*/
+object_t GetObject( vertex_t input ) {
+	if ( input.number == NO_NUMBER ) {
+		return drawObject;
+	}
+	return objects[input.number];
+}
 
 /*
 ================
 TransformVertex
 ================
 */
-interpolated_t TransformVertex( vertex_t input, float4x4 projection ) {
+interpolated_t TransformVertex( vertex_t input, object_t object, float4x4 projection ) {
 	var position = float4( input.position, 1.0 );
 	var normal = input.normal;
 
-	if ( objectParms.z > 0.5 ) {
+	if ( object.parms.z > 0.5 ) {
 		float3x4 joint = {};
 		for ( int i = 0; i < 4; i++ ) {
 			let row = input.jointIndexes[i] * 3;
@@ -100,22 +123,25 @@ interpolated_t TransformVertex( vertex_t input, float4x4 projection ) {
 	}
 
 	interpolated_t output;
-	let world = mul( modelMatrix, position );
+	let world = mul( object.modelMatrix, position );
 	output.clip = mul( projection, world );
 	output.position = world.xyz;
-	output.normal = mul( float3x3( modelMatrix ), normal );
+	output.normal = mul( float3x3( object.modelMatrix ), normal );
 	output.texCoord = input.texCoord;
+	output.color = object.color;
+	output.roughMetal = object.parms.xy;
 	return output;
 }
 
 [shader( "vertex" )]
 interpolated_t SceneVertex( vertex_t input ) {
-	return TransformVertex( input, viewProjection );
+	return TransformVertex( input, GetObject( input ), viewProjection );
 }
 
 [shader( "vertex" )]
 float4 ShadowVertex( vertex_t input ) : SV_Position {
-	return TransformVertex( input, lightProjection[int( objectParms.w )] ).clip;
+	let object = GetObject( input );
+	return TransformVertex( input, object, lightProjection[int( object.parms.w )] ).clip;
 }
 
 /*
@@ -159,8 +185,8 @@ public float4 ShadePixel<Model : IMaterialModel>( ParameterBlock<Model> model, i
 	pixel.normal = normalize( input.normal );
 	pixel.toViewer = normalize( eyePosition.xyz - input.position );
 	pixel.texCoord = input.texCoord;
-	pixel.color = objectColor;
-	pixel.roughMetal = objectParms.xy;
+	pixel.color = input.color;
+	pixel.roughMetal = input.roughMetal;
 
 	let surface = model.GetSurface( pixel );
 	var color = surface.emissive + surface.baseColor * 0.04;

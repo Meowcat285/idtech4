@@ -334,8 +334,34 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 	// every object in three passes, for the frames of two viewports that the GPU can still be working on
 	drawBuffer = device->createBuffer( nvrhi::utils::CreateVolatileConstantBufferDesc( sizeof( drawConstants_t ), "Draw", ( MAX_OBJECTS + 64 ) * 3 * 6 ) );
 
+	// the first part says that an object has its own constants
+	std::vector<uint32_t> numbers( MAX_IN_PASS * ( NUM_PASSES + 1 ), 0xffffffff );
+	for ( int i = 0; i < MAX_IN_PASS * NUM_PASSES; i++ ) {
+		numbers[MAX_IN_PASS + i] = (uint32_t)i;
+	}
+	bufferDesc = nvrhi::BufferDesc();
+	bufferDesc.keepInitialState = true;
+	bufferDesc.byteSize = numbers.size() * sizeof( numbers[0] );
+	bufferDesc.isVertexBuffer = true;
+	bufferDesc.debugName = "Numbers";
+	bufferDesc.initialState = nvrhi::ResourceStates::VertexBuffer;
+	numberBuffer = device->createBuffer( bufferDesc );
+
+	bufferDesc = nvrhi::BufferDesc();
+	bufferDesc.keepInitialState = true;
+	bufferDesc.byteSize = MAX_IN_PASS * NUM_PASSES * sizeof( drawConstants_t );
+	bufferDesc.structStride = sizeof( drawConstants_t );
+	bufferDesc.debugName = "Objects";
+	bufferDesc.initialState = nvrhi::ResourceStates::ShaderResource;
+	objectBuffer = device->createBuffer( bufferDesc );
+	engineViewBuffer = device->createBuffer( nvrhi::utils::CreateStaticConstantBufferDesc( sizeof( viewConstants_t ), "View like the engine" ).setInitialState( nvrhi::ResourceStates::ConstantBuffer ).setKeepInitialState( true ) );
+	engineDrawBuffer = device->createBuffer( nvrhi::utils::CreateStaticConstantBufferDesc( sizeof( drawConstants_t ), "Draw like the engine" ).setInitialState( nvrhi::ResourceStates::ConstantBuffer ).setKeepInitialState( true ) );
+
 	nvrhi::CommandListHandle commandList = device->createCommandList();
 	commandList->open();
+	commandList->writeBuffer( numberBuffer, numbers.data(), numbers.size() * sizeof( numbers[0] ) );
+	const drawConstants_t noConstants = {};
+	commandList->writeBuffer( engineDrawBuffer, &noConstants, sizeof( noConstants ) );
 	commandList->writeBuffer( vertexBuffer, vertexes.data(), vertexes.size() * sizeof( vertexes[0] ) );
 	commandList->writeBuffer( indexBuffer, indexes.data(), indexes.size() * sizeof( indexes[0] ) );
 	CreateTexture( commandList );
@@ -386,6 +412,7 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 		nvrhi::VertexAttributeDesc().setName( "TEXCOORD" ).setFormat( nvrhi::Format::RG32_FLOAT ).setOffset( offsetof( vertex_t, texCoord ) ).setElementStride( stride ),
 		nvrhi::VertexAttributeDesc().setName( "JOINTS" ).setFormat( nvrhi::Format::RGBA8_UINT ).setOffset( offsetof( vertex_t, joints ) ).setElementStride( stride ),
 		nvrhi::VertexAttributeDesc().setName( "WEIGHTS" ).setFormat( nvrhi::Format::RGBA8_UNORM ).setOffset( offsetof( vertex_t, weights ) ).setElementStride( stride ),
+		nvrhi::VertexAttributeDesc().setName( "NUMBER" ).setFormat( nvrhi::Format::R32_UINT ).setBufferIndex( 1 ).setElementStride( sizeof( uint32_t ) ).setIsInstanced( true ),
 	};
 	inputLayout = device->createInputLayout( attributes, (uint32_t)std::size( attributes ) );
 
@@ -398,22 +425,40 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 		nvrhi::BindingLayoutItem::VolatileConstantBuffer( 0 ),
 		nvrhi::BindingLayoutItem::VolatileConstantBuffer( 1 ),
 		nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 0 ),
+		nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ),
 	};
+	nvrhi::BindingLayoutDesc engineLayoutDesc = layoutDesc;
+	engineLayoutDesc.bindings[0] = nvrhi::BindingLayoutItem::ConstantBuffer( 0 );
+	engineLayoutDesc.bindings[1] = nvrhi::BindingLayoutItem::ConstantBuffer( 1 );
 	shadowLayout = device->createBindingLayout( layoutDesc );
-	layoutDesc.bindings.push_back( nvrhi::BindingLayoutItem::Texture_SRV( 1 ) );
-	layoutDesc.bindings.push_back( nvrhi::BindingLayoutItem::Sampler( 0 ) );
+	engineShadowLayout = device->createBindingLayout( engineLayoutDesc );
+	for ( nvrhi::BindingLayoutDesc *desc : { &layoutDesc, &engineLayoutDesc } ) {
+		desc->bindings.push_back( nvrhi::BindingLayoutItem::Texture_SRV( 1 ) );
+		desc->bindings.push_back( nvrhi::BindingLayoutItem::Sampler( 0 ) );
+	}
 	sceneLayout = device->createBindingLayout( layoutDesc );
+	engineSceneLayout = device->createBindingLayout( engineLayoutDesc );
 
 	nvrhi::BindingSetDesc setDesc;
 	setDesc.bindings = {
 		nvrhi::BindingSetItem::ConstantBuffer( 0, viewBuffer ),
 		nvrhi::BindingSetItem::ConstantBuffer( 1, drawBuffer ),
 		nvrhi::BindingSetItem::StructuredBuffer_SRV( 0, jointBuffer ),
+		nvrhi::BindingSetItem::StructuredBuffer_SRV( 2, objectBuffer ),
 	};
+	nvrhi::BindingSetDesc engineSetDesc = setDesc;
+	engineSetDesc.bindings[0] = nvrhi::BindingSetItem::ConstantBuffer( 0, engineViewBuffer );
+	engineSetDesc.bindings[1] = nvrhi::BindingSetItem::ConstantBuffer( 1, engineDrawBuffer );
 	shadowBindings = device->createBindingSet( setDesc, shadowLayout );
-	setDesc.bindings.push_back( nvrhi::BindingSetItem::Texture_SRV( 1, shadowMaps ) );
-	setDesc.bindings.push_back( nvrhi::BindingSetItem::Sampler( 0, shadowSampler ) );
+	for ( nvrhi::BindingSetHandle &bindings : engineShadowBindings ) {
+		bindings = device->createBindingSet( engineSetDesc, engineShadowLayout );
+	}
+	for ( nvrhi::BindingSetDesc *desc : { &setDesc, &engineSetDesc } ) {
+		desc->bindings.push_back( nvrhi::BindingSetItem::Texture_SRV( 1, shadowMaps ) );
+		desc->bindings.push_back( nvrhi::BindingSetItem::Sampler( 0, shadowSampler ) );
+	}
 	sceneBindings = device->createBindingSet( setDesc, sceneLayout );
+	engineSceneBindings = device->createBindingSet( engineSetDesc, engineSceneLayout );
 
 	nvrhi::BindingLayoutDesc computeDesc;
 	computeDesc.visibility = nvrhi::ShaderType::Compute;
@@ -442,6 +487,8 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 	pipelineDesc.renderState.rasterState.depthClipEnable = true;
 	pipelineDesc.renderState.rasterState.slopeScaledDepthBias = 2.0f;
 	shadowPipeline = device->createGraphicsPipeline( pipelineDesc, shadowFramebuffers[0]->getFramebufferInfo() );
+	pipelineDesc.bindingLayouts = { engineShadowLayout };
+	engineShadowPipeline = device->createGraphicsPipeline( pipelineDesc, shadowFramebuffers[0]->getFramebufferInfo() );
 
 	sceneFramebufferInfo.addColorFormat( nvrhi::Format::RGBA16_FLOAT ).setDepthFormat( depthFormat );
 	for ( int i = 0; i < NUM_MODELS; i++ ) {
@@ -449,7 +496,7 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 			return false;
 		}
 	}
-	if ( !inputLayout || !histogramPipeline || !exposurePipeline || !shadowPipeline ) {
+	if ( !inputLayout || !histogramPipeline || !exposurePipeline || !shadowPipeline || !engineShadowPipeline ) {
 		error = "The graphics driver can't use the shaders.";
 		return false;
 	}
@@ -458,19 +505,13 @@ bool idTestScene::Init( idGraphicsDevice &graphicsDevice, idShaderCompiler &shad
 
 /*
 ================
-idTestScene::LoadModel
+idTestScene::CreateModelBindings
 
 The bindings come from the fields of the model, so a project can use whatever it needs
 ================
 */
-bool idTestScene::LoadModel( testModel_t index, std::string &error ) {
-	static const char *names[NUM_MODELS] = { "standard", "stripes" };
+bool idTestScene::CreateModelBindings( const materialModel_t &source, const char *name, bool likeEngine, modelBindings_t &result ) {
 	const bool isVulkan = device->getGraphicsAPI() == nvrhi::GraphicsAPI::VULKAN;
-	model_t model;
-
-	if ( !compiler->CompileModel( names[index], model.source, error ) ) {
-		return false;
-	}
 
 	nvrhi::BindingLayoutDesc	layoutDesc;
 	nvrhi::BindingSetDesc		setDesc;
@@ -481,12 +522,14 @@ bool idTestScene::LoadModel( testModel_t index, std::string &error ) {
 	if ( isVulkan ) {
 		layoutDesc.bindingOffsets.setShaderResourceOffset( 0 ).setSamplerOffset( 0 ).setConstantBufferOffset( 0 ).setUnorderedAccessViewOffset( 0 );
 	}
-	if ( !model.source.constants.empty() ) {
-		model.constants = device->createBuffer( nvrhi::utils::CreateVolatileConstantBufferDesc( (uint32_t)( model.source.constants.size() * sizeof( float ) ), names[index], 32 ) );
-		layoutDesc.addItem( nvrhi::BindingLayoutItem::VolatileConstantBuffer( 0 ) );
-		setDesc.addItem( nvrhi::BindingSetItem::ConstantBuffer( 0, model.constants ) );
+	if ( !source.constants.empty() ) {
+		const uint32_t bytes = (uint32_t)( source.constants.size() * sizeof( float ) );
+		result.constants = device->createBuffer( likeEngine ? nvrhi::utils::CreateStaticConstantBufferDesc( bytes, name ).setInitialState( nvrhi::ResourceStates::ConstantBuffer ).setKeepInitialState( true )
+																: nvrhi::utils::CreateVolatileConstantBufferDesc( bytes, name, 32 ) );
+		layoutDesc.addItem( likeEngine ? nvrhi::BindingLayoutItem::ConstantBuffer( 0 ) : nvrhi::BindingLayoutItem::VolatileConstantBuffer( 0 ) );
+		setDesc.addItem( nvrhi::BindingSetItem::ConstantBuffer( 0, result.constants ) );
 	}
-	for ( const materialField_t &field : model.source.fields ) {
+	for ( const materialField_t &field : source.fields ) {
 		if ( field.type == FIELD_TEXTURE ) {
 			layoutDesc.addItem( nvrhi::BindingLayoutItem::Texture_SRV( field.slot ) );
 			setDesc.addItem( nvrhi::BindingSetItem::Texture_SRV( field.slot, texture ) );
@@ -495,19 +538,36 @@ bool idTestScene::LoadModel( testModel_t index, std::string &error ) {
 			setDesc.addItem( nvrhi::BindingSetItem::Sampler( field.slot, textureSampler ) );
 		}
 	}
-	model.layout = device->createBindingLayout( layoutDesc );
-	model.bindings = model.layout ? device->createBindingSet( setDesc, model.layout ) : nullptr;
+	result.layout = device->createBindingLayout( layoutDesc );
+	for ( nvrhi::BindingSetHandle &bindings : result.bindings ) {
+		bindings = result.layout ? device->createBindingSet( setDesc, result.layout ) : nullptr;
+	}
 
 	nvrhi::GraphicsPipelineDesc pipelineDesc;
 	pipelineDesc.inputLayout = inputLayout;
 	pipelineDesc.VS = sceneVertexShader;
-	pipelineDesc.PS = device->createShader( nvrhi::ShaderDesc().setShaderType( nvrhi::ShaderType::Pixel ).setEntryName( "ScenePixel" ).setDebugName( names[index] ),
-											model.source.pixelShader.data(), model.source.pixelShader.size() );
-	pipelineDesc.bindingLayouts = { sceneLayout, model.layout };
+	pipelineDesc.PS = device->createShader( nvrhi::ShaderDesc().setShaderType( nvrhi::ShaderType::Pixel ).setEntryName( "ScenePixel" ).setDebugName( name ),
+											source.pixelShader.data(), source.pixelShader.size() );
+	pipelineDesc.bindingLayouts = { likeEngine ? engineSceneLayout : sceneLayout, result.layout };
 	pipelineDesc.renderState.rasterState.frontCounterClockwise = true;
 	pipelineDesc.renderState.rasterState.depthClipEnable = true;
-	model.pipeline = device->createGraphicsPipeline( pipelineDesc, sceneFramebufferInfo );
-	if ( !model.bindings || !model.pipeline ) {
+	result.pipeline = device->createGraphicsPipeline( pipelineDesc, sceneFramebufferInfo );
+	return result.bindings[0] && result.bindings[1] && result.pipeline;
+}
+
+/*
+================
+idTestScene::LoadModel
+================
+*/
+bool idTestScene::LoadModel( testModel_t index, std::string &error ) {
+	static const char *names[NUM_MODELS] = { "standard", "stripes" };
+	model_t model;
+
+	if ( !compiler->CompileModel( names[index], model.source, error ) ) {
+		return false;
+	}
+	if ( !CreateModelBindings( model.source, names[index], false, model.separate ) || !CreateModelBindings( model.source, names[index], true, model.likeEngine ) ) {
 		error = std::string( "The graphics driver can't use " ) + names[index] + ".slang";
 		return false;
 	}
@@ -647,7 +707,12 @@ in RBDOOM-3-BFG
 ================
 */
 void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, int shadowLight ) {
-	state.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ) };
+	if ( drawMode == DRAW_LIKE_ENGINE ) {
+		DrawObjectsLikeEngine( view, state, shadowLight );
+		return;
+	}
+	// the numbers at the start say that every object has its own constants
+	state.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ), nvrhi::VertexBufferBinding().setBuffer( numberBuffer ).setSlot( 1 ) };
 	state.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
 
 	int numCubes = 0;
@@ -665,8 +730,8 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 		if ( shadowLight >= 0 ) {
 			constants.parms[3] = (float)shadowLight;
 		} else {
-			state.pipeline = models[object.model].pipeline;
-			state.bindings = { sceneBindings, models[object.model].bindings };
+			state.pipeline = models[object.model].separate.pipeline;
+			state.bindings = { sceneBindings, models[object.model].separate.bindings[0] };
 		}
 		if ( !repeated || firstCube ) {
 			view.commandList->writeBuffer( drawBuffer, &constants, sizeof( constants ) );
@@ -678,6 +743,57 @@ void idTestScene::DrawObjects( idTestView &view, nvrhi::GraphicsState &state, in
 											.setInstanceCount( repeated && drawMode == DRAW_INSTANCED ? numCubes : 1 ) );
 		view.drawCalls++;
 		firstCube = firstCube && !repeated;
+	}
+}
+
+/*
+================
+idTestScene::UploadObjects
+
+The constants of all passes at once, for DRAW_LIKE_ENGINE
+================
+*/
+void idTestScene::UploadObjects( nvrhi::ICommandList *commandList ) {
+	objectConstants.clear();
+	for ( int pass = 0; pass < NUM_PASSES; pass++ ) {
+		objectConstants.resize( pass * MAX_IN_PASS );
+		for ( const object_t &object : objects ) {
+			objectConstants.push_back( object.constants );
+			objectConstants.back().parms[3] = (float)pass;		// the light, if it's a shadow map
+		}
+	}
+	commandList->writeBuffer( objectBuffer, objectConstants.data(), objectConstants.size() * sizeof( objectConstants[0] ) );
+}
+
+/*
+================
+idTestScene::DrawObjectsLikeEngine
+
+Like RB_RecordDrawCalls in the engine: a draw call only has the number of its constants, and the state is only set
+when it changes. Here it does that all the time, as if the cubes had different materials
+================
+*/
+void idTestScene::DrawObjectsLikeEngine( idTestView &view, nvrhi::GraphicsState &state, int shadowLight ) {
+	const int pass = shadowLight >= 0 ? shadowLight : NUM_LIGHTS;
+
+	state.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ), nvrhi::VertexBufferBinding().setBuffer( numberBuffer ).setSlot( 1 ) };
+	state.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
+	for ( size_t i = 0; i < objects.size(); i++ ) {
+		const object_t &object = objects[i];
+		if ( i % DRAWS_WITH_SAME_STATE == 0 || object.model != objects[i - 1].model ) {
+			const size_t material = i / DRAWS_WITH_SAME_STATE % 2;
+			if ( shadowLight >= 0 ) {
+				state.pipeline = engineShadowPipeline;
+				state.bindings = { engineShadowBindings[material] };
+			} else {
+				state.pipeline = models[object.model].likeEngine.pipeline;
+				state.bindings = { engineSceneBindings, models[object.model].likeEngine.bindings[material] };
+			}
+			view.commandList->setGraphicsState( state );
+		}
+		view.commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( object.mesh->numIndexes ).setStartIndexLocation( object.mesh->firstIndex )
+											.setStartInstanceLocation( (uint32_t)( MAX_IN_PASS * ( pass + 1 ) + i ) ) );
+		view.drawCalls++;
 	}
 }
 
@@ -762,17 +878,23 @@ nvrhi::ICommandList *idTestScene::Draw( idTestView &view, const testCamera_t &ca
 	commandList->beginTimerQuery( view.timers[timer] );
 	commandList->writeBuffer( viewBuffer, &constants, sizeof( constants ) );
 	commandList->writeBuffer( jointBuffer, joints, sizeof( joints ) );
+	const bool likeEngine = drawMode == DRAW_LIKE_ENGINE;
 	for ( const model_t &model : models ) {
-		if ( model.constants ) {
-			commandList->writeBuffer( model.constants, model.source.constants.data(), model.source.constants.size() * sizeof( float ) );
+		const nvrhi::BufferHandle &buffer = likeEngine ? model.likeEngine.constants : model.separate.constants;
+		if ( buffer ) {
+			commandList->writeBuffer( buffer, model.source.constants.data(), model.source.constants.size() * sizeof( float ) );
 		}
+	}
+	if ( likeEngine ) {
+		commandList->writeBuffer( engineViewBuffer, &constants, sizeof( constants ) );
+		UploadObjects( commandList );
 	}
 
 	commandList->beginMarker( "Shadows" );
 	for ( int i = 0; i < NUM_LIGHTS; i++ ) {
 		commandList->clearDepthStencilTexture( shadowMaps, nvrhi::TextureSubresourceSet( 0, 1, i, 1 ), true, 1.0f, false, 0 );
 		nvrhi::GraphicsState state;
-		state.pipeline = shadowPipeline;
+		state.pipeline = shadowPipeline;		// DrawObjects can choose others
 		state.framebuffer = shadowFramebuffers[i];
 		state.viewport.addViewportAndScissorRect( nvrhi::Viewport( (float)SHADOW_SIZE, (float)SHADOW_SIZE ) );
 		state.bindings = { shadowBindings };
@@ -819,7 +941,7 @@ nvrhi::ICommandList *idTestScene::Draw( idTestView &view, const testCamera_t &ca
 	postState.framebuffer = target;
 	postState.viewport.addViewportAndScissorRect( info.getViewport() );
 	postState.bindings = { view.tonemapBindings };
-	postState.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ) };
+	postState.vertexBuffers = { nvrhi::VertexBufferBinding().setBuffer( vertexBuffer ), nvrhi::VertexBufferBinding().setBuffer( numberBuffer ).setSlot( 1 ) };
 	postState.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
 	commandList->setGraphicsState( postState );
 	commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( screen.numIndexes ).setStartIndexLocation( screen.firstIndex ) );
