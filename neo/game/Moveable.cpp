@@ -50,7 +50,7 @@ FIELD_TABLE( idMoveable )
 	FIELD(			"clipshrink",			FIELD_INT,		"0",			"units that its collision model is smaller than the visible one" )
 	FIELD(			"density",				FIELD_FLOAT,	"0.5",			"mass per volume, used if there is no mass" )
 	FIELD(			"mass",					FIELD_FLOAT,	"",				"mass in kilograms" )
-	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.05",			"how much it resists sliding", 0.0f, 1.0f )
+	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.5",			"how much it resists sliding, from 0 for ice to 1 for rubber", 0.0f, 1.0f )
 	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.6",			"how much it bounces back", 0.0f, 1.0f )
 	FIELD(			"explode",				FIELD_BOOL,		"0",			"is destroyed when it runs out of health" )
 	FIELD(			"unbindondeath",		FIELD_BOOL,		"0",			"stops moving with another entity when it is destroyed" )
@@ -144,7 +144,7 @@ void idMoveable::Spawn( void ) {
 	// get rigid body properties
 	spawnArgs.GetFloat( "density", "0.5", density );
 	density = idMath::ClampFloat( 0.001f, 1000.0f, density );
-	spawnArgs.GetFloat( "friction", "0.05", friction );
+	spawnArgs.GetFloat( "friction", "0.5", friction );
 	friction = idMath::ClampFloat( 0.0f, 1.0f, friction );
 	spawnArgs.GetFloat( "bouncyness", "0.6", bouncyness );
 	bouncyness = idMath::ClampFloat( 0.0f, 1.0f, bouncyness );
@@ -173,6 +173,11 @@ void idMoveable::Spawn( void ) {
 
 	// setup the physics
 	physicsObj.SetSelf( this );
+	if ( cvarSystem->GetCVarBool( "physics_jolt" ) ) {
+		physicsObj.SetSimulated( true );
+	} else {
+		friction *= 0.1f;			// a different unit, see SetSimulated
+	}
 	physicsObj.SetClipModel( new idClipModel( trm ), density );
 	physicsObj.GetClipModel()->SetMaterial( GetRenderModelMaterial() );
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );

@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SaveGame.h"
 #include "physics/Clip.h"
 #include "physics/Push.h"
+#include "physics/RigidBodySimulation.h"
 #include "script/ScriptSystem.h"
 #include "ai/AAS.h"
 #include "anim/Anim.h"
@@ -238,6 +239,7 @@ public:
 
 	idClip					clip;					// collision detection
 	idPush					push;					// geometric pushing
+	idRigidBodySimulation	rigidBodySimulation;	// moves the rigid bodies
 	idPVS					pvs;					// potential visible set
 
 	idTestModel *			testmodel;				// for development testing of models

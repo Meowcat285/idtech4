@@ -54,6 +54,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "cm/CollisionModel_local.h"
 #include "cm/CollisionModel_jolt.h"
+#include "cm/PhysicsWorld.h"
 
 idCVar physics_jolt( "physics_jolt", "1", CVAR_GAME | CVAR_BOOL, "use Jolt Physics for collision detection and rigid bodies instead of the original code. Load the map again after changing it" );
 
@@ -907,6 +908,29 @@ bool idCollisionModelManagerLocal::SetupJoltTarget( cmHandle_t model, const idVe
 		target.material = NULL;
 	}
 	return true;
+}
+
+/*
+================
+idCollisionModelManagerLocal::GetPhysicsModel
+================
+*/
+const struct joltModel_s *idCollisionModelManagerLocal::GetPhysicsModel( cmHandle_t model ) {
+	joltTarget_t target;
+
+	if ( !SetupJoltTarget( model, vec3_origin, mat3_identity, target ) ) {
+		return NULL;
+	}
+	return target.model;
+}
+
+/*
+================
+idCollisionModelManagerLocal::AllocPhysicsWorld
+================
+*/
+idPhysicsWorld *idCollisionModelManagerLocal::AllocPhysicsWorld( void ) {
+	return Jolt_AllocPhysicsWorld();
 }
 
 /*

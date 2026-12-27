@@ -335,6 +335,9 @@ public:
 	int				Contacts( contactInfo_t *contacts, const int maxContacts, const idVec3 &start, const idVec6 &dir, const float depth,
 								const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
 								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+	// geometry for the simulation of rigid bodies
+	const struct joltModel_s *GetPhysicsModel( cmHandle_t model );
+	class idPhysicsWorld *AllocPhysicsWorld( void );
 	// test collision detection
 	void			DebugOutput( const idVec3 &origin );
 	// draw a model

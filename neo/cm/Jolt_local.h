@@ -56,6 +56,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/EstimateCollisionResponse.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Collision/ManifoldBetweenTwoFaces.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
@@ -117,7 +118,8 @@ typedef struct joltModel_s {
 // has to be called before anything else of Jolt is used
 void							Jolt_Init( void );
 
-// convex shape for a simulated body, slightly larger than the trace model. NULL if it isn't possible
-JPH::RefConst<JPH::Shape>		Jolt_ShapeForTraceModel( const idTraceModel &trm );
+// convex shape for the simulation that is larger than the trace model on all sides, by a number
+// of units. NULL if it isn't possible
+JPH::RefConst<JPH::Shape>		Jolt_ShapeForTraceModel( const idTraceModel &trm, float enlarge );
 
 #endif /* !__JOLT_LOCAL_H__ */
