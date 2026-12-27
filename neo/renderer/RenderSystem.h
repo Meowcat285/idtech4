@@ -46,7 +46,6 @@ If you have questions concerning this license or the applicable additional terms
 // These are constant once the graphics are initialized.
 typedef struct glconfig_s {
 	const char			*renderer_string;
-	const char			*api_string;			// "Vulkan" or "DirectX 12"
 	int					maxTextureSize;
 
 	// size of the picture, see also winWidth and winHeight

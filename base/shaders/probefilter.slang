@@ -35,9 +35,9 @@ import common;
 import surface;
 
 [[vk::binding( 0, 1 )]]
-TextureCube<float4>				captured : register( t0, space1 );
+TextureCube<float4>				captured;
 [[vk::binding( 128, 1 )]]
-SamplerState					capturedSampler : register( s0, space1 );
+SamplerState					capturedSampler;
 
 static const float PI = 3.14159265;
 

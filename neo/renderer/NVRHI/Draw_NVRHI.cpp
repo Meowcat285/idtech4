@@ -236,7 +236,7 @@ nvrhi::Rect RB_ViewScissor( const idScreenRect &rect ) {
 ================
 RB_CullMode
 
-The engine's front sides are clockwise, which is the default of Vulkan and DirectX 12 here
+The engine's front sides are clockwise, which is the default of NVRHI
 ================
 */
 nvrhi::RasterCullMode RB_CullMode( cullType_t cullType ) {

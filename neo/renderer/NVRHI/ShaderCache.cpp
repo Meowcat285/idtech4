@@ -37,7 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 
 	Compiled shaders on disk
 
-	The files are in shadercache/vulkan and shadercache/d3d12. The game writes them where it saves everything
+	The files are in shadercache/. The game writes them where it saves everything
 	else, and exported games also bring their own. Each one says which files it was made from, with their
 	checksums, so it's only used as long as those are the same.
 
@@ -114,8 +114,8 @@ private:
 CacheFileName
 ================
 */
-static std::string CacheFileName( bool d3d12, const std::string &name ) {
-	return std::string( "shadercache/" ) + ( d3d12 ? "d3d12/" : "vulkan/" ) + name + ".bin";
+static std::string CacheFileName( const std::string &name ) {
+	return std::string( "shadercache/" ) + name + ".bin";
 }
 
 /*
@@ -236,7 +236,7 @@ void idShaderCompiler::ReadCache() {
 	shaderFiles_t			cachedFiles;
 	compiledShaders_t		cachedShaders;
 
-	if ( !LoadCacheFile( CacheFileName( d3d12, "engine" ), data ) ) {
+	if ( !LoadCacheFile( CacheFileName( "engine" ), data ) ) {
 		return;
 	}
 	idCacheReader reader( data.data(), data.size() );
@@ -258,7 +258,7 @@ void idShaderCompiler::WriteCache() {
 	idCacheWriter writer;
 	WriteHeader( writer, GetVersion(), files );
 	WriteShaders( writer, shaders );
-	SaveCacheFile( CacheFileName( d3d12, "engine" ), writer.data );
+	SaveCacheFile( CacheFileName( "engine" ), writer.data );
 	hasNewShaders = false;
 }
 
@@ -270,12 +270,11 @@ idShaderCompiler::ReadModelCache
 bool idShaderCompiler::ReadModelCache( const char *name, shaderModel_t &model ) const {
 	std::vector<uint8_t> data;
 
-	if ( !LoadCacheFile( CacheFileName( d3d12, std::string( "materials/" ) + name ), data ) ) {
+	if ( !LoadCacheFile( CacheFileName( std::string( "materials/" ) + name ), data ) ) {
 		return false;
 	}
 	shaderModel_t cached;
 	cached.name = name;
-	cached.d3d12 = d3d12;
 
 	idCacheReader reader( data.data(), data.size() );
 	if ( !ReadHeader( reader, GetVersion() + " " + GetModelSource( name ), cached.files ) ) {
@@ -351,5 +350,5 @@ void idShaderCompiler::WriteModelCache( const shaderModel_t &model ) const {
 		writer.WriteInt( field.slot );
 	}
 	WriteShaders( writer, model.shaders );
-	SaveCacheFile( CacheFileName( d3d12, "materials/" + model.name ), writer.data );
+	SaveCacheFile( CacheFileName( "materials/" + model.name ), writer.data );
 }

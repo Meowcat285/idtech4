@@ -391,7 +391,7 @@ idStr R_GetVidModeValsString(bool addCustom)
 ==================
 R_InitGraphics
 
-Creates the window and starts Vulkan or DirectX 12 with it, by calling
+Creates the window and starts Vulkan with it, by calling
 the system specific GLimp_Init.
 
 If glConfig.isInitialized is false, no rendering can take place, but
@@ -434,7 +434,7 @@ void R_InitGraphics( void ) {
 		}
 
 		if ( i == 1 ) {
-			common->FatalError( "Can't start %s. The messages before this one say why.", renderBackend.GetApiName() );
+			common->FatalError( "Can't start Vulkan.\n%s", renderBackend.GetStartError() );
 		}
 
 		// if we failed, set everything back to "safe mode"
@@ -450,15 +450,13 @@ void R_InitGraphics( void ) {
 
 	// get our config strings
 	glConfig.renderer_string = renderBackend.GetRenderer();
-	glConfig.api_string = renderBackend.GetApiName();
 
-	// every graphics card that can start Vulkan or DirectX 12 for the engine has at least this
+	// every graphics card that can start Vulkan for the engine has at least this
 	glConfig.maxTextureSize = 16384;
 
 	glConfig.isInitialized = true;
 
 	common->Printf( "Graphics card: %s\n", glConfig.renderer_string );
-	common->Printf( "Graphics system: %s\n", glConfig.api_string );
 
 	vertexCache.Init();
 
@@ -1422,7 +1420,6 @@ static void GfxInfo_f( const idCmdArgs &args ) {
 		fsmode = "desktop-fullscreen";
 
 	common->Printf( "\nGraphics card: %s\n", glConfig.renderer_string );
-	common->Printf( "Graphics system: %s\n", glConfig.api_string );
 	common->Printf( "MODE: %d, %d x %d %s hz:", r_mode.GetInteger(), glConfig.vidWidth, glConfig.vidHeight, fsmode );
 
 	if ( glConfig.displayFrequency ) {

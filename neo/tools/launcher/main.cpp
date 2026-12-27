@@ -259,7 +259,7 @@ HasCompiledShaders
 ================
 */
 static bool HasCompiledShaders( const exportJob_t &job ) {
-	const QDir shaders( job.target + "/" + job.contentTarget + "/shadercache/vulkan" );
+	const QDir shaders( job.target + "/" + job.contentTarget + "/shadercache" );
 
 	printf( "%s", job.warnings.isEmpty() ? "" : qPrintable( job.warnings.join( '\n' ) + "\n" ) );
 	return shaders.exists( "engine.bin" ) && shaders.exists( "materials/pbr.bin" ) && shaders.exists( "materials/unlit.bin" );
