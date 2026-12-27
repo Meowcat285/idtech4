@@ -55,6 +55,8 @@ idCVar				idAsyncNetwork::clientMaxRate( "net_clientMaxRate", "128000", CVAR_SYS
 idCVar				idAsyncNetwork::serverMaxUsercmdRelay( "net_serverMaxUsercmdRelay", "5", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of usercmds from other clients the server relays to a client", 1, MAX_USERCMD_RELAY, idCmdSystem::ArgCompletion_Integer<1,MAX_USERCMD_RELAY> );
 idCVar				idAsyncNetwork::serverClientTimeout( "net_serverClientTimeout", "40", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "client time out in seconds" );
 idCVar				idAsyncNetwork::clientServerTimeout( "net_clientServerTimeout", "40", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "server time out in seconds" );
+idCVar				idAsyncNetwork::clientConnectTimeout( "net_clientConnectTimeout", "30", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "seconds until the client gives up if a server doesn't answer, 0 = never" );
+idCVar				idAsyncNetwork::showMessages( "net_showMessages", "1", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "show message boxes about connections. A game that shows the reason itself can turn them off" );
 idCVar				idAsyncNetwork::serverDrawClient( "net_serverDrawClient", "-1", CVAR_SYSTEM | CVAR_INTEGER, "number of client for which to draw view on server" );
 idCVar				idAsyncNetwork::clientPrediction( "net_clientPrediction", "16", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "additional client side prediction in milliseconds" );
 idCVar				idAsyncNetwork::clientMaxPrediction( "net_clientMaxPrediction", "1000", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of milliseconds a client can predict ahead of server." );
@@ -149,7 +151,7 @@ idAsyncNetwork::Shutdown
 ==================
 */
 void idAsyncNetwork::Shutdown( void ) {
-	client.serverList.Shutdown();
+	client.serverList.Clear();
 	client.DisconnectFromServer();
 	client.ClearServers();
 	client.ClosePort();
@@ -413,7 +415,7 @@ void idAsyncNetwork::Kick_f( const idCmdArgs &args ) {
 		return;
 	}
 
-	server.DropClient( iclient, "#str_07134" );
+	server.DropClient( iclient, "#str_07134", CONNECTION_KICKED );
 }
 
 /*

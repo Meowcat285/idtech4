@@ -119,6 +119,8 @@ public:
 	static idCVar			serverMaxUsercmdRelay;			// maximum number of usercmds relayed to other clients
 	static idCVar			serverClientTimeout;			// time out in seconds for connected clients
 	static idCVar			clientServerTimeout;			// time out in seconds for server
+	static idCVar			clientConnectTimeout;			// the same while it hasn't answered yet
+	static idCVar			showMessages;					// message boxes of the engine about connections
 	static idCVar			serverDrawClient;				// the server draws the view of this client
 	static idCVar			clientPrediction;				// how many additional milliseconds the clients runs ahead
 	static idCVar			clientMaxPrediction;			// max milliseconds into the future a client can run prediction

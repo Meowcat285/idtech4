@@ -332,7 +332,7 @@ extern idGameEdit *				gameEdit;
 ===============================================================================
 */
 
-const int GAME_API_VERSION		= 15;
+const int GAME_API_VERSION		= 16;
 
 typedef struct {
 

@@ -29,100 +29,61 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SERVERSCAN_H__
 #define __SERVERSCAN_H__
 
-#include "ui/UserInterface.h"
-
 /*
 ===============================================================================
 
-	Scan for servers on the LAN
-	Update a listDef GUI through usage of idListGUI class
+	Finds servers in the local network, and asks single ones for their details.
+	idAsyncClient sends and receives the packets. What a list of servers looks
+	like is up to the game.
 
 ===============================================================================
 */
 
-// the menu gui uses a hard-coded control type to display a list of network games
 typedef struct {
 	netadr_t	adr;
-	idDict		serverInfo;
+	idStr		address;					// adr as text
+	idDict		serverInfo;					// cvars with CVAR_SERVERINFO, from the server and so not to be trusted
 	int			ping;
 	int			clients;
-	char		nickname[ MAX_NICKLEN ][ MAX_ASYNC_CLIENTS ];
+	char		nickname[ MAX_ASYNC_CLIENTS ][ MAX_NICKLEN ];
 	short		pings[ MAX_ASYNC_CLIENTS ];
 	int			rate[ MAX_ASYNC_CLIENTS ];
 	int			challenge;
 } networkServer_t;
 
-typedef enum {
-	SORT_PING,
-	SORT_SERVERNAME,
-	SORT_PLAYERS,
-	SORT_GAMETYPE,
-	SORT_MAP,
-	SORT_GAME
-} serverSort_t;
-
 class idServerScan : public idList<networkServer_t> {
 public:
 						idServerScan( );
 
+						// adds or updates a server and returns its number, or -1 if nobody asked for it
 	int					InfoResponse( networkServer_t &server );
 
-	// clear
 	void				Clear( );
 
-	// called each game frame. Updates the scanner state, takes care of ongoing scans
+						// called each frame, ends searches after a while
 	void				RunFrame( );
 
-	typedef enum {
-		IDLE = 0,
-		LAN_SCAN
-	} scan_state_t;
+						// true while answers can still arrive
+	bool				IsSearching( ) const { return searches.Num() > 0; }
 
-	scan_state_t		GetState() { return scan_state; }
-	void				SetState( scan_state_t );
-
-	bool				GetBestPing( networkServer_t &serv );
-
-						// prepare for a LAN scan. idAsyncClient does the network job (UDP broadcast), we do the storage
-	void				SetupLANScan( );
-
-	void				GUIConfig( idUserInterface *pGUI, const char *name );
-						// update the GUI fields with information about the currently selected server
-	void				GUIUpdateSelected( void );
-
-	void				Shutdown( );
-
-	void				ApplyFilter( );
-
-						// there is an internal toggle, call twice with same sort to switch
-	void				SetSorting( serverSort_t sort );
-
-	int					GetChallenge( );
+						// both return the challenge to send with the question
+	int					StartLANScan( );			// also clears the list
+	int					StartQuery( );				// for a single server
 
 private:
-	static const int	REPLY_TIMEOUT		= 999;		// how long should we wait for a reply from a game server
+	static const int	REPLY_TIMEOUT		= 2000;		// milliseconds to wait for answers
+	static const int	MAX_SERVERS			= 512;
+	static const int	MAX_SEARCHES		= 64;
 
-	scan_state_t		scan_state;
+	typedef struct {
+		int				challenge;
+		int				startTime;
+	} search_t;
 
-	int					lan_pingtime;	// holds the time of LAN scan
+	idList<search_t>	searches;
+	int					lastChallenge;
 
-	idUserInterface		*m_pGUI;
-	idListGUI *			listGUI;
-
-	serverSort_t		m_sort;
-	bool				m_sortAscending;
-	idList<int>			m_sortedServers;	// use ascending for the walking order
-
-	idStr				screenshot;
-	int					challenge;			// challenge for current scan
-
-private:
-	void				LocalClear( );		// we need to clear some internal data as well
-
-	void				GUIAdd( int id, const networkServer_t server );
-	bool				IsFiltered( const networkServer_t server );
-
-	static int			Cmp( const int *a, const int *b );
+	int					StartSearch( );
 };
 
 #endif /* !__SERVERSCAN_H__ */

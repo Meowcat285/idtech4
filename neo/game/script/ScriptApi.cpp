@@ -866,6 +866,7 @@ void Script_RegisterApi( asIScriptEngine *engine ) {
 	RegisterDict( engine );
 	RegisterFunctions( engine );
 	Script_RegisterConsoleApi( engine );
+	Script_RegisterServerApi( engine );
 }
 
 /*
