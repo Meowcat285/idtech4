@@ -62,6 +62,10 @@ public struct Model : IMaterialModel {
 	[Range( 0.0, 1.0 )]
 	public float				metallic = 0.0;
 
+	[Help( "Darker in cracks and corners, where less light from everywhere gets in. Only the red channel" )]
+	[DataImage( "_white" )]
+	public Texture2D<float4>	occlusionMap;
+
 	[Help( "Where the surface glows" )]
 	[ColorImage( "_white" )]
 	public Texture2D<float4>	emissiveMap;
@@ -83,6 +87,7 @@ public struct Model : IMaterialModel {
 		surface.normal = pixel.SampleNormal( normalMap, normalStrength );
 		surface.roughness = saturate( roughness * roughnessMetallic.g );
 		surface.metallic = saturate( metallic * roughnessMetallic.b );
+		surface.occlusion = pixel.Sample( occlusionMap ).r;
 		surface.emissive = pixel.Sample( emissiveMap ).rgb * emissiveColor * emissiveStrength;
 	}
 };

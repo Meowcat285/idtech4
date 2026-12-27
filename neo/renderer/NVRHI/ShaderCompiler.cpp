@@ -332,7 +332,7 @@ engine's modules each time
 */
 bool idShaderCompiler::CompileEngineModules( std::string &error ) {
 	// in this order, because each one can import those before it
-	static const char *names[] = { "common", "shadow", "material", "materialpass" };
+	static const char *names[] = { "common", "shadow", "probe", "material", "materialpass" };
 
 	if ( !compiledModules.empty() ) {
 		return true;

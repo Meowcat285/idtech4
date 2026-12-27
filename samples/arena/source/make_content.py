@@ -74,7 +74,7 @@ def MakeLevel():
 	for x in ( -1, 1 ):
 		for y in ( -1, 1 ):
 			entities.append( ( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), { "light_radius": "520 520 420", "_color": "0.56 0.6 0.68" } ) )
-	entities.append( ( "light", "ambient", ( 0, 0, 144 ), { "light_radius": "900 900 500", "_color": "0.2 0.2 0.24", "texture": "lights/ambient" } ) )
+	entities.append( ( "env_probe", "probe", ( 0, 0, height / 2 ), { "probe_radius": "%g %g %g" % ( size, size, height / 2 ), "probe_center": "0 0 20", "probe_strength": 2 } ) )
 
 	os.makedirs( os.path.join( CONTENT, "maps" ), exist_ok=True )
 	with open( os.path.join( CONTENT, "maps", "arena.level" ), "w", newline="\n" ) as f:
