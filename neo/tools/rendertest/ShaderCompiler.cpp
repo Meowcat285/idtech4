@@ -90,12 +90,11 @@ std::string materialModel_t::Describe() const {
 idShaderCompiler::Init
 ================
 */
-bool idShaderCompiler::Init( const std::string &engine, const std::string &project, bool useD3D12, std::string &error ) {
+bool idShaderCompiler::Init( const std::string &engine, const std::string &project, std::string &error ) {
 	const double start = Milliseconds();
 
 	engineDirectory = engine;
 	projectDirectory = project;
-	d3d12 = useD3D12;
 
 	if ( SLANG_FAILED( slang::createGlobalSession( global.writeRef() ) ) ) {
 		return SetError( error, "The Slang compiler doesn't start.", NULL );
@@ -124,8 +123,8 @@ idShaderCompiler::CreateSession
 */
 bool idShaderCompiler::CreateSession( ComPtr<slang::ISession> &session, std::string &error ) {
 	slang::TargetDesc target;
-	target.format = d3d12 ? SLANG_DXIL : SLANG_SPIRV;
-	target.profile = global->findProfile( d3d12 ? "sm_6_2" : "spirv_1_5" );
+	target.format = SLANG_SPIRV;
+	target.profile = global->findProfile( "spirv_1_5" );
 
 	// otherwise every entry point is called "main" in Vulkan
 	slang::CompilerOptionEntry option;
@@ -254,8 +253,7 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, materialModel_t
 
 	slang::VariableLayoutReflection *	element = block->getElementVarLayout();
 	slang::TypeLayoutReflection *		type = element->getTypeLayout();
-	// DirectX counts textures and samplers separately, Vulkan counts everything together
-	const int firstBinding = d3d12 ? 0 : (int)element->getOffset( slang::ParameterCategory::DescriptorTableSlot );
+	const int firstBinding = (int)element->getOffset( slang::ParameterCategory::DescriptorTableSlot );
 
 	model.constants.resize( ( type->getSize() + 15 ) / 16 * 4 );
 	for ( unsigned int i = 0; i < type->getFieldCount(); i++ ) {
@@ -279,13 +277,11 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, materialModel_t
 		switch ( variable->getTypeLayout()->getKind() ) {
 			case slang::TypeReflection::Kind::Resource:
 				field.type = FIELD_TEXTURE;
-				field.slot = d3d12 ? (int)variable->getOffset( slang::ParameterCategory::ShaderResource )
-									: firstBinding + (int)variable->getOffset( slang::ParameterCategory::DescriptorTableSlot );
+				field.slot = firstBinding + (int)variable->getOffset( slang::ParameterCategory::DescriptorTableSlot );
 				break;
 			case slang::TypeReflection::Kind::SamplerState:
 				field.type = FIELD_SAMPLER;
-				field.slot = d3d12 ? (int)variable->getOffset( slang::ParameterCategory::SamplerState )
-									: firstBinding + (int)variable->getOffset( slang::ParameterCategory::DescriptorTableSlot );
+				field.slot = firstBinding + (int)variable->getOffset( slang::ParameterCategory::DescriptorTableSlot );
 				break;
 			case slang::TypeReflection::Kind::Scalar:
 			case slang::TypeReflection::Kind::Vector: {

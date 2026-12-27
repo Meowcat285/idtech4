@@ -121,24 +121,20 @@ jobs:
       if: github.ref == 'refs/heads/master'
       run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
     - name: Self test
-      # with Microsoft's software renderer
-      run: |
-        export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
-        build/rendertest-release/rendertest.exe --api d3d12 --software --validation --selftest selftest
-      timeout-minutes: 5
-    - name: Self test with Vulkan
       # with the Vulkan loader and software renderer that come with Edge
       run: |
         export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
         EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
         cp "$EDGE/vulkan-1.dll" build/rendertest-release/
         export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
-        build/rendertest-release/rendertest.exe --api vulkan --validation --selftest selftest/vulkan
+        build/rendertest-release/rendertest.exe --validation --selftest selftest
       timeout-minutes: 5
     - name: Broken driver test
       run: |
         export PATH="$(cygpath -u "$(ls -d "$PWD"/build/qt/*/bin | head -1)"):$PATH"
-        run() { timeout 60 build/rendertest-release/rendertest.exe --api d3d12 --software --simulate $1 --measure 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
+        EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
+        export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
+        run() { timeout 60 build/rendertest-release/rendertest.exe --simulate $1 --measure 2>&1 | tee broken.txt || true; grep -q "$2" broken.txt; }
         run no-timings "GPU time not available"
         run gpu-hang "didn't finish a frame in 10 seconds"
         run stuck-call 'STUCK: "record the frame"'
