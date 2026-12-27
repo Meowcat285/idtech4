@@ -1,0 +1,15 @@
+level {
+	version	1
+	settings {
+		spawnclass	RelayMap
+	}
+	section start {
+		id	ea2b2676c28c0db2
+	}
+	section hall {
+		id	fab06702d8b59841
+	}
+	section relay {
+		id	b1747cb8fcf11e5a
+	}
+}

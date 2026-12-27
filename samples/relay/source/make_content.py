@@ -10,6 +10,7 @@ The results are checked in, so this is only needed to change them:
 Compile the map again afterwards, see the README of the sample.
 """
 
+import hashlib
 import os
 import wave
 
@@ -159,18 +160,40 @@ class Entity:
 			normal = [ 0, 0, 0 ]
 			normal[ axis ] = sign
 			dist = -( maxs[ axis ] - o[ axis ] ) if sign > 0 else ( mins[ axis ] - o[ axis ] )
-			lines.append( "( %d %d %d %g ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) \"%s\" 0 0 0" % ( *normal, dist, faces.get( name, material ) ) )
+			lines.append( "%d %d %d %g 0.0078125 0 0 0 0.0078125 0 %s" % ( *normal, dist, faces.get( name, material ) ) )
 		self.brushes.append( lines )
 
-	def Write( self, f ):
-		f.write( "{\n" )
-		for key, value in self.keys.items():
-			f.write( "\"%s\" \"%s\"\n" % ( key, value ) )
+	def WriteBrushes( self, f, path, indent ):
 		for i, lines in enumerate( self.brushes ):
-			f.write( "// primitive %d\n{\n brushDef3\n {\n" % i )
+			f.write( indent + "brush {\n" )
+			f.write( indent + "\tid\t%s\n" % MakeId( path, "brush", i ) )
 			for line in lines:
-				f.write( "  %s\n" % line )
-			f.write( " }\n}\n" )
+				f.write( indent + "\tside\t%s\n" % line )
+			f.write( indent + "}\n" )
+
+	def Write( self, f, path ):
+		name = self.keys[ "name" ]
+		f.write( "\tentity %s {\n" % name )
+		f.write( "\t\tid\t%s\n" % MakeId( path, name ) )
+		for key, value in self.keys.items():
+			if key != "name":
+				f.write( "\t\t%s\t%s\n" % ( key, value ) )
+		self.WriteBrushes( f, path + "/" + name, "\t\t" )
+		f.write( "\t}\n" )
+
+
+def MakeId( *names ):
+	"""the ids stay the same when the script runs again, and start with a letter so they are never read as a number"""
+	number = int( hashlib.md5( "/".join( str( name ) for name in names ).encode() ).hexdigest()[ :16 ], 16 )
+	return "%016x" % ( number | 0xa << 60 )
+
+
+def WriteSection( name, world, entities ):
+	with open( Path( "maps/relay/%s.section" % name ), "w", newline="\n" ) as f:
+		f.write( "section %s {\n\tversion\t1\n" % name )
+		world.WriteBrushes( f, name, "\t" )
+		for entity in entities:
+			entity.Write( f, name )
 		f.write( "}\n" )
 
 
@@ -208,17 +231,15 @@ def Core( number, origin ):
 
 
 def MakeMap():
-	world = Entity( "worldspawn", spawnclass="RelayMap" )
-	entities = [ world ]
-
+	# every room is a section of the level
 	# the rooms touch at their walls, so both walls together are 32 thick
-	Room( world, ( -256, -256, 0 ), ( 256, 256, 192 ), doorNorth=True )
-	Room( world, ( -384, 288, 0 ), ( 384, 928, 288 ), doorNorth=True, doorSouth=True )
-	Room( world, ( -192, 960, 0 ), ( 192, 1344, 256 ), doorSouth=True )
-	for y in ( 272, 944 ):
+	def Portal( world, y ):
 		world.Box( ( -48, y - 2, 0 ), ( 48, y + 2, 112 ), NODRAW, south=PORTAL )
 
 	# first room: crates and the first core behind them
+	world = Entity( "worldspawn" )
+	entities = []
+	Room( world, ( -256, -256, 0 ), ( 256, 256, 192 ), doorNorth=True )
 	entities.append( Entity( "info_player_start", "start", ( 0, -192, 8 ), angle=90 ) )
 	world.Box( ( -216, 40, 0 ), ( -152, 104, 64 ), METAL )
 	world.Box( ( -216, 112, 0 ), ( -168, 160, 48 ), METAL )
@@ -227,7 +248,14 @@ def MakeMap():
 	entities.append( Light( "start_light", ( 0, 0, 160 ), ( 420, 420, 260 ), "0.5 0.53 0.6" ) )
 	world.Box( ( -32, -32, 184 ), ( 32, 32, 192 ), METAL, bottom=LAMP )
 
+	WriteSection( "start", world, entities )
+
 	# second room: steps to the second core
+	world = Entity( "worldspawn" )
+	entities = []
+	Room( world, ( -384, 288, 0 ), ( 384, 928, 288 ), doorNorth=True, doorSouth=True )
+	Portal( world, 272 )
+	Portal( world, 944 )
 	for i in range( 5 ):
 		world.Box( ( 256, 400 + i * 72, 0 ), ( 384, 472 + i * 72, 16 + i * 16 ), METAL )
 	entities += Core( 2, ( 320, 724, 116 ) )
@@ -254,7 +282,12 @@ def MakeMap():
 	# a bit of light everywhere, so the shadows aren't black
 	entities.append( Light( "ambient", ( 0, 544, 144 ), ( 640, 1100, 420 ), "0.05 0.055 0.07", texture="lights/ambient" ) )
 
+	WriteSection( "hall", world, entities )
+
 	# last room: the relay
+	world = Entity( "worldspawn" )
+	entities = []
+	Room( world, ( -192, 960, 0 ), ( 192, 1344, 256 ), doorSouth=True )
 	world.Box( ( -64, 1120, 0 ), ( 64, 1248, 16 ), METAL )
 	world.Box( ( -16, 1168, 16 ), ( 16, 1200, 160 ), METAL )
 	ring = Entity( "func_rotating", "ring", ( 0, 1184, 184 ), model="ring", speed=90 )
@@ -268,11 +301,13 @@ def MakeMap():
 	finish.Box( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )
 	entities.append( finish )
 
-	with open( Path( "maps/relay.map" ), "w" ) as f:
-		f.write( "Version 2\n" )
-		for i, entity in enumerate( entities ):
-			f.write( "// entity %d\n" % i )
-			entity.Write( f )
+	WriteSection( "relay", world, entities )
+
+	with open( Path( "maps/relay.level" ), "w", newline="\n" ) as f:
+		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tRelayMap\n\t}\n" )
+		for name in ( "start", "hall", "relay" ):
+			f.write( "\tsection %s {\n\t\tid\t%s\n\t}\n" % ( name, MakeId( name ) ) )
+		f.write( "}\n" )
 
 
 MakeTextures()

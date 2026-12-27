@@ -23,4 +23,4 @@ To see that it's the same at other rates, start it with
 | --- | --- |
 | `content/maps/physics.as` | starts everything and prints the results |
 | `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
-| `source/make_map.py` | makes the map. Run `mapcompiler /path/to/samples/physics physics` after changing something |
+| `source/make_map.py` | makes the level. Run `mapcompiler /path/to/samples/physics physics` after changing something |

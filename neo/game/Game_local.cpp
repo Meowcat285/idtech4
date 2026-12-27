@@ -378,7 +378,7 @@ void idGameLocal::Shutdown( void ) {
 
 	scriptSystem.Shutdown();
 
-	// delete the .map file
+	// delete the level
 	delete mapFile;
 	mapFile = NULL;
 
@@ -836,12 +836,12 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	InitAsyncNetwork();
 
 	if ( !sameMap || ( mapFile && mapFile->NeedsReload() ) ) {
-		// load the .map file
+		// load the .level file and its sections
 		if ( mapFile ) {
 			delete mapFile;
 		}
 		mapFile = new idMapFile;
-		if ( !mapFile->Parse( idStr( mapName ) + ".map" ) ) {
+		if ( !mapFile->Parse( mapName ) ) {
 			delete mapFile;
 			mapFile = NULL;
 			Error( "Couldn't load %s", mapName );

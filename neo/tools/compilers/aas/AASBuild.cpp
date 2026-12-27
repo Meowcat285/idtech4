@@ -657,7 +657,7 @@ bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings ) {
 	aasSettings = settings;
 
 	name = fileName;
-	name.SetFileExtension( "map" );
+	name.SetFileExtension( "level" );
 
 	mapFile = new idMapFile;
 	if ( !mapFile->Parse( name ) ) {
@@ -686,7 +686,7 @@ bool idAASBuild::Build( const idStr &fileName, const idAASSettings *settings ) {
 	// merge as many brushes as possible before expansion
 	brushList.Merge( MergeAllowed );
 
-	// if there is a .proc file newer than the .map file
+	// if there is a .proc file newer than the level
 	if ( LoadProcBSP( fileName, mapFile->GetFileTime() ) ) {
 		ClipBrushSidesWithProcBSP( brushList );
 		DeleteProcBSP();
@@ -805,7 +805,7 @@ bool idAASBuild::BuildReachability( const idStr &fileName, const idAASSettings *
 	aasSettings = settings;
 
 	name = fileName;
-	name.SetFileExtension( "map" );
+	name.SetFileExtension( "level" );
 
 	mapFile = new idMapFile;
 	if ( !mapFile->Parse( name ) ) {
@@ -981,10 +981,10 @@ void RunAASDir_f( const idCmdArgs &args ) {
 		common->Error( "Unable to find entityDef for 'aas_types'" );
 	}
 
-	// scan for .map files
-	mapFiles = fileSystem->ListFiles( idStr("maps/") + args.Argv(1), ".map" );
+	// scan for levels
+	mapFiles = fileSystem->ListFiles( idStr("maps/") + args.Argv(1), ".level" );
 
-	// create AAS files for all the .map files
+	// create AAS files for all the levels
 	for ( i = 0; i < mapFiles->GetNumFiles(); i++ ) {
 		if ( i ) {
 			common->Printf( "=======================================================\n" );

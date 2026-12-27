@@ -102,7 +102,7 @@ it the place for default settings and key bindings of the game.
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
 | `decls/` | `.decl` files with decls of the types that scripts add |
 | `script/` | scripts |
-| `maps/` | maps and their scripts |
+| `maps/` | [levels](./Levels.md) and their scripts |
 | `guis/` | GUIs |
 | `strings/` | translated texts |
 
@@ -141,23 +141,25 @@ entityDef player {
 
 The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::inventory_<item>`.
 
-## Maps
+## Levels
 
-The engine loads compiled maps. `mapcompiler` compiles them, which has to be done after every change to
+[Levels.md](./Levels.md) describes the files of a level.
+
+The engine loads compiled levels. `mapcompiler` compiles them, which has to be done after every change to
 the geometry or lights:
 
 `mapcompiler /path/to/MyGame start`
 
 It's a program for the command line. It comes with the packages, or `./build.py mapcompiler` builds it into
-`build/release/`. Several maps can be compiled at once, and `mapcompiler --help` shows the options.
+`build/release/`. Several levels can be compiled at once, and `mapcompiler --help` shows the options.
 
-For `maps/start.map` it writes these files next to it:
+For `maps/start.level` it writes these files next to it:
 
 | File | |
 | --- | --- |
 | `start.proc` | geometry and precomputed shadows |
 | `start.cm` | collision |
-| `start.aas_*` | navigation for AI, only if the map has entities that use it |
-| `start.lin` | the way out of the map if it has a leak. The map isn't compiled then |
+| `start.aas_*` | navigation for AI, only if the level has entities that use it |
+| `start.lin` | the way out of the level if it has a leak. The level isn't compiled then |
 
-The exit code is 0 if all maps were compiled. A leak, a missing map or any other error makes it 1.
+The exit code is 0 if all levels were compiled. A leak, a missing level or any other error makes it 1.
