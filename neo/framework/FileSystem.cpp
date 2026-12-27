@@ -36,10 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 
-#ifdef ID_ENABLE_CURL
-	#include <curl/curl.h>
-#endif
-
 #include "idlib/hashing/MD4.h"
 #include "framework/Licensee.h"
 #include "framework/Unzip.h"
@@ -131,8 +127,7 @@ config path and save path of the project
 content folder of the project
 "base" in config path, save path, dev path, base path and cd path
 
-In each of them the directory is searched before its zip files. Downloaded files are
-written to the save path of the project.
+In each of them the directory is searched before its zip files.
 
 The filesystem can be safely shutdown and reinitialized with different
 basedir / cddir / game combinations, but all other subsystems that rely on it
@@ -157,89 +152,6 @@ is stored all lowercase.
 
 
 
-// define to fix special-cases for GetPackStatus so that files that shipped in
-// the wrong place for Doom 3 don't break pure servers.
-#define DOOM3_PURE_SPECIAL_CASES
-
-typedef bool (*pureExclusionFunc_t)( const struct pureExclusion_s &excl, int l, const idStr &name );
-
-typedef struct pureExclusion_s {
-	int					nameLen;
-	int					extLen;
-	const char *		name;
-	const char *		ext;
-	pureExclusionFunc_t	func;
-} pureExclusion_t;
-
-bool excludeExtension( const pureExclusion_t &excl, int l, const idStr &name ) {
-	if ( l > excl.extLen && !idStr::Icmp( name.c_str() + l - excl.extLen, excl.ext ) ) {
-		return true;
-	}
-	return false;
-}
-
-bool excludePathPrefixAndExtension( const pureExclusion_t &excl, int l, const idStr &name ) {
-	if ( l > excl.nameLen && !idStr::Icmp( name.c_str() + l - excl.extLen, excl.ext ) && !name.IcmpPrefixPath( excl.name ) ) {
-		return true;
-	}
-	return false;
-}
-
-bool excludeFullName( const pureExclusion_t &excl, int l, const idStr &name ) {
-	if ( l == excl.nameLen && !name.Icmp( excl.name ) ) {
-		return true;
-	}
-	return false;
-}
-
-static pureExclusion_t pureExclusions[] = {
-	{ 0,	0,	NULL,											"/",		excludeExtension },
-	{ 0,	0,	NULL,											"\\",		excludeExtension },
-	{ 0,	0,	NULL,											".pda",		excludeExtension },
-	{ 0,	0,	NULL,											".gui",		excludeExtension },
-	{ 0,	0,	NULL,											".pd",		excludeExtension },
-	{ 0,	0,	NULL,											".lang",	excludeExtension },
-	{ 0,	0,	"sound/VO",										".ogg",		excludePathPrefixAndExtension },
-	{ 0,	0,	"sound/VO",										".wav",		excludePathPrefixAndExtension },
-#if	defined DOOM3_PURE_SPECIAL_CASES
-	// add any special-case files or paths for pure servers here
-	{ 0,	0,	"sound/ed/marscity/vo_intro_cutscene.ogg",		NULL,		excludeFullName },
-	{ 0,	0,	"sound/weapons/soulcube/energize_01.ogg",		NULL,		excludeFullName },
-	{ 0,	0,	"sound/xian/creepy/vocal_fx",					".ogg",		excludePathPrefixAndExtension },
-	{ 0,	0,	"sound/xian/creepy/vocal_fx",					".wav",		excludePathPrefixAndExtension },
-	{ 0,	0,	"sound/feedback",								".ogg",		excludePathPrefixAndExtension },
-	{ 0,	0,	"sound/feedback",								".wav",		excludePathPrefixAndExtension },
-	{ 0,	0,	"guis/assets/mainmenu/chnote.tga",				NULL,		excludeFullName },
-	{ 0,	0,	"sound/levels/alphalabs2/uac_better_place.ogg",	NULL,		excludeFullName },
-	{ 0,	0,	"textures/bigchars.tga",						NULL,		excludeFullName },
-	{ 0,	0,	"dds/textures/bigchars.dds",					NULL,		excludeFullName },
-	{ 0,	0,	"fonts",										".tga",		excludePathPrefixAndExtension },
-	{ 0,	0,	"dds/fonts",									".dds",		excludePathPrefixAndExtension },
-	{ 0,	0,	"default.cfg",									NULL,		excludeFullName },
-	// russian zpak001.pk4
-	{ 0,	0,  "fonts",										".dat",		excludePathPrefixAndExtension },
-	{ 0,	0,	"guis/temp.guied",								NULL,		excludeFullName },
-#endif
-	{ 0,	0,	NULL,											NULL,		NULL }
-};
-
-// ensures that lengths for pure exclusions are correct
-class idInitExclusions {
-public:
-	idInitExclusions() {
-		for ( int i = 0; pureExclusions[i].func != NULL; i++ ) {
-			if ( pureExclusions[i].name ) {
-				pureExclusions[i].nameLen = idStr::Length( pureExclusions[i].name );
-			}
-			if ( pureExclusions[i].ext ) {
-				pureExclusions[i].extLen = idStr::Length( pureExclusions[i].ext );
-			}
-		}
-	}
-};
-
-static idInitExclusions	initExclusions;
-
 #define MAX_ZIPPED_FILE_NAME	2048
 #define FILE_HASH_SIZE			1024
 
@@ -248,13 +160,6 @@ typedef struct fileInPack_s {
 	ZPOS64_T			pos;						// file info position in zip
 	struct fileInPack_s * next;						// next file in the hash
 } fileInPack_t;
-
-typedef enum {
-	PURE_UNKNOWN = 0,	// need to run the pak through GetPackStatus
-	PURE_NEUTRAL,	// neutral regarding pureness. gets in the pure list if referenced
-	PURE_ALWAYS,	// always referenced - for pak* named files, unless NEVER
-	PURE_NEVER		// VO paks. may be referenced, won't be in the pure lists
-} pureStatus_t;
 
 typedef struct {
 	idList<int>			depends;
@@ -266,13 +171,9 @@ typedef struct {
 	unzFile				handle;
 	int					checksum;
 	int					numfiles;
-	int					length;
-	bool				referenced;
 	bool				addon;						// this is an addon pack - addon_search tells if it's 'active'
 	bool				addon_search;				// is in the search list
 	addonInfo_t			*addon_info;
-	pureStatus_t		pureStatus;
-	bool				isNew;						// for downloaded paks
 	fileInPack_t		*hashTable[FILE_HASH_SIZE];
 	fileInPack_t		*buildBuffer;
 } pack_t;
@@ -291,7 +192,6 @@ typedef struct searchpath_s {
 // search flags when opening a file
 #define FSFLAG_SEARCH_DIRS		( 1 << 0 )
 #define FSFLAG_SEARCH_PAKS		( 1 << 1 )
-#define FSFLAG_PURE_NOREF		( 1 << 2 )
 #define FSFLAG_SEARCH_ADDONS	( 1 << 4 )
 
 // 3 search path (fs_savepath fs_basepath fs_cdpath)
@@ -334,11 +234,6 @@ public:
 	virtual const char *	BuildOSPath( const char *base, const char *game, const char *relativePath );
 	virtual void			CreateOSPath( const char *OSPath );
 	virtual bool			FileIsInPAK( const char *relativePath );
-	virtual void			UpdatePureServerChecksums( void );
-	virtual fsPureReply_t	SetPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], int missingChecksums[ MAX_PURE_PAKS ] );
-	virtual void			GetPureServerChecksums( int checksums[ MAX_PURE_PAKS ] );
-	virtual void			SetRestartChecksums( const int pureChecksums[ MAX_PURE_PAKS ] );
-	virtual	void			ClearPureChecksums( void );
 	virtual int				ReadFile( const char *relativePath, void **buffer, ID_TIME_T *timestamp );
 	virtual void			FreeFile( void *buffer );
 	virtual int				WriteFile( const char *relativePath, const void *buffer, int size, const char *basePath = "fs_savepath" );
@@ -358,9 +253,6 @@ public:
 	virtual void			FindDLL( const char *basename, char dllPath[ MAX_OSPATH ] );
 	virtual void			ClearDirCache( void );
 	virtual void			CopyFile( const char *fromOSPath, const char *toOSPath );
-	virtual int				ValidateDownloadPakForChecksum( int checksum, char path[ MAX_STRING_CHARS ] );
-	virtual idFile *		MakeTemporaryFile( void );
-	virtual int				AddZipFile( const char *path );
 	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
 	virtual int				GetNumMaps();
 	virtual const idDict *	GetMapDecl( int i );
@@ -409,9 +301,6 @@ private:
 	xthreadInfo				backgroundThread;
 	bool					backgroundThread_exit;
 
-	idList<pack_t *>		serverPaks;
-	bool					loadedFileFromDir;		// set to true once a file was loaded from a directory - can't switch to pure anymore
-	idList<int>				restartChecksums;		// used during a restart to set things in right order
 	idList<int>				addonChecksums;			// list of checksums that should go to the search list directly ( for restarts )
 
 	idDEntry				dir_cache[ MAX_CACHED_DIRS ]; // fifo
@@ -442,23 +331,13 @@ private:
 							// full path for a file that is written to one of the path cvars
 	const char *			BuildWritePath( const char *relativePath, const char *basePath );
 	void					Startup( void );
-							// some files can be obtained from directories without compromising si_pure
+							// some files can come from directories even with fs_restrict
 	bool					FileAllowedFromDir( const char *path );
-							// searches all the paks, no pure check
+							// searches all the paks
 	pack_t *				GetPackForChecksum( int checksum, bool searchAddons = false );
-							// searches all the paks, no pure check
-	pack_t *				FindPakForFileChecksum( const char *relativePath, int fileChecksum, bool bReference );
 	idFile_InZip *			ReadFileFromZip( pack_t *pak, fileInPack_t *pakFile, const char *relativePath );
-	int						GetFileChecksum( idFile *file );
-	pureStatus_t			GetPackStatus( pack_t *pak );
 	addonInfo_t *			ParseAddonDef( const char *buf, const int len );
 	void					FollowAddonDependencies( pack_t *pak );
-
-#ifdef ID_ENABLE_CURL
-	static size_t			CurlWriteFunction( void *ptr, size_t size, size_t nmemb, void *stream );
-							// curl_progress_callback in curl.h
-	static int				CurlProgressFunction( void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow );
-#endif
 };
 
 idCVar	idFileSystemLocal::fs_restrict( "fs_restrict", "", CVAR_SYSTEM | CVAR_INIT | CVAR_BOOL, "" );
@@ -495,7 +374,6 @@ idFileSystemLocal::idFileSystemLocal( void ) {
 	loadStack = 0;
 	dir_cache_index = 0;
 	dir_cache_count = 0;
-	loadedFileFromDir = false;
 	memset( &backgroundThread, 0, sizeof( backgroundThread ) );
 	backgroundThread_exit = false;
 	addonPaks = NULL;
@@ -990,14 +868,6 @@ bool idFileSystemLocal::FileIsInPAK( const char *relativePath ) {
 		// is the element a pak file?
 		if ( search->pack && search->pack->hashTable[hash] ) {
 
-			// disregard if it doesn't match one of the allowed pure pak files - or is a localization file
-			if ( serverPaks.Num() ) {
-				GetPackStatus( search->pack );
-				if ( search->pack->pureStatus != PURE_NEVER && !serverPaks.Find( search->pack ) ) {
-					continue; // not on the pure server pak list
-				}
-			}
-
 			// look through all the pak file elements
 			pak = search->pack;
 			pakFile = pak->hashTable[hash];
@@ -1284,7 +1154,6 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	int				fs_numHeaderLongs;
 	int *			fs_headerLongs;
 	FILE			*f;
-	int				len;
 	int				confHash;
 	fileInPack_t	*pakFile;
 
@@ -1292,8 +1161,6 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	if ( !f ) {
 		return NULL;
 	}
-	fseek( f, 0, SEEK_END );
-	len = ftell( f );
 	fclose( f );
 
 	fs_numHeaderLongs = 0;
@@ -1315,14 +1182,9 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	pack->handle = uf;
 	pack->numfiles = gi.number_entry;
 	pack->buildBuffer = buildBuffer;
-	pack->referenced = false;
 	pack->addon = false;
 	pack->addon_search = false;
 	pack->addon_info = NULL;
-	pack->pureStatus = PURE_UNKNOWN;
-	pack->isNew = false;
-
-	pack->length = len;
 
 	unzGoToFirstFile(uf);
 	fs_headerLongs = (int *)Mem_ClearedAlloc( gi.number_entry * sizeof(int) );
@@ -1388,39 +1250,6 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 	Mem_Free( fs_headerLongs );
 
 	return pack;
-}
-
-/*
-===============
-idFileSystemLocal::AddZipFile
-adds a downloaded pak file to the list so we can work out what we have and what we still need
-the isNew flag is set to true, indicating that we cannot add this pak to the search lists without a restart
-===============
-*/
-int idFileSystemLocal::AddZipFile( const char *path ) {
-	idStr			fullpath = fs_savepath.GetString();
-	pack_t			*pak;
-	searchpath_t	*search, *last;
-
-	fullpath.AppendPath( path );
-	pak = LoadZipFile( fullpath );
-	if ( !pak ) {
-		common->Warning( "AddZipFile %s failed\n", path );
-		return 0;
-	}
-	// insert the pak at the end of the search list - temporary until we restart
-	pak->isNew = true;
-	search = new searchpath_t;
-	search->dir = NULL;
-	search->pack = pak;
-	search->next = NULL;
-	last = searchPaths;
-	while ( last->next ) {
-		last = last->next;
-	}
-	last->next = search;
-	common->Printf( "Appended pk4 %s with checksum 0x%x\n", pak->pakFilename.c_str(), pak->checksum );
-	return pak->checksum;
 }
 
 /*
@@ -1538,14 +1367,6 @@ int idFileSystemLocal::GetFileList( const char *relativePath, const idStrList &e
 			}
 		} else if ( search->pack ) {
 			// look through all the pak file elements
-
-			// exclude any extra packs if we have server paks to search
-			if ( serverPaks.Num() ) {
-				GetPackStatus( search->pack );
-				if ( search->pack->pureStatus != PURE_NEVER && !serverPaks.Find( search->pack ) ) {
-					continue; // not on the pure server pak list
-				}
-			}
 
 			pak = search->pack;
 			buildBuffer = pak->buildBuffer;
@@ -1881,7 +1702,7 @@ void idFileSystemLocal::Path_f( const idCmdArgs &args ) {
 	for ( sp = fileSystemLocal.searchPaths; sp; sp = sp->next ) {
 		if ( sp->pack ) {
 			if ( com_developer.GetBool() ) {
-				sprintf( status, "%s (%i files - 0x%x %s", sp->pack->pakFilename.c_str(), sp->pack->numfiles, sp->pack->checksum, sp->pack->referenced ? "referenced" : "not referenced" );
+				sprintf( status, "%s (%i files - 0x%x", sp->pack->pakFilename.c_str(), sp->pack->numfiles, sp->pack->checksum );
 				if ( sp->pack->addon ) {
 					status += " - addon)\n";
 				} else {
@@ -1890,13 +1711,6 @@ void idFileSystemLocal::Path_f( const idCmdArgs &args ) {
 				common->Printf( "%s", status.c_str() );
 			} else {
 				common->Printf( "%s (%i files)\n", sp->pack->pakFilename.c_str(), sp->pack->numfiles );
-			}
-			if ( fileSystemLocal.serverPaks.Num() ) {
-				if ( fileSystemLocal.serverPaks.Find( sp->pack ) ) {
-					common->Printf( "    on the pure list\n" );
-				} else {
-					common->Printf( "    not on the pure list\n" );
-				}
 			}
 		} else {
 			common->Printf( "%s/%s\n", sp->dir->path.c_str(), sp->dir->gamedir.c_str() );
@@ -2243,15 +2057,11 @@ idFileSystemLocal::Startup
 */
 void idFileSystemLocal::Startup( void ) {
 	searchpath_t	**search;
-	int				i;
 	pack_t			*pak;
 	int				addon_index;
 
 	common->Printf( "----- Initializing File System -----\n" );
 
-	if ( restartChecksums.Num() ) {
-		common->Printf( "restarting in pure mode with %d pak files\n", restartChecksums.Num() );
-	}
 	if ( addonChecksums.Num() ) {
 		common->Printf( "restarting filesystem with %d addon pak file(s) to include\n", addonChecksums.Num() );
 	}
@@ -2314,79 +2124,6 @@ void idFileSystemLocal::Startup( void ) {
 	assert( !addonChecksums.Num() );
 	addonChecksums.Clear();	// just in case
 
-	if ( restartChecksums.Num() ) {
-		search = &searchPaths;
-		while ( *search ) {
-			if ( !( *search )->pack ) {
-				search = &( ( *search )->next );
-				continue;
-			}
-			if ( ( i = restartChecksums.FindIndex( ( *search )->pack->checksum ) ) != -1 ) {
-				if ( i == 0 ) {
-					// this pak is the next one in the pure search order
-					serverPaks.Append( ( *search )->pack );
-					restartChecksums.RemoveIndex( 0 );
-					if ( !restartChecksums.Num() ) {
-						break; // early out, we're done
-					}
-					search = &( ( *search )->next );
-					continue;
-				} else {
-					// this pak will be on the pure list, but order is not right yet
-					searchpath_t	*aux;
-					aux = ( *search )->next;
-					if ( !aux ) {
-						// last of the list can't be swapped back
-						if ( fs_debug.GetBool() ) {
-							common->Printf( "found pure checksum %x at index %d, but the end of search path is reached\n", ( *search )->pack->checksum, i );
-							idStr checks;
-							checks.Clear();
-							for ( i = 0; i < serverPaks.Num(); i++ ) {
-								checks += va( "%p ", serverPaks[ i ] );
-							}
-							common->Printf( "%d pure paks - %s \n", serverPaks.Num(), checks.c_str() );
-							checks.Clear();
-							for ( i = 0; i < restartChecksums.Num(); i++ ) {
-								checks += va( "%x ", restartChecksums[ i ] );
-							}
-							common->Printf( "%d paks left - %s\n", restartChecksums.Num(), checks.c_str() );
-						}
-						common->FatalError( "Failed to restart with pure mode restrictions for server connect" );
-					}
-					// put this search path at the end of the list
-					searchpath_t *search_end;
-					search_end = ( *search )->next;
-					while ( search_end->next ) {
-						search_end = search_end->next;
-					}
-					search_end->next = *search;
-					*search = ( *search )->next;
-					search_end->next->next = NULL;
-					continue;
-				}
-			}
-			// this pak is not on the pure list
-			search = &( ( *search )->next );
-		}
-		// the list must be empty
-		if ( restartChecksums.Num() ) {
-			if ( fs_debug.GetBool() ) {
-				idStr checks;
-				checks.Clear();
-				for ( i = 0; i < serverPaks.Num(); i++ ) {
-					checks += va( "%p ", serverPaks[ i ] );
-				}
-				common->Printf( "%d pure paks - %s \n", serverPaks.Num(), checks.c_str() );
-				checks.Clear();
-				for ( i = 0; i < restartChecksums.Num(); i++ ) {
-					checks += va( "%x ", restartChecksums[ i ] );
-				}
-				common->Printf( "%d paks left - %s\n", restartChecksums.Num(), checks.c_str() );
-			}
-			common->FatalError( "Failed to restart with pure mode restrictions for server connect" );
-		}
-	}
-
 	// add our commands
 	cmdSystem->AddCommand( "dir", Dir_f, CMD_FL_SYSTEM, "lists a folder", idCmdSystem::ArgCompletion_FileName );
 	cmdSystem->AddCommand( "dirtree", DirTree_f, CMD_FL_SYSTEM, "lists a folder with subfolders" );
@@ -2396,43 +2133,6 @@ void idFileSystemLocal::Startup( void ) {
 
 	// print the current search paths
 	Path_f( idCmdArgs() );
-}
-
-/*
-=====================
-idFileSystemLocal::UpdatePureServerChecksums
-=====================
-*/
-void idFileSystemLocal::UpdatePureServerChecksums( void ) {
-	searchpath_t	*search;
-	int				i;
-	pureStatus_t	status;
-
-	serverPaks.Clear();
-	for ( search = searchPaths; search; search = search->next ) {
-		// is the element a referenced pak file?
-		if ( !search->pack ) {
-			continue;
-		}
-		status = GetPackStatus( search->pack );
-		if ( status == PURE_NEVER ) {
-			continue;
-		}
-		if ( status == PURE_NEUTRAL && !search->pack->referenced ) {
-			continue;
-		}
-		serverPaks.Append( search->pack );
-		if ( serverPaks.Num() >= MAX_PURE_PAKS ) {
-			common->FatalError( "MAX_PURE_PAKS ( %d ) exceeded\n", MAX_PURE_PAKS );
-		}
-	}
-	if ( fs_debug.GetBool() ) {
-		idStr checks;
-		for ( i = 0; i < serverPaks.Num(); i++ ) {
-			checks += va( "%x ", serverPaks[ i ]->checksum );
-		}
-		common->Printf( "set pure list - %d paks ( %s)\n", serverPaks.Num(), checks.c_str() );
-	}
 }
 
 /*
@@ -2459,210 +2159,6 @@ pack_t* idFileSystemLocal::GetPackForChecksum( int checksum, bool searchAddons )
 		}
 	}
 	return NULL;
-}
-
-/*
-===============
-idFileSystemLocal::ValidateDownloadPakForChecksum
-===============
-*/
-int idFileSystemLocal::ValidateDownloadPakForChecksum( int checksum, char path[ MAX_STRING_CHARS ] ) {
-	int			i;
-	idStrList	testList;
-	idStr		name;
-	idStr		relativePath;
-	pack_t		*pak = GetPackForChecksum( checksum );
-
-	if ( !pak ) {
-		return 0;
-	}
-
-	// validate this pak for a potential download
-	// ignore pak*.pk4 for download. those are reserved to distribution and cannot be downloaded
-	name = pak->pakFilename;
-	name.StripPath();
-	if ( strstr( name.c_str(), "pak" ) == name.c_str() ) {
-		common->DPrintf( "%s is not a donwloadable pak\n", pak->pakFilename.c_str() );
-		return 0;
-	}
-
-	// extract a path that includes the fs_game: != OSPathToRelativePath
-	testList.Append( fs_savepath.GetString() );
-	testList.Append( fs_devpath.GetString() );
-	testList.Append( fs_basepath.GetString() );
-	testList.Append( fs_cdpath.GetString() );
-	for ( i = 0; i < testList.Num(); i ++ ) {
-		if ( testList[ i ].Length() && !testList[ i ].Icmpn( pak->pakFilename, testList[ i ].Length() ) ) {
-			relativePath = pak->pakFilename.c_str() + testList[ i ].Length() + 1;
-			break;
-		}
-	}
-	if ( i == testList.Num() ) {
-		common->Warning( "idFileSystem::ValidateDownloadPak: failed to extract relative path for %s", pak->pakFilename.c_str() );
-		return 0;
-	}
-	idStr::Copynz( path, relativePath, MAX_STRING_CHARS );
-	return pak->length;
-}
-
-/*
-=====================
-idFileSystemLocal::ClearPureChecksums
-=====================
-*/
-void idFileSystemLocal::ClearPureChecksums( void ) {
-	common->DPrintf( "Cleared pure server lock\n" );
-	serverPaks.Clear();
-}
-
-/*
-=====================
-idFileSystemLocal::SetPureServerChecksums
-set the pure paks according to what the server asks
-if that's not possible, identify why and build an answer
-can be:
-  loadedFileFromDir - some files were loaded from directories instead of paks (a restart in pure pak-only is required)
-  missing/wrong checksums - some pak files would need to be installed/updated (downloaded for instance)
-  some pak files currently referenced are not referenced by the server
-  wrong order - if the pak order doesn't match, means some stuff could have been loaded from somewhere else
-server referenced files are prepended to the list if possible ( that doesn't break pureness )
-DLL:
-  the checksum of the pak containing the DLL is maintained seperately, the server can send different replies by OS
-=====================
-*/
-fsPureReply_t idFileSystemLocal::SetPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], int missingChecksums[ MAX_PURE_PAKS ] ) {
-	pack_t			*pack;
-	int				i, j, imissing;
-	bool			success = true;
-	bool			canPrepend = true;
-
-	imissing = 0;
-	missingChecksums[ 0 ] = 0;
-
-	if ( pureChecksums[ 0 ] == 0 ) {
-		ClearPureChecksums();
-		return PURE_OK;
-	}
-
-	if ( !serverPaks.Num() ) {
-		// there was no pure lockdown yet - lock to what we already have
-		UpdatePureServerChecksums();
-	}
-	i = 0; j = 0;
-	while ( pureChecksums[ i ] ) {
-		if ( j < serverPaks.Num() && serverPaks[ j ]->checksum == pureChecksums[ i ] ) {
-			canPrepend = false; // once you start matching into the list there is no prepending anymore
-			i++; j++; // the pak is matched, is in the right order, continue..
-		} else {
-			pack = GetPackForChecksum( pureChecksums[ i ], true );
-			if ( pack && pack->addon && !pack->addon_search ) {
-				// this is an addon pack, and it's not on our current search list
-				// setting success to false meaning that a restart including this addon is required
-				if ( fs_debug.GetBool() ) {
-					common->Printf( "pak %s checksumed 0x%x is on addon list. Restart required.\n", pack->pakFilename.c_str(), pack->checksum );
-				}
-				success = false;
-			}
-			if ( pack && pack->isNew ) {
-				// that's a downloaded pack, we will need to restart
-				if ( fs_debug.GetBool() ) {
-					common->Printf( "pak %s checksumed 0x%x is a newly downloaded file. Restart required.\n", pack->pakFilename.c_str(), pack->checksum );
-				}
-				success = false;
-			}
-			if ( pack ) {
-				if ( canPrepend ) {
-					// we still have a chance
-					if ( fs_debug.GetBool() ) {
-						common->Printf( "prepend pak %s checksumed 0x%x at index %d\n", pack->pakFilename.c_str(), pack->checksum, j );
-					}
-					// NOTE: there is a light possibility this adds at the end of the list if UpdatePureServerChecksums didn't set anything
-					serverPaks.Insert( pack, j );
-					i++; j++; // continue..
-				} else {
-					success = false;
-					if ( fs_debug.GetBool() ) {
-						// verbose the situation
-						if ( serverPaks.Find( pack ) ) {
-							common->Printf( "pak %s checksumed 0x%x is in the pure list at wrong index. Current index is %d, found at %d\n", pack->pakFilename.c_str(), pack->checksum, j, serverPaks.FindIndex( pack ) );
-						} else {
-							common->Printf( "pak %s checksumed 0x%x can't be added to pure list because of search order\n", pack->pakFilename.c_str(), pack->checksum );
-						}
-					}
-					i++; // advance server checksums only
-				}
-			} else {
-				// didn't find a matching checksum
-				success = false;
-				missingChecksums[ imissing++ ] = pureChecksums[ i ];
-				missingChecksums[ imissing ] = 0;
-				if ( fs_debug.GetBool() ) {
-					common->Printf( "checksum not found - 0x%x\n", pureChecksums[ i ] );
-				}
-				i++; // advance the server checksums only
-			}
-		}
-	}
-	while ( j < serverPaks.Num() ) {
-		success = false; // just in case some extra pak files are referenced at the end of our local list
-		if ( fs_debug.GetBool() ) {
-			common->Printf( "pak %s checksumed 0x%x is an extra reference at the end of local pure list\n", serverPaks[ j ]->pakFilename.c_str(), serverPaks[ j ]->checksum );
-		}
-		j++;
-	}
-
-	// we reply to missing after DLL check so it can be part of the list
-	if ( imissing ) {
-		return PURE_MISSING;
-	}
-
-	// one last check
-	if ( loadedFileFromDir ) {
-		success = false;
-		if ( fs_debug.GetBool() ) {
-			common->Printf( "SetPureServerChecksums: there are files loaded from dir\n" );
-		}
-	}
-	return ( success ? PURE_OK : PURE_RESTART );
-}
-
-/*
-=====================
-idFileSystemLocal::GetPureServerChecksums
-=====================
-*/
-void idFileSystemLocal::GetPureServerChecksums( int checksums[ MAX_PURE_PAKS ] ) {
-	int i;
-
-	for ( i = 0; i < serverPaks.Num(); i++ ) {
-		checksums[ i ] = serverPaks[ i ]->checksum;
-	}
-	checksums[ i ] = 0;
-}
-
-/*
-=====================
-idFileSystemLocal::SetRestartChecksums
-=====================
-*/
-void idFileSystemLocal::SetRestartChecksums( const int pureChecksums[ MAX_PURE_PAKS ] ) {
-	int		i;
-	pack_t	*pack;
-
-	restartChecksums.Clear();
-	i = 0;
-	while ( pureChecksums[ i ] ) {
-		pack = GetPackForChecksum( pureChecksums[ i ], true );
-		if ( !pack ) {
-			common->FatalError( "SetRestartChecksums failed: no pak for checksum 0x%x\n", pureChecksums[i] );
-		}
-		if ( pack->addon && addonChecksums.FindIndex( pack->checksum ) < 0 ) {
-			// can't mark it pure if we're not even gonna search it :-)
-			addonChecksums.Append( pack->checksum );
-		}
-		restartChecksums.Append( pureChecksums[ i ] );
-		i++;
-	}
 }
 
 /*
@@ -2766,12 +2262,9 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
 
 	gameFolder.Clear();
 
-	serverPaks.Clear();
 	if ( !reloading ) {
-		restartChecksums.Clear();
 		addonChecksums.Clear();
 	}
-	loadedFileFromDir = false;
 
 	ClearDirCache();
 
@@ -2838,12 +2331,9 @@ bool idFileSystemLocal::FileAllowedFromDir( const char *path ) {
 
 	if ( !strcmp( path + l - 4, ".cfg" )		// for config files
 		|| !strcmp( path + l - 4, ".dat" )		// for journal files
-		|| !strcmp( path + l - 4, ".dll" )		// dynamic modules are handled a different way for pure
+		|| !strcmp( path + l - 4, ".dll" )		// dynamic modules
 		|| !strcmp( path + l - 3, ".so" )
 		|| ( l > 6 && !strcmp( path + l - 6, ".dylib" ) )
-#if ID_PURE_ALLOWDDS
-		 || !strcmp( path + l - 4, ".dds" )
-#endif
 		 ) {
 		// note: cd and xp keys, as well as config.spec are opened through an explicit OS path and don't hit this
 		return true;
@@ -2869,63 +2359,6 @@ bool idFileSystemLocal::FileAllowedFromDir( const char *path ) {
 	}
 
 	return false;
-}
-
-/*
-===========
-idFileSystemLocal::GetPackStatus
-===========
-*/
-pureStatus_t idFileSystemLocal::GetPackStatus( pack_t *pak ) {
-	int				i, l, hashindex;
-	fileInPack_t	*file;
-	bool			abrt;
-	idStr			name;
-
-	if ( pak->pureStatus != PURE_UNKNOWN ) {
-		return pak->pureStatus;
-	}
-
-	// check content for PURE_NEVER
-	i = 0;
-	file = pak->buildBuffer;
-	for ( hashindex = 0; hashindex < FILE_HASH_SIZE; hashindex++ ) {
-		abrt = false;
-		file = pak->hashTable[ hashindex ];
-		while ( file ) {
-			abrt = true;
-			l = file->name.Length();
-			for ( int j = 0; pureExclusions[j].func != NULL; j++ ) {
-				if ( pureExclusions[j].func( pureExclusions[j], l, file->name ) ) {
-					abrt = false;
-					break;
-				}
-			}
-			if ( abrt ) {
-				common->DPrintf( "pak '%s' candidate for pure: '%s'\n", pak->pakFilename.c_str(), file->name.c_str() );
-				break;
-			}
-			file = file->next;
-			i++;
-		}
-		if ( abrt ) {
-			break;
-		}
-	}
-	if ( i == pak->numfiles ) {
-		pak->pureStatus = PURE_NEVER;
-		return PURE_NEVER;
-	}
-
-	// check pak name for PURE_ALWAYS
-	pak->pakFilename.ExtractFileName( name );
-	if ( !name.IcmpPrefixPath( "pak" ) ) {
-		pak->pureStatus = PURE_ALWAYS;
-		return PURE_ALWAYS;
-	}
-
-	pak->pureStatus = PURE_NEUTRAL;
-	return PURE_NEUTRAL;
 }
 
 /*
@@ -3025,7 +2458,7 @@ idFile *idFileSystemLocal::OpenFileReadFlags( const char *relativePath, int sear
 
 			// if we are running restricted, the only files we
 			// will allow to come from the directory are .cfg files
-			if ( fs_restrict.GetBool() || serverPaks.Num() ) {
+			if ( fs_restrict.GetBool() ) {
 				if ( !FileAllowedFromDir( relativePath ) ) {
 					continue;
 				}
@@ -3053,14 +2486,6 @@ idFile *idFileSystemLocal::OpenFileReadFlags( const char *relativePath, int sear
 			file->fileSize = DirectFileLength( file->o );
 			if ( fs_debug.GetInteger() ) {
 				common->Printf( "idFileSystem::OpenFileRead: %s (found in '%s/%s')\n", relativePath, dir->path.c_str(), dir->gamedir.c_str() );
-			}
-
-			if ( !loadedFileFromDir && !FileAllowedFromDir( relativePath ) ) {
-				if ( restartChecksums.Num() ) {
-					common->FatalError( "'%s' loaded from directory: Failed to restart with pure mode restrictions for server connect", relativePath );
-				}
-				common->DPrintf( "filesystem: switching to pure mode will require a restart. '%s' loaded from directory.\n", relativePath );
-				loadedFileFromDir = true;
 			}
 
 			// if fs_copyfiles is set
@@ -3127,14 +2552,6 @@ idFile *idFileSystemLocal::OpenFileReadFlags( const char *relativePath, int sear
 				continue;
 			}
 
-			// disregard if it doesn't match one of the allowed pure pak files
-			if ( serverPaks.Num() ) {
-				GetPackStatus( search->pack );
-				if ( search->pack->pureStatus != PURE_NEVER && !serverPaks.Find( search->pack ) ) {
-					continue; // not on the pure server pak list
-				}
-			}
-
 			// look through all the pak file elements
 			pak = search->pack;
 			for ( pakFile = pak->hashTable[hash]; pakFile; pakFile = pakFile->next ) {
@@ -3144,14 +2561,6 @@ idFile *idFileSystemLocal::OpenFileReadFlags( const char *relativePath, int sear
 
 					if ( foundInPak ) {
 						*foundInPak = pak;
-					}
-
-					if ( !pak->referenced && !( searchFlags & FSFLAG_PURE_NOREF ) ) {
-						// mark this pak referenced
-						if ( fs_debug.GetInteger( ) ) {
-							common->Printf( "idFileSystem::OpenFileRead: %s -> adding %s to referenced paks\n", relativePath, pak->pakFilename.c_str() );
-						}
-						pak->referenced = true;
 					}
 
 					if ( fs_debug.GetInteger( ) ) {
@@ -3174,7 +2583,6 @@ idFile *idFileSystemLocal::OpenFileReadFlags( const char *relativePath, int sear
 					if ( foundInPak ) {
 						*foundInPak = pak;
 					}
-					// we don't toggle pure on paks found in addons - they can't be used without a reloadEngine anyway
 					if ( fs_debug.GetInteger( ) ) {
 						common->Printf( "idFileSystem::OpenFileRead: %s (found in addon pk4 '%s')\n", relativePath, search->pack->pakFilename.c_str() );
 					}
@@ -3383,40 +2791,6 @@ back ground loading
 =================================================================================
 */
 
-#ifdef ID_ENABLE_CURL
-/*
-=================
-idFileSystemLocal::CurlWriteFunction
-=================
-*/
-size_t idFileSystemLocal::CurlWriteFunction( void *ptr, size_t size, size_t nmemb, void *stream ) {
-	backgroundDownload_t *bgl = (backgroundDownload_t *)stream;
-	if ( !bgl->f ) {
-		return size * nmemb;
-	}
-	#ifdef _WIN32
-		return _write( _fileno(static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr()), ptr, size * nmemb );
-	#else
-		return fwrite( ptr, size, nmemb, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr() );
-	#endif
-}
-
-/*
-=================
-idFileSystemLocal::CurlProgressFunction
-=================
-*/
-int idFileSystemLocal::CurlProgressFunction( void *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal, curl_off_t ulnow ) {
-	backgroundDownload_t *bgl = (backgroundDownload_t *)clientp;
-	if ( bgl->url.status == DL_ABORTING ) {
-		return 1;
-	}
-	bgl->url.dltotal = dltotal;
-	bgl->url.dlnow = dlnow;
-	return 0;
-}
-#endif
-
 /*
 ===================
 BackgroundDownload
@@ -3441,108 +2815,18 @@ int BackgroundDownloadThread( void *pexit ) {
 
 		bgl->next = NULL;
 
-		if ( bgl->opcode == DLTYPE_FILE ) {
-			// use the low level read function, because fread may allocate memory
-			#if defined(WIN32)
-				int length = _read( _fileno(static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr()), bgl->file.buffer, bgl->file.length );
-			#else
-				int length = fread( bgl->file.buffer, 1, bgl->file.length, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr() );
-			#endif
-			// don't leave random memory in the buffer if the file is too short or can't be read
-			length = Max( length, 0 );
-			if ( length < bgl->file.length ) {
-				memset( (byte *)bgl->file.buffer + length, 0, bgl->file.length - length );
-			}
-			bgl->completed = true;
-		} else {
-#ifdef ID_ENABLE_CURL
-			// DLTYPE_URL
-			// use a local buffer for curl error since the size define is local
-			char error_buf[ CURL_ERROR_SIZE ];
-			bgl->url.dlerror[ 0 ] = '\0';
-			CURL *session = curl_easy_init();
-			CURLcode ret;
-			if ( !session ) {
-				bgl->url.dlstatus = CURLE_FAILED_INIT;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_ERRORBUFFER, error_buf );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_URL, bgl->url.url.c_str() );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_FAILONERROR, 1L );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_WRITEFUNCTION, idFileSystemLocal::CurlWriteFunction );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_WRITEDATA, bgl );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_NOPROGRESS, 0L );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_XFERINFOFUNCTION, idFileSystemLocal::CurlProgressFunction );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			ret = curl_easy_setopt( session, CURLOPT_XFERINFODATA, bgl );
-			if ( ret ) {
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			bgl->url.dlnow = 0;
-			bgl->url.dltotal = 0;
-			bgl->url.status = DL_INPROGRESS;
-			ret = curl_easy_perform( session );
-			if ( ret ) {
-				Sys_Printf( "curl_easy_perform failed: %s\n", error_buf );
-				idStr::Copynz( bgl->url.dlerror, error_buf, MAX_STRING_CHARS );
-				bgl->url.dlstatus = ret;
-				bgl->url.status = DL_FAILED;
-				bgl->completed = true;
-				continue;
-			}
-			bgl->url.status = DL_DONE;
-			bgl->completed = true;
-#else
-			bgl->url.status = DL_FAILED;
-			bgl->completed = true;
-#endif
+		// use the low level read function, because fread may allocate memory
+		#if defined(WIN32)
+			int length = _read( _fileno(static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr()), bgl->file.buffer, bgl->file.length );
+		#else
+			int length = fread( bgl->file.buffer, 1, bgl->file.length, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr() );
+		#endif
+		// don't leave random memory in the buffer if the file is too short or can't be read
+		length = Max( length, 0 );
+		if ( length < bgl->file.length ) {
+			memset( (byte *)bgl->file.buffer + length, 0, bgl->file.length - length );
 		}
+		bgl->completed = true;
 	}
 	return 0;
 }
@@ -3566,26 +2850,18 @@ idFileSystemLocal::BackgroundDownload
 =================
 */
 void idFileSystemLocal::BackgroundDownload( backgroundDownload_t *bgl ) {
-	if ( bgl->opcode == DLTYPE_FILE ) {
-		if ( dynamic_cast<idFile_Permanent *>(bgl->f) ) {
-			// add the bgl to the background download list
-			Sys_EnterCriticalSection();
-			bgl->next = backgroundDownloads;
-			backgroundDownloads = bgl;
-			Sys_TriggerEvent();
-			Sys_LeaveCriticalSection();
-		} else {
-			// read zipped file directly
-			bgl->f->Seek( bgl->file.position, FS_SEEK_SET );
-			bgl->f->Read( bgl->file.buffer, bgl->file.length );
-			bgl->completed = true;
-		}
-	} else {
+	if ( dynamic_cast<idFile_Permanent *>(bgl->f) ) {
+		// add the bgl to the background download list
 		Sys_EnterCriticalSection();
 		bgl->next = backgroundDownloads;
 		backgroundDownloads = bgl;
 		Sys_TriggerEvent();
 		Sys_LeaveCriticalSection();
+	} else {
+		// read zipped file directly
+		bgl->f->Seek( bgl->file.position, FS_SEEK_SET );
+		bgl->f->Read( bgl->file.buffer, bgl->file.length );
+		bgl->completed = true;
 	}
 }
 
@@ -3600,69 +2876,6 @@ bool idFileSystemLocal::PerformingCopyFiles( void ) const {
 
 /*
 =================
-idFileSystemLocal::FindPakForFileChecksum
-=================
-*/
-pack_t *idFileSystemLocal::FindPakForFileChecksum( const char *relativePath, int findChecksum, bool bReference ) {
-	searchpath_t	*search;
-	pack_t			*pak;
-	fileInPack_t	*pakFile;
-	int				hash;
-	assert( !serverPaks.Num() );
-	hash = HashFileName( relativePath );
-	for ( search = searchPaths; search; search = search->next ) {
-		if ( search->pack && search->pack->hashTable[ hash ] ) {
-			pak = search->pack;
-			for ( pakFile = pak->hashTable[ hash ]; pakFile; pakFile = pakFile->next ) {
-				if ( !FilenameCompare( pakFile->name, relativePath ) ) {
-					idFile_InZip *file = ReadFileFromZip( pak, pakFile, relativePath );
-					if ( findChecksum == GetFileChecksum( file ) ) {
-						if ( fs_debug.GetBool() ) {
-							common->Printf( "found '%s' with checksum 0x%x in pak '%s'\n", relativePath, findChecksum, pak->pakFilename.c_str() );
-						}
-						if ( bReference ) {
-							pak->referenced = true;
-							// FIXME: use dependencies for pak references
-						}
-						CloseFile( file );
-						return pak;
-					} else if ( fs_debug.GetBool() ) {
-						common->Printf( "'%s' in pak '%s' has != checksum %x\n", relativePath, pak->pakFilename.c_str(), GetFileChecksum( file ) );
-					}
-					CloseFile( file );
-				}
-			}
-		}
-	}
-	if ( fs_debug.GetBool() ) {
-		common->Printf( "no pak file found for '%s' checksumed %x\n", relativePath, findChecksum );
-	}
-	return NULL;
-}
-
-/*
-=================
-idFileSystemLocal::GetFileChecksum
-=================
-*/
-int idFileSystemLocal::GetFileChecksum( idFile *file ) {
-	int len, ret;
-	byte *buf;
-
-	file->Seek( 0, FS_SEEK_END );
-	len = file->Tell();
-	file->Seek( 0, FS_SEEK_SET );
-	buf = (byte *)Mem_Alloc( len );
-	if ( file->Read( buf, len ) != len ) {
-		common->FatalError( "Short read in idFileSystemLocal::GetFileChecksum()\n" );
-	}
-	ret = MD4_BlockChecksum( buf, len );
-	Mem_Free( buf );
-	return ret;
-}
-
-/*
-=================
 idFileSystemLocal::FindDLL
 =================
 */
@@ -3673,14 +2886,14 @@ void idFileSystemLocal::FindDLL( const char *name, char _dllPath[ MAX_OSPATH ] )
 
 	sys->DLL_GetFileName( name, dllName, MAX_OSPATH );
 
-	if (!serverPaks.Num() && Sys_GetPath(PATH_EXE, dllPath)) {
+	if ( Sys_GetPath( PATH_EXE, dllPath ) ) {
 		// from executable directory first - this is handy for developement
 		dllPath.StripFilename( );
 		dllPath.AppendPath( dllName );
 		dllFile = OpenExplicitFileRead( dllPath );
 	}
 
-	if ( !dllFile && !serverPaks.Num() )
+	if ( !dllFile )
 		dllFile = OpenFileReadFlags( dllName, FSFLAG_SEARCH_DIRS );
 
 	if ( dllFile ) {
@@ -3706,26 +2919,6 @@ void idFileSystemLocal::ClearDirCache( void ) {
 	for( i = 0; i < MAX_CACHED_DIRS; i++ ) {
 		dir_cache[ i ].Clear();
 	}
-}
-
-/*
-===============
-idFileSystemLocal::MakeTemporaryFile
-===============
-*/
-idFile * idFileSystemLocal::MakeTemporaryFile( void ) {
-	FILE *f = tmpfile();
-	if ( !f ) {
-		common->Warning( "idFileSystem::MakeTemporaryFile failed: %s", strerror( errno ) );
-		return NULL;
-	}
-	idFile_Permanent *file = new idFile_Permanent();
-	file->o = f;
-	file->name = "<tempfile>";
-	file->fullPath = "<tempfile>";
-	file->mode = ( 1 << FS_READ ) + ( 1 << FS_WRITE );
-	file->fileSize = 0;
-	return file;
 }
 
 /*

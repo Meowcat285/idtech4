@@ -44,11 +44,6 @@ If you have questions concerning this license or the applicable additional terms
 	#define ID_NOLANADDRESS 0
 #endif
 
-// let .dds be loaded from FS without altering pure state. only for developement.
-#ifndef ID_PURE_ALLOWDDS
-	#define ID_PURE_ALLOWDDS 0
-#endif
-
 // build an exe with no CVAR_CHEAT controls
 #ifndef ID_ALLOW_CHEATS
 	#define ID_ALLOW_CHEATS 0
@@ -70,24 +65,6 @@ If you have questions concerning this license or the applicable additional terms
 // this is defined by CMake for the map compiler, which also defines ID_DEDICATED
 //#define ID_MAP_COMPILER
 
-#define ID_ENFORCE_KEY 0
-
-#ifndef ID_ENFORCE_KEY
-#	if !defined( ID_DEDICATED )
-#		define ID_ENFORCE_KEY 1
-#	else
-#		define ID_ENFORCE_KEY 0
-#	endif
-#endif
-
-#ifndef ID_ENFORCE_KEY_CLIENT
-#	if ID_ENFORCE_KEY
-#		define ID_ENFORCE_KEY_CLIENT 1
-#	else
-#		define ID_ENFORCE_KEY_CLIENT 0
-#	endif
-#endif
-
 // async network
 
 /*
@@ -99,8 +76,9 @@ DOOM III gold:	33
 1.3.1:			41
 
 dhewm WIP		42
+without CD keys, pure servers and downloads: 43
 */
-#define ASYNC_PROTOCOL_MINOR	(42)
+#define ASYNC_PROTOCOL_MINOR	(43)
 #define ASYNC_PROTOCOL_VERSION	(( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR)
 
 #define MAX_ASYNC_CLIENTS		(32)
@@ -108,10 +86,6 @@ dhewm WIP		42
 #define MAX_USERCMD_BACKUP		(256)
 #define MAX_USERCMD_DUPLICATION	(25)
 #define MAX_USERCMD_RELAY		(10)
-
-// index 0 is hardcoded to be the idnet master
-// which leaves 4 to user customization
-#define MAX_MASTER_SERVERS		(5)
 
 #define MAX_NICKLEN				(32)
 

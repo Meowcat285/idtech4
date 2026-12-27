@@ -4,14 +4,15 @@ Creates projects, lists them and opens them. What a project is: [docs/Projects.m
 
     ./build.py launcher
 
-On Windows it's `build launcher`. The launcher is part of the editor build. This also builds the game, and offers to install or download Qt if there is none.
+On Windows it's `build launcher`. The launcher is part of the editor build. This also builds the editor and the game, and offers to install or download Qt if there is none.
 `--no-run` only builds it.
 
 - **New Project** copies a template from [templates/](../../../templates) and gives the project file the new name.
 - **Add Existing** adds an `.idproject` file to the list. Dropping a project folder on the window does the same.
-- **Open** runs the project in the engine, which is looked for next to the launcher and in the build folders beside it.
-  *Settings > Choose Engine* picks another one. `Shift + Esc` opens the console. If the engine stops with an error, the launcher shows it. On Windows the
-  engine does that itself.
+- **Open** opens the project in the [editor](../editor/README.md). A double click or Enter does the same.
+- **Play** runs the project in the engine, which is looked for next to the launcher and in the build folders beside it.
+  *Settings > Choose Engine* picks another one, which the editor uses too. `Shift + Esc` opens the console. If the engine
+  stops with an error, the launcher shows it. On Windows the engine does that itself.
 - **Export** makes a folder with a finished game that runs without the engine or the project, see
   [below](#exporting-a-game).
 - **Remove from List** never deletes any files.
@@ -34,7 +35,7 @@ The engine is under the GPL, so an export has its license and says which commit 
 launcher warns if that commit isn't pushed, or if there are changes that aren't committed. The address comes from the
 CMake option `ENGINE_SOURCE_URL`.
 
-On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft and libcurl. The macOS
+On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft. The macOS
 app is only signed for the computer it's built on, so macOS blocks it after downloading until it's signed and notarized
 with an Apple developer account.
 
@@ -46,10 +47,10 @@ with an Apple developer account.
 | `NewProjectDialog` | the dialog for a new project |
 | `Projects` | creates projects, and keeps the list of known ones |
 | `Export`, `ExportDialog` | exports a game, and the dialog for it |
-| `ProjectRunner` | finds and starts the program that opens projects. This is what changes when there is an editor |
+| `ProjectRunner` | finds and starts the editor and the game. The editor uses it too |
 | `ProjectFile` | boundary to `idProject` of the engine. Neither side sees the other's headers |
 
 The launcher contains `idLib` and `framework/Project.cpp`, but nothing else of the engine.
 
-`launcher --selftest <directory>` checks everything except opening projects, saves pictures of the windows and
+`launcher --selftest <directory>` checks everything except opening and playing projects, saves pictures of the windows and
 returns 0 if everything passed. The engine has to be built, and on Linux it refuses to run as root. It doesn't touch the real list of projects.

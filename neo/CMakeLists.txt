@@ -177,10 +177,6 @@ else()
 	endif()
 endif()
 
-if(ID_ENABLE_CURL)
-	set(curl_lib CURL::libcurl)
-endif()
-
 if(REPRODUCIBLE_BUILD)
 	# don't use __DATE__ and __TIME__ macros so builds are reproducible
 	add_definitions(-DID_REPRODUCIBLE_BUILD)
@@ -968,7 +964,6 @@ endif()
 	target_link_libraries(${DHEWM3BINARY}
 		idlib
 		OpenAL::OpenAL
-		${curl_lib}
 		SDL3::SDL3
 		${sys_libs}
 	)
@@ -1007,7 +1002,6 @@ endif()
 	target_include_directories(${DHEWM3BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
 	target_link_libraries(${DHEWM3BINARY}ded
 		idlib
-		${curl_lib}
 		SDL3::SDL3
 		${sys_libs}
 	)

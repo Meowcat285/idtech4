@@ -6,7 +6,7 @@ Software's id Tech 4, the engine of _Doom 3_, and aims to make that engine as co
 The code started as a copy of [dhewm3](https://dhewm3.org), a source port of _Doom 3_. This engine isn't meant for
 playing or modding _Doom 3_: it needs none of its data, and old maps, mods and scripts aren't expected to work.
 
-**The engine is in early development and isn't ready for making a game.** It has no editor yet, and changes to file
+**The engine is in early development and isn't ready for making a game.** The editor can only show assets so far, and changes to file
 formats and scripts can break existing projects.
 
 ## Goals
@@ -31,12 +31,13 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
-| Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
+| Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
-| Editor | a prototype that only shows the engine's view in a Qt window |
+| Editor | opens a project, shows its assets and edits its decls, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
-| Asset browser and general decl editor | planned |
+| Asset browser | works: folders, search, types, pictures and a preview. Renaming and deleting are planned |
+| General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
 | Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 
 ## How it's organized
@@ -77,7 +78,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | --- | --- | --- |
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
-| `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
+| `./build.py editor samples/relay` | `build editor samples\relay` | build the [editor](neo/tools/editor/README.md) and open a project in it |
 | `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#maps) |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 | `./build.py rendertest` | `build rendertest` | build and run the [prototype of the new renderer](neo/tools/rendertest/README.md) |
@@ -124,8 +125,6 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
-- libcurl comes with macOS, is built from source on Windows and is optional on Linux. It's only needed to download
-  files from servers.
 - NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
   [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
@@ -135,6 +134,11 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 **Don't run public servers or join servers you don't trust.** The network code still comes from _Doom 3_. The developer
 of dhewm3 [warns](https://github.com/dhewm/dhewm3#readme) that it's insecure in the game and all its source ports, and that a
 malicious server or player may be able to run code on your computer.
+
+`spawnServer` in the console starts a server, `LANScan` and `listServers` find the ones in the local network, and
+`connect` takes an address or a number from that list. Everyone needs the same version of the game: the server refuses
+players whose scripts, decls (such as entity definitions and materials) or maps are different. To find out which file it
+is, set `net_verbose 1` on both sides and compare the `content:` lines in the console.
 
 ## Credits
 

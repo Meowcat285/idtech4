@@ -1,7 +1,6 @@
 # Finds the libraries that the engine needs, or builds them from source.
 #
-# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL, angelscript and, if
-# ID_ENABLE_CURL is set, CURL::libcurl.
+# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL and angelscript.
 #
 # This has to be included before any compiler flags are set, so that the engine's flags
 # don't get used for the libraries.
@@ -31,11 +30,6 @@ FetchContent_Declare(openal
 	URL_HASH SHA256=1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089
 	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
 )
-FetchContent_Declare(curl
-	URL https://curl.se/download/curl-8.24.0.tar.xz
-	URL_HASH SHA256=fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
-)
-
 # SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_angelscript()
 FetchContent_Declare(angelscript
 	URL https://www.angelcode.com/angelscript/sdk/files/angelscript_2.39.0.zip
@@ -90,29 +84,6 @@ function(build_openal)
 	hide_warnings(OpenAL alsoft.common alsoft.fmt)
 endfunction()
 
-function(build_curl)
-	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
-	# the engine only downloads files through HTTP
-	set(HTTP_ONLY ON)
-	set(BUILD_CURL_EXE OFF)
-	set(BUILD_SHARED_LIBS OFF)
-	set(BUILD_TESTING OFF)
-	set(BUILD_EXAMPLES OFF)
-	set(BUILD_LIBCURL_DOCS OFF)
-	set(BUILD_MISC_DOCS OFF)
-	set(ENABLE_CURL_MANUAL OFF)
-	set(CURL_DISABLE_INSTALL ON)
-	set(CURL_USE_SCHANNEL ON)
-	set(CURL_USE_LIBPSL OFF)
-	set(CURL_USE_LIBSSH2 OFF)
-	set(CURL_ZLIB OFF)
-	set(CURL_BROTLI OFF)
-	set(CURL_ZSTD OFF)
-	set(USE_NGHTTP2 OFF)
-	set(USE_LIBIDN2 OFF)
-	FetchContent_MakeAvailable(curl)
-endfunction()
-
 # Its own CMake project isn't used, because that needs an assembler on some platforms, for calling
 # C++ functions directly. With AS_MAX_PORTABILITY every call goes through a small wrapper function
 # instead, which works the same with all compilers and processors
@@ -161,21 +132,6 @@ if(OPENAL_FOUND)
 else()
 	message(STATUS "OpenAL Soft will be built from source")
 	build_openal()
-endif()
-
-# curl, comes with macOS and is optional on Linux
-if(WIN32)
-	message(STATUS "curl will be built from source")
-	build_curl()
-	set(ID_ENABLE_CURL ON)
-else()
-	find_package(CURL QUIET)
-	if(CURL_FOUND)
-		set(ID_ENABLE_CURL ON)
-	else()
-		message(WARNING "libcurl not found, so the game can't download files from servers. Everything else will work")
-		set(ID_ENABLE_CURL OFF)
-	endif()
 endif()
 
 # AngelScript, always built from source because Linux distributions have different versions of it

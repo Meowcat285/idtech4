@@ -58,19 +58,19 @@ LINUX_PACKAGES = {
 	"apt-get": (
 		["dpkg", "-s"],
 		["apt-get", "install"],
-		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev", "libcurl4-openssl-dev"],
+		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev"],
 		["qt6-base-dev"],
 	),
 	"dnf": (
 		["rpm", "-q", "--whatprovides"],
 		["dnf", "install"],
-		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel", "libcurl-devel"],
+		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel"],
 		["qt6-qtbase-devel"],
 	),
 	"pacman": (
 		["pacman", "-Qq"],
 		["pacman", "-S", "--needed"],
-		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal", "curl"],
+		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal"],
 		["qt6-base"],
 	),
 }
@@ -445,18 +445,22 @@ def command_run(args):
 
 
 def command_editor(args):
+	# before building, so that a typing mistake shows up right away
+	project = find_project(args.project) if args.project else None
 	prepare(args)
+	# the editor loads the game library, and plays the game in the game build
+	build(args, ["dhewm3", "game"], project=cpp_folder(project) if project else None)
 	build(args, ["editor"], editor=True)
 	if args.no_run:
 		return 0
-	return start([program(args, "editor", editor=True)] + args.arguments)
+	return start([program(args, "editor", editor=True)] + ([project] if project else []) + args.arguments)
 
 
 def command_launcher(args):
 	prepare(args)
-	# the launcher opens projects in the game build
+	# the launcher opens projects in the editor, and plays them in the game build
 	build(args, ["dhewm3", "game"])
-	build(args, ["launcher"], editor=True)
+	build(args, ["launcher", "editor"], editor=True)
 	if args.no_run:
 		return 0
 	return start([program(args, "launcher", editor=True)] + args.arguments)
@@ -517,7 +521,7 @@ def parse_arguments(arguments):
 	)
 	parser.add_argument("command", nargs="?", default="build", choices=["build", "run", "editor", "launcher", "mapcompiler", "rendertest", "addcpp", "clean"],
 		help="build the engine (default), build and run a project, build and run the editor, the project launcher or the test of the new renderer, build the map compiler, add C++ code to a project, or delete all builds")
-	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none. For build and addcpp the project with the C++ code")
+	parser.add_argument("project", nargs="?", help="project for run, samples/relay if there is none. For editor the project to open, which asks if there is none. For build and addcpp the project with the C++ code")
 	parser.add_argument("--debug", action="store_true", help="without optimizations, with assertions")
 	parser.add_argument("--dedicated", action="store_true", help="also build the dedicated server")
 	parser.add_argument("--no-run", action="store_true", help="only build the editor, the launcher or the renderer test")
@@ -525,10 +529,8 @@ def parse_arguments(arguments):
 	parser.add_argument("-D", dest="define", action="append", default=[], metavar="OPTION=VALUE",
 		help="option for CMake, can be used more than once")
 	args = parser.parse_args(arguments)
-	if args.project and args.command not in ("build", "run", "addcpp"):
+	if args.project and args.command not in ("build", "run", "editor", "addcpp"):
 		parser.error(f"{args.command} doesn't need a project")
-	if args.dedicated and args.command == "editor":
-		parser.error("the dedicated server is part of the game build")
 	args.arguments = extra
 	return args
 

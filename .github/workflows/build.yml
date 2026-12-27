@@ -53,7 +53,8 @@ jobs:
         }
         {
           echo "editor=$(changed \
-            neo/tools/editor neo/tools/launcher neo/tools/style ':(glob)neo/framework/Project.*' templates \
+            neo/tools/editor neo/tools/launcher neo/tools/style neo/framework neo/game neo/idlib \
+            base samples templates \
             neo/renderer neo/sys neo/CMakeLists.txt build.py build.bat \
             .github/workflows/build.yml .github/workflows/editor.yml)"
           echo "rendertest=$(changed \

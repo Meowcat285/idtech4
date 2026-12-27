@@ -1,0 +1,497 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include <QtCore/QDateTime>
+#include <QtCore/QDirIterator>
+#include <QtCore/QEventLoop>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QTimer>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QToolButton>
+#include <QtWidgets/QTreeWidget>
+
+#include <cstdio>
+
+#include "tools/editor/DeclEditor.h"
+#include "tools/editor/EditorEngine.h"
+#include "tools/editor/EditorTest.h"
+#include "tools/editor/EditorWindow.h"
+
+static const char *weaponScript =
+	"class WeaponStage {\n"
+	"\t[field]\n"
+	"\tidStr\tname;\n"
+	"\t[field]\n"
+	"\tfloat\ttime = 1;\n"
+	"}\n"
+	"class WeaponDef : idDecl {\n"
+	"\t[field \"health that a hit takes\" min 0]\n"
+	"\tint\t\tdamage = 10;\n"
+	"\t[field]\n"
+	"\tbool\tautomatic;\n"
+	"\t[field]\n"
+	"\tidVec3\toffset;\n"
+	"\t[field]\n"
+	"\tarray<WeaponStage@>\tstage;\n"
+	"}\n";
+
+static bool testPassed = true;
+
+/*
+================
+Check
+================
+*/
+static void Check( const char *what, bool ok ) {
+	printf( "selftest: %s: %s\n", ok ? "PASS" : "FAIL", what );
+	testPassed &= ok;
+}
+
+/*
+================
+Wait
+================
+*/
+static void Wait( int msec ) {
+	QEventLoop loop;
+	QTimer::singleShot( msec, &loop, &QEventLoop::quit );
+	loop.exec();
+}
+
+/*
+================
+WriteFile
+
+Every version of a file gets a newer time, because the engine compares whole seconds
+================
+*/
+static void WriteFile( const QString &path, const QByteArray &text ) {
+	static int seconds = 0;
+
+	QDir().mkpath( QFileInfo( path ).path() );
+	QFile file( path );
+	seconds += 2;
+	if ( !file.open( QIODevice::WriteOnly ) || file.write( text ) != text.size() || !file.flush()
+			|| !file.setFileTime( QDateTime::currentDateTime().addSecs( seconds ), QFileDevice::FileModificationTime ) ) {
+		Check( "write a test file", false );
+	}
+}
+
+/*
+================
+CreateTestProject
+================
+*/
+QString CreateTestProject( const QString &engine, const QString &folder ) {
+	const QDir source( engine + "/samples/relay" );
+
+	QDirIterator it( source.path(), { "*.idproject", "*.def", "*.gui", "*.map", "*.proc", "*.cm", "*.as", "*.mtr", "*.sndshd", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
+	while ( it.hasNext() ) {
+		const QString target = folder + '/' + source.relativeFilePath( it.next() );
+		QDir().mkpath( QFileInfo( target ).path() );
+		QFile::copy( it.filePath(), target );
+	}
+	WriteFile( folder + "/content/script/WeaponDef.as", QByteArray( weaponScript ).replace( "int", "nothing" ) );
+	WriteFile( folder + "/content/decls/weapons/pistol.decl", "// a comment\n\nWeaponDef pistol {\n\tdamage 25\n}\n" );
+	return folder;
+}
+
+/*
+================
+FindAsset
+================
+*/
+static const asset_t *FindAsset( const idAssetList &assets, const QString &type, const QString &name ) {
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].type == type && assets[ i ].name == name ) {
+			return &assets[ i ];
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+TestScripts
+================
+*/
+static void TestScripts( idEditorWindow &window, const QString &content ) {
+	const QString script = content + "/script/WeaponDef.as";
+
+	Check( "the editor opens with a script error and shows it", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0
+			&& window.console->text->toPlainText().contains( "WeaponDef.as" ) );
+	Check( "the file of an unknown type is still listed", FindAsset( window.assets, "Text", "pistol.decl" ) != NULL );
+
+	WriteFile( script, weaponScript );
+	window.Refresh();
+	const asset_t *pistol = FindAsset( window.assets, "WeaponDef", "pistol" );
+	Check( "a corrected script adds its decl type", pistol && pistol->line == 3 && pistol->file == "decls/weapons/pistol.decl" );
+	Check( "the type can be chosen", window.browser->typeBox->findData( "WeaponDef" ) >= 0 );
+
+	window.console->Clear();
+	WriteFile( script, "class WeaponDef : idDecl {\n" );
+	window.Refresh();
+	Check( "a new script error is shown", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0 );
+	Check( "a script with an error keeps the old types", FindAsset( window.assets, "WeaponDef", "pistol" ) != NULL );
+	WriteFile( script, weaponScript );
+	window.console->Clear();
+	window.Refresh();
+	Check( "no error is left", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) == 0 );
+}
+
+/*
+================
+TestFiles
+================
+*/
+static void TestFiles( idEditorWindow &window, const QString &content ) {
+	const QString rifle = content + "/decls/weapons/rifle.decl";
+
+	Check( "nothing to do without changes", !window.assets.Refresh() );
+
+	WriteFile( rifle, "WeaponDef rifle {\n}\n\nWeaponDef sniper {\n}\n" );
+	window.Refresh();
+	Check( "a new decl file", FindAsset( window.assets, "WeaponDef", "rifle" ) && FindAsset( window.assets, "WeaponDef", "sniper" ) );
+
+	const asset_t *asset = FindAsset( window.assets, "WeaponDef", "sniper" );
+	Check( "show an asset", asset && window.browser->ShowAsset( asset->Key() ) && window.browser->Selected() && window.browser->Selected()->name == "sniper" );
+	Check( "the preview has its text", window.preview->text->toPlainText().contains( "WeaponDef sniper" ) );
+
+	WriteFile( rifle, "WeaponDef sniper {\n\tdamage 90\n}\n" );
+	window.Refresh();
+	Check( "a decl that was removed from its file", !FindAsset( window.assets, "WeaponDef", "rifle" ) );
+	Check( "a refresh keeps the selection", window.browser->Selected() && window.browser->Selected()->name == "sniper" && window.browser->Selected()->line == 1 );
+	Check( "the preview is up to date", window.preview->text->toPlainText().contains( "damage 90" ) );
+
+	QFile::rename( rifle, content + "/decls/sniper.decl" );
+	window.Refresh();
+	asset = FindAsset( window.assets, "WeaponDef", "sniper" );
+	Check( "a moved decl", asset && asset->file == "decls/sniper.decl" );
+
+	QFile::remove( content + "/decls/sniper.decl" );
+	window.Refresh();
+	Check( "a deleted decl file", !FindAsset( window.assets, "WeaponDef", "sniper" ) && FindAsset( window.assets, "WeaponDef", "pistol" ) );
+
+	const asset_t *engineAsset = NULL;
+	for ( int i = 0; i < window.assets.Num() && !engineAsset; i++ ) {
+		if ( window.assets[ i ].root == ROOT_ENGINE && window.assets[ i ].kind == ASSET_GUI ) {
+			engineAsset = &window.assets[ i ];
+		}
+	}
+	const asset_t replaced = engineAsset ? *engineAsset : asset_t();
+	WriteFile( content + '/' + replaced.file, "// from the project\n" );
+	window.Refresh();
+	asset = FindAsset( window.assets, "GUI", replaced.name );
+	Check( "a file of the project replaces the engine's", engineAsset == NULL || ( asset && asset->root == ROOT_PROJECT ) );
+	QFile::remove( content + '/' + replaced.file );
+	window.Refresh();
+	asset = FindAsset( window.assets, "GUI", replaced.name );
+	Check( "without it the engine's is back", engineAsset != NULL && asset && asset->root == ROOT_ENGINE );
+}
+
+/*
+================
+TestBrowser
+================
+*/
+static void TestBrowser( idEditorWindow &window, const QDir &pictures ) {
+	idAssetBrowser &	browser = *window.browser;
+	idAssetModel &		model = browser.model;
+
+	browser.OpenFolder( ROOT_PROJECT, "" );
+	Check( "the folders of the project", model.Find( "maps" ).isValid() && model.Find( "decls" ).isValid() );
+	browser.OpenFolder( ROOT_PROJECT, "decls" );
+	browser.OpenFolder( ROOT_PROJECT, "decls/weapons" );
+	browser.Up();
+	Check( "up selects the folder it came from", model.Find( "decls/weapons" ).isValid() && !model.Find( "maps" ).isValid() );
+	browser.Back();
+	Check( "back", model.NumAssets() == 1 );
+	browser.Back();
+	browser.Back();
+	Check( "back to the start", model.Find( "maps" ).isValid() );
+	browser.Forward();
+	Check( "forward", model.Find( "decls/weapons" ).isValid() );
+
+	browser.OpenFolder( ROOT_PROJECT, "" );
+	browser.search->setText( "PIST" );
+	Check( "a search finds assets in all folders below", model.NumAssets() == 1 && model.Asset( model.index( 0, 0 ) )->name == "pistol" );
+	browser.search->clear();
+	browser.typeBox->setCurrentIndex( browser.typeBox->findData( "Map" ) );
+	Check( "a type shows assets in all folders below", model.NumAssets() == 1 && model.Asset( model.index( 0, 0 ) )->name == "relay.map" );
+	browser.typeBox->setCurrentIndex( browser.typeBox->findData( "material" ) );
+	Check( "materials are found", model.NumAssets() > 0 );
+	Wait( 1000 );
+	const asset_t material = *model.Asset( model.index( 0, 0 ) );
+	browser.ShowAsset( material.Key() );
+	Check( "a material has a picture", !window.preview->Picture().isNull() );
+	window.grab().save( pictures.filePath( "editor.png" ) );
+
+	browser.SetListMode( true );
+	Wait( 300 );
+	window.grab().save( pictures.filePath( "list.png" ) );
+	browser.SetListMode( false );
+}
+
+/*
+================
+ReadFile
+================
+*/
+static QByteArray ReadFile( const QString &path ) {
+	QFile file( path );
+	return file.open( QIODevice::ReadOnly ) ? file.readAll() : QByteArray();
+}
+
+/*
+================
+TestForm
+
+Everything that the form changes has to leave the rest of the text alone
+================
+*/
+static void TestForm( idEditorWindow &window, const QString &content ) {
+	const QString rifle = content + "/decls/weapons/rifle.decl";
+	const QByteArray start = "// first\r\nWeaponDef rifle {\r\n\t\"damage\"\t\t\"30\"\t// strong\r\n\tunknown\t\tkept\r\n\r\n\t// fast\r\n\tstage \"one\" {\r\n\t\ttime\t2\r\n\t}\r\n}\r\n\r\nWeaponDef sniper {\r\n}\r\n";
+
+	WriteFile( rifle, start );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "WeaponDef", "rifle" );
+	Check( "find a decl", asset && window.browser->ShowAsset( asset->Key() ) );
+	window.browser->onOpen( *window.browser->Selected() );
+	Check( "opening it shows the decl editor", window.decls->Current() && window.decls->isVisible() );
+	idDeclEditor *editor = window.decls->Current();
+	if ( !editor ) {
+		return;
+	}
+	idDeclForm &form = *editor->form;
+	idDeclDocument &document = editor->document;
+	const auto edit = [&form]( const QString &key ) {
+		idValueEdit *control = form.FindEdit( key );
+		Check( qPrintable( QString( "the form has %1" ).arg( key ) ), control != NULL );
+		return control ? control : new idValueEdit( fieldInfo_t(), NULL );
+	};
+
+	Check( "values of the decl and defaults", edit( "damage" )->Value() == "30" && form.IsSet( "damage" ) && !form.IsSet( "automatic" ) && edit( "unknown" )->Value() == "kept" );
+	edit( "damage" )->Enter( "45" );
+	Check( "a value is replaced in place", document.Text().contains( "\t\"damage\"\t\t\"45\"\t// strong\n" ) );
+	edit( "automatic" )->Enter( "1" );
+	Check( "a new key looks like the one before it", document.Text().contains( "\tunknown\t\tkept\n\tautomatic\t1\n\n\t// fast" ) );
+	edit( "offset" )->Enter( "1 2 3" );
+	Check( "a value with spaces", edit( "offset" )->Value() == "1 2 3" && document.Error().isEmpty() );
+	form.Reset( "offset" );
+	form.Reset( "automatic" );
+	Check( "reset removes the key", !form.IsSet( "automatic" ) && document.Text().contains( "\tunknown\t\tkept\n\n\t// fast" ) );
+	window.undoAction->trigger();
+	Check( "undo", form.IsSet( "automatic" ) && document.IsModified() );
+	window.redoAction->trigger();
+	Check( "redo", !form.IsSet( "automatic" ) );
+
+	form.search->setText( "health" );
+	Check( "the search also finds descriptions", form.NumVisible() == 1 );
+	form.search->clear();
+	form.changedButton->setChecked( true );
+	Check( "only what is set", form.NumVisible() == 2 );
+	form.changedButton->setChecked( false );
+
+	editor->SelectBlock( { 0 } );
+	Check( "the form of a block", edit( "time" )->Value() == "2" && !form.FindEdit( "damage" ) );
+	document.DuplicateBlock( { 0 } );
+	document.RenameBlock( { 1 }, "two" );
+	editor->SelectBlock( { 1 } );
+	edit( "time" )->Enter( "5" );
+	Check( "a copy of a block", document.Root().blocks.size() == 2 && document.Block( { 1 } )->name == "two" && document.Block( { 0 } )->values[ 0 ].value == "2" && document.Block( { 1 } )->values[ 0 ].value == "5" );
+	document.MoveBlock( { 0 }, 1 );
+	Check( "blocks change places with their comments", document.Block( { 0 } )->name == "two" && document.Text().indexOf( "// fast" ) > document.Text().indexOf( "two" ) );
+	document.RemoveBlock( { 0 } );
+	document.AddBlock( {}, "stage", "three" );
+	Check( "remove and add blocks", document.Root().blocks.size() == 2 && document.Block( { 0 } )->name == "one" && document.Block( { 1 } )->name == "three" && editor->tree->topLevelItem( 0 )->childCount() == 2 );
+	document.RemoveBlock( { 1 } );
+	editor->SelectBlock( {} );
+
+	Check( "nothing is written before saving", ReadFile( rifle ) == start );
+	Check( "save", window.decls->Save( editor ) && !document.IsModified() );
+	Check( "only the changed value is different in the file", ReadFile( rifle ) == QByteArray( start ).replace( "\"30\"", "\"45\"" ) );
+	window.Refresh();
+	Check( "the engine has the new text", QByteArray( editorEngine->GetDeclText( "WeaponDef", "rifle" ) ).contains( "\"45\"" ) && document.undo.canUndo() );
+}
+
+/*
+================
+TestText
+================
+*/
+static void TestText( idEditorWindow &window, const QString &content ) {
+	const QString	rifle = content + "/decls/weapons/rifle.decl";
+	idDeclEditor *	editor = window.decls->Current();
+	QMessageBox::StandardButton answer = QMessageBox::Cancel;
+	int				questions = 0;
+
+	if ( !editor ) {
+		return;
+	}
+	const auto oldAsk = window.decls->ask;
+	window.decls->ask = [&]( const QString &, QMessageBox::StandardButtons ) {
+		questions++;
+		return answer;
+	};
+
+	editor->ShowText( true );
+	const QString good = editor->text->toPlainText();
+	Check( "the text", good.contains( "\"45\"" ) );
+	editor->text->setPlainText( QString( good ).replace( "45", "50" ) );
+	editor->ShowText( false );
+	Check( "typed text gets into the form", editor->form->FindEdit( "damage" ) && editor->form->FindEdit( "damage" )->Value() == "50" );
+	editor->ShowText( true );
+	editor->text->setPlainText( good + "\n}" );
+	const QByteArray saved = ReadFile( rifle );
+	Check( "a decl with an error isn't saved", !window.decls->Save( editor ) && questions == 1 && ReadFile( rifle ) == saved );
+	editor->text->setPlainText( QString( good ).replace( "45", "50" ) );
+
+	// another program changes the same decl
+	WriteFile( rifle, "WeaponDef rifle {\n\tdamage 1\n}\n\nWeaponDef sniper {\n}\n" );
+	window.Refresh();
+	Check( "changes that aren't saved stay", editor->document.IsModified() && editor->text->toPlainText().contains( "50" ) );
+	Check( "a conflict asks first", !window.decls->Save( editor ) && questions == 2 && ReadFile( rifle ).contains( "damage 1\n" ) );
+	answer = QMessageBox::Save;
+	Check( "overwriting only replaces the one decl", window.decls->Save( editor ) && ReadFile( rifle ).contains( "\"50\"" ) && !ReadFile( rifle ).contains( "damage 1\n" ) && ReadFile( rifle ).contains( "WeaponDef sniper" ) );
+	WriteFile( rifle, "WeaponDef rifle {\n\tdamage 2\n}\n" );
+	window.Refresh();
+	Check( "without changes the new version is loaded", editor->text->toPlainText().contains( "damage 2" ) );
+
+	editor->ShowText( false );
+	editor->form->FindEdit( "damage" )->Enter( "3" );
+	answer = QMessageBox::Cancel;
+	Check( "closing can be cancelled", !window.close() && !window.decls->Close( editor ) && window.decls->NumOpen() == 1 );
+	answer = QMessageBox::Discard;
+	Check( "close without saving", window.decls->Close( editor ) && window.decls->NumOpen() == 0 && ReadFile( rifle ).contains( "damage 2" ) );
+	window.decls->ask = oldAsk;
+}
+
+/*
+================
+TestNewDecls
+================
+*/
+static void TestNewDecls( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const auto		noQuestions = window.decls->ask;
+	QString			error;
+
+	window.decls->ask = []( const QString &question, QMessageBox::StandardButtons ) {
+		Check( qPrintable( "no question: " + question ), false );
+		return QMessageBox::Cancel;
+	};
+
+	Check( "a name that exists is refused", !window.decls->Create( "WeaponDef", "pistol", "decls/other.decl", QByteArray(), error ) );
+	Check( "a file outside of the folder is refused", !window.decls->Create( "WeaponDef", "bow", "decls/../bow.decl", QByteArray(), error )
+			&& !window.decls->Create( "WeaponDef", "bow", "maps/bow.decl", QByteArray(), error ) );
+
+	// every type has to work with the file that the editor suggests, and materials have their own format
+	for ( int i = 0; i < editorEngine->NumDeclTypes(); i++ ) {
+		const QString type = QString::fromUtf8( editorEngine->GetDeclTypeName( i ) );
+		const QString file = idDeclPanel::FileForDecl( type, "test/new_" + type );
+		if ( file.isEmpty() ) {
+			continue;
+		}
+		error.clear();
+		const bool created = window.decls->Create( type, "test/new_" + type, file, QByteArray(), error );
+		Check( qPrintable( QString( "a new %1 in %2 %3" ).arg( type, file, error ) ), created && window.decls->Current()->HasForm() == ( type != "material" ) );
+	}
+	window.decls->SaveAll();
+	while ( window.decls->NumOpen() > 0 && window.decls->Close( window.decls->Current() ) ) {
+	}
+
+	Check( "duplicate", window.decls->Create( "WeaponDef", "pistol2", "decls/pistol2.decl", editorEngine->GetDeclText( "WeaponDef", "pistol" ), error )
+			&& ReadFile( content + "/decls/pistol2.decl" ) == "WeaponDef pistol2 {\n\tdamage 25\n}\n" );
+
+	// what an entityDef inherits
+	WriteFile( content + "/def/test_lamp.def", "entityDef test_lamp {\n\t\"spawnclass\"\t\"idLight\"\n\t\"light_radius\"\t\"64 64 64\"\n\t\"my_key\"\t\"1\"\n}\n" );
+	WriteFile( content + "/def/test_lamp_red.def", "entityDef test_lamp_red {\n\t\"inherit\"\t\"test_lamp\"\n\t\"_color\"\t\"1 0 0\"\n}\n" );
+	window.Refresh();
+	const asset_t *lamp = FindAsset( window.assets, "entityDef", "test_lamp_red" );
+	Check( "open an entityDef", lamp && window.decls->Open( asset_t( *lamp ) ) );
+	idDeclForm &form = *window.decls->Current()->form;
+	const auto value = [&form]( const QString &key ) { return form.FindEdit( key ) ? form.FindEdit( key )->Value() : QString( "none" ); };
+	Check( "inherited values", value( "light_radius" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idLight" && !form.IsSet( "light_radius" ) );
+	Check( "its own values", value( "_color" ) == "1 0 0" && form.IsSet( "_color" ) );
+	form.FindEdit( "inherit" )->Enter( "" );
+	Check( "without inherit the fields are different", !form.FindEdit( "light_radius" ) );
+	window.undoAction->trigger();
+	Check( "and they come back", form.FindEdit( "light_radius" ) != NULL );
+	Wait( 200 );
+	window.grab().save( pictures.filePath( "decl_editor.png" ) );
+
+	// an engine decl gets into the project
+	const asset_t *engineAsset = NULL;
+	for ( int i = 0; i < window.assets.Num() && !engineAsset; i++ ) {
+		if ( window.assets[ i ].root == ROOT_ENGINE && window.assets[ i ].type == "entityDef" ) {
+			engineAsset = &window.assets[ i ];
+		}
+	}
+	Check( "the engine has an entityDef", engineAsset != NULL );
+	if ( engineAsset ) {
+		const asset_t engine = *engineAsset;
+		const QByteArray before = ReadFile( engine.path );
+		window.decls->Open( engine );
+		idDeclEditor *editor = window.decls->Current();
+		editor->document.AddValue( {}, "my_key", "2" );
+		Check( "saving an engine decl writes to the project", window.decls->Save( editor ) && ReadFile( content + '/' + engine.file ).contains( "my_key" ) && ReadFile( engine.path ) == before );
+		const asset_t *now = FindAsset( window.assets, "entityDef", engine.name );
+		Check( "it belongs to the project now", now && now->root == ROOT_PROJECT );
+	}
+
+	window.decls->ask = noQuestions;
+}
+
+/*
+================
+TestEditor
+================
+*/
+bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	pictures.mkpath( "." );
+	Wait( 500 );
+	window.grab().save( pictures.filePath( "script_error.png" ) );
+
+	TestScripts( window, content );
+	TestFiles( window, content );
+	TestForm( window, content );
+	TestText( window, content );
+	QFile::remove( content + "/decls/weapons/rifle.decl" );
+	window.Refresh();
+	TestBrowser( window, pictures );
+	TestNewDecls( window, content, pictures );
+
+	window.console->input->setText( "listCvars com_engineHz" );
+	QMetaObject::invokeMethod( window.console->input, "returnPressed" );
+	Check( "a console command", window.console->text->toPlainText().contains( "com_engineHz" ) );
+	Check( "the engine still runs", !editorEngine->HasFailed() );
+	return testPassed;
+}

@@ -17,6 +17,9 @@ add_library(engine_editor OBJECT
 	${src_sys_base}
 	${src_editor_sys}
 	${src_debuggerServer}
+	tools/editor/EditorEngine.h
+	tools/editor/EditorEngine.cpp
+	tools/editor/EngineSystems.h
 	tools/editor/ViewportEngine.h
 	tools/editor/ViewportEngine.cpp
 	tools/editor/glimp_host.h
@@ -24,9 +27,39 @@ add_library(engine_editor OBJECT
 )
 set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_EDITOR")
 # only their headers are used here, the libraries get linked below
-target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL ${curl_lib})
+target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL)
 
-add_executable(editor MACOSX_BUNDLE tools/editor/main.cpp $<TARGET_OBJECTS:engine_editor>)
+set(src_editor
+	tools/editor/AssetBrowser.cpp
+	tools/editor/AssetBrowser.h
+	tools/editor/AssetList.cpp
+	tools/editor/AssetList.h
+	tools/editor/AssetPreview.cpp
+	tools/editor/AssetPreview.h
+	tools/editor/ConsolePanel.cpp
+	tools/editor/ConsolePanel.h
+	tools/editor/DeclDocument.cpp
+	tools/editor/DeclDocument.h
+	tools/editor/DeclEditor.cpp
+	tools/editor/DeclEditor.h
+	tools/editor/DeclForm.cpp
+	tools/editor/DeclForm.h
+	tools/editor/EditorTest.cpp
+	tools/editor/EditorTest.h
+	tools/editor/EditorWindow.cpp
+	tools/editor/EditorWindow.h
+	tools/editor/Thumbnails.cpp
+	tools/editor/Thumbnails.h
+	tools/editor/ValueEdit.cpp
+	tools/editor/ValueEdit.h
+	tools/editor/ViewportTest.cpp
+	tools/editor/main.cpp
+	# shared with the launcher
+	tools/launcher/ProjectRunner.cpp
+	tools/launcher/ProjectRunner.h
+)
+
+add_executable(editor MACOSX_BUNDLE ${src_editor} $<TARGET_OBJECTS:engine_editor>)
 set_target_properties(editor PROPERTIES
 	CXX_STANDARD 17
 	CXX_STANDARD_REQUIRED ON
@@ -39,7 +72,6 @@ target_link_libraries(editor PRIVATE
 	Qt6::Widgets
 	idlib
 	OpenAL::OpenAL
-	${curl_lib}
 	SDL3::SDL3
 	${sys_libs}
 )
@@ -52,12 +84,21 @@ if(APPLE)
 	)
 endif()
 
-# put the test scene next to the program (or into the app), so that it can be copied to another computer
+# the scene of the viewport test
 if(APPLE)
-	set(editor_data_dir "$<TARGET_BUNDLE_CONTENT_DIR:editor>/Resources/base")
+	set(editor_data_dir "$<TARGET_BUNDLE_CONTENT_DIR:editor>/Resources/viewporttest")
 else()
-	set(editor_data_dir "$<TARGET_FILE_DIR:editor>/base")
+	set(editor_data_dir "$<TARGET_FILE_DIR:editor>/viewporttest")
 endif()
 add_custom_command(TARGET editor POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory "${editor_dir}/base" "${editor_data_dir}"
+	COMMAND ${CMAKE_COMMAND} -E copy_directory "${editor_dir}/viewporttest" "${editor_data_dir}"
 )
+if(WIN32)
+	# copies Qt next to the program, so that it can be started without build.py
+	find_program(WINDEPLOYQT windeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" REQUIRED)
+	add_custom_command(TARGET editor POST_BUILD
+		COMMAND "${WINDEPLOYQT}" --verbose 0 --no-translations --no-opengl-sw --no-compiler-runtime "$<TARGET_FILE:editor>"
+	)
+endif()
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_editor})

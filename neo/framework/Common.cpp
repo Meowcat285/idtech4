@@ -160,8 +160,6 @@ public:
 	virtual void				ActivateTool( bool active );
 	virtual void				WriteConfigToFile( const char *filename );
 	virtual void				WriteFlaggedCVarsToFile( const char *filename, int flags, const char *setCmd );
-	virtual void				BeginRedirect( char *buffer, int buffersize, void (*flush)( const char * ) );
-	virtual void				EndRedirect( void );
 	virtual void				SetRefreshOnPrint( bool set );
 	virtual void				Printf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				VPrintf( const char *fmt, va_list arg );
@@ -209,6 +207,9 @@ public:
 
 	void						SetMachineSpec( void );
 
+	void						LoadGameDLL( void );
+	void						UnloadGameDLL( void );
+
 private:
 	void						InitCommands( void );
 	void						InitRenderSystem( void );
@@ -222,9 +223,7 @@ private:
 	void						CheckToolMode( void );
 	void						WriteConfiguration( void );
 	void						DumpWarnings( void );
-	void						LoadGameDLL( void );
 	void						LoadGameDLLbyName( const char *dll, idStr& s );
-	void						UnloadGameDLL( void );
 	void						PrintLoadingMessage( const char *msg );
 	void						FilterLangList( idStrList* list, idStr lang );
 
@@ -234,9 +233,6 @@ private:
 
 	char						errorMessage[MAX_PRINT_MSG_SIZE];
 
-	char *						rd_buffer;
-	int							rd_buffersize;
-	void						(*rd_flush)( const char *buffer );
 
 	idStr						warningCaption;
 	idStrList					warningList;
@@ -257,6 +253,14 @@ private:
 
 idCommonLocal	commonLocal;
 idCommon *		common = &commonLocal;
+
+#ifdef ID_EDITOR
+void			(*editorPrint)( const char *text ) = NULL;
+bool			editorFatalError = false;
+
+void Editor_LoadGame( void ) { commonLocal.LoadGameDLL(); }
+void Editor_UnloadGame( void ) { commonLocal.UnloadGameDLL(); }
+#endif
 
 static double nextTicTime = 0.0;
 
@@ -367,9 +371,6 @@ idCommonLocal::idCommonLocal( void ) {
 
 	strcpy( errorMessage, "" );
 
-	rd_buffer = NULL;
-	rd_buffersize = 0;
-	rd_flush = NULL;
 
 	gameDLL = 0;
 
@@ -379,37 +380,6 @@ idCommonLocal::idCommonLocal( void ) {
 
 	memset( &asyncThread, 0, sizeof(asyncThread) );
 	runAsyncThread = false;
-}
-
-/*
-==================
-idCommonLocal::BeginRedirect
-==================
-*/
-void idCommonLocal::BeginRedirect( char *buffer, int buffersize, void (*flush)( const char *) ) {
-	if ( !buffer || !buffersize || !flush ) {
-		return;
-	}
-	rd_buffer = buffer;
-	rd_buffersize = buffersize;
-	rd_flush = flush;
-
-	*rd_buffer = 0;
-}
-
-/*
-==================
-idCommonLocal::EndRedirect
-==================
-*/
-void idCommonLocal::EndRedirect( void ) {
-	if ( rd_flush && rd_buffer[ 0 ] ) {
-		rd_flush( rd_buffer );
-	}
-
-	rd_buffer = NULL;
-	rd_buffersize = 0;
-	rd_flush = NULL;
 }
 
 /*
@@ -456,17 +426,14 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 		Sys_Printf( "idCommon::VPrintf: truncated to %zd characters\n", strlen(msg)-1 );
 	}
 
-	if ( rd_buffer ) {
-		if ( (int)( strlen( msg ) + strlen( rd_buffer ) ) > ( rd_buffersize - 1 ) ) {
-			rd_flush( rd_buffer );
-			*rd_buffer = 0;
-		}
-		strcat( rd_buffer, msg );
-		return;
-	}
-
 	// echo to console buffer
 	console->Print( msg );
+
+#ifdef ID_EDITOR
+	if ( editorPrint ) {
+		editorPrint( msg );
+	}
+#endif
 
 	// remove any color codes
 	idStr::RemoveColors( msg );
@@ -676,6 +643,17 @@ void idCommonLocal::Error( const char *fmt, ... ) {
 
 	int code = ERP_DROP;
 
+#ifdef ID_EDITOR
+	// it has no session to stop, and must never quit while something isn't saved
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( errorMessage, sizeof( errorMessage ), fmt, argptr );
+	va_end( argptr );
+	errorMessage[MAX_STRING_CHARS - 1] = '\0';		// an idException can't hold more
+	com_refreshOnPrint = false;
+	Printf( S_COLOR_RED "ERROR: %s\n", errorMessage );
+	throw idException( errorMessage );
+#endif
+
 	// always turn this off after an error
 	com_refreshOnPrint = false;
 
@@ -758,6 +736,17 @@ Dump out of the game to a system dialog
 */
 void idCommonLocal::FatalError( const char *fmt, ... ) {
 	va_list		argptr;
+
+#ifdef ID_EDITOR
+	// the editor shows the message and gives the user a chance to save
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( errorMessage, sizeof( errorMessage ), fmt, argptr );
+	va_end( argptr );
+	errorMessage[MAX_STRING_CHARS - 1] = '\0';		// an idException can't hold more
+	Printf( S_COLOR_RED "ERROR: %s\n", errorMessage );
+	editorFatalError = true;
+	throw idException( errorMessage );
+#endif
 
 	// if we got a recursive error, make it fatal
 	if ( com_errorEntered ) {
@@ -2184,7 +2173,6 @@ void Com_Help_f( const idCmdArgs &args ) {
 	common->Printf( "\nCommonly used variables:\n" );
 	common->Printf( "  si_name          - server name (change requires a restart to see)\n" );
 	common->Printf( "  si_gametype      - type of game.\n" );
-	common->Printf( "  si_pure          - pure server.\n" );
 	common->Printf( "  g_mapCycle       - name of the script function that chooses the next map.\n" );
 	common->Printf( "\n" );
 }
