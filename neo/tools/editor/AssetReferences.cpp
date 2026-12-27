@@ -410,7 +410,7 @@ QStringList idAssetReferences::CompiledFiles( const asset_t &asset ) {
 		const QString	base = info.completeBaseName() + '.';
 		for ( const QFileInfo &other : info.dir().entryInfoList( QDir::Files ) ) {
 			const QString suffix = other.fileName().mid( base.size() ).toLower();
-			if ( other.fileName().startsWith( base ) && ( suffix == "proc" || suffix == "cm" || suffix.startsWith( "nav_" ) ) ) {
+			if ( other.fileName().startsWith( base ) && ( suffix == "cm" || suffix.startsWith( "nav_" ) ) ) {
 				files.append( other.filePath() );
 			}
 		}

@@ -2,23 +2,23 @@ prefab playground {
 	version	1
 	prefab barrel_0 {
 		id	ac026621eb0c1d20
-		source	prefabs/barrel
 		origin	80 0 24.25
+		source	prefabs/barrel
 	}
 	prefab barrel_1 {
 		id	efd90dfe53ae4589
-		source	prefabs/barrel
 		origin	130 0 24.25
+		source	prefabs/barrel
 	}
 	prefab barrel_2 {
 		id	e0a00f4af3a3f30e
-		source	prefabs/barrel
 		origin	180 0 24.25
+		source	prefabs/barrel
 	}
 	prefab barrel_3 {
 		id	aa79273ae40f3d38
-		source	prefabs/barrel
 		origin	230 0 24.25
+		source	prefabs/barrel
 	}
 	entity box_0 {
 		id	bf9c5f5b84e9c116
@@ -27,14 +27,24 @@ prefab playground {
 		model	box_0
 		nodrop	1
 		mass	10
-		brush {
-			id	ef42eff9f6dc4d5e
-			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	fb5affcc3be6030d
+			origin	-12 -12 -12
+			material	1 textures/dev/orange
+			vertex	1 24 24 24
+			vertex	2 24 24 0
+			vertex	3 24 0 24
+			vertex	4 24 0 0
+			vertex	5 0 24 24
+			vertex	6 0 24 0
+			vertex	7 0 0 24
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.90625 0 0 -0.0078125 0.998046875 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.09375 0 0 -0.0078125 0.998046875 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0.998046875 2 6 5 1
+			face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0.998046875 8 4 3 7
+			face	5 1 0 0.0078125 0 0.90625 0.0078125 0 0 0.34375 3 1 5 7
+			face	6 1 0 0.0078125 0 0.90625 -0.0078125 0 0 0.65625 8 6 2 4
 		}
 	}
 	entity box_1 {
@@ -44,14 +54,24 @@ prefab playground {
 		model	box_1
 		nodrop	1
 		mass	30
-		brush {
-			id	a4c3c1e0abf8d44e
-			side	1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	a604d86c75e197a8
+			origin	-16 -16 -16
+			material	1 textures/dev/orange
+			vertex	1 32 32 32
+			vertex	2 32 32 0
+			vertex	3 32 0 32
+			vertex	4 32 0 0
+			vertex	5 0 32 32
+			vertex	6 0 32 0
+			vertex	7 0 0 32
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.998046875 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.998046875 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.296875 0 0 -0.0078125 0.998046875 2 6 5 1
+			face	4 1 0.0078125 0 0 0.703125 0 0 -0.0078125 0.998046875 8 4 3 7
+			face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.703125 3 1 5 7
+			face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.296875 8 6 2 4
 		}
 	}
 	entity box_2 {
@@ -61,14 +81,24 @@ prefab playground {
 		model	box_2
 		nodrop	1
 		mass	50
-		brush {
-			id	ae6e8bd6718a3d09
-			side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -20 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	f3672b7b8ef2e7fe
+			origin	-20 -20 -20
+			material	1 textures/dev/orange
+			vertex	1 40 40 40
+			vertex	2 40 40 0
+			vertex	3 40 0 40
+			vertex	4 40 0 0
+			vertex	5 0 40 40
+			vertex	6 0 40 0
+			vertex	7 0 0 40
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.84375 0 0 -0.0078125 0.998046875 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.15625 0 0 -0.0078125 0.998046875 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.9375 0 0 -0.0078125 0.998046875 2 6 5 1
+			face	4 1 0.0078125 0 0 0.0625 0 0 -0.0078125 0.998046875 8 4 3 7
+			face	5 1 0 0.0078125 0 0.84375 0.0078125 0 0 0.0625 3 1 5 7
+			face	6 1 0 0.0078125 0 0.84375 -0.0078125 0 0 0.9375 8 6 2 4
 		}
 	}
 	entity box_3 {
@@ -78,14 +108,24 @@ prefab playground {
 		model	box_3
 		nodrop	1
 		mass	70
-		brush {
-			id	a0eb294c77d060d8
-			side	1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	a5c067d21f7a18e2
+			origin	-24 -24 -24
+			material	1 textures/dev/orange
+			vertex	1 48 48 48
+			vertex	2 48 48 0
+			vertex	3 48 0 48
+			vertex	4 48 0 0
+			vertex	5 0 48 48
+			vertex	6 0 48 0
+			vertex	7 0 0 48
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.8125 0 0 -0.0078125 0.998046875 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.1875 0 0 -0.0078125 0.998046875 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.578125 0 0 -0.0078125 0.998046875 2 6 5 1
+			face	4 1 0.0078125 0 0 0.421875 0 0 -0.0078125 0.998046875 8 4 3 7
+			face	5 1 0 0.0078125 0 0.8125 0.0078125 0 0 0.421875 3 1 5 7
+			face	6 1 0 0.0078125 0 0.8125 -0.0078125 0 0 0.578125 8 6 2 4
 		}
 	}
 }

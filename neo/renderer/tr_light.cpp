@@ -416,22 +416,11 @@ Both shadow and light surfaces have been generated.  Either or both surfaces may
 void idRenderWorldLocal::CreateLightDefInteractions( idRenderLightLocal *ldef ) {
 	static idList<int>	entities;
 
-	if ( !r_usePortals.GetBool() ) {
-		// everything that can be touched by the light
-		entities.SetNum( 0, false );
-		entityTree.FindInPlanes( ldef->frustum, 6, entities );
-		for ( int i = 0; i < entities.Num(); i++ ) {
-			CreateInteraction( ldef, entityDefs[ entities[i] ] );
-		}
-		return;
-	}
-
-	for ( areaReference_t *lref = ldef->references ; lref ; lref = lref->ownerNext ) {
-		// check all the models in this area
-		portalArea_t *area = lref->area;
-		for ( areaReference_t *eref = area->entityRefs.areaNext ; eref != &area->entityRefs ; eref = eref->areaNext ) {
-			CreateInteraction( ldef, eref->entity );
-		}
+	// everything that can be touched by the light
+	entities.SetNum( 0, false );
+	entityTree.FindInPlanes( ldef->frustum, 6, entities );
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		CreateInteraction( ldef, entityDefs[ entities[i] ] );
 	}
 }
 
@@ -900,39 +889,6 @@ void R_AddLightSurfaces( void ) {
 			}
 			// touch the surface so it won't get purged
 			vertexCache.Touch( light->frustumTris->ambientCache );
-		}
-
-		// add the prelight shadows for the static world geometry
-		if ( light->parms.prelightModel && r_useOptimizedShadows.GetBool() && !R_UseShadowMaps() ) {
-
-			if ( !light->parms.prelightModel->NumSurfaces() ) {
-				common->Error( "no surfs in prelight model '%s'", light->parms.prelightModel->Name() );
-			}
-
-			srfTriangles_t	*tri = light->parms.prelightModel->Surface( 0 )->geometry;
-			if ( !tri->shadowVertexes ) {
-				common->Error( "R_AddLightSurfaces: prelight model '%s' without shadowVertexes", light->parms.prelightModel->Name() );
-			}
-
-			// these shadows will all have valid bounds, and can be culled normally
-			if ( r_useShadowCulling.GetBool() ) {
-				if ( R_CullLocalBox( tri->bounds, tr.viewDef->worldSpace.modelMatrix, 5, tr.viewDef->frustum ) ) {
-					continue;
-				}
-			}
-
-			// if we have been purged, re-upload the shadowVertexes
-			if ( !tri->shadowCache ) {
-				R_CreatePrivateShadowCache( tri );
-				if ( !tri->shadowCache ) {
-					continue;
-				}
-			}
-
-			// touch the shadow surface so it won't get purged
-			vertexCache.Touch( tri->shadowCache );
-
-			R_LinkLightSurf( &vLight->globalShadows, tri, NULL, light, NULL, vLight->scissorRect, true /* FIXME? */ );
 		}
 	}
 }

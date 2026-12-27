@@ -7,14 +7,24 @@ prefab crate {
 		model	crate
 		nodrop	1
 		bouncyness	0
-		brush {
-			id	a3bb9171c0edef0c
-			side	1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	a9f002a622a71989
+			origin	-16 -16 -16
+			material	1 textures/dev/orange
+			vertex	1 32 32 32
+			vertex	2 32 32 0
+			vertex	3 32 0 32
+			vertex	4 32 0 0
+			vertex	5 0 32 32
+			vertex	6 0 32 0
+			vertex	7 0 0 32
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.125 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.125 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.125 2 6 5 1
+			face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.125 8 4 3 7
+			face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+			face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 		}
 	}
 }

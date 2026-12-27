@@ -258,7 +258,6 @@ void idRenderWorldLocal::CaptureProbes( const renderView_t &renderView ) {
 				parms->scissor = parms->viewport;
 				parms->isSubview = true;
 				parms->isProbe = true;
-				parms->initialViewAreaOrigin = parms->renderView.vieworg;
 				parms->floatTime = renderView.time * 0.001f;
 				parms->renderWorld = this;
 				AddViewProbes( parms );

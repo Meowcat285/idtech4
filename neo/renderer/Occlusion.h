@@ -84,13 +84,13 @@ public:
 	void					Clear( void ) { active = false; }
 							// makes the buffer empty for a new view
 	void					Begin( const viewDef_t *viewDef );
-							// the mesh has to stay valid until DrawOccluders
+							// the mesh is in the view, and has to stay valid until DrawOccluders
 	void					AddOccluder( const idOccluderMesh *mesh, const float modelMatrix[16] );
 	void					DrawOccluders( int maxTriangles );
 	bool					IsActive( void ) const { return active; }
 
-							// a matrix of NULL is for points in the world
 	bool					IsHidden( const idBounds &bounds, const float modelMatrix[16] ) const;
+							// the points are in the world
 	bool					IsHidden( const idVec3 *points, int numPoints ) const;
 
 	int						NumDrawnTriangles( void ) const { return numDrawnTriangles; }
@@ -126,9 +126,14 @@ private:
 	// the farthest value in every tile
 	mutable float			tileDepth[MAX_TILES];
 	mutable bool			tileChanged[MAX_TILES];
+	float					farthest;		// in the whole buffer
 
+	void					LocalToClip( const float modelMatrix[16], float localToClip[3][4] ) const;
+	float					NearestInBounds( const idBounds &bounds, const float localToClip[3][4] ) const;
+	bool					IsHidden( const idBounds &bounds, const float localToClip[3][4] ) const;
 	bool					Project( const idVec3 *points, int numPoints, float mins[2], float maxs[2], float &nearest ) const;
 	void					UpdateTile( int tileX, int tileY ) const;
+	void					UpdateFarthest( void );
 	bool					IsAreaHidden( const float mins[2], const float maxs[2], float nearest ) const;
 	void					DrawTriangle( const idVec3 verts[3] );
 	void					DrawPolygon( const idVec3 *points, int numPoints );

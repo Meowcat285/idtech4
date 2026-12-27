@@ -128,20 +128,19 @@ ID_INLINE idMapBrushSide::idMapBrushSide( void ) {
 }
 
 
+// A volume, such as a trigger or a room. It is never drawn, and all sides have the same material.
+// Imported maps also have brushes with textures, which idMapMesh::FromBrush converts
 class idMapBrush : public idMapPrimitive {
 public:
-							idMapBrush( void ) { type = TYPE_BRUSH; volume = false; sides.Resize( 8, 4 ); }
+							idMapBrush( void ) { type = TYPE_BRUSH; sides.Resize( 8, 4 ); }
 							~idMapBrush( void ) { sides.DeleteContents( true ); }
 	static idMapBrush *		Parse( idLexer &src, const idVec3 &origin, bool newFormat = true, float version = CURRENT_MAP_VERSION );
 	static idMapBrush *		ParseQ3( idLexer &src, const idVec3 &origin );
-	static idMapBrush *		FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName );
-	static idMapBrush *		VolumeFromBlock( const idDeclBlock &block, const char *fileName );
+	static idMapBrush *		FromBlock( const idDeclBlock &block, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
 	void					Translate( const idVec3 &translation );
 							// turns it around the origin of the map
 	void					Rotate( const idMat3 &rotation );
-							// a trigger, water or something else that is never drawn. All sides have the same material
-	bool					IsVolume( void ) const { return volume; }
 	void					SetVolume( const char *material );
 	int						GetNumSides( void ) const { return sides.Num(); }
 	int						AddSide( idMapBrushSide *side ) { return sides.Append( side ); }
@@ -151,20 +150,16 @@ public:
 protected:
 	int						numSides;
 	idList<idMapBrushSide*> sides;
-	bool					volume;
 };
 
 
+// Only in imported maps, idMapMesh::FromPatch converts it
 class idMapPatch : public idMapPrimitive, public idSurface_Patch {
 public:
 							idMapPatch( void );
 							idMapPatch( int maxPatchWidth, int maxPatchHeight );
 							~idMapPatch( void ) { }
 	static idMapPatch *		Parse( idLexer &src, const idVec3 &origin, bool patchDef3 = true, float version = CURRENT_MAP_VERSION );
-	static idMapPatch *		FromBlock( const idDeclBlock &block, const char *fileName );
-	void					ToBlock( idDeclBlock &block ) const;
-	void					Translate( const idVec3 &translation );
-	void					Rotate( const idMat3 &rotation );
 	const char *			GetMaterial( void ) const { return material; }
 	void					SetMaterial( const char *p ) { material = p; }
 	int						GetHorzSubdivisions( void ) const { return horzSubdivisions; }
@@ -173,7 +168,6 @@ public:
 	void					SetHorzSubdivisions( int n ) { horzSubdivisions = n; }
 	void					SetVertSubdivisions( int n ) { vertSubdivisions = n; }
 	void					SetExplicitlySubdivided( bool b ) { explicitSubdivisions = b; }
-	unsigned int			GetGeometryCRC( void ) const;
 
 protected:
 	idStr					material;
@@ -313,12 +307,14 @@ public:
 	static idMapEntity *	Parse( idLexer &src, bool worldSpawn = false, float version = CURRENT_MAP_VERSION );
 	static idMapEntity *	FromBlock( const idDeclBlock &block, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
-							// moves the entity, but not the brushes and patches, which are relative to it
+							// moves the entity, but not its meshes and volumes, which are relative to it
 	void					Translate( const idVec3 &translation );
 							// turns it around the origin of the map
 	void					Rotate( const idMat3 &rotation );
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
-							// false for rooms and doorways, whose brushes only mark a place
+							// from "rotation" or "angle"
+	idMat3					GetAxis( void ) const;
+							// false for rooms and doorways, whose volumes only mark a place
 	bool					HasGeometry( void ) const;
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }
@@ -345,8 +341,7 @@ typedef struct mapPrefab_s {
 	idVec3					origin;			// in the level
 	idMat3					axis;
 	bool					enabled;		// if it is there when the level starts
-	bool					switchable;		// its brushes and patches aren't a part of the world, so they can be removed
-	bool					fixedGeometry;	// it has some that are a part of the world, or of the prefab around it
+	bool					switchable;		// scripts can enable and disable it. Others are collapsed into what is around them
 	bool					loadByScript;	// if the game decides when it is loaded, instead of loading it with the level
 } mapPrefab_t;
 
@@ -377,6 +372,11 @@ public:
 							// all prefabs, each one is somewhere after the one that it is in
 	int						GetNumPrefabs( void ) const { return prefabs.Num(); }
 	const mapPrefab_t &		GetPrefab( int i ) const { return prefabs[i]; }
+							// the one that decides if something in this prefab is there, which can be the prefab itself.
+							// -1 if it's always there
+	int						GetSwitchablePrefab( int prefab ) const;
+							// if a placed model becomes a part of the world's geometry, when it is static
+	bool					IsMerged( const idMapEntity *model ) const;
 							// get the name without file extension
 	const char *			GetName( void ) const { return name; }
 							// get the time of the newest file

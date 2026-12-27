@@ -140,7 +140,7 @@ CreateTestProject
 QString CreateTestProject( const QString &engine, const QString &folder ) {
 	const QDir source( engine + "/samples/relay" );
 
-	QDirIterator it( source.path(), { "*.idproject", "*.decl", "*.gui", "*.level", "*.prefab", "*.gltf", "*.proc", "*.cm", "*.as", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
+	QDirIterator it( source.path(), { "*.idproject", "*.decl", "*.gui", "*.level", "*.prefab", "*.gltf", "*.cm", "*.as", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
 	while ( it.hasNext() ) {
 		const QString target = folder + '/' + source.relativeFilePath( it.next() );
 		QDir().mkpath( QFileInfo( target ).path() );
@@ -964,7 +964,7 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 	newName = "maps/station";
 	window.RenameAsset( find( "Level", "relay.level" ) );
-	Check( "rename a level with its prefabs and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.prefab" ) && ReadFile( content + "/maps/station.level" ).count( "maps/station/" ) == 4 && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
+	Check( "rename a level with its prefabs and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.prefab" ) && ReadFile( content + "/maps/station.level" ).count( "maps/station/" ) == 4 && QFile::exists( content + "/maps/station.cm" ) && !QFile::exists( content + "/maps/relay.cm" ) );
 	newName = "prefabs/lamps/ceiling";
 	window.RenameAsset( find( "Prefab", "hall_lamp.prefab" ) );
 	Check( "rename a prefab where it is placed", places == 4 && QFile::exists( content + "/prefabs/lamps/ceiling.prefab" ) && ReadFile( content + "/maps/station/hall.prefab" ).replace( "\r\n", "\n" ).count( "source\tprefabs/lamps/ceiling\n" ) == 4 );

@@ -28,8 +28,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/MapFile.h"
+#include "framework/DeclSkin.h"
 #include "idlib/geometry/Winding.h"
-#include "framework/LevelBuild.h"
+#include "idlib/hashing/CRC32.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld_local.h"
 
@@ -38,50 +39,75 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Makes the models of a level from its meshes, brushes and patches while loading it, for
-	a level that isn't compiled or that changed since then.
-
-	There are no areas and portals, no shadow volumes made ahead of time, and the
-	parts of brushes that nobody can see are kept. It draws the same picture, but it
-	takes longer.
+	Makes the models of a level from its meshes when it's loaded.
 
 ===============================================================================
 */
 
-// the world is split into surfaces of this size, which are culled one by one
-static const float	LEVEL_CELL_SIZE		= 1024.0f;
+// Parts of the world are split until they aren't larger than this, or have so few triangles that they are better
+// drawn in one go. The second limit has to be low: walls and floors are often just two triangles, so a whole
+// level can have only a few hundred, and what is in one part is never culled on its own.
+static const float	LEVEL_CHUNK_SIZE			= 256.0f;
+static const int	LEVEL_CHUNK_MIN_TRIANGLES	= 32;
+static const float	LEVEL_CHUNK_MAX_SIZE		= 512.0f;	// never larger, no matter how few they are
+static const int	LEVEL_CHUNK_SPLITS			= 16;		// that are tried on each axis
 
-typedef struct levelSurface_s {
+typedef struct levelFace_s {
 	const idMaterial *		material;
-	int						cell[3];
-	bool					discrete;		// nothing else can be added to it
-	idList<idDrawVert>		verts;
-	idList<glIndex_t>		indexes;
-} levelSurface_t;
+	int						firstVert;
+	int						numVerts;
+	int						firstIndex;
+	int						numIndexes;
+	idBounds				bounds;
+	idVec3					center;			// moved to the side that it is seen from
+} levelFace_t;
+
+/*
+===============================================================================
+
+	Collects the faces of the world or of an entity, and makes models from them.
+
+	The world is split into chunks, which are culled one by one. Faces that are
+	close to each other end up in the same chunk, and there is one surface for each
+	material in a chunk. An entity is always one model.
+
+===============================================================================
+*/
 
 class idLevelModel {
 public:
-							idLevelModel( bool isWorld ) { world = isWorld; }
-							~idLevelModel( void ) { surfaces.DeleteContents( true ); }
+							idLevelModel( void );
 
-	void					AddBrush( const idMapBrush &brush );
-	void					AddPatch( const idMapPatch &patch );
 	void					AddMesh( const idMapMesh &mesh );
-	idRenderModel *			Finish( const char *name ) const;
+							// returns false if the model isn't static
+	bool					AddPlacedModel( const idMapEntity &mapEnt );
+
+							// splits the faces into chunks
+	void					Split( void );
+	int						NumChunks( void ) const { return chunks.Num(); }
+	idRenderModel *			MakeModel( const char *name, int chunk ) const;
 
 private:
-	bool					world;
-	idList<levelSurface_t *> surfaces;
-	idHashIndex				hash;
+	typedef struct chunk_s {
+		int					firstFace;
+		int					numFaces;
+	} chunk_t;
 
-	levelSurface_t &		FindSurface( const idMaterial *material, const idVec3 &center );
+	idList<idDrawVert>		verts;
+	idList<glIndex_t>		indexes;		// of verts
+	idList<levelFace_t>		faces;
+	idList<int>				order;			// of the faces, those of a chunk follow each other
+	idList<chunk_t>			chunks;
+
+	void					BeginFace( const idMaterial *material );
+	void					EndFace( void );
+	void					Split_r( int firstFace, int numFaces );
+	void					AddChunk( int firstFace, int numFaces );
 };
 
 /*
 ================
 IsVisible
-
-The same surfaces that the map compiler keeps
 ================
 */
 static bool IsVisible( const idMaterial *material ) {
@@ -90,153 +116,210 @@ static bool IsVisible( const idMaterial *material ) {
 
 /*
 ================
-idLevelModel::FindSurface
+idLevelModel::idLevelModel
 ================
 */
-levelSurface_t &idLevelModel::FindSurface( const idMaterial *material, const idVec3 &center ) {
-	int cell[3] = { 0, 0, 0 };
-
-	if ( world ) {
-		for ( int i = 0; i < 3; i++ ) {
-			cell[i] = (int)idMath::Floor( center[i] / LEVEL_CELL_SIZE );
-		}
-	}
-
-	const int key = material->Index() * 31 + cell[0] * 73 + cell[1] * 179 + cell[2] * 283;
-
-	// guis, mirrors and the like need a surface of their own
-	if ( !material->IsDiscrete() ) {
-		for ( int i = hash.First( key ); i != -1; i = hash.Next( i ) ) {
-			levelSurface_t &surface = *surfaces[i];
-			if ( surface.material == material && surface.cell[0] == cell[0] && surface.cell[1] == cell[1] && surface.cell[2] == cell[2] ) {
-				return surface;
-			}
-		}
-	}
-
-	levelSurface_t *surface = new levelSurface_t;
-	surface->material = material;
-	surface->discrete = material->IsDiscrete();
-	for ( int i = 0; i < 3; i++ ) {
-		surface->cell[i] = cell[i];
-	}
-	surface->verts.SetGranularity( 256 );
-	surface->indexes.SetGranularity( 1024 );
-
-	const int index = surfaces.Append( surface );
-	if ( !surface->discrete ) {
-		hash.Add( key, index );
-	}
-	return *surface;
+idLevelModel::idLevelModel( void ) {
+	// there can be a lot of them in the world
+	verts.SetGranularity( 1 << 14 );
+	indexes.SetGranularity( 1 << 16 );
+	faces.SetGranularity( 1 << 12 );
+	order.SetGranularity( 1 << 12 );
 }
 
 /*
 ================
-idLevelModel::AddBrush
+idLevelModel::BeginFace
+
+The vertexes and indexes that are added until EndFace are a part of it
 ================
 */
-void idLevelModel::AddBrush( const idMapBrush &brush ) {
-	idList<idPlane> planes;
+void idLevelModel::BeginFace( const idMaterial *material ) {
+	levelFace_t &face = faces.Alloc();
 
-	for ( int i = 0; i < brush.GetNumSides(); i++ ) {
-		idPlane plane = brush.GetSide( i )->GetPlane();
-		plane.FixDegeneracies( 0.01f );
-		planes.Append( plane );
-	}
-
-	for ( int i = 0; i < planes.Num(); i++ ) {
-		const idMapBrushSide *side = brush.GetSide( i );
-		const idMaterial *material = declManager->FindMaterial( side->GetMaterial() );
-
-		if ( !IsVisible( material ) ) {
-			continue;
-		}
-
-		idWinding *w = new idWinding( planes[i] );
-		for ( int j = 0; j < planes.Num() && w; j++ ) {
-			if ( i == j ) {
-				continue;
-			}
-			if ( planes[j].Compare( planes[i], 0.00001f, 0.01f ) ) {
-				// the same side twice, only the first one counts
-				if ( j < i ) {
-					delete w;
-					w = NULL;
-				}
-				continue;
-			}
-			w = w->Clip( -planes[j], 0.0f );
-		}
-		if ( !w ) {
-			continue;
-		}
-		if ( w->GetNumPoints() >= 3 ) {
-			idVec4 texVec[2];
-			side->GetTextureVectors( texVec );
-
-			// keep the numbers small, they lose precision on large levels
-			texVec[0][3] -= idMath::Floor( texVec[0][3] );
-			texVec[1][3] -= idMath::Floor( texVec[1][3] );
-
-			levelSurface_t &surface = FindSurface( material, w->GetCenter() );
-			const int firstVert = surface.verts.Num();
-
-			for ( int j = 0; j < w->GetNumPoints(); j++ ) {
-				idDrawVert vert;
-				vert.Clear();
-				vert.xyz = ( *w )[j].ToVec3();
-				vert.st[0] = vert.xyz * texVec[0].ToVec3() + texVec[0][3];
-				vert.st[1] = vert.xyz * texVec[1].ToVec3() + texVec[1][3];
-				vert.normal = planes[i].Normal();
-				surface.verts.Append( vert );
-			}
-			for ( int j = 2; j < w->GetNumPoints(); j++ ) {
-				surface.indexes.Append( firstVert );
-				surface.indexes.Append( firstVert + j - 1 );
-				surface.indexes.Append( firstVert + j );
-			}
-		}
-		delete w;
-	}
+	face.material = material;
+	face.firstVert = verts.Num();
+	face.firstIndex = indexes.Num();
 }
 
 /*
 ================
-idLevelModel::AddPatch
+idLevelModel::EndFace
 ================
 */
-void idLevelModel::AddPatch( const idMapPatch &patch ) {
-	const idMaterial *material = declManager->FindMaterial( patch.GetMaterial() );
+void idLevelModel::EndFace( void ) {
+	levelFace_t &face = faces[ faces.Num() - 1 ];
+	idVec3 normal = vec3_origin;
 
-	if ( !IsVisible( material ) ) {
-		return;
+	face.numVerts = verts.Num() - face.firstVert;
+	face.numIndexes = indexes.Num() - face.firstIndex;
+	face.bounds.Clear();
+	for ( int i = face.firstVert; i < verts.Num(); i++ ) {
+		face.bounds.AddPoint( verts[i].xyz );
+		normal += verts[i].normal;
 	}
+	normal.Normalize();
 
-	// with the same subdivisions as the map compiler
-	idSurface_Patch mesh( patch );
-	if ( patch.GetExplicitlySubdivided() ) {
-		mesh.SubdivideExplicit( patch.GetHorzSubdivisions(), patch.GetVertSubdivisions(), true );
-	} else {
-		mesh.Subdivide( DEFAULT_CURVE_MAX_ERROR, DEFAULT_CURVE_MAX_ERROR, DEFAULT_CURVE_MAX_LENGTH, true );
-	}
-	if ( mesh.GetNumIndexes() == 0 ) {
-		return;
-	}
+	// the two sides of a wall belong to the rooms that they are seen from
+	face.center = face.bounds.GetCenter() + normal * 16.0f;
+}
 
-	idBounds bounds;
+/*
+================
+SurfaceArea
+================
+*/
+static float SurfaceArea( const idBounds &bounds ) {
+	const idVec3 size = bounds[1] - bounds[0];
+	return size.x * size.y + size.y * size.z + size.z * size.x;
+}
+
+/*
+================
+idLevelModel::AddChunk
+================
+*/
+void idLevelModel::AddChunk( int firstFace, int numFaces ) {
+	chunk_t &chunk = chunks.Alloc();
+	chunk.firstFace = firstFace;
+	chunk.numFaces = numFaces;
+}
+
+/*
+================
+idLevelModel::Split_r
+
+Finds the plane for which both sides are small and have few triangles, since a large box with many
+triangles is seldom hidden and expensive when it isn't
+================
+*/
+void idLevelModel::Split_r( int firstFace, int numFaces ) {
+	idBounds	bounds, centers;
+	int			numTriangles = 0;
+	int			bestAxis = -1;
+	float		bestDist = 0.0f, bestCost = idMath::INFINITY;
+
 	bounds.Clear();
-	for ( int i = 0; i < mesh.GetNumVertices(); i++ ) {
-		bounds.AddPoint( mesh[i].xyz );
+	centers.Clear();
+	for ( int i = 0; i < numFaces; i++ ) {
+		const levelFace_t &face = faces[ order[ firstFace + i ] ];
+		bounds.AddBounds( face.bounds );
+		centers.AddPoint( face.center );
+		numTriangles += face.numIndexes / 3;
 	}
 
-	levelSurface_t &surface = FindSurface( material, bounds.GetCenter() );
-	const int firstVert = surface.verts.Num();
-
-	for ( int i = 0; i < mesh.GetNumVertices(); i++ ) {
-		surface.verts.Append( mesh[i] );
+	const idVec3 size = bounds[1] - bounds[0];
+	const float maxSize = Max( size.x, Max( size.y, size.z ) );
+	if ( maxSize <= LEVEL_CHUNK_SIZE || ( maxSize <= LEVEL_CHUNK_MAX_SIZE && numTriangles <= LEVEL_CHUNK_MIN_TRIANGLES ) ) {
+		AddChunk( firstFace, numFaces );
+		return;
 	}
-	for ( int i = 0; i < mesh.GetNumIndexes(); i++ ) {
-		surface.indexes.Append( firstVert + mesh.GetIndexes()[i] );
+
+	for ( int axis = 0; axis < 3; axis++ ) {
+		const float start = centers[0][axis];
+		const float step = ( centers[1][axis] - start ) / LEVEL_CHUNK_SPLITS;
+		idBounds	partBounds[LEVEL_CHUNK_SPLITS];
+		int			partTriangles[LEVEL_CHUNK_SPLITS];
+		float		costBehind[LEVEL_CHUNK_SPLITS];
+		idBounds	sum;
+		int			num;
+
+		if ( step < 1.0f ) {
+			continue;
+		}
+		for ( int i = 0; i < LEVEL_CHUNK_SPLITS; i++ ) {
+			partBounds[i].Clear();
+			partTriangles[i] = 0;
+		}
+		for ( int i = 0; i < numFaces; i++ ) {
+			const levelFace_t &face = faces[ order[ firstFace + i ] ];
+			const int part = idMath::ClampInt( 0, LEVEL_CHUNK_SPLITS - 1, (int)( ( face.center[axis] - start ) / step ) );
+			partBounds[part].AddBounds( face.bounds );
+			partTriangles[part] += face.numIndexes / 3;
+		}
+
+		sum.Clear();
+		num = 0;
+		for ( int i = LEVEL_CHUNK_SPLITS - 1; i > 0; i-- ) {
+			if ( partTriangles[i] ) {
+				sum.AddBounds( partBounds[i] );
+				num += partTriangles[i];
+			}
+			costBehind[i] = num ? SurfaceArea( sum ) * num : 0.0f;
+		}
+		sum.Clear();
+		num = 0;
+		for ( int i = 1; i < LEVEL_CHUNK_SPLITS; i++ ) {
+			if ( partTriangles[i - 1] ) {
+				sum.AddBounds( partBounds[i - 1] );
+				num += partTriangles[i - 1];
+			}
+			if ( num == 0 || num == numTriangles ) {
+				continue;
+			}
+			const float cost = SurfaceArea( sum ) * num + costBehind[i];
+			if ( cost < bestCost ) {
+				bestCost = cost;
+				bestAxis = axis;
+				bestDist = start + i * step;
+			}
+		}
+	}
+
+	if ( bestAxis == -1 ) {
+		// all of it is in one place, like a single large floor
+		AddChunk( firstFace, numFaces );
+		return;
+	}
+
+	idList<int> behind;
+	int numFront = 0;
+	for ( int i = 0; i < numFaces; i++ ) {
+		const int face = order[ firstFace + i ];
+		if ( faces[face].center[bestAxis] < bestDist ) {
+			order[ firstFace + numFront++ ] = face;
+		} else {
+			behind.Append( face );
+		}
+	}
+	for ( int i = 0; i < behind.Num(); i++ ) {
+		order[ firstFace + numFront + i ] = behind[i];
+	}
+	if ( numFront == 0 || numFront == numFaces ) {
+		AddChunk( firstFace, numFaces );
+		return;
+	}
+	Split_r( firstFace, numFront );
+	Split_r( firstFace + numFront, numFaces - numFront );
+}
+
+/*
+================
+idLevelModel::Split
+================
+*/
+void idLevelModel::Split( void ) {
+	idList<int> large;
+
+	// a large face would make its chunk as large as itself, and then nothing in there could be culled
+	order.SetNum( 0, false );
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		const idVec3 size = faces[i].bounds[1] - faces[i].bounds[0];
+		if ( Max( size.x, Max( size.y, size.z ) ) > LEVEL_CHUNK_SIZE ) {
+			large.Append( i );
+		} else {
+			order.Append( i );
+		}
+	}
+	const int numSmall = order.Num();
+	order.Append( large );
+
+	chunks.SetNum( 0, false );
+	if ( numSmall ) {
+		Split_r( 0, numSmall );
+	}
+	if ( large.Num() ) {
+		Split_r( numSmall, large.Num() );
 	}
 }
 
@@ -247,7 +330,7 @@ idLevelModel::AddMesh
 */
 void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 	idList<const idMaterial *> materials;
-	idList<idDrawVert> verts;
+	idList<idDrawVert> faceVerts;
 	idList<int> corners;
 
 	for ( int i = 0; i < mesh.GetNumMaterials(); i++ ) {
@@ -255,7 +338,6 @@ void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 	}
 	for ( int i = 0; i < mesh.GetNumFaces(); i++ ) {
 		const idMaterial *material = materials[ mesh.GetFace( i ).material ];
-		idBounds bounds;
 
 		if ( !IsVisible( material ) ) {
 			continue;
@@ -265,53 +347,224 @@ void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 		if ( corners.Num() == 0 ) {
 			continue;
 		}
-		mesh.GetFaceVerts( i, verts );
-		bounds.Clear();
-		for ( int j = 0; j < verts.Num(); j++ ) {
-			bounds.AddPoint( verts[j].xyz );
-		}
+		mesh.GetFaceVerts( i, faceVerts );
 
-		levelSurface_t &surface = FindSurface( material, bounds.GetCenter() );
-		const int firstVert = surface.verts.Num();
-
-		surface.verts.Append( verts );
+		const int firstVert = verts.Num();
+		BeginFace( material );
+		verts.Append( faceVerts );
 		// the front of a triangle is clockwise here
 		for ( int j = corners.Num() - 1; j >= 0; j-- ) {
-			surface.indexes.Append( firstVert + corners[j] );
+			indexes.Append( firstVert + corners[j] );
+		}
+		EndFace();
+	}
+}
+
+/*
+================
+idLevelModel::AddPlacedModel
+================
+*/
+bool idLevelModel::AddPlacedModel( const idMapEntity &mapEnt ) {
+	const idRenderModel *model = renderModelManager->FindModel( mapEnt.epairs.GetString( "model" ) );
+	const char *skinName = mapEnt.epairs.GetString( "skin" );
+	const idDeclSkin *skin = skinName[0] ? declManager->FindSkin( skinName ) : NULL;
+	const idVec3 origin = mapEnt.epairs.GetVector( "origin" );
+	const idMat3 axis = mapEnt.GetAxis();
+
+	if ( model->IsDynamicModel() != DM_STATIC || model->IsDefaultModel() ) {
+		return false;
+	}
+	for ( int i = 0; i < model->NumBaseSurfaces(); i++ ) {
+		const modelSurface_t *surface = model->Surface( i );
+		const srfTriangles_t *tri = surface->geometry;
+		const idMaterial *material = skin ? skin->RemapShaderBySkin( surface->shader ) : surface->shader;
+
+		if ( !tri || !tri->numIndexes || !material || !IsVisible( material ) ) {
+			continue;
+		}
+
+		const int firstVert = verts.Num();
+		BeginFace( material );
+		for ( int j = 0; j < tri->numVerts; j++ ) {
+			idDrawVert vert = tri->verts[j];
+
+			vert.xyz = vert.xyz * axis + origin;
+			vert.normal *= axis;
+			vert.tangents[0] *= axis;
+			vert.tangents[1] *= axis;
+			verts.Append( vert );
+		}
+		for ( int j = 0; j < tri->numIndexes; j++ ) {
+			indexes.Append( firstVert + tri->indexes[j] );
+		}
+		EndFace();
+	}
+	return true;
+}
+
+/*
+================
+idLevelModel::MakeModel
+
+With all faces if chunk is -1
+================
+*/
+idRenderModel *idLevelModel::MakeModel( const char *name, int chunk ) const {
+	idRenderModel *model = renderModelManager->AllocModel();
+	idList<int> list;
+
+	model->InitEmpty( name );
+
+	const int numFaces = ( chunk == -1 ) ? faces.Num() : chunks[chunk].numFaces;
+	for ( int i = 0; i < numFaces; i++ ) {
+		list.Append( ( chunk == -1 ) ? i : order[ chunks[chunk].firstFace + i ] );
+	}
+
+	for ( int i = 0; i < list.Num(); i++ ) {
+		if ( list[i] == -1 ) {
+			continue;
+		}
+
+		const idMaterial *material = faces[ list[i] ].material;
+		idList<int> surfaceFaces;
+		int numVerts = 0, numIndexes = 0;
+
+		// guis, mirrors and the like need a surface of their own
+		for ( int j = i; j < ( material->IsDiscrete() ? i + 1 : list.Num() ); j++ ) {
+			if ( list[j] != -1 && faces[ list[j] ].material == material ) {
+				numVerts += faces[ list[j] ].numVerts;
+				numIndexes += faces[ list[j] ].numIndexes;
+				surfaceFaces.Append( list[j] );
+				list[j] = -1;
+			}
+		}
+
+		srfTriangles_t *tri = R_AllocStaticTriSurf();
+		modelSurface_t surf;
+
+		R_AllocStaticTriSurfVerts( tri, numVerts );
+		R_AllocStaticTriSurfIndexes( tri, numIndexes );
+		tri->numVerts = 0;
+		tri->numIndexes = 0;
+		for ( int j = 0; j < surfaceFaces.Num(); j++ ) {
+			const levelFace_t &face = faces[ surfaceFaces[j] ];
+
+			for ( int k = 0; k < face.numIndexes; k++ ) {
+				tri->indexes[ tri->numIndexes++ ] = indexes[ face.firstIndex + k ] - face.firstVert + tri->numVerts;
+			}
+			for ( int k = 0; k < face.numVerts; k++ ) {
+				tri->verts[ tri->numVerts++ ] = verts[ face.firstVert + k ];
+			}
+		}
+
+		surf.id = model->NumSurfaces();
+		surf.shader = material;
+		surf.geometry = tri;
+		const_cast<idMaterial *>( material )->AddReference();
+		model->AddSurface( surf );
+	}
+	model->FinishSurfaces();
+
+	return model;
+}
+
+/*
+================
+UpdateString
+
+With the end of the string, so that "ab" "c" isn't the same as "a" "bc"
+================
+*/
+static void UpdateString( unsigned int &crc, const char *string ) {
+	CRC32_UpdateChecksum( crc, string, strlen( string ) + 1 );
+}
+
+/*
+================
+UpdateMaterial
+
+Materials can change without a change to the level
+================
+*/
+static void UpdateMaterial( unsigned int &crc, const char *name ) {
+	const idMaterial *material = declManager->FindMaterial( name );
+	const int info[] = {
+		material->GetContentFlags(),
+		material->IsDrawn(),
+		material->IsDiscrete(),
+		material->SurfaceCastsShadow(),
+		material->Coverage()
+	};
+
+	UpdateString( crc, name );
+	CRC32_UpdateChecksum( crc, info, sizeof( info ) );
+}
+
+/*
+================
+UpdatePrimitive
+================
+*/
+static void UpdatePrimitive( unsigned int &crc, const idMapPrimitive *primitive ) {
+	if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+		const idMapMesh *mesh = static_cast<const idMapMesh *>( primitive );
+		const unsigned int meshCRC = mesh->GetDrawCRC();
+
+		CRC32_UpdateChecksum( crc, &meshCRC, sizeof( meshCRC ) );
+		for ( int i = 0; i < mesh->GetNumMaterials(); i++ ) {
+			UpdateMaterial( crc, mesh->GetMaterial( i ) );
 		}
 	}
 }
 
 /*
 ================
-idLevelModel::Finish
+idRenderWorldLocal::GeometryChecksum
 ================
 */
-idRenderModel *idLevelModel::Finish( const char *name ) const {
-	idRenderModel *model = renderModelManager->AllocModel();
+unsigned int idRenderWorldLocal::GeometryChecksum( const idMapFile &mapFile ) {
+	unsigned int crc;
 
-	model->InitEmpty( name );
-	for ( int i = 0; i < surfaces.Num(); i++ ) {
-		const levelSurface_t &surface = *surfaces[i];
-		srfTriangles_t *tri = R_AllocStaticTriSurf();
-		modelSurface_t surf;
+	CRC32_InitChecksum( crc );
+	for ( int i = 0; i < mapFile.GetNumEntities(); i++ ) {
+		const idMapEntity *mapEnt = mapFile.GetEntity( i );
 
-		tri->numVerts = surface.verts.Num();
-		tri->numIndexes = surface.indexes.Num();
-		R_AllocStaticTriSurfVerts( tri, tri->numVerts );
-		R_AllocStaticTriSurfIndexes( tri, tri->numIndexes );
-		memcpy( tri->verts, surface.verts.Ptr(), tri->numVerts * sizeof( tri->verts[0] ) );
-		memcpy( tri->indexes, surface.indexes.Ptr(), tri->numIndexes * sizeof( tri->indexes[0] ) );
-
-		surf.id = i;
-		surf.shader = surface.material;
-		surf.geometry = tri;
-		const_cast<idMaterial *>( surface.material )->AddReference();
-		model->AddSurface( surf );
+		if ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) {
+			continue;
+		}
+		UpdateString( crc, i ? mapEnt->epairs.GetString( "name" ) : "" );
+		for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
+			UpdatePrimitive( crc, mapEnt->GetPrimitive( j ) );
+		}
 	}
-	model->FinishSurfaces();
+	for ( int i = 0; i < mapFile.GetNumModels(); i++ ) {
+		const idMapEntity *mapEnt = mapFile.GetModel( i );
 
-	return model;
+		if ( mapFile.IsMerged( mapEnt ) ) {
+			const ID_TIME_T time = renderModelManager->FindModel( mapEnt->epairs.GetString( "model" ) )->Timestamp();
+			const idMat3 axis = mapEnt->GetAxis();
+
+			UpdateString( crc, mapEnt->epairs.GetString( "model" ) );
+			UpdateString( crc, mapEnt->epairs.GetString( "skin" ) );
+			UpdateString( crc, mapEnt->epairs.GetString( "origin" ) );
+			CRC32_UpdateChecksum( crc, axis.ToFloatPtr(), sizeof( axis ) );
+			CRC32_UpdateChecksum( crc, &time, sizeof( time ) );
+		}
+	}
+	CRC32_FinishChecksum( crc );
+
+	return crc;
+}
+
+/*
+================
+idRenderWorldLocal::AddLocalModel
+================
+*/
+void idRenderWorldLocal::AddLocalModel( idRenderModel *model ) {
+	renderModelManager->AddModel( model );
+	localModels.Append( model );
 }
 
 /*
@@ -324,30 +577,35 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 
 	for ( int i = 0; i < mapFile.GetNumEntities(); i++ ) {
 		const idMapEntity *mapEnt = mapFile.GetEntity( i );
-		idLevelModel levelModel( i == 0 );
+		idLevelModel levelModel;
 
-		// there is always a world, even if it's empty
-		if ( i > 0 && ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) ) {
+		if ( i != 0 && ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) ) {
 			continue;
 		}
 		for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
 			const idMapPrimitive *primitive = mapEnt->GetPrimitive( j );
 
-			if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
-				levelModel.AddBrush( *static_cast<const idMapBrush *>( primitive ) );
-			} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
-				levelModel.AddPatch( *static_cast<const idMapPatch *>( primitive ) );
-			} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+			// volumes can't be seen
+			if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
 				levelModel.AddMesh( *static_cast<const idMapMesh *>( primitive ) );
 			}
 		}
 
-		idRenderModel *model = levelModel.Finish( i ? mapEnt->epairs.GetString( "name" ) : "_area0" );
-		renderModelManager->AddModel( model );
-		localModels.Append( model );
+		if ( i == 0 ) {
+			for ( int j = 0; j < mapFile.GetNumModels(); j++ ) {
+				if ( mapFile.IsMerged( mapFile.GetModel( j ) ) && !levelModel.AddPlacedModel( *mapFile.GetModel( j ) ) ) {
+					// the game draws it like one without the key
+					common->Warning( "'%s' has the key 'merge', but it is animated or missing", mapFile.GetModel( j )->epairs.GetString( "model" ) );
+				}
+			}
+			levelModel.Split();
+			for ( int j = 0; j < levelModel.NumChunks(); j++ ) {
+				AddLocalModel( levelModel.MakeModel( va( "_world%i", j ), j ) );
+			}
+		} else {
+			AddLocalModel( levelModel.MakeModel( mapEnt->epairs.GetString( "name" ), -1 ) );
+		}
 	}
-
-	ClearWorld();
 
 	common->Printf( "%d msec to make the models of the level\n", Sys_Milliseconds() - start );
 }

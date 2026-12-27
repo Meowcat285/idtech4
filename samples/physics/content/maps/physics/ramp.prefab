@@ -1,33 +1,43 @@
 prefab ramp {
 	version	1
-	brush {
-		id	a7cda27b8b4f1561
-		side	-1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -192 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -0.4472136 0.8944272 -85.86501 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+	mesh {
+		id	f2a26435ec460487
+		origin	-128 -192 0
+		material	1 textures/dev/dark
+		material	2 textures/common/nodraw
+		material	3 textures/dev/gray
+		vertex	1 0 384 0
+		vertex	2 0 384 192
+		vertex	3 0 0 0
+		vertex	4 256 384 0
+		vertex	5 256 384 192
+		vertex	6 256 0 0
+		face	1 1 0 -0.0078125 0 0.5 0 0 -0.0078125 0 1 3 2
+		face	2 1 0 0.0078125 0 0.5 0 0 -0.0078125 0 6 4 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 4 1 2 5
+		face	4 2 0 0.0078125 0 0.5 -0.0078125 0 0 0 3 1 4 6
+		face	5 3 0.0078125 0 0 0 0 -0.00698771243 -0.00349385621 0.341640786 3 6 5 2
 	}
 	prefab crate_0 {
 		id	a8c27bbe9e29e286
-		source	prefabs/crate
 		origin	-80 96 180
+		source	prefabs/crate
 		override crate {
 			friction	0.1
 		}
 	}
 	prefab crate_1 {
 		id	ff900c984e74dd10
-		source	prefabs/crate
 		origin	0 96 180
+		source	prefabs/crate
 		override crate {
 			friction	0.4
 		}
 	}
 	prefab crate_2 {
 		id	a4696d14222661c9
-		source	prefabs/crate
 		origin	80 96 180
+		source	prefabs/crate
 		override crate {
 			friction	0.9
 		}

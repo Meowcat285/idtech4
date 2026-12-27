@@ -272,7 +272,7 @@ idGameEdit::ParseSpawnArgsToRenderEntity
 
 parse the static model parameters
 this is the canonical renderEntity parm parsing,
-which should be used by dmap and the editor
+which should be used by the editor
 ================
 */
 void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_t *renderEntity ) {
@@ -367,7 +367,7 @@ idGameEdit::ParseSpawnArgsToRefSound
 
 parse the sound parameters
 this is the canonical refSound parm parsing,
-which should be used by dmap and the editor
+which should be used by the editor
 ================
 */
 void idGameEdit::ParseSpawnArgsToRefSound( const idDict *args, refSound_t *refSound ) {
@@ -538,7 +538,7 @@ void idEntity::Spawn( void ) {
 	origin = renderEntity.origin;
 	axis = renderEntity.axis;
 
-	// do the audio parsing the same way dmap and the editor do
+	// do the audio parsing the same way the editor does
 	gameEdit->ParseSpawnArgsToRefSound( &spawnArgs, &refSound );
 
 	// only play SCHANNEL_PRIVATE when sndworld->PlaceListener() is called with this listenerId

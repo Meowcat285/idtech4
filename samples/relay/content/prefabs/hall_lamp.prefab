@@ -1,13 +1,24 @@
 prefab hall_lamp {
 	version	1
-	brush {
-		id	e9ad81d46c1117c4
-		side	1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 -24 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 -8 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	mesh {
+		id	ad632c7730fe7944
+		origin	-24 -24 -8
+		material	1 textures/relay/metal
+		material	2 textures/relay/lamp
+		vertex	1 48 48 8
+		vertex	2 48 48 0
+		vertex	3 48 0 8
+		vertex	4 48 0 0
+		vertex	5 0 48 8
+		vertex	6 0 48 0
+		vertex	7 0 0 8
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.8125 0 0 -0.0078125 0.0625 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.1875 0 0 -0.0078125 0.0625 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.1875 0 0 -0.0078125 0.0625 2 6 5 1
+		face	4 1 0.0078125 0 0 0.8125 0 0 -0.0078125 0.0625 8 4 3 7
+		face	5 1 0 0.0078125 0 0.8125 0.0078125 0 0 0.8125 3 1 5 7
+		face	6 2 0 0.0078125 0 0.8125 -0.0078125 0 0 0.1875 8 6 2 4
 	}
 	entity light {
 		id	bf4185ea9daef63e

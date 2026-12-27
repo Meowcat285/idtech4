@@ -105,6 +105,8 @@ public:
 
 	// Loads collision models from a map file.
 	virtual void			LoadMap( const idMapFile *mapFile ) = 0;
+	// Writes the file with the collision models of a map, unless it's up to date.
+	virtual void			CompileMap( const idMapFile *mapFile, bool force ) = 0;
 	// Frees all the collision models.
 	virtual void			FreeMap( void ) = 0;
 
