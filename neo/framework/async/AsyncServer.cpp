@@ -225,7 +225,7 @@ void idAsyncServer::ExecuteMapChange( void ) {
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "rescanSI" );
 
 	sprintf( mapName, "maps/%s", sessLocal.mapSpawnData.serverInfo.GetString( "si_map" ) );
-	mapName.SetFileExtension( ".map" );
+	mapName.SetFileExtension( ".level" );
 	ff = fileSystem->FindFile( mapName, !serverReloadingEngine );
 	switch( ff ) {
 	case FIND_NO:
