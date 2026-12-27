@@ -33,7 +33,7 @@ tools for _Doom Eternal_.
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
-| AngelScript for decls | in progress |
+| AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
 | Editor | a prototype that only shows the engine's view in a Qt window |
 | C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |
 | Asset browser and general decl editor | planned |
@@ -47,6 +47,7 @@ particular game, like its items and rules, is written in the project's scripts.
 
 - [docs/Projects.md](./docs/Projects.md) describes projects and how to make one
 - [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
+- [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
 - [samples/relay](./samples/relay) is a small sample project

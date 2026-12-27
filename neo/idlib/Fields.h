@@ -69,6 +69,8 @@ typedef enum {
 	FIELD_MODEL,			// a model file, or the entity's own brushes
 	FIELD_FILE,				// the options are the extensions
 	FIELD_FUNCTION,			// name of a script function
+	FIELD_NUMBERS,			// any number of numbers, separated by spaces
+	FIELD_PARM,				// changes over time: a number, two like 10 to 20 or the name of a table
 
 	NUM_FIELD_TYPES
 } fieldType_t;
@@ -82,6 +84,7 @@ typedef struct fieldDef_s {
 	const char *			options;		// separated by semicolons
 	float					valueMin;		// there is no range if both are the same
 	float					valueMax;
+	bool					isList;			// the key can be there more than once
 } fieldDef_t;
 
 class idField {
@@ -93,6 +96,7 @@ public:
 	idStrList				options;
 	float					valueMin;
 	float					valueMax;
+	bool					isList;			// the key can be there more than once, only in decls
 	idStr					source;			// name of the class that declared it
 
 							idField( void );
@@ -147,14 +151,16 @@ private:
 	const fieldDef_t nameofclass##_fields[] = {
 
 #define FIELD( name, type, defaultValue, description )								\
-		{ name, type, defaultValue, description, "", 0.0f, 0.0f },
+		{ name, type, defaultValue, description, "", 0.0f, 0.0f, false },
 #define FIELD_RANGE( name, type, defaultValue, description, valueMin, valueMax )	\
-		{ name, type, defaultValue, description, "", valueMin, valueMax },
+		{ name, type, defaultValue, description, "", valueMin, valueMax, false },
 #define FIELD_OPTIONS( name, type, defaultValue, description, options )				\
-		{ name, type, defaultValue, description, options, 0.0f, 0.0f },
+		{ name, type, defaultValue, description, options, 0.0f, 0.0f, false },
+#define FIELD_LIST( name, type, description, options )								\
+		{ name, type, "", description, options, 0.0f, 0.0f, true },
 
 #define END_FIELD_TABLE																\
-		{ NULL, FIELD_STRING, NULL, NULL, NULL, 0.0f, 0.0f }						\
+		{ NULL, FIELD_STRING, NULL, NULL, NULL, 0.0f, 0.0f, false }						\
 	};
 
 #endif /* !__FIELDS_H__ */

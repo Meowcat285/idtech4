@@ -43,6 +43,9 @@ If you have questions concerning this license or the applicable additional terms
 			[field "distance at which the player picks it up" min 0]
 			float	pickupDistance = 72;
 
+	The variables of decl classes can also be lists, and a list of objects holds
+	blocks. A class that is only used for blocks can have fields too.
+
 	AngelScript doesn't know this syntax, so the descriptions are read and
 	replaced by spaces before it compiles a file. That keeps the line and column
 	of everything else.
@@ -54,12 +57,14 @@ class asIScriptEngine;
 class asIScriptModule;
 class asIScriptObject;
 class asITypeInfo;
+class idDeclBlock;
 
 typedef struct scriptField_s {
 	idStr					className;
 	idStr					member;			// name of the variable, the key can have another one
 	idField					field;
 	bool					typeGiven;		// otherwise the type of the variable says it
+	idStr					blockClass;		// class of the blocks if the variable is a list of them
 	idStr					fileName;
 	int						line;
 	int						column;
@@ -85,9 +90,17 @@ public:
 							// sets one variable if it is a field, with the same meaning
 	bool					SetValue( asIScriptObject *instance, const char *member, const idDict &args, bool entities ) const;
 
+							// for decls and the blocks in them: sets all variables, and creates the objects of blocks
+	void					SetBlockValues( asIScriptObject *instance, const idDeclBlock &block, const char *owner ) const;
+							// class of the blocks with this path, like "stage/light". Returns NULL if there are none
+	const asITypeInfo *		FindBlockClass( const asITypeInfo *type, const char *path ) const;
+							// adds the types of the blocks that a class can have
+	void					GetBlockTypes( const asITypeInfo *type, idStrList &types ) const;
+
 private:
 	idList<scriptField_t>	fields;
 
+	const scriptField_t *	FindField( const asITypeInfo *type, const char *member ) const;
 	bool					SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const;
 };
 

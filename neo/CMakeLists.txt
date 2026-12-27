@@ -722,6 +722,7 @@ set(src_idlib
 	idlib/math/Simd_SSE3.cpp
 	idlib/math/Vector.cpp
 	idlib/BitMsg.cpp
+	idlib/DeclBlock.cpp
 	idlib/Fields.cpp
 	idlib/GLTF.cpp
 	idlib/LangDict.cpp
@@ -809,6 +810,7 @@ set(src_game
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
 	game/script/ScriptConsole.cpp
+	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp

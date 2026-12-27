@@ -68,6 +68,46 @@ const ParticleParmDesc ParticleCustomDesc[] = {
 
 const int CustomParticleCount = sizeof( ParticleCustomDesc ) / sizeof( const ParticleParmDesc );
 
+FIELD_TABLE( idDeclParticle )
+	FIELD(			"depthHack",			FIELD_FLOAT,	"0",		"draws it closer than it is, so that surfaces near its origin don't cut it off" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idParticleStage )
+	FIELD_OPTIONS(	"material",				FIELD_DECL,		"_default",	"material of the particles", "material" )
+	FIELD(			"count",				FIELD_INT,		"100",		"number of particles" )
+	FIELD(			"time",					FIELD_FLOAT,	"1.5",		"seconds that a particle lives" )
+	FIELD(			"cycles",				FIELD_FLOAT,	"0",		"how many times it runs, 0 for all the time" )
+	FIELD(			"timeOffset",			FIELD_FLOAT,	"0",		"seconds until the first particle" )
+	FIELD(			"deadTime",				FIELD_FLOAT,	"0",		"seconds between the end of a particle and its next start" )
+	FIELD_RANGE(	"bunching",				FIELD_FLOAT,	"1",		"0 starts all particles together, 1 spreads them over the whole time", 0.0f, 1.0f )
+	FIELD_OPTIONS(	"distribution",			FIELD_CHOICE,	"rect",		"shape in which the particles start", "rect;cylinder;sphere" )
+	FIELD(			"distributionParms",	FIELD_NUMBERS,	"8 8 8",	"size of the shape in x, y and z, then for cylinder and sphere how much of the inside is left empty, from 0 to 1" )
+	FIELD_OPTIONS(	"direction",			FIELD_CHOICE,	"cone",		"where the particles go", "cone;outward" )
+	FIELD(			"directionParms",		FIELD_NUMBERS,	"90",		"angle of the cone, or how much an outward direction is turned up" )
+	FIELD_OPTIONS(	"orientation",			FIELD_CHOICE,	"view",		"where the particles face, aimed ones are stretched along their path", "view;aimed;x;y;z" )
+	FIELD(			"orientationParms",		FIELD_NUMBERS,	"",			"number of trails and their length in seconds for aimed particles" )
+	FIELD_OPTIONS(	"customPath",			FIELD_CHOICE,	"standard",	"movement that replaces direction, speed and gravity", "standard;helix;flies;orbit;drip" )
+	FIELD(			"customPathParms",		FIELD_NUMBERS,	"",			"helix: size in x, y and z, radial speed, climbing speed; flies: radial speed, climbing speed, size; orbit: radius, speed" )
+	FIELD(			"speed",				FIELD_PARM,		"150",		"speed in units per second" )
+	FIELD(			"gravity",				FIELD_FLOAT,	"1",		"how fast the particles fall, negative numbers let them rise" )
+	FIELD(			"worldGravity",			FIELD_BOOL,		"0",		"fall down in the world, not in the direction of the entity" )
+	FIELD(			"offset",				FIELD_VECTOR,	"0 0 0",	"start of the particles from the origin" )
+	FIELD(			"size",					FIELD_PARM,		"4",		"size of a particle" )
+	FIELD(			"aspect",				FIELD_PARM,		"1",		"height of a particle for its width" )
+	FIELD(			"angle",				FIELD_FLOAT,	"0",		"angle at the start in degrees, 0 for a random one" )
+	FIELD(			"rotation",				FIELD_PARM,		"0",		"degrees per second, half of the particles turn the other way" )
+	FIELD(			"randomDistribution",	FIELD_BOOL,		"1",		"turn off to spread the particles in a fixed order" )
+	FIELD(			"color",				FIELD_NUMBERS,	"1 1 1 1",	"red, green, blue and alpha" )
+	FIELD(			"fadeColor",			FIELD_NUMBERS,	"0 0 0 0",	"color that it fades from and to: 0 0 0 0 for additive materials, 1 1 1 0 for blended ones" )
+	FIELD(			"entityColor",			FIELD_BOOL,		"0",		"use the color of the entity" )
+	FIELD_RANGE(	"fadeIn",				FIELD_FLOAT,	"0.1",		"part of its life in which it fades in", 0.0f, 1.0f )
+	FIELD_RANGE(	"fadeOut",				FIELD_FLOAT,	"0.25",		"part of its life in which it fades out", 0.0f, 1.0f )
+	FIELD_RANGE(	"fadeIndex",			FIELD_FLOAT,	"0",		"makes later particles more faded", 0.0f, 1.0f )
+	FIELD(			"animationFrames",		FIELD_INT,		"0",		"number of pictures next to each other in the material" )
+	FIELD(			"animationRate",		FIELD_FLOAT,	"0",		"pictures per second, 0 to show each one once" )
+	FIELD(			"boundsExpansion",		FIELD_FLOAT,	"0",		"makes the bounds larger if particles disappear at the edge of the screen" )
+END_FIELD_TABLE
+
 /*
 =================
 idDeclParticle::Size
@@ -151,28 +191,21 @@ void idDeclParticle::GetStageBounds( idParticleStage *stage ) {
 
 /*
 ================
-idDeclParticle::ParseParms
+FindParticleDesc
 
-Parses a variable length list of parms on one line
+Returns the index of the type with this name, or the default if there is no such type.
 ================
 */
-void idDeclParticle::ParseParms( idLexer &src, float *parms, int maxParms ) {
-	idToken token;
+static int FindParticleDesc( const ParticleParmDesc *descs, int num, const char *name, int defaultIndex ) {
+	int i;
 
-	memset( parms, 0, maxParms * sizeof( *parms ) );
-	int	count = 0;
-	while( 1 ) {
-		if ( !src.ReadTokenOnLine( &token ) ) {
-			return;
+	for( i = 0; i < num; i++ ) {
+		if ( idStr::Icmp( descs[i].name, name ) == 0 ) {
+			return i;
 		}
-		if ( count == maxParms ) {
-			src.Error( "too many parms on line" );
-			return;
-		}
-		token.StripQuotes();
-		parms[count] = atof( token );
-		count++;
 	}
+	common->Warning( "unknown particle stage type '%s', using '%s'", name, descs[defaultIndex].name );
+	return defaultIndex;
 }
 
 /*
@@ -180,245 +213,94 @@ void idDeclParticle::ParseParms( idLexer &src, float *parms, int maxParms ) {
 idDeclParticle::ParseParametric
 ================
 */
-void idDeclParticle::ParseParametric( idLexer &src, idParticleParm *parm ) {
-	idToken token;
+void idDeclParticle::ParseParametric( const idDeclBlock &block, const char *key, idParticleParm *parm ) const {
+	const char	*text;
+	char		*end;
+
+	if ( !block.HasKey( key ) ) {
+		return;
+	}
+	text = block.GetString( key );
 
 	parm->table = NULL;
-	parm->from = parm->to = 0.0f;
-
-	if ( !src.ReadToken( &token ) ) {
-		src.Error( "not enough parameters" );
+	parm->from = parm->to = strtod( text, &end );
+	if ( end == text ) {
+		parm->table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, text, false ) );
+		if ( !parm->table ) {
+			common->Warning( "particle '%s': '%s' in %s isn't a number or a table", GetName(), text, key );
+		}
 		return;
 	}
 
-	if ( token.IsNumeric() ) {
-		// can have a to + 2nd parm
-		parm->from = parm->to = atof( token );
-		if ( src.ReadToken( &token ) ) {
-			if ( !token.Icmp( "to" ) ) {
-				if ( !src.ReadToken( &token ) ) {
-					src.Error( "missing second parameter" );
-					return;
-				}
-				parm->to = atof( token );
-			} else {
-				src.UnreadToken( &token );
-			}
-		}
-	} else {
-		// table
-		parm->table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, token, false ) );
+	// can have a second number
+	while( *end == ' ' ) {
+		end++;
 	}
-
+	if ( idStr::Icmpn( end, "to ", 3 ) == 0 ) {
+		parm->to = atof( end + 3 );
+	} else if ( *end ) {
+		common->Warning( "particle '%s': '%s' in %s should be like '10 to 20'", GetName(), text, key );
+	}
 }
 
 /*
 ================
-idDeclParticle::ParseParticleStage
+idDeclParticle::ParseStage
 ================
 */
-idParticleStage *idDeclParticle::ParseParticleStage( idLexer &src ) {
-	idToken token;
-
+idParticleStage *idDeclParticle::ParseStage( const idDeclBlock &block ) const {
 	idParticleStage *stage = new idParticleStage;
 	stage->Default();
 
-	while (1) {
-		if ( src.HadError() ) {
-			break;
-		}
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
-		if ( !token.Icmp( "}" ) ) {
-			break;
-		}
-		if ( !token.Icmp( "material" ) ) {
-			src.ReadToken( &token );
-			stage->material = declManager->FindMaterial( token.c_str() );
-			continue;
-		}
-		if ( !token.Icmp( "count" ) ) {
-			stage->totalParticles = src.ParseInt();
-			continue;
-		}
-		if ( !token.Icmp( "time" ) ) {
-			stage->particleLife = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "cycles" ) ) {
-			stage->cycles = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "timeOffset" ) ) {
-			stage->timeOffset = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "deadTime" ) ) {
-			stage->deadTime = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "randomDistribution" ) ) {
-			stage->randomDistribution = src.ParseBool();
-			continue;
-		}
-		if ( !token.Icmp( "bunching" ) ) {
-			stage->spawnBunching = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "distribution" ) ) {
-			src.ReadToken( &token );
-			if ( !token.Icmp( "rect" ) ) {
-				stage->distributionType = PDIST_RECT;
-			} else if ( !token.Icmp( "cylinder" ) ) {
-				stage->distributionType = PDIST_CYLINDER;
-			} else if ( !token.Icmp( "sphere" ) ) {
-				stage->distributionType = PDIST_SPHERE;
-			} else {
-				src.Error( "bad distribution type: %s\n", token.c_str() );
-			}
-			ParseParms( src, stage->distributionParms, sizeof( stage->distributionParms ) / sizeof( stage->distributionParms[0] ) );
-			continue;
-		}
-
-		if ( !token.Icmp( "direction" ) ) {
-			src.ReadToken( &token );
-			if ( !token.Icmp( "cone" ) ) {
-				stage->directionType = PDIR_CONE;
-			} else if ( !token.Icmp( "outward" ) ) {
-				stage->directionType = PDIR_OUTWARD;
-			} else {
-				src.Error( "bad direction type: %s\n", token.c_str() );
-			}
-			ParseParms( src, stage->directionParms, sizeof( stage->directionParms ) / sizeof( stage->directionParms[0] ) );
-			continue;
-		}
-
-		if ( !token.Icmp( "orientation" ) ) {
-			src.ReadToken( &token );
-			if ( !token.Icmp( "view" ) ) {
-				stage->orientation = POR_VIEW;
-			} else if ( !token.Icmp( "aimed" ) ) {
-				stage->orientation = POR_AIMED;
-			} else if ( !token.Icmp( "x" ) ) {
-				stage->orientation = POR_X;
-			} else if ( !token.Icmp( "y" ) ) {
-				stage->orientation = POR_Y;
-			} else if ( !token.Icmp( "z" ) ) {
-				stage->orientation = POR_Z;
-			} else {
-				src.Error( "bad orientation type: %s\n", token.c_str() );
-			}
-			ParseParms( src, stage->orientationParms, sizeof( stage->orientationParms ) / sizeof( stage->orientationParms[0] ) );
-			continue;
-		}
-
-		if ( !token.Icmp( "customPath" ) ) {
-			src.ReadToken( &token );
-			if ( !token.Icmp( "standard" ) ) {
-				stage->customPathType = PPATH_STANDARD;
-			} else if ( !token.Icmp( "helix" ) ) {
-				stage->customPathType = PPATH_HELIX;
-			} else if ( !token.Icmp( "flies" ) ) {
-				stage->customPathType = PPATH_FLIES;
-			} else if ( !token.Icmp( "spherical" ) ) {
-				stage->customPathType = PPATH_ORBIT;
-			} else {
-				src.Error( "bad path type: %s\n", token.c_str() );
-			}
-			ParseParms( src, stage->customPathParms, sizeof( stage->customPathParms ) / sizeof( stage->customPathParms[0] ) );
-			continue;
-		}
-
-		if ( !token.Icmp( "speed" ) ) {
-			ParseParametric( src, &stage->speed );
-			continue;
-		}
-		if ( !token.Icmp( "rotation" ) ) {
-			ParseParametric( src, &stage->rotationSpeed );
-			continue;
-		}
-		if ( !token.Icmp( "angle" ) ) {
-			stage->initialAngle = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "entityColor" ) ) {
-			stage->entityColor = src.ParseBool();
-			continue;
-		}
-		if ( !token.Icmp( "size" ) ) {
-			ParseParametric( src, &stage->size );
-			continue;
-		}
-		if ( !token.Icmp( "aspect" ) ) {
-			ParseParametric( src, &stage->aspect );
-			continue;
-		}
-		if ( !token.Icmp( "fadeIn" ) ) {
-			stage->fadeInFraction = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "fadeOut" ) ) {
-			stage->fadeOutFraction = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "fadeIndex" ) ) {
-			stage->fadeIndexFraction = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "color" ) ) {
-			stage->color[0] = src.ParseFloat();
-			stage->color[1] = src.ParseFloat();
-			stage->color[2] = src.ParseFloat();
-			stage->color[3] = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "fadeColor" ) ) {
-			stage->fadeColor[0] = src.ParseFloat();
-			stage->fadeColor[1] = src.ParseFloat();
-			stage->fadeColor[2] = src.ParseFloat();
-			stage->fadeColor[3] = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp("offset" ) ) {
-			stage->offset[0] = src.ParseFloat();
-			stage->offset[1] = src.ParseFloat();
-			stage->offset[2] = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "animationFrames" ) ) {
-			stage->animationFrames = src.ParseInt();
-			continue;
-		}
-		if ( !token.Icmp( "animationRate" ) ) {
-			stage->animationRate = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "boundsExpansion" ) ) {
-			stage->boundsExpansion = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "gravity" ) ) {
-			src.ReadToken( &token );
-			if ( !token.Icmp( "world" ) ) {
-				stage->worldGravity = true;
-			} else {
-				src.UnreadToken( &token );
-			}
-			stage->gravity = src.ParseFloat();
-			continue;
-		}
-		if ( !token.Icmp( "softeningRadius" ) ) { // #3878 soft particles
-			common->Warning( "Particle %s from %s has stage with \"softeningRadius\" attribute, which is currently ignored (we soften all suitable particles)\n",
-					this->GetName(), src.GetFileName() );
-			// DG: disable this for now to avoid breaking the game ABI
-			//stage->softeningRadius = src.ParseFloat();
-			continue;
-		}
-
-		src.Error( "unknown token %s\n", token.c_str() );
+	if ( block.HasKey( "material" ) ) {
+		stage->material = declManager->FindMaterial( block.GetString( "material" ) );
 	}
+	stage->totalParticles = block.GetInt( "count", stage->totalParticles );
+	stage->particleLife = block.GetFloat( "time", stage->particleLife );
+	stage->cycles = block.GetFloat( "cycles", stage->cycles );
+	stage->timeOffset = block.GetFloat( "timeOffset", stage->timeOffset );
+	stage->deadTime = block.GetFloat( "deadTime", stage->deadTime );
+	stage->spawnBunching = block.GetFloat( "bunching", stage->spawnBunching );
+
+	if ( block.HasKey( "distribution" ) ) {
+		stage->distributionType = (prtDistribution_t)FindParticleDesc( ParticleDistributionDesc, sizeof( ParticleDistributionDesc ) / sizeof( ParticleDistributionDesc[0] ), block.GetString( "distribution" ), PDIST_RECT );
+	}
+	block.GetFloats( "distributionParms", stage->distributionParms, 4 );
+
+	if ( block.HasKey( "direction" ) ) {
+		stage->directionType = (prtDirection_t)FindParticleDesc( ParticleDirectionDesc, sizeof( ParticleDirectionDesc ) / sizeof( ParticleDirectionDesc[0] ), block.GetString( "direction" ), PDIR_CONE );
+	}
+	block.GetFloats( "directionParms", stage->directionParms, 4 );
+
+	if ( block.HasKey( "orientation" ) ) {
+		stage->orientation = (prtOrientation_t)FindParticleDesc( ParticleOrientationDesc, sizeof( ParticleOrientationDesc ) / sizeof( ParticleOrientationDesc[0] ), block.GetString( "orientation" ), POR_VIEW );
+	}
+	block.GetFloats( "orientationParms", stage->orientationParms, 4 );
+
+	if ( block.HasKey( "customPath" ) ) {
+		stage->customPathType = (prtCustomPth_t)FindParticleDesc( ParticleCustomDesc, CustomParticleCount, block.GetString( "customPath" ), PPATH_STANDARD );
+	}
+	block.GetFloats( "customPathParms", stage->customPathParms, 8 );
+
+	ParseParametric( block, "speed", &stage->speed );
+	ParseParametric( block, "rotation", &stage->rotationSpeed );
+	ParseParametric( block, "size", &stage->size );
+	ParseParametric( block, "aspect", &stage->aspect );
+
+	stage->gravity = block.GetFloat( "gravity", stage->gravity );
+	stage->worldGravity = block.GetBool( "worldGravity", stage->worldGravity );
+	stage->randomDistribution = block.GetBool( "randomDistribution", stage->randomDistribution );
+	stage->entityColor = block.GetBool( "entityColor", stage->entityColor );
+	stage->initialAngle = block.GetFloat( "angle", stage->initialAngle );
+	block.GetFloats( "offset", stage->offset.ToFloatPtr(), 3 );
+	block.GetFloats( "color", stage->color.ToFloatPtr(), 4 );
+	block.GetFloats( "fadeColor", stage->fadeColor.ToFloatPtr(), 4 );
+	stage->fadeInFraction = block.GetFloat( "fadeIn", stage->fadeInFraction );
+	stage->fadeOutFraction = block.GetFloat( "fadeOut", stage->fadeOutFraction );
+	stage->fadeIndexFraction = block.GetFloat( "fadeIndex", stage->fadeIndexFraction );
+	stage->animationFrames = block.GetInt( "animationFrames", stage->animationFrames );
+	stage->animationRate = block.GetFloat( "animationRate", stage->animationRate );
+	stage->boundsExpansion = block.GetFloat( "boundsExpansion", stage->boundsExpansion );
 
 	// derive values
 	stage->cycleMsec = ( stage->particleLife + stage->deadTime ) * 1000;
@@ -428,47 +310,62 @@ idParticleStage *idDeclParticle::ParseParticleStage( idLexer &src ) {
 
 /*
 ================
+idDeclParticle::GetBlockFields
+================
+*/
+bool idDeclParticle::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	if ( !blockType[0] ) {
+		return fields.AddTable( "idDeclParticle" );
+	}
+	return idStr::Icmp( blockType, "stage" ) == 0 && fields.AddTable( "idParticleStage" );
+}
+
+/*
+================
+idDeclParticle::GetBlockTypes
+================
+*/
+void idDeclParticle::GetBlockTypes( const char *blockType, idStrList &types ) const {
+	if ( !blockType[0] ) {
+		types.Append( "stage" );
+	}
+}
+
+/*
+================
+idDeclParticle::DefaultDefinition
+================
+*/
+const char *idDeclParticle::DefaultDefinition( void ) const {
+	return
+		"{\n"
+	"\t"	"stage {\n"
+	"\t\t"		"material\t_default\n"
+	"\t\t"		"count\t20\n"
+	"\t\t"		"time\t1\n"
+	"\t"	"}\n"
+		"}";
+}
+
+/*
+================
 idDeclParticle::Parse
 ================
 */
 bool idDeclParticle::Parse( const char *text, const int textLength ) {
-	idLexer src;
-	idToken	token;
+	idDeclBlock block;
 
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
-
-	depthHack = 0.0f;
-
-	while (1) {
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
-
-		if ( !token.Icmp( "}" ) ) {
-			break;
-		}
-
-		if ( !token.Icmp( "{" ) ) {
-			idParticleStage *stage = ParseParticleStage( src );
-			if ( !stage ) {
-				src.Warning( "Particle stage parse failed" );
-				MakeDefault();
-				return false;
-			}
-			stages.Append( stage );
-			continue;
-		}
-
-		if ( !token.Icmp( "depthHack" ) ) {
-			depthHack = src.ParseFloat();
-			continue;
-		}
-
-		src.Warning( "bad token %s", token.c_str() );
+	if ( !ParseBlock( text, textLength, block ) ) {
 		MakeDefault();
 		return false;
+	}
+
+	depthHack = block.GetFloat( "depthHack" );
+
+	for( int i = 0; i < block.NumBlocks(); i++ ) {
+		if ( idStr::Icmp( block.GetBlock( i ).GetType(), "stage" ) == 0 ) {
+			stages.Append( ParseStage( block.GetBlock( i ) ) );
+		}
 	}
 
 	//
@@ -494,176 +391,6 @@ idDeclParticle::FreeData
 */
 void idDeclParticle::FreeData( void ) {
 	stages.DeleteContents( true );
-}
-
-/*
-================
-idDeclParticle::DefaultDefinition
-================
-*/
-const char *idDeclParticle::DefaultDefinition( void ) const {
-	return
-		"{\n"
-	"\t"	"{\n"
-	"\t\t"		"material\t_default\n"
-	"\t\t"		"count\t20\n"
-	"\t\t"		"time\t\t1.0\n"
-	"\t"	"}\n"
-		"}";
-}
-
-/*
-================
-idDeclParticle::WriteParticleParm
-================
-*/
-void idDeclParticle::WriteParticleParm( idFile *f, idParticleParm *parm, const char *name ) {
-
-	f->WriteFloatString( "\t\t%s\t\t\t\t ", name );
-	if ( parm->table ) {
-		f->WriteFloatString( "%s\n", parm->table->GetName() );
-	} else {
-		f->WriteFloatString( "\"%.3f\" ", parm->from );
-		if ( parm->from == parm->to ) {
-			f->WriteFloatString( "\n" );
-		} else {
-			f->WriteFloatString( " to \"%.3f\"\n", parm->to );
-		}
-	}
-}
-
-/*
-================
-idDeclParticle::WriteStage
-================
-*/
-void idDeclParticle::WriteStage( idFile *f, idParticleStage *stage ) {
-
-	int i;
-
-	f->WriteFloatString( "\t{\n" );
-	f->WriteFloatString( "\t\tcount\t\t\t\t%i\n", stage->totalParticles );
-	f->WriteFloatString( "\t\tmaterial\t\t\t%s\n", stage->material->GetName() );
-	if ( stage->animationFrames ) {
-		f->WriteFloatString( "\t\tanimationFrames \t%i\n", stage->animationFrames );
-	}
-	if ( stage->animationRate ) {
-		f->WriteFloatString( "\t\tanimationRate \t\t%.3f\n", stage->animationRate );
-	}
-	f->WriteFloatString( "\t\ttime\t\t\t\t%.3f\n", stage->particleLife );
-	f->WriteFloatString( "\t\tcycles\t\t\t\t%.3f\n", stage->cycles );
-	if ( stage->timeOffset ) {
-		f->WriteFloatString( "\t\ttimeOffset\t\t\t%.3f\n", stage->timeOffset );
-	}
-	if ( stage->deadTime ) {
-		f->WriteFloatString( "\t\tdeadTime\t\t\t%.3f\n", stage->deadTime );
-	}
-	f->WriteFloatString( "\t\tbunching\t\t\t%.3f\n", stage->spawnBunching );
-
-	f->WriteFloatString( "\t\tdistribution\t\t%s ", ParticleDistributionDesc[stage->distributionType].name );
-	for ( i = 0; i < ParticleDistributionDesc[stage->distributionType].count; i++ ) {
-		f->WriteFloatString( "%.3f ", stage->distributionParms[i] );
-	}
-	f->WriteFloatString( "\n" );
-
-	f->WriteFloatString( "\t\tdirection\t\t\t%s ", ParticleDirectionDesc[stage->directionType].name );
-	for ( i = 0; i < ParticleDirectionDesc[stage->directionType].count; i++ ) {
-		f->WriteFloatString( "\"%.3f\" ", stage->directionParms[i] );
-	}
-	f->WriteFloatString( "\n" );
-
-	f->WriteFloatString( "\t\torientation\t\t\t%s ", ParticleOrientationDesc[stage->orientation].name );
-	for ( i = 0; i < ParticleOrientationDesc[stage->orientation].count; i++ ) {
-		f->WriteFloatString( "%.3f ", stage->orientationParms[i] );
-	}
-	f->WriteFloatString( "\n" );
-
-	if ( stage->customPathType != PPATH_STANDARD ) {
-		f->WriteFloatString( "\t\tcustomPath %s ", ParticleCustomDesc[stage->customPathType].name );
-		for ( i = 0; i < ParticleCustomDesc[stage->customPathType].count; i++ ) {
-			f->WriteFloatString( "%.3f ", stage->customPathParms[i] );
-		}
-		f->WriteFloatString( "\n" );
-	}
-
-	if ( stage->entityColor ) {
-		f->WriteFloatString( "\t\tentityColor\t\t\t1\n" );
-	}
-
-	WriteParticleParm( f, &stage->speed, "speed" );
-	WriteParticleParm( f, &stage->size, "size" );
-	WriteParticleParm( f, &stage->aspect, "aspect" );
-
-	if ( stage->rotationSpeed.from ) {
-		WriteParticleParm( f, &stage->rotationSpeed, "rotation" );
-	}
-
-	if ( stage->initialAngle ) {
-		f->WriteFloatString( "\t\tangle\t\t\t\t%.3f\n", stage->initialAngle );
-	}
-
-	f->WriteFloatString( "\t\trandomDistribution\t\t\t\t%i\n", static_cast<int>( stage->randomDistribution ) );
-	f->WriteFloatString( "\t\tboundsExpansion\t\t\t\t%.3f\n", stage->boundsExpansion );
-
-
-	f->WriteFloatString( "\t\tfadeIn\t\t\t\t%.3f\n", stage->fadeInFraction );
-	f->WriteFloatString( "\t\tfadeOut\t\t\t\t%.3f\n", stage->fadeOutFraction );
-	f->WriteFloatString( "\t\tfadeIndex\t\t\t\t%.3f\n", stage->fadeIndexFraction );
-
-	f->WriteFloatString( "\t\tcolor \t\t\t\t%.3f %.3f %.3f %.3f\n", stage->color.x, stage->color.y, stage->color.z, stage->color.w );
-	f->WriteFloatString( "\t\tfadeColor \t\t\t%.3f %.3f %.3f %.3f\n", stage->fadeColor.x, stage->fadeColor.y, stage->fadeColor.z, stage->fadeColor.w );
-
-	f->WriteFloatString( "\t\toffset \t\t\t\t%.3f %.3f %.3f\n", stage->offset.x, stage->offset.y, stage->offset.z );
-	f->WriteFloatString( "\t\tgravity \t\t\t" );
-	if ( stage->worldGravity ) {
-		f->WriteFloatString( "world " );
-	}
-	f->WriteFloatString( "%.3f\n", stage->gravity );
-	f->WriteFloatString( "\t}\n" );
-}
-
-/*
-================
-idDeclParticle::RebuildTextSource
-================
-*/
-bool idDeclParticle::RebuildTextSource( void ) {
-	idFile_Memory f;
-
-	f.WriteFloatString("\n\n/*\n"
-		"\tGenerated by the Particle Editor.\n"
-		"\tTo use the particle editor, launch the game and type 'editParticles' on the console.\n"
-		"*/\n" );
-
-	f.WriteFloatString( "particle %s {\n", GetName() );
-
-	if ( depthHack ) {
-		f.WriteFloatString( "\tdepthHack\t%f\n", depthHack );
-	}
-
-	for ( int i = 0; i < stages.Num(); i++ ) {
-		WriteStage( &f, stages[i] );
-	}
-
-	f.WriteFloatString( "}" );
-
-	SetText( f.GetDataPtr() );
-
-	return true;
-}
-
-/*
-================
-idDeclParticle::Save
-================
-*/
-bool idDeclParticle::Save( const char *fileName ) {
-	RebuildTextSource();
-	if ( fileName ) {
-		declManager->CreateNewDecl( DECL_PARTICLE, GetName(), fileName );
-	}
-	ReplaceSourceFileText();
-	return true;
 }
 
 /*

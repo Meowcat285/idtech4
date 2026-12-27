@@ -2,5 +2,5 @@ sound relay_powered {
 	volume			-4
 	minDistance		5
 	maxDistance		40
-	sound/relay/powered.wav
+	sample			sound/relay/powered.wav
 }

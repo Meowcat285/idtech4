@@ -432,6 +432,7 @@ static void Api_FadeTo( const idVec3 &color, float alpha, float time ) {
 }
 
 static idStr	Api_GetPersistentArg( const idStr &key ) { return gameLocal.persistentLevelInfo.GetString( key ); }
+static int		Api_GetNumDecls( const idStr &type ) { return gameLocal.scriptSystem.GetNumDecls( type ); }
 static void		Api_SetPersistentArg( const idStr &key, const idStr &value ) { gameLocal.persistentLevelInfo.Set( key, value ); }
 
 static idVec4	DebugColor( const idVec3 &color ) { return idVec4( color.x, color.y, color.z, 0.0f ); }
@@ -509,6 +510,34 @@ static void Native_GetInstance( asIScriptGeneric *gen ) {
 		instance->AddRef();
 	}
 	*static_cast<asIScriptObject **>( gen->GetArgAddress( 1 ) ) = instance;
+}
+
+/*
+================
+Native_FindDecl
+================
+*/
+static void Native_FindDecl( asIScriptGeneric *gen ) {
+	asIScriptObject *instance = gameLocal.scriptSystem.FindDecl( *static_cast<idStr *>( gen->GetArgAddress( 0 ) ), *static_cast<idStr *>( gen->GetArgAddress( 1 ) ) );
+
+	if ( instance ) {
+		instance->AddRef();
+	}
+	*static_cast<asIScriptObject **>( gen->GetArgAddress( 2 ) ) = instance;
+}
+
+/*
+================
+Native_GetDecl
+================
+*/
+static void Native_GetDecl( asIScriptGeneric *gen ) {
+	asIScriptObject *instance = gameLocal.scriptSystem.GetDecl( *static_cast<idStr *>( gen->GetArgAddress( 0 ) ), gen->GetArgDWord( 1 ) );
+
+	if ( instance ) {
+		instance->AddRef();
+	}
+	*static_cast<asIScriptObject **>( gen->GetArgAddress( 2 ) ) = instance;
 }
 
 /*
@@ -732,6 +761,7 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 
 	// kept from one map to the next
 	FUNCTION( "idStr GetPersistentArg( const idStr &in key )", Api_GetPersistentArg );
+	FUNCTION( "int GetNumDecls( const idStr &in type )", Api_GetNumDecls );
 	FUNCTION( "void SetPersistentArg( const idStr &in key, const idStr &in value )", Api_SetPersistentArg );
 
 	FUNCTION( "void DebugLine( const idVec3 &in color, const idVec3 &in start, const idVec3 &in end, float seconds = 0 )", Api_DebugLine );
@@ -745,6 +775,8 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "bool GetBool( int id, int index )", Native_GetBool );
 	FUNCTION( "void SetBool( int id, int index, bool value )", Native_SetBool );
 	Script_CheckResult( engine->RegisterGlobalFunction( "void GetInstance( int id, ?&out instance )", asFUNCTION( Native_GetInstance ), asCALL_GENERIC ), "GetInstance" );
+	Script_CheckResult( engine->RegisterGlobalFunction( "void FindDecl( const idStr &in type, const idStr &in name, ?&out instance )", asFUNCTION( Native_FindDecl ), asCALL_GENERIC ), "FindDecl" );
+	Script_CheckResult( engine->RegisterGlobalFunction( "void GetDecl( const idStr &in type, int index, ?&out instance )", asFUNCTION( Native_GetDecl ), asCALL_GENERIC ), "GetDecl" );
 	FUNCTION( "bool IsValid( int id )", Native_IsValid );
 	FUNCTION( "int GetHealth( int id )", Native_GetHealth );
 	FUNCTION( "void SetHealth( int id, int value )", Native_SetHealth );

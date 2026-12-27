@@ -182,6 +182,14 @@ public:
 							// adds the fields of a script class and of the ones that it inherits from. Returns the
 							// first C++ class of them, or NULL if there is no such script class
 	const idTypeInfo *		GetClassFields( const char *name, idFieldList &list );
+							// finds a script class that is a decl type
+	asITypeInfo *			FindDeclClass( const char *name ) const;
+							// returns NULL if there is no such decl, and turns an unknown type into a script error
+	asIScriptObject *		FindDecl( const char *typeName, const char *name );
+	int						GetNumDecls( const char *typeName );
+	asIScriptObject *		GetDecl( const char *typeName, int index );
+							// adds the fields of a decl class, or of the blocks with this path in it
+	bool					GetBlockFields( asITypeInfo *type, const char *path, idFieldList &list );
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );
 	void					DetachEntity( idEntity *ent );
 							// starts again with a new script object, for players that respawn
@@ -266,6 +274,7 @@ private:
 	asIScriptEngine *		engine;
 	asIScriptModule *		module;
 	int						moduleCount;		// makes the names of modules unique
+	bool					compiling;
 	idList<scriptFile_t>	files;
 	idList<scriptMessage_t>	messages;
 	idList<idScriptClass *>	classes;
@@ -296,6 +305,9 @@ private:
 							// returns false after an error
 	bool					InitGlobalVars( asIScriptModule *scriptModule );
 	bool					Compile( void );
+							// makes the decl classes known to the decl manager, and loads their files
+	void					RegisterDecls( void );
+	declType_t				FindDeclType( const char *typeName ) const;
 	void					FreeClasses( void );
 	void					FindClasses( void );
 	asIScriptFunction *		FindFunction( const char *name, asIScriptObject **object ) const;

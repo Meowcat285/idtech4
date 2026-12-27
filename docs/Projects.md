@@ -97,6 +97,7 @@ it the place for default settings and key bindings of the game.
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
+| `decls/` | `.decl` files with decls of the types that scripts add |
 | `script/` | scripts |
 | `maps/` | maps and their scripts |
 | `guis/` | GUIs |
@@ -104,6 +105,7 @@ it the place for default settings and key bindings of the game.
 
 Definitions can be spread over any number of files and folders. The files that come with the
 engine and the sample have one definition per file, in a file with the same name.
+[Decls.md](./Decls.md) describes their format.
 
 ## Scripts
 

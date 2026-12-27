@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Game_local.h"
+#include "script/ScriptDecl.h"
 #include "script/ScriptState.h"
 #include "script/ScriptThread.h"
 
@@ -397,6 +398,13 @@ int idScriptStateWriter::AddObject( void *pointer, asITypeInfo *type ) {
 		object.kind = SCRIPTOBJECT_CLASS;
 		object.type = static_cast<asIScriptObject *>( pointer )->GetObjectType();
 		object.typeName = engine->GetTypeDeclaration( object.type->GetTypeId(), true );
+		if ( object.type->DerivesFrom( module->GetTypeInfoByName( "idDecl" ) ) ) {
+			// objects that a script created itself have no name
+			object.functionName = idDeclScript::GetInstanceName( static_cast<asIScriptObject *>( pointer ) );
+			if ( object.functionName.Length() ) {
+				object.kind = SCRIPTOBJECT_DECL;
+			}
+		}
 	}
 
 	num = objects.Append( object );
@@ -467,6 +475,8 @@ void idScriptStateWriter::AddMembers( int num ) {
 		objects[ num ].functionName = function->GetDeclaration( false, true );
 		break;
 	}
+	case SCRIPTOBJECT_DECL :
+		break;
 	}
 }
 
@@ -921,6 +931,17 @@ void *idScriptStateReader::Resolve( int num ) {
 	object.type = module->GetTypeInfoByDecl( object.typeName );
 	if ( !object.type ) {
 		return NULL;
+	}
+
+	if ( object.kind == SCRIPTOBJECT_DECL ) {
+		if ( gameLocal.scriptSystem.FindDeclClass( object.typeName ) ) {
+			asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( object.typeName, object.functionName );
+			if ( decl ) {
+				decl->AddRef();
+			}
+			object.pointer = decl;
+		}
+		return object.pointer;
 	}
 
 	if ( object.owner == OWNER_NONE ) {

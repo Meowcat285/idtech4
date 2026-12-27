@@ -29,7 +29,14 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/math/Math.h"
 
+#include "framework/Common.h"
 #include "framework/DeclTable.h"
+
+FIELD_TABLE( idDeclTable )
+	FIELD(			"values",	FIELD_NUMBERS,	"0",	"output values, spread evenly over inputs from 0 to 1" )
+	FIELD(			"snap",		FIELD_BOOL,		"0",	"jump from one value to the next one" )
+	FIELD(			"clamp",	FIELD_BOOL,		"0",	"keep the last value for higher inputs, otherwise the table repeats" )
+END_FIELD_TABLE
 
 /*
 =================
@@ -102,7 +109,16 @@ idDeclTable::DefaultDefinition
 =================
 */
 const char *idDeclTable::DefaultDefinition( void ) const {
-	return "{ { 0 } }";
+	return "{ values 0 }";
+}
+
+/*
+=================
+idDeclTable::GetBlockFields
+=================
+*/
+bool idDeclTable::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	return !blockType[0] && fields.AddTable( "idDeclTable" );
 }
 
 /*
@@ -111,62 +127,38 @@ idDeclTable::Parse
 =================
 */
 bool idDeclTable::Parse( const char *text, const int textLength ) {
-	idLexer src;
-	idToken token;
-	float v;
+	idDeclBlock	block;
+	const char	*number;
+	char		*end;
 
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
+	if ( !ParseBlock( text, textLength, block ) ) {
+		MakeDefault();
+		return false;
+	}
 
-	snap = false;
-	clamp = false;
+	snap = block.GetBool( "snap" );
+	clamp = block.GetBool( "clamp" );
 	values.Clear();
 
-	while ( 1 ) {
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
-
-		if ( token == "}" ) {
-			break;
-		}
-
-		if ( token.Icmp( "snap" ) == 0 ) {
-			snap = true;
-		} else if ( token.Icmp( "clamp" ) == 0 ) {
-			clamp = true;
-		} else if ( token.Icmp( "{" ) == 0 ) {
-
-			while ( 1 ) {
-				bool errorFlag;
-
-				v = src.ParseFloat( &errorFlag );
-				if ( errorFlag ) {
-					// we got something non-numeric
-					MakeDefault();
-					return false;
-				}
-
-				values.Append( v );
-
-				src.ReadToken( &token );
-				if ( token == "}" ) {
-					break;
-				}
-				if ( token == "," ) {
-					continue;
-				}
-				src.Warning( "expected comma or brace" );
-				MakeDefault();
-				return false;
-			}
-
-		} else {
-			src.Warning( "unknown token '%s'", token.c_str() );
+	for( number = block.GetString( "values" ); *number; number = end ) {
+		const float value = strtod( number, &end );
+		if ( end == number ) {
+			// we got something non-numeric
+			common->Warning( "table '%s' has a value that isn't a number: '%s'", GetName(), number );
 			MakeDefault();
 			return false;
 		}
+		values.Append( value );
+
+		while( *end == ' ' || *end == ',' ) {
+			end++;
+		}
+	}
+
+	if ( !values.Num() ) {
+		common->Warning( "table '%s' has no values", GetName() );
+		MakeDefault();
+		return false;
 	}
 
 	// copy the 0 element to the end, so lerping doesn't

@@ -321,6 +321,8 @@ public:
 	virtual size_t				Size( void ) const;
 	virtual const char *		DefaultDefinition( void ) const;
 	virtual bool				Parse( const char *text, const int textLength );
+	virtual bool				GetBlockFields( const char *blockType, idFieldList &fields ) const;
+	virtual void				GetBlockTypes( const char *blockType, idStrList &types ) const;
 	virtual void				FreeData( void );
 
 	void						Touch( void ) const;
@@ -351,8 +353,10 @@ public:
 
 private:
 	void						CopyDecl( const idDeclModelDef *decl );
-	bool						ParseText( const char *text, const int textLength );
-	bool						ParseAnim( idLexer &src, int numDefaultAnims );
+	bool						ParseMesh( const char *fileName );
+	bool						ParseChannel( const idDeclBlock &block );
+	bool						ParseAnim( const idDeclBlock &block, int numDefaultAnims );
+	bool						ParseBlocks( const idDeclBlock &block );
 
 private:
 	idVec3						offset;
