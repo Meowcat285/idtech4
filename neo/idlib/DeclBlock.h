@@ -61,6 +61,11 @@ typedef struct declValue_s {
 	idStr					key;
 	idStr					value;
 	int						line;
+
+							// where it is in the text of the decl, for tools that change only a part of it
+	int						start;
+	int						valueStart;		// the same as the end if there is no value
+	int						end;
 } declValue_t;
 
 // describes which keys and blocks a decl type has
@@ -93,10 +98,17 @@ public:
 	bool					Check( const idDeclFormat &format, const char *fileName ) const;
 							// appends the text of the block
 	void					Write( idStr &text, int indent = 0 ) const;
+							// appends a key, a name or a value, with quotes if it needs them
+	static void				AppendWord( idStr &text, const char *word, bool isValue );
 
 	const char *			GetType( void ) const { return type; }
 	const char *			GetName( void ) const { return name; }
 	int						GetLine( void ) const { return line; }
+							// Where it is in the text of the decl: the type, what follows the opening brace, and
+							// what follows the closing one
+	int						GetStart( void ) const { return start; }
+	int						GetBodyStart( void ) const { return bodyStart; }
+	int						GetEnd( void ) const { return end; }
 	void					SetType( const char *newType ) { type = newType; }
 	void					SetName( const char *newName ) { name = newName; }
 
@@ -128,6 +140,9 @@ private:
 	idStr					type;
 	idStr					name;
 	int						line;
+	int						start;
+	int						bodyStart;
+	int						end;
 	idList<declValue_t>		values;
 	idList<idDeclBlock *>	blocks;
 
@@ -137,7 +152,6 @@ private:
 
 	bool					CheckBlock( const idDeclFormat &format, const char *path, const char *fileName ) const;
 	static bool				NeedsQuotes( const char *text );
-	static void				AppendWord( idStr &text, const char *word, bool isValue );
 };
 
 #endif /* !__DECLBLOCK_H__ */

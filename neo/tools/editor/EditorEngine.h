@@ -60,6 +60,61 @@ typedef struct editorDecl_s {
 	int						line;
 } editorDecl_t;
 
+// the same as fieldType_t in idlib/Fields.h
+typedef enum {
+	EDITFIELD_BOOL,
+	EDITFIELD_INT,
+	EDITFIELD_FLOAT,
+	EDITFIELD_STRING,
+	EDITFIELD_VECTOR,
+	EDITFIELD_ANGLES,
+	EDITFIELD_COLOR,
+	EDITFIELD_CHOICE,
+	EDITFIELD_ENTITY,
+	EDITFIELD_DECL,
+	EDITFIELD_MODEL,
+	EDITFIELD_FILE,
+	EDITFIELD_FUNCTION,
+	EDITFIELD_NUMBERS,
+	EDITFIELD_PARM,
+	NUM_EDITFIELDS
+} editorFieldType_t;
+
+typedef struct editorField_s {
+	const char *			name;				// ends with a * for all keys that start with it
+	editorFieldType_t		type;
+	const char *			defaultValue;		// for an entityDef the inherited value, if there is one
+	const char *			description;
+	const char *			options;			// separated by semicolons
+	float					valueMin;			// there is no range if both are the same
+	float					valueMax;
+	bool					isList;
+	const char *			source;				// the class that has it
+} editorField_t;
+
+// Receives the parts of a decl in the order of its text. All positions are bytes from its start
+class idDeclVisitor {
+public:
+	virtual					~idDeclVisitor() {}
+
+							// the body starts after the opening brace. The first block is the decl itself
+	virtual void			BeginBlock( const char *type, const char *name, int start, int bodyStart, int end ) = 0;
+	virtual void			EndBlock() = 0;
+							// goes from the key to the end of the value, which starts there too if it's empty
+	virtual void			Value( const char *key, const char *value, int start, int valueStart, int end ) = 0;
+};
+
+class idFieldVisitor {
+public:
+	virtual					~idFieldVisitor() {}
+
+	virtual void			Field( const editorField_t &field ) = 0;
+							// a type of block that can be inside
+	virtual void			BlockType( const char *type ) = 0;
+							// an inherited key that no field describes
+	virtual void			Inherited( const char *key, const char *value ) = 0;
+};
+
 // receives everything that the engine prints, also from other threads
 class idEditorHost {
 public:
@@ -93,6 +148,24 @@ public:
 							// goes through all decls that are in a file. Start with an index of -1. Returns the next
 							// index and fills in the decl, or returns -1 after the last one
 	virtual int				NextDecl( int type, int index, editorDecl_t &decl ) = 0;
+
+							// the text in the file with its type and name, and the comments before them. NULL if there is no such decl
+	virtual const char *	GetDeclText( const char *type, const char *name ) = 0;
+							// Returns false if a file with this text would have anything else than this one decl.
+							// GetError says why
+	virtual bool			CheckDeclText( const char *type, const char *name, const char *text ) = 0;
+							// returns false if the text has an error, or if the type doesn't use the common format
+	virtual bool			ParseDecl( const char *type, const char *text, idDeclVisitor &visitor ) = 0;
+							// Goes through the keys that a block can have. The path has the types of the blocks around it
+							// too, like "column/text", and is empty for the decl itself. The text is needed because
+							// the keys of an entityDef depend on its class. Returns false if the type has no list of keys
+	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor ) = 0;
+							// how a key, a name or a value is written in a decl, with quotes if it needs them
+	virtual const char *	FormatWord( const char *word, bool isValue ) = 0;
+							// the folder for new decls of a type, and the extension with its dot
+	virtual bool			GetDeclFolder( const char *type, const char *&folder, const char *&extension ) = 0;
+							// reads a file again, also if it seems to be the same
+	virtual void			ReloadDeclFile( const char *fileName ) = 0;
 
 							// Loads any image that the engine can read, as 4 bytes for each pixel. The name can also be
 							// an image program of a material. Call FreeImage afterwards

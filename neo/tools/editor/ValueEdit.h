@@ -1,0 +1,116 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#ifndef __VALUEEDIT_H__
+#define __VALUEEDIT_H__
+
+#include <QtCore/QStringList>
+#include <QtWidgets/QWidget>
+
+#include <functional>
+
+#include "tools/editor/EditorEngine.h"
+
+class QCheckBox;
+class QComboBox;
+class QLineEdit;
+class QToolButton;
+
+/*
+===============================================================================
+
+	The control for one value. Which one it is depends on the type of the field:
+	a checkbox, a list of choices, three numbers, or a text with buttons that take
+	the asset that is selected in the asset browser and that show the one in it.
+
+===============================================================================
+*/
+
+// a copy of an editorField_t
+typedef struct fieldInfo_s {
+	QString					name;
+	editorFieldType_t		type;
+	QString					defaultValue;
+	QString					description;
+	QStringList				options;
+	float					valueMin;
+	float					valueMax;
+	bool					isList;
+	QString					source;
+} fieldInfo_t;
+
+// what the fields need from the rest of the editor
+class idAssetPicker {
+public:
+	virtual					~idAssetPicker() {}
+
+							// the value for the asset that is selected in the browser, or an empty text if it doesn't fit
+	virtual QString			PickAsset( const fieldInfo_t &field ) = 0;
+	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) = 0;
+							// names of all values that fit, for completing what is typed
+	virtual QStringList		AssetNames( const fieldInfo_t &field ) = 0;
+};
+
+class idValueEdit : public QWidget {
+public:
+							idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker );
+
+	void					SetValue( const QString &newValue );
+	const QString &			Value() const { return value; }
+
+							// the user has changed the value
+	std::function<void( const QString &value )>	onEdited;
+
+	// for the self test: types a value and leaves the field
+	void					Enter( const QString &newValue );
+
+protected:
+	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
+
+private:
+	fieldInfo_t				field;
+	idAssetPicker *			picker;
+	QString					value;
+	QCheckBox *				check;
+	QComboBox *				combo;
+	QLineEdit *				text;
+	QLineEdit *				numbers[3];
+	QToolButton *			colorButton;
+	QToolButton *			pickButton;
+	QToolButton *			showButton;
+
+	QLineEdit *				CreateLineEdit();
+	void					Edit( const QString &newValue );
+	void					UpdateColor();
+	void					UpdateValid();
+	void					ChooseColor();
+	void					CreateCompleter();
+	static bool				SplitNumbers( const QString &text, QStringList &parts );
+};
+
+#endif /* !__VALUEEDIT_H__ */

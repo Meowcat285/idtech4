@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/AssetList.h"
 #include "tools/editor/AssetPreview.h"
 #include "tools/editor/ConsolePanel.h"
+#include "tools/editor/DeclEditor.h"
 #include "tools/launcher/ProjectRunner.h"
 
 class QTimer;
@@ -51,7 +52,7 @@ class QTimer;
 ===============================================================================
 */
 
-class idEditorWindow : public QMainWindow {
+class idEditorWindow : public QMainWindow, private idAssetPicker {
 public:
 							// the folders with the content of the project and of the engine
 							idEditorWindow( const QString &projectFile, const QString &projectContent, const QString &engineContent, idConsoleLog &log );
@@ -64,7 +65,11 @@ public:
 	idAssetBrowser *		browser;
 	idAssetPreview *		preview;
 	idConsolePanel *		console;
+	idDeclPanel *			decls;
 	QAction *				playAction;
+	QAction *				saveAction;
+	QAction *				undoAction;
+	QAction *				redoAction;
 
 protected:
 	virtual void			closeEvent( QCloseEvent *event ) override;
@@ -74,6 +79,7 @@ private:
 	QString					projectFile;
 	idProjectRunner			runner;
 	QTimer *				refreshTimer;
+	QDockWidget *			declDock;
 	QByteArray				defaultLayout;
 	bool					failed;
 
@@ -82,6 +88,13 @@ private:
 	void					OpenProject();
 	void					Play( const QString &map );
 	void					CheckEngine();
+	void					ShowDecls();
+	void					UpdateActions();
+
+	virtual QString			PickAsset( const fieldInfo_t &field ) override;
+	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) override;
+	virtual QStringList		AssetNames( const fieldInfo_t &field ) override;
+	static QString			AssetValue( const fieldInfo_t &field, const asset_t &asset );
 };
 
 #endif /* !__EDITORWINDOW_H__ */

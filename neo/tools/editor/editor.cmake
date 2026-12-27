@@ -38,12 +38,20 @@ set(src_editor
 	tools/editor/AssetPreview.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
+	tools/editor/DeclDocument.cpp
+	tools/editor/DeclDocument.h
+	tools/editor/DeclEditor.cpp
+	tools/editor/DeclEditor.h
+	tools/editor/DeclForm.cpp
+	tools/editor/DeclForm.h
 	tools/editor/EditorTest.cpp
 	tools/editor/EditorTest.h
 	tools/editor/EditorWindow.cpp
 	tools/editor/EditorWindow.h
 	tools/editor/Thumbnails.cpp
 	tools/editor/Thumbnails.h
+	tools/editor/ValueEdit.cpp
+	tools/editor/ValueEdit.h
 	tools/editor/ViewportTest.cpp
 	tools/editor/main.cpp
 	# shared with the launcher

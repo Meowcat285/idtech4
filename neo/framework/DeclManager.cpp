@@ -232,6 +232,7 @@ public:
 	virtual const idMaterial *		MaterialByIndex( int index, bool forceParse = true );
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true );
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true );
+	virtual bool				GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const;
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
@@ -981,6 +982,27 @@ void idDeclManagerLocal::Reload( bool force ) {
 			changed[i]->LoadAndParse();
 		}
 	}
+}
+
+/*
+===================
+idDeclManagerLocal::GetDeclFolder
+===================
+*/
+bool idDeclManagerLocal::GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const {
+	const idDeclFolder *found = NULL;
+
+	for ( int i = 0; i < declFolders.Num(); i++ ) {
+		if ( declFolders[i]->defaultType == type || ( !found && declFolders[i]->defaultType == DECL_MAX_TYPES ) ) {
+			found = declFolders[i];
+		}
+	}
+	if ( !found ) {
+		return false;
+	}
+	folder = found->folder;
+	extension = found->extension;
+	return true;
 }
 
 /*
