@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCmds.h"
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
+#include "Light.h"
 #include "Player.h"
 #include "WorldSpawn.h"
 
@@ -420,14 +421,14 @@ void idGameLocal::ServerWriteInitialReliableMessages( int clientNum ) {
 
 	levelPrefabs.ServerSendState( clientNum );
 
-	// update portals for opened doors
-	int numPortals = gameRenderWorld->NumPortals();
+	// update the doorways for opened doors
+	const int numDoorways = gameRenderWorld->Rooms().NumDoorways();
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
 	outMsg.BeginWriting();
-	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_PORTALSTATES );
-	outMsg.WriteInt( numPortals );
-	for ( i = 0; i < numPortals; i++ ) {
-		outMsg.WriteBits( gameRenderWorld->GetPortalState( (qhandle_t) (i+1) ) , NUM_RENDER_PORTAL_BITS );
+	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_DOORWAYSTATES );
+	outMsg.WriteInt( numDoorways );
+	for ( i = 0; i < numDoorways; i++ ) {
+		outMsg.WriteBits( gameRenderWorld->Rooms().GetDoorwayState( i + 1 ), DOORWAY_STATE_BITS );
 	}
 	networkSystem->ServerSendReliableMessage( clientNum, outMsg );
 }
@@ -654,6 +655,24 @@ void idGameLocal::ReadScriptsFromSnapshot( int clientNum, snapshot_t *snapshot, 
 
 /*
 ================
+idGameLocal::IsTooFarToSend
+
+Levels without rooms can limit what the players get by its distance
+================
+*/
+bool idGameLocal::IsTooFarToSend( idPlayer *player, idEntity *ent ) const {
+	if ( !world || world->SendDistance() <= 0.0f ) {
+		return false;
+	}
+	// a light can be seen from farther away than it reaches
+	if ( ent == world || ent->IsType( idLight::Type ) ) {
+		return false;
+	}
+	return ent->GetPhysics()->GetAbsBounds().ShortestDistance( player->GetPhysics()->GetOrigin() ) > world->SendDistance();
+}
+
+/*
+================
 idGameLocal::ServerWriteSnapshot
 
   Write a snapshot of the current game state for the given client.
@@ -686,7 +705,7 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 
 	// get PVS for this player
 	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->BoundsInAreas( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
+	numSourceAreas = gameRenderWorld->Rooms().BoundsInRooms( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
 	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
 
 #if ASYNC_WRITE_TAGS
@@ -698,10 +717,10 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	// create the snapshot
 	for( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 
-		// if the entity is not in the player PVS
-		if ( !ent->PhysicsTeamInPVS( pvsHandle ) && ent->entityNumber != clientNum ) {
+		// if the entity is not in the player PVS or too far away
+		if ( ent->entityNumber != clientNum && ent != world && ( !ent->PhysicsTeamInPVS( pvsHandle ) || IsTooFarToSend( player, ent ) ) ) {
 			// something that isn't anywhere, like the rules of a game, can still have something to say
-			if ( !ent->scriptClass || !ent->scriptClass->networked || ent->GetNumPVSAreas() ) {
+			if ( !ent->scriptClass || !ent->scriptClass->networked || ent->HasPlace() ) {
 				continue;
 			}
 		}
@@ -1168,7 +1187,7 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 
 	// get PVS for this player
 	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->BoundsInAreas( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
+	numSourceAreas = gameRenderWorld->Rooms().BoundsInRooms( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
 	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
 
 	// read the PVS from the snapshot
@@ -1209,7 +1228,9 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 		// if the entity is not in the snapshot PVS
 		if ( !( snapshot->pvs[ent->entityNumber >> 5] & ( 1 << ( ent->entityNumber & 31 ) ) ) ) {
 			if ( ent->PhysicsTeamInPVS( pvsHandle ) ) {
-				if ( ent->entityNumber >= MAX_CLIENTS && ent->entityNumber < mapSpawnCount ) {
+				if ( ent->entityNumber >= MAX_CLIENTS && ent->entityNumber < mapSpawnCount && IsTooFarToSend( player, ent ) ) {
+					// stays as it was until it's close again
+				} else if ( ent->entityNumber >= MAX_CLIENTS && ent->entityNumber < mapSpawnCount ) {
 					// server says it's not in PVS, client says it's in PVS
 					// if that happens on map entities, most likely something is wrong
 					// I can see that moving pieces along several PVS could be a legit situation though
@@ -1434,23 +1455,23 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			MapRestart();
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_PORTALSTATES: {
-			int numPortals = msg.ReadInt();
-			if ( numPortals != gameRenderWorld->NumPortals() ) {
-				Error( "server has %d portals instead of %d", numPortals, gameRenderWorld->NumPortals() );
+		case GAME_RELIABLE_MESSAGE_DOORWAYSTATES: {
+			const int numDoorways = msg.ReadInt();
+			if ( numDoorways != gameRenderWorld->Rooms().NumDoorways() ) {
+				Error( "server has %d doorways instead of %d", numDoorways, gameRenderWorld->Rooms().NumDoorways() );
 			}
-			for ( int i = 0; i < numPortals; i++ ) {
-				gameRenderWorld->SetPortalState( (qhandle_t) (i+1), msg.ReadBits( NUM_RENDER_PORTAL_BITS ) );
+			for ( int i = 0; i < numDoorways; i++ ) {
+				gameRenderWorld->SetDoorwayState( i + 1, msg.ReadBits( DOORWAY_STATE_BITS ) );
 			}
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_PORTAL: {
-			qhandle_t portal = msg.ReadInt();
-			int blockingBits = msg.ReadBits( NUM_RENDER_PORTAL_BITS );
-			if ( portal < 1 || portal > gameRenderWorld->NumPortals() ) {
-				Error( "bad portal number %d from server", portal );
+		case GAME_RELIABLE_MESSAGE_DOORWAY: {
+			const int doorway = msg.ReadInt();
+			const int blockingBits = msg.ReadBits( DOORWAY_STATE_BITS );
+			if ( doorway < 1 || doorway > gameRenderWorld->Rooms().NumDoorways() ) {
+				Error( "bad doorway number %d from server", doorway );
 			}
-			gameRenderWorld->SetPortalState( portal, blockingBits );
+			gameRenderWorld->SetDoorwayState( doorway, blockingBits );
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_PREFABS: {

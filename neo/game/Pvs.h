@@ -38,6 +38,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	PVS
 
+	The areas are the rooms of the level, and the portals are their doorways.
+
 	Note: mirrors and other special view portals are not taken into account
 
 ===================================================================================
@@ -86,11 +88,8 @@ public:
 	bool				InCurrentPVS( const pvsHandle_t handle, const idBounds &target ) const;
 	bool				InCurrentPVS( const pvsHandle_t handle, const int targetArea ) const;
 	bool				InCurrentPVS( const pvsHandle_t handle, const int *targetAreas, int numTargetAreas ) const;
-						// draw all portals that are within the PVS of the source
+						// draw all rooms that are within the PVS of the source
 	void				DrawPVS( const idVec3 &source, const pvsType_t type = PVS_NORMAL ) const;
-	void				DrawPVS( const idBounds &source, const pvsType_t type = PVS_NORMAL ) const;
-						// visualize the PVS the handle points to
-	void				DrawCurrentPVS( const pvsHandle_t handle, const idVec3 &source ) const;
 
 #if ASYNC_WRITE_PVS
 	void				WritePVS( const pvsHandle_t handle, idBitMsg &msg );

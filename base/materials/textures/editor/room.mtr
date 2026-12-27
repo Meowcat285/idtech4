@@ -1,0 +1,6 @@
+// for the brushes of room entities
+material textures/editor/room {
+	qer_editorimage	textures/editor/room.tga
+	noshadows
+	nonsolid
+}

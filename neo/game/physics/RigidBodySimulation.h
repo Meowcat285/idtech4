@@ -43,7 +43,7 @@ class idEntity;
 /*
 ===============================================================================
 
-	Moves the rigid bodies and articulated figures that use SetSimulated, all
+	Moves articulated figures and the rigid bodies that use SetSimulated, all
 	together and before the entities think.
 
 	A body only exists in the physics world while nothing else controls it. The clip

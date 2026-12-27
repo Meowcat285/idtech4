@@ -3,8 +3,7 @@
 physics.as
 
 Drops, stacks, pushes and throws things, and prints where they are after
-a while. The numbers can be compared between Jolt and the original
-physics code, and between different frame rates.
+a while. The numbers can be compared between different frame rates.
 
 ***********************************************************************/
 
@@ -40,12 +39,10 @@ class PhysicsMap : idWorldspawn {
 	=====================
 	*/
 	void Main() {
-		bool jolt = FindCVar( "physics_jolt" ).GetBool();
-
 		idPlayer@ player = GetLocalPlayer();
 		if ( player !is null ) {
-			player.SetHudParm( "title", jolt ? "Jolt" : "Original physics" );
-			player.SetHudParm( "help", "physics_jolt " + ( jolt ? "0" : "1" ) + " and then map physics shows the other one" );
+			player.SetHudParm( "title", "Physics" );
+			player.SetHudParm( "help", "Look at a car up close and press E to drive it" );
 		}
 
 		// the names of prefabs are in front of the names of what is in them
@@ -101,7 +98,7 @@ class PhysicsMap : idWorldspawn {
 			carHighest = Max( carHighest, car.GetWorldOrigin().z );
 			carFastest = Max( carFastest, Fabs( car.GetSpeed() ) );
 		}
-		Report( jolt );
+		Report();
 	}
 
 	/*
@@ -232,11 +229,11 @@ class PhysicsMap : idWorldspawn {
 	Report
 	=====================
 	*/
-	void Report( bool jolt ) {
+	void Report() {
 		int resting = 0;
 		int standing = 0;
 
-		Print( "physics test: " + ( jolt ? "Jolt" : "original" ) + ", " + GetCVarString( "com_engineHz" ) + " updates per second\n" );
+		Print( "physics test: " + GetCVarString( "com_engineHz" ) + " updates per second\n" );
 		for ( uint i = 0; i < things.length(); i++ ) {
 			idVec3 origin = things[i].GetWorldOrigin();
 			idVec3 moved = origin - starts[i];

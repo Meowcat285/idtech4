@@ -40,7 +40,6 @@ END_CLASS
 const float PM_STOPSPEED		= 100.0f;
 const float PM_SWIMSCALE		= 0.5f;
 const float PM_LADDERSPEED		= 100.0f;
-const float PM_STEPSCALE		= 1.0f;
 
 const float PM_ACCELERATE		= 10.0f;
 const float PM_AIRACCELERATE	= 1.0f;
@@ -220,12 +219,12 @@ bool idPhysics_Player::PushObject( const contactInfo_t &hit, idVec3 &velocity ) 
 
 /*
 ==================
-idPhysics_Player::JoltMove
+idPhysics_Player::SlideMove
 
-  The same as SlideMove with Jolt. Returns false if that isn't possible
+Returns true if the velocity was clipped in some way
 ==================
 */
-bool idPhysics_Player::JoltMove( bool gravity, bool stepUp, bool stepDown, bool push, bool &clipped ) {
+bool idPhysics_Player::SlideMove( bool gravity, bool stepUp, bool stepDown, bool push ) {
 	int i, j;
 	characterMove_t move;
 	physicsCharacterMove_t result;
@@ -258,12 +257,10 @@ bool idPhysics_Player::JoltMove( bool gravity, bool stepUp, bool stepDown, bool 
 	move.stepUp = stepUp ? maxStepHeight : 0.0f;
 	move.stepDown = ( stepDown && groundPlane ) ? maxStepHeight : 0.0f;
 	move.minFloorCosine = MIN_WALK_NORMAL;
-	if ( !gameLocal.characterMovement.Move( move, result ) ) {
-		return false;
-	}
+	gameLocal.characterMovement.Move( move, result );
 
 	current.origin = result.origin;
-	clipped = ( result.numHits > 0 );
+	const bool clipped = ( result.numHits > 0 );
 
 	if ( result.steppedUp || result.steppedDown ) {
 		current.stepUp += result.stepHeight;
@@ -297,285 +294,7 @@ bool idPhysics_Player::JoltMove( bool gravity, bool stepUp, bool stepDown, bool 
 	idCharacterMovement::ClipVelocity( velocity, result );
 	idCharacterMovement::ClipVelocity( endVelocity, result );
 	current.velocity = gravity ? endVelocity : velocity;
-	return true;
-}
-
-/*
-==================
-idPhysics_Player::SlideMove
-
-Returns true if the velocity was clipped in some way
-==================
-*/
-#define	MAX_CLIP_PLANES	5
-
-bool idPhysics_Player::SlideMove( bool gravity, bool stepUp, bool stepDown, bool push ) {
-	int			i, j, k, pushFlags;
-	int			bumpcount, numbumps, numplanes;
-	float		d, time_left, into, totalMass;
-	idVec3		dir, planes[MAX_CLIP_PLANES];
-	idVec3		end, stepEnd, primal_velocity, endVelocity, endClipVelocity, clipVelocity;
-	trace_t		trace, stepTrace, downTrace;
-	bool		nearGround, stepped, pushed;
-
-	if ( JoltMove( gravity, stepUp, stepDown, push, pushed ) ) {
-		return pushed;
-	}
-
-	numbumps = 4;
-
-	primal_velocity = current.velocity;
-
-	if ( gravity ) {
-		endVelocity = current.velocity + gravityVector * frametime;
-		current.velocity = ( current.velocity + endVelocity ) * 0.5f;
-		primal_velocity = endVelocity;
-		if ( groundPlane ) {
-			// slide along the ground plane
-			current.velocity.ProjectOntoPlane( groundTrace.c.normal, OVERCLIP );
-		}
-	}
-	else {
-		endVelocity = current.velocity;
-	}
-
-	time_left = frametime;
-
-	// never turn against the ground plane
-	if ( groundPlane ) {
-		numplanes = 1;
-		planes[0] = groundTrace.c.normal;
-	} else {
-		numplanes = 0;
-	}
-
-	// never turn against original velocity
-	planes[numplanes] = current.velocity;
-	planes[numplanes].Normalize();
-	numplanes++;
-
-	for ( bumpcount = 0; bumpcount < numbumps; bumpcount++ ) {
-
-		// calculate position we are trying to move to
-		end = current.origin + time_left * current.velocity;
-
-		// see if we can make it there
-		gameLocal.clip.Translation( trace, current.origin, end, clipModel, clipModel->GetAxis(), clipMask, self );
-
-		time_left -= time_left * trace.fraction;
-		current.origin = trace.endpos;
-
-		// if moved the entire distance
-		if ( trace.fraction >= 1.0f ) {
-			break;
-		}
-
-		stepped = pushed = false;
-
-		// if we are allowed to step up
-		if ( stepUp ) {
-
-			nearGround = groundPlane | ladder;
-
-			if ( !nearGround ) {
-				// trace down to see if the player is near the ground
-				// step checking when near the ground allows the player to move up stairs smoothly while jumping
-				stepEnd = current.origin + maxStepHeight * gravityNormal;
-				gameLocal.clip.Translation( downTrace, current.origin, stepEnd, clipModel, clipModel->GetAxis(), clipMask, self );
-				nearGround = ( downTrace.fraction < 1.0f && (downTrace.c.normal * -gravityNormal) > MIN_WALK_NORMAL );
-			}
-
-			// may only step up if near the ground or on a ladder
-			if ( nearGround ) {
-
-				// step up
-				stepEnd = current.origin - maxStepHeight * gravityNormal;
-				gameLocal.clip.Translation( downTrace, current.origin, stepEnd, clipModel, clipModel->GetAxis(), clipMask, self );
-
-				// trace along velocity
-				stepEnd = downTrace.endpos + time_left * current.velocity;
-				gameLocal.clip.Translation( stepTrace, downTrace.endpos, stepEnd, clipModel, clipModel->GetAxis(), clipMask, self );
-
-				// step down
-				stepEnd = stepTrace.endpos + maxStepHeight * gravityNormal;
-				gameLocal.clip.Translation( downTrace, stepTrace.endpos, stepEnd, clipModel, clipModel->GetAxis(), clipMask, self );
-
-				if ( downTrace.fraction >= 1.0f || (downTrace.c.normal * -gravityNormal) > MIN_WALK_NORMAL ) {
-
-					// if moved the entire distance
-					if ( stepTrace.fraction >= 1.0f ) {
-						time_left = 0;
-						current.stepUp -= ( downTrace.endpos - current.origin ) * gravityNormal;
-						current.origin = downTrace.endpos;
-						current.movementFlags |= PMF_STEPPED_UP;
-						current.velocity *= PM_STEPSCALE;
-						break;
-					}
-
-					// if the move is further when stepping up
-					if ( stepTrace.fraction > trace.fraction ) {
-						time_left -= time_left * stepTrace.fraction;
-						current.stepUp -= ( downTrace.endpos - current.origin ) * gravityNormal;
-						current.origin = downTrace.endpos;
-						current.movementFlags |= PMF_STEPPED_UP;
-						current.velocity *= PM_STEPSCALE;
-						trace = stepTrace;
-						stepped = true;
-					}
-				}
-			}
-		}
-
-		// if we can push other entities and not blocked by the world
-		if ( push && trace.c.entityNum != ENTITYNUM_WORLD ) {
-
-			clipModel->SetPosition( current.origin, clipModel->GetAxis() );
-
-			// clip movement, only push idMoveables, don't push entities the player is standing on
-			// apply impact to pushed objects
-			pushFlags = PUSHFL_CLIP|PUSHFL_ONLYMOVEABLE|PUSHFL_NOGROUNDENTITIES|PUSHFL_APPLYIMPULSE;
-
-			// clip & push
-			totalMass = gameLocal.push.ClipTranslationalPush( trace, self, pushFlags, end, end - current.origin );
-
-			if ( totalMass > 0.0f ) {
-				// decrease velocity based on the total mass of the objects being pushed ?
-				current.velocity *= gameLocal.ScaleDamping( 1.0f - idMath::ClampFloat( 0.0f, 950.0f, totalMass - 20.0f ) * ( 1.0f / 950.0f ) );
-				pushed = true;
-			}
-
-			current.origin = trace.endpos;
-			time_left -= time_left * trace.fraction;
-
-			// if moved the entire distance
-			if ( trace.fraction >= 1.0f ) {
-				break;
-			}
-		}
-
-		if ( !stepped ) {
-			// let the entity know about the collision
-			self->Collide( trace, current.velocity );
-		}
-
-		if ( numplanes >= MAX_CLIP_PLANES ) {
-			// MrElusive: I think we have some relatively high poly LWO models with a lot of slanted tris
-			// where it may hit the max clip planes
-			current.velocity = vec3_origin;
-			return true;
-		}
-
-		//
-		// if this is the same plane we hit before, nudge velocity
-		// out along it, which fixes some epsilon issues with
-		// non-axial planes
-		//
-		for ( i = 0; i < numplanes; i++ ) {
-			if ( ( trace.c.normal * planes[i] ) > 0.999f ) {
-				current.velocity += trace.c.normal;
-				break;
-			}
-		}
-		if ( i < numplanes ) {
-			continue;
-		}
-		planes[numplanes] = trace.c.normal;
-		numplanes++;
-
-		//
-		// modify velocity so it parallels all of the clip planes
-		//
-
-		// find a plane that it enters
-		for ( i = 0; i < numplanes; i++ ) {
-			into = current.velocity * planes[i];
-			if ( into >= 0.1f ) {
-				continue;		// move doesn't interact with the plane
-			}
-
-			// slide along the plane
-			clipVelocity = current.velocity;
-			clipVelocity.ProjectOntoPlane( planes[i], OVERCLIP );
-
-			// slide along the plane
-			endClipVelocity = endVelocity;
-			endClipVelocity.ProjectOntoPlane( planes[i], OVERCLIP );
-
-			// see if there is a second plane that the new move enters
-			for ( j = 0; j < numplanes; j++ ) {
-				if ( j == i ) {
-					continue;
-				}
-				if ( ( clipVelocity * planes[j] ) >= 0.1f ) {
-					continue;		// move doesn't interact with the plane
-				}
-
-				// try clipping the move to the plane
-				clipVelocity.ProjectOntoPlane( planes[j], OVERCLIP );
-				endClipVelocity.ProjectOntoPlane( planes[j], OVERCLIP );
-
-				// see if it goes back into the first clip plane
-				if ( ( clipVelocity * planes[i] ) >= 0 ) {
-					continue;
-				}
-
-				// slide the original velocity along the crease
-				dir = planes[i].Cross( planes[j] );
-				dir.Normalize();
-				d = dir * current.velocity;
-				clipVelocity = d * dir;
-
-				dir = planes[i].Cross( planes[j] );
-				dir.Normalize();
-				d = dir * endVelocity;
-				endClipVelocity = d * dir;
-
-				// see if there is a third plane the the new move enters
-				for ( k = 0; k < numplanes; k++ ) {
-					if ( k == i || k == j ) {
-						continue;
-					}
-					if ( ( clipVelocity * planes[k] ) >= 0.1f ) {
-						continue;		// move doesn't interact with the plane
-					}
-
-					// stop dead at a tripple plane interaction
-					current.velocity = vec3_origin;
-					return true;
-				}
-			}
-
-			// if we have fixed all interactions, try another move
-			current.velocity = clipVelocity;
-			endVelocity = endClipVelocity;
-			break;
-		}
-	}
-
-	// step down
-	if ( stepDown && groundPlane ) {
-		stepEnd = current.origin + gravityNormal * maxStepHeight;
-		gameLocal.clip.Translation( downTrace, current.origin, stepEnd, clipModel, clipModel->GetAxis(), clipMask, self );
-		if ( downTrace.fraction > 1e-4f && downTrace.fraction < 1.0f ) {
-			current.stepUp -= ( downTrace.endpos - current.origin ) * gravityNormal;
-			current.origin = downTrace.endpos;
-			current.movementFlags |= PMF_STEPPED_DOWN;
-			current.velocity *= PM_STEPSCALE;
-		}
-	}
-
-	if ( gravity ) {
-		current.velocity = endVelocity;
-	}
-
-	// come to a dead stop when the velocity orthogonal to the gravity flipped
-	clipVelocity = current.velocity - gravityNormal * current.velocity * gravityNormal;
-	endClipVelocity = endVelocity - gravityNormal * endVelocity * gravityNormal;
-	if ( clipVelocity * endClipVelocity < 0.0f ) {
-		current.velocity = gravityNormal * current.velocity * gravityNormal;
-	}
-
-	return (bool)( bumpcount == 0 );
+	return clipped;
 }
 
 /*

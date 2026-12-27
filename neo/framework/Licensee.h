@@ -87,7 +87,7 @@ If you have questions concerning this license or the applicable additional terms
 
 // <= Doom v1.1: 1. no DS_VERSION token ( default )
 // Doom v1.2: 2
-#define RENDERDEMO_VERSION				2
+#define RENDERDEMO_VERSION				3
 
 // win32 info
 #define WIN32_CONSOLE_CLASS				"dhewm 3 WinConsole"

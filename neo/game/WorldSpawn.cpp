@@ -51,6 +51,8 @@ Every map should have exactly one worldspawn.
 */
 FIELD_TABLE( idWorldspawn )
 	FIELD(			"gravity",			FIELD_FLOAT,	"1066",			"gravity of the map" )
+	FIELD(			"sendDistance",		FIELD_FLOAT,	"0",			"in multiplayer, players don't get what is farther away than this. 0 = no limit" )
+	FIELD(			"wakeDistance",		FIELD_FLOAT,	"0",			"AI and other expensive entities rest while no player is this close. 0 = no limit" )
 	FIELD(			"inlineAllStatics",	FIELD_BOOL,		"0",			"the map compiler makes all static entities a part of the map" )
 END_FIELD_TABLE
 
@@ -67,6 +69,27 @@ END_CLASS
 
 /*
 ================
+idWorldspawn::idWorldspawn
+================
+*/
+idWorldspawn::idWorldspawn() {
+	sendDistance = 0.0f;
+	wakeDistance = 0.0f;
+}
+
+/*
+================
+idWorldspawn::ReadSettings
+================
+*/
+void idWorldspawn::ReadSettings( void ) {
+	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
+	sendDistance = spawnArgs.GetFloat( "sendDistance" );
+	wakeDistance = spawnArgs.GetFloat( "wakeDistance" );
+}
+
+/*
+================
 idWorldspawn::Spawn
 ================
 */
@@ -74,7 +97,7 @@ void idWorldspawn::Spawn( void ) {
 	assert( gameLocal.world == NULL );
 	gameLocal.world = this;
 
-	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
+	ReadSettings();
 }
 
 /*
@@ -93,7 +116,7 @@ idWorldspawn::Restore
 void idWorldspawn::Restore( idRestoreGame *savefile ) {
 	assert( gameLocal.world == this );
 
-	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
+	ReadSettings();
 }
 
 /*

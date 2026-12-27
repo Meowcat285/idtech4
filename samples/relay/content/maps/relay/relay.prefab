@@ -90,6 +90,21 @@ prefab relay {
 		side	0 0 1 -160 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 0 -1 16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 	}
+	entity room {
+		id	efd238a00e442a59
+		classname	room
+		origin	0 0 0
+		location	Relay
+		brush {
+			id	e96e78dc86b642b4
+			side	1 0 0 -192 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	-1 0 0 -192 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 1 0 -1344 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 -1 0 960 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 1 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+		}
+	}
 	entity ring {
 		id	b2350490a1be4938
 		classname	func_rotating

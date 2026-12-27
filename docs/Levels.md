@@ -130,8 +130,8 @@ those that the game had removed itself, such as an item that was picked up.
 
 Brushes and patches normally become a part of the world and can't be removed. If the prefab has the key `enabled`,
 with `0` or `1`, they become an entity with the name `<prefab>/geometry` instead. They don't seal the level against
-[leaks](./Projects.md#levels) then, and portals in them don't work. Without the key, disabling a prefab leaves its brushes
-in the level, and the console warns about it.
+[leaks](./Projects.md#levels) then. Without the key, disabling a prefab leaves its brushes in the level, and the console
+warns about it. [Rooms and doorways](#rooms-and-doorways) also stay when their prefab is disabled.
 
 `listPrefabs` shows all prefabs in the console, and `enablePrefab <name>` and `disablePrefab <name>` switch them.
 Put a name with `*` in quotes there.
@@ -163,6 +163,71 @@ change them. The name is optional.
 | `noshadows` | `1` if it has no shadow |
 | `solid` | `0` if nothing collides with it |
 | `clipmodel` | another model for collisions, such as one with fewer triangles |
+
+## Rooms and doorways
+
+A level works without them. They are for places that are closed off from each other, such as the inside of a building:
+
+- Sound goes through doorways instead of walls, and is muffled by closed doors.
+- In multiplayer, players only get what is in rooms that they could see into.
+- AI and other expensive entities rest while closed doors separate them from all players.
+- The HUD can show the name of the place, in its state `location`.
+
+What is drawn doesn't depend on them.
+
+```
+entity room {
+	classname	room
+	origin		0 0 0
+	location	Generator hall
+	brush {
+		...
+	}
+}
+entity to_relay {
+	classname	doorway
+	origin		0 0 0
+	brush {
+		...
+	}
+}
+```
+
+The brushes of a `room` fill its inside, up to the walls. Several brushes make a room with corners, and they can
+overlap. In a room inside another one, the smaller counts. Everything that is in no room, like the space around a
+building, is one big place of its own.
+
+A `doorway` has one brush in the opening between two rooms, or between a room and the space around it. It has to come
+within 16 units of both. Its shape matters for what can be seen through it, so it should fill the opening. Every opening
+of a room needs one, windows included. If one is missing, things behind it aren't sent to the players in the room.
+
+A door that touches a doorway when the level starts closes it while the door is shut. Triggering the doorway opens or
+closes it too, for example when a wall breaks.
+
+| Key of a room | |
+| --- | --- |
+| `location` | name of the place, which the player sees |
+| `open` | `1` if the room only gives the place a name, even next to a doorway |
+
+A room without a doorway only gives the place a name as well.
+
+| Key of a doorway | |
+| --- | --- |
+| `closed` | `1` if it starts closed |
+| `window` | `1` if it muffles sound until it's triggered, but can be seen through |
+
+The materials `textures/editor/room` and `textures/editor/doorway` are for these brushes. `g_showRooms 1` draws the
+rooms that can be seen from the player's room, and the doorways in green if they are open or orange if they are closed.
+Neither needs compiling.
+
+Large open levels can use distances instead, in the `settings` of the level:
+
+| Setting | |
+| --- | --- |
+| `sendDistance` | in multiplayer, players don't get what is farther away than this |
+| `wakeDistance` | AI and other expensive entities rest while no player is this close |
+
+Both are `0` normally, which means that there is no limit. Lights are always sent.
 
 ## Ids
 
