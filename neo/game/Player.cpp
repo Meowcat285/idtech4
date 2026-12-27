@@ -408,6 +408,9 @@ void idPlayer::Spawn( void ) {
 		gameLocal.Error( "entityNum > MAX_CLIENTS for player.  Player may only be spawned with a client." );
 	}
 
+	// also without scripts that have replicated variables
+	fl.networkSync = true;
+
 	// allow thinking during cinematics
 	cinematic = true;
 
