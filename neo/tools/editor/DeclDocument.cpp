@@ -715,3 +715,64 @@ bool idDeclDocument::MoveBlock( const blockPath_t &path, int direction ) {
 	SetText( result.replace( firstStart, second->end - firstStart, b + between + a ), QString( "Move %1" ).arg( block->type ) );
 	return true;
 }
+
+/*
+================
+idDeclDocument::ReorderBlocks
+================
+*/
+void idDeclDocument::ReorderBlocks( const blockPath_t &path, const QList<int> &places, const QList<int> &order ) {
+	const docBlock_t *	parent = Block( path );
+	bool				ownLines = true;
+	QList<int>			starts;
+	QList<QByteArray>	pieces;
+
+	if ( !parent || places.isEmpty() || places.size() != order.size() ) {
+		return;
+	}
+	for ( const int place : places ) {
+		const int start = parent->blocks[ place ].start;
+		ownLines &= text.mid( LineStart( start ), start - LineStart( start ) ).trimmed().isEmpty();
+	}
+	for ( const int place : places ) {
+		const docBlock_t &block = parent->blocks[ place ];
+		starts.append( ownLines ? WithComments( block.start ) : block.start );
+		pieces.append( text.mid( starts.last(), block.end - starts.last() ) );
+	}
+	// from the end, so that the places before stay where they are
+	QByteArray result = text;
+	for ( int i = places.size() - 1; i >= 0; i-- ) {
+		result.replace( starts[ i ], pieces[ i ].size(), pieces[ order[ i ] ] );
+	}
+	SetText( result, QString( "Move %1" ).arg( parent->blocks[ places.first() ].type ) );
+}
+
+/*
+================
+idDeclDocument::ReorderValues
+================
+*/
+void idDeclDocument::ReorderValues( const blockPath_t &path, const QList<int> &places, const QList<int> &order ) {
+	const docBlock_t *parent = Block( path );
+
+	if ( !parent || places.isEmpty() || places.size() != order.size() ) {
+		return;
+	}
+	QByteArray result = text;
+	for ( int i = places.size() - 1; i >= 0; i-- ) {
+		const docValue_t &	to = parent->values[ places[ i ] ];
+		const docValue_t &	from = parent->values[ places[ order[ i ] ] ];
+		QByteArray			word = text.mid( from.valueStart, from.end - from.valueStart );
+
+		if ( word.isEmpty() ) {
+			word = "\"\"";
+		}
+		if ( to.valueStart == to.end ) {
+			word.prepend( ' ' );
+		}
+		if ( order[ i ] != i ) {
+			result.replace( to.valueStart, to.end - to.valueStart, word );
+		}
+	}
+	SetText( result, QString( "Move %1" ).arg( parent->values[ places.first() ].key ) );
+}

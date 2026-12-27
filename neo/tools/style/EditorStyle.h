@@ -164,6 +164,10 @@ public:
 
 							// a click on the name or its arrow
 	std::function<void()>	onClick;
+							// If these are set, the name can be dragged and a click is when the button is released.
+							// They get the place of the mouse on the screen
+	std::function<void( const QPoint &position )>	onDrag;
+	std::function<void( const QPoint &position )>	onDrop;
 
 	virtual QSize			sizeHint() const override;
 							// never cuts off the name
@@ -172,8 +176,13 @@ public:
 protected:
 	virtual void			paintEvent( QPaintEvent *event ) override;
 	virtual void			mousePressEvent( QMouseEvent *event ) override;
+	virtual void			mouseMoveEvent( QMouseEvent *event ) override;
+	virtual void			mouseReleaseEvent( QMouseEvent *event ) override;
 
 private:
+	bool					pressed;
+	bool					dragging;
+	QPoint					pressPosition;
 	bool					dotted;
 	bool					favorite;
 	bool					arrow;
