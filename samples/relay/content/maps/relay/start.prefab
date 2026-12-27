@@ -240,14 +240,29 @@ prefab start {
 		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.75 3 1 5 7
 		face	6 2 0 0.0078125 0 0.75 -0.0078125 0 0 0.25 8 6 2 4
 	}
-	entity room {
-		id	e48120391574c2db
-		classname	room
+	entity sound {
+		id	b800058c30220b43
+		classname	sound_volume
+		origin	0 0 0
+		volume {
+			id	b9044f80bf213f1c
+			material	textures/editor/sound_volume
+			side	1 0 0 -256
+			side	-1 0 0 -256
+			side	0 1 0 -256
+			side	0 -1 0 -256
+			side	0 0 1 -192
+			side	0 0 -1 0
+		}
+	}
+	entity location {
+		id	f4959d5cb3a5e731
+		classname	location_volume
 		origin	0 0 0
 		location	Storage
 		volume {
-			id	fbc02b702926c49e
-			material	textures/editor/room
+			id	ad01f42c0abf896a
+			material	textures/editor/location_volume
 			side	1 0 0 -256
 			side	-1 0 0 -256
 			side	0 1 0 -256

@@ -84,7 +84,7 @@ void idGameLocal::InitAsyncNetwork( void ) {
 	}
 
 	memset( clientEntityStates, 0, sizeof( clientEntityStates ) );
-	memset( clientPVS, 0, sizeof( clientPVS ) );
+	memset( clientSentEntities, 0, sizeof( clientSentEntities ) );
 	memset( clientSnapshots, 0, sizeof( clientSnapshots ) );
 
 	eventQueue.Init();
@@ -108,7 +108,7 @@ void idGameLocal::ShutdownAsyncNetwork( void ) {
 	eventQueue.Shutdown();
 	savedEventQueue.Shutdown();
 	memset( clientEntityStates, 0, sizeof( clientEntityStates ) );
-	memset( clientPVS, 0, sizeof( clientPVS ) );
+	memset( clientSentEntities, 0, sizeof( clientSentEntities ) );
 	memset( clientSnapshots, 0, sizeof( clientSnapshots ) );
 }
 
@@ -370,8 +370,8 @@ void idGameLocal::ServerClientDisconnect( int clientNum ) {
 		}
 	}
 
-	// clear the client PVS
-	memset( clientPVS[ clientNum ], 0, sizeof( clientPVS[ clientNum ] ) );
+	// the client doesn't know about any entities
+	memset( clientSentEntities[ clientNum ], 0, sizeof( clientSentEntities[ clientNum ] ) );
 
 	// delete the player entity
 	delete entities[ clientNum ];
@@ -421,14 +421,14 @@ void idGameLocal::ServerWriteInitialReliableMessages( int clientNum ) {
 
 	levelPrefabs.ServerSendState( clientNum );
 
-	// update the doorways for opened doors
-	const int numDoorways = gameRenderWorld->Rooms().NumDoorways();
+	// update the sound openings for opened doors
+	const int numOpenings = gameRenderWorld->SoundVolumes().NumOpenings();
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
 	outMsg.BeginWriting();
-	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_DOORWAYSTATES );
-	outMsg.WriteInt( numDoorways );
-	for ( i = 0; i < numDoorways; i++ ) {
-		outMsg.WriteBits( gameRenderWorld->Rooms().GetDoorwayState( i + 1 ), DOORWAY_STATE_BITS );
+	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_SOUNDOPENINGS );
+	outMsg.WriteInt( numOpenings );
+	for ( i = 0; i < numOpenings; i++ ) {
+		outMsg.WriteBits( gameRenderWorld->SoundVolumes().IsOpeningClosed( i + 1 ), 1 );
 	}
 	networkSystem->ServerSendReliableMessage( clientNum, outMsg );
 }
@@ -504,7 +504,7 @@ bool idGameLocal::ApplySnapshot( int clientNum, int sequence ) {
 				}
 				clientEntityStates[clientNum][state->entityNumber] = state;
 			}
-			memcpy( clientPVS[clientNum], snapshot->pvs, sizeof( snapshot->pvs ) );
+			memcpy( clientSentEntities[clientNum], snapshot->sentEntities, sizeof( snapshot->sentEntities ) );
 			if ( lastSnapshot ) {
 				lastSnapshot->next = nextSnapshot;
 			} else {
@@ -551,7 +551,7 @@ void idGameLocal::ReadGameStateFromSnapshot( const idBitMsgDelta &msg ) {
 idGameLocal::WriteScriptsToSnapshot
 
   Write what the script classes of entities send. Players and the world always
-  send it, and the others if they are in the PVS of the client.
+  send it, and the others if the client gets them.
 ================
 */
 void idGameLocal::WriteScriptsToSnapshot( int clientNum, snapshot_t *snapshot, idBitMsg &msg ) {
@@ -568,7 +568,7 @@ void idGameLocal::WriteScriptsToSnapshot( int clientNum, snapshot_t *snapshot, i
 		if ( !ent->scriptClass || !ent->scriptClass->networked ) {
 			continue;
 		}
-		if ( num >= MAX_CLIENTS && ent != world && !( snapshot->pvs[ num >> 5 ] & ( 1 << ( num & 31 ) ) ) ) {
+		if ( num >= MAX_CLIENTS && ent != world && !( snapshot->sentEntities[ num >> 5 ] & ( 1 << ( num & 31 ) ) ) ) {
 			continue;
 		}
 		if ( msg.GetRemainingSpace() < MAX_ENTITY_STATE_SIZE + RESERVED_SPACE ) {
@@ -657,7 +657,7 @@ void idGameLocal::ReadScriptsFromSnapshot( int clientNum, snapshot_t *snapshot, 
 ================
 idGameLocal::IsTooFarToSend
 
-Levels without rooms can limit what the players get by its distance
+Levels can limit what the players get by its distance
 ================
 */
 bool idGameLocal::IsTooFarToSend( idPlayer *player, idEntity *ent ) const {
@@ -678,15 +678,13 @@ idGameLocal::ServerWriteSnapshot
   Write a snapshot of the current game state for the given client.
 ================
 */
-void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *clientInPVS, int numPVSClients ) {
+void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *sentClients, int maxSentClients ) {
 	int i, msgSize, msgWriteBit;
 	idPlayer *player;
 	idEntity *ent;
-	pvsHandle_t pvsHandle;
 	idBitMsgDelta deltaMsg;
 	snapshot_t *snapshot;
 	entityState_t *base, *newBase;
-	int numSourceAreas, sourceAreas[ idEntity::MAX_PVS_AREAS ];
 
 	player = static_cast<idPlayer *>( entities[ clientNum ] );
 	if ( !player ) {
@@ -701,12 +699,7 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	snapshot->firstEntityState = NULL;
 	snapshot->next = clientSnapshots[clientNum];
 	clientSnapshots[clientNum] = snapshot;
-	memset( snapshot->pvs, 0, sizeof( snapshot->pvs ) );
-
-	// get PVS for this player
-	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->Rooms().BoundsInRooms( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
-	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
+	memset( snapshot->sentEntities, 0, sizeof( snapshot->sentEntities ) );
 
 #if ASYNC_WRITE_TAGS
 	idRandom tagRandom;
@@ -717,16 +710,16 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	// create the snapshot
 	for( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 
-		// if the entity is not in the player PVS or too far away
-		if ( ent->entityNumber != clientNum && ent != world && ( !ent->PhysicsTeamInPVS( pvsHandle ) || IsTooFarToSend( player, ent ) ) ) {
+		// if the entity is too far away
+		if ( ent->entityNumber != clientNum && ent != world && IsTooFarToSend( player, ent ) ) {
 			// something that isn't anywhere, like the rules of a game, can still have something to say
 			if ( !ent->scriptClass || !ent->scriptClass->networked || ent->HasPlace() ) {
 				continue;
 			}
 		}
 
-		// add the entity to the snapshot pvs
-		snapshot->pvs[ ent->entityNumber >> 5 ] |= 1 << ( ent->entityNumber & 31 );
+		// the client gets to know about the entity
+		snapshot->sentEntities[ ent->entityNumber >> 5 ] |= 1 << ( ent->entityNumber & 31 );
 
 		// if that entity is not marked for network synchronization
 		if ( !ent->fl.networkSync ) {
@@ -774,23 +767,10 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 
 	WriteScriptsToSnapshot( clientNum, snapshot, msg );
 
-	// write the PVS to the snapshot
-#if ASYNC_WRITE_PVS
-	for ( i = 0; i < idEntity::MAX_PVS_AREAS; i++ ) {
-		if ( i < numSourceAreas ) {
-			msg.WriteInt( sourceAreas[ i ] );
-		} else {
-			msg.WriteInt( 0 );
-		}
+	// write which entities the client knows about
+	for ( i = 0; i < ENTITY_BITS_SIZE; i++ ) {
+		msg.WriteDeltaInt( clientSentEntities[clientNum][i], snapshot->sentEntities[i] );
 	}
-	gameLocal.pvs.WritePVS( pvsHandle, msg );
-#endif
-	for ( i = 0; i < ENTITY_PVS_SIZE; i++ ) {
-		msg.WriteDeltaInt( clientPVS[clientNum][i], snapshot->pvs[i] );
-	}
-
-	// free the PVS
-	pvs.FreeCurrentPVS( pvsHandle );
 
 	// write the game and player state to the snapshot
 	base = clientEntityStates[clientNum][ENTITYNUM_NONE];	// ENTITYNUM_NONE is used for the game and player state
@@ -807,9 +787,9 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	player->WritePlayerStateToSnapshot( deltaMsg );
 	WriteGameStateToSnapshot( deltaMsg );
 
-	// copy the client PVS string
-	memcpy( clientInPVS, snapshot->pvs, ( numPVSClients + 7 ) >> 3 );
-	LittleRevBytes( clientInPVS, sizeof( int ), sizeof( clientInPVS ) / sizeof ( int ) );
+	// tell the engine which players the client gets
+	memcpy( sentClients, snapshot->sentEntities, ( maxSentClients + 7 ) >> 3 );
+	LittleRevBytes( sentClients, sizeof( int ), sizeof( sentClients ) / sizeof ( int ) );
 }
 
 /*
@@ -1035,14 +1015,12 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	idTypeInfo		*typeInfo;
 	idEntity		*ent;
 	idPlayer		*player;
-	pvsHandle_t		pvsHandle;
 	idDict			args;
 	const char		*classname;
 	idBitMsgDelta	deltaMsg;
 	snapshot_t		*snapshot;
 	entityState_t	*base, *newBase;
 	int				spawnId;
-	int				numSourceAreas, sourceAreas[ idEntity::MAX_PVS_AREAS ];
 
 	if ( net_clientLagOMeter.GetBool() && renderSystem ) {
 		UpdateLagometer( aheadOfServer, dupeUsercmds );
@@ -1185,39 +1163,12 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 	// if prediction is off, enable local client smoothing
 	player->SetSelfSmooth( dupeUsercmds > 2 );
 
-	// get PVS for this player
-	// don't use PVSAreas for networking - PVSAreas depends on animations (and md5 bounds), which are not synchronized
-	numSourceAreas = gameRenderWorld->Rooms().BoundsInRooms( player->GetPlayerPhysics()->GetAbsBounds(), sourceAreas, idEntity::MAX_PVS_AREAS );
-	pvsHandle = gameLocal.pvs.SetupCurrentPVS( sourceAreas, numSourceAreas, PVS_NORMAL );
-
-	// read the PVS from the snapshot
-#if ASYNC_WRITE_PVS
-	int serverPVS[idEntity::MAX_PVS_AREAS];
-	i = numSourceAreas;
-	while ( i < idEntity::MAX_PVS_AREAS ) {
-		sourceAreas[ i++ ] = 0;
-	}
-	for ( i = 0; i < idEntity::MAX_PVS_AREAS; i++ ) {
-		serverPVS[ i ] = msg.ReadInt();
-	}
-	if ( memcmp( sourceAreas, serverPVS, idEntity::MAX_PVS_AREAS * sizeof( int ) ) ) {
-		common->Warning( "client PVS areas != server PVS areas, sequence 0x%x", sequence );
-		for ( i = 0; i < idEntity::MAX_PVS_AREAS; i++ ) {
-			common->DPrintf( "%3d ", sourceAreas[ i ] );
-		}
-		common->DPrintf( "\n" );
-		for ( i = 0; i < idEntity::MAX_PVS_AREAS; i++ ) {
-			common->DPrintf( "%3d ", serverPVS[ i ] );
-		}
-		common->DPrintf( "\n" );
-	}
-	gameLocal.pvs.ReadPVS( pvsHandle, msg );
-#endif
-	for ( i = 0; i < ENTITY_PVS_SIZE; i++ ) {
-		snapshot->pvs[i] = msg.ReadDeltaInt( clientPVS[clientNum][i] );
+	// read which entities the server sent
+	for ( i = 0; i < ENTITY_BITS_SIZE; i++ ) {
+		snapshot->sentEntities[i] = msg.ReadDeltaInt( clientSentEntities[clientNum][i] );
 	}
 
-	// add entities in the PVS that haven't changed since the last applied snapshot
+	// add the sent entities that haven't changed since the last applied snapshot
 	for( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 
 		// if the entity is already in the snapshot
@@ -1225,22 +1176,16 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 			continue;
 		}
 
-		// if the entity is not in the snapshot PVS
-		if ( !( snapshot->pvs[ent->entityNumber >> 5] & ( 1 << ( ent->entityNumber & 31 ) ) ) ) {
-			if ( ent->PhysicsTeamInPVS( pvsHandle ) ) {
-				if ( ent->entityNumber >= MAX_CLIENTS && ent->entityNumber < mapSpawnCount && IsTooFarToSend( player, ent ) ) {
-					// stays as it was until it's close again
-				} else if ( ent->entityNumber >= MAX_CLIENTS && ent->entityNumber < mapSpawnCount ) {
-					// server says it's not in PVS, client says it's in PVS
-					// if that happens on map entities, most likely something is wrong
-					// I can see that moving pieces along several PVS could be a legit situation though
-					// this is a band aid, which means something is not done right elsewhere
-					common->DWarning( "client thinks map entity 0x%x (%s) is stale, sequence 0x%x", ent->entityNumber, ent->name.c_str(), sequence );
-				} else {
-					ent->FreeModelDef();
-					ent->UpdateVisuals();
-					ent->GetPhysics()->UnlinkClip();
-				}
+		// if the server doesn't send the entity
+		if ( !( snapshot->sentEntities[ent->entityNumber >> 5] & ( 1 << ( ent->entityNumber & 31 ) ) ) ) {
+			if ( ent->entityNumber < MAX_CLIENTS || ent->entityNumber >= mapSpawnCount ) {
+				ent->FreeModelDef();
+				ent->UpdateVisuals();
+				ent->GetPhysics()->UnlinkClip();
+			} else if ( !IsTooFarToSend( player, ent ) ) {
+				// most likely something is wrong, because the server knows it as well.
+				// One that is too far away stays as it was until it's close again
+				common->DWarning( "client thinks map entity 0x%x (%s) is stale, sequence 0x%x", ent->entityNumber, ent->name.c_str(), sequence );
 			}
 			continue;
 		}
@@ -1276,9 +1221,6 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 		// read the class specific data from the base state
 		ent->ReadFromSnapshot( deltaMsg );
 	}
-
-	// free the PVS
-	pvs.FreeCurrentPVS( pvsHandle );
 
 	// read the game and player state from the snapshot
 	base = clientEntityStates[clientNum][ENTITYNUM_NONE];	// ENTITYNUM_NONE is used for the game and player state
@@ -1455,23 +1397,23 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			MapRestart();
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_DOORWAYSTATES: {
-			const int numDoorways = msg.ReadInt();
-			if ( numDoorways != gameRenderWorld->Rooms().NumDoorways() ) {
-				Error( "server has %d doorways instead of %d", numDoorways, gameRenderWorld->Rooms().NumDoorways() );
+		case GAME_RELIABLE_MESSAGE_SOUNDOPENINGS: {
+			const int numOpenings = msg.ReadInt();
+			if ( numOpenings != gameRenderWorld->SoundVolumes().NumOpenings() ) {
+				Error( "server has %d sound openings instead of %d", numOpenings, gameRenderWorld->SoundVolumes().NumOpenings() );
 			}
-			for ( int i = 0; i < numDoorways; i++ ) {
-				gameRenderWorld->SetDoorwayState( i + 1, msg.ReadBits( DOORWAY_STATE_BITS ) );
+			for ( int i = 0; i < numOpenings; i++ ) {
+				gameRenderWorld->SetSoundOpeningClosed( i + 1, msg.ReadBits( 1 ) != 0 );
 			}
 			break;
 		}
-		case GAME_RELIABLE_MESSAGE_DOORWAY: {
-			const int doorway = msg.ReadInt();
-			const int blockingBits = msg.ReadBits( DOORWAY_STATE_BITS );
-			if ( doorway < 1 || doorway > gameRenderWorld->Rooms().NumDoorways() ) {
-				Error( "bad doorway number %d from server", doorway );
+		case GAME_RELIABLE_MESSAGE_SOUNDOPENING: {
+			const int opening = msg.ReadInt();
+			const bool closed = msg.ReadBits( 1 ) != 0;
+			if ( opening < 1 || opening > gameRenderWorld->SoundVolumes().NumOpenings() ) {
+				Error( "bad sound opening number %d from server", opening );
 			}
-			gameRenderWorld->SetDoorwayState( doorway, blockingBits );
+			gameRenderWorld->SetSoundOpeningClosed( opening, closed );
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_PREFABS: {

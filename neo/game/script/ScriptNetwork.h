@@ -46,7 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 
 	The server writes the variables to the snapshots, and the clients set them. The
 	state of a script is apart from the one of the C++ class, because players and
-	the world always send it, also when they are not in the PVS of a client.
+	the world always send it, also when there is a limit on how far things are sent.
 
 	idFieldReader puts a call of CallRemote() at the start of these functions. It
 	sends the parameters if the function has to run somewhere else.

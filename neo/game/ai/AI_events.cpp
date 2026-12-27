@@ -390,23 +390,21 @@ void idAI::Event_FindEnemy( int useFOV ) {
 	idEntity	*ent;
 	idActor		*actor;
 
-	if ( gameLocal.InPlayerPVS( this ) ) {
-		for ( i = 0; i < gameLocal.numClients ; i++ ) {
-			ent = gameLocal.entities[ i ];
+	for ( i = 0; i < gameLocal.numClients ; i++ ) {
+		ent = gameLocal.entities[ i ];
 
-			if ( !ent || !ent->IsType( idActor::Type ) ) {
-				continue;
-			}
+		if ( !ent || !ent->IsType( idActor::Type ) ) {
+			continue;
+		}
 
-			actor = static_cast<idActor *>( ent );
-			if ( ( actor->health <= 0 ) || !( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) {
-				continue;
-			}
+		actor = static_cast<idActor *>( ent );
+		if ( ( actor->health <= 0 ) || !( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) {
+			continue;
+		}
 
-			if ( CanSee( actor, useFOV != 0 ) ) {
-				idScriptSystem::ReturnEntity( actor );
-				return;
-			}
+		if ( CanSee( actor, useFOV != 0 ) ) {
+			idScriptSystem::ReturnEntity( actor );
+			return;
 		}
 	}
 
@@ -425,9 +423,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 	float		bestDist;
 	float		dist;
 	idVec3		delta;
-	pvsHandle_t pvs;
-
-	pvs = gameLocal.pvs.SetupCurrentPVS( GetPVSAreas(), GetNumPVSAreas() );
 
 	bestDist = idMath::INFINITY;
 	bestEnemy = NULL;
@@ -441,10 +436,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 			continue;
 		}
 
-		if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
-			continue;
-		}
-
 		delta = physicsObj.GetOrigin() - actor->GetPhysics()->GetOrigin();
 		dist = delta.LengthSqr();
 		if ( ( dist < bestDist ) && CanSee( actor, useFOV != 0 ) ) {
@@ -453,7 +444,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 		}
 	}
 
-	gameLocal.pvs.FreeCurrentPVS( pvs );
 	idScriptSystem::ReturnEntity( bestEnemy );
 }
 
@@ -468,12 +458,6 @@ void idAI::Event_FindEnemyInCombatNodes( void ) {
 	idEntity		*ent;
 	idEntity		*targetEnt;
 	idActor			*actor;
-
-	if ( !gameLocal.InPlayerPVS( this ) ) {
-		// don't locate the player when we're not in his PVS
-		idScriptSystem::ReturnEntity( NULL );
-		return;
-	}
 
 	for ( i = 0; i < gameLocal.numClients ; i++ ) {
 		ent = gameLocal.entities[ i ];
@@ -558,7 +542,7 @@ idAI::Event_HeardSound
 void idAI::Event_HeardSound( int ignore_team ) {
 	// check if we heard any sounds in the last frame
 	idActor	*actor = gameLocal.GetAlertEntity();
-	if ( actor && ( !ignore_team || ( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) && gameLocal.InPlayerPVS( this ) ) {
+	if ( actor && ( !ignore_team || ( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) ) {
 		idVec3 pos = actor->GetPhysics()->GetOrigin();
 		idVec3 org = physicsObj.GetOrigin();
 		float dist = ( pos - org ).LengthSqr();
@@ -1026,7 +1010,7 @@ void idAI::Event_MoveToCover( void ) {
 	idActor *enemyEnt = enemy.GetEntity();
 
 	StopMove( MOVE_STATUS_DEST_NOT_FOUND );
-	if ( !enemyEnt || !MoveToCover( enemyEnt, lastVisibleEnemyPos ) ) {
+	if ( !enemyEnt || !MoveToCover( enemyEnt, lastVisibleEnemyPos + lastVisibleEnemyEyeOffset ) ) {
 		return;
 	}
 }
@@ -2057,7 +2041,7 @@ void idAI::Event_RestoreMove( void ) {
 		break;
 
 	case MOVE_TO_COVER :
-		MoveToCover( savedMove.goalEntity.GetEntity(), lastVisibleEnemyPos );
+		MoveToCover( savedMove.goalEntity.GetEntity(), lastVisibleEnemyPos + lastVisibleEnemyEyeOffset );
 		break;
 
 	case MOVE_TO_POSITION :

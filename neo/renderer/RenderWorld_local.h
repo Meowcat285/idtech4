@@ -71,9 +71,9 @@ public:
 	virtual void			SetRenderView( const renderView_t *renderView );
 	virtual	void			RenderScene( const renderView_t *renderView );
 
-	virtual const idRoomMap &Rooms( void ) const { return rooms; }
-	virtual void			SetDoorwayState( int doorway, int blockingBits );
-	virtual void			DebugRoom( int room, const idVec4 &color );
+	virtual const idSoundVolumeMap &SoundVolumes( void ) const { return soundVolumes; }
+	virtual void			SetSoundOpeningClosed( int opening, bool closed );
+	virtual void			DebugSoundVolumes( const idVec3 &point );
 
 	virtual	guiPoint_t		GuiTrace( qhandle_t entityHandle, const idVec3 start, const idVec3 end ) const;
 	virtual bool			ModelTrace( modelTrace_t &trace, qhandle_t entityHandle, const idVec3 &start, const idVec3 &end, const float radius ) const;
@@ -102,7 +102,7 @@ public:
 	idStr					mapName;				// ie: maps/tim_dm2, written to demoFile
 	unsigned int			mapGeometry;			// checksum of its geometry, for fast reloads of the same level
 
-	idRoomMap				rooms;
+	idSoundVolumeMap		soundVolumes;
 
 	idList<idRenderModel *>	localModels;
 

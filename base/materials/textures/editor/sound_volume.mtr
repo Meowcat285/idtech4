@@ -1,0 +1,6 @@
+// for the volumes of sound_volume entities
+material textures/editor/sound_volume {
+	qer_editorimage	textures/editor/sound_volume.tga
+	noshadows
+	nonsolid
+}

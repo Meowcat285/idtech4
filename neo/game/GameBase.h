@@ -36,11 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #define LAGO_MATERIAL			"textures/sfx/lagometer"
 #define LAGO_IMAGE				"textures/sfx/lagometer.tga"
 
-// if set to 1 the server sends the client PVS with snapshots and the client compares against what it sees
-#ifndef ASYNC_WRITE_PVS
-	#define ASYNC_WRITE_PVS 0
-#endif
-
 // the "gameversion" client command will print this plus compile date
 #define	GAME_VERSION			"baseDOOM-1"
 
@@ -53,7 +48,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #define MAX_GAME_MESSAGE_SIZE	8192
 #define MAX_ENTITY_STATE_SIZE	512
-#define ENTITY_PVS_SIZE			((MAX_GENTITIES+31)>>5)
+#define ENTITY_BITS_SIZE		((MAX_GENTITIES+31)>>5)
 
 // content masks
 #define	MASK_ALL				(-1)

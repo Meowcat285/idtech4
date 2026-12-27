@@ -85,7 +85,6 @@ class idScriptClass;
 
 class idEntity : public idClass {
 public:
-	static const int		MAX_PVS_AREAS = 4;
 
 	int						entityNumber;			// index into the entity list
 	int						entityDefNumber;		// index into the entity def list
@@ -124,7 +123,6 @@ public:
 		bool				selected			:1;	// if true the entity is selected for editing
 		bool				neverDormant		:1;	// if true the entity never goes dormant
 		bool				isDormant			:1;	// if true the entity is dormant
-		bool				hasAwakened			:1;	// before a monster has been awakened the first time, use full PVS for dormant instead of area-connected
 		bool				networkSync			:1; // if true the entity is synchronized over the network
 	} fl;
 
@@ -152,13 +150,12 @@ public:
 	virtual void			Think( void );
 							// Think() and the one of the script class
 	void					RunThink( void );
-	bool					CheckDormant( void );	// dormant == on the active list, but out of PVS
+	bool					CheckDormant( void );	// dormant == on the active list, but too far away from all players
 	virtual	void			DormantBegin( void );	// called when entity becomes dormant
 	virtual	void			DormantEnd( void );		// called when entity wakes from being dormant
 	bool					IsActive( void ) const;
 	void					BecomeActive( int flags );
 	void					BecomeInactive( int flags );
-	void					UpdatePVSAreas( const idVec3 &pos );
 
 	// visuals
 	virtual void			Present( void );
@@ -182,11 +179,7 @@ public:
 	void					UpdateModel( void );
 	void					UpdateModelTransform( void );
 	virtual void			ProjectOverlay( const idVec3 &origin, const idVec3 &dir, float size, const char *material );
-	int						GetNumPVSAreas( void );
-	const int *				GetPVSAreas( void );
-	void					ClearPVSAreas( void );
 	bool					HasPlace( void ) const;
-	bool					PhysicsTeamInPVS( pvsHandle_t pvsHandle );
 
 	// animation
 	virtual bool			UpdateAnimationControllers( void );
@@ -351,16 +344,12 @@ private:
 	idEntity *				teamMaster;							// master of the physics team
 	idEntity *				teamChain;							// next entity in physics team
 
-	int						numPVSAreas;						// number of rooms the entity covers
-	int						PVSAreas[MAX_PVS_AREAS];			// numbers of the rooms the entity covers
-
-
 	int						mpGUIState;							// local cache to avoid systematic SetStateInt
 
 private:
 	void					FixupLocalizedStrings();
 
-	bool					DoDormantTests( void );				// dormant == on the active list, but out of PVS
+	bool					DoDormantTests( void );				// dormant == on the active list, but too far away from all players
 
 	// physics
 							// initialize the default physics
@@ -373,8 +362,6 @@ private:
 	void					FinishBind( void );					// finish an entity binding
 	void					RemoveBinds( void );				// deletes any entities bound to this object
 	void					QuitTeam( void );					// leave the current team
-
-	void					UpdatePVSAreas( void );
 
 	// events
 	void					Event_GetName( void );

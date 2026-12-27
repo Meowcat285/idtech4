@@ -1,0 +1,6 @@
+// for the volumes of location_volume entities
+material textures/editor/location_volume {
+	qer_editorimage	textures/editor/location_volume.tga
+	noshadows
+	nonsolid
+}

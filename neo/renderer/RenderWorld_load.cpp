@@ -130,7 +130,7 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 	if ( !name || !name[0] ) {
 		FreeWorld();
 		mapName.Clear();
-		rooms.Clear();
+		soundVolumes.Clear();
 		return true;
 	}
 
@@ -143,10 +143,10 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 	if ( !mapFile.Parse( levelName ) ) {
 		common->Printf( "idRenderWorldLocal::InitFromMap: can't load %s\n", levelName.c_str() );
 		FreeWorld();
-		rooms.Clear();
+		soundVolumes.Clear();
 		return false;
 	}
-	rooms.Init( mapFile );
+	soundVolumes.Init( mapFile );
 
 	// if we are reloading the same map, check if anything changed
 	// and try to skip all the work

@@ -201,14 +201,29 @@ prefab relay {
 		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0.875 3 1 5 7
 		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	entity room {
-		id	efd238a00e442a59
-		classname	room
+	entity sound {
+		id	a102014be28767fc
+		classname	sound_volume
+		origin	0 0 0
+		volume {
+			id	fb76eb37510a75b6
+			material	textures/editor/sound_volume
+			side	1 0 0 -192
+			side	-1 0 0 -192
+			side	0 1 0 -1344
+			side	0 -1 0 960
+			side	0 0 1 -256
+			side	0 0 -1 0
+		}
+	}
+	entity location {
+		id	bc70f81a96501033
+		classname	location_volume
 		origin	0 0 0
 		location	Relay
 		volume {
-			id	a97abce581a55b06
-			material	textures/editor/room
+			id	a3e9feaee12bb942
+			material	textures/editor/location_volume
 			side	1 0 0 -192
 			side	-1 0 0 -192
 			side	0 1 0 -1344

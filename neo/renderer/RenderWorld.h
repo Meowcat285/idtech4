@@ -29,7 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __RENDERWORLD_H__
 #define __RENDERWORLD_H__
 
-#include "idlib/geometry/RoomMap.h"
+#include "idlib/geometry/SoundVolumes.h"
 #include "idlib/geometry/Winding.h"
 #include "idlib/bv/Box.h"
 #include "idlib/bv/Frustum.h"
@@ -320,16 +320,16 @@ public:
 	// It would also be acceptable to render a scene multiple times, for "rear view mirrors", etc
 	virtual void			RenderScene( const renderView_t *renderView ) = 0;
 
-	//-------------- Rooms and doorways -----------------
+	//-------------- Sound volumes -----------------
 
-	// where the rooms of the level are and how they are connected
-	virtual const idRoomMap &Rooms( void ) const = 0;
+	// the volumes that sound only gets out of through their openings
+	virtual const idSoundVolumeMap &SoundVolumes( void ) const = 0;
 
-	// doors close their doorway when they are shut, see doorwayBlock_t
-	virtual	void			SetDoorwayState( int doorway, int blockingBits ) = 0;
+	// doors close their opening when they are shut
+	virtual	void			SetSoundOpeningClosed( int opening, bool closed ) = 0;
 
-	// draws the outlines of a room and of the doorways that lead out of it, for debugging
-	virtual void			DebugRoom( int room, const idVec4 &color ) = 0;
+	// draws the outlines of the sound volumes around a point and of their openings, for debugging
+	virtual void			DebugSoundVolumes( const idVec3 &point ) = 0;
 
 	//-------------- Tracing  -----------------
 

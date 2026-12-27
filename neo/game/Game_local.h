@@ -46,7 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "script/ScriptSystem.h"
 #include "navigation/NavMesh.h"
 #include "anim/Anim.h"
-#include "Pvs.h"
+#include "idlib/geometry/VolumeShape.h"
 
 #ifdef ID_DEBUG_UNINITIALIZED_MEMORY
 // This is real evil but allows the code to inspect arbitrary class variables.
@@ -107,7 +107,7 @@ typedef struct entityState_s {
 typedef struct snapshot_s {
 	int						sequence;
 	entityState_t *			firstEntityState;
-	int						pvs[ENTITY_PVS_SIZE];
+	int						sentEntities[ENTITY_BITS_SIZE];		// a bit for each entity that the client knows about
 	struct snapshot_s *		next;
 } snapshot_t;
 
@@ -134,8 +134,8 @@ enum {
 	GAME_RELIABLE_MESSAGE_DELETE_ENT,
 	GAME_RELIABLE_MESSAGE_RESTART,
 	GAME_RELIABLE_MESSAGE_SERVERINFO,
-	GAME_RELIABLE_MESSAGE_DOORWAYSTATES,
-	GAME_RELIABLE_MESSAGE_DOORWAY,
+	GAME_RELIABLE_MESSAGE_SOUNDOPENINGS,
+	GAME_RELIABLE_MESSAGE_SOUNDOPENING,
 	GAME_RELIABLE_MESSAGE_EVENT,
 	GAME_RELIABLE_MESSAGE_PREFABS
 };
@@ -251,7 +251,6 @@ public:
 	idPush					push;					// geometric pushing
 	idRigidBodySimulation	rigidBodySimulation;	// moves the rigid bodies
 	idCharacterMovement		characterMovement;		// moves players and monsters
-	idPVS					pvs;					// potential visible set
 
 	idTestModel *			testmodel;				// for development testing of models
 	idEntityFx *			testFx;					// for development testing of fx
@@ -334,7 +333,7 @@ public:
 	virtual void			ServerClientBegin( int clientNum );
 	virtual void			ServerClientDisconnect( int clientNum );
 	virtual void			ServerWriteInitialReliableMessages( int clientNum );
-	virtual void			ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *clientInPVS, int numPVSClients );
+	virtual void			ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *sentClients, int maxSentClients );
 	virtual bool			ServerApplySnapshot( int clientNum, int sequence );
 	virtual void			ServerProcessReliableMessage( int clientNum, const idBitMsg &msg );
 	virtual void			ClientReadSnapshot( int clientNum, int sequence, const int gameFrame, const int gameTime, const int dupeUsercmds, const int aheadOfServer, const idBitMsg &msg );
@@ -393,8 +392,6 @@ public:
 	void					AlertAI( idEntity *ent );
 	idActor *				GetAlertEntity( void );
 
-	bool					InPlayerPVS( idEntity *ent ) const;
-	bool					InPlayerConnectedArea( idEntity *ent ) const;
 	bool					IsTooFarToWake( idEntity *ent ) const;
 	bool					IsTooFarToSend( idPlayer *player, idEntity *ent ) const;
 
@@ -460,7 +457,12 @@ public:
 
 	idEntity *				SelectInitialSpawnPoint( idPlayer *player );
 
-	void					SetDoorwayState( int doorway, int blockingBits );
+	void					SetSoundOpeningClosed( int opening, bool closed );
+
+							// the shape of a location_volume of the level, NULL if there is none with that name
+	const idVolumeShape *	FindLocationShape( const char *name ) const;
+							// the name of a place for players, empty if it has none
+	const char *			LocationName( const idVec3 &point ) const;
 	void					SaveEntityNetworkEvent( const idEntity *ent, int event, const idBitMsg *msg );
 	int						ServerRemapDecl( int clientNum, declType_t type, int index );
 	int						ClientRemapDecl( declType_t type, int index );
@@ -483,6 +485,8 @@ private:
 
 	idStr					mapFileName;			// name of the map, empty string if no map loaded
 	idMapFile *				mapFile;				// will be NULL during the game unless in-game editing is used
+	idStrList				locationNames;			// the entities of locationShapes
+	idList<idVolumeShape>	locationShapes;			// kept here, because the map file doesn't keep its volumes
 	bool					mapCycleLoaded;
 
 	int						spawnCount;
@@ -501,9 +505,6 @@ private:
 
 	idDict					spawnArgs;				// spawn args used during entity spawning  FIXME: shouldn't be necessary anymore
 
-	pvsHandle_t				playerPVS;				// merged pvs of all players
-	pvsHandle_t				playerConnectedAreas;	// all areas connected to any player area
-
 	idVec3					gravity;				// global gravity vector
 	gameState_t				gamestate;				// keeps track of whether we're spawning, shutting down, or normal gameplay
 	int						nextGibTime;
@@ -511,7 +512,7 @@ private:
 	idList<int>				clientDeclRemap[MAX_CLIENTS][DECL_MAX_TYPES];
 
 	entityState_t *			clientEntityStates[MAX_CLIENTS][NUM_ENTITY_STATES];
-	int						clientPVS[MAX_CLIENTS][ENTITY_PVS_SIZE];
+	int						clientSentEntities[MAX_CLIENTS][ENTITY_BITS_SIZE];
 	snapshot_t *			clientSnapshots[MAX_CLIENTS];
 	idBlockAlloc<entityState_t,256>entityStateAllocator;
 	idBlockAlloc<snapshot_t,64>snapshotAllocator;
@@ -536,9 +537,6 @@ private:
 	void					MapPopulate( void );
 	void					MapClear( bool clearClients );
 
-	pvsHandle_t				GetClientPVS( idPlayer *player, pvsType_t type );
-	void					SetupPlayerPVS( void );
-	void					FreePlayerPVS( void );
 	void					UpdateGravity( void );
 	void					SortActiveEntityList( void );
 	void					ShowTargets( void );

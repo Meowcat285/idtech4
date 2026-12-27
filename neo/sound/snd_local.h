@@ -574,7 +574,7 @@ public:
 
 	// where is the camera/microphone
 	// listenerId allows listener-private sounds to be added
-	virtual void			PlaceListener( const idVec3 &origin, const idMat3 &axis, const int listenerId, const int gameTime, const idStr& areaName );
+	virtual void			PlaceListener( const idVec3 &origin, const idMat3 &axis, const int listenerId, const int gameTime );
 
 	// fade all sounds in the world with a given shader soundClass
 	// to is in Db (sigh), over is in seconds
@@ -642,7 +642,7 @@ public:
 	int						listenerPrivateId;
 	idVec3					listenerQU;			// position in "quake units"
 	int						listenerArea;
-	idStr					listenerAreaName;
+	idStr					listenerReverb;
 	ALuint					listenerEffect;
 	ALuint					listenerSlot;
 	bool					listenerAreFiltersInitialized;

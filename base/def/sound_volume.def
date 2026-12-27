@@ -1,0 +1,8 @@
+entityDef sound_volume {
+	"editor_color"				"0.2 0.4 0.75"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"Gives the sounds in a place a reverb. With sound_openings around it, sound only gets in and out through those."
+
+	"spawnclass"				"idSoundVolume"
+}

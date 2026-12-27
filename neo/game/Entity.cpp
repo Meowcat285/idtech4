@@ -469,9 +469,6 @@ idEntity::idEntity() {
 	teamMaster		= NULL;
 	teamChain		= NULL;
 
-	memset( PVSAreas, 0, sizeof( PVSAreas ) );
-	numPVSAreas		= -1;
-
 	memset( &fl, 0, sizeof( fl ) );
 	fl.neverDormant	= true;			// most entities never go dormant
 
@@ -708,11 +705,6 @@ void idEntity::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteStaticObject( defaultPhysicsObj );
 
-	savefile->WriteInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->WriteInt( PVSAreas[ i ] );
-	}
-
 	savefile->WriteInt( mpGUIState );
 	savefile->WriteInt( owningPlayer );
 }
@@ -768,11 +760,6 @@ void idEntity::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadStaticObject( defaultPhysicsObj );
 	RestorePhysics( &defaultPhysicsObj );
-
-	savefile->ReadInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->ReadInt( PVSAreas[ i ] );
-	}
 
 	savefile->ReadInt( mpGUIState );
 	savefile->ReadInt( owningPlayer );
@@ -871,8 +858,8 @@ bool idEntity::ScriptRespondsTo( const idEventDef &ev ) const {
 ================
 idEntity::DoDormantTests
 
-Monsters and other expensive entities that are completely closed
-off from the player can skip all of their work
+Monsters and other expensive entities that are far away from
+all players can skip all of their work
 ================
 */
 bool idEntity::DoDormantTests( void ) {
@@ -881,29 +868,19 @@ bool idEntity::DoDormantTests( void ) {
 		return false;
 	}
 
-	// if the monster area is not topologically connected to a player, or none is close enough
-	if ( !gameLocal.InPlayerConnectedArea( this ) || gameLocal.IsTooFarToWake( this ) ) {
+	if ( gameLocal.IsTooFarToWake( this ) ) {
 		if ( dormantStart == 0 ) {
 			dormantStart = gameLocal.time;
 		}
 		if ( gameLocal.time - dormantStart < DELAY_DORMANT_TIME ) {
-			// just got closed off, don't go dormant yet
+			// the players have only just left, don't go dormant yet
 			return false;
 		}
 		return true;
 	}
 
-	// the monster area is topologically connected to a player, but if
-	// the monster hasn't been woken up before, do the more precise PVS check
-	if ( !fl.hasAwakened ) {
-		if ( !gameLocal.InPlayerPVS( this ) ) {
-			return true;		// stay dormant
-		}
-	}
-
 	// wake up
 	dormantStart = 0;
-	fl.hasAwakened = true;		// only go dormant when area closed off now, not just out of PVS
 
 	return false;
 }
@@ -1249,9 +1226,6 @@ void idEntity::UpdateModel( void ) {
 		renderEntity.callback = idEntity::ModelCallback;
 	}
 
-	// set to invalid number to force an update the next time the PVS areas are retrieved
-	ClearPVSAreas();
-
 	// ensure that we call Present this frame
 	BecomeActive( TH_UPDATEVISUALS );
 }
@@ -1275,104 +1249,6 @@ false for things like the rules of a game, which aren't anywhere in the level
 */
 bool idEntity::HasPlace( void ) const {
 	return renderEntity.hModel != NULL || GetPhysics()->GetClipModel() != NULL;
-}
-
-/*
-================
-idEntity::UpdatePVSAreas
-================
-*/
-void idEntity::UpdatePVSAreas( void ) {
-	int localNumPVSAreas, localPVSAreas[32];
-	idBounds modelAbsBounds;
-	int i;
-
-	modelAbsBounds.FromTransformedBounds( renderEntity.bounds, renderEntity.origin, renderEntity.axis );
-	localNumPVSAreas = gameLocal.pvs.GetPVSAreas( modelAbsBounds, localPVSAreas, sizeof( localPVSAreas ) / sizeof( localPVSAreas[0] ) );
-
-	// FIXME: some particle systems may have huge bounds and end up in many PVS areas
-	// the first MAX_PVS_AREAS may not be visible to a network client and as a result the particle system may not show up when it should
-	if ( localNumPVSAreas > MAX_PVS_AREAS ) {
-		localNumPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( modelAbsBounds.GetCenter() ).Expand( 64.0f ), localPVSAreas, sizeof( localPVSAreas ) / sizeof( localPVSAreas[0] ) );
-	}
-
-	for ( numPVSAreas = 0; numPVSAreas < MAX_PVS_AREAS && numPVSAreas < localNumPVSAreas; numPVSAreas++ ) {
-		PVSAreas[numPVSAreas] = localPVSAreas[numPVSAreas];
-	}
-
-	for( i = numPVSAreas; i < MAX_PVS_AREAS; i++ ) {
-		PVSAreas[ i ] = 0;
-	}
-}
-
-/*
-================
-idEntity::UpdatePVSAreas
-================
-*/
-void idEntity::UpdatePVSAreas( const idVec3 &pos ) {
-	int i;
-
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( pos ), PVSAreas, MAX_PVS_AREAS );
-	i = numPVSAreas;
-	while ( i < MAX_PVS_AREAS ) {
-		PVSAreas[ i++ ] = 0;
-	}
-}
-
-/*
-================
-idEntity::GetNumPVSAreas
-================
-*/
-int idEntity::GetNumPVSAreas( void ) {
-	if ( numPVSAreas < 0 ) {
-		UpdatePVSAreas();
-	}
-	return numPVSAreas;
-}
-
-/*
-================
-idEntity::GetPVSAreas
-================
-*/
-const int *idEntity::GetPVSAreas( void ) {
-	if ( numPVSAreas < 0 ) {
-		UpdatePVSAreas();
-	}
-	return PVSAreas;
-}
-
-/*
-================
-idEntity::ClearPVSAreas
-================
-*/
-void idEntity::ClearPVSAreas( void ) {
-	numPVSAreas = -1;
-}
-
-/*
-================
-idEntity::PhysicsTeamInPVS
-
-  FIXME: for networking also return true if any of the entity shadows is in the PVS
-================
-*/
-bool idEntity::PhysicsTeamInPVS( pvsHandle_t pvsHandle ) {
-	idEntity *part;
-
-	if ( teamMaster ) {
-		for ( part = teamMaster; part; part = part->teamChain ) {
-			if ( gameLocal.pvs.InCurrentPVS( pvsHandle, part->GetPVSAreas(), part->GetNumPVSAreas() ) ) {
-				return true;
-			}
-		}
-	} else {
-		return gameLocal.pvs.InCurrentPVS( pvsHandle, GetPVSAreas(), GetNumPVSAreas() );
-	}
-	return false;
 }
 
 /*
@@ -1446,7 +1322,7 @@ void idEntity::Present( void ) {
 	BecomeInactive( TH_UPDATEVISUALS );
 
 	// camera target for remote render views
-	if ( cameraTarget && gameLocal.InPlayerPVS( this ) ) {
+	if ( cameraTarget ) {
 		renderEntity.remoteRenderView = cameraTarget->GetRenderView();
 	}
 

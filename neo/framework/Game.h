@@ -160,7 +160,7 @@ public:
 	virtual void				ServerWriteInitialReliableMessages( int clientNum ) = 0;
 
 	// Writes a snapshot of the server game state for the given client.
-	virtual void				ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *clientInPVS, int numPVSClients ) = 0;
+	virtual void				ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &msg, byte *sentClients, int maxSentClients ) = 0;
 
 	// Patches the network entity states at the server with a snapshot for the given client.
 	virtual bool				ServerApplySnapshot( int clientNum, int sequence ) = 0;

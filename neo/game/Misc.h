@@ -578,34 +578,35 @@ private:
 /*
 ===============================================================================
 
-  idRoom
+  idSoundVolume
 
-  Only describes the keys of a room for tools. Rooms are never spawned, and
-  idRoomMap reads them from the level.
+  Only describes the keys for tools. Sound volumes are never spawned, and
+  idSoundVolumeMap reads them from the level.
 
 ===============================================================================
 */
 
-class idRoom : public idEntity {
+class idSoundVolume : public idEntity {
 public:
-	CLASS_PROTOTYPE( idRoom );
+	CLASS_PROTOTYPE( idSoundVolume );
 };
 
 /*
 ===============================================================================
 
-  idDoorway
+  idSoundOpening
 
-  Triggering it opens and closes the doorway between two rooms, see idRoomMap.
+  Triggering it opens and closes the opening between two sound volumes, see
+  idSoundVolumeMap.
 
 ===============================================================================
 */
 
-class idDoorway : public idEntity {
+class idSoundOpening : public idEntity {
 public:
-	CLASS_PROTOTYPE( idDoorway );
+	CLASS_PROTOTYPE( idSoundOpening );
 
-						idDoorway();
+						idSoundOpening();
 
 	void				Spawn( void );
 
@@ -613,9 +614,41 @@ public:
 	void				Restore( idRestoreGame *savefile );
 
 private:
-	int					doorway;
+	int					opening;
 
 	void				Event_Activate( idEntity *activator );
+};
+
+/*
+===============================================================================
+
+  idLocationVolume
+
+  Gives a place a name for players, see idGameLocal::LocationName.
+
+===============================================================================
+*/
+
+class idLocationVolume : public idEntity {
+public:
+	CLASS_PROTOTYPE( idLocationVolume );
+
+	static idLinkList<idLocationVolume>	volumes;
+	idLinkList<idLocationVolume>		locationNode;
+
+						idLocationVolume();
+
+	void				Spawn( void );
+	void				Restore( idRestoreGame *savefile );
+
+	bool				ContainsPoint( const idVec3 &point ) const;
+	float				Size( void ) const;
+	const char *		Location( void ) const;
+
+private:
+	const idVolumeShape *	shape;
+
+	void				Init( void );
 };
 
 /*

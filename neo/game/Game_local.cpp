@@ -203,7 +203,6 @@ void idGameLocal::Clear( void ) {
 	rigidBodySimulation.Shutdown();
 	characterMovement.Shutdown();
 	clip.Shutdown();
-	pvs.Shutdown();
 	sessionCommand.Clear();
 	smokeParticles = NULL;
 	editEntities = NULL;
@@ -229,8 +228,6 @@ void idGameLocal::Clear( void ) {
 	lastAIAlertTime = 0;
 	spawnArgs.Clear();
 	gravity.Set( 0, 0, -1 );
-	playerPVS.h = (unsigned int)-1;
-	playerConnectedAreas.h = (unsigned int)-1;
 	gamestate = GAMESTATE_UNINITIALIZED;
 	skipCinematic = false;
 
@@ -250,7 +247,7 @@ void idGameLocal::Clear( void ) {
 	lastGUI = 0;
 
 	memset( clientEntityStates, 0, sizeof( clientEntityStates ) );
-	memset( clientPVS, 0, sizeof( clientPVS ) );
+	memset( clientSentEntities, 0, sizeof( clientSentEntities ) );
 	memset( clientSnapshots, 0, sizeof( clientSnapshots ) );
 
 	eventQueue.Init();
@@ -497,7 +494,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 
 	// clip
 	// push
-	// pvs
 
 	testmodel = NULL;
 	testFx = NULL;
@@ -543,11 +539,6 @@ void idGameLocal::SaveGame( idFile *f ) {
 	savegame.WriteInt( lastAIAlertTime );
 
 	savegame.WriteDict( &spawnArgs );
-
-	savegame.WriteInt( playerPVS.i );
-	savegame.WriteInt( playerPVS.h );
-	savegame.WriteInt( playerConnectedAreas.i );
-	savegame.WriteInt( playerConnectedAreas.h );
 
 	savegame.WriteVec3( gravity );
 
@@ -826,6 +817,17 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 			mapFile = NULL;
 			Error( "Couldn't load %s", mapName );
 		}
+
+		locationNames.Clear();
+		locationShapes.Clear();
+		for ( i = 1; i < mapFile->GetNumEntities(); i++ ) {
+			const idMapEntity *mapEnt = mapFile->GetEntity( i );
+			idVolumeShape shape;
+			if ( idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "location_volume" ) == 0 && shape.Init( *mapEnt ) ) {
+				locationNames.Append( mapEnt->epairs.GetString( "name" ) );
+				locationShapes.Append( shape );
+			}
+		}
 	}
 	mapFileName = mapFile->GetName();
 
@@ -893,9 +895,6 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	clip.Init();
 	rigidBodySimulation.Init();
 	characterMovement.Init();
-	pvs.Init();
-	playerPVS.i = -1;
-	playerConnectedAreas.i = -1;
 
 	// load the navigation meshes of all character sizes that are in the level
 	closedNavBounds.Clear();
@@ -1290,7 +1289,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 	// clip
 	// push
-	// pvs
 
 	// testmodel = "<NULL>"
 	// testFx = "<NULL>"
@@ -1337,11 +1335,6 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	savegame.ReadInt( lastAIAlertTime );
 
 	savegame.ReadDict( &spawnArgs );
-
-	savegame.ReadInt( playerPVS.i );
-	savegame.ReadInt( (int &)playerPVS.h );
-	savegame.ReadInt( playerConnectedAreas.i );
-	savegame.ReadInt( (int &)playerConnectedAreas.h );
 
 	savegame.ReadVec3( gravity );
 
@@ -1444,7 +1437,6 @@ void idGameLocal::MapShutdown( void ) {
 		smokeParticles->Shutdown();
 	}
 
-	pvs.Shutdown();
 
 	rigidBodySimulation.Shutdown();
 	characterMovement.Shutdown();
@@ -1863,66 +1855,9 @@ idPlayer *idGameLocal::GetLocalPlayer() const {
 
 /*
 ================
-idGameLocal::SetupClientPVS
-================
-*/
-pvsHandle_t idGameLocal::GetClientPVS( idPlayer *player, pvsType_t type ) {
-	if ( player->GetPrivateCameraView() ) {
-		return pvs.SetupCurrentPVS( player->GetPrivateCameraView()->GetPVSAreas(), player->GetPrivateCameraView()->GetNumPVSAreas() );
-	} else if ( camera ) {
-		return pvs.SetupCurrentPVS( camera->GetPVSAreas(), camera->GetNumPVSAreas() );
-	} else {
-		return pvs.SetupCurrentPVS( player->GetPVSAreas(), player->GetNumPVSAreas() );
-	}
-}
-
-/*
-================
-idGameLocal::SetupPlayerPVS
-================
-*/
-void idGameLocal::SetupPlayerPVS( void ) {
-	int			i;
-	idEntity *	ent;
-	idPlayer *	player;
-	pvsHandle_t	otherPVS, newPVS;
-
-	playerPVS.i = -1;
-	for ( i = 0; i < numClients; i++ ) {
-		ent = entities[i];
-		if ( !ent || !ent->IsType( idPlayer::Type ) ) {
-			continue;
-		}
-
-		player = static_cast<idPlayer *>(ent);
-
-		if ( playerPVS.i == -1 ) {
-			playerPVS = GetClientPVS( player, PVS_NORMAL );
-		} else {
-			otherPVS = GetClientPVS( player, PVS_NORMAL );
-			newPVS = pvs.MergeCurrentPVS( playerPVS, otherPVS );
-			pvs.FreeCurrentPVS( playerPVS );
-			pvs.FreeCurrentPVS( otherPVS );
-			playerPVS = newPVS;
-		}
-
-		if ( playerConnectedAreas.i == -1 ) {
-			playerConnectedAreas = GetClientPVS( player, PVS_CONNECTED_AREAS );
-		} else {
-			otherPVS = GetClientPVS( player, PVS_CONNECTED_AREAS );
-			newPVS = pvs.MergeCurrentPVS( playerConnectedAreas, otherPVS );
-			pvs.FreeCurrentPVS( playerConnectedAreas );
-			pvs.FreeCurrentPVS( otherPVS );
-			playerConnectedAreas = newPVS;
-		}
-	}
-}
-
-/*
-================
 idGameLocal::IsTooFarToWake
 
-Levels without rooms can let entities rest by their distance from the players
+Levels can let entities rest that are far away from all players
 ================
 */
 bool idGameLocal::IsTooFarToWake( idEntity *ent ) const {
@@ -1936,50 +1871,6 @@ bool idGameLocal::IsTooFarToWake( idEntity *ent ) const {
 		}
 	}
 	return true;
-}
-
-/*
-================
-idGameLocal::FreePlayerPVS
-================
-*/
-void idGameLocal::FreePlayerPVS( void ) {
-	if ( playerPVS.i != -1 ) {
-		pvs.FreeCurrentPVS( playerPVS );
-		playerPVS.i = -1;
-	}
-	if ( playerConnectedAreas.i != -1 ) {
-		pvs.FreeCurrentPVS( playerConnectedAreas );
-		playerConnectedAreas.i = -1;
-	}
-}
-
-/*
-================
-idGameLocal::InPlayerPVS
-
-  should only be called during entity thinking and event handling
-================
-*/
-bool idGameLocal::InPlayerPVS( idEntity *ent ) const {
-	if ( playerPVS.i == -1 ) {
-		return false;
-	}
-	return pvs.InCurrentPVS( playerPVS, ent->GetPVSAreas(), ent->GetNumPVSAreas() );
-}
-
-/*
-================
-idGameLocal::InPlayerConnectedArea
-
-  should only be called during entity thinking and event handling
-================
-*/
-bool idGameLocal::InPlayerConnectedArea( idEntity *ent ) const {
-	if ( playerConnectedAreas.i == -1 ) {
-		return false;
-	}
-	return pvs.InCurrentPVS( playerConnectedAreas, ent->GetPVSAreas(), ent->GetNumPVSAreas() );
 }
 
 /*
@@ -2214,9 +2105,6 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		// spawn and remove what is in prefabs that were enabled or disabled
 		levelPrefabs.RunFrame();
 
-		// create a merged pvs for all players
-		SetupPlayerPVS();
-
 		// sort the active entity list
 		SortActiveEntityList();
 
@@ -2287,9 +2175,6 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		idEvent::ServiceEvents();
 
 		timer_events.Stop();
-
-		// free the player pvs
-		FreePlayerPVS();
 
 		// display how long it took to calculate the current game frame
 		if ( g_frametime.GetBool() ) {
@@ -2700,8 +2585,8 @@ void idGameLocal::RunDebugInfo( void ) {
 		clip.PrintStatistics();
 	}
 
-	if ( g_showRooms.GetInteger() ) {
-		pvs.DrawPVS( player->GetEyePosition(), ( g_showRooms.GetInteger() == 2 ) ? PVS_ALL_PORTALS_OPEN : PVS_NORMAL );
+	if ( g_showSoundVolumes.GetBool() ) {
+		gameRenderWorld->DebugSoundVolumes( player->GetEyePosition() );
 	}
 
 	if ( nav_show.GetInteger() ) {
@@ -3093,8 +2978,8 @@ bool idGameLocal::InhibitEntitySpawn( idDict &spawnArgs ) {
 
 	bool result = false;
 
-	// only the room map needs them
-	if ( idStr::Icmp( spawnArgs.GetString( "classname" ), "room" ) == 0 ) {
+	// only the renderer's map of them needs them
+	if ( idStr::Icmp( spawnArgs.GetString( "classname" ), "sound_volume" ) == 0 ) {
 		return true;
 	}
 
@@ -3951,24 +3836,56 @@ bool idGameLocal::SkipCinematic( void ) {
 
 /*
 ============
-idGameLocal::SetDoorwayState
+idGameLocal::SetSoundOpeningClosed
 ============
 */
-void idGameLocal::SetDoorwayState( int doorway, int blockingBits ) {
+void idGameLocal::SetSoundOpeningClosed( int opening, bool closed ) {
 	idBitMsg outMsg;
 	byte msgBuf[ MAX_GAME_MESSAGE_SIZE ];
 
-	if ( doorway <= 0 ) {
+	if ( opening <= 0 ) {
 		return;
 	}
 	if ( !gameLocal.isClient ) {
 		outMsg.Init( msgBuf, sizeof( msgBuf ) );
-		outMsg.WriteByte( GAME_RELIABLE_MESSAGE_DOORWAY );
-		outMsg.WriteInt( doorway );
-		outMsg.WriteBits( blockingBits, DOORWAY_STATE_BITS );
+		outMsg.WriteByte( GAME_RELIABLE_MESSAGE_SOUNDOPENING );
+		outMsg.WriteInt( opening );
+		outMsg.WriteBits( closed, 1 );
 		networkSystem->ServerSendReliableMessage( -1, outMsg );
 	}
-	gameRenderWorld->SetDoorwayState( doorway, blockingBits );
+	gameRenderWorld->SetSoundOpeningClosed( opening, closed );
+}
+
+/*
+============
+idGameLocal::FindLocationShape
+============
+*/
+const idVolumeShape *idGameLocal::FindLocationShape( const char *name ) const {
+	for ( int i = 0; i < locationNames.Num(); i++ ) {
+		if ( locationNames[i].Icmp( name ) == 0 ) {
+			return &locationShapes[i];
+		}
+	}
+	return NULL;
+}
+
+/*
+============
+idGameLocal::LocationName
+
+Where several location volumes overlap, the smallest one counts
+============
+*/
+const char *idGameLocal::LocationName( const idVec3 &point ) const {
+	const idLocationVolume *best = NULL;
+
+	for ( const idLocationVolume *volume = idLocationVolume::volumes.Next(); volume != NULL; volume = volume->locationNode.Next() ) {
+		if ( volume->ContainsPoint( point ) && ( !best || volume->Size() < best->Size() ) ) {
+			best = volume;
+		}
+	}
+	return best ? best->Location() : "";
 }
 
 /*

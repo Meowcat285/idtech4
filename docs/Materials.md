@@ -102,7 +102,7 @@ material guis/button {
 
 ## Ambient light and reflections
 
-Light that bounces off walls and reflections of the room both come from probes. A probe is an entity in the level,
+Light that bounces off walls and reflections of the surroundings both come from probes. A probe is an entity in the level,
 `env_probe`, that captures what is around it when the level starts:
 
 ```
@@ -116,14 +116,14 @@ Light that bounces off walls and reflections of the room both come from probes. 
 
 | Key | Default | |
 | --- | --- | --- |
-| `probe_radius` | 0 0 0 | half the size of the room, so that reflections line up with its walls. With `0 0 0`, the probe is for every place that no other one has |
-| `probe_center` | 0 0 0 | where in the box the room is captured, if something is in the way in the middle |
-| `probe_fade` | 8 | how far the probe still has an effect outside of its box. The one of the next room takes over there |
+| `probe_radius` | 0 0 0 | half the size of its box. Make it as large as the place around it, so that reflections line up with its walls. With `0 0 0`, the probe is for every place that no other one has |
+| `probe_center` | 0 0 0 | where in the box the surroundings are captured, if something is in the way in the middle |
+| `probe_fade` | 8 | how far the probe still has an effect outside of its box. The probe of the next box takes over there |
 | `probe_strength` | 1 | how bright its light and its reflections are |
 
-One probe for each room is a good start. Where boxes overlap, the smaller one is used.
+One probe for each place with its own light is a good start. Where boxes overlap, the smaller one is used.
 
-A probe doesn't notice changes. Trigger it when a room looks different, for example after a script has turned on the
+A probe doesn't notice changes. Trigger it when its surroundings look different, for example after a script has turned on the
 lights. Players, monsters and other animated models are never captured. The console command `captureProbes` captures
 all probes again, and `r_showProbes 1` shows their boxes.
 

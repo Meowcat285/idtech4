@@ -316,9 +316,6 @@ bool IsAllowedToChangedFromSaveGames( const char *varName, const char *varType, 
 			return true;
 		}
 	} else if ( idStr::Icmp( scope, "idEntity" ) == 0 ) {
-		if ( idStr::Icmp( varName, "numPVSAreas" ) == 0 ) {
-			return true;
-		}
 		if ( idStr::Icmp( varName, "renderView" ) == 0 ) {
 			return true;
 		}
@@ -1047,7 +1044,6 @@ int idTypeInfoTools::WriteVariable_r( const void *varPtr, const char *varName, c
 		Write( varName, varType, scope, prefix, ".selected", flags->selected ? "true" : "false", NULL, 0 );
 		Write( varName, varType, scope, prefix, ".neverDormant", flags->neverDormant ? "true" : "false", NULL, 0 );
 		Write( varName, varType, scope, prefix, ".isDormant", flags->isDormant ? "true" : "false", NULL, 0 );
-		Write( varName, varType, scope, prefix, ".hasAwakened", flags->hasAwakened ? "true" : "false", NULL, 0 );
 		Write( varName, varType, scope, prefix, ".networkSync", flags->networkSync ? "true" : "false", NULL, 0 );
 		typeSize = sizeof( idEntity::entityFlags_s );
 
