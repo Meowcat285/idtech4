@@ -102,6 +102,7 @@ private:
 	//============================
 
 	bool				keyCatching;
+	bool				forcedFullScreen;	// the last Draw() was forced full screen
 
 	int					lineWidth;		// characters per line, follows the width of the screen
 	int					totalLines;		// lines that fit into text
@@ -475,6 +476,7 @@ void idConsoleLocal::Init( void ) {
 	int		i;
 
 	keyCatching = false;
+	forcedFullScreen = false;
 
 	lastKeyEvent = -1;
 	nextKeyEvent = CONSOLE_FIRSTREPEAT;
@@ -1307,7 +1309,11 @@ void	idConsoleLocal::Draw( bool forceFullScreen ) {
 		Close();
 		// we are however catching keyboard input
 		keyCatching = true;
+	} else if ( forcedFullScreen ) {
+		// something else is shown again, it needs the keyboard
+		Close();
 	}
+	forcedFullScreen = forceFullScreen;
 
 	CheckResize();
 

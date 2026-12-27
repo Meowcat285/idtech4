@@ -159,7 +159,7 @@ private:
 
 	usercmd_t			userCmds[MAX_USERCMD_BACKUP][MAX_ASYNC_CLIENTS];
 
-	idUserInterface *	guiNetMenu;
+	idUserInterface *	guiNetMenu;					// NULL if the project doesn't have one
 
 	clientUpdateState_t updateState;
 	int					updateSentTime;
@@ -186,6 +186,8 @@ private:
 
 	void				Clear( void );
 	void				ClearPendingPackets( void );
+	void				FindNetMenu( void );
+	void				ShowConnectStatus( const char *status );
 	void				DuplicateUsercmds( int frame, int time );
 	void				SendUserInfoToServer( void );
 	void				SendEmptyToServer( bool force = false, bool mapLoad = false );

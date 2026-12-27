@@ -1010,6 +1010,15 @@ void idSessionLocal::DispatchCommand( idUserInterface *gui, const char *menuComm
 		gui = guiActive;
 	}
 
+	if ( !gui ) {
+		// a message box with nothing behind it was closed. GUIs that the project doesn't have
+		// are NULL too, so this must not get to the comparisons below
+		if ( guiHandle && menuCommand[0] ) {
+			(*guiHandle)( menuCommand );
+		}
+		return;
+	}
+
 	if ( gui == guiMainMenu ) {
 		HandleMainMenuCommands( menuCommand );
 		return;
@@ -1214,7 +1223,8 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 	}
 	msgFireBack[ 0 ] = fire_yes ? fire_yes : "";
 	msgFireBack[ 1 ] = fire_no ? fire_no : "";
-	guiMsgRestore = guiActive;
+	// a box that is still open is replaced, there is nothing to go back to
+	guiMsgRestore = guiActive != guiMsg ? guiActive : NULL;
 	guiActive = guiMsg;
 	guiMsg->SetCursor( renderSystem->GetVirtualWidth() * 0.5f + 5.0f, renderSystem->GetVirtualHeight() * 0.5f + 50.0f );
 	guiActive->Activate( true, com_frameTime );
@@ -1275,7 +1285,10 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char 
 	guiMsg->SetStateString( "title", title );
 	guiMsg->SetStateString( "message", "Connecting.." );
 
-	guiMsgRestore = guiActive;
+	// the button only stops the download, don't run the command of an earlier box
+	msgFireBack[ 0 ].Clear();
+	msgFireBack[ 1 ].Clear();
+	guiMsgRestore = guiActive != guiMsg ? guiActive : NULL;
 	guiActive = guiMsg;
 	msgRunning = true;
 
