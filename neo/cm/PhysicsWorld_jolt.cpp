@@ -56,6 +56,10 @@ const float CHARACTER_PADDING		= 0.25f;
 // how far a character looks for the top of a step if it moves less than this in a short frame
 const float CHARACTER_STEP_FORWARD	= 6.0f;
 
+// Wheels only stand on things that push them up by at least this much (the cosine of the angle). It lets them climb a
+// curb that is lower than two thirds of their radius, and keeps them from standing on walls
+const float WHEEL_MIN_UP			= 0.3f;
+
 const JPH::uint	JOINT_VELOCITY_STEPS	= 20;
 const JPH::uint	JOINT_POSITION_STEPS	= 4;
 
@@ -110,6 +114,69 @@ public:
 ===============================================================================
 */
 
+class idPhysicsWorldLocal;
+
+class idWheel final : public JPH::Wheel {
+public:
+	explicit				idWheel( const JPH::WheelSettings &settings ) : JPH::Wheel( settings ) { memset( &control, 0, sizeof( control ) ); }
+
+	physicsWheelControl_t	control;
+	float					friction;
+	float					stiffness;
+	float					damping;
+};
+
+// Motor, brakes and friction of wheels. Jolt's own controllers simulate an engine and gears, here the game decides about the speed
+class idWheelController final : public JPH::VehicleController {
+public:
+							idWheelController( JPH::VehicleConstraint &constraint ) : JPH::VehicleController( constraint ) { timeScale = 1.0f; }
+
+	float					timeScale;		// of the body
+
+	virtual JPH::Ref<JPH::VehicleControllerSettings> GetSettings( void ) const override { return NULL; }
+
+protected:
+	virtual JPH::Wheel *	ConstructWheel( const JPH::WheelSettings &settings ) const override { return new idWheel( settings ); }
+	virtual bool			AllowSleep( void ) const override { return true; }
+	virtual void			PreCollide( float seconds, JPH::PhysicsSystem &physicsSystem ) override {}
+	virtual void			PostCollide( float seconds, JPH::PhysicsSystem &physicsSystem ) override {}
+	virtual bool			SolveLongitudinalAndLateralConstraints( float seconds ) override;
+	virtual void			SaveState( JPH::StateRecorder &stream ) const override {}
+	virtual void			RestoreState( JPH::StateRecorder &stream ) override {}
+#ifdef JPH_DEBUG_RENDERER
+	virtual void			Draw( JPH::DebugRenderer *renderer ) const override {}
+#endif
+};
+
+class idWheelControllerSettings final : public JPH::VehicleControllerSettings {
+public:
+	virtual const JPH::RTTI *GetRTTI( void ) const override { return NULL; }
+	virtual const void *	CastTo( const JPH::RTTI *rtti ) const override { return NULL; }
+	virtual void			SaveBinaryState( JPH::StreamOut &stream ) const override {}
+	virtual void			RestoreBinaryState( JPH::StreamIn &stream ) override {}
+	virtual JPH::VehicleController *ConstructController( JPH::VehicleConstraint &constraint ) const override { return new idWheelController( constraint ); }
+};
+
+// finds the ground below a wheel
+class idWheelTester final : public JPH::VehicleCollisionTester {
+public:
+	explicit				idWheelTester( const idPhysicsWorldLocal &world ) : world( world ) {}
+
+	virtual bool			Collide( JPH::PhysicsSystem &physicsSystem, const JPH::VehicleConstraint &vehicle, JPH::uint wheelIndex, JPH::RVec3Arg origin, JPH::Vec3Arg direction,
+									const JPH::BodyID &vehicleBody, JPH::Body *&body, JPH::SubShapeID &subShape, JPH::RVec3 &position, JPH::Vec3 &normal, float &length ) const override;
+	// only for wheels that aren't tested in every step
+	virtual void			PredictContactProperties( JPH::PhysicsSystem &physicsSystem, const JPH::VehicleConstraint &vehicle, JPH::uint wheelIndex, JPH::RVec3Arg origin, JPH::Vec3Arg direction,
+									const JPH::BodyID &vehicleBody, JPH::Body *&body, JPH::SubShapeID &subShape, JPH::RVec3 &position, JPH::Vec3 &normal, float &length ) const override {}
+
+private:
+	const idPhysicsWorldLocal &world;
+};
+
+typedef struct wheelsRecord_s {
+	JPH::Ref<JPH::VehicleConstraint> constraint;	// NULL if the slot is free
+	int						body;
+} wheelsRecord_t;
+
 typedef struct bodyRecord_s {
 	JPH::Body *				body;			// NULL if the slot is free
 	physicsBody_t			parms;			// without the trace model
@@ -120,6 +187,7 @@ typedef struct bodyRecord_s {
 	JPH::Vec3				targetPosition;
 	JPH::Quat				targetRotation;
 	JPH::Array<int>			joints;			// that hold this body or are held by it
+	int						wheels;			// -1 if it has none
 	int						characterMove;	// number of the last MoveCharacter that it was meant for
 } bodyRecord_t;
 
@@ -155,6 +223,10 @@ public:
 	virtual void			RemoveJoint( int joint ) override;
 	virtual void			SetJointFriction( int joint, float friction ) override;
 	virtual void			SetJointMotor( int joint, bool enable, float speed ) override;
+	virtual int				AddWheels( int body, const physicsWheel_t *wheels, int numWheels ) override;
+	virtual void			RemoveWheels( int wheels ) override;
+	virtual void			ControlWheel( int wheels, int index, const physicsWheelControl_t &control ) override;
+	virtual void			GetWheelState( int wheels, int index, physicsWheelState_t &state ) const override;
 	virtual void			Step( float seconds, const idVec3 &gravity ) override;
 	virtual void			MoveCharacter( const physicsCharacter_t &character, physicsCharacterMove_t &move ) override;
 	virtual int				GetNumCollisions( void ) const override { return (int)collisions.size(); }
@@ -183,18 +255,23 @@ private:
 	JPH::Array<int>			freeRecords;
 	JPH::Array<jointRecord_t> joints;
 	JPH::Array<int>			freeJoints;
+	JPH::Array<wheelsRecord_t> wheelsRecords;
+	JPH::Array<int>			freeWheels;
 	JPH::Array<physicsCollision_t> collisions;
 	JPH::Array<characterShape_t> characterShapes;
 	int						characterMove;
 
 	friend class idCharacterFilter;
 	friend class idCharacterHits;
+	friend class idWheelFilter;
+	friend class idWheelTester;
 
 	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
 	int						AllocRecord( const physicsBody_t &parms );
 	bool					Create( int body, const JPH::BodyCreationSettings &settings );
 	bool					JointPreventsCollision( int body1, int body2 ) const;
 	void					UpdateJointFriction( float seconds );
+	void					UpdateWheels( void );
 	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
 	void					SetContact( contactInfo_t &c, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point ) const;
 	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
@@ -390,6 +467,7 @@ int idPhysicsWorldLocal::AllocRecord( const physicsBody_t &parms ) {
 	record.timeScale = 1.0f;
 	record.moveTo = false;
 	record.joints.clear();
+	record.wheels = -1;
 	record.characterMove = 0;
 	return index;
 }
@@ -424,6 +502,9 @@ void idPhysicsWorldLocal::RemoveBody( int body ) {
 	}
 	while ( !records[body].joints.empty() ) {
 		RemoveJoint( records[body].joints.back() );
+	}
+	if ( records[body].wheels != -1 ) {
+		RemoveWheels( records[body].wheels );
 	}
 	JPH::BodyInterface &bodies = physicsSystem->GetBodyInterfaceNoLock();
 	JPH::BodyID id = records[body].body->GetID();
@@ -548,6 +629,7 @@ void idPhysicsWorldLocal::Step( float seconds, const idVec3 &gravity ) {
 	steps = Max( 1, (int)idMath::Ceil( seconds / MAX_STEP_SECONDS - 0.05f ) );
 
 	physicsSystem->SetGravity( ToJolt( gravity ) );
+	UpdateWheels();
 
 	for ( bodyRecord_t &record : records ) {
 		if ( record.body != NULL && record.moveTo ) {
@@ -989,6 +1071,286 @@ idPhysicsWorldLocal::OnContactPersisted
 */
 void idPhysicsWorldLocal::OnContactPersisted( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
 	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
+}
+
+/*
+===============================================================================
+
+	Wheels
+
+===============================================================================
+*/
+
+/*
+================
+idWheelController::SolveLongitudinalAndLateralConstraints
+
+  Jolt calls this several times in each step
+================
+*/
+bool idWheelController::SolveLongitudinalAndLateralConstraints( float seconds ) {
+	bool impulse = false;
+	const JPH::Body *body = mConstraint.GetVehicleBody();
+	const JPH::Vec3 up = body->GetRotation() * mConstraint.GetLocalUp();
+	const float massPerWheel = 1.0f / ( body->GetMotionProperties()->GetInverseMass() * mConstraint.GetWheels().size() );
+
+	for ( JPH::Wheel *w : mConstraint.GetWheels() ) {
+		if ( !w->HasContact() ) {
+			continue;
+		}
+		idWheel *wheel = static_cast<idWheel *>( w );
+		const physicsWheelControl_t &control = wheel->control;
+		const float maxImpulse = wheel->friction * wheel->GetSuspensionLambda();
+		const float forceToImpulse = UNITS_TO_METERS * Square( timeScale ) * seconds;
+
+		if ( control.brakeForce > 0.0f || control.motorForce > 0.0f ) {
+			// Speed at the height of the center of mass. With the speed on the ground, the brakes would also stop the body
+			// from turning back after it leaned forward
+			JPH::RVec3 position = wheel->GetContactPosition();
+			position += up * up.Dot( JPH::Vec3( body->GetCenterOfMassPosition() - position ) );
+			const JPH::Vec3 velocity = body->GetPointVelocity( position ) - wheel->GetContactPointVelocity();
+			const float speed = velocity.Dot( wheel->GetContactLongitudinal() );
+			const float force = ( control.brakeForce > 0.0f ) ? control.brakeForce : control.motorForce;
+			const float limit = Min( force * forceToImpulse, maxImpulse );
+			float minimum = -limit;
+			float maximum = limit;
+			float wanted = 0.0f;
+			if ( control.brakeForce <= 0.0f ) {
+				wanted = control.motorSpeed * UNITS_TO_METERS * timeScale;
+				// the motor never slows down, this is what the brakes are for
+				if ( wanted >= 0.0f ) {
+					minimum = 0.0f;
+				} else {
+					maximum = 0.0f;
+				}
+			}
+			const float total = idMath::ClampFloat( minimum, maximum, wheel->GetLongitudinalLambda() + ( wanted - speed ) * massPerWheel );
+			impulse |= wheel->SolveLongitudinalConstraintPart( mConstraint, total, total );
+		}
+		impulse |= wheel->SolveLateralConstraintPart( mConstraint, -maxImpulse, maxImpulse );
+	}
+	return impulse;
+}
+
+// A wheel touches the same things as its body, but no other body of the same entity
+class idWheelFilter final : public JPH::BodyFilter, public JPH::ShapeFilter {
+public:
+							idWheelFilter( const idPhysicsWorldLocal &world, const JPH::Body &vehicle ) : world( world ), vehicle( vehicle ) {}
+
+	// JPH::BodyFilter
+	virtual bool			ShouldCollide( const JPH::BodyID &id ) const override { return id != vehicle.GetID(); }
+	virtual bool			ShouldCollideLocked( const JPH::Body &body ) const override {
+								return world.Record( body ).parms.entityNum != world.Record( vehicle ).parms.entityNum &&
+										world.CanCollide( vehicle.GetCollisionGroup(), body.GetCollisionGroup() );
+							}
+
+	// JPH::ShapeFilter
+	virtual bool			ShouldCollide( const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
+	virtual bool			ShouldCollide( const JPH::Shape *wheel, const JPH::SubShapeID &wheelId,
+										const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
+
+private:
+	const idPhysicsWorldLocal &world;
+	const JPH::Body &		vehicle;
+
+	bool					HasContents( const JPH::Shape *shape ) const {
+								return shape->GetType() != JPH::EShapeType::Mesh || ( (int)shape->GetUserData() & world.Record( vehicle ).parms.clipMask ) != 0;
+							}
+};
+
+// keeps the first thing that a wheel can stand on
+class idWheelCollector final : public JPH::CastShapeCollector {
+public:
+							idWheelCollector( JPH::Vec3Arg direction ) : direction( direction ), found( false ) {}
+
+	virtual void			AddHit( const JPH::ShapeCastResult &hit ) override {
+								if ( hit.GetEarlyOutFraction() < GetEarlyOutFraction() && hit.mPenetrationAxis.Normalized().Dot( direction ) >= WHEEL_MIN_UP ) {
+									UpdateEarlyOutFraction( hit.GetEarlyOutFraction() );
+									result = hit;
+									found = true;
+								}
+							}
+
+	JPH::Vec3				direction;		// of the cast
+	JPH::ShapeCastResult	result;
+	bool					found;
+};
+
+/*
+================
+idWheelTester::Collide
+================
+*/
+bool idWheelTester::Collide( JPH::PhysicsSystem &physicsSystem, const JPH::VehicleConstraint &vehicle, JPH::uint wheelIndex, JPH::RVec3Arg origin, JPH::Vec3Arg direction,
+							const JPH::BodyID &vehicleBody, JPH::Body *&body, JPH::SubShapeID &subShape, JPH::RVec3 &position, JPH::Vec3 &normal, float &length ) const {
+	const JPH::WheelSettings *wheel = vehicle.GetWheel( wheelIndex )->GetSettings();
+
+	// Jolt's cylinders stand on their end, along the y axis
+	JPH::RMat44 start = vehicle.GetWheelWorldTransform( wheelIndex, JPH::Vec3::sAxisY(), JPH::Vec3::sAxisX() );
+	start.SetTranslation( origin );
+	const JPH::Vec3 axle = start.GetAxisY();
+
+	const float halfWidth = 0.5f * wheel->mWidth;
+	JPH::CylinderShape cylinder( halfWidth, wheel->mRadius, 0.1f * Min( halfWidth, wheel->mRadius ) );
+	cylinder.SetEmbedded();
+
+	JPH::ShapeCastSettings settings;
+	settings.mUseShrunkenShapeAndConvexRadius = true;
+	settings.mReturnDeepestPoint = true;
+
+	idWheelFilter filter( world, *vehicle.GetVehicleBody() );
+	idWheelCollector collector( direction );
+	const JPH::RShapeCast cast( &cylinder, JPH::Vec3::sOne(), start, direction * wheel->mSuspensionMaxLength );
+	physicsSystem.GetNarrowPhaseQueryNoLock().CastShape( cast, settings, origin, collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), filter, filter );
+	if ( !collector.found ) {
+		return false;
+	}
+
+	const JPH::ShapeCastResult &hit = collector.result;
+	body = physicsSystem.GetBodyLockInterfaceNoLock().TryGetBody( hit.mBodyID2 );
+	subShape = hit.mSubShapeID2;
+	length = wheel->mSuspensionMaxLength * hit.mFraction;
+	position = origin + hit.mContactPointOn2;
+	normal = -hit.mPenetrationAxis.Normalized();
+
+	// the normal of a cast isn't exact, which would pull the wheel to a side
+	const JPH::Vec3 surface = body->GetWorldSpaceSurfaceNormal( subShape, position );
+	if ( surface.Dot( normal ) > 0.99f ) {
+		normal = surface;
+	}
+	// On flat ground, the point can be anywhere along the width of the wheel
+	const JPH::RVec3 center = origin + direction * length;
+	if ( idMath::Fabs( normal.Dot( axle ) ) < 0.1f ) {
+		position -= axle * JPH::Vec3( position - center ).Dot( axle );
+	}
+	return true;
+}
+
+/*
+================
+idPhysicsWorldLocal::AddWheels
+================
+*/
+int idPhysicsWorldLocal::AddWheels( int body, const physicsWheel_t *wheels, int numWheels ) {
+	int i, index;
+	JPH::VehicleConstraintSettings settings;
+
+	if ( numWheels <= 0 || records[body].wheels != -1 ) {
+		return -1;
+	}
+
+	settings.mUp = ToJoltDirection( wheels[0].axis[2] );
+	settings.mForward = ToJoltDirection( wheels[0].axis[0] );
+	settings.mController = new idWheelControllerSettings();
+	for ( i = 0; i < numWheels; i++ ) {
+		const physicsWheel_t &wheel = wheels[i];
+		// the suspension starts higher than the wheel can go, or Jolt wouldn't notice that it reached the top
+		const float extra = 0.5f * wheel.radius;
+		JPH::WheelSettings *w = new JPH::WheelSettings();
+		w->mPosition = ToJolt( wheel.origin + extra * wheel.axis[2] );
+		w->mSuspensionDirection = -ToJoltDirection( wheel.axis[2] );
+		w->mSteeringAxis = ToJoltDirection( wheel.axis[2] );
+		w->mWheelUp = ToJoltDirection( wheel.axis[2] );
+		w->mWheelForward = ToJoltDirection( wheel.axis[0] );
+		w->mSuspensionMinLength = extra * UNITS_TO_METERS;
+		w->mSuspensionMaxLength = ( extra + wheel.travel ) * UNITS_TO_METERS;
+		w->mSuspensionSpring = JPH::SpringSettings( JPH::ESpringMode::StiffnessAndDamping, wheel.stiffness, wheel.damping );
+		w->mRadius = wheel.radius * UNITS_TO_METERS;
+		w->mWidth = wheel.width * UNITS_TO_METERS;
+		settings.mWheels.push_back( w );
+	}
+
+	JPH::Ref<JPH::VehicleConstraint> constraint = new JPH::VehicleConstraint( *records[body].body, settings );
+	constraint->SetVehicleCollisionTester( new idWheelTester( *this ) );
+	for ( i = 0; i < numWheels; i++ ) {
+		static_cast<idWheel *>( constraint->GetWheel( i ) )->friction = wheels[i].friction;
+		static_cast<idWheel *>( constraint->GetWheel( i ) )->stiffness = wheels[i].stiffness;
+		static_cast<idWheel *>( constraint->GetWheel( i ) )->damping = wheels[i].damping;
+	}
+	physicsSystem->AddConstraint( constraint );
+	physicsSystem->AddStepListener( constraint );
+
+	if ( freeWheels.empty() ) {
+		index = (int)wheelsRecords.size();
+		wheelsRecords.push_back( wheelsRecord_t() );
+	} else {
+		index = freeWheels.back();
+		freeWheels.pop_back();
+	}
+	wheelsRecords[index].constraint = constraint;
+	wheelsRecords[index].body = body;
+	records[body].wheels = index;
+	return index;
+}
+
+/*
+================
+idPhysicsWorldLocal::RemoveWheels
+================
+*/
+void idPhysicsWorldLocal::RemoveWheels( int wheels ) {
+	wheelsRecord_t &record = wheelsRecords[wheels];
+
+	if ( record.constraint == NULL ) {
+		return;
+	}
+	physicsSystem->RemoveStepListener( record.constraint );
+	physicsSystem->RemoveConstraint( record.constraint );
+	records[record.body].wheels = -1;
+	record.constraint = NULL;
+	freeWheels.push_back( wheels );
+}
+
+/*
+================
+idPhysicsWorldLocal::ControlWheel
+================
+*/
+void idPhysicsWorldLocal::ControlWheel( int wheels, int index, const physicsWheelControl_t &control ) {
+	idWheel *wheel = static_cast<idWheel *>( wheelsRecords[wheels].constraint->GetWheel( index ) );
+	wheel->control = control;
+	wheel->SetSteerAngle( DEG2RAD( control.steerAngle ) );
+}
+
+/*
+================
+idPhysicsWorldLocal::GetWheelState
+================
+*/
+void idPhysicsWorldLocal::GetWheelState( int wheels, int index, physicsWheelState_t &state ) const {
+	const JPH::Wheel *wheel = wheelsRecords[wheels].constraint->GetWheel( index );
+
+	state.travel = Max( 0.0f, wheel->GetSuspensionLength() - wheel->GetSettings()->mSuspensionMinLength ) * METERS_TO_UNITS;
+	state.onGround = wheel->HasContact();
+	state.point = state.onGround ? FromJolt( JPH::Vec3( wheel->GetContactPosition() ) ) : vec3_origin;
+	state.normal = state.onGround ? FromJoltDirection( wheel->GetContactNormal() ) : vec3_origin;
+}
+
+/*
+================
+idPhysicsWorldLocal::UpdateWheels
+
+  if the time of a body passes faster, its springs have to be stronger
+================
+*/
+void idPhysicsWorldLocal::UpdateWheels( void ) {
+	for ( wheelsRecord_t &record : wheelsRecords ) {
+		if ( record.constraint == NULL ) {
+			continue;
+		}
+		const float timeScale = records[record.body].timeScale;
+		idWheelController *controller = static_cast<idWheelController *>( record.constraint->GetController() );
+		if ( controller->timeScale == timeScale ) {
+			continue;
+		}
+		controller->timeScale = timeScale;
+		for ( JPH::Wheel *w : record.constraint->GetWheels() ) {
+			const idWheel *wheel = static_cast<const idWheel *>( w );
+			JPH::SpringSettings &spring = const_cast<JPH::WheelSettings *>( w->GetSettings() )->mSuspensionSpring;	// it is only used by this wheel
+			spring.mStiffness = wheel->stiffness * Square( timeScale );
+			spring.mDamping = wheel->damping * timeScale;
+		}
+	}
 }
 
 /*

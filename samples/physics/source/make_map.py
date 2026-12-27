@@ -146,7 +146,7 @@ def MakePrefabs():
 def Room():
 	room = Prefab( "room" )
 	world = room.world
-	x0, y0, z0, x1, y1, z1, t = -768, -512, 0, 768, 512, 384, 16
+	x0, y0, z0, x1, y1, z1, t = -768, -1024, 0, 768, 512, 384, 16
 	world.Box( ( x0 - t, y0 - t, z0 - t ), ( x1 + t, y1 + t, z0 ), NODRAW, top=FLOOR )
 	world.Box( ( x0 - t, y0 - t, z1 ), ( x1 + t, y1 + t, z1 + t ), NODRAW, bottom=WALL )
 	world.Box( ( x0 - t, y0, z0 ), ( x0, y1, z1 ), NODRAW, east=WALL )
@@ -155,9 +155,10 @@ def Room():
 	world.Box( ( x0 - t, y0 - t, z0 ), ( x1 + t, y0, z1 ), NODRAW, north=WALL )
 
 	room.Add( "info_player_start", "start", ( 0, -440, 8 ), angle=90 )
-	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ) ) ):
+	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ),
+							( -480, -760 ), ( 0, -760 ), ( 480, -760 ) ) ):
 		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.42 0.45 0.5" )
-	room.Add( "light", "ambient", ( 0, 0, 192 ), light_radius="1000 800 500", _color="0.12 0.12 0.14", texture="lights/ambient" )
+	room.Add( "light", "ambient", ( 0, -256, 192 ), light_radius="1000 1050 500", _color="0.12 0.12 0.14", texture="lights/ambient" )
 	return room
 
 
@@ -311,6 +312,24 @@ def Patrol():
 	return patrol
 
 
+def Track():
+	"""a car drives over bumps and a ramp, turns around and comes back. Another one is parked on a slope"""
+	track = Prefab( "track" )
+	for i in range( 4 ):
+		# the bumps are only below the wheels of one side
+		y = 29 if i % 2 else -29
+		track.world.Box( ( -420 + i * 60, y - 16, 0 ), ( -404 + i * 60, y + 16, 5 ), MARK )
+	# both rise by 1 for 4 units to the east
+	length = math.sqrt( 17 )
+	for x, y in ( ( 0, 0 ), ( 560, -240 ) ):
+		track.world.Brush( (
+			( ( 1, 0, 0 ), x + 160, WALL ), ( ( 0, 1, 0 ), y + 48, WALL ), ( ( 0, -1, 0 ), 48 - y, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
+			( ( -1 / length, 0, 4 / length ), -x / length, FLOOR ) ) )
+	track.Add( "physics_car", "car", ( -600, 0, 1 ) )
+	track.Add( "physics_car", "parked", ( 650, -240, 26 ) )
+	return track
+
+
 def MakeLevel():
 	parts = (
 		( Room(), ( 0, 0, 0 ) ),
@@ -328,6 +347,7 @@ def MakeLevel():
 		( Playground(), ( 0, -300, 0 ) ),
 		( Pool(), ( 684, 368, 0 ) ),
 		( Patrol(), ( -400, -440, 0 ) ),
+		( Track(), ( 0, -620, 0 ) ),
 	)
 	with open( os.path.join( CONTENT, "maps", "physics.level" ), "w", newline="\n" ) as f:
 		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )

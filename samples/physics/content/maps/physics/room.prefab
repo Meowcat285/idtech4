@@ -5,7 +5,7 @@ prefab room {
 		side	1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	-1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 1 0 -528 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -528 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -1040 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
 		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 	}
@@ -14,7 +14,7 @@ prefab room {
 		side	1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	-1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 1 0 -528 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -528 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -1040 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 1 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 -1 384 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
 	}
@@ -23,7 +23,7 @@ prefab room {
 		side	1 0 0 768 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
 		side	-1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 1 0 -512 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -512 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -1024 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 1 -384 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 	}
@@ -32,7 +32,7 @@ prefab room {
 		side	1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	-1 0 0 768 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
 		side	0 1 0 -512 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -512 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -1024 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 1 -384 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 	}
@@ -49,8 +49,8 @@ prefab room {
 		id	ef2224c7d0d3d547
 		side	1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	-1 0 0 -784 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 512 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -528 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 1024 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -1040 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 1 -384 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
 	}
@@ -102,11 +102,32 @@ prefab room {
 		light_radius	480 480 420
 		_color	0.42 0.45 0.5
 	}
+	entity light_6 {
+		id	e16363e152fe973f
+		classname	light
+		origin	-480 -760 330
+		light_radius	480 480 420
+		_color	0.42 0.45 0.5
+	}
+	entity light_7 {
+		id	fd7d6a6d1713ed68
+		classname	light
+		origin	0 -760 330
+		light_radius	480 480 420
+		_color	0.42 0.45 0.5
+	}
+	entity light_8 {
+		id	f5d348c71bd5740a
+		classname	light
+		origin	480 -760 330
+		light_radius	480 480 420
+		_color	0.42 0.45 0.5
+	}
 	entity ambient {
 		id	e32e6fddfa614f75
 		classname	light
-		origin	0 0 192
-		light_radius	1000 800 500
+		origin	0 -256 192
+		light_radius	1000 1050 500
 		_color	0.12 0.12 0.14
 		texture	lights/ambient
 	}
