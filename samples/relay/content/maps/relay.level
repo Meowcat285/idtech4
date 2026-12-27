@@ -2,6 +2,7 @@ level {
 	version	1
 	settings {
 		spawnclass	RelayMap
+		environment	relay
 	}
 	prefab start {
 		id	af2e1b2a18561b61

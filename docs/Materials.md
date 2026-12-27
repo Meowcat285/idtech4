@@ -102,8 +102,9 @@ material guis/button {
 
 ## Ambient light and reflections
 
-Light that bounces off walls and reflections of the surroundings both come from probes. A probe is an entity in the level,
-`env_probe`, that captures what is around it when the level starts:
+Light that bounces off surfaces and reflections of what is nearby both come from probes. A probe is a volume in the
+level: an `env_probe` entity with a box of any size, which can also be turned. It captures what is around it when the
+level starts, and surfaces inside the box use it:
 
 ```
 	entity hall_probe {
@@ -116,12 +117,13 @@ Light that bounces off walls and reflections of the surroundings both come from 
 
 | Key | Default | |
 | --- | --- | --- |
-| `probe_radius` | 0 0 0 | half the size of its box. Make it as large as the place around it, so that reflections line up with its walls. With `0 0 0`, the probe is for every place that no other one has |
-| `probe_center` | 0 0 0 | where in the box the surroundings are captured, if something is in the way in the middle |
-| `probe_fade` | 8 | how far the probe still has an effect outside of its box. The probe of the next box takes over there |
+| `probe_radius` | 0 0 0 | half the size of the volume. Reflections line up with walls that are where the box ends. With `0 0 0`, the probe is for every place that no other one has |
+| `probe_center` | 0 0 0 | where in the box it captures, if something is in the way in the middle |
+| `probe_fade` | 8 | how far the probe still has an effect outside of its box, where it fades into the others |
 | `probe_strength` | 1 | how bright its light and its reflections are |
 
-One probe for each place with its own light is a good start. Where boxes overlap, the smaller one is used.
+One probe without a size is enough to start with. Volumes for places that look different come after that, and can be
+inside of each other, because the smaller one is used where they overlap.
 
 A probe doesn't notice changes. Trigger it when its surroundings look different, for example after a script has turned on the
 lights. Players, monsters and other animated models are never captured. The console command `captureProbes` captures

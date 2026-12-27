@@ -540,6 +540,7 @@ set(src_framework
 	framework/DemoFile.cpp
 	framework/DeclAF.cpp
 	framework/DeclEntityDef.cpp
+	framework/DeclEnvironment.cpp
 	framework/DeclFX.cpp
 	framework/DeclManager.cpp
 	framework/DeclParticle.cpp

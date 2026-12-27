@@ -336,6 +336,7 @@ public:
 	virtual void		Print( void ) const;
 	virtual bool		GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual bool		IsOutdated( void ) const;
+	virtual const char *WhyNotInheritable( const char *text, int textLength ) const;
 
 	//BSM Nerve: Added for material editor
 	bool				Save( const char *fileName = NULL );
@@ -594,7 +595,6 @@ private:
 	void				ClearStage( shaderStage_t *ss );
 	int					NameToSrcBlendMode( const idStr &name );
 	int					NameToDstBlendMode( const idStr &name );
-	int					AddInherited( idDeclBlock &block, bool warn ) const;
 	void				ParseModelMaterial( const char *text, int textLength );
 	void				ParseModelNumbers( const idDeclBlock &block, const char *key, int count, bool isColor, int *registers );
 	void				ScrollTexture( textureStage_t *ts, int s, int t );

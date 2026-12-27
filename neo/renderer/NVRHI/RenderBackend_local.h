@@ -88,7 +88,13 @@ enum shader_t {
 	SHADER_PROBE_SMALLER,		// these three are for what a probe has captured, see probefilter.slang
 	SHADER_PROBE_REFLECTION,
 	SHADER_PROBE_LIGHT,
+	SHADER_BLOOM_START,			// these three are for the glow of bright places, see bloom.slang
+	SHADER_BLOOM_SMALLER,
+	SHADER_BLOOM_LARGER,
 	SHADER_TONE_MAP,			// from the scene to the picture
+	SHADER_SMAA_EDGES,			// these three are for smooth edges, see smaa.slang
+	SHADER_SMAA_WEIGHTS,
+	SHADER_SMAA_BLEND,
 	SHADER_PICTURE,				// copies the finished picture to the window
 	NUM_SHADERS
 };
@@ -178,7 +184,7 @@ struct drawGeometry_t {
 struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
 	bool						copyDepth = false;		// to depthCopy, and nothing else
-	bool						clearScene = false;		// and nothing else
+	nvrhi::TextureHandle		clearTexture;			// fills it with zeros, and does nothing else
 	bool						toShadowAtlas = false;	// instead of the framebuffer
 	bool						toProbe = false;		// framebuffer is a part of a probe's images
 	bool						toScene = false;		// see renderBackendState_t::drawingScene
@@ -262,6 +268,15 @@ struct constantUpload_t {
 	std::vector<byte>			constants;
 };
 
+static const int MAX_BLOOM_LEVELS = 8;
+
+// an image that a part of the picture's effects draws to, and a later one reads
+struct effectImage_t {
+	nvrhi::TextureHandle				texture;
+	nvrhi::FramebufferHandle			framebuffer;
+	nvrhi::BindingSetHandle				bindings;
+};
+
 /*
 	A window, and what is drawn before it's copied there.
 
@@ -279,6 +294,14 @@ struct renderTarget_t {
 	nvrhi::TextureHandle				scene;
 	nvrhi::FramebufferHandle			sceneFramebuffer;
 	nvrhi::BindingSetHandle				sceneBindings;
+
+	// see PostProcess_NVRHI.cpp
+	effectImage_t						bloom[MAX_BLOOM_LEVELS];	// each one has half the size of the one before
+	int									numBloomLevels = 0;
+	nvrhi::BindingSetHandle				toneMapBindings;
+	effectImage_t						jagged;				// the picture without antialiasing
+	effectImage_t						edges;
+	effectImage_t						weights;
 };
 
 struct renderBackendState_t {
@@ -365,7 +388,6 @@ extern renderBackendState_t *	rb;
 // RenderBackend_NVRHI.cpp
 						// draws a part of an image, from the top at t1 to the bottom at t2, over the whole viewport
 void					RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, float t1, float s2, float t2 );
-void					RB_ToneMap();
 						// Keeps the old ones if there is an error
 bool					RB_LoadShaders( std::string &error );
 
@@ -435,6 +457,13 @@ void					RB_StartProbes();
 						// those that have an effect on a surface
 void					RB_SetProbes( const drawSurf_t *surf, drawParms_t &parms );
 void					RB_ShutdownProbes();
+
+// PostProcess_NVRHI.cpp
+						// for the size of the current target's picture
+void					RB_CreatePostProcess();
+						// puts the scene of the current view in the picture
+void					RB_FinishScene();
+void					RB_ShutdownPostProcess();
 
 // Debug_NVRHI.cpp
 void					RB_DrawDebugTools( const viewDef_t *viewDef );

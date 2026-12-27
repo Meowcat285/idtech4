@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "framework/DeclEnvironment.h"
 #include "framework/FileSystem.h"
 
 #include "gamesys/SysCvar.h"
@@ -53,6 +54,7 @@ FIELD_TABLE( idWorldspawn )
 	FIELD(			"gravity",			FIELD_FLOAT,	"1066",			"gravity of the map" )
 	FIELD(			"sendDistance",		FIELD_FLOAT,	"0",			"in multiplayer, players don't get what is farther away than this. 0 = no limit" )
 	FIELD(			"wakeDistance",		FIELD_FLOAT,	"0",			"AI and other expensive entities rest while no player is this close. 0 = no limit" )
+	FIELD_OPTIONS(	"environment",		FIELD_DECL,		"",				"brightness, bloom and colors of the picture", "environment" )
 	FIELD(			"inlineAllStatics",	FIELD_BOOL,		"0",			"the map compiler makes all static entities a part of the map" )
 END_FIELD_TABLE
 
@@ -86,6 +88,9 @@ void idWorldspawn::ReadSettings( void ) {
 	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
 	sendDistance = spawnArgs.GetFloat( "sendDistance" );
 	wakeDistance = spawnArgs.GetFloat( "wakeDistance" );
+
+	const char *environment = spawnArgs.GetString( "environment" );
+	gameRenderWorld->SetEnvironment( environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environment ) ) : NULL );
 }
 
 /*

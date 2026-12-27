@@ -260,6 +260,8 @@ typedef struct modelTrace_s {
 
 
 
+class idDeclEnvironment;
+
 class idRenderWorld {
 public:
 	virtual					~idRenderWorld() {};
@@ -286,6 +288,9 @@ public:
 	virtual	qhandle_t		AddProbeDef( const renderProbe_t *rprobe ) = 0;
 	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe ) = 0;
 	virtual	void			FreeProbeDef( qhandle_t probeHandle ) = 0;
+
+	// How the finished picture looks. NULL for the engine's defaults
+	virtual	void			SetEnvironment( const idDeclEnvironment *environment ) = 0;
 
 	// Force the generation of all light / surface interactions at the start of a level
 	// If this isn't called, they will all be dynamically generated

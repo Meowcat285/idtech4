@@ -58,8 +58,8 @@ const float RECEDING_ROTATION_STEP	= 0.25f;
 const float COLLISION_TOLERANCE		= 1e-5f;
 
 const int	MAX_NEAR_POINTS			= 256;
-const int	TRM_POLYGON_BITS		= 5;		// has to hold MAX_TRACEMODEL_POLYS
-const int	MAX_TRM_TRIANGLES		= MAX_TRACEMODEL_POLYS * ( MAX_TRACEMODEL_POLYEDGES - 2 );
+const int	TRM_POLYGON_BITS		= 7;		// has to hold MAX_TRACEMODEL_POLYS
+const int	MAX_TRM_TRIANGLES		= MAX_TRACEMODEL_EDGES * 2;		// no edge is in more than two polygons
 
 /*
 ===============================================================================
@@ -1279,12 +1279,12 @@ static JPH::RefConst<JPH::Shape> HullForBrush( const cm_brush_t *brush ) {
 
 /*
 ================
-Combine
+Jolt_CombineShapes
 
   returns a single shape for all of them
 ================
 */
-static JPH::RefConst<JPH::Shape> Combine( const JPH::Array<JPH::RefConst<JPH::Shape>> &shapes ) {
+JPH::RefConst<JPH::Shape> Jolt_CombineShapes( const JPH::Array<JPH::RefConst<JPH::Shape>> &shapes ) {
 	if ( shapes.empty() ) {
 		return NULL;
 	}
@@ -1399,7 +1399,7 @@ joltModel_t *Jolt_BuildModel( const cm_model_t *model, int checkCount ) {
 		result.Get()->SetUserData( (JPH::uint32)part.contents );
 		out->meshes.push_back( result.Get().GetPtr() );
 	}
-	out->allMeshes = Combine( out->meshes );
+	out->allMeshes = Jolt_CombineShapes( out->meshes );
 
 	// brushes
 	for ( const cm_brush_t *brush : brushes ) {
@@ -1410,7 +1410,7 @@ joltModel_t *Jolt_BuildModel( const cm_model_t *model, int checkCount ) {
 			idLib::common->DPrintf( "Jolt: ignoring a tiny brush of %s\n", model->name.c_str() );
 		}
 	}
-	out->brushes = Combine( hulls );
+	out->brushes = Jolt_CombineShapes( hulls );
 
 	return out;
 }

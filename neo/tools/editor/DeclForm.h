@@ -103,6 +103,8 @@ public:
 	void					Update();
 							// for questions before something is removed
 	std::function<bool( const QString &question )>	ask;
+							// says why something isn't possible
+	std::function<void( const QString &message )>	tell;
 
 	// For the self test. A property inside a block is "stage[0].time", and an item of a list "target[1]".
 	// The number is for keys that are there several times
@@ -120,6 +122,9 @@ public:
 	void					SetCount( const QString &list, int count );
 							// for what is dragged with the mouse
 	idPropertyLabel *		FindLabel( const QString &key ) const;
+							// copies these properties, or pastes to where one is
+	void					Copy( const QStringList &keys );
+	void					Paste( const QString &key );
 	void					Select( const QString &key );
 	void					Fold( const QString &name );
 	QLineEdit *				search;
@@ -223,6 +228,13 @@ private:
 	void					UpdateMarker();
 	QRect					RowArea( int rowIndex ) const;
 	void					PaintPage( QPainter &painter );
+
+	void					CopyRows( const QList<int> &copied );
+	void					PasteAt( int rowIndex );
+	QList<int>				RowsFor( int rowIndex ) const;
+	static bool				CanPaste();
+	QString					FreeKey( const blockPath_t &path, const QString &listKey ) const;
+	void					ChangeParent( const row_t &row, const QString &value );
 
 	// lists. An item is its number in the list
 	int						FindRow( const QString &key ) const;

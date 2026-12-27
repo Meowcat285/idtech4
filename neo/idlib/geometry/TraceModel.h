@@ -38,9 +38,9 @@ If you have questions concerning this license or the applicable additional terms
 
 	A trace model is an arbitrary polygonal model which is used by the
 	collision detection system to find collisions, contacts or the contents
-	of a volume. For collision detection speed reasons the number of vertices
-	and edges are limited. The trace model can have any shape. However convex
-	models are usually preferred.
+	of a volume. The number of vertices, edges and polygons is limited. The
+	trace model can have any shape. However convex models are usually preferred.
+	Things with other shapes are made of several convex ones, see idClipModel.
 
 ===============================================================================
 */
@@ -63,11 +63,11 @@ typedef enum {
 	TRM_CUSTOM			// loaded from map model or ASE/LWO
 } traceModel_t;
 
-// these are bit cache limits
-#define MAX_TRACEMODEL_VERTS		32
-#define MAX_TRACEMODEL_EDGES		32
-#define MAX_TRACEMODEL_POLYS		16
-#define MAX_TRACEMODEL_POLYEDGES	16
+// a closed convex shape has less than three edges and two polygons for each vertex
+#define MAX_TRACEMODEL_VERTS		64
+#define MAX_TRACEMODEL_EDGES		( MAX_TRACEMODEL_VERTS * 3 )
+#define MAX_TRACEMODEL_POLYS		( MAX_TRACEMODEL_VERTS * 2 )
+#define MAX_TRACEMODEL_POLYEDGES	32
 
 typedef idVec3 traceModelVert_t;
 
@@ -106,6 +106,9 @@ public:
 						idTraceModel( const idBounds &cylBounds, const int numSides );
 						// bone
 						idTraceModel( const float length, const float width );
+						// only copies the used part of the arrays
+						idTraceModel( const idTraceModel &trm );
+	idTraceModel &		operator=( const idTraceModel &trm );
 
 						// axial box
 	void				SetupBox( const idBounds &boxBounds );
@@ -127,6 +130,8 @@ public:
 						// arbitrary convex polygon
 	void				SetupPolygon( const idVec3 *v, const int count );
 	void				SetupPolygon( const idWinding &w );
+						// The convex volume behind all planes. Returns NULL, or what is wrong with it
+	const char *		SetupPlanes( const idPlane *planes, const int numPlanes );
 						// generate edge normals
 	int					GenerateEdgeNormals( void );
 						// translate the trm
@@ -165,6 +170,10 @@ ID_INLINE idTraceModel::idTraceModel( void ) {
 	type = TRM_INVALID;
 	numVerts = numEdges = numPolys = 0;
 	bounds.Zero();
+}
+
+ID_INLINE idTraceModel::idTraceModel( const idTraceModel &trm ) {
+	*this = trm;
 }
 
 ID_INLINE idTraceModel::idTraceModel( const idBounds &boxBounds ) {

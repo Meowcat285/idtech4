@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class idScreenRect; // yay for include recursion
 
+#include "framework/DeclEnvironment.h"
 #include "renderer/Image.h"
 #include "renderer/Interaction.h"
 #include "renderer/ModelDecal.h"
@@ -415,6 +416,8 @@ typedef struct viewDef_s {
 
 	const viewProbe_t *	probes;					// the smallest one first
 	int					numProbes;
+
+	environment_t		environment;			// how the finished picture looks
 
 } viewDef_t;
 

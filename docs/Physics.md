@@ -17,8 +17,18 @@ prints where everything ended up to the console.
 
 ## Moveable entities
 
-`idMoveable` entities are falling objects with a mesh or a model as their shape, which has to be convex and can have
-up to 32 edges. These keys matter the most:
+`idMoveable` entities are falling objects. Their shape is made of convex pieces, so a table can have legs with space
+between them. The [test level](../samples/physics/README.md) has two tables and an arch.
+
+- **Meshes and volumes:** each convex mesh or volume of the entity is a piece.
+- **Models:** each closed convex part of the model is a piece. If some of its materials have the surface flag `collision`,
+  only those parts count. The key `clipmodel` can name another model for the shape.
+
+A piece can have up to 64 corners, and up to 32 on one face. Pieces can touch, but where they overlap, the weight counts
+twice. If a part of a model has a hole, a dent, or faces that point inwards, a box takes its place, and a warning in the
+console names the entity.
+
+These keys matter the most:
 
 | Key | Default | |
 | --- | --- | --- |
