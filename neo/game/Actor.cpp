@@ -2025,6 +2025,7 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 
 	int	damage = damageDef->damage * damageScale;
 	damage = GetDamageForLocation( damage, location );
+	damage = gameLocal.scriptSystem.TakeDamage( this, damageDef, damage, inflictor, attacker );
 
 	// inform the attacker that they hit someone
 	attacker->DamageFeedback( this, inflictor, damage );
