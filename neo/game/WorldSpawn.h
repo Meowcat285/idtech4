@@ -39,6 +39,14 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+// the rules of a multiplayer game. They run on the server, and the script class of the world can replace them
+extern const idEventDef EV_World_AllowPlayer;
+extern const idEventDef EV_World_PlayerJoined;
+extern const idEventDef EV_World_PlayerLeft;
+extern const idEventDef EV_World_PlayerKilled;
+extern const idEventDef EV_World_CanDamagePlayer;
+extern const idEventDef EV_World_SelectSpawnPoint;
+
 class idWorldspawn : public idEntity {
 public:
 	CLASS_PROTOTYPE( idWorldspawn );
@@ -52,6 +60,12 @@ public:
 
 private:
 	void			Event_Remove( void );
+	void			Event_AllowPlayer( const char *address, const char *password );
+	void			Event_PlayerJoined( idEntity *player );
+	void			Event_PlayerLeft( idEntity *player );
+	void			Event_PlayerKilled( idEntity *player, idEntity *attacker );
+	void			Event_CanDamagePlayer( idEntity *player, idEntity *attacker );
+	void			Event_SelectSpawnPoint( idEntity *player );
 };
 
 #endif /* !__GAME_WORLDSPAWN_H__ */

@@ -579,6 +579,10 @@ void idAsyncClient::ProcessGameInitMessage( const idBitMsg &msg ) {
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
 	outMsg.WriteByte( CLIENT_RELIABLE_MESSAGE_READY );
 	outMsg.WriteInt( gameInitId );
+	// the game knows the name of the player from the start
+	sessLocal.mapSpawnData.userInfo[ clientNum ] = *cvarSystem->MoveCVarsToDict( CVAR_USERINFO );
+	cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
+	outMsg.WriteDeltaDict( sessLocal.mapSpawnData.userInfo[ clientNum ], NULL );
 	channel.SendReliableMessage( outMsg );
 
 	lastPacketTime = clientTime;
@@ -803,9 +807,7 @@ void idAsyncClient::ProcessReliableServerMessage( const idBitMsg &msg ) {
 			break;
 		}
 		case SERVER_RELIABLE_MESSAGE_ENTERGAME: {
-			SendUserInfoToServer();
 			game->SetUserInfo( clientNum, sessLocal.mapSpawnData.userInfo[ clientNum ], true, false );
-			cvarSystem->ClearModifiedFlags( CVAR_USERINFO );
 			break;
 		}
 		case SERVER_RELIABLE_MESSAGE_GAME: {

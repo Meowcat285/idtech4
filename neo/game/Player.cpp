@@ -71,6 +71,15 @@ const idEventDef EV_Player_RemoveItem( "removeItem", "sd" );
 const idEventDef EV_Player_GetItemCount( "getItemCount", "s", 'd' );
 const idEventDef EV_Player_SetHudParm( "setHudParm", "ss" );
 const idEventDef EV_Player_HudEvent( "hudEvent", "s" );
+const idEventDef EV_Player_GetPlayerNum( "getPlayerNum", NULL, 'd' );
+const idEventDef EV_Player_GetUserInfo( "getUserInfo", "s", 's' );
+const idEventDef EV_Player_IsNewPlayer( "isNewPlayer", NULL, 'd' );
+const idEventDef EV_Player_GetPing( "getPing", NULL, 'd' );
+const idEventDef EV_Player_GetTeam( "getTeam", NULL, 'd' );
+const idEventDef EV_Player_SetTeam( "setTeam", "d" );
+const idEventDef EV_Player_Respawn( "respawn" );
+const idEventDef EV_Player_UpdateRespawn( "updateRespawn" );
+const idEventDef EV_Player_Kick( "kick" );
 const idEventDef EV_Player_ExitTeleporter( "exitTeleporter" );
 
 FIELD_TABLE( idPlayer )
@@ -94,6 +103,15 @@ CLASS_DECLARATION( idActor, idPlayer )
 	EVENT( EV_Player_GetItemCount,			idPlayer::Event_GetItemCount )
 	EVENT( EV_Player_SetHudParm,			idPlayer::Event_SetHudParm )
 	EVENT( EV_Player_HudEvent,				idPlayer::Event_HudEvent )
+	EVENT( EV_Player_GetPlayerNum,			idPlayer::Event_GetPlayerNum )
+	EVENT( EV_Player_GetUserInfo,			idPlayer::Event_GetUserInfo )
+	EVENT( EV_Player_IsNewPlayer,			idPlayer::Event_IsNewPlayer )
+	EVENT( EV_Player_GetPing,				idPlayer::Event_GetPing )
+	EVENT( EV_Player_GetTeam,				idPlayer::Event_GetTeam )
+	EVENT( EV_Player_SetTeam,				idPlayer::Event_SetTeam )
+	EVENT( EV_Player_Respawn,				idPlayer::Event_Respawn )
+	EVENT( EV_Player_UpdateRespawn,			idPlayer::Event_UpdateRespawn )
+	EVENT( EV_Player_Kick,					idPlayer::Event_Kick )
 	EVENT( EV_Player_ExitTeleporter,		idPlayer::Event_ExitTeleporter )
 END_CLASS
 
@@ -390,6 +408,9 @@ void idPlayer::Spawn( void ) {
 		gameLocal.Error( "entityNum > MAX_CLIENTS for player.  Player may only be spawned with a client." );
 	}
 
+	// also without scripts that have replicated variables
+	fl.networkSync = true;
+
 	// allow thinking during cinematics
 	cinematic = true;
 
@@ -449,6 +470,11 @@ void idPlayer::Spawn( void ) {
 	if ( gameLocal.isClient ) {
 		// the server decides where we are
 		Init();
+	} else if ( gameLocal.isMultiplayer ) {
+		// it gets a place in EnterGame
+		Init();
+		Hide();
+		physicsObj.DisableClip();
 	} else {
 		SpawnFromSpawnSpot();
 	}
@@ -718,10 +744,28 @@ idPlayer::Restart
 void idPlayer::Restart( void ) {
 	idActor::Restart();
 
-	if ( gameLocal.isClient ) {
-		Init();
-		ResetScript();
-	} else {
+	Init();
+	ResetScript();
+	forceRespawn = false;
+	if ( !gameLocal.isClient ) {
+		Hide();
+		physicsObj.DisableClip();
+	}
+}
+
+/*
+==============
+idPlayer::EnterGame
+
+The rules can choose a team before the player gets a place in the map
+==============
+*/
+void idPlayer::EnterGame( void ) {
+	assert( !gameLocal.isClient );
+
+	if ( gameLocal.isMultiplayer ) {
+		gameLocal.world->ProcessEvent( &EV_World_PlayerJoined, this );
+		gameLocal.clientHasPlayed[ entityNumber ] = true;
 		SpawnFromSpawnSpot();
 	}
 }
@@ -735,7 +779,16 @@ void idPlayer::SelectInitialSpawnPoint( idVec3 &origin, idAngles &angles ) {
 	idEntity *spot;
 	idStr skin;
 
-	spot = gameLocal.SelectInitialSpawnPoint( this );
+	if ( gameLocal.isMultiplayer ) {
+		idScriptEventReturn result;
+		gameLocal.world->ProcessEvent( &EV_World_SelectSpawnPoint, this );
+		spot = Script_EntityForId( result.entityValue );
+	} else {
+		spot = NULL;
+	}
+	if ( !spot ) {
+		spot = gameLocal.SelectInitialSpawnPoint( this );
+	}
 
 	// set the player skin from the spawn location
 	if ( spot->spawnArgs.GetString( "skin", NULL, skin ) ) {
@@ -821,8 +874,8 @@ void idPlayer::SpawnToPoint( const idVec3 &spawn_origin, const idAngles &spawn_a
 	minRespawnTime = gameLocal.time;
 	maxRespawnTime = gameLocal.time;
 
-	// the player gets its script class after the first spawn, and starts again with it after the others
-	if ( scriptClass || forceRespawn ) {
+	// the scripts start again, but not when the player just entered the map
+	if ( forceRespawn ) {
 		ResetScript();
 	}
 	forceRespawn = false;
@@ -1761,11 +1814,7 @@ idPlayer::EvaluateControls
 void idPlayer::EvaluateControls( void ) {
 	// check for respawning
 	if ( health <= 0 ) {
-		if ( ( gameLocal.time > minRespawnTime ) && ( usercmd.buttons & BUTTON_ATTACK ) ) {
-			forceRespawn = true;
-		} else if ( gameLocal.time > maxRespawnTime ) {
-			forceRespawn = true;
-		}
+		ProcessEvent( &EV_Player_UpdateRespawn );
 	}
 
 	if ( forceRespawn && !respawning ) {
@@ -2384,6 +2433,8 @@ void idPlayer::Killed( idEntity *inflictor, idEntity *attacker, int damage, cons
 	physicsObj.SetContents( CONTENTS_CORPSE | CONTENTS_MONSTERCLIP );
 
 	UpdateVisuals();
+
+	gameLocal.world->ProcessEvent( &EV_World_PlayerKilled, this, attacker );
 }
 
 /*
@@ -2486,6 +2537,14 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 
 	if ( damageDef->dict.GetBool( "ignore_player" ) ) {
 		return;
+	}
+
+	if ( gameLocal.isMultiplayer ) {
+		idScriptEventReturn result;
+		gameLocal.world->ProcessEvent( &EV_World_CanDamagePlayer, this, attacker );
+		if ( !result.intValue ) {
+			return;
+		}
 	}
 
 	damage = CalcDamagePoints( inflictor, attacker, &damageDef->dict, damageScale, location );
@@ -2971,6 +3030,110 @@ void idPlayer::TeleportDeath( int killer ) {
 }
 
 /*
+==================
+idPlayer::Event_GetPlayerNum
+==================
+*/
+void idPlayer::Event_GetPlayerNum( void ) {
+	idScriptSystem::ReturnInt( entityNumber );
+}
+
+/*
+==================
+idPlayer::Event_GetUserInfo
+
+Value of a cvar with CVAR_USERINFO on the computer of the player
+==================
+*/
+void idPlayer::Event_GetUserInfo( const char *name ) {
+	idScriptSystem::ReturnString( GetUserInfo()->GetString( name ) );
+}
+
+/*
+==================
+idPlayer::Event_IsNewPlayer
+
+Only true until PlayerJoined was called for the first map
+==================
+*/
+void idPlayer::Event_IsNewPlayer( void ) {
+	idScriptSystem::ReturnInt( !gameLocal.clientHasPlayed[ entityNumber ] );
+}
+
+/*
+==================
+idPlayer::Event_GetPing
+
+The clients only know it if a script sends it to them
+==================
+*/
+void idPlayer::Event_GetPing( void ) {
+	const bool remote = gameLocal.isServer && entityNumber != gameLocal.localClientNum;
+	idScriptSystem::ReturnInt( remote ? networkSystem->ServerGetClientPing( entityNumber ) : 0 );
+}
+
+/*
+==================
+idPlayer::Event_GetTeam
+==================
+*/
+void idPlayer::Event_GetTeam( void ) {
+	idScriptSystem::ReturnInt( team );
+}
+
+/*
+==================
+idPlayer::Event_SetTeam
+==================
+*/
+void idPlayer::Event_SetTeam( int newTeam ) {
+	if ( gameLocal.isClient ) {
+		gameLocal.Error( "only the server can change the team of a player" );
+	}
+	team = idMath::ClampShort( newTeam );
+}
+
+/*
+==================
+idPlayer::Event_Respawn
+
+Happens in the next frame, because the scripts of the player start again
+==================
+*/
+void idPlayer::Event_Respawn( void ) {
+	if ( gameLocal.isClient ) {
+		gameLocal.Error( "only the server can respawn a player" );
+	}
+	forceRespawn = true;
+}
+
+/*
+==================
+idPlayer::Event_UpdateRespawn
+
+Called in every frame while the player is dead
+==================
+*/
+void idPlayer::Event_UpdateRespawn( void ) {
+	if ( ( gameLocal.time > minRespawnTime && ( usercmd.buttons & BUTTON_ATTACK ) ) || gameLocal.time > maxRespawnTime ) {
+		forceRespawn = true;
+	}
+}
+
+/*
+==================
+idPlayer::Event_Kick
+==================
+*/
+void idPlayer::Event_Kick( void ) {
+	if ( gameLocal.isClient ) {
+		gameLocal.Error( "only the server can kick a player" );
+	}
+	// not right now, because the script could still use the player
+	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "kick %d\n", entityNumber ) );
+}
+
+/*
 ==============
 idPlayer::Event_ExitTeleporter
 ==============
@@ -3202,6 +3365,7 @@ void idPlayer::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	msg.WriteDeltaFloat( 0.0f, deltaViewAngles[1] );
 	msg.WriteDeltaFloat( 0.0f, deltaViewAngles[2] );
 	msg.WriteShort( health );
+	msg.WriteShort( team );
 	msg.WriteBits( gameLocal.ServerRemapDecl( -1, DECL_ENTITYDEF, lastDamageDef ), gameLocal.entityDefBits );
 	msg.WriteDir( lastDamageDir, 9 );
 	msg.WriteShort( lastDamageLocation );
@@ -3228,6 +3392,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	deltaViewAngles[1] = msg.ReadDeltaFloat( 0.0f );
 	deltaViewAngles[2] = msg.ReadDeltaFloat( 0.0f );
 	health = msg.ReadShort();
+	team = msg.ReadShort();
 	lastDamageDef = gameLocal.ClientRemapDecl( DECL_ENTITYDEF, msg.ReadBits( gameLocal.entityDefBits ) );
 	lastDamageDir = msg.ReadDir( 9 );
 	lastDamageLocation = msg.ReadShort();

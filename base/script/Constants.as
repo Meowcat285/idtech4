@@ -93,6 +93,10 @@ const int MASK_SHOT_BOUNDINGBOX	= CONTENTS_SOLID | CONTENTS_BODY;
 const int BUTTON_ATTACK			= 1;
 const int BUTTON_RUN			= 2;
 const int BUTTON_ZOOM			= 4;
+const int BUTTON_SCORES			= 8;
+
+// most players that a multiplayer game can have, for GetPlayer()
+const int MAX_PLAYERS			= 32;
 
 // AI move types
 const int MOVETYPE_DEAD			= 0;

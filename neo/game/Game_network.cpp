@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderSystem.h"
 
 #include "gamesys/SysCmds.h"
+#include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Player.h"
 #include "WorldSpawn.h"
@@ -268,25 +269,24 @@ allowReply_t idGameLocal::ServerAllowClient( int numClients, const char *IP, con
 		return ALLOW_NOTYET;
 	}
 
-	if ( !cvarSystem->GetCVarBool( "si_usepass" ) ) {
-		return ALLOW_YES;
-	}
-
-	const char *pass = cvarSystem->GetCVarString( "g_password" );
-	if ( pass[ 0 ] == '\0' ) {
-		common->Warning( "si_usepass is set but g_password is empty" );
-		// avoids silent misconfigured state
-		idStr::snPrintf( reason, MAX_STRING_CHARS, "The server is misconfigured" );
+	if ( !world ) {
+		idStr::snPrintf( reason, MAX_STRING_CHARS, "The server is loading a map" );
 		return ALLOW_NOTYET;
 	}
 
-	if ( !idStr::Cmp( pass, password ) ) {
+	// nobody gets in if the script has an error
+	idScriptEventReturn result;
+	result.stringValue = "The scripts of the server have an error";
+	world->ProcessEvent( &EV_World_AllowPlayer, IP, password );
+	if ( !result.stringValue.Length() ) {
 		return ALLOW_YES;
 	}
 
-	idStr::snPrintf( reason, MAX_STRING_CHARS, "Invalid password" );
-	Printf( "Rejecting client %s from IP %s: invalid password\n", guid, IP );
-	return ALLOW_BADPASS;
+	idStr::Copynz( reason, result.stringValue, MAX_STRING_CHARS );
+	Printf( "Rejecting client %s from IP %s: %s\n", guid, IP, reason );
+	// the client asks for another password
+	const bool wrongPassword = si_usePass.GetBool() && idStr::Cmp( g_password.GetString(), password ) != 0;
+	return wrongPassword ? ALLOW_BADPASS : ALLOW_NO;
 }
 
 /*
@@ -332,6 +332,9 @@ void idGameLocal::ServerClientBegin( int clientNum ) {
 	outMsg.WriteByte( clientNum );
 	outMsg.WriteInt( spawnIds[ clientNum ] );
 	networkSystem->ServerSendReliableMessage( -1, outMsg );
+
+	// after that message, so that the clients know the player when the scripts call functions of it
+	static_cast<idPlayer *>( entities[ clientNum ] )->EnterGame();
 }
 
 /*
@@ -343,6 +346,11 @@ void idGameLocal::ServerClientDisconnect( int clientNum ) {
 	int			i;
 	idBitMsg	outMsg;
 	byte		msgBuf[MAX_GAME_MESSAGE_SIZE];
+
+	clientHasPlayed[ clientNum ] = false;
+	if ( world && entities[ clientNum ] && gamestate == GAMESTATE_ACTIVE ) {
+		world->ProcessEvent( &EV_World_PlayerLeft, entities[ clientNum ] );
+	}
 
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
 	outMsg.BeginWriting();

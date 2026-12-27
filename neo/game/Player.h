@@ -150,6 +150,8 @@ public:
 	void					Init( void );
 	void					PrepareForRestart( void );
 	virtual void			Restart( void );
+							// the player joined, or the map started again
+	void					EnterGame( void );
 	void					SelectInitialSpawnPoint( idVec3 &origin, idAngles &angles );
 	void					SpawnFromSpawnSpot( void );
 	void					SpawnToPoint( const idVec3	&spawn_origin, const idAngles &spawn_angles );
@@ -322,6 +324,15 @@ private:
 	void					Event_GetItemCount( const char *itemName );
 	void					Event_SetHudParm( const char *key, const char *value );
 	void					Event_HudEvent( const char *eventName );
+	void					Event_GetPlayerNum( void );
+	void					Event_GetUserInfo( const char *name );
+	void					Event_IsNewPlayer( void );
+	void					Event_GetPing( void );
+	void					Event_GetTeam( void );
+	void					Event_SetTeam( int newTeam );
+	void					Event_Respawn( void );
+	void					Event_UpdateRespawn( void );
+	void					Event_Kick( void );
 	void					Event_ExitTeleporter( void );
 };
 
