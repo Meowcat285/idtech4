@@ -61,6 +61,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <algorithm>
 
+static const char *		DECL_FILE_EXTENSION		= ".decl";
+
 /*
 ===============================================================================
 
@@ -799,24 +801,27 @@ void idDeclPanel::Refresh() {
 ================
 idDeclPanel::FileForDecl
 
-The engine only looks for a type in its own folder, so the open one is only used if it's in there
+Goes into the open folder, or into the usual one of the type if none is open
 ================
 */
 QString idDeclPanel::FileForDecl( const QString &type, const QString &name, const QString &openFolder ) {
 	static const QRegularExpression	invalid( "[\\\\:*?\"<>|]" );
-	const char *					folder;
-	const char *					extension;
+	const char *					folder = editorEngine->GetDeclFolder( type.toUtf8() );
+	QString							file = name;
 
-	if ( !editorEngine->GetDeclFolder( type.toUtf8(), folder, extension ) ) {
+	if ( !folder ) {
 		return QString();
 	}
-	QString start = QString::fromUtf8( folder ) + '/';
-	if ( ( openFolder + '/' ).startsWith( start ) ) {
-		// the name can have the folders too
-		const QString below = ( openFolder + '/' ).mid( start.size() );
-		start += name.startsWith( below ) ? QString() : below;
+	if ( !openFolder.isEmpty() ) {
+		// the name can start with folders that are open already
+		for ( qsizetype end = name.lastIndexOf( '/' ); end > 0; end = name.lastIndexOf( '/', end - 1 ) ) {
+			if ( ( '/' + openFolder ).endsWith( '/' + name.left( end ), Qt::CaseInsensitive ) ) {
+				file = name.mid( end + 1 );
+				break;
+			}
+		}
 	}
-	return start + QString( name ).replace( invalid, "_" ) + QString::fromUtf8( extension );
+	return ( openFolder.isEmpty() ? QString::fromUtf8( folder ) : openFolder ) + '/' + file.replace( invalid, "_" ) + DECL_FILE_EXTENSION;
 }
 
 /*
@@ -826,8 +831,6 @@ idDeclPanel::Create
 */
 bool idDeclPanel::Create( const QString &type, const QString &name, const QString &file, const QByteArray &copyOf, QString &error ) {
 	static const QRegularExpression	space( "\\s" );
-	const char *					folder;
-	const char *					extension;
 	const QString					path = projectContent + '/' + file;
 
 	if ( name.isEmpty() || name.contains( '"' ) || name.contains( '{' ) || name.contains( '}' ) || name.contains( space ) ) {
@@ -838,14 +841,13 @@ bool idDeclPanel::Create( const QString &type, const QString &name, const QStrin
 		error = QString( "There already is a %1 with the name %2." ).arg( type, name );
 		return false;
 	}
-	if ( !editorEngine->GetDeclFolder( type.toUtf8(), folder, extension ) ) {
+	if ( !editorEngine->GetDeclFolder( type.toUtf8() ) ) {
 		error = QString( "New decls of the type %1 aren't possible." ).arg( type );
 		return false;
 	}
-	const QString folderName = QString::fromUtf8( folder ) + '/';
-	const QString extensionName = QString::fromUtf8( extension );
-	if ( QDir::cleanPath( file ) != file || !file.startsWith( folderName ) || !file.endsWith( extensionName ) || file.size() <= folderName.size() + extensionName.size() ) {
-		error = QString( "The engine only finds this type in %1 files in the folder %2." ).arg( extensionName, folderName );
+	// the engine also skips folders that start with a dot
+	if ( QDir::cleanPath( file ) != file || !QDir::isRelativePath( file ) || file.startsWith( '.' ) || file.contains( "/." ) || !file.endsWith( DECL_FILE_EXTENSION ) ) {
+		error = QString( "The engine only finds %1 files in the content folder of the project." ).arg( DECL_FILE_EXTENSION );
 		return false;
 	}
 	if ( QFile::exists( path ) ) {
@@ -910,9 +912,6 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 	QLineEdit *name = new QLineEdit( copyOf ? copyOf->name + "_copy" : QString() );
 	QLineEdit *file = new QLineEdit;
 	file->setPlaceholderText( "Depends on the type" );
-	QLabel *hint = new QLabel;
-	hint->setWordWrap( true );
-	hint->setTextFormat( Qt::PlainText );
 	QLabel *problem = new QLabel;
 	problem->setWordWrap( true );
 	problem->setTextFormat( Qt::PlainText );
@@ -926,7 +925,6 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 	layout->addRow( "Type", types );
 	layout->addRow( "Name", name );
 	layout->addRow( "File", file );
-	layout->addRow( hint );
 	layout->addRow( problem );
 	layout->addRow( buttons );
 
@@ -935,12 +933,7 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 		if ( !file->isModified() ) {
 			file->setText( FileForDecl( types->currentText(), name->text().trimmed(), openFolder ) );
 		}
-		const char *folder;
-		const char *extension;
-		const bool hasType = types->currentIndex() >= 0 && editorEngine->GetDeclFolder( types->currentText().toUtf8(), folder, extension );
-		const bool isElsewhere = hasType && !openFolder.isEmpty() && !( openFolder + '/' ).startsWith( QString::fromUtf8( folder ) + '/' );
-		hint->setText( isElsewhere ? QString( "The engine only finds %1 decls in the folder %2, so the file goes there instead of %3." ).arg( types->currentText(), folder, openFolder ) : QString() );
-		hint->setVisible( isElsewhere );
+		const bool hasType = types->currentIndex() >= 0;
 		file->setEnabled( hasType );
 		buttons->button( QDialogButtonBox::Ok )->setEnabled( hasType && !name->text().trimmed().isEmpty() );
 	};

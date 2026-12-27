@@ -207,8 +207,8 @@ public:
 	virtual bool			GetEntityClass( int index, editorClass_t &entityClass ) = 0;
 							// how a key, a name or a value is written in a decl, with quotes if it needs them
 	virtual const char *	FormatWord( const char *word, bool isValue ) = 0;
-							// the folder for new decls of a type, and the extension with its dot
-	virtual bool			GetDeclFolder( const char *type, const char *&folder, const char *&extension ) = 0;
+							// the usual folder for new decls of a type, or NULL if there can't be new ones
+	virtual const char *	GetDeclFolder( const char *type ) = 0;
 							// reads a file again, also if it seems to be the same
 	virtual void			ReloadDeclFile( const char *fileName ) = 0;
 

@@ -706,6 +706,7 @@ void idRenderTestWindow::Measure( std::function<void( const QString & )> done ) 
 		{ "most cubes", idTestScene::MAX_OBJECTS },
 		{ "most cubes, same constants for all", idTestScene::MAX_OBJECTS, false, DRAW_SAME_CONSTANTS },
 		{ "most cubes, same state for all", idTestScene::MAX_OBJECTS, false, DRAW_SAME_STATE },
+		{ "most cubes, like the engine", idTestScene::MAX_OBJECTS, false, DRAW_LIKE_ENGINE },
 		{ "most cubes, instanced", idTestScene::MAX_OBJECTS, false, DRAW_INSTANCED },
 		{ "one frame at a time", 500, false, DRAW_SEPARATE, true },
 		{ "most cubes, one frame at a time", idTestScene::MAX_OBJECTS, false, DRAW_SEPARATE, true },
@@ -883,6 +884,9 @@ static int SelfTest( idRenderTestWindow &window, idTestScene &scene, const QStri
 		images[i].save( directory + QString( "/view%1.png" ).arg( i ) );
 	}
 	check( images[0] != images[2], "the scene moves" );
+	scene.SetDrawMode( DRAW_LIKE_ENGINE );
+	check( CaptureImage( scene, perspectiveCamera, 1000 ) == images[0], "drawing like the engine gives the same picture" );
+	scene.SetDrawMode( DRAW_SEPARATE );
 
 	run( 1500 );
 	check( window.perspective->GetView().GetDrawCalls() > 1000 && window.top->GetView().GetDrawCalls() > 1000, "both viewports draw" );

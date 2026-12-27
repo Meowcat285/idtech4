@@ -62,15 +62,8 @@ static const fileKind_t fileKinds[] = {
 	{ "vfp",	ASSET_TEXT,		"Shader" },
 	{ "vp",		ASSET_TEXT,		"Shader" },
 	{ "txt",	ASSET_TEXT,		"Text" },
-	// decl files without any decls
-	{ "def",	ASSET_TEXT,		"Text" },
-	{ "mtr",	ASSET_TEXT,		"Text" },
+	// without any decls of a known type
 	{ "decl",	ASSET_TEXT,		"Text" },
-	{ "sndshd",	ASSET_TEXT,		"Text" },
-	{ "skin",	ASSET_TEXT,		"Text" },
-	{ "prt",	ASSET_TEXT,		"Text" },
-	{ "fx",		ASSET_TEXT,		"Text" },
-	{ "af",		ASSET_TEXT,		"Text" },
 };
 
 /*
