@@ -65,8 +65,8 @@ const char *cm_contentsNameByIndex[] = {
 	"body",							// 9
 	"corpse",						// 10
 	"trigger",						// 11
-	"aas_solid",					// 12
-	"aas_obstacle",					// 13
+	"nav_solid",					// 12
+	"nav_obstacle",					// 13
 	"flashlight_trigger",			// 14
 	NULL
 };
@@ -84,8 +84,8 @@ int cm_contentsFlagByIndex[] = {
 	CONTENTS_BODY,					// 9
 	CONTENTS_CORPSE,				// 10
 	CONTENTS_TRIGGER,				// 11
-	CONTENTS_AAS_SOLID,				// 12
-	CONTENTS_AAS_OBSTACLE,			// 13
+	CONTENTS_NAV_SOLID,				// 12
+	CONTENTS_NAV_OBSTACLE,			// 13
 	CONTENTS_FLASHLIGHT_TRIGGER,	// 14
 	0
 };

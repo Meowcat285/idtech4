@@ -1157,7 +1157,8 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 	if ( viewDef->viewEntitys ) {
 		if ( !rb->sceneStarted ) {
 			drawCall_t draw;
-			draw.clearScene = true;
+			// where nothing is drawn, the picture behind it stays visible, or gets the color of r_clear
+			draw.clearTexture = rb->target->scene;
 			rb->drawCalls.push_back( draw );
 			rb->sceneStarted = true;
 		}
@@ -1173,7 +1174,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 	RB_DrawSurfaces( viewDef, numDrawn );
 	translucentLights.clear();
 	if ( viewDef->viewEntitys && !viewDef->isSubview ) {
-		RB_ToneMap();
+		RB_FinishScene();
 		rb->drawingScene = false;
 		rb->sceneStarted = false;
 	}

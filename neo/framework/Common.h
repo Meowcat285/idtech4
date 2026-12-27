@@ -44,8 +44,7 @@ typedef enum {
 	EDITOR_LIGHT				= BIT(5),
 	EDITOR_SOUND				= BIT(6),
 	EDITOR_AF					= BIT(8),
-	EDITOR_PARTICLE				= BIT(9),
-	EDITOR_AAS					= BIT(11)
+	EDITOR_PARTICLE				= BIT(9)
 } toolFlag_t;
 
 #define STRTABLE_ID				"#str_"

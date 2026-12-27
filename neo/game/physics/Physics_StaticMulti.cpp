@@ -747,8 +747,7 @@ int idPhysics_StaticMulti::ClipContents( const idClipModel *model ) const {
 	for ( i = 0; i < clipModels.Num(); i++ ) {
 		if ( clipModels[i] ) {
 			if ( model ) {
-				contents |= gameLocal.clip.ContentsModel( clipModels[i]->GetOrigin(), clipModels[i], clipModels[i]->GetAxis(), -1,
-											model->Handle(), model->GetOrigin(), model->GetAxis() );
+				contents |= gameLocal.clip.ContentsModel( clipModels[i]->GetOrigin(), clipModels[i], clipModels[i]->GetAxis(), -1, model );
 			} else {
 				contents |= gameLocal.clip.Contents( clipModels[i]->GetOrigin(), clipModels[i], clipModels[i]->GetAxis(), -1, NULL );
 			}

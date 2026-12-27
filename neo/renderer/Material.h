@@ -269,8 +269,8 @@ typedef enum {
 	CONTENTS_CORPSE				= BIT(10),	// used for dead bodies
 	CONTENTS_RENDERMODEL		= BIT(11),	// used for render models for collision detection
 	CONTENTS_TRIGGER			= BIT(12),	// used for triggers
-	CONTENTS_AAS_SOLID			= BIT(13),	// solid for AAS
-	CONTENTS_AAS_OBSTACLE		= BIT(14),	// used to compile an obstacle into AAS that can be enabled/disabled
+	CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
+	CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
 	CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
 
 	// contents used by utils
@@ -338,6 +338,7 @@ public:
 	virtual void		Print( void ) const;
 	virtual bool		GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual bool		IsOutdated( void ) const;
+	virtual const char *WhyNotInheritable( const char *text, int textLength ) const;
 
 	//BSM Nerve: Added for material editor
 	bool				Save( const char *fileName = NULL );
@@ -608,7 +609,6 @@ private:
 	void				ClearStage( shaderStage_t *ss );
 	int					NameToSrcBlendMode( const idStr &name );
 	int					NameToDstBlendMode( const idStr &name );
-	int					AddInherited( idDeclBlock &block, bool warn ) const;
 	void				ParseModelMaterial( const char *text, int textLength );
 	void				ParseModelNumbers( const idDeclBlock &block, const char *key, int count, bool isColor, int *registers );
 	void				ScrollTexture( textureStage_t *ts, int s, int t );

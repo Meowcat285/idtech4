@@ -47,6 +47,7 @@ const float	AI_TURN_PREDICTION			= 0.2f;
 const float	AI_TURN_SCALE				= 60.0f;
 const float	AI_SEEK_PREDICTION			= 0.3f;
 const float	AI_FLY_DAMPENING			= 0.15f;
+const float	MAX_FLY_HEIGHT				= 4096.0f;	// how far the floor can be below a flying character
 const float	AI_HEARING_RANGE			= 2048.0f;
 const int	DEFAULT_FLY_OFFSET			= 68;
 
@@ -200,23 +201,23 @@ public:
 	int						anim;
 };
 
-class idAASFindCover : public idAASCallback {
+class idNavFindCover : public idNavGoalCallback {
 public:
-						idAASFindCover( const idVec3 &hideFromPos );
-						~idAASFindCover();
+						idNavFindCover( const idVec3 &hideFromPos );
+						~idNavFindCover();
 
-	virtual bool		TestArea( const idAAS *aas, int areaNum );
+	virtual bool		TestArea( const idNavMesh *navMesh, int areaNum );
 
 private:
 	pvsHandle_t			hidePVS;
 	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
 };
 
-class idAASFindAreaOutOfRange : public idAASCallback {
+class idNavFindAreaOutOfRange : public idNavGoalCallback {
 public:
-						idAASFindAreaOutOfRange( const idVec3 &targetPos, float maxDist );
+						idNavFindAreaOutOfRange( const idVec3 &targetPos, float maxDist );
 
-	virtual bool		TestArea( const idAAS *aas, int areaNum );
+	virtual bool		TestArea( const idNavMesh *navMesh, int areaNum );
 
 private:
 	idVec3				targetPos;
@@ -225,12 +226,12 @@ private:
 
 class idAI;
 
-class idAASFindAttackPosition : public idAASCallback {
+class idNavFindAttackPosition : public idNavGoalCallback {
 public:
-						idAASFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset );
-						~idAASFindAttackPosition();
+						idNavFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset );
+						~idNavFindAttackPosition();
 
-	virtual bool		TestArea( const idAAS *aas, int areaNum );
+	virtual bool		TestArea( const idNavMesh *navMesh, int areaNum );
 
 private:
 	const idAI			*self;
@@ -269,11 +270,11 @@ public:
 	static void				List_f( const idCmdArgs &args );
 
 							// Finds a path around dynamic obstacles.
-	static bool				FindPathAroundObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ignore, const idVec3 &startPos, const idVec3 &seekPos, obstaclePath_t &path );
+	static bool				FindPathAroundObstacles( const idPhysics *physics, const idNavMesh *navMesh, const idEntity *ignore, const idVec3 &startPos, const idVec3 &seekPos, obstaclePath_t &path );
 							// Frees any nodes used for the dynamic obstacle avoidance.
 	static void				FreeObstacleAvoidanceNodes( void );
 							// Predicts movement, returns true if a stop event was triggered.
-	static bool				PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &start, const idVec3 &velocity, int totalTime, int frameTime, int stopEvent, predictedPath_t &path );
+	static bool				PredictPath( const idEntity *ent, const idNavMesh *navMesh, const idVec3 &start, const idVec3 &velocity, int totalTime, int frameTime, int stopEvent, predictedPath_t &path );
 							// Return true if the trajectory of the clip model is collision free.
 	static bool				TestTrajectory( const idVec3 &start, const idVec3 &end, float zVel, float gravity, float time, float max_height, const idClipModel *clip, int clipmask, const idEntity *ignore, const idEntity *targetEntity, int drawtime );
 							// Finds the best collision free trajectory for a clip model.
@@ -281,8 +282,7 @@ public:
 
 protected:
 	// navigation
-	idAAS *					aas;
-	int						travelFlags;
+	idNavMesh *					navMesh;
 
 	idMoveState				move;
 	idMoveState				savedMove;
@@ -425,7 +425,7 @@ protected:
 	//
 	// ai/ai.cpp
 	//
-	void					SetAAS( void );
+	void					SetNavMesh( void );
 	virtual	void			DormantBegin( void );	// called when entity becomes dormant
 	virtual	void			DormantEnd( void );		// called when entity wakes from being dormant
 	void					Think( void );
@@ -438,7 +438,6 @@ protected:
 	void					PlayChatter( void );
 	virtual void			Hide( void );
 	virtual void			Show( void );
-	idVec3					FirstVisiblePointOnPath( const idVec3 origin, const idVec3 &target, int travelFlags ) const;
 	void					CalculateAttackOffsets( void );
 	void					PlayCinematic( void );
 
@@ -467,7 +466,8 @@ protected:
 	bool					ReachedPos( const idVec3 &pos, const moveCommand_t moveCommand ) const;
 	float					TravelDistance( const idVec3 &start, const idVec3 &end ) const;
 	int						PointReachableAreaNum( const idVec3 &pos, const float boundsScale = 2.0f ) const;
-	bool					PathToGoal( aasPath_t &path, int areaNum, const idVec3 &origin, int goalAreaNum, const idVec3 &goalOrigin ) const;
+	bool					PathToGoal( navPath_t &path, int areaNum, const idVec3 &origin, int goalAreaNum, const idVec3 &goalOrigin ) const;
+	void					DrawPath( const idVec3 &origin, const navPath_t &path ) const;
 	void					DrawRoute( void ) const;
 	bool					GetMovePos( idVec3 &seekPos );
 	bool					MoveDone( void ) const;
@@ -657,7 +657,7 @@ protected:
 	void					Event_LocateEnemy( void );
 	void					Event_KickObstacles( idEntity *kickEnt, float force );
 	void					Event_GetObstacle( void );
-	void					Event_PushPointIntoAAS( const idVec3 &pos );
+	void					Event_PushPointIntoNavMesh( const idVec3 &pos );
 	void					Event_GetTurnRate( void );
 	void					Event_SetTurnRate( float rate );
 	void					Event_AnimTurn( float angles );

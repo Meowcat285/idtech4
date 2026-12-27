@@ -37,12 +37,13 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/EditorEngine.h"
 
+class QAction;
 class QCompleter;
 class QLineEdit;
 class QPlainTextEdit;
-class QPushButton;
 class QStandardItemModel;
 class QTabBar;
+class QToolButton;
 class QTreeView;
 class idCommandSearch;
 
@@ -91,7 +92,11 @@ public:
 	// for the self test
 	QPlainTextEdit *		text;
 	QLineEdit *				input;
-	QPushButton *			searchButton;
+	QToolButton *			clearButton;
+	QToolButton *			settingsButton;
+	QToolButton *			searchButton;
+	QAction *				wrapLines;
+	QAction *				autoScroll;			// new text scrolls to the end, if the end was visible
 	QTreeView *				matches;			// opens above the input
 	idCommandSearch *		search;
 

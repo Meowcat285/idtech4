@@ -20,7 +20,7 @@ This also builds the game and the C++ code of the project, and offers to install
 ## Asset browser
 
 Every decl is an asset, no matter how many are in a file. Every other file is one asset. What compiling a map makes
-(`.proc`, `.cm`, `.aas`) isn't shown, and neither is an engine file that the project replaces.
+(`.proc`, `.cm`, `.nav_*`) isn't shown, and neither is an engine file that the project replaces.
 
 - The tree has the folders of the project, and those of the engine below them.
 - A search looks at names and paths, in the current folder and all below it. Choosing a type does the same.
@@ -53,8 +53,11 @@ running map don't exist or do nothing here.
 
 - `Tab` completes a command, a cvar or an argument, for example the file for `exec`. If there are several matches, it lists
   them with their values and descriptions. `Tab` again or the arrow keys go through them, and `Enter` runs the line.
-- **Search** finds commands and cvars by words in their names and descriptions. It shows the value, the default and the
-  range of a cvar. Values that aren't the default are orange. `Enter` or a double-click puts the name into the console.
+- The buttons beside the line clear the console, open its settings and search it. The settings are *Wrap Lines* and
+  *Auto Scroll*, which follows new text as long as the end is visible.
+- The search finds commands and cvars by words in their names and descriptions, and the box beside it leaves only commands
+  or cvars of one type, like *Bool CVars*. It shows the value, the default and the range of a cvar. Values that aren't the
+  default are orange. `Enter` or a double-click puts the name into the console.
 
 ## Decl editor
 
@@ -80,13 +83,21 @@ description, key, type, default and range. The line at the bottom shows the key 
   list to fold it.
 - Clicking *Class* (`spawnclass`) opens a list of all classes that an entity can have, from the engine, the C++ code of the
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
+- Flags have a list with a checkbox for each one, and *Check all* and *Uncheck all*. It stays open until you click somewhere else.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
-  it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
+  it show the current asset in the main browser and clear the field (the eraser). An asset can also be dragged from the browser to a field
+  that it fits.
+- *Inherit* has a pencil that opens the parent. After a change it asks whether to take all properties from the new parent, which
+  removes what the decl sets itself. A decl can't inherit from itself, also not through others.
+- `Ctrl` and `Shift` select several properties. `Ctrl + C`, `Ctrl + V` or the menu copy them to another place or decl. Items of a
+  list are added to the list there, and others replace the value. It asks first if the type is a different one. `Delete`
+  reverts the selected property or removes the selected items.
 - A list shows how many items it has, and `+` adds one. Click the name of an item to select it, and
-  drag it by its name to move it. The cross beside the selected one removes it, and its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
+  drag it by its name to move it. The cross beside the selected one, or beside the one under the mouse, removes it, and its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
   `Ctrl` and a click on the number of items change it.
-- Blocks, like the stages of a particle, are items of a list too, and can have a name. Click the number of one to see its
-  properties. The search also looks into closed ones.
+- Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove them.
+  The form shows the properties of the selected block. Drag blocks to move them. `Ctrl` and `Shift` select several, and the
+  menu (right-click) also copies and pastes them. The search only looks into the selected block.
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
@@ -119,7 +130,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetBrowser`, `Thumbnails`, `AssetPreview` | show them |
 | `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
-| `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form with everything in a decl, and the control for one value |
+| `DeclEditor`, `BlockTree`, `DeclForm`, `ValueEdit` | the tabs, the tree of blocks, the form for one of them, and the control for one value |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |

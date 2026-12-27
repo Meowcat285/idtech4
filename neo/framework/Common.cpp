@@ -51,7 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderSystem.h"
 #include "renderer/tr_local.h" // to get swapinterval and refreshrate
 #include "tools/compilers/compiler_public.h"
-#include "aas/AASFileManager.h"
+#include "navigation/NavMesh.h"
 
 #include "sys/sys_imgui.h"
 
@@ -2517,7 +2517,7 @@ void idCommonLocal::LoadGameDLL( void ) {
 	gameImport.renderModelManager		= ::renderModelManager;
 	gameImport.uiManager				= ::uiManager;
 	gameImport.declManager				= ::declManager;
-	gameImport.AASFileManager			= ::AASFileManager;
+	gameImport.navMeshManager			= ::navMeshManager;
 	gameImport.collisionModelManager	= ::collisionModelManager;
 
 	gameExport							= *GetGameAPI( &gameImport);

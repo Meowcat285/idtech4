@@ -219,7 +219,7 @@ def main():
 			( "visportal", "portal", ( 30, 140, 140 ) ),
 			( "room", "room", ( 40, 110, 190 ) ),
 			( "doorway", "doorway", ( 40, 160, 100 ) ),
-			( "aasobstacle", "aas\nobstacle", ( 120, 130, 30 ) ) ):
+			( "navobstacle", "nav\nobstacle", ( 120, 130, 30 ) ) ):
 		MakeLabel( name, text, color, sans )
 
 

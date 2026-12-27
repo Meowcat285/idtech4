@@ -271,37 +271,30 @@ void idCommonMapCompiler::FatalError( const char *fmt, ... ) {
 typedef struct compilerOption_s {
 	const char *			name;
 	bool					hasValue;
-	bool					onlyAAS;			// if it can be used with and without -onlyAAS
-	bool					map;
 } compilerOption_t;
 
-// the ones for the compilers, see DmapHelp() and RunAAS()
+// the ones for the compilers, see DmapHelp()
 static const compilerOption_t compilerOptions[] = {
-	{ "v",					false,	true,	true },
-	{ "noAAS",				false,	false,	true },
-	{ "noCM",				false,	false,	true },
-	{ "force",				false,	true,	true },
-	{ "noCurves",			false,	false,	true },
-	{ "noModels",			false,	false,	true },
-	{ "noFlood",			false,	false,	true },
-	{ "noOpt",				false,	false,	true },
-	{ "noTjunc",			false,	false,	true },
-	{ "noClipSides",		false,	false,	true },
-	{ "noCarve",			false,	false,	true },
-	{ "noLightCarve",		false,	false,	true },
-	{ "lightCarve",			false,	false,	true },
-	{ "shadowOpt",			true,	false,	true },
-	{ "verboseentities",	false,	false,	true },
-	{ "usePatches",			false,	true,	false },
-	{ "writeBrushMap",		false,	true,	false },
-	{ "playerFlood",		false,	true,	false },
-	{ "noOptimize",			false,	true,	false },
-	{ NULL,					false,	false,	false }
+	{ "v",					false },
+	{ "noNav",				false },
+	{ "noCM",				false },
+	{ "force",				false },
+	{ "noCurves",			false },
+	{ "noModels",			false },
+	{ "noFlood",			false },
+	{ "noOpt",				false },
+	{ "noTjunc",			false },
+	{ "noClipSides",		false },
+	{ "noCarve",			false },
+	{ "noLightCarve",		false },
+	{ "lightCarve",			false },
+	{ "shadowOpt",			true },
+	{ "verboseentities",	false },
+	{ NULL,					false }
 };
 
 typedef struct compilerArgs_s {
 	bool					verbose;
-	bool					onlyAAS;
 	idStr					import;				// an old .map file to turn into a level
 	idStr					project;
 	idStrList				maps;
@@ -321,8 +314,7 @@ static const char *usage =
 	"\n"
 	"  -v                 print more about each step\n"
 	"  -force             also make the files again that are up to date\n"
-	"  -noAAS             don't create the files for AI navigation\n"
-	"  -onlyAAS           only create the files for AI navigation\n"
+	"  -noNav             don't create the files for AI navigation\n"
 	"  -noCM              don't create the collision map\n"
 	"  -noCurves          leave out curves\n"
 	"  -noModels          leave out models\n"
@@ -331,8 +323,6 @@ static const char *usage =
 	"  -noTjunc           don't fix T-junctions, also doesn't optimize triangles\n"
 	"  -noClipSides       keep the parts of brush sides that can't be seen\n"
 	"  -shadowOpt <0-5>   how much to optimize shadows, 1 is the default\n"
-	"  -usePatches, -playerFlood, -writeBrushMap, -noOptimize\n"
-	"                     options for AI navigation, only together with -onlyAAS\n"
 	"  -import <file.map> make a new level from a .map file of another editor, without compiling it\n"
 	"  +set <name> <value>  set a console variable, for example fs_basepath\n"
 	"\n"
@@ -369,10 +359,7 @@ ParseArguments
 ================
 */
 static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
-	idList<const compilerOption_t *> used;
-
 	args.verbose = false;
-	args.onlyAAS = false;
 
 	for ( int i = 1; i < argc; i++ ) {
 		const char *arg = argv[i];
@@ -386,10 +373,6 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 			continue;
 		}
 		if ( arg[0] == '-' ) {
-			if ( !idStr::Icmp( arg, "-onlyAAS" ) ) {
-				args.onlyAAS = true;
-				continue;
-			}
 			if ( !idStr::Icmp( arg, "-import" ) ) {
 				if ( ++i >= argc ) {
 					return UsageError( "a file is missing after ", arg );
@@ -411,7 +394,6 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 			if ( !idStr::Icmp( option->name, "v" ) ) {
 				args.verbose = true;
 			}
-			used.Append( option );
 			continue;
 		}
 		if ( args.project.Length() == 0 ) {
@@ -421,21 +403,13 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 		}
 	}
 
-	for ( int i = 0; i < used.Num(); i++ ) {
-		if ( args.onlyAAS && !used[i]->onlyAAS ) {
-			return UsageError( "this option can't be used with -onlyAAS: -", used[i]->name );
-		}
-		if ( !args.onlyAAS && !used[i]->map ) {
-			return UsageError( "this option needs -onlyAAS: -", used[i]->name );
-		}
-	}
 	if ( args.project.Length() == 0 ) {
 		return UsageError( "the project is missing", "" );
 	}
 	if ( args.maps.Num() == 0 ) {
 		return UsageError( "the name of a map is missing", "" );
 	}
-	if ( args.import.Length() && ( args.maps.Num() != 1 || args.options.Num() || args.onlyAAS ) ) {
+	if ( args.import.Length() && ( args.maps.Num() != 1 || args.options.Num() ) ) {
 		return UsageError( "-import makes a single level, without other options", "" );
 	}
 	return true;
@@ -498,13 +472,13 @@ CompileMap
 static bool CompileMap( const compilerArgs_t &args, const char *map ) {
 	idCmdArgs	cmdArgs;
 
-	cmdArgs.AppendArg( args.onlyAAS ? "runAAS" : "dmap" );
+	cmdArgs.AppendArg( "dmap" );
 	for ( int i = 0; i < args.options.Num(); i++ ) {
 		cmdArgs.AppendArg( args.options[i] );
 	}
 	cmdArgs.AppendArg( map );
 
-	return args.onlyAAS ? RunAAS( cmdArgs ) : Dmap( cmdArgs );
+	return Dmap( cmdArgs );
 }
 
 /*

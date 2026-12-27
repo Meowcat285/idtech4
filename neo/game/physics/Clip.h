@@ -64,12 +64,14 @@ public:
 							idClipModel( void );
 							explicit idClipModel( const char *name );
 							explicit idClipModel( const idTraceModel &trm );
+							explicit idClipModel( const idList<idTraceModel> &pieces );
 							explicit idClipModel( const int renderModelHandle );
 							explicit idClipModel( const idClipModel *model );
 							~idClipModel( void );
 
 	bool					LoadModel( const char *name );
 	void					LoadModel( const idTraceModel &trm );
+	void					LoadModel( const idList<idTraceModel> &pieces );		// one shape made of several convex ones
 	void					LoadModel( const int renderModelHandle );
 
 	void					Save( idSaveGame *savefile ) const;
@@ -102,9 +104,12 @@ public:
 	bool					IsLinked( void ) const;				// returns true if the clip model is linked
 	bool					IsEnabled( void ) const;			// returns true if enabled for collision detection
 	bool					IsEqual( const idTraceModel &trm ) const;
-	cmHandle_t				Handle( void ) const;				// returns handle used to collide vs this model
-	const idTraceModel *	GetTraceModel( void ) const;
+	cmHandle_t				Handle( const int piece = 0 ) const;	// returns handle used to collide vs this model
+	int						GetNumPieces( void ) const;			// number of trace models, or 1 for other models
+	const idTraceModel *	GetTraceModel( const int piece = 0 ) const;	// the pieces are next to each other in memory
 	void					GetMassProperties( const float density, float &mass, idVec3 &centerOfMass, idMat3 &inertiaTensor ) const;
+
+	void					Draw( const idVec3 &viewOrigin, const float radius ) const;	// debug drawing
 
 	static cmHandle_t		CheckModel( const char *name );
 	static void				ClearTraceModelCache( void );
@@ -125,7 +130,7 @@ private:
 	const idMaterial *		material;				// material for trace models
 	int						contents;				// all contents ored together
 	cmHandle_t				collisionModelHandle;	// handle to collision model
-	int						traceModelIndex;		// trace model used for collision detection
+	int						traceModelIndex;		// trace models used for collision detection
 	int						renderModelHandle;		// render model def handle
 
 	struct clipLink_s *		clipLinks;				// links into sectors
@@ -134,9 +139,8 @@ private:
 	void					Init( void );			// initialize
 	void					Link_r( struct clipSector_s *node );
 
-	static int				AllocTraceModel( const idTraceModel &trm );
+	static int				AllocTraceModel( const idTraceModel *pieces, const int numPieces );
 	static void				FreeTraceModel( int traceModelIndex );
-	static idTraceModel *	GetCachedTraceModel( int traceModelIndex );
 	static int				GetTraceModelHashKey( const idTraceModel &trm );
 };
 
@@ -233,14 +237,7 @@ ID_INLINE bool idClipModel::IsEnabled( void ) const {
 }
 
 ID_INLINE bool idClipModel::IsEqual( const idTraceModel &trm ) const {
-	return ( traceModelIndex != -1 && *GetCachedTraceModel( traceModelIndex ) == trm );
-}
-
-ID_INLINE const idTraceModel *idClipModel::GetTraceModel( void ) const {
-	if ( !IsTraceModel() ) {
-		return NULL;
-	}
-	return idClipModel::GetCachedTraceModel( traceModelIndex );
+	return ( traceModelIndex != -1 && GetNumPieces() == 1 && *GetTraceModel() == trm );
 }
 
 
@@ -281,16 +278,16 @@ public:
 	// clip versus a specific model
 	void					TranslationModel( trace_t &results, const idVec3 &start, const idVec3 &end,
 								const idClipModel *mdl, const idMat3 &trmAxis, int contentMask,
-								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+								const idClipModel *model );
 	void					RotationModel( trace_t &results, const idVec3 &start, const idRotation &rotation,
 								const idClipModel *mdl, const idMat3 &trmAxis, int contentMask,
-								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+								const idClipModel *model );
 	int						ContactsModel( contactInfo_t *contacts, const int maxContacts, const idVec3 &start, const idVec6 &dir, const float depth,
 								const idClipModel *mdl, const idMat3 &trmAxis, int contentMask,
-								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+								const idClipModel *model );
 	int						ContentsModel( const idVec3 &start,
 								const idClipModel *mdl, const idMat3 &trmAxis, int contentMask,
-								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis );
+								const idClipModel *model );
 
 	// clip versus all entities but not the world
 	void					TranslationEntities( trace_t &results, const idVec3 &start, const idVec3 &end,
@@ -331,7 +328,6 @@ private:
 private:
 	struct clipSector_s *	CreateClipSectors_r( const int depth, const idBounds &bounds, idVec3 &maxSector );
 	void					ClipModelsTouchingBounds_r( const struct clipSector_s *node, struct listParms_s &parms ) const;
-	const idTraceModel *	TraceModelForClipModel( const idClipModel *mdl ) const;
 	void					TraceRenderModel( trace_t &trace, const idVec3 &start, const idVec3 &end, const float radius, const idMat3 &axis, idClipModel *touch ) const;
 };
 

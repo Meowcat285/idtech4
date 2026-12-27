@@ -92,6 +92,13 @@ typedef int cmHandle_t;
 #define CM_BOX_EPSILON		1.0f			// should always be larger than clip epsilon
 #define CM_MAX_TRACE_DIST	4096.0f			// maximum distance a trace model may be traced, point traces are unlimited
 
+// a polygon from idCollisionModelManager::GetModelPolygons()
+typedef struct cmPolygonInfo_s {
+	idVec3					normal;
+	int						firstVert;		// in the list of vertices
+	int						numVerts;
+} cmPolygonInfo_t;
+
 class idCollisionModelManager {
 public:
 	virtual					~idCollisionModelManager( void ) {}
@@ -105,8 +112,10 @@ public:
 	virtual cmHandle_t		LoadModel( const char *modelName, const bool precache ) = 0;
 	// Sets up a trace model for collision with other trace models.
 	virtual cmHandle_t		SetupTrmModel( const idTraceModel &trm, const idMaterial *material ) = 0;
-	// Creates a trace model from a collision model, returns true if succesfull.
-	virtual bool			TrmFromModel( const char *modelName, idTraceModel &trm ) = 0;
+	// Creates the convex pieces that a collision model is made of: its brushes, or the closed convex parts of
+	// a model without brushes. A part that can't be used becomes a box and is described in problems, which is
+	// empty otherwise. Returns false if there is no such model.
+	virtual bool			PiecesFromModel( const char *modelName, idList<idTraceModel> &pieces, idStr &problems ) = 0;
 
 	// Gets the name of a model.
 	virtual const char *	GetModelName( cmHandle_t model ) const = 0;
@@ -120,6 +129,8 @@ public:
 	virtual bool			GetModelEdge( cmHandle_t model, int edgeNum, idVec3 &start, idVec3 &end ) const = 0;
 	// Gets a polygon of a model.
 	virtual bool			GetModelPolygon( cmHandle_t model, int polygonNum, idFixedWinding &winding ) const = 0;
+	// Gets all polygons of a model with any of the contents.
+	virtual bool			GetModelPolygons( cmHandle_t model, int contentMask, idList<cmPolygonInfo_t> &polygons, idList<idVec3> &verts ) const = 0;
 
 	// Translates a trace model and reports the first collision if any.
 	virtual void			Translation( trace_t *results, const idVec3 &start, const idVec3 &end,

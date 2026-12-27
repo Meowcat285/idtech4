@@ -211,6 +211,7 @@ void idFieldReader::ReadField( scriptField_t &field, bool &replicated ) {
 	} types[] = {
 		{ "color",		FIELD_COLOR,	0 },
 		{ "choice",		FIELD_CHOICE,	-1 },
+		{ "flags",		FIELD_FLAGS,	-1 },
 		{ "entity",		FIELD_ENTITY,	0 },
 		{ "decl",		FIELD_DECL,		1 },
 		{ "model",		FIELD_MODEL,	0 },

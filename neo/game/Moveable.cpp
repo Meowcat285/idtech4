@@ -120,7 +120,8 @@ idMoveable::Spawn
 ================
 */
 void idMoveable::Spawn( void ) {
-	idTraceModel trm;
+	idList<idTraceModel> pieces;
+	idStr problems;
 	float density, friction, bouncyness, mass;
 	int clipShrink;
 	idStr clipModelName;
@@ -131,15 +132,20 @@ void idMoveable::Spawn( void ) {
 		clipModelName = spawnArgs.GetString( "model" );		// use the visual model
 	}
 
-	if ( !collisionModelManager->TrmFromModel( clipModelName, trm ) ) {
+	if ( !collisionModelManager->PiecesFromModel( clipModelName, pieces, problems ) ) {
 		gameLocal.Error( "idMoveable '%s': cannot load collision model %s", name.c_str(), clipModelName.c_str() );
 		return;
+	}
+	if ( problems.Length() ) {
+		gameLocal.Warning( "idMoveable '%s': the shape of '%s' has to be made of closed convex parts: %s", name.c_str(), clipModelName.c_str(), problems.c_str() );
 	}
 
 	// if the model should be shrinked
 	clipShrink = spawnArgs.GetInt( "clipshrink" );
 	if ( clipShrink != 0 ) {
-		trm.Shrink( clipShrink * CM_CLIP_EPSILON );
+		for ( int i = 0; i < pieces.Num(); i++ ) {
+			pieces[i].Shrink( clipShrink * CM_CLIP_EPSILON );
+		}
 	}
 
 	// get rigid body properties
@@ -175,7 +181,7 @@ void idMoveable::Spawn( void ) {
 	// setup the physics
 	physicsObj.SetSelf( this );
 	physicsObj.SetSimulated( true );
-	physicsObj.SetClipModel( new idClipModel( trm ), density );
+	physicsObj.SetClipModel( new idClipModel( pieces ), density );
 	physicsObj.GetClipModel()->SetMaterial( GetRenderModelMaterial() );
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );

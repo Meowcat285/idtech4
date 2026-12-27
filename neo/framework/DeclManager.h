@@ -42,7 +42,7 @@ class idFile;
 	All "small text" data types, like materials, sound shaders, fx files,
 	entity defs, etc. are managed uniformly, allowing reloading, purging,
 	listing, printing, etc. All "large text" data types that never have more
-	than one declaration in a given file, like maps, models, AAS files, etc.
+	than one declaration in a given file, like maps, models, navigation files, etc.
 	are not handled here.
 
 	A decl will never, ever go away once it is created. The manager is
@@ -79,6 +79,8 @@ typedef enum {
 	DECL_AF,
 	DECL_MODELEXPORT,
 	DECL_MAPDEF,
+	DECL_NAVIGATION,
+	DECL_ENVIRONMENT,
 	DECL_DAMAGE,
 
 	// new decl types can be added here
@@ -232,6 +234,21 @@ public:
 							// True if the decl uses the text of others, and that has changed since it was parsed.
 							// The manager then parses it again after it has loaded files
 	virtual bool			IsOutdated( void ) const { return false; }
+
+							// For subclasses whose decls can get settings from another one with the key "inherit".
+							// Adds the values that the block doesn't have from that decl, and from the one that that
+							// inherits from. Returns a checksum of their texts, or 0 if there are none
+	int						AddInherited( idDeclBlock &block, bool warn ) const;
+
+							// True if the texts of the others don't have this checksum anymore, see IsOutdated
+	bool					HasInheritedChanged( int checksum ) const;
+
+							// Gives the fields the inherited values as their defaults, see GetBlockFields
+	void					SetInheritedDefaults( idFieldList &fields ) const;
+
+							// Why others can't get settings from a decl of this type with this text, for a warning.
+							// NULL if they can
+	virtual const char *	WhyNotInheritable( const char *text, int textLength ) const { return NULL; }
 
 							// Frees any pointers held by the subclass. This may be called before
 							// any Parse(), so the constructor must have set sane values. The decl will be

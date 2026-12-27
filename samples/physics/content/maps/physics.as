@@ -59,6 +59,12 @@ class PhysicsMap : idWorldspawn {
 		Find( "playground/barrel_", 4, "/barrel" );
 		Find( "playground/box_", 4 );
 		Find( "chain/box" );
+		Find( "furniture/arch" );
+		Find( "furniture/arch_box" );
+		Find( "furniture/table" );
+		Find( "furniture/table_box" );
+		Find( "furniture/table_load" );
+		Find( "furniture/round_table" );
 		FindRagdolls( { "stairs/ragdoll", "pile/ragdoll_0", "pile/ragdoll_1", "pile/ragdoll_2" } );
 
 		@walker = cast<PhysicsWalker>( FindEntity( "patrol/walker" ) );

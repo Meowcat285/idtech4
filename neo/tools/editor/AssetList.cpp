@@ -81,7 +81,7 @@ True for files that compiling a map makes, and for backups
 ================
 */
 static bool IsHiddenFile( const QString &suffix ) {
-	return suffix == "proc" || suffix == "cm" || suffix == "lin" || suffix == "bak" || suffix.startsWith( "aas" );
+	return suffix == "proc" || suffix == "cm" || suffix == "lin" || suffix == "bak" || suffix.startsWith( "nav_" );
 }
 
 /*
