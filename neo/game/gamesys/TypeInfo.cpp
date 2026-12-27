@@ -1320,6 +1320,8 @@ void WriteGameState_f( const idCmdArgs &args ) {
 	idTypeInfoTools::WriteGameState( fileName );
 }
 
+static idCommand command_writeGameState( "writeGameState", WriteGameState_f, 0, "write game state" );
+
 /*
 ================
 CompareGameState_f
@@ -1365,6 +1367,8 @@ void TestSaveGame_f( const idCmdArgs &args ) {
 	}
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, "quit" );
 }
+
+static idCommand command_testSaveGame( "testSaveGame", TestSaveGame_f, CMD_FL_CHEAT, "test a save game for a level" );
 
 /*
 ================
@@ -1432,3 +1436,5 @@ void ListTypeInfo_f( const idCmdArgs &args ) {
 		common->Printf( "%-32s : %-32s %d\n", classTypeInfo[j].typeName, classTypeInfo[j].superType, classTypeInfo[j].size );
 	}
 }
+
+static idCommand command_listTypeInfo( "listTypeInfo", ListTypeInfo_f, 0, "list type info" );

@@ -65,6 +65,8 @@ static void Cmd_ListPrefabs_f( const idCmdArgs &args ) {
 	gameLocal.levelPrefabs.List( args.Argv( 1 ) );
 }
 
+static idCommand command_listPrefabs( "listPrefabs", Cmd_ListPrefabs_f, 0, "lists the prefabs in the level and if they are enabled" );
+
 /*
 ===================
 Cmd_SetPrefabEnabled_f
@@ -80,6 +82,9 @@ static void Cmd_SetPrefabEnabled_f( const idCmdArgs &args ) {
 	}
 	gameLocal.levelPrefabs.SetEnabled( args.Argv( 1 ), idStr::Icmp( args.Argv( 0 ), "enablePrefab" ) == 0 );
 }
+
+static idCommand command_enablePrefab( "enablePrefab", Cmd_SetPrefabEnabled_f, CMD_FL_CHEAT, "adds what is in a prefab of the level" );
+static idCommand command_disablePrefab( "disablePrefab", Cmd_SetPrefabEnabled_f, CMD_FL_CHEAT, "removes what is in a prefab of the level" );
 
 /*
 ===================
@@ -126,6 +131,8 @@ void Cmd_EntityList_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "...%d entities\n...%zd bytes of spawnargs\n", count, size );
 }
 
+static idCommand command_listEntities( "listEntities", Cmd_EntityList_f, CMD_FL_CHEAT, "lists game entities" );
+
 /*
 ===================
 Cmd_ActiveEntityList_f
@@ -148,6 +155,8 @@ void Cmd_ActiveEntityList_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "...%d active entities\n", count );
 }
 
+static idCommand command_listActiveEntities( "listActiveEntities", Cmd_ActiveEntityList_f, CMD_FL_CHEAT, "lists active game entities" );
+
 /*
 ===================
 Cmd_ListSpawnArgs_f
@@ -168,6 +177,8 @@ void Cmd_ListSpawnArgs_f( const idCmdArgs &args ) {
 		gameLocal.Printf( "\"%s\"  " S_COLOR_WHITE "\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
 	}
 }
+
+static idCommand command_listSpawnArgs( "listSpawnArgs", Cmd_ListSpawnArgs_f, CMD_FL_CHEAT, "list the spawn args of an entity", idGameLocal::ArgCompletion_EntityName );
 
 /*
 ==================
@@ -220,6 +231,8 @@ void Cmd_KillMonsters_f( const idCmdArgs &args ) {
 	KillEntities( args, idProjectile::Type );
 }
 
+static idCommand command_killMonsters( "killMonsters", Cmd_KillMonsters_f, CMD_FL_CHEAT, "removes all monsters" );
+
 /*
 ==================
 Cmd_KillMovables_f
@@ -233,6 +246,8 @@ void Cmd_KillMovables_f( const idCmdArgs &args ) {
 	}
 	KillEntities( args, idMoveable::Type );
 }
+
+static idCommand command_killMoveables( "killMoveables", Cmd_KillMovables_f, CMD_FL_CHEAT, "removes all moveables" );
 
 /*
 ==================
@@ -248,6 +263,8 @@ void Cmd_KillRagdolls_f( const idCmdArgs &args ) {
 	KillEntities( args, idAFEntity_Generic::Type );
 	KillEntities( args, idAFEntity_WithAttachedHead::Type );
 }
+
+static idCommand command_killRagdolls( "killRagdolls", Cmd_KillRagdolls_f, CMD_FL_CHEAT, "removes all ragdolls" );
 
 /*
 ==================
@@ -279,6 +296,8 @@ void Cmd_Give_f( const idCmdArgs &args ) {
 	player->GiveItem( args.Argv( 1 ), count );
 }
 
+static idCommand command_give( "give", Cmd_Give_f, CMD_FL_CHEAT, "gives one or more items" );
+
 /*
 ==================
 Cmd_CenterView_f
@@ -299,6 +318,8 @@ void Cmd_CenterView_f( const idCmdArgs &args ) {
 	ang.pitch = 0.0f;
 	player->SetViewAngles( ang );
 }
+
+static idCommand command_centerview( "centerview", Cmd_CenterView_f, 0, "centers the view" );
 
 /*
 ==================
@@ -329,6 +350,8 @@ void Cmd_God_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%s", msg );
 }
 
+static idCommand command_god( "god", Cmd_God_f, CMD_FL_CHEAT, "enables god mode" );
+
 /*
 ==================
 Cmd_Notarget_f
@@ -358,6 +381,8 @@ void Cmd_Notarget_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%s", msg );
 }
 
+static idCommand command_notarget( "notarget", Cmd_Notarget_f, CMD_FL_CHEAT, "disables the player as a target" );
+
 /*
 ==================
 Cmd_Noclip_f
@@ -383,6 +408,8 @@ void Cmd_Noclip_f( const idCmdArgs &args ) {
 
 	gameLocal.Printf( "%s", msg );
 }
+
+static idCommand command_noclip( "noclip", Cmd_Noclip_f, CMD_FL_CHEAT, "disables collision detection for the player" );
 
 /*
 =================
@@ -411,6 +438,8 @@ void Cmd_Kill_f( const idCmdArgs &args ) {
 	}
 	player->Kill();
 }
+
+static idCommand command_kill( "kill", Cmd_Kill_f, 0, "kills the player" );
 
 /*
 =================
@@ -441,6 +470,8 @@ void Cmd_PlayerModel_f( const idCmdArgs &args ) {
 	player->SpawnToPoint( pos, ang );
 }
 
+static idCommand command_playerModel( "playerModel", Cmd_PlayerModel_f, CMD_FL_CHEAT, "sets the given model on the player", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
+
 /*
 ==================
 Cmd_Kick_f
@@ -467,6 +498,8 @@ static void Cmd_Kick_f( const idCmdArgs &args ) {
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "kick %d\n", player->entityNumber ) );
 }
 
+static idCommand command_gameKick( "gameKick", Cmd_Kick_f, 0, "same as kick, but recognizes player names" );
+
 /*
 ==================
 Cmd_GetViewpos_f
@@ -490,6 +523,9 @@ void Cmd_GetViewpos_f( const idCmdArgs &args ) {
 		gameLocal.Printf( "(%s) %.1f\n", origin.ToString(), axis[0].ToYaw() );
 	}
 }
+
+static idCommand command_where( "where", Cmd_GetViewpos_f, CMD_FL_CHEAT, "prints the current view position" );
+static idCommand command_getviewpos( "getviewpos", Cmd_GetViewpos_f, CMD_FL_CHEAT, "prints the current view position" );
 
 /*
 =================
@@ -525,6 +561,8 @@ void Cmd_SetViewpos_f( const idCmdArgs &args ) {
 	player->Teleport( origin, angles, NULL );
 }
 
+static idCommand command_setviewpos( "setviewpos", Cmd_SetViewpos_f, CMD_FL_CHEAT, "sets the current view position" );
+
 /*
 =================
 Cmd_Teleport_f
@@ -559,6 +597,8 @@ void Cmd_Teleport_f( const idCmdArgs &args ) {
 	player->Teleport( origin, angles, ent );
 }
 
+static idCommand command_teleport( "teleport", Cmd_Teleport_f, CMD_FL_CHEAT, "teleports the player to an entity location", idGameLocal::ArgCompletion_EntityName );
+
 /*
 =================
 Cmd_Trigger_f
@@ -590,6 +630,8 @@ void Cmd_Trigger_f( const idCmdArgs &args ) {
 	ent->ProcessEvent( &EV_Activate, player );
 	ent->TriggerGuis();
 }
+
+static idCommand command_trigger( "trigger", Cmd_Trigger_f, CMD_FL_CHEAT, "triggers an entity", idGameLocal::ArgCompletion_EntityName );
 
 /*
 ===================
@@ -650,6 +692,8 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%d fields\n", fields.Num() );
 }
 
+static idCommand command_listFields( "listFields", Cmd_ListFields_f, 0, "lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+
 /*
 ===================
 Cmd_Spawn_f
@@ -693,6 +737,8 @@ void Cmd_Spawn_f( const idCmdArgs &args ) {
 	gameLocal.SpawnEntityDef( dict );
 }
 
+static idCommand command_spawn( "spawn", Cmd_Spawn_f, CMD_FL_CHEAT, "spawns a game entity", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+
 /*
 ==================
 Cmd_Damage_f
@@ -717,6 +763,8 @@ void Cmd_Damage_f( const idCmdArgs &args ) {
 
 	ent->Damage( gameLocal.world, gameLocal.world, idVec3( 0, 0, 1 ), "moverCrush", atoi( args.Argv( 2 ) ), INVALID_JOINT );
 }
+
+static idCommand command_damage( "damage", Cmd_Damage_f, CMD_FL_CHEAT, "apply damage to an entity", idGameLocal::ArgCompletion_EntityName );
 
 
 /*
@@ -743,6 +791,8 @@ void Cmd_Remove_f( const idCmdArgs &args ) {
 
 	delete ent;
 }
+
+static idCommand command_remove( "remove", Cmd_Remove_f, CMD_FL_CHEAT, "removes an entity", idGameLocal::ArgCompletion_EntityName );
 
 /*
 ===================
@@ -803,6 +853,8 @@ void Cmd_TestLight_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "Created new light\n");
 }
 
+static idCommand command_testLight( "testLight", Cmd_TestLight_f, CMD_FL_CHEAT, "tests a light" );
+
 /*
 ===================
 Cmd_TestPointLight_f
@@ -850,6 +902,8 @@ void Cmd_TestPointLight_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "Created new point light\n");
 }
 
+static idCommand command_testPointLight( "testPointLight", Cmd_TestPointLight_f, CMD_FL_CHEAT, "tests a point light" );
+
 /*
 ==================
 Cmd_PopLight_f
@@ -896,6 +950,8 @@ void Cmd_PopLight_f( const idCmdArgs &args ) {
 
 }
 
+static idCommand command_popLight( "popLight", Cmd_PopLight_f, CMD_FL_CHEAT, "removes the last created light" );
+
 /*
 ====================
 Cmd_ClearLights_f
@@ -927,6 +983,8 @@ void Cmd_ClearLights_f( const idCmdArgs &args ) {
 		delete light;
 	}
 }
+
+static idCommand command_clearLights( "clearLights", Cmd_ClearLights_f, CMD_FL_CHEAT, "clears all lights" );
 
 /*
 ==================
@@ -963,6 +1021,8 @@ void Cmd_TestFx_f( const idCmdArgs &args ) {
 	dict.Set( "fx", name );
 	gameLocal.testFx = ( idEntityFx * )gameLocal.SpawnEntityType( idEntityFx::Type, &dict );
 }
+
+static idCommand command_testFx( "testFx", Cmd_TestFx_f, CMD_FL_CHEAT, "tests an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
 
 #define MAX_DEBUGLINES	128
 
@@ -1020,6 +1080,9 @@ static void Cmd_AddDebugLine_f( const idCmdArgs &args ) {
 	debugLines[i].color = Cmd_GetFloatArg( args, argNum );
 }
 
+static idCommand command_addline( "addline", Cmd_AddDebugLine_f, CMD_FL_CHEAT, "adds a debug line" );
+static idCommand command_addarrow( "addarrow", Cmd_AddDebugLine_f, CMD_FL_CHEAT, "adds a debug arrow" );
+
 /*
 ==================
 Cmd_RemoveDebugLine_f
@@ -1053,6 +1116,8 @@ static void Cmd_RemoveDebugLine_f( const idCmdArgs &args ) {
 	debugLines[i].used = false;
 }
 
+static idCommand command_removeline( "removeline", Cmd_RemoveDebugLine_f, CMD_FL_CHEAT, "removes a debug line" );
+
 /*
 ==================
 Cmd_BlinkDebugLine_f
@@ -1085,6 +1150,8 @@ static void Cmd_BlinkDebugLine_f( const idCmdArgs &args ) {
 	}
 	debugLines[i].blink = !debugLines[i].blink;
 }
+
+static idCommand command_blinkline( "blinkline", Cmd_BlinkDebugLine_f, CMD_FL_CHEAT, "blinks a debug line" );
 
 /*
 ==================
@@ -1133,6 +1200,8 @@ static void Cmd_ListDebugLines_f( const idCmdArgs &args ) {
 		gameLocal.Printf( "no debug lines\n" );
 	}
 }
+
+static idCommand command_listLines( "listLines", Cmd_ListDebugLines_f, CMD_FL_CHEAT, "lists all debug lines" );
 
 /*
 ==================
@@ -1184,6 +1253,8 @@ static void Cmd_ListCollisionModels_f( const idCmdArgs &args ) {
 	collisionModelManager->ListModels();
 }
 
+static idCommand command_listCollisionModels( "listCollisionModels", Cmd_ListCollisionModels_f, 0, "lists collision models" );
+
 /*
 ==================
 Cmd_CollisionModelInfo_f
@@ -1210,6 +1281,8 @@ static void Cmd_CollisionModelInfo_f( const idCmdArgs &args ) {
 	}
 }
 
+static idCommand command_collisionModelInfo( "collisionModelInfo", Cmd_CollisionModelInfo_f, 0, "shows collision model info" );
+
 /*
 ==================
 Cmd_ReloadAnims_f
@@ -1224,6 +1297,8 @@ static void Cmd_ReloadAnims_f( const idCmdArgs &args ) {
 
 	animationLib.ReloadAnims();
 }
+
+static idCommand command_reloadanims( "reloadanims", Cmd_ReloadAnims_f, CMD_FL_CHEAT, "reloads animations" );
 
 /*
 ==================
@@ -1276,6 +1351,8 @@ static void Cmd_ListAnims_f( const idCmdArgs &args ) {
 	}
 }
 
+static idCommand command_listAnims( "listAnims", Cmd_ListAnims_f, 0, "lists all animations" );
+
 /*
 ==================
 Cmd_NavStats_f
@@ -1290,6 +1367,8 @@ static void Cmd_NavStats_f( const idCmdArgs &args ) {
 		}
 	}
 }
+
+static idCommand command_navStats( "navStats", Cmd_NavStats_f, 0, "shows the size of the navigation meshes" );
 
 /*
 ==================
@@ -1329,6 +1408,8 @@ static void Cmd_TestDamage_f( const idCmdArgs &args ) {
 	player->health = player->maxHealth;
 }
 
+static idCommand command_testDamage( "testDamage", Cmd_TestDamage_f, CMD_FL_CHEAT, "hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );
+
 /*
 ==================
 Cmd_TestBoneFx_f
@@ -1353,6 +1434,8 @@ static void Cmd_TestBoneFx_f( const idCmdArgs &args ) {
 
 	player->StartFxOnBone( fx, bone );
 }
+
+static idCommand command_testBoneFx( "testBoneFx", Cmd_TestBoneFx_f, CMD_FL_CHEAT, "tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
 
 /*
 ==================
@@ -1412,6 +1495,8 @@ static void Cmd_SaveSelected_f( const idCmdArgs &args ) {
 	mapFile->Write();
 }
 
+static idCommand command_saveSelected( "saveSelected", Cmd_SaveSelected_f, CMD_FL_CHEAT, "saves the selected entity to the level" );
+
 /*
 ==================
 Cmd_DeleteSelected_f
@@ -1429,6 +1514,8 @@ static void Cmd_DeleteSelected_f( const idCmdArgs &args ) {
 		player->dragEntity.DeleteSelected();
 	}
 }
+
+static idCommand command_deleteSelected( "deleteSelected", Cmd_DeleteSelected_f, CMD_FL_CHEAT, "deletes selected entity" );
 
 /*
 ==================
@@ -1503,6 +1590,8 @@ static void Cmd_SaveMoveables_f( const idCmdArgs &args ) {
 	mapFile->Write();
 }
 
+static idCommand command_saveMoveables( "saveMoveables", Cmd_SaveMoveables_f, CMD_FL_CHEAT, "save all moveables to the level" );
+
 /*
 ==================
 Cmd_SaveRagdolls_f
@@ -1566,6 +1655,8 @@ static void Cmd_SaveRagdolls_f( const idCmdArgs &args ) {
 	mapFile->Write();
 }
 
+static idCommand command_saveRagdolls( "saveRagdolls", Cmd_SaveRagdolls_f, CMD_FL_CHEAT, "save all ragdoll poses to the level" );
+
 /*
 ==================
 Cmd_BindRagdoll_f
@@ -1583,6 +1674,8 @@ static void Cmd_BindRagdoll_f( const idCmdArgs &args ) {
 		player->dragEntity.BindSelected();
 	}
 }
+
+static idCommand command_bindRagdoll( "bindRagdoll", Cmd_BindRagdoll_f, CMD_FL_CHEAT, "binds ragdoll at the current drag position" );
 
 /*
 ==================
@@ -1602,6 +1695,8 @@ static void Cmd_UnbindRagdoll_f( const idCmdArgs &args ) {
 	}
 }
 
+static idCommand command_unbindRagdoll( "unbindRagdoll", Cmd_UnbindRagdoll_f, CMD_FL_CHEAT, "unbinds the selected ragdoll" );
+
 /*
 ==================
 Cmd_GameError_f
@@ -1610,6 +1705,8 @@ Cmd_GameError_f
 static void Cmd_GameError_f( const idCmdArgs &args ) {
 	gameLocal.Error( "game error" );
 }
+
+static idCommand command_gameError( "gameError", Cmd_GameError_f, CMD_FL_CHEAT, "causes a game error" );
 
 /*
 ==================
@@ -1662,6 +1759,8 @@ static void Cmd_SaveLights_f( const idCmdArgs &args ) {
 	mapFile->Write();
 }
 
+static idCommand command_saveLights( "saveLights", Cmd_SaveLights_f, CMD_FL_CHEAT, "saves all lights to the level" );
+
 
 /*
 ==================
@@ -1709,6 +1808,8 @@ static void Cmd_SaveParticles_f( const idCmdArgs &args ) {
 	mapFile->Write();
 }
 
+static idCommand command_saveParticles( "saveParticles", Cmd_SaveParticles_f, CMD_FL_CHEAT, "saves all particles to the level" );
+
 
 /*
 ==================
@@ -1722,6 +1823,8 @@ static void Cmd_TestSave_f( const idCmdArgs &args ) {
 	gameLocal.SaveGame( f );
 	fileSystem->CloseFile( f );
 }
+
+static idCommand command_testSave( "testSave", Cmd_TestSave_f, CMD_FL_CHEAT, "writes out a test savegame" );
 
 /*
 ==================
@@ -1767,6 +1870,8 @@ static void Cmd_RecordViewNotes_f( const idCmdArgs &args ) {
 	player->hud->HandleNamedEvent( "showViewComments" );
 }
 
+static idCommand command_recordViewNotes( "recordViewNotes", Cmd_RecordViewNotes_f, CMD_FL_CHEAT, "record the current view position with notes" );
+
 /*
 ==================
 Cmd_CloseViewNotes_f
@@ -1782,6 +1887,8 @@ static void Cmd_CloseViewNotes_f( const idCmdArgs &args ) {
 	player->hud->SetStateString( "viewcomments", "" );
 	player->hud->HandleNamedEvent( "hideViewComments" );
 }
+
+static idCommand command_closeViewNotes( "closeViewNotes", Cmd_CloseViewNotes_f, CMD_FL_CHEAT, "close the view showing any notes for this map" );
 
 /*
 ==================
@@ -1829,6 +1936,8 @@ static void Cmd_ShowViewNotes_f( const idCmdArgs &args ) {
 		return;
 	}
 }
+
+static idCommand command_showViewNotes( "showViewNotes", Cmd_ShowViewNotes_f, CMD_FL_CHEAT, "show any view notes for the current map, successive calls will cycle to the next note" );
 
 /*
 =================
@@ -1990,6 +2099,8 @@ void Cmd_NextGUI_f( const idCmdArgs &args ) {
 	player->Teleport( origin, angles, NULL );
 }
 
+static idCommand command_nextGUI( "nextGUI", Cmd_NextGUI_f, CMD_FL_CHEAT, "teleport the player to the next func_static with a gui" );
+
 /*
 ===============
 Cmd_TestId_f
@@ -2013,6 +2124,38 @@ void Cmd_TestId_f( const idCmdArgs &args ) {
 	common->Printf( "%s\n", common->GetLanguageDict()->GetString( id ) );
 }
 
+static idCommand command_testid( "testid", Cmd_TestId_f, CMD_FL_CHEAT, "output the string for the specified id." );
+
+const idCommand *idCommand::first = NULL;
+
+/*
+=================
+idCommand::idCommand
+=================
+*/
+idCommand::idCommand( const char *name, cmdFunction_t function, int flags, const char *description, argCompletion_t argCompletion ) {
+	this->name			= name;
+	this->function		= function;
+	this->flags			= flags;
+	this->description	= description;
+	this->argCompletion	= argCompletion;
+	next				= first;
+	first				= this;
+}
+
+/*
+=================
+idCommand::Register
+=================
+*/
+void idCommand::Register( void ) {
+	const idCommand *command;
+
+	for( command = first; command; command = command->next ) {
+		cmdSystem->AddCommand( command->name, command->function, command->flags | CMD_FL_GAME, command->description, command->argCompletion );
+	}
+}
+
 /*
 =================
 idGameLocal::InitConsoleCommands
@@ -2022,95 +2165,7 @@ so it can perform tab completion
 =================
 */
 void idGameLocal::InitConsoleCommands( void ) {
-	cmdSystem->AddCommand( "listTypeInfo",			ListTypeInfo_f,				CMD_FL_GAME,				"list type info" );
-	cmdSystem->AddCommand( "writeGameState",		WriteGameState_f,			CMD_FL_GAME,				"write game state" );
-	cmdSystem->AddCommand( "testSaveGame",			TestSaveGame_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"test a save game for a level" );
-	cmdSystem->AddCommand( "game_memory",			idClass::DisplayInfo_f,		CMD_FL_GAME,				"displays game class info" );
-	cmdSystem->AddCommand( "listClasses",			idClass::ListClasses_f,		CMD_FL_GAME,				"lists game classes" );
-	cmdSystem->AddCommand( "reloadScripts",			idScriptSystem::ReloadScripts_f, CMD_FL_GAME|CMD_FL_CHEAT,	"compiles the AngelScript files again and goes on with them" );
-	cmdSystem->AddCommand( "scriptExec",			idScriptSystem::ScriptExec_f, CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of AngelScript" );
-	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
-	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
-	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
-	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
-	cmdSystem->AddCommand( "listPrefabs",			Cmd_ListPrefabs_f,			CMD_FL_GAME,				"lists the prefabs in the level and if they are enabled" );
-	cmdSystem->AddCommand( "enablePrefab",			Cmd_SetPrefabEnabled_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"adds what is in a prefab of the level" );
-	cmdSystem->AddCommand( "disablePrefab",			Cmd_SetPrefabEnabled_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"removes what is in a prefab of the level" );
-	cmdSystem->AddCommand( "listEntities",			Cmd_EntityList_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"lists game entities" );
-	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );
-	cmdSystem->AddCommand( "listMonsters",			idAI::List_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"lists monsters" );
-	cmdSystem->AddCommand( "listSpawnArgs",			Cmd_ListSpawnArgs_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"list the spawn args of an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "gameKick",				Cmd_Kick_f,					CMD_FL_GAME,				"same as kick, but recognizes player names" );
-	cmdSystem->AddCommand( "give",					Cmd_Give_f,					CMD_FL_GAME|CMD_FL_CHEAT,	"gives one or more items" );
-	cmdSystem->AddCommand( "centerview",			Cmd_CenterView_f,			CMD_FL_GAME,				"centers the view" );
-	cmdSystem->AddCommand( "god",					Cmd_God_f,					CMD_FL_GAME|CMD_FL_CHEAT,	"enables god mode" );
-	cmdSystem->AddCommand( "notarget",				Cmd_Notarget_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables the player as a target" );
-	cmdSystem->AddCommand( "noclip",				Cmd_Noclip_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"disables collision detection for the player" );
-	cmdSystem->AddCommand( "kill",					Cmd_Kill_f,					CMD_FL_GAME,				"kills the player" );
-	cmdSystem->AddCommand( "where",					Cmd_GetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"prints the current view position" );
-	cmdSystem->AddCommand( "getviewpos",			Cmd_GetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"prints the current view position" );
-	cmdSystem->AddCommand( "setviewpos",			Cmd_SetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"sets the current view position" );
-	cmdSystem->AddCommand( "teleport",				Cmd_Teleport_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"teleports the player to an entity location", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "trigger",				Cmd_Trigger_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"triggers an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "spawn",					Cmd_Spawn_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"spawns a game entity", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
-	cmdSystem->AddCommand( "damage",				Cmd_Damage_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"apply damage to an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "remove",				Cmd_Remove_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "killMonsters",			Cmd_KillMonsters_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all monsters" );
-	cmdSystem->AddCommand( "killMoveables",			Cmd_KillMovables_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all moveables" );
-	cmdSystem->AddCommand( "killRagdolls",			Cmd_KillRagdolls_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all ragdolls" );
-	cmdSystem->AddCommand( "addline",				Cmd_AddDebugLine_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"adds a debug line" );
-	cmdSystem->AddCommand( "addarrow",				Cmd_AddDebugLine_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"adds a debug arrow" );
-	cmdSystem->AddCommand( "removeline",			Cmd_RemoveDebugLine_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"removes a debug line" );
-	cmdSystem->AddCommand( "blinkline",				Cmd_BlinkDebugLine_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"blinks a debug line" );
-	cmdSystem->AddCommand( "listLines",				Cmd_ListDebugLines_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists all debug lines" );
-	cmdSystem->AddCommand( "playerModel",			Cmd_PlayerModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"sets the given model on the player", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
-	cmdSystem->AddCommand( "testFx",				Cmd_TestFx_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
-	cmdSystem->AddCommand( "testBoneFx",			Cmd_TestBoneFx_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
-	cmdSystem->AddCommand( "testLight",				Cmd_TestLight_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a light" );
-	cmdSystem->AddCommand( "testPointLight",		Cmd_TestPointLight_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"tests a point light" );
-	cmdSystem->AddCommand( "popLight",				Cmd_PopLight_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes the last created light" );
-	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
-	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
-	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );
-	cmdSystem->AddCommand( "testShaderParm",		idTestModel::TestShaderParm_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"sets a shaderParm on an existing testModel" );
-	cmdSystem->AddCommand( "keepTestModel",			idTestModel::KeepTestModel_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"keeps the last test model in the game" );
-	cmdSystem->AddCommand( "testAnim",				idTestModel::TestAnim_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests an animation", idTestModel::ArgCompletion_TestAnim );
-	cmdSystem->AddCommand( "testParticleStopTime",	idTestModel::TestParticleStopTime_f,CMD_FL_GAME|CMD_FL_CHEAT,	"tests particle stop time on a test model" );
-	cmdSystem->AddCommand( "nextAnim",				idTestModel::TestModelNextAnim_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows next animation on test model" );
-	cmdSystem->AddCommand( "prevAnim",				idTestModel::TestModelPrevAnim_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows previous animation on test model" );
-	cmdSystem->AddCommand( "nextFrame",				idTestModel::TestModelNextFrame_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows next animation frame on test model" );
-	cmdSystem->AddCommand( "prevFrame",				idTestModel::TestModelPrevFrame_f,	CMD_FL_GAME|CMD_FL_CHEAT,	"shows previous animation frame on test model" );
-	cmdSystem->AddCommand( "testBlend",				idTestModel::TestBlend_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests animation blending" );
-	cmdSystem->AddCommand( "listCollisionModels",	Cmd_ListCollisionModels_f,	CMD_FL_GAME,				"lists collision models" );
-	cmdSystem->AddCommand( "collisionModelInfo",	Cmd_CollisionModelInfo_f,	CMD_FL_GAME,				"shows collision model info" );
-	cmdSystem->AddCommand( "reloadanims",			Cmd_ReloadAnims_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"reloads animations" );
-	cmdSystem->AddCommand( "listFrameCommands",		idFrameCommand::ListFrameCommands_f, CMD_FL_GAME,		"lists what the frames of an animation can do" );
-	cmdSystem->AddCommand( "listAnims",				Cmd_ListAnims_f,			CMD_FL_GAME,				"lists all animations" );
-	cmdSystem->AddCommand( "navStats",				Cmd_NavStats_f,				CMD_FL_GAME,				"shows the size of the navigation meshes" );
-	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );
-	cmdSystem->AddCommand( "saveSelected",			Cmd_SaveSelected_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves the selected entity to the level" );
-	cmdSystem->AddCommand( "deleteSelected",		Cmd_DeleteSelected_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"deletes selected entity" );
-	cmdSystem->AddCommand( "saveMoveables",			Cmd_SaveMoveables_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"save all moveables to the level" );
-	cmdSystem->AddCommand( "saveRagdolls",			Cmd_SaveRagdolls_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"save all ragdoll poses to the level" );
-	cmdSystem->AddCommand( "bindRagdoll",			Cmd_BindRagdoll_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"binds ragdoll at the current drag position" );
-	cmdSystem->AddCommand( "unbindRagdoll",			Cmd_UnbindRagdoll_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"unbinds the selected ragdoll" );
-	cmdSystem->AddCommand( "saveLights",			Cmd_SaveLights_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves all lights to the level" );
-	cmdSystem->AddCommand( "saveParticles",			Cmd_SaveParticles_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"saves all particles to the level" );
-	cmdSystem->AddCommand( "clearLights",			Cmd_ClearLights_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"clears all lights" );
-	cmdSystem->AddCommand( "gameError",				Cmd_GameError_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"causes a game error" );
-
-	cmdSystem->AddCommand( "recordViewNotes",		Cmd_RecordViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"record the current view position with notes" );
-	cmdSystem->AddCommand( "showViewNotes",			Cmd_ShowViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"show any view notes for the current map, successive calls will cycle to the next note" );
-	cmdSystem->AddCommand( "closeViewNotes",		Cmd_CloseViewNotes_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"close the view showing any notes for this map" );
-
-
-	// multiplayer server commands
-	cmdSystem->AddCommand( "serverMapRestart",		idGameLocal::MapRestart_f,	CMD_FL_GAME,				"restart the current game" );
-	cmdSystem->AddCommand( "serverNextMap",			idGameLocal::NextMap_f,		CMD_FL_GAME,				"change to the next map" );
-
-	// localization help commands
-	cmdSystem->AddCommand( "nextGUI",				Cmd_NextGUI_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"teleport the player to the next func_static with a gui" );
-	cmdSystem->AddCommand( "testid",				Cmd_TestId_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"output the string for the specified id." );
+	idCommand::Register();
 }
 
 /*

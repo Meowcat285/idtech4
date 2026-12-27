@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Game.h"
 #include "ui/UserInterface.h"
 
+#include "gamesys/SysCmds.h"
 #include "gamesys/SaveGame.h"
 #include "physics/Clip.h"
 #include "physics/Push.h"

@@ -1873,6 +1873,8 @@ void idScriptSystem::ScriptExec_f( const idCmdArgs &args ) {
 	}
 }
 
+static idCommand command_scriptExec( "scriptExec", idScriptSystem::ScriptExec_f, CMD_FL_CHEAT, "executes a line of AngelScript" );
+
 /*
 ================
 idScriptSystem::ListScriptThreads_f
@@ -1888,6 +1890,8 @@ void idScriptSystem::ListScriptThreads_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%d script threads\n", threads.Num() );
 }
 
+static idCommand command_listScriptThreads( "listScriptThreads", idScriptSystem::ListScriptThreads_f, 0, "lists the threads of AngelScript code" );
+
 /*
 ================
 idScriptSystem::ListScriptClasses_f
@@ -1902,6 +1906,8 @@ void idScriptSystem::ListScriptClasses_f( const idCmdArgs &args ) {
 	}
 	gameLocal.Printf( "%d script classes\n", classes.Num() );
 }
+
+static idCommand command_listScriptClasses( "listScriptClasses", idScriptSystem::ListScriptClasses_f, 0, "lists the entity classes that are written in AngelScript" );
 
 /*
 ================
@@ -1926,6 +1932,8 @@ void idScriptSystem::ReloadScripts_f( const idCmdArgs &args ) {
 	}
 	gameLocal.scriptSystem.Reload();
 }
+
+static idCommand command_reloadScripts( "reloadScripts", idScriptSystem::ReloadScripts_f, CMD_FL_CHEAT, "compiles the AngelScript files again and goes on with them" );
 
 /*
 ================
@@ -2019,3 +2027,5 @@ void idScriptSystem::WriteScriptApi_f( const idCmdArgs &args ) {
 	fileSystem->WriteFile( fileName, text.c_str(), text.Length(), "fs_savepath" );
 	gameLocal.Printf( "wrote %s\n", fileSystem->RelativePathToOSPath( fileName, "fs_savepath" ) );
 }
+
+static idCommand command_writeScriptApi( "writeScriptApi", idScriptSystem::WriteScriptApi_f, 0, "writes a list of everything that scripts can use to a text file" );

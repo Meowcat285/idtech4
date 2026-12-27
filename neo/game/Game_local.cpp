@@ -1036,6 +1036,8 @@ void idGameLocal::MapRestart_f( const idCmdArgs &args ) {
 	gameLocal.MapRestart( );
 }
 
+static idCommand command_serverMapRestart( "serverMapRestart", idGameLocal::MapRestart_f, 0, "restart the current game" );
+
 /*
 ===================
 idGameLocal::NextMap
@@ -1081,6 +1083,8 @@ void idGameLocal::NextMap_f( const idCmdArgs &args ) {
 	// next map was either voted for or triggered by a server command - always restart
 	gameLocal.MapRestart( );
 }
+
+static idCommand command_serverNextMap( "serverNextMap", idGameLocal::NextMap_f, 0, "change to the next map" );
 
 /*
 ===================

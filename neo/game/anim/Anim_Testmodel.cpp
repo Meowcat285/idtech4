@@ -629,6 +629,8 @@ void idTestModel::KeepTestModel_f( const idCmdArgs &args ) {
 	gameLocal.testmodel = NULL;
 }
 
+static idCommand command_keepTestModel( "keepTestModel", idTestModel::KeepTestModel_f, CMD_FL_CHEAT, "keeps the last test model in the game" );
+
 /*
 =================
 idTestModel::TestSkin_f
@@ -662,6 +664,8 @@ void idTestModel::TestSkin_f( const idCmdArgs &args ) {
 	name = args.Argv( 1 );
 	gameLocal.testmodel->SetSkin( declManager->FindSkin( name ) );
 }
+
+static idCommand command_testSkin( "testSkin", idTestModel::TestSkin_f, CMD_FL_CHEAT, "tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );
 
 /*
 =================
@@ -707,6 +711,8 @@ void idTestModel::TestShaderParm_f( const idCmdArgs &args ) {
 
 	gameLocal.testmodel->SetShaderParm( parm, value );
 }
+
+static idCommand command_testShaderParm( "testShaderParm", idTestModel::TestShaderParm_f, CMD_FL_CHEAT, "sets a shaderParm on an existing testModel" );
 
 /*
 =================
@@ -769,6 +775,8 @@ void idTestModel::TestModel_f( const idCmdArgs &args ) {
 	gameLocal.testmodel->renderEntity.shaderParms[SHADERPARM_TIMEOFFSET] = -MS2SEC( gameLocal.time );
 }
 
+static idCommand command_testModel( "testModel", idTestModel::TestModel_f, CMD_FL_CHEAT, "tests a model", idTestModel::ArgCompletion_TestModel );
+
 /*
 =====================
 idTestModel::ArgCompletion_TestModel
@@ -803,6 +811,8 @@ void idTestModel::TestParticleStopTime_f( const idCmdArgs &args ) {
 	gameLocal.testmodel->UpdateVisuals();
 }
 
+static idCommand command_testParticleStopTime( "testParticleStopTime", idTestModel::TestParticleStopTime_f, CMD_FL_CHEAT, "tests particle stop time on a test model" );
+
 /*
 =====================
 idTestModel::TestAnim_f
@@ -816,6 +826,8 @@ void idTestModel::TestAnim_f( const idCmdArgs &args ) {
 
 	gameLocal.testmodel->TestAnim( args );
 }
+
+static idCommand command_testAnim( "testAnim", idTestModel::TestAnim_f, CMD_FL_CHEAT, "tests an animation", idTestModel::ArgCompletion_TestAnim );
 
 
 /*
@@ -846,6 +858,8 @@ void idTestModel::TestBlend_f( const idCmdArgs &args ) {
 	gameLocal.testmodel->BlendAnim( args );
 }
 
+static idCommand command_testBlend( "testBlend", idTestModel::TestBlend_f, CMD_FL_CHEAT, "tests animation blending" );
+
 /*
 =====================
 idTestModel::TestModelNextAnim_f
@@ -859,6 +873,8 @@ void idTestModel::TestModelNextAnim_f( const idCmdArgs &args ) {
 
 	gameLocal.testmodel->NextAnim( args );
 }
+
+static idCommand command_nextAnim( "nextAnim", idTestModel::TestModelNextAnim_f, CMD_FL_CHEAT, "shows next animation on test model" );
 
 /*
 =====================
@@ -874,6 +890,8 @@ void idTestModel::TestModelPrevAnim_f( const idCmdArgs &args ) {
 	gameLocal.testmodel->PrevAnim( args );
 }
 
+static idCommand command_prevAnim( "prevAnim", idTestModel::TestModelPrevAnim_f, CMD_FL_CHEAT, "shows previous animation on test model" );
+
 /*
 =====================
 idTestModel::TestModelNextFrame_f
@@ -888,6 +906,8 @@ void idTestModel::TestModelNextFrame_f( const idCmdArgs &args ) {
 	gameLocal.testmodel->NextFrame( args );
 }
 
+static idCommand command_nextFrame( "nextFrame", idTestModel::TestModelNextFrame_f, CMD_FL_CHEAT, "shows next animation frame on test model" );
+
 /*
 =====================
 idTestModel::TestModelPrevFrame_f
@@ -901,3 +921,5 @@ void idTestModel::TestModelPrevFrame_f( const idCmdArgs &args ) {
 
 	gameLocal.testmodel->PrevFrame( args );
 }
+
+static idCommand command_prevFrame( "prevFrame", idTestModel::TestModelPrevFrame_f, CMD_FL_CHEAT, "shows previous animation frame on test model" );

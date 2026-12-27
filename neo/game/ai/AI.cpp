@@ -1028,6 +1028,8 @@ void idAI::List_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "...%d monsters\n", count );
 }
 
+static idCommand command_listMonsters( "listMonsters", idAI::List_f, CMD_FL_CHEAT, "lists monsters" );
+
 /*
 ================
 idAI::DormantBegin

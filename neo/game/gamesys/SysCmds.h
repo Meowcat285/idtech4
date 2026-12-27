@@ -29,6 +29,42 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SYS_CMDS_H__
 #define __SYS_CMDS_H__
 
+#include "framework/CmdSystem.h"
+
+/*
+===============================================================================
+
+	Console commands of the game
+
+	They are static objects next to their function, like cvars:
+
+		static idCommand command_god( "god", Cmd_God_f, CMD_FL_CHEAT, "enables god mode" );
+
+	All of them have CMD_FL_GAME too. They exist as long as the game library is
+	loaded.
+
+===============================================================================
+*/
+
+class idCommand {
+public:
+							// the texts have to be static
+							idCommand( const char *name, cmdFunction_t function, int flags, const char *description, argCompletion_t argCompletion = NULL );
+
+							// adds all commands to the command system
+	static void				Register( void );
+
+private:
+	const char *			name;
+	cmdFunction_t			function;
+	int						flags;
+	const char *			description;
+	argCompletion_t			argCompletion;
+	const idCommand *		next;
+
+	static const idCommand *first;
+};
+
 void	D_DrawDebugLines( void );
 
 #endif /* !__SYS_CMDS_H__ */
