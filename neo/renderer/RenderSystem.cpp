@@ -317,16 +317,15 @@ DrawStretchPic
 =============
 */
 void idRenderSystemLocal::DrawStretchPic( const idDrawVert *verts, const glIndex_t *indexes, int vertCount, int indexCount, const idMaterial *material,
-									   bool clip, float min_x, float min_y, float max_x, float max_y ) {
-	guiModel->DrawStretchPic( verts, indexes, vertCount, indexCount, material,
-		clip, min_x, min_y, max_x, max_y );
+									   bool clip ) {
+	guiModel->DrawStretchPic( verts, indexes, vertCount, indexCount, material, clip );
 }
 
 /*
 =============
 DrawStretchPic
 
-x/y/w/h are in the 0,0 to 640,480 range
+x/y/w/h are in the 0,0 to GetVirtualWidth(),GetVirtualHeight() range
 =============
 */
 void idRenderSystemLocal::DrawStretchPic( float x, float y, float w, float h, float s1, float t1, float s2, float t2, const idMaterial *material ) {
@@ -337,7 +336,7 @@ void idRenderSystemLocal::DrawStretchPic( float x, float y, float w, float h, fl
 =============
 DrawStretchTri
 
-x/y/w/h are in the 0,0 to 640,480 range
+x/y/w/h are in the 0,0 to GetVirtualWidth(),GetVirtualHeight() range
 =============
 */
 void idRenderSystemLocal::DrawStretchTri( idVec2 p1, idVec2 p2, idVec2 p3, idVec2 t1, idVec2 t2, idVec2 t3, const idMaterial *material ) {
@@ -405,7 +404,7 @@ idRenderSystemLocal::DrawSmallString[Color]
 Draws a multi-colored string with a drop shadow, optionally forcing
 to a fixed color.
 
-Coordinates are at 640 by 480 virtual resolution
+Coordinates are at GetVirtualWidth() by GetVirtualHeight() virtual resolution
 ==================
 */
 void idRenderSystemLocal::DrawSmallStringExt( int x, int y, const char *string, const idVec4 &setColor, bool forceColor, const idMaterial *material ) {
@@ -478,7 +477,7 @@ idRenderSystemLocal::DrawBigString[Color]
 Draws a multi-colored string with a drop shadow, optionally forcing
 to a fixed color.
 
-Coordinates are at 640 by 480 virtual resolution
+Coordinates are at GetVirtualWidth() by GetVirtualHeight() virtual resolution
 ==================
 */
 void idRenderSystemLocal::DrawBigStringExt( int x, int y, const char *string, const idVec4 &setColor, bool forceColor, const idMaterial *material ) {

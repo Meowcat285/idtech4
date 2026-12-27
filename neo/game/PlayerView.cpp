@@ -375,7 +375,10 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view ) 
 			}
 			if ( fade ) {
 				renderSystem->SetColor4( 1,1,1,fade );
-				renderSystem->DrawStretchPic( blob->x, blob->y, blob->w, blob->h,blob->s1, blob->t1, blob->s2, blob->t2, blob->material );
+				// blobs are placed relative to a 4:3 area in the middle of the screen
+				const float blobX = blob->x + ( renderSystem->GetVirtualWidth() - SCREEN_WIDTH ) * 0.5f;
+				const float blobY = blob->y + ( renderSystem->GetVirtualHeight() - SCREEN_HEIGHT ) * 0.5f;
+				renderSystem->DrawStretchPic( blobX, blobY, blob->w, blob->h,blob->s1, blob->t1, blob->s2, blob->t2, blob->material );
 			}
 		}
 		player->DrawHUD( hud );
@@ -390,7 +393,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view ) 
 			g_testPostProcess.SetString( "" );
 		} else {
 			renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
-			renderSystem->DrawStretchPic( 0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 0.0f, 1.0f, 1.0f, mtr );
+			renderSystem->DrawStretchPic( 0.0f, 0.0f, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0.0f, 0.0f, 1.0f, 1.0f, mtr );
 		}
 	}
 }
@@ -421,9 +424,9 @@ void idPlayerView::DoubleVision( idUserInterface *hud, const renderView_t *view,
 	renderSystem->UnCrop();
 
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
-	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, shift, 1, 1, 0, dvMaterial );
+	renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), shift, 1, 1, 0, dvMaterial );
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 0.5f );
-	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 1, 1-shift, 0, dvMaterial );
+	renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0, 1, 1-shift, 0, dvMaterial );
 }
 
 /*
@@ -497,7 +500,7 @@ void idPlayerView::ScreenFade() {
 
 	if ( fadeColor[ 3 ] != 0.0f ) {
 		renderSystem->SetColor4( fadeColor[ 0 ], fadeColor[ 1 ], fadeColor[ 2 ], fadeColor[ 3 ] );
-		renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+		renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
 	}
 }
 
@@ -521,43 +524,7 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud ) {
 	}
 
 	if ( net_clientLagOMeter.GetBool() && lagoMaterial && gameLocal.isClient ) {
-		//#modified-fva; BEGIN
-		float x = 10.0f;
-		float y = 380.0f;
-		float w = 64.0f;
-		float h = 64.0f;
-		if (cvarSystem->GetCVarBool("cst_hudAdjustAspect")) {
-			// similar to CST_ANCHOR_BOTTOM_LEFT
-			int glWidth, glHeight;
-			renderSystem->GetGLSettings(glWidth, glHeight);
-			if (glWidth > 0 && glHeight > 0) {
-				float glAspectRatio = (float)glWidth / (float)glHeight;
-
-				const float vidWidth = SCREEN_WIDTH;
-				const float vidHeight = SCREEN_HEIGHT;
-				const float vidAspectRatio = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
-
-				float modWidth = vidWidth;
-				float modHeight = vidHeight;
-				if (glAspectRatio >= vidAspectRatio) {
-					modWidth = modHeight * glAspectRatio;
-				} else {
-					modHeight = modWidth / glAspectRatio;
-				}
-
-				float xScale = vidWidth / modWidth;
-				float yScale = vidHeight / modHeight;
-				float xOffset = 0.0f;
-				float yOffset = vidHeight * (1.0f - yScale);
-
-				x = x * xScale + xOffset;
-				y = y * yScale + yOffset;
-				w *= xScale;
-				h *= yScale;
-			}
-		}
-		renderSystem->SetColor4(1.0f, 1.0f, 1.0f, 1.0f);
-		renderSystem->DrawStretchPic(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, lagoMaterial);
-		//#modified-fva; END
+		renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+		renderSystem->DrawStretchPic( 10.0f, renderSystem->GetVirtualHeight() - 100.0f, 64.0f, 64.0f, 0.0f, 0.0f, 1.0f, 1.0f, lagoMaterial );
 	}
 }

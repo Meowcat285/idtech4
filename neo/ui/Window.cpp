@@ -50,11 +50,9 @@ bool idWindow::registerIsTemporary[MAX_EXPRESSION_REGISTERS];		// statics to ass
 idCVar idWindow::gui_debug( "gui_debug", "0", CVAR_GUI | CVAR_BOOL, "" );
 idCVar idWindow::gui_edit( "gui_edit", "0", CVAR_GUI | CVAR_BOOL, "" );
 //#modified-fva; BEGIN
-idCVar cst_hudAdjustAspect("cst_hudAdjustAspect", "1", CVAR_GUI | CVAR_BOOL | CVAR_ARCHIVE, "adjust the HUD's aspect when the screen aspect ratio isn't 4:3");
 //#modified-fva; END
 
 extern idCVar r_skipGuiShaders;		// 1 = don't render any gui elements on surfaces
-extern idCVar r_scaleMenusTo43;
 
 //  made RegisterVars a member of idWindow
 const idRegEntry idWindow::RegisterVars[] = {
@@ -78,15 +76,6 @@ const idRegEntry idWindow::RegisterVars[] = {
 	{ "choices", idRegister::STRING },
 	{ "choiceVar", idRegister::STRING },
 	{ "bind", idRegister::STRING },
-	//#modified-fva; BEGIN - FIXME: why not at the end of the list?
-	{ "cstLayer", idRegister::INT },
-	{ "cstPseudoBit", idRegister::INT },
-	{ "cstResetScrollbar", idRegister::BOOL },
-	{ "cstWriteTop", idRegister::BOOL },
-	{ "cstAnchor", idRegister::INT },
-	{ "cstAnchorTo", idRegister::INT },
-	{ "cstAnchorFactor", idRegister::FLOAT },
-	//#modified-fva; END
 	{ "modelRotate", idRegister::VEC4 },
 	{ "modelOrigin", idRegister::VEC4 },
 	{ "lightOrigin", idRegister::VEC4 },
@@ -121,12 +110,13 @@ void idWindow::CommonInit() {
 	flags = 0;
 	lastTimeRun = 0;
 	origin.Zero();
+	anchorX = RECT_ANCHOR_CENTER;
+	anchorY = RECT_ANCHOR_CENTER;
+	growth.Zero();
 	fontNum = 0;
 	timeLine = -1;
 	xOffset = yOffset = 0.0;
 	cursor = 0;
-	forceAspectWidth = 640;
-	forceAspectHeight = 480;
 	matScalex = 1;
 	matScaley = 1;
 	borderSize = 0;
@@ -161,13 +151,6 @@ void idWindow::CommonInit() {
 	}
 
 	hideCursor = false;
-
-	//#modified-fva; BEGIN
-	cstAnchor = idDeviceContext::CST_ANCHOR_NONE;
-	cstAnchorTo = idDeviceContext::CST_ANCHOR_NONE;
-	cstAnchorFactor = 0.0f;
-	cstNoClipBackground = false;
-	//#modified-fva; END
 }
 
 /*
@@ -689,17 +672,6 @@ bool idWindow::Contains(const idRectangle &sr, float x, float y) {
 	idRectangle r = sr;
 	r.x += actualX - drawRect.x;
 	r.y += actualY - drawRect.y;
-	// DG: if cstAnchor is used, the coordinates must adjusted
-	if ( cstAnchor != idDeviceContext::CST_ANCHOR_NONE ) {
-		// adjust r like idDeviceContext does for drawing
-		idVec2 scale, offset;
-		if ( idDeviceContext::CstGetParams( cstAnchor, cstAnchorTo, cstAnchorFactor, scale, offset ) ) {
-			r.x = r.x * scale.x + offset.x;
-			r.y = r.y * scale.y + offset.y;
-			r.w *= scale.x;
-			r.h *= scale.y;
-		}
-	}
 
 	return r.Contains(x, y);
 }
@@ -713,17 +685,6 @@ bool idWindow::Contains(float x, float y) {
 	idRectangle r = drawRect;
 	r.x = actualX;
 	r.y = actualY;
-	// DG: if cstAnchor is used, the coordinates must adjusted
-	if ( cstAnchor != idDeviceContext::CST_ANCHOR_NONE ) {
-		// adjust r like idDeviceContext does for drawing
-		idVec2 scale, offset;
-		if ( idDeviceContext::CstGetParams( cstAnchor, cstAnchorTo, cstAnchorFactor, scale, offset ) ) {
-			r.x = r.x * scale.x + offset.x;
-			r.y = r.y * scale.y + offset.y;
-			r.w *= scale.x;
-			r.h *= scale.y;
-		}
-	}
 
 	return r.Contains(x, y);
 }
@@ -1159,7 +1120,9 @@ void idWindow::DrawBackground(const idRectangle &drawRect) {
 		dc->DrawFilledRect(drawRect.x, drawRect.y, drawRect.w, drawRect.h, backColor);
 	}
 
-	if ( background && matColor.w() ) {
+	if ( background && matColor.w() && ( flags & WIN_MATCOVER ) ) {
+		dc->DrawMaterialCover( drawRect.x, drawRect.y, drawRect.w, drawRect.h, background, matColor );
+	} else if ( background && matColor.w() ) {
 		float scalex, scaley;
 		if ( flags & WIN_NATURALMAT ) {
 			// DG: now also multiplied with matScalex/y, don't see a reason not to support that
@@ -1260,19 +1223,6 @@ void idWindow::Redraw(float x, float y) {
 		return;
 	}
 
-	// DG: allow scaling menus to 4:3
-	bool fixupFor43 = false;
-	if ( flags & WIN_DESKTOP ) {
-		// only scale desktop windows (will automatically scale its sub-windows)
-		// that EITHER have the scaleto43 flag set OR are fullscreen menus and r_scaleMenusTo43 is 1
-		if( (flags & WIN_SCALETO43) ||
-			( (flags & WIN_MENUGUI) && r_scaleMenusTo43.GetBool() && !(flags & WIN_NO_SCALETO43) ) )
-		{
-			fixupFor43 = true;
-			dc->SetMenuScaleFix(true);
-		}
-	}
-
 	if ( flags & WIN_SHOWTIME ) {
 		dc->DrawText(va(" %0.1f seconds\n%s", (float)(time - timeLine) / 1000, gui->State().GetString("name")), 0.35f, 0, dc->colorWhite, idRectangle(100, 0, 80, 80), false);
 	}
@@ -1285,38 +1235,12 @@ void idWindow::Redraw(float x, float y) {
 	}
 
 	if (!visible) {
-		if (fixupFor43) { // DG: gotta reset that before returning this function
-			dc->SetMenuScaleFix(false);
-		}
 		return;
 	}
 
 	CalcClientRect(0, 0);
 
 	SetFont();
-
-	//#modified-fva; BEGIN
-	/*
-	//if (flags & WIN_DESKTOP) {
-		// see if this window forces a new aspect ratio
-		dc->SetSize(forceAspectWidth, forceAspectHeight);
-	//}
-	*/
-	if (parent && parent->cstAnchor != idDeviceContext::CST_ANCHOR_NONE) {
-		cstAnchor = parent->cstAnchor;
-		cstAnchorTo = parent->cstAnchorTo;
-		cstAnchorFactor = parent->cstAnchorFactor;
-	}
-	if (!cst_hudAdjustAspect.GetBool() || cstAnchor == idDeviceContext::CST_ANCHOR_NONE) {
-		dc->SetSize(forceAspectWidth, forceAspectHeight);
-	} else {
-		// DG: if this Window uses anchors, it already is aspect-ratio-aware
-		//     so a potentially active menuscalefix must be disabled
-		//    (else it's "fixed" twice => wrong ratio in other direction)
-		dc->SetMenuScaleFix(false);
-		dc->CstSetSize(cstAnchor, cstAnchorTo, cstAnchorFactor);
-	}
-	//#modified-fva; END
 
 	//FIXME: go to screen coord tracking
 	drawRect.Offset(x, y);
@@ -1331,19 +1255,7 @@ void idWindow::Redraw(float x, float y) {
 	dc->GetTransformInfo( oldOrg, oldTrans );
 
 	SetupTransforms(x, y);
-	//#modified-fva; BEGIN
-	if (cstNoClipBackground) {
-		dc->EnableClipping(false);
-	}
-	//#modified-fva; END
-
 	DrawBackground(drawRect);
-
-	//#modified-fva; BEGIN
-	if (cstNoClipBackground) {
-		dc->EnableClipping(true);
-	}
-	//#modified-fva; END
 	DrawBorderAndCaption(drawRect);
 
 	if ( !( flags & WIN_NOCLIP) ) {
@@ -1387,10 +1299,6 @@ void idWindow::Redraw(float x, float y) {
 		dc->EnableClipping(true);
 	}
 
-	if (fixupFor43) { // DG: gotta reset that before returning this function
-		dc->SetMenuScaleFix(false);
-	}
-
 	drawRect.Offset(-x, -y);
 	clientRect.Offset(-x, -y);
 	textRect.Offset(-x, -y);
@@ -1403,17 +1311,6 @@ idWindow::SetDC
 */
 void idWindow::SetDC(idDeviceContext *d) {
 	dc = d;
-	//if (flags & WIN_DESKTOP) {
-		dc->SetSize(forceAspectWidth, forceAspectHeight);
-	//}
-
-	//#modified-fva; BEGIN
-	if (parent && parent->cstAnchor != idDeviceContext::CST_ANCHOR_NONE) {
-		cstAnchor = parent->cstAnchor;
-		cstAnchorTo = parent->cstAnchorTo;
-		cstAnchorFactor = parent->cstAnchorFactor;
-	}
-	//#modified-fva; END
 
 	int c = children.Num();
 	for (int i = 0; i < c; i++) {
@@ -1454,19 +1351,25 @@ idWindow::CalcClientRect
 */
 void idWindow::CalcClientRect(float xofs, float yofs) {
 	drawRect = rect;
+	if ( flags & WIN_DESKTOP ) {
+		growth = drawRect.Anchor( RECT_ANCHOR_STRETCH, RECT_ANCHOR_STRETCH, gui->GetScreenGrowth() );
+	} else if ( parent ) {
+		growth = drawRect.Anchor( anchorX, anchorY, parent->growth );
+	}
+	origin.Set( drawRect.x + ( drawRect.w / 2 ), drawRect.y + ( drawRect.h / 2 ) );
 
 	if ( flags & WIN_INVERTRECT ) {
-		drawRect.x = rect.x() - rect.w();
-		drawRect.y = rect.y() - rect.h();
+		drawRect.x -= drawRect.w;
+		drawRect.y -= drawRect.h;
 	}
 
 	if (flags & (WIN_HCENTER | WIN_VCENTER) && parent) {
 		// in this case treat xofs and yofs as absolute top left coords
 		// and ignore the original positioning
 		if (flags & WIN_HCENTER) {
-			drawRect.x = (parent->rect.w() - rect.w()) / 2;
+			drawRect.x = (parent->rect.w() + parent->growth.x - drawRect.w) / 2;
 		} else {
-			drawRect.y = (parent->rect.h() - rect.h()) / 2;
+			drawRect.y = (parent->rect.h() + parent->growth.y - drawRect.h) / 2;
 		}
 	}
 
@@ -1474,7 +1377,7 @@ void idWindow::CalcClientRect(float xofs, float yofs) {
 	drawRect.y += yofs;
 
 	clientRect = drawRect;
-	if (rect.h() > 0.0 && rect.w() > 0.0) {
+	if (drawRect.h > 0.0 && drawRect.w > 0.0) {
 
 		if (flags & WIN_BORDER && borderSize != 0.0) {
 			clientRect.x += borderSize;
@@ -1493,8 +1396,6 @@ void idWindow::CalcClientRect(float xofs, float yofs) {
 		textRect.y += textAligny;
 
 	}
-	origin.Set( rect.x() + (rect.w() / 2 ), rect.y() + ( rect.h() / 2 ) );
-
 }
 
 /*
@@ -1861,12 +1762,6 @@ intptr_t idWindow::GetWinVarOffset( idWinVar *wv, drawWin_t* owner) {
 		ret = (ptrdiff_t)&this->rotate - (ptrdiff_t)this;
 	}
 
-	//#modified-fva; BEGIN
-	if (wv == &cstAnchorFactor) {
-		ret = (ptrdiff_t)&this->cstAnchorFactor - (ptrdiff_t)this;
-	}
-	//#modified-fva; END
-
 	if ( ret != -1 ) {
 		owner->win = this;
 		return ret;
@@ -1943,15 +1838,6 @@ idWinVar *idWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t** o
 	if (idStr::Icmp(_name, "hidecursor") == 0) {
 		retVar = &hideCursor;
 	}
-	//#modified-fva; BEGIN
-	if (idStr::Icmp(_name, "cstAnchor") == 0) {
-		retVar = &cstAnchor;
-	} else if (idStr::Icmp(_name, "cstAnchorTo") == 0) {
-		retVar = &cstAnchorTo;
-	} else if (idStr::Icmp(_name, "cstAnchorFactor") == 0) {
-		retVar = &cstAnchorFactor;
-	}
-	//#modified-fva; END
 
 	idStr key = _name;
 	bool guiVar = (key.Find(VAR_GUIPREFIX) >= 0);
@@ -2036,6 +1922,32 @@ void idWindow::ParseVec4(idParser *src, idVec4 &out) {
 
 /*
 ================
+idWindow::ParseAnchor
+
+start and end are the names of the two edges in this direction
+================
+*/
+rectAnchor_t idWindow::ParseAnchor( const char *_name, const char *start, const char *end, idParser *src ) {
+	idStr value;
+	ParseString( src, value );
+	if ( value.Icmp( "center" ) == 0 ) {
+		return RECT_ANCHOR_CENTER;
+	}
+	if ( value.Icmp( start ) == 0 ) {
+		return RECT_ANCHOR_START;
+	}
+	if ( value.Icmp( end ) == 0 ) {
+		return RECT_ANCHOR_END;
+	}
+	if ( value.Icmp( "stretch" ) == 0 ) {
+		return RECT_ANCHOR_STRETCH;
+	}
+	src->Warning( "'%s' of window '%s' is '%s', but has to be %s, center, %s or stretch", _name, name.c_str(), value.c_str(), start, end );
+	return RECT_ANCHOR_CENTER;
+}
+
+/*
+================
 idWindow::ParseInternalVar
 ================
 */
@@ -2053,24 +1965,12 @@ bool idWindow::ParseInternalVar(const char *_name, idParser *src) {
 		}
 		return true;
 	}
-	// DG: added this window flag for Windows that should be scaled to 4:3
-	//     (with "empty" bars left/right or above/below)
-	if (idStr::Icmp(_name, "scaleto43") == 0) {
-		int scaleTo43 = src->ParseInt();
-		if(scaleTo43 > 0) {
-			flags |= WIN_SCALETO43;
-		} else if(scaleTo43 == 0) {
-			flags |= WIN_NO_SCALETO43;
-		}
+	if (idStr::Icmp(_name, "anchorx") == 0) {
+		anchorX = ParseAnchor( _name, "left", "right", src );
 		return true;
 	}
-	// DG end
-	if (idStr::Icmp(_name, "forceaspectwidth") == 0) {
-		forceAspectWidth = src->ParseFloat();
-		return true;
-	}
-	if (idStr::Icmp(_name, "forceaspectheight") == 0) {
-		forceAspectHeight = src->ParseFloat();
+	if (idStr::Icmp(_name, "anchory") == 0) {
+		anchorY = ParseAnchor( _name, "top", "bottom", src );
 		return true;
 	}
 	if (idStr::Icmp(_name, "matscalex") == 0) {
@@ -2130,6 +2030,12 @@ bool idWindow::ParseInternalVar(const char *_name, idParser *src) {
 		}
 		return true;
 	}
+	if (idStr::Icmp(_name, "matcover") == 0) {
+		if ( src->ParseBool() ) {
+			flags |= WIN_MATCOVER;
+		}
+		return true;
+	}
 	if (idStr::Icmp(_name, "noclip") == 0) {
 		if ( src->ParseBool() ) {
 			flags |= WIN_NOCLIP;
@@ -2180,13 +2086,6 @@ bool idWindow::ParseInternalVar(const char *_name, idParser *src) {
 		fontNum = dc->FindFont( fontStr );
 		return true;
 	}
-
-	//#modified-fva; BEGIN
-	if (idStr::Icmp(_name, "cstNoClipBackground") == 0) {
-		cstNoClipBackground = src->ParseBool();
-		return true;
-	}
-	//#modified-fva; END
 
 	return false;
 }
@@ -2260,10 +2159,10 @@ idWindow::SetInitialState
 */
 void idWindow::SetInitialState(const char *_name) {
 	name = _name;
+	anchorX = RECT_ANCHOR_CENTER;
+	anchorY = RECT_ANCHOR_CENTER;
 	matScalex = 1.0;
 	matScaley = 1.0;
-	forceAspectWidth = 640.0;
-	forceAspectHeight = 480.0;
 	noTime = false;
 	visible = true;
 	flags = 0;
@@ -3454,8 +3353,6 @@ void idWindow::WriteToSaveGame( idFile *savefile ) {
 	savefile->Write( &xOffset, sizeof( xOffset ) );
 	savefile->Write( &yOffset, sizeof( yOffset ) );
 	savefile->Write( &cursor, sizeof( cursor ) );
-	savefile->Write( &forceAspectWidth, sizeof( forceAspectWidth ) );
-	savefile->Write( &forceAspectHeight, sizeof( forceAspectHeight ) );
 	savefile->Write( &matScalex, sizeof( matScalex ) );
 	savefile->Write( &matScaley, sizeof( matScaley ) );
 	savefile->Write( &borderSize, sizeof( borderSize ) );
@@ -3483,13 +3380,6 @@ void idWindow::WriteToSaveGame( idFile *savefile ) {
 	text.WriteToSaveGame( savefile );
 	backGroundName.WriteToSaveGame( savefile );
 	hideCursor.WriteToSaveGame(savefile);
-
-	//#modified-fva; BEGIN // FIXME: savegame version?
-	cstAnchor.WriteToSaveGame(savefile);
-	cstAnchorTo.WriteToSaveGame(savefile);
-	cstAnchorFactor.WriteToSaveGame(savefile);
-	savefile->Write(&cstNoClipBackground, sizeof(cstNoClipBackground));
-	//#modified-fva; END
 
 	// Defined Vars
 	for ( i = 0; i < definedVars.Num(); i++ ) {
@@ -3606,8 +3496,6 @@ void idWindow::ReadFromSaveGame( idFile *savefile ) {
 	savefile->Read( &xOffset, sizeof( xOffset ) );
 	savefile->Read( &yOffset, sizeof( yOffset ) );
 	savefile->Read( &cursor, sizeof( cursor ) );
-	savefile->Read( &forceAspectWidth, sizeof( forceAspectWidth ) );
-	savefile->Read( &forceAspectHeight, sizeof( forceAspectHeight ) );
 	savefile->Read( &matScalex, sizeof( matScalex ) );
 	savefile->Read( &matScaley, sizeof( matScaley ) );
 	savefile->Read( &borderSize, sizeof( borderSize ) );
@@ -3635,21 +3523,7 @@ void idWindow::ReadFromSaveGame( idFile *savefile ) {
 	text.ReadFromSaveGame( savefile );
 	backGroundName.ReadFromSaveGame( savefile );
 
-	if ( session->GetSaveGameVersion() >= 17 ) {
-		hideCursor.ReadFromSaveGame(savefile);
-	} else {
-		hideCursor = false;
-	}
-
-	//#modified-fva; BEGIN
-	// TODO: why does this have to be read from the savegame anyway, does it change?
-	if ( session->GetSaveGameVersion() >= 18 ) {
-		cstAnchor.ReadFromSaveGame(savefile);
-		cstAnchorTo.ReadFromSaveGame(savefile);
-		cstAnchorFactor.ReadFromSaveGame(savefile);
-		savefile->Read(&cstNoClipBackground, sizeof(cstNoClipBackground));
-	} // else keep default values, I guess
-	//#modified-fva; END
+	hideCursor.ReadFromSaveGame(savefile);
 
 	// Defined Vars
 	for ( i = 0; i < definedVars.Num(); i++ ) {
@@ -3783,11 +3657,6 @@ void idWindow::FixupTransitions() {
 				} else if ( transitions[i].offset == (ptrdiff_t)&this->rotate - (ptrdiff_t)this ) {
 					transitions[i].data = &dw->win->rotate;
 				}
-				//#modified-fva; BEGIN
-				else if ( transitions[i].offset == (ptrdiff_t)&this->cstAnchorFactor - (ptrdiff_t)this ) {
-					transitions[i].data = &dw->win->cstAnchorFactor;
-				}
-				//#modified-fva; END
 			} else {
 				if ( transitions[i].offset == (ptrdiff_t)&this->rect - (ptrdiff_t)this ) {
 					transitions[i].data = &dw->simp->rect;
@@ -3804,11 +3673,6 @@ void idWindow::FixupTransitions() {
 				} else if ( transitions[i].offset == (ptrdiff_t)&this->rotate - (ptrdiff_t)this ) {
 					transitions[i].data = &dw->simp->rotate;
 				}
-				//#modified-fva; BEGIN
-				else if ( transitions[i].offset == (ptrdiff_t)&this->cstAnchorFactor - (ptrdiff_t)this ) {
-					transitions[i].data = &dw->simp->cstAnchorFactor;
-				}
-				//#modified-fva; END
 			}
 		}
 		if ( transitions[i].data == NULL ) {
@@ -4154,8 +4018,8 @@ default colors, etc..
 ================
 */
 void idWindow::SetDefaults ( void ) {
-	forceAspectWidth = 640.0f;
-	forceAspectHeight = 480.0f;
+	anchorX = RECT_ANCHOR_CENTER;
+	anchorY = RECT_ANCHOR_CENTER;
 	matScalex = 1;
 	matScaley = 1;
 	borderSize = 0;

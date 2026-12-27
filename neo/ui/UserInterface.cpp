@@ -39,7 +39,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h" // glConfig for winWidth/winHeight
 
 extern idCVar r_skipGuiShaders;		// 1 = don't render any gui elements on surfaces
-extern idCVar r_scaleMenusTo43; // DG: for the "scale menus to 4:3" hack
 
 idUserInterfaceManagerLocal	uiManagerLocal;
 idUserInterfaceManager *	uiManager = &uiManagerLocal;
@@ -53,7 +52,6 @@ idUserInterfaceManager *	uiManager = &uiManagerLocal;
 */
 
 void idUserInterfaceManagerLocal::Init() {
-	screenRect = idRectangle(0, 0, 640, 480);
 	dc.Init();
 }
 
@@ -78,10 +76,6 @@ void idUserInterfaceManagerLocal::WritePrecacheCommands( idFile *f ) {
 		common->Printf( "%s", str );
 		f->Printf( "%s", str );
 	}
-}
-
-void idUserInterfaceManagerLocal::SetSize( float width, float height ) {
-	dc.SetSize( width, height );
 }
 
 void idUserInterfaceManagerLocal::BeginLevelLoad() {
@@ -252,7 +246,9 @@ idUserInterfaceLocal::idUserInterfaceLocal() {
 	time = 0;
 	refs = 1;
 	timeStamp = 0;
-	lastGlWidth = lastGlHeight = 0;
+	fullScreen = false;
+	screenWidth = SCREEN_WIDTH;
+	screenHeight = SCREEN_HEIGHT;
 }
 
 idUserInterfaceLocal::~idUserInterfaceLocal() {
@@ -341,34 +337,40 @@ bool idUserInterfaceLocal::InitFromFile( const char *qpath, bool rebuild, bool c
 	return true;
 }
 
-// static
-bool idUserInterface::IsUserInterfaceScaledTo43( const idUserInterface* ui_ )
-{
-	const idUserInterfaceLocal* ui = (const idUserInterfaceLocal*)ui_;
-	if ( ui == NULL ) {
-		assert( 0 && "why do you call this without a ui?!" );
-		return false;
+/*
+================
+idUserInterfaceLocal::UpdateScreenSize
+
+A GUI on a surface in the world always has SCREEN_WIDTH x SCREEN_HEIGHT,
+other ones cover the whole screen
+================
+*/
+void idUserInterfaceLocal::UpdateScreenSize( bool _fullScreen ) {
+	const float width = _fullScreen ? renderSystem->GetVirtualWidth() : SCREEN_WIDTH;
+	const float height = _fullScreen ? renderSystem->GetVirtualHeight() : SCREEN_HEIGHT;
+
+	fullScreen = _fullScreen;
+	if ( width == screenWidth && height == screenHeight ) {
+		return;
 	}
-	idWindow* win = ui->GetDesktop();
-	if ( win == NULL ) {
-		return false;
-	}
-	int winFlags = win->GetFlags();
-	if ( (winFlags & WIN_MENUGUI) == 0 || !r_scaleMenusTo43.GetBool() ) {
-		// if the window is no fullscreen menu (but an ingame menu or noninteractive like the HUD)
-		// or scaling menus to 4:3 by default (r_scaleMenusTo43) is disabled,
-		// they only get scaled if they explicitly requested it with "scaleto43 1"
-		return (winFlags & WIN_SCALETO43) != 0;
-	} else {
-		// if it's a fullscreen menu and r_scaleMenusTo43 is enabled,
-		// they get scaled to 4:3 unless they explicitly disable it with "scaleto43 0"
-		return (winFlags & WIN_NO_SCALETO43) == 0;
+
+	screenWidth = width;
+	screenHeight = height;
+	if ( desktop ) {
+		// lists have to know how many lines fit now
+		desktop->CalcRects( 0, 0 );
+		desktop->StateChanged( false );
 	}
 }
 
 const char *idUserInterfaceLocal::HandleEvent( const sysEvent_t *event, int _time, bool *updateVisuals ) {
 
 	time = _time;
+
+	// only GUIs that cover the screen get absolute positions, also before they are drawn for the first time
+	if ( fullScreen || event->evType == SE_MOUSE_ABS ) {
+		UpdateScreenSize( true );
+	}
 
 	if ( bindHandler && event->evType == SE_KEY && event->evValue2 == 1 ) {
 		const char *ret = bindHandler->HandleEvent( event, updateVisuals );
@@ -380,53 +382,20 @@ const char *idUserInterfaceLocal::HandleEvent( const sysEvent_t *event, int _tim
 	sysEvent_t fakedEvent = {};
 
 	if ( event->evType == SE_MOUSE || event->evType == SE_MOUSE_ABS ) {
-		if ( !desktop || (desktop->GetFlags() & WIN_MENUGUI) ) {
-			// DG: this is a fullscreen GUI, scale the mousedelta added to cursorX/Y
-			//     by 640/w, because the GUI pretends that everything is 640x480
-			//     even if the actual resolution is higher => mouse moved too fast
-			float w = glConfig.winWidth;
-			float h = glConfig.winHeight;
-			if( w <= 0.0f || h <= 0.0f ) {
-				w = VIRTUAL_WIDTH;
-				h = VIRTUAL_HEIGHT;
-			}
-			const float realW = w;
-			const float realH = h;
+		if ( fullScreen && glConfig.winWidth > 0 && glConfig.winHeight > 0 ) {
+			// the mouse moves in the pixels of the window
+			const float scaleX = screenWidth / glConfig.winWidth;
+			const float scaleY = screenHeight / glConfig.winHeight;
 
-			if ( IsUserInterfaceScaledTo43(this) ) {
-				// in case we're scaling menus to 4:3, we need to take that into account
-				// when scaling the mouse events.
-				// no, we can't just call uiManagerLocal.dc.GetFixScaleForMenu() or sth like that,
-				// because when we're here dc.SetMenuScaleFix(true) is not active and it'd just return (1, 1)!
-				float aspectRatio = w/h;
-				static const float virtualAspectRatio = float(VIRTUAL_WIDTH)/float(VIRTUAL_HEIGHT); // 4:3
-				if(aspectRatio > 1.4f) {
-					// widescreen (4:3 is 1.333 3:2 is 1.5, 16:10 is 1.6, 16:9 is 1.7778)
-					// => we need to modify cursorX scaling, by modifying w
-					w *= virtualAspectRatio/aspectRatio;
-				} else if(aspectRatio < 1.24f) {
-					// portrait-mode, "thinner" than 5:4 (which is 1.25)
-					// => we need to scale cursorY via h
-					h *= aspectRatio/virtualAspectRatio;
-				}
-			}
-
-			if( event->evType == SE_MOUSE ) {
-				cursorX += event->evValue * (float(VIRTUAL_WIDTH)/w);
-				cursorY += event->evValue2 * (float(VIRTUAL_HEIGHT)/h);
+			if ( event->evType == SE_MOUSE ) {
+				cursorX += event->evValue * scaleX;
+				cursorY += event->evValue2 * scaleY;
 			} else { // SE_MOUSE_ABS
-				// Note: In case of scaling to 4:3, w and h are already scaled down
-				//       to the 4:3 size that fits into the real resolution.
-				//       Otherwise xOffset/yOffset will just be 0
-				float xOffset = (realW  - w) * 0.5f;
-				float yOffset = (realH - h) * 0.5f;
-				// offset the mouse coordinates into 4:3 area and scale down to 640x480
-				// yes, result could be negative, doesn't matter, code below checks that anyway
-				cursorX = (event->evValue  - xOffset) * (float(VIRTUAL_WIDTH)/w);
-				cursorY = (event->evValue2 - yOffset) * (float(VIRTUAL_HEIGHT)/h);
+				cursorX = event->evValue * scaleX;
+				cursorY = event->evValue2 * scaleY;
 			}
 		} else {
-			// not a fullscreen GUI but some ingame thing - no scaling needed
+			// a GUI on a surface, the game sends its coordinates
 			cursorX += event->evValue;
 			cursorY += event->evValue2;
 		}
@@ -529,20 +498,10 @@ void idUserInterfaceLocal::Redraw( int _time ) {
 		return;
 	}
 	if ( !loading && desktop ) {
-		if ( desktop->GetFlags() & WIN_MENUGUI ) {
-			// if the (SDL) window size has changed, calculate and set the
-			// "gui::cst*" window register variables accordingly
-			if ( MaybeSetCstWinRegs() ) {
-				// tell the GUI script about it in case it wants to handle the size change in
-				// some way (though usually it's enough to use sth like
-				// `rect 0, 200, "gui::cstHorPad", 100"` and `cstAnchor  CST_ANCHOR_LEFT`
-				// for a windowDef that should fill part of the left side)
-				HandleNamedEvent( "CstScreenSizeChange" );
-			}
-		}
-
 		time = _time;
-		uiManagerLocal.dc.PushClipRect( uiManagerLocal.screenRect );
+		UpdateScreenSize( tr.guiRecursionLevel == 0 );
+		uiManagerLocal.dc.SetSize( screenWidth, screenHeight );
+		uiManagerLocal.dc.PushClipRect( 0, 0, screenWidth, screenHeight );
 		desktop->Redraw( 0, 0 );
 		uiManagerLocal.dc.PopClipRect();
 	}
@@ -599,25 +558,6 @@ float idUserInterfaceLocal::GetStateFloat( const char *varName, const char* defa
 void idUserInterfaceLocal::StateChanged( int _time, bool redraw ) {
 	time = _time;
 	if (desktop) {
-		// DG: little hack: allow game DLLs to do
-		//     ui->SetStateBool("scaleto43", true);
-		//     ui->StateChanged(gameLocal.time);
-		//     so we can force cursors.gui (crosshair) to be scaled, for example.
-		//     Not sure if/where that's needed, but ui->SetStateBool("scaleto43", false);
-		//     is now also supported to explicitly disable scaling from the code
-		int scaleTo43 = 0;
-		if(state.GetInt("scaleto43", "-1", scaleTo43)) {
-			if(scaleTo43 > 0) {
-				desktop->SetFlag(WIN_SCALETO43);
-				desktop->ClearFlag(WIN_NO_SCALETO43);
-				// TODO
-			} else if(scaleTo43 == 0) {
-				desktop->ClearFlag(WIN_SCALETO43);
-				desktop->SetFlag(WIN_NO_SCALETO43);
-			} // do nothing for -1, it means that it wasn't set at all
-		}
-		// DG end
-
 		desktop->StateChanged( redraw );
 	}
 	if ( state.GetBool( "noninteractive" ) ) {
@@ -644,11 +584,6 @@ const char *idUserInterfaceLocal::Activate(bool activate, int _time) {
 		} // DG end
 		activateStr = "";
 
-		if ( desktop->GetFlags() & WIN_MENUGUI ) {
-			// DG: calculate and set the "gui::cst*" window register variables
-			//     so the GUI can use them
-			MaybeSetCstWinRegs(true);
-		}
 		desktop->Activate( activate, activateStr );
 		return activateStr;
 	}
@@ -838,45 +773,4 @@ idUserInterfaceLocal::SetCursor
 void idUserInterfaceLocal::SetCursor( float x, float y ) {
 	cursorX = x;
 	cursorY = y;
-}
-
-
-bool idUserInterfaceLocal::MaybeSetCstWinRegs(bool force) {
-	if ( desktop == NULL ) {
-		return false;
-	}
-	int glWidth, glHeight;
-	renderSystem->GetGLSettings(glWidth, glHeight);
-	if (glWidth <= 0 || glHeight <= 0 || (!force && glWidth == lastGlWidth && glHeight == lastGlHeight) ) {
-		return false;
-	}
-	lastGlWidth = glWidth;
-	lastGlHeight = glHeight;
-
-	float glAspectRatio = (float)glWidth / (float)glHeight;
-	const float vidAspectRatio = (float)VIRTUAL_WIDTH / (float)VIRTUAL_HEIGHT;
-
-	const float desktopWidth  = desktop->forceAspectWidth;
-	const float desktopHeight = desktop->forceAspectHeight;
-
-	float horizPadding = 0;
-	float vertPadding = 0;
-	float modWidth = desktopWidth;
-	float modHeight = desktopHeight;
-
-	if (glAspectRatio >= vidAspectRatio) {
-		modWidth = desktopHeight * glAspectRatio;
-		horizPadding = 0.5f * (modWidth - desktopWidth);
-	} else {
-		modHeight = desktopWidth / glAspectRatio;
-		vertPadding = 0.5f * (modHeight - desktopHeight);
-	}
-
-	SetStateFloat( "cstAspectRatio", glAspectRatio );
-	SetStateFloat( "cstWidth", modWidth );
-	SetStateFloat( "cstHeight", modHeight );
-	SetStateFloat( "cstHorPad", horizPadding );
-	SetStateFloat( "cstVertPad", vertPadding );
-
-	return true;
 }

@@ -167,8 +167,8 @@ const int SMALLCHAR_HEIGHT		= 16;
 const int BIGCHAR_WIDTH			= 16;
 const int BIGCHAR_HEIGHT		= 16;
 
-// all drawing is done to a 640 x 480 virtual screen size
-// and will be automatically scaled to the real resolution
+// size of the area that GUIs are laid out for, and of the whole screen in a renderView_t.
+// 2D drawing uses GetVirtualWidth() / GetVirtualHeight(), which follow the shape of the screen
 const int SCREEN_WIDTH			= 640;
 const int SCREEN_HEIGHT			= 480;
 
@@ -201,6 +201,13 @@ public:
 	//      *not* the logical window size (in case of HighDPI that's not the same!)
 	virtual int				GetScreenHeight( void ) const = 0;
 
+	// size of the area that 2D drawing covers, automatically scaled to the real resolution.
+	// It has the shape of the screen, so nothing gets stretched: SCREEN_WIDTH x SCREEN_HEIGHT
+	// on a 4:3 screen, wider on a wider one and higher on a narrower one.
+	// While a GUI on a surface in the world is drawn, it's always SCREEN_WIDTH x SCREEN_HEIGHT
+	virtual float			GetVirtualWidth( void ) const = 0;
+	virtual float			GetVirtualHeight( void ) const = 0;
+
 	// allocate a renderWorld to be used for drawing
 	virtual idRenderWorld *	AllocRenderWorld( void ) = 0;
 	virtual	void			FreeRenderWorld( idRenderWorld * rw ) = 0;
@@ -220,7 +227,7 @@ public:
 	virtual void			SetColor4( float r, float g, float b, float a ) = 0;
 
 	virtual void			DrawStretchPic( const idDrawVert *verts, const glIndex_t *indexes, int vertCount, int indexCount, const idMaterial *material,
-											bool clip = true, float min_x = 0.0f, float min_y = 0.0f, float max_x = 640.0f, float max_y = 480.0f ) = 0;
+											bool clip = true ) = 0;
 	virtual void			DrawStretchPic( float x, float y, float w, float h, float s1, float t1, float s2, float t2, const idMaterial *material ) = 0;
 
 	virtual void			DrawStretchTri ( idVec2 p1, idVec2 p2, idVec2 p3, idVec2 t1, idVec2 t2, idVec2 t3, const idMaterial *material ) = 0;

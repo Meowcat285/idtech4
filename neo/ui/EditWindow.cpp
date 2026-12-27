@@ -486,6 +486,11 @@ void idEditWindow::InitScroller( bool horizontal )
 	}
 
 	scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat->GetName(), thumbImage, !horizontal, true);
+	if ( horizontal ) {
+		scroller->SetAnchors( RECT_ANCHOR_STRETCH, RECT_ANCHOR_END );
+	} else {
+		scroller->SetAnchors( RECT_ANCHOR_END, RECT_ANCHOR_STRETCH );
+	}
 	InsertChild(scroller, NULL);
 	scroller->SetBuddy(this);
 }

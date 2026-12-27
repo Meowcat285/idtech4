@@ -1978,7 +1978,7 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	// check the version, if it doesn't match, cancel the loadgame,
 	// but still load the map with the persistant playerInfo from the header
 	// so that the player doesn't lose too much progress.
-	if ( savegameVersion < 16 || savegameVersion > SAVEGAME_VERSION ) { // dhewm3 supports savegames with v16 - v18
+	if ( savegameVersion != SAVEGAME_VERSION ) {
 		common->Warning( "Savegame Version mismatch: aborting loadgame and starting level with persistent data" );
 		loadingSaveGame = false;
 		fileSystem->CloseFile( savegameFile );
@@ -2205,7 +2205,7 @@ void	idSessionLocal::DrawWipeModel() {
 
 	float fade = ( float )( now - wipeStartTime ) / ( wipeStopTime - wipeStartTime );
 	renderSystem->SetColor4( 1, 1, 1, fade );
-	renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, wipeMaterial );
+	renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0, 0, 1, 1, wipeMaterial );
 }
 
 /*
@@ -2287,15 +2287,16 @@ void idSessionLocal::DrawCmdGraph() {
 	if ( !com_showAngles.GetBool() ) {
 		return;
 	}
+	const float bottom = renderSystem->GetVirtualHeight();
 	renderSystem->SetColor4( 0.1f, 0.1f, 0.1f, 1.0f );
-	renderSystem->DrawStretchPic( 0, 480-ANGLE_GRAPH_HEIGHT, MAX_BUFFERED_USERCMD*ANGLE_GRAPH_STRETCH, ANGLE_GRAPH_HEIGHT, 0, 0, 1, 1, whiteMaterial );
+	renderSystem->DrawStretchPic( 0, bottom-ANGLE_GRAPH_HEIGHT, MAX_BUFFERED_USERCMD*ANGLE_GRAPH_STRETCH, ANGLE_GRAPH_HEIGHT, 0, 0, 1, 1, whiteMaterial );
 	renderSystem->SetColor4( 0.9f, 0.9f, 0.9f, 1.0f );
 	for ( int i = 0 ; i < MAX_BUFFERED_USERCMD-4 ; i++ ) {
 		usercmd_t	cmd = usercmdGen->TicCmd( latchedTicNumber - (MAX_BUFFERED_USERCMD-4) + i );
 		int h = cmd.angles[1];
 		h >>= 8;
 		h &= (ANGLE_GRAPH_HEIGHT-1);
-		renderSystem->DrawStretchPic( i* ANGLE_GRAPH_STRETCH, 480-h, 1, h, 0, 0, 1, 1, whiteMaterial );
+		renderSystem->DrawStretchPic( i* ANGLE_GRAPH_STRETCH, bottom-h, 1, h, 0, 0, 1, 1, whiteMaterial );
 	}
 }
 
@@ -2359,7 +2360,7 @@ void idSessionLocal::Draw() {
 		// clear the background, in case the tested gui is transparent
 		// NOTE that you can't use this for aviGame recording, it will tick at real com_frameTime between screenshots..
 		renderSystem->SetColor( colorBlack );
-		renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+		renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
 		guiTest->Redraw( com_frameTime );
 	} else if ( guiActive && !guiActive->State().GetBool( "gameDraw" ) ) {
 
@@ -2389,7 +2390,7 @@ void idSessionLocal::Draw() {
 		}
 		if ( !gameDraw ) {
 			renderSystem->SetColor( colorBlack );
-			renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+			renderSystem->DrawStretchPic( 0, 0, renderSystem->GetVirtualWidth(), renderSystem->GetVirtualHeight(), 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
 		}
 
 		// save off the 2D drawing from the game
