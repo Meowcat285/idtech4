@@ -1,4 +1,4 @@
-// A figure of boxes, for ragdolls. source/make_ragdoll.py makes the model
+// A figure of boxes, for ragdolls. source/make_models.py makes the model
 
 model physics_ragdoll {
 	mesh	models/ragdoll.gltf

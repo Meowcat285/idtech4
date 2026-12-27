@@ -74,8 +74,9 @@ dhewm WIP		42
 without CD keys, pure servers and downloads: 43
 GameNetworkingSockets:	44
 user info with the message that a client is ready:	45
+reason with the message that a client was dropped:	46
 */
-#define ASYNC_PROTOCOL_MINOR	(45)
+#define ASYNC_PROTOCOL_MINOR	(46)
 #define ASYNC_PROTOCOL_VERSION	(( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR)
 
 #define MAX_ASYNC_CLIENTS		(32)

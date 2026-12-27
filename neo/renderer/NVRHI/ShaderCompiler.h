@@ -40,8 +40,65 @@ If you have questions concerning this license or the applicable additional terms
 #include <slang-com-ptr.h>
 
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
+
+// when a file was read last, and how long it was. The length is -1 if there was none
+typedef std::map<std::string, std::pair<long long, int>> shaderFileTimes_t;
+
+// what is drawn with a material model
+enum modelPass_t {
+	MODEL_DEPTH,					// only if it has holes
+	MODEL_SHADOW,					// only if it has holes
+	MODEL_GLOW,						// everything but lights
+	MODEL_LIGHT,
+	NUM_MODEL_PASSES
+};
+
+enum shaderFieldType_t {
+	SHADERFIELD_FLOAT,
+	SHADERFIELD_INT,
+	SHADERFIELD_BOOL,
+	SHADERFIELD_IMAGE
+};
+
+enum shaderImageType_t {
+	SHADERIMAGE_COLOR,
+	SHADERIMAGE_DATA,
+	SHADERIMAGE_NORMAL
+};
+
+struct shaderField_t {
+	std::string						name;
+	std::string						help;
+	shaderFieldType_t				type = SHADERFIELD_FLOAT;
+	int								count = 1;				// numbers
+	float							defaults[4] = {};
+	float							minimum = 0.0f;			// there is no range if both are the same
+	float							maximum = 0.0f;
+	bool							isColor = false;		// materials have it as the screen shows it
+	shaderImageType_t				imageType = SHADERIMAGE_DATA;
+	std::string						defaultImage;
+	int								slot = 0;				// where numbers start in the constants, in bytes, or the texture's slot
+};
+
+// a file in shaders/materials
+struct shaderModel_t {
+	std::string						name;
+	bool							isLit = true;
+	std::vector<shaderField_t>		fields;
+	int								constantBytes = 0;		// 0 if there are no constants
+	int								samplerSlot = 0;
+	bool							d3d12 = false;			// the slots are only for this graphics system
+	shaderFileTimes_t				files;					// also if there was an error
+	std::vector<Slang::ComPtr<slang::IBlob>>	engineModules;	// that the session was made with
+
+	// for compiling more of it, also after the file has changed
+	Slang::ComPtr<slang::ISession>	session;
+	slang::IModule *				module = nullptr;		// belongs to the session
+};
 
 class idShaderCompiler {
 public:
@@ -49,15 +106,31 @@ public:
 	bool							Init( bool d3d12, std::string &error );
 									// for example Compile( "surface", "SurfaceVertex", ... ) for shaders/surface.slang
 	bool							Compile( const char *module, const char *entryPoint, std::vector<uint8_t> &code, std::string &error );
+									// Reads shaders/materials/<name>.slang. Model has the files that were read even if it returns false
+	bool							ReadModel( const char *name, shaderModel_t &model, std::string &error );
+	bool							CompileModel( const shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error );
+	static const char *				GetPassName( modelPass_t pass );
 									// otherwise a file that was already used isn't read again
-	void							ForgetFiles() { session = nullptr; }
+	void							ForgetFiles();
+									// those that Compile has used
+	const shaderFileTimes_t &		GetFiles() const { return files; }
+									// true if one of them isn't what it was when it was read
+	static bool						HaveChanged( const shaderFileTimes_t &files );
+	bool							IsStarted() const { return global != nullptr; }
+	bool							IsForD3D12() const { return d3d12; }
 	const char *					GetVersion() const { return global->getBuildTagString(); }
 
 private:
-	bool							StartSession( std::string &error );
+	bool							CreateSession( Slang::ComPtr<slang::ISession> &session, std::string &error );
+	bool							CompileEngineModules( std::string &error );
+	bool							GetCode( slang::ISession *session, slang::IModule *module, const char *entryPoint, const std::string &fileName,
+											std::vector<uint8_t> &code, std::string &error );
+	bool							ReadFields( slang::ProgramLayout *layout, shaderModel_t &model, std::string &error );
 
 	Slang::ComPtr<slang::IGlobalSession>	global;
-	Slang::ComPtr<slang::ISession>	session;
+	Slang::ComPtr<slang::ISession>	session;				// for the engine's shaders
+	std::map<std::string, Slang::ComPtr<slang::IBlob>>	compiledModules;	// what every material model imports
+	shaderFileTimes_t				files;
 	bool							d3d12 = false;
 };
 

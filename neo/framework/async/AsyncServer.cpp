@@ -601,7 +601,7 @@ void idAsyncServer::LocalClientInput( void ) {
 idAsyncServer::DropClient
 ==================
 */
-void idAsyncServer::DropClient( int clientNum, const char *reason ) {
+void idAsyncServer::DropClient( int clientNum, const char *reason, connectionError_t error ) {
 	int			i;
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
@@ -616,6 +616,7 @@ void idAsyncServer::DropClient( int clientNum, const char *reason ) {
 		msg.Init( msgBuf, sizeof( msgBuf ) );
 		msg.WriteByte( SERVER_RELIABLE_MESSAGE_DISCONNECT );
 		msg.WriteInt( clientNum );
+		msg.WriteByte( error );
 		msg.WriteString( reason );
 		for ( i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
 			if ( clients[i].clientState >= SCS_CONNECTED ) {

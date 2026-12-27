@@ -78,4 +78,9 @@ level {
 		source	maps/physics/patrol
 		origin	-400 -440 0
 	}
+	prefab track {
+		id	e1910ae6b0170eea
+		source	maps/physics/track
+		origin	0 -620 0
+	}
 }

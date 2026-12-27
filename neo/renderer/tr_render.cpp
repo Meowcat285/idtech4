@@ -523,6 +523,16 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		lightColor[2] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[2] ] );
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
 
+		if ( surfaceShader->GetModel() != NULL ) {
+			// the model's shader does everything else
+			if ( surfaceRegs[ surfaceShader->GetStage( 0 )->conditionRegister ] && ( lightColor[0] > 0 || lightColor[1] > 0 || lightColor[2] > 0 ) ) {
+				memcpy( inter.diffuseColor.ToFloatPtr(), lightColor, sizeof( lightColor ) );
+				inter.vertexColor = surfaceShader->GetStage( 0 )->vertexColor;
+				DrawInteraction( &inter );
+			}
+			continue;
+		}
+
 		// go through the individual stages
 		for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceShader->GetNumStages() ; surfaceStageNum++ ) {
 			const shaderStage_t	*surfaceStage = surfaceShader->GetStage( surfaceStageNum );

@@ -36,8 +36,8 @@ the driver features and texture formats that RBDOOM-3-BFG uses and the driver do
 `--selftest <directory>` tests all of this, saves pictures and quits. `--validation` checks every graphics call.
 
 The report measures the cubes in several ways: with a draw call and constants for each, with a draw call each but
-the same constants, and with one instanced draw call. It also shows where the time of a frame goes. Drivers
-without timers still get a GPU time from "one frame at a time", where it's the time for waiting.
+the same constants, without setting the state again either, and with one instanced draw call. It also shows where
+the time of a frame goes. Drivers without timers still get a GPU time from "one frame at a time", where it's the time for waiting.
 
 KosmicKrisp got much faster in 2026. The driver of Vulkan SDK 1.4.341 (February) creates a Metal heap and a buffer
 for every draw call whose constants change, and only does so in `vkQueueSubmit`. Since May it takes that memory from a
@@ -54,6 +54,19 @@ Frames per second on an M5 Pro, without waiting for the display:
 | the same cubes instanced (98) | not measured | 210 |
 
 So the remaining cost of a draw call is mostly on the CPU, and most of that comes from giving each one its own constants.
+
+On Windows with a Radeon RX 9070 XT, the graphics card is as fast with Vulkan as with DirectX 12, but the CPU needs longer
+to record a frame, in milliseconds:
+
+| Draw calls | DirectX 12 | Vulkan |
+| --- | --- | --- |
+| 24,668 | 4.1 | 14.5 |
+| 24,668 with the same constants | 2.8 | 8.8 |
+| the same cubes instanced (98) | 0.6 | 0.6 |
+
+With new constants, NVRHI only changes one address in DirectX 12, but binds all images and buffers again in Vulkan. It
+also does some work each time the state is set, even if nothing in it is different. The engine avoids both: the parameters
+of all draw calls are in one buffer, and it only sets the state when it changes.
 
 ## When a driver doesn't answer
 

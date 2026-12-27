@@ -212,3 +212,96 @@ float idNetworkSystem::ClientGetIncomingPacketLoss( void ) {
 	}
 	return 0.0f;
 }
+
+/*
+==================
+idNetworkSystem::SearchServers
+==================
+*/
+void idNetworkSystem::SearchServers( void ) {
+	idAsyncNetwork::client.GetLANServers();
+}
+
+/*
+==================
+idNetworkSystem::QueryServer
+==================
+*/
+bool idNetworkSystem::QueryServer( const char *address ) {
+	netadr_t	adr;
+
+	if ( !address[ 0 ] || !Sys_StringToNetAdr( address, &adr, true ) ) {
+		return false;
+	}
+	if ( !adr.port ) {
+		adr.port = PORT_SERVER;
+	}
+	idAsyncNetwork::client.GetServerInfo( adr );
+	return true;
+}
+
+/*
+==================
+idNetworkSystem::IsSearchingServers
+==================
+*/
+bool idNetworkSystem::IsSearchingServers( void ) {
+	return idAsyncNetwork::client.serverList.IsSearching();
+}
+
+/*
+==================
+idNetworkSystem::GetNumServers
+==================
+*/
+int idNetworkSystem::GetNumServers( void ) {
+	return idAsyncNetwork::client.serverList.Num();
+}
+
+/*
+==================
+idNetworkSystem::GetServer
+==================
+*/
+const networkServer_t *idNetworkSystem::GetServer( int num ) {
+	if ( num < 0 || num >= idAsyncNetwork::client.serverList.Num() ) {
+		return NULL;
+	}
+	return &idAsyncNetwork::client.serverList[ num ];
+}
+
+/*
+==================
+idNetworkSystem::IsConnecting
+==================
+*/
+bool idNetworkSystem::IsConnecting( void ) {
+	return idAsyncNetwork::client.IsConnecting();
+}
+
+/*
+==================
+idNetworkSystem::GetConnectionError
+==================
+*/
+connectionError_t idNetworkSystem::GetConnectionError( void ) {
+	return idAsyncNetwork::client.GetConnectionError();
+}
+
+/*
+==================
+idNetworkSystem::GetConnectionErrorText
+==================
+*/
+const char *idNetworkSystem::GetConnectionErrorText( void ) {
+	return idAsyncNetwork::client.GetConnectionErrorText();
+}
+
+/*
+==================
+idNetworkSystem::ClearConnectionError
+==================
+*/
+void idNetworkSystem::ClearConnectionError( void ) {
+	idAsyncNetwork::client.SetConnectionError( CONNECTION_OK, "" );
+}

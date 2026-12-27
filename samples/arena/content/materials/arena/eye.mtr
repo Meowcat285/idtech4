@@ -1,7 +1,5 @@
 material arena/eye {
-	noshadows
-	{
-		map		_white
-		color	0.05, 0.05, 0.08, 1
-	}
+	model		unlit
+	color		0.05 0.05 0.08
+	noShadows	1
 }

@@ -473,6 +473,7 @@ set(src_renderer
 	renderer/Image_program.cpp
 	renderer/Interaction.cpp
 	renderer/Material.cpp
+	renderer/MaterialModel.cpp
 	renderer/Model.cpp
 	renderer/ModelDecal.cpp
 	renderer/ModelManager.cpp
@@ -827,6 +828,7 @@ set(src_game
 	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
 	game/script/ScriptNetwork.cpp
+	game/script/ScriptServers.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp

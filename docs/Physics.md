@@ -12,7 +12,8 @@
 | Ragdolls and chains | Jolt |
 | Players and AI | Jolt finds out how far they get, up steps and along walls. How fast they want to go, jumping, swimming and ladders are still decided by the original code |
 | Lifts, doors and other movers | they follow their path like before, Jolt finds what they push |
-| Vehicles, and other articulated figures with a suspension or a motor in their contacts | the original code moves them, Jolt finds what they hit |
+| Vehicles | Jolt, the original code doesn't work for them anymore |
+| Articulated figures with a motor in their contacts | the original code moves them, Jolt finds what they hit |
 
 Until everything uses Jolt, `physics_jolt 0` in the console brings the original code back for comparing them. Load the map
 again after changing it, for example with `map start`.
@@ -60,6 +61,36 @@ With `mod both` or `mod position`, bodies now move their joints to the right pla
 as soon as the figure turned.
 
 In multiplayer, the server doesn't send ragdolls in the map to the clients. That hasn't changed.
+
+## Vehicles
+
+An `idAFEntity_Vehicle` is an articulated figure on wheels, with any number of them. The declaration of the figure only
+describes the car itself. The wheels aren't bodies: each is a spring below its joint in the model, with a motor and brakes.
+`samples/physics/content/def/physics_car.def` is a complete example.
+
+| Key | Default | |
+| --- | --- | --- |
+| `wheelJoints` | | joints of the wheels in the model, separated by spaces |
+| `steeringJoints`, `rearSteeringJoints` | | those of the wheels that steer, and that steer the other way |
+| `drivenJoints` | all | those with a motor |
+| `steeringWheelJoint`, `eyesJoint` | | joint of the steering wheel, and where the driver sits |
+| `wheelRadius`, `wheelWidth` | `16`, `8` | size of every wheel |
+| `wheelFriction` | `1` | grip of the tires |
+| `suspensionUp`, `suspensionDown` | `8`, `10` | how far a wheel can move up and down from where it is in the model |
+| `suspensionDamping` | `0.5` | from `0`, where the car keeps swinging, to `1` |
+| `maxSpeed` | `600` | in units per second, where the motor stops pushing |
+| `acceleration`, `braking` | `300`, `800` | in units per second squared |
+| `maxSteerAngle`, `steerSpeed` | `30`, `120` | in degrees, and in degrees per second |
+| `smoke_vehicle_dust` | | particle for dust behind the wheels |
+
+A player who looks at a vehicle gets in with E (`_impulse40` in `default.cfg`) and gets out with it again. Forward, backward, left and right
+drive, and jump is the hand brake. Scripts drive with `vehicle.Drive( throttle, steering )`, both from `-1` to `1`, until
+they call it again, and read the speed with `vehicle.GetSpeed()`.
+
+**This replaces** `idAFEntity_VehicleSimple`, `idAFEntity_VehicleFourWheels` and `idAFEntity_VehicleSixWheels` with their
+separate keys for each wheel, and the cvars that started with `g_vehicle`. Every vehicle has its own settings now.
+
+In multiplayer, the server doesn't send vehicles to the clients, like ragdolls.
 
 ## Players and AI
 

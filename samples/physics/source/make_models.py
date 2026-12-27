@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Makes the model of the ragdolls and the walker in the physics test, a figure of boxes. The result is checked in, so this is only needed
-to change it:
+Makes the models of the physics test: a figure of boxes for the ragdolls and the walker, and a car. The results are checked in, so this
+is only needed to change them:
 
-	python3 samples/physics/source/make_ragdoll.py
+	python3 samples/physics/source/make_models.py
 
-The bodies and joints for the physics are in content/def/physics_ragdoll.def.
+The bodies and joints for the physics are in content/def/physics_ragdoll.def and physics_car.def.
 """
 
 import base64
@@ -14,14 +14,15 @@ import math
 import os
 import struct
 
-MODEL = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content", "models", "ragdoll.gltf" )
+MODELS = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content", "models" )
 
 ORANGE	= "textures/dev/orange"
 GREEN	= "textures/dev/green"
+DARK	= "textures/dev/dark"
 
 # in the engine's units, x is forward, y is left and z is up
-# name: ( parent, position of the joint, corners of the box, material )
-JOINTS = {
+# name: ( parent, position of the joint, corners of the box, material ). Wheels have their radius and width instead of corners
+RAGDOLL = {
 	"origin":		( None,			( 0, 0, 0 ),	None, None ),
 	"pelvis":		( "origin",		( 0, 0, 36 ),	( ( -4, -6, 33 ), ( 4, 6, 41 ) ), GREEN ),
 	"chest":		( "pelvis",		( 0, 0, 42 ),	( ( -4.5, -7, 42 ), ( 4.5, 7, 58 ) ), ORANGE ),
@@ -34,6 +35,19 @@ JOINTS = {
 	"lowerleg_l":	( "upperleg_l",	( 0, 3.5, 18 ),	( ( -2, 1.5, 0 ), ( 2, 5.5, 17 ) ), GREEN ),
 	"upperleg_r":	( "pelvis",		( 0, -3.5, 33 ), ( ( -2.5, -6, 19 ), ( 2.5, -1, 32 ) ), ORANGE ),
 	"lowerleg_r":	( "upperleg_r",	( 0, -3.5, 18 ), ( ( -2, -5.5, 0 ), ( 2, -1.5, 17 ) ), GREEN ),
+}
+
+CAR = {
+	"origin":		( None,			( 0, 0, 0 ),	None, None ),
+	"body":			( "origin",		( 0, 0, 14 ),	( ( -52, -24, 13 ), ( 52, 24, 32 ) ), ORANGE ),
+	"back":			( "body",		( -40, 0, 32 ),	( ( -52, -24, 32 ), ( -28, 24, 44 ) ), ORANGE ),
+	"dashboard":	( "body",		( 20, 0, 32 ),	( ( 16, -22, 32 ), ( 24, 22, 40 ) ), DARK ),
+	"steering":		( "body",		( 13, 8, 42 ),	( ( 12, 2, 41 ), ( 14, 14, 43 ) ), GREEN ),
+	"eyes":			( "body",		( -12, 8, 62 ),	None, None ),
+	"wheel_fl":		( "body",		( 34, 29, 14 ),	( 14, 9 ), DARK ),
+	"wheel_fr":		( "body",		( 34, -29, 14 ), ( 14, 9 ), DARK ),
+	"wheel_rl":		( "body",		( -34, 29, 14 ), ( 14, 9 ), DARK ),
+	"wheel_rr":		( "body",		( -34, -29, 14 ), ( 14, 9 ), DARK ),
 }
 
 
@@ -84,31 +98,56 @@ class Buffer:
 		return len( self.accessors ) - 1
 
 
-def MakeModel():
-	names = list( JOINTS )
+def Faces( position, shape ):
+	"""polygons of a box or a wheel, as ( normal, points, texture coordinates )"""
+	if not isinstance( shape[ 0 ], tuple ):
+		radius, width = shape
+		sides = 12
+		ring = [ ( radius * math.cos( 2 * math.pi * i / sides ), radius * math.sin( 2 * math.pi * i / sides ) ) for i in range( sides ) ]
+		x, y, z = position
+		for i in range( sides ):
+			( a, b ), ( c, d ) = ring[ i ], ring[ ( i + 1 ) % sides ]
+			middle = 2 * math.pi * ( i + 0.5 ) / sides
+			yield ( math.cos( middle ), 0, math.sin( middle ) ), [ ( x + a, y + width / 2, z + b ), ( x + a, y - width / 2, z + b ),
+				( x + c, y - width / 2, z + d ), ( x + c, y + width / 2, z + d ) ], [ ( 0, 0 ), ( width / 32, 0 ), ( width / 32, 0.25 ), ( 0, 0.25 ) ]
+		for side in ( 1, -1 ):
+			points = ring[ ::-1 ] if side > 0 else ring
+			yield ( 0, side, 0 ), [ ( x + a, y + side * width / 2, z + b ) for a, b in points ], [ ( a / 32, b / 32 ) for a, b in points ]
+		return
+	for axis in range( 3 ):
+		for side in ( 0, 1 ):
+			u, v = ( axis + 1 ) % 3, ( axis + 2 ) % 3
+			normal = [ 0, 0, 0 ]
+			normal[ axis ] = 1 if side else -1
+			points = []
+			for a, b in ( ( 0, 0 ), ( 1, 0 ), ( 1, 1 ), ( 0, 1 ) ):
+				point = [ 0, 0, 0 ]
+				point[ axis ], point[ u ], point[ v ] = shape[ side ][ axis ], shape[ a ][ u ], shape[ b ][ v ]
+				points.append( point )
+			if not side:
+				points = [ points[ 0 ], points[ 3 ], points[ 2 ], points[ 1 ] ]
+			yield normal, points, [ ( point[ u ] / 32, point[ v ] / 32 ) for point in points ]
+
+
+def MakeModel( model_name, skeleton, MakeAnimations ):
+	names = list( skeleton )
 	buffer = Buffer()
 	primitives = []
 
-	for i, material in enumerate( ( ORANGE, GREEN ) ):
+	materials = sorted( { material for _, _, _, material in skeleton.values() if material }, reverse=True )
+	for i, material in enumerate( materials ):
 		positions, normals, coords, joints, indices = [], [], [], [], []
-		for joint, ( _, _, box, box_material ) in JOINTS.items():
-			if box_material != material:
+		for joint, ( _, position, shape, joint_material ) in skeleton.items():
+			if joint_material != material:
 				continue
-			for axis in range( 3 ):
-				for side in ( 0, 1 ):
-					u, v = ( axis + 1 ) % 3, ( axis + 2 ) % 3
-					first = len( positions )
-					for a, b in ( ( 0, 0 ), ( 1, 0 ), ( 1, 1 ), ( 0, 1 ) ):
-						point = [ 0, 0, 0 ]
-						point[ axis ], point[ u ], point[ v ] = box[ side ][ axis ], box[ a ][ u ], box[ b ][ v ]
-						normal = [ 0, 0, 0 ]
-						normal[ axis ] = 1 if side else -1
-						positions.append( ToGltf( point ) )
-						normals.append( [ normal[ 1 ], normal[ 2 ], normal[ 0 ] ] )
-						coords.append( [ point[ u ] / 32, point[ v ] / 32 ] )
-						joints.append( [ names.index( joint ), 0, 0, 0 ] )
-					order = ( 0, 1, 2, 0, 2, 3 ) if side else ( 0, 2, 1, 0, 3, 2 )
-					indices += [ [ first + k ] for k in order ]
+			for normal, points, texture in Faces( position, shape ):
+				first = len( positions )
+				positions += [ ToGltf( point ) for point in points ]
+				normals += [ [ normal[ 1 ], normal[ 2 ], normal[ 0 ] ] ] * len( points )
+				coords += [ list( coord ) for coord in texture ]
+				joints += [ [ names.index( joint ), 0, 0, 0 ] ] * len( points )
+				for k in range( 1, len( points ) - 1 ):
+					indices += [ [ first ], [ first + k ], [ first + k + 1 ] ]
 		primitives.append( {
 			"attributes": {
 				"POSITION": buffer.Add( positions, "f", 5126, "VEC3", min=[ min( c ) for c in zip( *positions ) ], max=[ max( c ) for c in zip( *positions ) ] ),
@@ -123,10 +162,10 @@ def MakeModel():
 
 	nodes = []
 	inverse = []
-	for name, ( parent, position, _, _ ) in JOINTS.items():
-		start = JOINTS[ parent ][ 1 ] if parent else ( 0, 0, 0 )
+	for name, ( parent, position, _, _ ) in skeleton.items():
+		start = skeleton[ parent ][ 1 ] if parent else ( 0, 0, 0 )
 		node = { "name": name, "translation": ToGltf( [ a - b for a, b in zip( position, start ) ] ) }
-		children = [ names.index( child ) for child in names if JOINTS[ child ][ 0 ] == name ]
+		children = [ names.index( child ) for child in names if skeleton[ child ][ 0 ] == name ]
 		if children:
 			node[ "children" ] = children
 		nodes.append( node )
@@ -147,28 +186,33 @@ def MakeModel():
 			"channels": [ { "sampler": i, "target": { "node": names.index( joint ), "path": path } } for i, ( joint, path, _ ) in enumerate( tracks ) ],
 			"samplers": [ { "input": times, "output": output } for _, _, output in tracks ] } )
 
-	AddAnimation( "idle", [ {} ] * ( WALK_FRAMES + 1 ), 0 )
-	AddAnimation( "stand", [ STAND ] * ( WALK_FRAMES + 1 ), 0 )
-	AddAnimation( "walk", [ WalkPose( i / WALK_FRAMES ) for i in range( WALK_FRAMES + 1 ) ], WALK_LENGTH )
-	nodes.append( { "name": "ragdoll", "mesh": 0, "skin": 0 } )
+	MakeAnimations( AddAnimation )
+	nodes.append( { "name": model_name, "mesh": 0, "skin": 0 } )
 
 	model = {
-		"asset": { "version": "2.0", "generator": "make_ragdoll.py" },
+		"asset": { "version": "2.0", "generator": "make_models.py" },
 		"scene": 0,
 		"scenes": [ { "nodes": [ 0, len( names ) ] } ],
 		"nodes": nodes,
-		"meshes": [ { "name": "ragdoll", "primitives": primitives } ],
-		"materials": [ { "name": ORANGE }, { "name": GREEN } ],
+		"meshes": [ { "name": model_name, "primitives": primitives } ],
+		"materials": [ { "name": material } for material in materials ],
 		"skins": [ { "joints": list( range( len( names ) ) ), "skeleton": 0, "inverseBindMatrices": matrices } ],
 		"animations": animations,
 		"accessors": buffer.accessors,
 		"bufferViews": buffer.views,
 		"buffers": [ { "byteLength": len( buffer.data ), "uri": "data:application/octet-stream;base64," + base64.b64encode( buffer.data ).decode() } ],
 	}
-	os.makedirs( os.path.dirname( MODEL ), exist_ok=True )
-	with open( MODEL, "w", newline="\n" ) as f:
+	os.makedirs( MODELS, exist_ok=True )
+	with open( os.path.join( MODELS, model_name + ".gltf" ), "w", newline="\n" ) as f:
 		json.dump( model, f, indent="\t" )
 		f.write( "\n" )
 
 
-MakeModel()
+def RagdollAnimations( Add ):
+	Add( "idle", [ {} ] * ( WALK_FRAMES + 1 ), 0 )
+	Add( "stand", [ STAND ] * ( WALK_FRAMES + 1 ), 0 )
+	Add( "walk", [ WalkPose( i / WALK_FRAMES ) for i in range( WALK_FRAMES + 1 ) ], WALK_LENGTH )
+
+
+MakeModel( "ragdoll", RAGDOLL, RagdollAnimations )
+MakeModel( "car", CAR, lambda Add: Add( "idle", [ {} ] * ( WALK_FRAMES + 1 ), 0 ) )

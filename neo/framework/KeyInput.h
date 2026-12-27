@@ -311,6 +311,7 @@ public:
 	static const char *	KeysFromBinding( const char *bind );
 	static const char *	BindingFromKey( const char *key );
 	static bool			KeyIsBoundTo( int keyNum, const char *binding );
+	static void			SaveDefaults( void );
 	static void			WriteBindings( idFile *f );
 	static void			KeyReveal( int keyNum );
 };
