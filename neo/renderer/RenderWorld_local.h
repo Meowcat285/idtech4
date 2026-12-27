@@ -100,6 +100,8 @@ public:
 	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe );
 	virtual	void			FreeProbeDef( qhandle_t probeHandle );
 
+	virtual	void			SetEnvironment( const idDeclEnvironment *environment );
+
 	virtual bool			CheckAreaForPortalSky( int areaNum );
 
 	virtual	void			GenerateAllInteractions();
@@ -167,6 +169,7 @@ public:
 	idList<idRenderEntityLocal*>	entityDefs;
 	idList<idRenderLightLocal*>		lightDefs;
 	idList<renderProbeLocal_t*>		probeDefs;
+	const idDeclEnvironment *		environment;
 
 	// everything in the world by its bounds. The values are indexes of entityDefs and lightDefs.
 	idBoundsTree			entityTree;

@@ -2,7 +2,7 @@ entityDef env_probe {
 	"editor_color"				"0 1 1"
 	"editor_mins"				"-8 -8 -8"
 	"editor_maxs"				"8 8 8"
-	"editor_usage"				"Captures its surroundings, for ambient light and reflections in a room. Trigger it to do that again."
+	"editor_usage"				"Captures its surroundings, for ambient light and reflections inside its box. Trigger it to do that again."
 
 	"spawnclass"				"idEnvironmentProbe"
 }

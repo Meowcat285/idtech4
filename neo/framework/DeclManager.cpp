@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/CVarSystem.h"
 #include "framework/DeclAF.h"
 #include "framework/DeclEntityDef.h"
+#include "framework/DeclEnvironment.h"
 #include "framework/DeclFX.h"
 #include "framework/DeclParticle.h"
 #include "framework/DeclSkin.h"
@@ -872,10 +873,12 @@ void idDeclManagerLocal::Init( void ) {
 	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX> );
 	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle> );
 	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF> );
+	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment> );
 
 	RegisterDeclFolder( "materials",		".mtr",				DECL_MATERIAL );
 	RegisterDeclFolder( "skins",			".skin",			DECL_SKIN );
 	RegisterDeclFolder( "sound",			".sndshd",			DECL_SOUND );
+	RegisterDeclFolder( "environments",		".decl",			DECL_ENVIRONMENT );
 
 	// add console commands
 	cmdSystem->AddCommand( "listDecls", ListDecls_f, CMD_FL_SYSTEM, "lists all decls" );
@@ -892,7 +895,7 @@ void idDeclManagerLocal::Init( void ) {
 	cmdSystem->AddCommand( "listFX", idListDecls_f<DECL_FX>, CMD_FL_SYSTEM, "lists FX systems", idCmdSystem::ArgCompletion_String<listDeclStrings> );
 	cmdSystem->AddCommand( "listParticles", idListDecls_f<DECL_PARTICLE>, CMD_FL_SYSTEM, "lists particle systems", idCmdSystem::ArgCompletion_String<listDeclStrings> );
 	cmdSystem->AddCommand( "listAF", idListDecls_f<DECL_AF>, CMD_FL_SYSTEM, "lists articulated figures", idCmdSystem::ArgCompletion_String<listDeclStrings>);
-
+	cmdSystem->AddCommand( "listEnvironments", idListDecls_f<DECL_ENVIRONMENT>, CMD_FL_SYSTEM, "lists environments", idCmdSystem::ArgCompletion_String<listDeclStrings> );
 
 	cmdSystem->AddCommand( "printTable", idPrintDecls_f<DECL_TABLE>, CMD_FL_SYSTEM, "prints a table", idCmdSystem::ArgCompletion_Decl<DECL_TABLE> );
 	cmdSystem->AddCommand( "printMaterial", idPrintDecls_f<DECL_MATERIAL>, CMD_FL_SYSTEM, "prints a material", idCmdSystem::ArgCompletion_Decl<DECL_MATERIAL> );
@@ -903,7 +906,7 @@ void idDeclManagerLocal::Init( void ) {
 	cmdSystem->AddCommand( "printFX", idPrintDecls_f<DECL_FX>, CMD_FL_SYSTEM, "prints an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
 	cmdSystem->AddCommand( "printParticle", idPrintDecls_f<DECL_PARTICLE>, CMD_FL_SYSTEM, "prints a particle system", idCmdSystem::ArgCompletion_Decl<DECL_PARTICLE> );
 	cmdSystem->AddCommand( "printAF", idPrintDecls_f<DECL_AF>, CMD_FL_SYSTEM, "prints an articulated figure", idCmdSystem::ArgCompletion_Decl<DECL_AF> );
-
+	cmdSystem->AddCommand( "printEnvironment", idPrintDecls_f<DECL_ENVIRONMENT>, CMD_FL_SYSTEM, "prints an environment", idCmdSystem::ArgCompletion_Decl<DECL_ENVIRONMENT> );
 
 	cmdSystem->AddCommand( "listHuffmanFrequencies", ListHuffmanFrequencies_f, CMD_FL_SYSTEM, "lists decl text character frequencies" );
 }
@@ -1000,6 +1003,103 @@ void idDeclManagerLocal::ParseOutdated( void ) {
 			if ( decl->self != NULL && decl->declState != DS_UNPARSED && decl->self->IsOutdated() ) {
 				decl->ParseLocal();
 			}
+		}
+	}
+}
+
+/*
+===================
+idDecl::AddInherited
+===================
+*/
+int idDecl::AddInherited( idDeclBlock &block, bool warn ) const {
+	idList<const idDecl *>	parents;
+	idStr					name = block.GetString( "inherit" );
+	idStr					texts;
+
+	while ( name.Length() > 0 ) {
+		texts += name;
+		const idDecl *parent = declManager->FindDeclWithoutParsing( GetType(), name, false );
+		const char *problem = NULL;
+		idDeclBlock inherited;
+		if ( parent == NULL || parent->IsImplicit() ) {
+			problem = "doesn't exist";
+		} else if ( parent == this || parents.FindIndex( parent ) != -1 ) {
+			problem = "inherits from itself";
+		} else {
+			idList<char> text;
+			text.SetNum( parent->GetTextLength() + 1 );
+			parent->GetText( text.Ptr() );
+			texts += text.Ptr();
+			problem = WhyNotInheritable( text.Ptr(), parent->GetTextLength() );
+			if ( problem == NULL && !inherited.ParseDecl( text.Ptr(), parent->GetTextLength(), parent->GetFileName(), parent->GetLineNum() ) ) {
+				problem = "has an error";
+			}
+		}
+		if ( problem != NULL ) {
+			if ( warn ) {
+				common->Warning( "%s '%s' can't inherit from '%s', which %s", declManager->GetDeclNameFromType( GetType() ), GetName(), name.c_str(), problem );
+			}
+			break;
+		}
+		parents.Append( parent );
+
+		for ( int i = 0; i < inherited.NumValues(); i++ ) {
+			const declValue_t &value = inherited.GetValue( i );
+			// these are about a single decl
+			if ( !value.key.Icmp( "description" ) || !value.key.Icmp( "editorImage" ) ) {
+				continue;
+			}
+			if ( !block.HasKey( value.key ) ) {
+				block.AddValue( value.key, value.value );
+			}
+		}
+		name = inherited.GetString( "inherit" );
+	}
+	return texts.Length() > 0 ? (int)MD5_BlockChecksum( texts.c_str(), texts.Length() ) : 0;
+}
+
+/*
+===================
+ParseText
+===================
+*/
+static bool ParseText( const idDecl &decl, idDeclBlock &block ) {
+	idList<char> text;
+
+	text.SetNum( decl.GetTextLength() + 1 );
+	decl.GetText( text.Ptr() );
+	return block.ParseDecl( text.Ptr(), decl.GetTextLength(), decl.GetFileName(), decl.GetLineNum() );
+}
+
+/*
+===================
+idDecl::HasInheritedChanged
+===================
+*/
+bool idDecl::HasInheritedChanged( int checksum ) const {
+	idDeclBlock block;
+
+	return checksum != 0 && ParseText( *this, block ) && AddInherited( block, false ) != checksum;
+}
+
+/*
+===================
+idDecl::SetInheritedDefaults
+===================
+*/
+void idDecl::SetInheritedDefaults( idFieldList &fields ) const {
+	idDeclBlock block;
+
+	if ( !ParseText( *this, block ) || !block.HasKey( "inherit" ) ) {
+		return;
+	}
+	const int numOwn = block.NumValues();
+	AddInherited( block, false );
+	for ( int i = numOwn; i < block.NumValues(); i++ ) {
+		const int index = fields.Find( block.GetValue( i ).key );
+		if ( index != -1 ) {
+			fields[index].defaultValue = block.GetValue( i ).value;
 		}
 	}
 }

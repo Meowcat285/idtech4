@@ -38,8 +38,12 @@ import surface;
 Texture2D<float4>				scene : register( t0, space1 );
 [[vk::binding( 128, 1 )]]
 SamplerState					sceneSampler : register( s0, space1 );
+[[vk::binding( 1, 1 )]]
+Texture2D<float4>				bloom : register( t1, space1 );
+[[vk::binding( 129, 1 )]]
+SamplerState					bloomSampler : register( s1, space1 );
 
-// the same as r_toneMapping
+// the same as toneMapping_t
 static const uint TONEMAP_NONE = 0;
 static const uint TONEMAP_NEUTRAL = 1;
 static const uint TONEMAP_FILMIC = 2;
@@ -73,6 +77,18 @@ float Dither( float2 position ) {
 	return ( frac( 52.9829189 * frac( dot( position, float2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0;
 }
 
+// Middle gray stays the same with every contrast
+float3 CorrectColor( float3 color, float3 tint, float saturation, float contrast ) {
+	let gray = 0.18;
+	let brightness = dot( color, float3( 0.2126, 0.7152, 0.0722 ) );
+	let tinted = max( lerp( float3( brightness ), color, saturation ), float3( 0.0 ) ) * tint;
+	return contrast == 1.0 ? tinted : gray * pow( tinted / gray, float3( contrast ) );
+}
+
+/*
+	alphaReference is the strength of the bloom, alphaTest the curve, color the tint, and viewOrigin.zw are the
+	saturation and the contrast
+*/
 [shader( "fragment" )]
 float4 ToneMapPixel( interpolated_t input ) : SV_Target {
 	let parms = draws[input.draw];
@@ -81,7 +97,11 @@ float4 ToneMapPixel( interpolated_t input ) : SV_Target {
 
 	// a graphics card can store infinite values, and dividing those doesn't work
 	var color = clamp( source.rgb * parms.brightness, 0.0, 60000.0 );
-	switch ( uint( parms.viewOrigin.x ) ) {
+	if ( parms.alphaReference > 0.0 ) {
+		color += bloom.Sample( bloomSampler, input.texCoord.xy ).rgb * parms.alphaReference;
+	}
+	color = CorrectColor( color, parms.color.rgb, parms.viewOrigin.z, parms.viewOrigin.w );
+	switch ( parms.alphaTest ) {
 		case TONEMAP_NEUTRAL:
 			color = NeutralCurve( color );
 			break;
