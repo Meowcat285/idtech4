@@ -34,6 +34,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QProxyStyle>
 
+#include <functional>
+
 class QApplication;
 class QLineEdit;
 
@@ -92,6 +94,12 @@ typedef enum {
 	ICON_EXPORT,
 	ICON_LIST,
 	ICON_GRID,
+	ICON_SAVE_ALL,
+	ICON_BROWSER,
+	ICON_LOCKED,
+	ICON_UNLOCKED,
+	ICON_MENU,
+	ICON_FAVORITE,
 	NUM_EDITORICONS
 } editorIcon_t;
 
@@ -131,6 +139,8 @@ private:
 	idPropertyLabel, idPropertyForm
 
 	Names and values of properties, with a dotted line from each name to its value.
+	A name can have an arrow to fold what belongs to it, and a heart if it's one of
+	the user's favorites. Both are in the space that SetIndent leaves.
 
 ===============================================================================
 */
@@ -141,6 +151,14 @@ public:
 
 							// for a value that isn't the default or the inherited one
 	void					SetModified( bool modified );
+							// free space before the name
+	void					SetIndent( int indent );
+	void					SetDotted( bool dotted );
+	void					SetFavorite( bool favorite );
+	void					SetArrow( bool visible, bool expanded );
+
+							// a click on the name or its arrow
+	std::function<void()>	onClick;
 
 	virtual QSize			sizeHint() const override;
 							// never cuts off the name
@@ -148,6 +166,13 @@ public:
 
 protected:
 	virtual void			paintEvent( QPaintEvent *event ) override;
+	virtual void			mousePressEvent( QMouseEvent *event ) override;
+
+private:
+	bool					dotted;
+	bool					favorite;
+	bool					arrow;
+	bool					expanded;
 };
 
 class idPropertyForm : public QFormLayout {

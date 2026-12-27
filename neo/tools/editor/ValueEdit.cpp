@@ -27,13 +27,16 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include <QtCore/QSignalBlocker>
+#include <QtGui/QContextMenuEvent>
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QColorDialog>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QCompleter>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QToolButton>
 
 #include "tools/editor/ClassBox.h"
@@ -46,14 +49,16 @@ idValueEdit::idValueEdit
 ================
 */
 idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ),
-							text( NULL ), numbers{ NULL, NULL, NULL }, colorButton( NULL ), pickButton( NULL ), showButton( NULL ) {
+							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), colorButton( NULL ), browseButton( NULL ), pickButton( NULL ), showButton( NULL ) {
 	QHBoxLayout *layout = new QHBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
 	layout->setSpacing( 3 );
 
 	const auto button = [layout]( editorIcon_t icon, const QString &tip ) {
 		QToolButton *b = new QToolButton;
-		b->setIcon( idEditorStyle::Icon( icon ) );
+		if ( icon != NUM_EDITORICONS ) {
+			b->setIcon( idEditorStyle::Icon( icon ) );
+		}
 		b->setToolTip( tip );
 		b->setAccessibleName( tip );
 		b->setAutoRaise( true );
@@ -92,10 +97,14 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 		case EDITFIELD_VECTOR:
 		case EDITFIELD_ANGLES:
 		case EDITFIELD_COLOR:
-			for ( QLineEdit *&edit : numbers ) {
-				edit = CreateLineEdit();
-				edit->setMinimumWidth( 36 );
-				layout->addWidget( edit, 1 );
+			for ( int i = 0; i < 3; i++ ) {
+				const char *names = field.type == EDITFIELD_VECTOR ? "XYZ" : field.type == EDITFIELD_ANGLES ? "PYR" : "RGB";
+				axes[ i ] = new QLabel( QString( names[ i ] ) );
+				layout->addWidget( axes[ i ] );
+				numbers[ i ] = CreateLineEdit();
+				numbers[ i ]->setAccessibleName( field.name + ' ' + names[ i ] );
+				numbers[ i ]->setMinimumWidth( 36 );
+				layout->addWidget( numbers[ i ], 1 );
 			}
 			break;
 		default:
@@ -108,17 +117,58 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 	if ( field.type == EDITFIELD_COLOR ) {
 		colorButton = button( ICON_SETTINGS, "Choose a color" );
 		connect( colorButton, &QToolButton::clicked, this, [this]() { ChooseColor(); } );
-	} else if ( picker && ( field.type == EDITFIELD_DECL || field.type == EDITFIELD_MODEL || field.type == EDITFIELD_FILE ) ) {
-		pickButton = button( ICON_BACK, "Use the asset that is selected in the asset browser" );
-		connect( pickButton, &QToolButton::clicked, this, [this]() {
-			const QString picked = picker->PickAsset( field );
-			if ( !picked.isEmpty() ) {
-				Edit( picked );
-			}
-		} );
-		showButton = button( ICON_SEARCH, "Show it in the asset browser" );
+	} else if ( IsAsset() ) {
+		browseButton = button( NUM_EDITORICONS, "Choose in the asset browser, which shows everything that fits" );
+		browseButton->setText( "..." );
+		connect( browseButton, &QToolButton::clicked, this, [this]() { picker->BrowseAssets( field, value ); } );
+		showButton = button( ICON_BROWSER, "Show in Asset Browser" );
 		connect( showButton, &QToolButton::clicked, this, [this]() { picker->ShowAsset( field, value ); } );
+		pickButton = button( ICON_BACK, "Apply from Asset Browser, which takes the selected asset" );
+		connect( pickButton, &QToolButton::clicked, this, [this]() { ApplyFromBrowser(); } );
 	}
+}
+
+/*
+================
+idValueEdit::ApplyFromBrowser
+================
+*/
+void idValueEdit::ApplyFromBrowser() {
+	const QString picked = IsAsset() ? picker->PickAsset( field ) : QString();
+
+	if ( !picked.isEmpty() ) {
+		Edit( picked );
+	}
+}
+
+/*
+================
+idValueEdit::Toggle
+================
+*/
+void idValueEdit::Toggle() {
+	if ( check ) {
+		check->setFocus();
+		check->click();
+	}
+}
+
+/*
+================
+idValueEdit::SetModified
+================
+*/
+void idValueEdit::SetModified( bool isModified ) {
+	modified = isModified;
+	if ( combo ) {
+		QPalette palette;
+		if ( modified ) {
+			palette.setColor( QPalette::ButtonText, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
+			palette.setColor( QPalette::Text, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
+		}
+		combo->setPalette( palette );
+	}
+	UpdateValid();
 }
 
 /*
@@ -232,6 +282,7 @@ void idValueEdit::SetValue( const QString &newValue ) {
 				}
 				numbers[ i ]->setModified( false );
 				numbers[ i ]->setVisible( split );
+				axes[ i ]->setVisible( split );
 			}
 			text->setVisible( !split );
 			setFocusProxy( split ? numbers[ 0 ] : text );
@@ -255,26 +306,28 @@ Only shows that a number is wrong, the engine reads what it can
 ================
 */
 void idValueEdit::UpdateValid() {
-	const auto show = [this]( QLineEdit *edit ) {
+	const bool isNumber = field.type == EDITFIELD_INT || field.type == EDITFIELD_FLOAT;
+	const auto show = [this]( QLineEdit *edit, bool number ) {
 		bool			ok = true;
-		const QString	number = edit->text().trimmed();
-		if ( !number.isEmpty() ) {
-			const double parsed = number.toDouble( &ok );
+		const QString	typed = edit->text().trimmed();
+		if ( number && !typed.isEmpty() ) {
+			const double parsed = typed.toDouble( &ok );
 			if ( ok && field.valueMin < field.valueMax ) {
 				ok = parsed >= field.valueMin && parsed <= field.valueMax;
 			}
 		}
 		QPalette palette;
-		if ( !ok ) {
-			palette.setColor( QPalette::Text, idEditorStyle::Color( COLOR_ERROR ) );
+		if ( !ok || modified ) {
+			palette.setColor( QPalette::Text, idEditorStyle::Color( ok ? COLOR_ACCENT_BRIGHT : COLOR_ERROR ) );
 		}
 		edit->setPalette( palette );
 	};
-	if ( field.type == EDITFIELD_INT || field.type == EDITFIELD_FLOAT ) {
-		show( text );
-	} else if ( numbers[ 0 ] ) {
-		for ( QLineEdit *edit : numbers ) {
-			show( edit );
+	if ( text ) {
+		show( text, isNumber );
+	}
+	for ( QLineEdit *edit : numbers ) {
+		if ( edit ) {
+			show( edit, true );
 		}
 	}
 }
@@ -361,6 +414,13 @@ bool idValueEdit::eventFilter( QObject *object, QEvent *event ) {
 		}
 	} else if ( event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>( event )->key() == Qt::Key_Escape && edit->isModified() ) {
 		SetValue( value );
+		return true;
+	} else if ( event->type() == QEvent::ContextMenu && onMenu ) {
+		QMenu *menu = edit->createStandardContextMenu();
+		menu->setAttribute( Qt::WA_DeleteOnClose );
+		menu->addSeparator();
+		onMenu( *menu );
+		menu->popup( static_cast<QContextMenuEvent *>( event )->globalPos() );
 		return true;
 	} else if ( event->type() == QEvent::FocusIn && edit == text && pickButton ) {
 		CreateCompleter();

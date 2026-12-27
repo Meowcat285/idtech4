@@ -29,12 +29,18 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLFORM_H__
 #define __DECLFORM_H__
 
+#include <QtCore/QSet>
 #include <QtWidgets/QWidget>
+
+#include <functional>
 
 #include "tools/editor/DeclDocument.h"
 #include "tools/editor/ValueEdit.h"
 
+class QAction;
+class QFormLayout;
 class QLineEdit;
+class QMenu;
 class QScrollArea;
 class QToolButton;
 class idPropertyForm;
@@ -48,14 +54,38 @@ class idPropertyLabel;
 	project adds.
 
 	Values that aren't in the decl show the default, or what an entityDef inherits.
-	Changing one adds the key, and resetting it removes the key.
+	Changing one adds the key, and reverting it removes the key.
+
+	What an entityDef inherits and its class are above the form, with the name of the
+	decl. The user's favorites come first, then the properties of each class.
 
 ===============================================================================
 */
 
+// the same for all forms, and kept for the next time
+typedef struct declFormOptions_s {
+	bool					sortByName;
+	bool					showKeys;			// the names as they are in the text
+	bool					showSetup;			// keys for the editor, like the size of the box that stands for an entity
+	QStringList				favorites;			// "type key"
+} declFormOptions_t;
+
 class idDeclForm : public QWidget {
 public:
-							idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker );
+							// adds rows to the end of the header
+							idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *header );
+
+	static declFormOptions_t options;
+	static void				LoadOptions();
+	static void				SaveOptions();
+							// the options were changed here, so all forms have to be made again
+	std::function<void()>	onOptions;
+	void					Rebuild();
+
+							// the name of a property for the user: light_radius is Light Radius
+	static QString			DisplayName( const QString &key );
+							// the rows above the form, which only fit while it can be seen
+	void					ShowHeader( bool show );
 
 							// the block that it shows
 	void					SetBlock( const blockPath_t &path );
@@ -69,14 +99,28 @@ public:
 	bool					IsSet( const QString &key ) const;
 	int						NumVisible() const;
 	void					Reset( const QString &key );
+							// clicks an entry in the menu of a property
+	bool					ClickMenu( const QString &key, const QString &entry );
+							// all properties from the top to the bottom, without the ones that are hidden
+	QStringList				VisibleKeys() const;
+	void					Fold( const QString &name );
 	QLineEdit *				search;
-	QToolButton *			changedButton;
+	QToolButton *			menuButton;
+	QAction *				changedAction;
+	QAction *				sortAction;
+	QAction *				keysAction;
+	QAction *				setupAction;
 
 private:
+	static const char *		HEADER_GROUP;
+	static const char *		FAVORITES_GROUP;
+	static const char *		OTHER_GROUP;
+	static const char *		SETUP_GROUP;
+
 	typedef enum {
 		ROW_VALUE,				// a key that can only be there once
 		ROW_LIST,				// one of several with the same field
-		ROW_ADD					// adds another one to a list
+		ROW_ADD					// the name of a list, which adds another one to it
 	} rowKind_t;
 
 	typedef struct row_s {
@@ -89,11 +133,16 @@ private:
 		QToolButton *		button;
 		QWidget *			line;
 		int					group;
+		bool				inList;				// below a ROW_ADD
+		bool				known;				// a field describes it
+		idPropertyLabel *	mark;				// has the heart, if it isn't the label
+		QToolButton *		count;
 	} row_t;
 
 	typedef struct group_s {
 		QString				name;
-		QWidget *			title;
+		idPropertyLabel *	title;
+		QWidget *			space;
 	} group_t;
 
 	idDeclDocument &		document;
@@ -104,6 +153,10 @@ private:
 	QStringList				blockTypes;
 	QScrollArea *			scroll;
 	idPropertyForm *		form;
+	QFormLayout *			header;
+	bool					headerVisible;
+	bool					rebuild;
+	QSet<QString>			folded;				// groups and lists
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
 	void					CreateControls();
@@ -112,6 +165,12 @@ private:
 	void					Filter();
 	void					Edited( int rowIndex, const QString &value );
 	void					ButtonClicked( int rowIndex );
+	void					ArrangeRows( QList<row_t> &newRows, QList<group_t> &newGroups ) const;
+	void					FillMenu( int rowIndex, QMenu &menu );
+	void					SetFolded( const QString &name, bool fold );
+	void					ChangeOptions();
+	QString					FavoriteId( const row_t &row ) const { return document.Asset().type + ' ' + row.key; }
+	bool					IsHeader( const row_t &row ) const { return groups[ row.group ].name == HEADER_GROUP; }
 	void					AddKey( const QString &key );
 	QString					RowId( const row_t &row ) const;
 };

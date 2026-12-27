@@ -101,7 +101,10 @@ private:
 
 	virtual QString			PickAsset( const fieldInfo_t &field ) override;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) override;
+	virtual void			BrowseAssets( const fieldInfo_t &field, const QString &value ) override;
+	virtual void			ShowAssetFile( const fieldInfo_t &field, const QString &value ) override;
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) override;
+	const asset_t *			FindAsset( const fieldInfo_t &field, const QString &value );
 	static QString			AssetValue( const fieldInfo_t &field, const asset_t &asset );
 };
 

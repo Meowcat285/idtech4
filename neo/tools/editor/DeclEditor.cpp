@@ -57,6 +57,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorEngine.h"
 #include "tools/style/EditorStyle.h"
 
+#include <algorithm>
+
 /*
 ===============================================================================
 
@@ -101,15 +103,23 @@ idDeclEditor::idDeclEditor
 ================
 */
 idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : document( asset ), hasForm( false ), updating( false ) {
-	title = new QLabel;
-	title->setTextFormat( Qt::PlainText );
-	QFont bold = title->font();
-	bold.setBold( true );
-	title->setFont( bold );
-	title->setTextInteractionFlags( Qt::TextSelectableByMouse );
-	note = new QLabel;
-	note->setTextFormat( Qt::PlainText );
+	const auto readOnly = []( const QString &name ) {
+		QLineEdit *field = new QLineEdit;
+		QPalette faint;
+		faint.setColor( QPalette::Text, idEditorStyle::Color( COLOR_TEXT_DISABLED ) );
+		field->setPalette( faint );
+		field->setReadOnly( true );
+		field->setFocusPolicy( Qt::ClickFocus );
+		field->setAccessibleName( name );
+		return field;
+	};
+	nameField = readOnly( "Name" );
+	fileField = readOnly( "File" );
+	note = new QLabel( "This decl comes with the engine. Saving puts a copy of its file into the project." );
 	note->setWordWrap( true );
+	status = new QLabel;
+	status->setTextFormat( Qt::PlainText );
+	status->setTextInteractionFlags( Qt::TextSelectableByMouse );
 
 	QButtonGroup *modes = new QButtonGroup( this );
 	const auto mode = [this, modes]( const QString &name, bool showText ) {
@@ -123,10 +133,15 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	formButton = mode( "Form", false );
 	textButton = mode( "Text", true );
 
-	QHBoxLayout *header = new QHBoxLayout;
-	header->addWidget( title, 1 );
-	header->addWidget( formButton );
-	header->addWidget( textButton );
+	QHBoxLayout *nameLine = new QHBoxLayout;
+	nameLine->setSpacing( 3 );
+	nameLine->addWidget( nameField, 1 );
+	nameLine->addWidget( formButton );
+	nameLine->addWidget( textButton );
+	header = new QFormLayout;
+	header->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
+	header->addRow( "Name", nameLine );
+	header->addRow( "File", fileField );
 
 	errorLabel = new QLabel;
 	errorLabel->setTextFormat( Qt::PlainText );
@@ -135,7 +150,7 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	red.setColor( QPalette::WindowText, idEditorStyle::Color( COLOR_ERROR ) );
 	errorLabel->setPalette( red );
 
-	form = new idDeclForm( document, picker );
+	form = new idDeclForm( document, picker, header );
 	text = new QPlainTextEdit;
 	text->setFont( QFontDatabase::systemFont( QFontDatabase::FixedFont ) );
 	text->setTabStopDistance( text->fontMetrics().horizontalAdvance( ' ' ) * 4 );
@@ -162,6 +177,7 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	layout->addWidget( note );
 	layout->addWidget( errorLabel );
 	layout->addWidget( pages, 1 );
+	layout->addWidget( status );
 
 	connect( text, &QPlainTextEdit::textChanged, this, [this]() {
 		if ( !updating ) {
@@ -330,6 +346,7 @@ void idDeclEditor::ShowText( bool show ) {
 	formButton->setChecked( !show );
 	textButton->setChecked( show );
 	pages->setCurrentIndex( show ? 1 : 0 );
+	form->ShowHeader( !show );
 	Changed();
 }
 
@@ -368,8 +385,17 @@ idDeclEditor::UpdateHeader
 void idDeclEditor::UpdateHeader() {
 	const asset_t &asset = document.Asset();
 
-	title->setText( asset.type + ' ' + asset.name );
-	note->setText( asset.root == ROOT_ENGINE ? asset.file + " comes with the engine. Saving puts a copy of it into the project." : asset.file );
+	const auto show = []( QLineEdit *field, const QString &value ) {
+		if ( field->text() != value ) {
+			field->setText( value );
+			field->setCursorPosition( 0 );
+			field->setToolTip( value );
+		}
+	};
+	show( nameField, asset.name );
+	show( fileField, asset.file );
+	note->setVisible( asset.root == ROOT_ENGINE );
+	status->setText( QString( "Decl: %1:%2" ).arg( asset.type, asset.name ) );
 }
 
 /*
@@ -509,7 +535,7 @@ bool idDeclEditor::eventFilter( QObject *object, QEvent *event ) {
 idDeclPanel::idDeclPanel
 ================
 */
-idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker ) : assets( assetList ), picker( assetPicker ) {
+idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker ) : assets( assetList ), picker( assetPicker ), locked( true ) {
 	QLabel *hint = new QLabel( "Double-click a decl in the asset browser to edit it here" );
 	hint->setAlignment( Qt::AlignCenter );
 	hint->setWordWrap( true );
@@ -525,18 +551,147 @@ idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPick
 	pages->addWidget( tabs );
 	QVBoxLayout *layout = new QVBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
-	layout->addWidget( pages );
+	layout->setSpacing( 0 );
+	layout->addWidget( CreateToolBar() );
+	layout->addWidget( pages, 1 );
 	setMinimumWidth( 260 );
+	UpdateToolBar();
 
 	connect( tabs, &QTabWidget::tabCloseRequested, this, [this]( int index ) { Close( Editor( index ) ); } );
-	connect( tabs, &QTabWidget::currentChanged, this, [this]() {
-		if ( onChanged ) {
-			onChanged();
-		}
-	} );
+	connect( tabs, &QTabWidget::currentChanged, this, [this]() { Changed(); } );
 	ask = [this]( const QString &question, QMessageBox::StandardButtons buttons ) {
 		return QMessageBox::question( this, "Decl Editor", question, buttons );
 	};
+}
+
+/*
+================
+idDeclPanel::CreateToolBar
+================
+*/
+QWidget *idDeclPanel::CreateToolBar() {
+	QWidget *bar = new QWidget;
+	QHBoxLayout *layout = new QHBoxLayout( bar );
+	layout->setContentsMargins( 4, 4, 4, 4 );
+	layout->setSpacing( 3 );
+
+	const auto button = [this, layout]( editorIcon_t icon, const QString &tip, const std::function<void()> &action ) {
+		QToolButton *b = new QToolButton;
+		b->setIcon( idEditorStyle::Icon( icon ) );
+		b->setToolTip( tip );
+		b->setAccessibleName( tip );
+		b->setFocusPolicy( Qt::NoFocus );
+		connect( b, &QToolButton::clicked, this, action );
+		layout->addWidget( b );
+		return b;
+	};
+	// all steps that can be undone, the last one first
+	const auto history = [this]( QToolButton *b, bool undo ) {
+		QMenu *menu = new QMenu( b );
+		b->setPopupMode( QToolButton::MenuButtonPopup );
+		b->setMenu( menu );
+		connect( menu, &QMenu::aboutToShow, this, [this, menu, undo]() {
+			menu->clear();
+			const idDeclEditor *editor = Current();
+			if ( !editor ) {
+				return;
+			}
+			const QUndoStack &	steps = editor->document.undo;
+			const int			direction = undo ? -1 : 1;
+			for ( int i = steps.index() + direction, n = 0; i >= 0 && i <= steps.count() && n < 20; i += direction, n++ ) {
+				menu->addAction( steps.text( undo ? i : i - 1 ), this, [this, i]() {
+					if ( Current() ) {
+						Current()->document.undo.setIndex( i );
+					}
+				} );
+			}
+		} );
+	};
+
+	openButton = button( ICON_OPEN, "Open a decl", [this]() { OpenWithList(); } );
+	saveButton = button( ICON_SAVE, "Save", [this]() { Save( Current() ); } );
+	saveAllButton = button( ICON_SAVE_ALL, "Save all", [this]() { SaveAll(); } );
+	showButton = button( ICON_BROWSER, "Show in Asset Browser", [this]() {
+		const asset_t &asset = Current()->document.Asset();
+		picker->ShowAsset( { QString(), EDITFIELD_DECL, QString(), QString(), { asset.type }, 0.0f, 0.0f, false, QString() }, asset.name );
+	} );
+	layout->addSpacing( 8 );
+	undoButton = button( ICON_UNDO, "Undo", [this]() { Current()->document.undo.undo(); } );
+	history( undoButton, true );
+	redoButton = button( ICON_REDO, "Redo", [this]() { Current()->document.undo.redo(); } );
+	history( redoButton, false );
+	layout->addStretch( 1 );
+	lockButton = button( ICON_LOCKED, QString(), [this]() { SetLocked( !locked ); } );
+	SetLocked( locked );
+	return bar;
+}
+
+/*
+================
+idDeclPanel::UpdateToolBar
+================
+*/
+void idDeclPanel::UpdateToolBar() {
+	const idDeclEditor *editor = Current();
+
+	saveButton->setEnabled( editor && editor->document.IsModified() );
+	saveAllButton->setEnabled( IsModified() );
+	showButton->setEnabled( editor != NULL );
+	undoButton->setEnabled( editor && editor->document.undo.canUndo() );
+	redoButton->setEnabled( editor && editor->document.undo.canRedo() );
+}
+
+/*
+================
+idDeclPanel::Changed
+================
+*/
+void idDeclPanel::Changed() {
+	UpdateToolBar();
+	if ( onChanged ) {
+		onChanged();
+	}
+}
+
+/*
+================
+idDeclPanel::SetLocked
+================
+*/
+void idDeclPanel::SetLocked( bool lock ) {
+	locked = lock;
+	lockButton->setIcon( idEditorStyle::Icon( locked ? ICON_LOCKED : ICON_UNLOCKED ) );
+	lockButton->setToolTip( locked ? "Locked: every decl opens in a new tab" : "Unlocked: the next decl takes the place of the one in front" );
+	lockButton->setAccessibleName( lockButton->toolTip() );
+}
+
+/*
+================
+idDeclPanel::OpenWithList
+================
+*/
+void idDeclPanel::OpenWithList() {
+	QList<QStringList> rows;
+
+	if ( popup ) {
+		return;
+	}
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].kind == ASSET_DECL ) {
+			rows.append( { assets[ i ].name, assets[ i ].type, assets[ i ].file } );
+		}
+	}
+	std::sort( rows.begin(), rows.end(), []( const QStringList &a, const QStringList &b ) { return a[0].compare( b[0], Qt::CaseInsensitive ) < 0; } );
+	popup = new idListPopup( "Search decls", { "Name", "Type", "File" }, { 170, 90 }, rows, this );
+	popup->onPick = [this]( const QStringList &columns ) {
+		for ( int i = 0; i < assets.Num(); i++ ) {
+			if ( assets[ i ].kind == ASSET_DECL && assets[ i ].name == columns[0] && assets[ i ].type == columns[1] && assets[ i ].file == columns[2] ) {
+				Open( asset_t( assets[ i ] ) );
+				return;
+			}
+		}
+	};
+	popup->ShowAt( openButton );
 }
 
 /*
@@ -584,7 +739,18 @@ bool idDeclPanel::Open( const asset_t &asset ) {
 		delete editor;
 		return false;
 	}
+	idDeclEditor *before = locked ? NULL : Current();
+	if ( before && !Close( before ) ) {
+		// the user wants to keep it
+		delete editor;
+		return true;
+	}
 	editor->onChanged = [this, editor]() { UpdateTab( editor ); };
+	editor->form->onOptions = [this]() {
+		for ( int i = 0; i < NumOpen(); i++ ) {
+			Editor( i )->form->Rebuild();
+		}
+	};
 	tabs->setCurrentIndex( tabs->addTab( editor, QString() ) );
 	pages->setCurrentIndex( 1 );
 	UpdateTab( editor );
@@ -606,9 +772,7 @@ void idDeclPanel::UpdateTab( idDeclEditor *editor ) {
 	QString label = asset.name.section( '/', -1 ) + ( editor->document.IsModified() ? "*" : "" );
 	tabs->setTabText( index, label.replace( '&', "&&" ) );
 	tabs->setTabToolTip( index, asset.type + ' ' + asset.name );
-	if ( onChanged ) {
-		onChanged();
-	}
+	Changed();
 }
 
 /*
@@ -700,9 +864,7 @@ bool idDeclPanel::Close( idDeclEditor *editor ) {
 	tabs->removeTab( tabs->indexOf( editor ) );
 	editor->deleteLater();
 	pages->setCurrentIndex( NumOpen() > 0 ? 1 : 0 );
-	if ( onChanged ) {
-		onChanged();
-	}
+	Changed();
 	return true;
 }
 
