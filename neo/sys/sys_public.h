@@ -318,39 +318,11 @@ public:
 	void		Close();
 
 	bool		GetPacket( netadr_t &from, void *data, int &size, int maxSize );
-	bool		GetPacketBlocking( netadr_t &from, void *data, int &size, int maxSize, int timeout );
 	void		SendPacket( const netadr_t to, const void *data, int size );
-
-	int			packetsRead;
-	int			bytesRead;
-
-	int			packetsWritten;
-	int			bytesWritten;
 
 private:
 	netadr_t	bound_to;		// interface and port
 	int			netSocket;		// OS specific socket
-};
-
-class idTCP {
-public:
-				idTCP();
-	virtual		~idTCP();
-
-	// if host is host:port, the value of port is ignored
-	bool		Init( const char *host, short port );
-	void		Close();
-
-	// returns -1 on failure (and closes socket)
-	// those are non blocking, can be used for polling
-	// there is no buffering, you are not guaranteed to Read or Write everything in a single call
-	// (specially on win32, see recv and send documentation)
-	int			Read( void *data, int size );
-	int			Write( void *data, int size );
-
-private:
-	netadr_t	address;		// remote address
-	int			fd;				// OS specific socket
 };
 
 				// parses the port number
@@ -359,8 +331,6 @@ private:
 				// ( could be exploited for server DoS )
 bool			Sys_StringToNetAdr( const char *s, netadr_t *a, bool doDNSResolve );
 const char *	Sys_NetAdrToString( const netadr_t a );
-bool			Sys_IsLANAddress( const netadr_t a );
-bool			Sys_CompareNetAdrBase( const netadr_t a, const netadr_t b );
 
 void			Sys_InitNetworking( void );
 void			Sys_ShutdownNetworking( void );

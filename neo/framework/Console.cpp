@@ -273,7 +273,6 @@ SCR_DrawAsyncStats
 */
 float SCR_DrawAsyncStats( float y ) {
 	int i, outgoingRate, incomingRate;
-	float outgoingCompression, incomingCompression;
 
 	if ( idAsyncNetwork::server.IsActive() ) {
 
@@ -285,12 +284,10 @@ float SCR_DrawAsyncStats( float y ) {
 
 			outgoingRate = idAsyncNetwork::server.GetClientOutgoingRate( i );
 			incomingRate = idAsyncNetwork::server.GetClientIncomingRate( i );
-			outgoingCompression = idAsyncNetwork::server.GetClientOutgoingCompression( i );
-			incomingCompression = idAsyncNetwork::server.GetClientIncomingCompression( i );
 
 			if ( outgoingRate != -1 && incomingRate != -1 ) {
-				SCR_DrawTextRightAlign( y, "client %d: out rate = %d B/s (% -2.1f%%), in rate = %d B/s (% -2.1f%%)",
-											i, outgoingRate, outgoingCompression, incomingRate, incomingCompression );
+				SCR_DrawTextRightAlign( y, "client %d: out rate = %d B/s, in rate = %d B/s",
+											i, outgoingRate, incomingRate );
 			}
 		}
 
@@ -302,12 +299,10 @@ float SCR_DrawAsyncStats( float y ) {
 
 		outgoingRate = idAsyncNetwork::client.GetOutgoingRate();
 		incomingRate = idAsyncNetwork::client.GetIncomingRate();
-		outgoingCompression = idAsyncNetwork::client.GetOutgoingCompression();
-		incomingCompression = idAsyncNetwork::client.GetIncomingCompression();
 
 		if ( outgoingRate != -1 && incomingRate != -1 ) {
-			SCR_DrawTextRightAlign( y, "out rate = %d B/s (% -2.1f%%), in rate = %d B/s (% -2.1f%%)",
-										outgoingRate, outgoingCompression, incomingRate, incomingCompression );
+			SCR_DrawTextRightAlign( y, "out rate = %d B/s, in rate = %d B/s",
+										outgoingRate, incomingRate );
 		}
 
 		SCR_DrawTextRightAlign( y, "packet loss = %d%%, client prediction = %d",
