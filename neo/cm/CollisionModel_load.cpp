@@ -2775,6 +2775,15 @@ static void CM_EstimateVertsAndEdges( const idMapEntity *mapEnt, int *numVerts, 
 			*numEdges += (static_cast<const idMapBrush*>(mapPrim)->GetNumSides() - 2) * 3;
 			continue;
 		}
+		if ( mapPrim->GetType() == idMapPrimitive::TYPE_MESH ) {
+			const idMapMesh *mesh = static_cast<const idMapMesh*>(mapPrim);
+			for ( int k = 0; k < mesh->GetNumFaces(); k++ ) {
+				// all faces could be cut into triangles
+				*numVerts += mesh->GetFace( k ).verts.Num();
+				*numEdges += mesh->GetFace( k ).verts.Num() * 2 - 3;
+			}
+			continue;
+		}
 	}
 }
 
@@ -2806,6 +2815,55 @@ void idCollisionModelManagerLocal::ConvertPatch( cm_model_t *model, const idMapP
 	CreatePatchPolygons( model, *cp, material, primitiveNum );
 
 	delete cp;
+}
+
+/*
+================
+idCollisionModelManagerLocal::ConvertMeshFaces
+
+  The faces of a mesh that isn't solid have no inside, like a patch
+================
+*/
+void idCollisionModelManagerLocal::ConvertMeshFaces( cm_model_t *model, const idMapMesh *mesh, int primitiveNum ) {
+	idList<int> corners;
+	idFixedWinding w;
+	idPlane plane;
+
+	for ( int i = 0; i < mesh->GetNumFaces(); i++ ) {
+		const mapMeshFace_t &face = mesh->GetFace( i );
+		const idMaterial *material = declManager->FindMaterial( mesh->GetMaterial( face.material ) );
+
+		if ( !( material->GetContentFlags() & CONTENTS_REMOVE_UTIL ) || !mesh->GetFacePlane( i, plane ) ) {
+			continue;
+		}
+		if ( face.verts.Num() <= MAX_POINTS_ON_WINDING / 2 && mesh->IsFaceConvex( i ) ) {
+			w.Clear();
+			for ( int j = 0; j < face.verts.Num(); j++ ) {
+				w += mesh->GetVertex( face.verts[j] );
+			}
+			PolygonFromWinding( model, &w, plane, material, primitiveNum );
+			continue;
+		}
+
+		corners.SetNum( 0, false );
+		mesh->TriangulateFace( i, corners );
+		for ( int j = 0; j < corners.Num(); j += 3 ) {
+			const idVec3 a = mesh->GetVertex( face.verts[ corners[j + 0] ] );
+			const idVec3 b = mesh->GetVertex( face.verts[ corners[j + 1] ] );
+			const idVec3 c = mesh->GetVertex( face.verts[ corners[j + 2] ] );
+
+			plane.SetNormal( ( b - a ).Cross( c - a ) );
+			if ( plane.Normalize() == 0.0f ) {
+				continue;
+			}
+			plane.FitThroughPoint( a );
+			w.Clear();
+			w += a;
+			w += b;
+			w += c;
+			PolygonFromWinding( model, &w, plane, material, primitiveNum );
+		}
+	}
 }
 
 /*
@@ -3295,6 +3353,10 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 	model->name = name;
 	model->isConvex = false;
 
+	// the meshes that are solid
+	idList<idMapBrush *> solids;
+	solids.AssureSize( mapEnt->GetNumPrimitives(), NULL );
+
 	// convert brushes
 	for ( i = 0; i < mapEnt->GetNumPrimitives(); i++ ) {
 		idMapPrimitive	*mapPrim;
@@ -3302,6 +3364,13 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 		mapPrim = mapEnt->GetPrimitive(i);
 		if ( mapPrim->GetType() == idMapPrimitive::TYPE_BRUSH ) {
 			ConvertBrush( model, static_cast<idMapBrush*>(mapPrim), i );
+			continue;
+		}
+		if ( mapPrim->GetType() == idMapPrimitive::TYPE_MESH ) {
+			solids[i] = static_cast<idMapMesh*>(mapPrim)->GetSolid();
+			if ( solids[i] ) {
+				ConvertBrush( model, solids[i], i );
+			}
 			continue;
 		}
 	}
@@ -3338,7 +3407,17 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 			ConvertBrushSides( model, static_cast<idMapBrush*>(mapPrim), i );
 			continue;
 		}
+		if ( mapPrim->GetType() == idMapPrimitive::TYPE_MESH ) {
+			const idMapMesh *mesh = static_cast<idMapMesh*>(mapPrim);
+			if ( solids[i] && mesh->GetCollision() == MESH_COLLISION_HULL ) {
+				ConvertBrushSides( model, solids[i], i );
+			} else if ( mesh->GetCollision() != MESH_COLLISION_NONE ) {
+				ConvertMeshFaces( model, mesh, solids[i] ? i : -i );
+			}
+			continue;
+		}
 	}
+	solids.DeleteContents( true );
 
 	FinishModel( model );
 

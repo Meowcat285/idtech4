@@ -38,7 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Makes the models of a level from its brushes and patches while loading it, for
+	Makes the models of a level from its meshes, brushes and patches while loading it, for
 	a level that isn't compiled or that changed since then.
 
 	There are no areas and portals, no shadow volumes made ahead of time, and the
@@ -66,6 +66,7 @@ public:
 
 	void					AddBrush( const idMapBrush &brush );
 	void					AddPatch( const idMapPatch &patch );
+	void					AddMesh( const idMapMesh &mesh );
 	idRenderModel *			Finish( const char *name ) const;
 
 private:
@@ -241,6 +242,48 @@ void idLevelModel::AddPatch( const idMapPatch &patch ) {
 
 /*
 ================
+idLevelModel::AddMesh
+================
+*/
+void idLevelModel::AddMesh( const idMapMesh &mesh ) {
+	idList<const idMaterial *> materials;
+	idList<idDrawVert> verts;
+	idList<int> corners;
+
+	for ( int i = 0; i < mesh.GetNumMaterials(); i++ ) {
+		materials.Append( declManager->FindMaterial( mesh.GetMaterial( i ) ) );
+	}
+	for ( int i = 0; i < mesh.GetNumFaces(); i++ ) {
+		const idMaterial *material = materials[ mesh.GetFace( i ).material ];
+		idBounds bounds;
+
+		if ( !IsVisible( material ) ) {
+			continue;
+		}
+		corners.SetNum( 0, false );
+		mesh.TriangulateFace( i, corners );
+		if ( corners.Num() == 0 ) {
+			continue;
+		}
+		mesh.GetFaceVerts( i, verts );
+		bounds.Clear();
+		for ( int j = 0; j < verts.Num(); j++ ) {
+			bounds.AddPoint( verts[j].xyz );
+		}
+
+		levelSurface_t &surface = FindSurface( material, bounds.GetCenter() );
+		const int firstVert = surface.verts.Num();
+
+		surface.verts.Append( verts );
+		// the front of a triangle is clockwise here
+		for ( int j = corners.Num() - 1; j >= 0; j-- ) {
+			surface.indexes.Append( firstVert + corners[j] );
+		}
+	}
+}
+
+/*
+================
 idLevelModel::Finish
 ================
 */
@@ -294,6 +337,8 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 				levelModel.AddBrush( *static_cast<const idMapBrush *>( primitive ) );
 			} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
 				levelModel.AddPatch( *static_cast<const idMapPatch *>( primitive ) );
+			} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+				levelModel.AddMesh( *static_cast<const idMapMesh *>( primitive ) );
 			}
 		}
 

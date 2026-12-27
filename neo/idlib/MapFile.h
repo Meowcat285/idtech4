@@ -66,6 +66,13 @@ If you have questions concerning this license or the applicable additional terms
 
 class idDeclBlock;
 
+							// appends the shortest text that gives the same numbers again
+void						MapFile_AppendFloats( idStr &text, const float *values, int num );
+							// returns the text after the numbers, or NULL if there aren't enough
+const char *				MapFile_ParseFloats( const char *text, float *values, int num );
+void						MapFile_BlockWarning( const char *fileName, int line, const char *problem );
+idStr						MapFile_RotationToString( idMat3 rotation );
+
 const int LEVEL_VERSION						= 1;
 const int OLD_MAP_VERSION					= 1;		// for .map files, which can only be imported
 const int CURRENT_MAP_VERSION				= 2;
@@ -78,7 +85,7 @@ const float DEFAULT_CURVE_MAX_LENGTH_CD		= -1.0f;
 
 class idMapPrimitive {
 public:
-	enum { TYPE_INVALID = -1, TYPE_BRUSH, TYPE_PATCH };
+	enum { TYPE_INVALID = -1, TYPE_BRUSH, TYPE_PATCH, TYPE_MESH };
 
 	idDict					epairs;
 	idStr					id;				// stays the same for as long as the primitive exists
@@ -123,15 +130,19 @@ ID_INLINE idMapBrushSide::idMapBrushSide( void ) {
 
 class idMapBrush : public idMapPrimitive {
 public:
-							idMapBrush( void ) { type = TYPE_BRUSH; sides.Resize( 8, 4 ); }
+							idMapBrush( void ) { type = TYPE_BRUSH; volume = false; sides.Resize( 8, 4 ); }
 							~idMapBrush( void ) { sides.DeleteContents( true ); }
 	static idMapBrush *		Parse( idLexer &src, const idVec3 &origin, bool newFormat = true, float version = CURRENT_MAP_VERSION );
 	static idMapBrush *		ParseQ3( idLexer &src, const idVec3 &origin );
 	static idMapBrush *		FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName );
+	static idMapBrush *		VolumeFromBlock( const idDeclBlock &block, const char *fileName );
 	void					ToBlock( idDeclBlock &block ) const;
 	void					Translate( const idVec3 &translation );
 							// turns it around the origin of the map
 	void					Rotate( const idMat3 &rotation );
+							// a trigger, water or something else that is never drawn. All sides have the same material
+	bool					IsVolume( void ) const { return volume; }
+	void					SetVolume( const char *material );
 	int						GetNumSides( void ) const { return sides.Num(); }
 	int						AddSide( idMapBrushSide *side ) { return sides.Append( side ); }
 	idMapBrushSide *		GetSide( int i ) const { return sides[i]; }
@@ -140,6 +151,7 @@ public:
 protected:
 	int						numSides;
 	idList<idMapBrushSide*> sides;
+	bool					volume;
 };
 
 
@@ -191,6 +203,102 @@ ID_INLINE idMapPatch::idMapPatch( int maxPatchWidth, int maxPatchHeight ) {
 }
 
 
+typedef struct mapMeshFace_s {
+	int						number;			// stays the same for as long as the face exists
+	int						material;
+	bool					unwrapped;		// has texture coordinates for each corner instead of axes
+	idVec4					texVec[2];		// relative to the mesh
+	idList<int>				verts;			// counter-clockwise from the front
+	idList<idVec2>			st;				// for each corner, if it is unwrapped
+	idList<dword>			colors;			// for each corner, or empty
+} mapMeshFace_t;
+
+typedef enum {
+	MESH_COLLISION_AUTO,					// solid if it is closed and convex, otherwise its triangles
+	MESH_COLLISION_MESH,					// its triangles
+	MESH_COLLISION_HULL,					// the convex hull
+	MESH_COLLISION_NONE
+} mapMeshCollision_t;
+
+const int MAX_MESH_HULL_VERTS				= 256;
+
+// A polygon mesh. Its faces can be concave, and it doesn't have to be closed
+class idMapMesh : public idMapPrimitive {
+public:
+							idMapMesh( void );
+							~idMapMesh( void ) { }
+
+	static idMapMesh *		FromBlock( const idDeclBlock &block, const char *fileName );
+							// the polygons that a brush or patch has, with the same textures
+	static idMapMesh *		FromBrush( const idMapBrush &brush );
+	static idMapMesh *		FromPatch( const idMapPatch &patch );
+	void					ToBlock( idDeclBlock &block ) const;
+
+	void					Translate( const idVec3 &translation ) { origin += translation; }
+							// turns it around the origin of the map
+	void					Rotate( const idMat3 &rotation );
+
+	const idVec3 &			GetOrigin( void ) const { return origin; }
+	const idMat3 &			GetAxis( void ) const { return axis; }
+	mapMeshCollision_t		GetCollision( void ) const { return collision; }
+	void					SetCollision( mapMeshCollision_t c ) { collision = c; }
+
+	int						GetNumMaterials( void ) const { return materials.Num(); }
+	const char *			GetMaterial( int i ) const { return materials[i]; }
+	void					SetMaterial( int i, const char *name ) { materials[i] = name; }
+	int						GetNumVertices( void ) const { return verts.Num(); }
+							// in the space of the entity that the mesh belongs to
+	idVec3					GetVertex( int i ) const { return verts[i] * axis + origin; }
+	int						GetNumFaces( void ) const { return faces.Num(); }
+	const mapMeshFace_t &	GetFace( int i ) const { return faces[i]; }
+							// returns false if the face has no area
+	bool					GetFacePlane( int faceNum, idPlane &plane ) const;
+	bool					IsFaceConvex( int faceNum ) const;
+							// appends three corners of the face for each triangle, counter-clockwise from the front
+	void					TriangulateFace( int faceNum, idList<int> &corners ) const;
+							// all corners of a face, with normals that follow the soft edges
+	void					GetFaceVerts( int faceNum, idList<idDrawVert> &drawVerts ) const;
+
+							// if every edge connects two faces and it is convex. Returns the planes of its sides
+	bool					IsSolid( idList<idPlane> &planes ) const;
+							// returns false if everything is in one plane, or if there are too many corners
+	bool					GetHull( idList<idPlane> &planes ) const;
+							// a brush with the same shape if the mesh is solid, otherwise NULL. The caller has to delete it
+	idMapBrush *			GetSolid( void ) const;
+							// prints a warning for everything that isn't valid
+	void					Check( const char *fileName, int line ) const;
+
+	unsigned int			GetGeometryCRC( void ) const;
+							// also depends on the textures, colors and soft edges
+	unsigned int			GetDrawCRC( void ) const;
+
+private:
+	typedef struct softEdge_s {
+		int					verts[2];
+	} softEdge_t;
+
+	idVec3					origin;
+	idMat3					axis;
+	mapMeshCollision_t		collision;
+	idStrList				materials;
+	idList<int>				materialNumbers;
+	idList<idVec3>			verts;			// relative to the origin
+	idList<int>				vertNumbers;
+	idList<mapMeshFace_t>	faces;
+	idList<softEdge_t>		softEdges;
+	idStr					shape;			// how it was made, only for the editor
+							// of all faces, calculated when needed
+	mutable idList<idVec3>	cornerNormals;
+	mutable idList<int>		firstCorners;
+
+	int						FindMaterial( const char *name );
+	int						FindVertex( const idVec3 &v );
+	void					SetOrigin( void );
+	idVec3					GetFaceNormal( int faceNum ) const;
+	void					CalculateNormals( void ) const;
+};
+
+
 class idMapEntity {
 	friend class			idMapFile;
 
@@ -214,6 +322,9 @@ public:
 	bool					HasGeometry( void ) const;
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }
+							// both delete the old one
+	void					RemovePrimitive( int i ) { delete primitives[i]; primitives.RemoveIndex( i ); }
+	void					ReplacePrimitive( int i, idMapPrimitive *p ) { delete primitives[i]; primitives[i] = p; }
 	unsigned int			GetGeometryCRC( void ) const;
 	void					RemovePrimitiveData();
 
