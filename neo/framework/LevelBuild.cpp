@@ -150,6 +150,9 @@ void LevelBuild_GetChecksums( const idMapFile &mapFile, levelChecksums_t &checks
 		const idMapEntity *mapEnt = mapFile.GetEntity( i );
 		const char *className = mapEnt->epairs.GetString( "classname" );
 
+		if ( !mapEnt->HasGeometry() ) {
+			continue;
+		}
 		if ( mapEnt->GetNumPrimitives() > 0 ) {
 			UpdateString( checksums.geometry, i ? mapEnt->epairs.GetString( "name" ) : "" );
 			for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {

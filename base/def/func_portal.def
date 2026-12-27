@@ -1,8 +1,0 @@
-entityDef func_portal {
-	"editor_color"				"0 0.5 0.8"
-	"editor_mins"				"?"
-	"editor_maxs"				"?"
-	"editor_usage"				"Opens and closes the visportal that it touches."
-
-	"spawnclass"				"idFuncPortal"
-}

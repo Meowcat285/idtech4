@@ -64,7 +64,7 @@ public:
 	virtual void			Hide( void );
 	virtual void			Show( void );
 
-	void					SetPortalState( bool open );
+	void					SetDoorwayState( bool open );
 
 protected:
 	typedef enum {
@@ -117,8 +117,8 @@ protected:
 
 	idPhysics_Parametric	physicsObj;
 
-	void					Event_OpenPortal( void );
-	void					Event_ClosePortal( void );
+	void					Event_OpenDoorway( void );
+	void					Event_CloseDoorway( void );
 	void					Event_PartBlocked( idEntity *blockingEntity );
 
 	void					MoveToPos( const idVec3 &pos);
@@ -154,7 +154,7 @@ private:
 	float					damage;
 	int						lastCrushTic;		// see CrushEntity
 
-	qhandle_t				areaPortal;		// 0 = no portal
+	int						doorway;		// 0 = none
 
 	idList< idEntityPtr<idEntity> >	guiTargets;
 
@@ -317,7 +317,7 @@ public:
 	virtual void			WriteToSnapshot( idBitMsgDelta &msg ) const;
 	virtual void			ReadFromSnapshot( const idBitMsgDelta &msg );
 
-	void					SetPortalState( bool open );
+	void					SetDoorwayState( bool open );
 
 protected:
 	idVec3					pos1;
@@ -344,7 +344,7 @@ protected:
 	int						updateStatus;		// 1 = lock behaviour, 2 = open close status
 	idStrList				buddies;
 	idPhysics_Parametric	physicsObj;
-	qhandle_t				areaPortal;			// 0 = no portal
+	int						doorway;			// 0 = none
 	bool					blocked;
 	idList< idEntityPtr<idEntity> >	guiTargets;
 
@@ -364,8 +364,8 @@ protected:
 	void					Event_MatchActivateTeam( moverState_t newstate, int time );
 	void					Event_Enable( void );
 	void					Event_Disable( void );
-	void					Event_OpenPortal( void );
-	void					Event_ClosePortal( void );
+	void					Event_OpenDoorway( void );
+	void					Event_CloseDoorway( void );
 	void					Event_FindGuiTargets( void );
 	void					Event_InitGuiTargets( void );
 
@@ -433,8 +433,8 @@ private:
 	void					Event_Lock( int f );
 	void					Event_IsOpen( void );
 	void					Event_Locked( void );
-	void					Event_OpenPortal( void );
-	void					Event_ClosePortal( void );
+	void					Event_OpenDoorway( void );
+	void					Event_CloseDoorway( void );
 };
 
 class idPlat : public idMover_Binary {

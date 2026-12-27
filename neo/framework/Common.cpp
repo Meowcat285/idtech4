@@ -1798,7 +1798,7 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 
 				idStr classname = ent->epairs.GetString("classname");
 
-				//Hack: for info_location
+				//Hack: for the location name of a room
 				bool hasLocation = false;
 
 				idStrList* list;
@@ -1809,7 +1809,7 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 
 						idStr val = ent->epairs.GetString((*list)[k], "");
 
-						if(val.Length() && classname == "info_location" && (*list)[k] == "location") {
+						if(val.Length() && classname == "room" && (*list)[k] == "location") {
 							hasLocation = true;
 						}
 
@@ -2068,7 +2068,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 
 					idStr classname = ent->epairs.GetString("classname");
 
-					//Hack: for info_location
+					//Hack: for the location name of a room
 					bool hasLocation = false;
 
 					idStrList* list;
@@ -2079,7 +2079,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 
 							idStr val = ent->epairs.GetString((*list)[k], "");
 
-							if(classname == "info_location" && (*list)[k] == "location") {
+							if(classname == "room" && (*list)[k] == "location") {
 								hasLocation = true;
 							}
 
@@ -2171,7 +2171,6 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "listDictValues", idDict::ListValues_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "lists all values used by dictionaries" );
 	cmdSystem->AddCommand( "testSIMD", idSIMD::Test_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "test SIMD code" );
 	cmdSystem->AddCommand( "testJobs", TestJobs_f, CMD_FL_SYSTEM, "test the parallel job lists, usage: testJobs [rounds]" );
-	cmdSystem->AddCommand( "compareCollision", CompareCollision_f, CMD_FL_SYSTEM, "compare collision detection with and without Jolt in the current map, usage: compareCollision [number of tests] [seed] [number of differences to print]" );
 
 	// localization
 	cmdSystem->AddCommand( "localizeGuis", Com_LocalizeGuis_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "localize guis" );
