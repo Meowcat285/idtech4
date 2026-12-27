@@ -1641,7 +1641,7 @@ void idDebris::Launch( void ) {
 	Unbind();
 
 	physicsObj.SetSelf( this );
-	physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
+	physicsObj.SetSimulated( true );
 
 	// check if a clip model is set
 	const char *clipModelName;

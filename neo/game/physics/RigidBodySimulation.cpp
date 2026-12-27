@@ -580,7 +580,7 @@ bool idRigidBodySimulation::CanSimulate( const idPhysics_AF *figure ) const {
 	if ( figure->bodies.Num() == 0 || figure->self == NULL || figure->self->GetPhysics() != figure ) {
 		return false;
 	}
-	if ( !figure->IsSimulated() || ( figure->noImpact && figure->current.atRest >= 0 ) ) {
+	if ( figure->simFailed || ( figure->noImpact && figure->current.atRest >= 0 ) ) {
 		return false;
 	}
 	for ( i = 0; i < figure->bodies.Num(); i++ ) {
@@ -608,8 +608,7 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 	bool created = false;
 
 	if ( figure->changedAF ) {
-		figure->BuildTrees();			// for the mass
-		figure->changedAF = false;
+		figure->UpdateStructure();		// for the mass
 	}
 	figure->UpdateFrictionDents( gameLocal.time );
 	const float frictionScale = af_skipFriction.GetBool() ? 0.0f : figure->GetContactFrictionScale();
@@ -619,8 +618,8 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 	for ( i = 0; i < figure->bodies.Num(); i++ ) {
 		const idAFBody *body = figure->bodies[i];
 		ParmsForClipModel( parms, body->clipModel );
-		parms.origin = body->current->worldOrigin;
-		parms.axis = body->current->worldAxis;
+		parms.origin = body->current.worldOrigin;
+		parms.axis = body->current.worldAxis;
 		parms.clipMask = figure->enableCollision ? body->clipMask : 0;
 		parms.selfCollision = selfCollision && body->fl.selfCollision;
 		parms.mass = body->mass;
@@ -643,6 +642,7 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 				gameLocal.Warning( "no simulation for the shape of body '%s' of '%s'", figure->bodies[i]->name.c_str(), figure->self->name.c_str() );
 				ForgetFigure( figure );
 				figure->simFailed = true;
+				figure->Rest();
 				return;
 			}
 		}
@@ -669,11 +669,11 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 		sim.parms.axis = axis;
 	}
 
-	// the forces of the springs. They aren't linear, so Jolt's own springs can't be used
+	// the forces of the springs
 	if ( !atRest ) {
 		for ( i = 0; i < figure->constraints.Num(); i++ ) {
 			if ( figure->constraints[i]->type == CONSTRAINT_SPRING ) {
-				figure->constraints[i]->Evaluate( 1.0f / timeStep );
+				static_cast<idAFConstraint_Spring *>( figure->constraints[i] )->AddForces();
 			}
 		}
 	}
@@ -681,7 +681,7 @@ void idRigidBodySimulation::UpdateFigure( idPhysics_AF *figure, float seconds ) 
 	for ( i = 0; i < figure->bodies.Num(); i++ ) {
 		idAFBody *body = figure->bodies[i];
 		simBody_t &sim = body->sim;
-		const AFBodyPState_t &current = *body->current;
+		const AFBodyPState_t &current = body->current;
 
 		world->SetTimeScale( sim.handle, timeStep / seconds );
 		world->SetFriction( sim.handle, body->contactFriction * frictionScale );
@@ -881,12 +881,12 @@ void idRigidBodySimulation::ReadFigure( idPhysics_AF *figure ) {
 	for ( i = 0; i < figure->bodies.Num(); i++ ) {
 		idAFBody *body = figure->bodies[i];
 		const physicsBodyState_t &state = states[i];
-		AFBodyPState_t &current = *body->current;
+		AFBodyPState_t &current = body->current;
 		idVec6 velocity;
 
 		velocity.SubVec3( 0 ) = awake ? state.linearVelocity : vec3_origin;
 		velocity.SubVec3( 1 ) = awake ? state.angularVelocity : vec3_origin;
-		body->acceleration.SubVec6( 0 ) = ( velocity - current.spatialVelocity ) * ( 1.0f / timeStep );
+		body->acceleration = ( velocity - current.spatialVelocity ) * ( 1.0f / timeStep );
 		current.worldOrigin = state.origin;
 		current.worldAxis = state.axis;
 		current.spatialVelocity = velocity;

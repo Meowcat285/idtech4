@@ -68,8 +68,8 @@ public:
 	void					Init( void );
 	void					Shutdown( void );
 
-							// false if physics_jolt is off, or the clip model isn't a trace model
-	bool					Move( characterMove_t &move, physicsCharacterMove_t &result );
+							// the clip model has to be a trace model
+	void					Move( characterMove_t &move, physicsCharacterMove_t &result );
 
 							// takes away the part of a velocity that goes into what was hit
 	static void				ClipVelocity( idVec3 &velocity, const physicsCharacterMove_t &result );

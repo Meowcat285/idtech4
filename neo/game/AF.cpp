@@ -593,13 +593,6 @@ bool idAF::LoadBody( const idDeclAF_Body *fb, const idJointMat *joints ) {
 		AddBody( body, joints, fb->jointName, mod );
 	}
 
-	if ( fb->frictionDirection.ToVec3() != vec3_origin ) {
-		body->SetFrictionDirection( fb->frictionDirection.ToVec3() );
-	}
-	if ( fb->contactMotorDirection.ToVec3() != vec3_origin ) {
-		body->SetContactMotorDirection( fb->contactMotorDirection.ToVec3() );
-	}
-
 	// update table to find the nearest articulated figure body for a joint of the skeletal model
 	animator->GetJointList( fb->containedJoints, jointList );
 	for( i = 0; i < jointList.Num(); i++ ) {
@@ -877,7 +870,6 @@ bool idAF::Load( idEntity *ent, const char *fileName ) {
 
 	// initialize articulated figure physics
 	physicsObj.SetGravity( gameLocal.GetGravity() );
-	physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
 	physicsObj.SetClipMask( file->clipMask );
 	physicsObj.SetDefaultFriction( file->defaultLinearFriction, file->defaultAngularFriction, file->defaultContactFriction );
 	physicsObj.SetSuspendSpeed( file->suspendVelocity, file->suspendAcceleration );

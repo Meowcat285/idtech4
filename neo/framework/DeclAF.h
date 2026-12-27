@@ -109,8 +109,6 @@ public:
 	float					angularFriction;
 	float					contactFriction;
 	idStr					containedJoints;
-	idAFVector				frictionDirection;
-	idAFVector				contactMotorDirection;
 public:
 	void					SetDefault( const idDeclAF *file );
 };

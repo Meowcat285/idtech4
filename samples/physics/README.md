@@ -22,11 +22,9 @@ A test level for physics, which also works as a playground. After a second, ever
 the joints of the ragdolls came apart at most. It also prints how far the character has walked, and
 where the cars are.
 
-`physics_jolt 0` and then `map physics` in the console show the same with the original code of id Tech 4, and
-`physics_jolt 1` goes back to Jolt. See [docs/Physics.md](../../docs/Physics.md).
-
 To see that it's the same at other rates, start it with
-`./build.py run samples/physics -- +set com_engineHz 30`.
+`./build.py run samples/physics -- +set com_engineHz 30`. [docs/Physics.md](../../docs/Physics.md) explains how to use physics
+in a project.
 
 | File | |
 | --- | --- |
@@ -34,7 +32,7 @@ To see that it's the same at other rates, start it with
 | `content/maps/physics/` | a prefab for each part of the test, such as the stairs, the tower and the lift |
 | `content/prefabs/` | the crate and the barrel, which several of those use |
 | `content/maps/physics.as` | starts everything and prints the results |
-| `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
+| `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that explains how to drive |
 | `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
 | `content/def/physics_walker.def`, `content/script/PhysicsWalker.as` | the character that walks around |
 | `content/def/physics_car.def` | the car |
