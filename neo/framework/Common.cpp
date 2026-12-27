@@ -277,7 +277,7 @@ void Com_UpdateTicNumber() {
 		} else {
 			// usually numTics should be 1, except if timeDiff > com_preciseFrameLengthMS (skipped a frame?)
 			int numTics = 1 + timeDiff / com_preciseFrameLengthMS;
-			com_ticNumber += numTics;
+			com_ticNumber = com_ticNumber + numTics;
 
 			// the number of msec per tic can be varied with the timescale cvar
 			float timescale = com_timescale.GetFloat();

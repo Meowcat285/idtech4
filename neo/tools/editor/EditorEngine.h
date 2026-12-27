@@ -35,9 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 	Boundary between the engine and the Qt side of the editor.
 
 	Neither side includes the other's headers: idlib redefines common names
-	(strcmp, Min, Max, ...) that Qt also uses, and the engine is built as C++11
-	while Qt 6 needs C++17. So only plain types are allowed in here. All text is
-	UTF-8, and pointers to text are valid until the next call.
+	(strcmp, Min, Max, ...) that Qt also uses. So only plain types are allowed in here.
+	All text is UTF-8, and pointers to text are valid until the next call.
 
 	The engine runs without a map, a session or a window. It loads the game
 	library of the project, which compiles the scripts and with them the decl

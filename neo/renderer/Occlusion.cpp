@@ -59,7 +59,7 @@ Only what always writes depth in every pixel can hide something
 */
 static bool IsOccluderMaterial( const idMaterial *material ) {
 	return material != NULL && material->IsDrawn() && !material->IsDiscrete() && !material->HasSubview()
-			&& material->Coverage() == MC_OPAQUE && material->GetSort() <= SS_OPAQUE
+			&& material->Coverage() == MC_OPAQUE && material->GetSort() <= (float)SS_OPAQUE
 			&& !material->HasConditions() && !material->SuppressInSubview()
 			&& material->GetCullType() != CT_BACK_SIDED;
 }

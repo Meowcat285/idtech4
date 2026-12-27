@@ -34,7 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 
 	Shared by the files that use Jolt Physics, https://github.com/jrouwe/JoltPhysics
 
-	These are in the library "physics" (see CMakeLists.txt), because they need C++17.
+	These are in the library "physics" (see CMakeLists.txt), because Jolt uses infinity.
 	Visual Studio can't compile the standard library's headers after idlib/Str.h, so
 	this has to be the first file that they include.
 

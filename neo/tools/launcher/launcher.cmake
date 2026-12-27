@@ -22,7 +22,7 @@ set(src_launcher
 	tools/launcher/main.cpp
 )
 
-# A library of its own, because the engine's code is built as C++11 and Qt needs C++17
+# A library of its own, because Qt's headers can't be used together with the engine's
 add_library(launcher_project OBJECT
 	framework/Project.cpp
 	framework/Project.h
@@ -33,8 +33,6 @@ target_link_libraries(launcher_project PRIVATE SDL3::Headers)
 
 add_executable(launcher WIN32 MACOSX_BUNDLE ${src_launcher} $<TARGET_OBJECTS:launcher_project>)
 set_target_properties(launcher PROPERTIES
-	CXX_STANDARD 17
-	CXX_STANDARD_REQUIRED ON
 	LINK_FLAGS "${ldflags}"
 	MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/tools/launcher/Info.plist"
 )
