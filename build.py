@@ -58,19 +58,19 @@ LINUX_PACKAGES = {
 	"apt-get": (
 		["dpkg", "-s"],
 		["apt-get", "install"],
-		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev", "libcurl4-openssl-dev"],
+		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev"],
 		["qt6-base-dev"],
 	),
 	"dnf": (
 		["rpm", "-q", "--whatprovides"],
 		["dnf", "install"],
-		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel", "libcurl-devel"],
+		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel"],
 		["qt6-qtbase-devel"],
 	),
 	"pacman": (
 		["pacman", "-Qq"],
 		["pacman", "-S", "--needed"],
-		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal", "curl"],
+		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal"],
 		["qt6-base"],
 	),
 }

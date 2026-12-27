@@ -24,7 +24,7 @@ add_library(engine_editor OBJECT
 )
 set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_EDITOR")
 # only their headers are used here, the libraries get linked below
-target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL ${curl_lib})
+target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL)
 
 add_executable(editor MACOSX_BUNDLE tools/editor/main.cpp $<TARGET_OBJECTS:engine_editor>)
 set_target_properties(editor PROPERTIES
@@ -39,7 +39,6 @@ target_link_libraries(editor PRIVATE
 	Qt6::Widgets
 	idlib
 	OpenAL::OpenAL
-	${curl_lib}
 	SDL3::SDL3
 	${sys_libs}
 )

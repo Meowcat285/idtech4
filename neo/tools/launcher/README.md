@@ -34,7 +34,7 @@ The engine is under the GPL, so an export has its license and says which commit 
 launcher warns if that commit isn't pushed, or if there are changes that aren't committed. The address comes from the
 CMake option `ENGINE_SOURCE_URL`.
 
-On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft and libcurl. The macOS
+On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft. The macOS
 app is only signed for the computer it's built on, so macOS blocks it after downloading until it's signed and notarized
 with an Apple developer account.
 

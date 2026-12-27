@@ -124,8 +124,6 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
-- libcurl comes with macOS, is built from source on Windows and is optional on Linux. It's only needed to download
-  files from servers.
 - NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
   [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
@@ -135,6 +133,11 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 **Don't run public servers or join servers you don't trust.** The network code still comes from _Doom 3_. The developer
 of dhewm3 [warns](https://github.com/dhewm/dhewm3#readme) that it's insecure in the game and all its source ports, and that a
 malicious server or player may be able to run code on your computer.
+
+`spawnServer` in the console starts a server, `LANScan` and `listServers` find the ones in the local network, and
+`connect` takes an address or a number from that list. Everyone needs the same version of the game: the server refuses
+players whose scripts, decls (such as entity definitions and materials) or maps are different. To find out which file it
+is, set `net_verbose 1` on both sides and compare the `content:` lines in the console.
 
 ## Credits
 

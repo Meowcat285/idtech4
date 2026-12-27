@@ -547,21 +547,8 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 		}
 
 
-		if ( !idStr::Icmp( cmd, "UpdateServers" ) ) {
-			if ( guiActive->State().GetBool( "lanSet" ) ) {
-				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "LANScan" );
-			} else {
-				idAsyncNetwork::GetNETServers();
-			}
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "RefreshServers" ) ) {
-			if ( guiActive->State().GetBool( "lanSet" ) ) {
-				cmdSystem->BufferCommandText( CMD_EXEC_NOW, "LANScan" );
-			} else {
-				idAsyncNetwork::client.serverList.NetScan( );
-			}
+		if ( !idStr::Icmp( cmd, "UpdateServers" ) || !idStr::Icmp( cmd, "RefreshServers" ) ) {
+			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "LANScan" );
 			continue;
 		}
 
@@ -675,10 +662,10 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 
 		if ( !idStr::Icmp( cmd, "startMultiplayer" ) ) {
 			int dedicated = guiActive->State().GetInt( "dedicated" );
-			cvarSystem->SetCVarBool( "net_LANServer", guiActive->State().GetBool( "server_type" ) );
+			bool lanOnly = guiActive->State().GetBool( "server_type" );
 			if ( gui_configServerRate.GetInteger() > 0 ) {
 				// guess the best rate for upstream, number of internet clients
-				if ( gui_configServerRate.GetInteger() == 5 || cvarSystem->GetCVarBool( "net_LANServer" ) ) {
+				if ( gui_configServerRate.GetInteger() == 5 || lanOnly ) {
 					cvarSystem->SetCVarInteger( "net_serverMaxClientRate", 25600 );
 				} else {
 					// internet players
@@ -718,7 +705,7 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 				}
 			}
 
-			if ( !dedicated && !cvarSystem->GetCVarBool( "net_LANServer" ) && cvarSystem->GetCVarInteger("si_maxPlayers") > 4 ) {
+			if ( !dedicated && !lanOnly && cvarSystem->GetCVarInteger("si_maxPlayers") > 4 ) {
 				// "Dedicated server mode is recommended for internet servers with more than 4 players. Continue in listen mode?"
 				if ( !MessageBox( MSG_YESNO, common->GetLanguageDict()->GetString ( "#str_00100625" ), common->GetLanguageDict()->GetString ( "#str_00100626" ), true, "yes" )[ 0 ] ) {
 					continue;
@@ -923,17 +910,6 @@ void idSessionLocal::HandleMainMenuCommands( const char *menuCommand ) {
 		if ( !idStr::Icmp( cmd, "systemCvars" ) ) {
 			guiActive->HandleNamedEvent( "cvar read render" );
 			guiActive->HandleNamedEvent( "cvar read sound" );
-			continue;
-		}
-
-
-		if ( !idStr::Icmp( cmd, "CheckUpdate" ) ) {
-			idAsyncNetwork::client.SendVersionCheck();
-			continue;
-		}
-
-		if ( !idStr::Icmp( cmd, "CheckUpdate2" ) ) {
-			idAsyncNetwork::client.SendVersionCheck( true );
 			continue;
 		}
 
@@ -1255,92 +1231,6 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 		}
 	}
 	return NULL;
-}
-
-/*
-=================
-idSessionLocal::DownloadProgressBox
-=================
-*/
-void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char *title, int progress_start, int progress_end ) {
-	int dlnow = 0, dltotal = 0;
-	int startTime = Sys_Milliseconds();
-	int lapsed;
-	idStr sNow, sTotal, sBW, sETA, sMsg;
-
-	if ( !BoxDialogSanityCheck() ) {
-		return;
-	}
-
-	guiMsg->SetStateString( "visible_msgbox", "1" );
-	guiMsg->SetStateString( "visible_waitbox", "0" );
-
-	guiMsg->SetStateString( "visible_entry", "0" );
-
-	guiMsg->SetStateString( "mid", "Cancel" );
-	guiMsg->SetStateString( "visible_mid", "1" );
-	guiMsg->SetStateString( "visible_left", "0" );
-	guiMsg->SetStateString( "visible_right", "0" );
-
-	guiMsg->SetStateString( "title", title );
-	guiMsg->SetStateString( "message", "Connecting.." );
-
-	// the button only stops the download, don't run the command of an earlier box
-	msgFireBack[ 0 ].Clear();
-	msgFireBack[ 1 ].Clear();
-	guiMsgRestore = guiActive != guiMsg ? guiActive : NULL;
-	guiActive = guiMsg;
-	msgRunning = true;
-
-	while ( 1 ) {
-		while ( msgRunning ) {
-			common->GUIFrame( true, false );
-			if ( bgl->completed ) {
-				guiActive = guiMsgRestore;
-				guiMsgRestore = NULL;
-				return;
-			} else if ( bgl->url.dltotal != dltotal || bgl->url.dlnow != dlnow ) {
-				dltotal = bgl->url.dltotal;
-				dlnow = bgl->url.dlnow;
-				lapsed = Sys_Milliseconds() - startTime;
-				sNow.BestUnit( "%.2f", dlnow, MEASURE_SIZE );
-				if ( lapsed > 2000 ) {
-					sBW.BestUnit( "%.1f", ( 1000.0f * dlnow ) / lapsed, MEASURE_BANDWIDTH );
-				} else {
-					sBW = "-- KB/s";
-				}
-				if ( dltotal ) {
-					sTotal.BestUnit( "%.2f", dltotal, MEASURE_SIZE );
-					if ( lapsed < 2000 ) {
-						sprintf( sMsg, "%s / %s", sNow.c_str(), sTotal.c_str() );
-					} else {
-						sprintf( sETA, "%.0f sec", ( (float)dltotal / (float)dlnow - 1.0f ) * lapsed / 1000 );
-						sprintf( sMsg, "%s / %s ( %s - %s )", sNow.c_str(), sTotal.c_str(), sBW.c_str(), sETA.c_str() );
-					}
-				} else {
-					if ( lapsed < 2000 ) {
-						sMsg = sNow;
-					} else {
-						sprintf( sMsg, "%s - %s", sNow.c_str(), sBW.c_str() );
-					}
-				}
-				if ( dltotal ) {
-					guiMsg->SetStateString( "progress", va( "%d", progress_start + dlnow * ( progress_end - progress_start ) / dltotal ) );
-				} else {
-					guiMsg->SetStateString( "progress", "0" );
-				}
-				guiMsg->SetStateString( "message", sMsg.c_str() );
-			}
-		}
-		// abort was used - tell the downloader and wait till final stop
-		bgl->url.status = DL_ABORTING;
-		guiMsg->SetStateString( "title", "Aborting.." );
-		guiMsg->SetStateString( "visible_mid", "0" );
-		// continue looping
-		guiMsgRestore = guiActive;
-		guiActive = guiMsg;
-		msgRunning = true;
-	}
 }
 
 /*

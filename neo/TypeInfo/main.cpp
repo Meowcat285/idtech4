@@ -70,8 +70,6 @@ public:
 	virtual void			ActivateTool( bool active ) {}
 	virtual void			WriteConfigToFile( const char *filename ) {}
 	virtual void			WriteFlaggedCVarsToFile( const char *filename, int flags, const char *setCmd ) {}
-	virtual void			BeginRedirect( char *buffer, int buffersize, void (*flush)( const char * ) ) {}
-	virtual void			EndRedirect( void ) {}
 	virtual void			SetRefreshOnPrint( bool set ) {}
 	virtual void			Printf( const char *fmt, ... ) { STDIO_PRINT( "", "" ); }
 	virtual void			VPrintf( const char *fmt, va_list arg ) { vprintf( fmt, arg ); }

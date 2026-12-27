@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/containers/List.h"
 #include "idlib/containers/HashIndex.h"
+#include "idlib/hashing/CRC32.h"
 #include "idlib/hashing/MD5.h"
 #include "idlib/BitMsg.h"
 #include "framework/FileSystem.h"
@@ -1914,7 +1915,12 @@ void idDeclLocal::SetTextLocal( const char *text, const int length ) {
 
 	Mem_Free( textSource );
 
-	checksum = MD5_BlockChecksum( text, length );
+	// used to compare the decls with those of a server, which may run on another system
+	unsigned int crc;
+	CRC32_InitChecksum( crc );
+	CRC32_UpdateTextChecksum( crc, text, length );
+	CRC32_FinishChecksum( crc );
+	checksum = (int)crc;
 
 #ifdef GET_HUFFMAN_FREQUENCIES
 	for( int i = 0; i < length; i++ ) {

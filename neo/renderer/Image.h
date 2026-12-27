@@ -289,7 +289,6 @@ ID_INLINE idImage::idImage() {
 	frameUsed = 0;
 	classification = 0;
 	backgroundLoadInProgress = false;
-	bgl.opcode = DLTYPE_FILE;
 	bgl.f = NULL;
 	bglNext = NULL;
 	imgName[0] = '\0';

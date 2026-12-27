@@ -153,6 +153,19 @@ void CRC32_UpdateChecksum( unsigned int &crcvalue, const void *data, int length 
 	crcvalue = crc;
 }
 
+void CRC32_UpdateTextChecksum( unsigned int &crcvalue, const char *text, int length ) {
+	unsigned int crc;
+
+	crc = crcvalue;
+	for ( int i = 0; i < length; i++ ) {
+		if ( text[i] == '\r' ) {
+			continue;
+		}
+		crc = crctable[ ( crc ^ (unsigned char)text[i] ) & 0xff ] ^ ( crc >> 8 );
+	}
+	crcvalue = crc;
+}
+
 void CRC32_FinishChecksum( unsigned int &crcvalue ) {
 	crcvalue ^= CRC32_XOR_VALUE;
 }

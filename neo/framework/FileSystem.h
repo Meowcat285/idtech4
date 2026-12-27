@@ -62,7 +62,6 @@ If you have questions concerning this license or the applicable additional terms
 // FIXME: DG: this assumes 32bit time_t, but it's 64bit now, at least on some platforms incl. Win32 in modern VS
 //            => change it (to -1?) or does that break anything?
 static const ID_TIME_T	FILE_NOT_FOUND_TIMESTAMP	= 0xFFFFFFFF;
-static const int		MAX_PURE_PAKS				= 128;
 // DG: https://www.gnu.org/software/libc/manual/html_node/Limits-for-Files.html says
 //     that FILENAME_MAX can be *really* big on some systems and thus is not suitable
 //     for buffer lengths. So limit it to prevent stack overflow/out of memory issues
@@ -76,43 +75,10 @@ typedef enum {
 } fsMode_t;
 
 typedef enum {
-	PURE_OK,		// we are good to connect as-is
-	PURE_RESTART,	// restart required
-	PURE_MISSING,	// pak files missing on the client
-} fsPureReply_t;
-
-typedef enum {
-	DLTYPE_URL,
-	DLTYPE_FILE
-} dlType_t;
-
-typedef enum {
-	DL_WAIT,		// waiting in the list for beginning of the download
-	DL_INPROGRESS,	// in progress
-	DL_DONE,		// download completed, success
-	DL_ABORTING,	// this one can be set during a download, it will force the next progress callback to abort - then will go to DL_FAILED
-	DL_FAILED
-} dlStatus_t;
-
-typedef enum {
-	DL_FILE_EXEC,
-	DL_FILE_OPEN
-} dlMime_t;
-
-typedef enum {
 	FIND_NO,
 	FIND_YES,
 	FIND_ADDON
 } findFile_t;
-
-typedef struct urlDownload_s {
-	idStr				url;
-	char				dlerror[ MAX_STRING_CHARS ];
-	int					dltotal;
-	int					dlnow;
-	int					dlstatus;
-	dlStatus_t			status;
-} urlDownload_t;
 
 typedef struct fileDownload_s {
 	int					position;
@@ -122,10 +88,8 @@ typedef struct fileDownload_s {
 
 struct backgroundDownload_t {
 	backgroundDownload_t	*next;	// set by the fileSystem
-	dlType_t			opcode;
 	idFile *			f;
 	fileDownload_t		file;
-	urlDownload_t		url;
 	volatile bool		completed;
 };
 
@@ -181,25 +145,6 @@ public:
 	virtual void			CreateOSPath( const char *OSPath ) = 0;
 							// Returns true if a file is in a pak file.
 	virtual bool			FileIsInPAK( const char *relativePath ) = 0;
-							// Returns a space separated string containing the checksums of all referenced pak files.
-							// will call SetPureServerChecksums internally to restrict itself
-	virtual void			UpdatePureServerChecksums( void ) = 0;
-							// 0-terminated list of pak checksums
-							// if pureChecksums[ 0 ] == 0, all data sources will be allowed
-							// otherwise, only pak files that match one of the checksums will be checked for files
-							// with the sole exception of .cfg files.
-							// the function tries to configure pure mode from the paks already referenced and this new list
-							// it returns wether the switch was successfull, and sets the missing checksums
-							// the process is verbosive when fs_debug 1
-	virtual fsPureReply_t	SetPureServerChecksums( const int pureChecksums[ MAX_PURE_PAKS ], int missingChecksums[ MAX_PURE_PAKS ] ) = 0;
-							// fills a 0-terminated list of pak checksums for a client
-							// if OS is -1, give the current game pak checksum. if >= 0, lookup the game pak table (server only)
-	virtual void			GetPureServerChecksums( int checksums[ MAX_PURE_PAKS ] ) = 0;
-							// before doing a restart, force the pure list and the search order
-							// if the given checksum list can't be completely processed and set, will error out
-	virtual void			SetRestartChecksums( const int pureChecksums[ MAX_PURE_PAKS ] ) = 0;
-							// equivalent to calling SetPureServerChecksums with an empty list
-	virtual	void			ClearPureChecksums( void ) = 0;
 							// Reads a complete file.
 							// Returns the length of the file, or -1 on failure.
 							// A null buffer will just return the file length without loading.
@@ -247,14 +192,6 @@ public:
 
 							// don't use for large copies - allocates a single memory block for the copy
 	virtual void			CopyFile( const char *fromOSPath, const char *toOSPath ) = 0;
-
-							// lookup a relative path, return the size or 0 if not found
-	virtual int				ValidateDownloadPakForChecksum( int checksum, char path[ MAX_STRING_CHARS ] ) = 0;
-
-	virtual idFile *		MakeTemporaryFile( void ) = 0;
-
-							// make downloaded pak files known so pure negociation works next time
-	virtual int				AddZipFile( const char *path ) = 0;
 
 							// look for a file in the loaded paks or the addon paks
 							// if the file is found in addons, FS's internal structures are ready for a reloadEngine

@@ -192,8 +192,6 @@ public:
 	// Switch a player to a particular team
 	virtual void				SwitchTeam( int clientNum, int team ) = 0;
 
-	virtual bool				DownloadRequest( const char *IP, const char *guid, const char *paks, char urls[ MAX_STRING_CHARS ] ) = 0;
-
 	virtual void				GetMapLoadingGUI( char gui[ MAX_STRING_CHARS ] ) = 0;
 };
 
@@ -324,7 +322,7 @@ extern idGameEdit *				gameEdit;
 ===============================================================================
 */
 
-const int GAME_API_VERSION		= 12;
+const int GAME_API_VERSION		= 13;
 
 typedef struct {
 

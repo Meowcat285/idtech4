@@ -30,7 +30,6 @@ If you have questions concerning this license or the applicable additional terms
 #define __SESSION_H__
 
 struct sysEvent_t;
-struct backgroundDownload_t;
 class idDemoFile;
 class idRenderWorld;
 class idSoundWorld;
@@ -106,7 +105,6 @@ public:
 	virtual const char *MessageBox( msgBoxType_t type, const char *message, const char *title = NULL, bool wait = false, const char *fire_yes = NULL, const char *fire_no = NULL, bool network = false ) = 0;
 	virtual void	StopBox( void ) = 0;
 	// monitor this download in a progress box to either abort or completion
-	virtual void	DownloadProgressBox( backgroundDownload_t *bgl, const char *title, int progress_start = 0, int progress_end = 100 ) = 0;
 
 	virtual void	SetPlayingSoundWorld() = 0;
 
