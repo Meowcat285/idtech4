@@ -229,6 +229,7 @@ public:
 	int						viewCount;				// if == tr.viewCount, the light is on the viewDef->viewLights list
 	struct viewLight_s *	viewLight;
 
+	int						treeHandle;				// in the light tree of the world, -1 = not in it
 	areaReference_t *		references;				// each area the light is present in will have a lightRef
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
@@ -285,6 +286,7 @@ public:
 	idRenderModelDecal *	decals;					// chain of decals that have been projected on this model
 	idRenderModelOverlay *	overlay;				// blood overlays on animated models
 
+	int						treeHandle;				// in the entity tree of the world, -1 = not in it
 	areaReference_t *		entityRefs;				// chain of all references
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
@@ -445,8 +447,8 @@ typedef struct {
 	idImage *			diffuseImage;
 	idImage *			specularImage;
 
-	idVec4				diffuseColor;	// may have a light color baked into it, will be < MAX_LIGHT_VALUE
-	idVec4				specularColor;	// may have a light color baked into it, will be < MAX_LIGHT_VALUE
+	idVec4				diffuseColor;	// linear, with the light's color
+	idVec4				specularColor;	// linear, with the light's color
 	stageVertexColor_t	vertexColor;	// applies to both diffuse and specular
 
 	int					ambientLight;	// use tr.ambientNormalMap instead of normalization cube map
@@ -579,6 +581,9 @@ typedef struct {
 	int		c_entityDefCallbacks;
 	int		c_alloc, c_free;	// counts for R_StaticAllc/R_StaticFree
 	int		c_visibleViewEntities;
+	int		c_hiddenEntities, c_hiddenLights, c_hiddenSurfaces;	// skipped by the occlusion culling
+	int		c_occluderTriangles;
+	int		c_findVisibleMicroSec;
 	int		c_shadowViewEntities;
 	int		c_viewLights;
 	int		c_numViews;			// number of total views rendered
@@ -611,12 +616,8 @@ typedef struct {
 
 	float	c_overDraw;
 
-	float	maxLightValue;	// for light scale
 	int		msec;			// total msec for backend run
 } backEndCounters_t;
-
-// lights may be brighter than what a display can show
-const float MAX_LIGHT_VALUE = 999.0f;
 
 // all state modified by the back end is separated
 // from the front end state
@@ -633,13 +634,6 @@ typedef struct {
 	int					depthFunc;			// GLS_DEPTHFUNC_EQUAL, or GLS_DEPTHFUNC_LESS for translucent
 	float				lightTextureMatrix[16];	// only if lightStage->texture.hasMatrix
 	float				lightColor[4];		// evaluation of current light's color stage
-
-	float				lightScale;			// Every light color calaculation will be multiplied by this,
-											// which will guarantee that the result is < MAX_LIGHT_VALUE
-											// A card with high dynamic range will have this set to 1.0
-	float				overBright;			// The amount that all light interactions must be multiplied by
-											// with post processing to get the desired total light level.
-											// A high dynamic range card will have this set to 1.0.
 
 	bool				currentRenderCopied;	// true if any material has already referenced _currentRender
 
@@ -802,7 +796,7 @@ extern idCVar r_singleTriangle;			// only draw a single triangle per primitive
 extern idCVar r_clear;					// force screen clear every frame
 extern idCVar r_shadows;				// enable shadows
 extern idCVar r_subviewOnly;			// 1 = don't render main view, allowing subviews to be debugged
-extern idCVar r_lightScale;				// all light intensities are multiplied by this, which is normally 2
+extern idCVar r_lightScale;				// all light intensities are multiplied by this
 extern idCVar r_flareSize;				// scale the flare deforms from the material def
 
 extern idCVar r_gamma;					// changes gamma tables
@@ -821,6 +815,9 @@ extern idCVar r_useCulling;				// 0 = none, 1 = sphere, 2 = sphere + box
 extern idCVar r_useLightCulling;		// 0 = none, 1 = box, 2 = exact clip of polyhedron faces
 extern idCVar r_useLightScissors;		// 1 = use custom scissor rectangle for each light
 extern idCVar r_useClippedLightScissors;// 0 = full screen when near clipped, 1 = exact when near clipped, 2 = exact always
+extern idCVar r_useOcclusionCulling;	// skip what is hidden behind other things
+extern idCVar r_occlusionTriangles;
+extern idCVar r_showOcclusion;
 extern idCVar r_useEntityCulling;		// 0 = none, 1 = box
 extern idCVar r_useEntityScissors;		// 1 = use custom scissor rectangle for each entity
 extern idCVar r_useInteractionCulling;	// 1 = cull interactions
@@ -875,7 +872,6 @@ extern idCVar r_showVertexColor;		// draws all triangles with the solid vertex c
 extern idCVar r_showUpdates;			// report entity and light updates and ref counts
 extern idCVar r_showDemo;				// report reads and writes to the demo file
 extern idCVar r_showDynamic;			// report stats on dynamic surface generation
-extern idCVar r_showLightScale;			// report the scale factor applied to drawing for overbrights
 extern idCVar r_showIntensity;			// draw the screen colors based on intensity, red = 0, green = 128, blue = 255
 extern idCVar r_showDefs;				// report the number of modeDefs and lightDefs in view
 extern idCVar r_showTrace;				// show the intersection of an eye trace with the world
@@ -1126,6 +1122,8 @@ void R_RemoveUnecessaryViewLights( void );
 void R_FreeDerivedData( void );
 void R_ReCreateWorldReferences( void );
 
+const int MAX_LIGHT_VERTS = 40;		// of frustumTris
+
 void R_CreateEntityRefs( idRenderEntityLocal *def );
 void R_CreateLightRefs( idRenderLightLocal *light );
 
@@ -1173,7 +1171,7 @@ void RB_RenderDrawSurfChainWithFunction( const drawSurf_t *drawSurfs,
 void RB_GetShaderTextureMatrix( const float *shaderRegisters, const textureStage_t *texture, float matrix[16] );
 void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) );
 
-void RB_DetermineLightScale( void );
+float R_LinearColor( float value );
 void RB_RestoreLockedView( viewDef_t *viewDef );
 void RB_BindVariableStageImage( const textureStage_t *texture, const float *shaderRegisters );
 void RB_BakeTextureMatrixIntoTexgen( idPlane lightProject[3], const float textureMatrix[16] );

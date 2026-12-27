@@ -68,7 +68,7 @@ cubeInterpolated_t CubeVertex( vertex_t input ) {
 
 	output.position = ClipPosition( input.position, parms.mvp );
 	output.texCoord = float3( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ), texCoord.z );
-	output.color = saturate( parms.color ) * VertexColor( input.color, parms.vertexColor );
+	output.color = StageColor( input.color, parms );
 	output.draw = input.draw;
 	return output;
 }
@@ -98,7 +98,7 @@ reflectInterpolated_t ReflectVertex( vertex_t input ) {
 	output.normal = ToWorld( input.normal, parms );
 	output.tangent = ToWorld( input.tangent, parms );
 	output.bitangent = ToWorld( input.bitangent, parms );
-	output.color = saturate( parms.color ) * VertexColor( input.color, parms.vertexColor );
+	output.color = StageColor( input.color, parms );
 	output.draw = input.draw;
 	return output;
 }

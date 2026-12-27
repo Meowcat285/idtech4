@@ -402,6 +402,17 @@ else()
 	message(FATAL_ERROR "Unsupported compiler")
 endif()
 
+include(WarningsAsErrors)
+add_compile_options(${warnings_as_errors})
+
+# The sources of libraries that are in this repository are built with the engine's flags. Their warnings don't
+# stop the build. Visual Studio has no way to say that for one file without another warning
+function(allow_warnings)
+	if(NOT MSVC)
+		set_property(SOURCE ${ARGN} APPEND PROPERTY COMPILE_OPTIONS -Wno-error)
+	endif()
+endfunction()
+
 set(CMAKE_CXX_FLAGS_DEBUG ${CMAKE_C_FLAGS_DEBUG})
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO ${CMAKE_C_FLAGS_RELWITHDEBINFO})
 # disable assertions in release builds
@@ -429,6 +440,7 @@ function(always_optimize_sourcefile srcfilename)
 	else()
 		set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "-O2")
 	endif()
+	allow_warnings(${srcfilename})
 endfunction()
 
 set(bindir		"${CMAKE_INSTALL_FULL_BINDIR}")
@@ -481,6 +493,7 @@ set(src_renderer
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_portals.cpp
+	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
 	renderer/tr_backend.cpp
 	renderer/tr_deform.cpp
@@ -689,6 +702,7 @@ set(src_idlib
 	idlib/bv/Frustum.cpp
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
+	idlib/geometry/BoundsTree.cpp
 	idlib/geometry/DrawVert.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp
@@ -756,6 +770,9 @@ set(src_imgui
 	sys/sys_imgui.cpp
 	sys/imgui_savestyle.cpp
 )
+set(src_imgui_library ${src_imgui})
+list(FILTER src_imgui_library INCLUDE REGEX "^libs/")
+allow_warnings(${src_imgui_library})
 else()
 set(src_imgui sys/sys_imgui.h)
 endif()
@@ -923,6 +940,11 @@ endif()
 
 include_directories(${CMAKE_BINARY_DIR})
 include_directories(${CMAKE_SOURCE_DIR})
+
+if(D3_COMPILER_IS_GCC_OR_CLANG AND CMAKE_BUILD_TYPE MATCHES "Rel")
+	# its loops over pixels are several times faster with vector instructions
+	set_source_files_properties(renderer/Occlusion.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+endif()
 
 add_library(idlib STATIC ${src_idlib})
 target_link_libraries(idlib SDL3::Headers) # so it can use SDL_Endian.h

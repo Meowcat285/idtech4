@@ -73,8 +73,8 @@ def MakeLevel():
 		entities.append( ( "info_player_spawn", "east_%d" % i, ( 560, y, 8 ), { "angle": 180, "team": 2 } ) )
 	for x in ( -1, 1 ):
 		for y in ( -1, 1 ):
-			entities.append( ( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), { "light_radius": "520 520 420", "_color": "0.45 0.48 0.55" } ) )
-	entities.append( ( "light", "ambient", ( 0, 0, 144 ), { "light_radius": "900 900 500", "_color": "0.14 0.14 0.17", "texture": "lights/ambient" } ) )
+			entities.append( ( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), { "light_radius": "520 520 420", "_color": "0.56 0.6 0.68" } ) )
+	entities.append( ( "light", "ambient", ( 0, 0, 144 ), { "light_radius": "900 900 500", "_color": "0.2 0.2 0.24", "texture": "lights/ambient" } ) )
 
 	os.makedirs( os.path.join( CONTENT, "maps" ), exist_ok=True )
 	with open( os.path.join( CONTENT, "maps", "arena.level" ), "w", newline="\n" ) as f:

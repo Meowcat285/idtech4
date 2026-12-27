@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Model_local.h"
 #include "renderer/Model_ase.h"
 #include "renderer/Model_ma.h"
+#include "renderer/Occlusion.h"
 #include "renderer/VertexCache.h"
 
 #include "renderer/Model.h"
@@ -55,6 +56,8 @@ idRenderModelStatic::idRenderModelStatic() {
 	lastArchivedFrame = 0;
 	overlaysAdded = 0;
 	shadowHull = NULL;
+	occluders = NULL;
+	occludersCreated = false;
 	isStaticWorldModel = false;
 	defaulted = false;
 	purged = false;
@@ -584,6 +587,7 @@ void idRenderModelStatic::FinishSurfaces() {
 	int			i;
 
 	purged = false;
+	FreeOccluders();
 
 	// make sure we don't have a huge bounds even if we don't finish everything
 	bounds.Zero();
@@ -1690,8 +1694,33 @@ void idRenderModelStatic::PurgeModel() {
 		}
 	}
 	surfaces.Clear();
+	FreeOccluders();
 
 	purged = true;
+}
+
+/*
+================
+idRenderModelStatic::FreeOccluders
+================
+*/
+void idRenderModelStatic::FreeOccluders( void ) {
+	delete occluders;
+	occluders = NULL;
+	occludersCreated = false;
+}
+
+/*
+================
+idRenderModelStatic::Occluders
+================
+*/
+const idOccluderMesh *idRenderModelStatic::Occluders( void ) {
+	if ( !occludersCreated ) {
+		occluders = idOccluderMesh::Create( this );
+		occludersCreated = true;
+	}
+	return occluders;
 }
 
 /*

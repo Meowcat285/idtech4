@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "ui/Window.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/Occlusion.h"
 #include "renderer/NVRHI/RenderBackend.h"
 
 #include "Model_local.h"
@@ -413,113 +414,129 @@ Both shadow and light surfaces have been generated.  Either or both surfaces may
 =================
 */
 void idRenderWorldLocal::CreateLightDefInteractions( idRenderLightLocal *ldef ) {
-	areaReference_t		*eref;
-	areaReference_t		*lref;
-	idRenderEntityLocal		*edef;
-	portalArea_t	*area;
-	idInteraction	*inter;
+	static idList<int>	entities;
 
-	for ( lref = ldef->references ; lref ; lref = lref->ownerNext ) {
-		area = lref->area;
+	if ( !r_usePortals.GetBool() ) {
+		// everything that can be touched by the light
+		entities.SetNum( 0, false );
+		entityTree.FindInPlanes( ldef->frustum, 6, entities );
+		for ( int i = 0; i < entities.Num(); i++ ) {
+			CreateInteraction( ldef, entityDefs[ entities[i] ] );
+		}
+		return;
+	}
 
+	for ( areaReference_t *lref = ldef->references ; lref ; lref = lref->ownerNext ) {
 		// check all the models in this area
-		for ( eref = area->entityRefs.areaNext ; eref != &area->entityRefs ; eref = eref->areaNext ) {
-			edef = eref->entity;
-
-			// if the entity doesn't have any light-interacting surfaces, we could skip this,
-			// but we don't want to instantiate dynamic models yet, so we can't check that on
-			// most things
-
-			// if the entity isn't viewed
-			if ( tr.viewDef && edef->viewCount != tr.viewCount ) {
-				// if the light doesn't cast shadows, skip
-				if ( !ldef->lightShader->LightCastsShadows() ) {
-					continue;
-				}
-				// if we are suppressing its shadow in this view, skip
-				if ( !r_skipSuppress.GetBool() ) {
-					if ( edef->parms.suppressShadowInViewID && edef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
-						continue;
-					}
-					if ( edef->parms.suppressShadowInLightID && edef->parms.suppressShadowInLightID == ldef->parms.lightId ) {
-						continue;
-					}
-				}
-			}
-
-			// some big outdoor meshes are flagged to not create any dynamic interactions
-			// when the level designer knows that nearby moving lights shouldn't actually hit them
-			if ( edef->parms.noDynamicInteractions && edef->world->generateAllInteractionsCalled ) {
-				continue;
-			}
-
-			// if any of the edef's interaction match this light, we don't
-			// need to consider it.
-			if ( r_useInteractionTable.GetBool() && this->interactionTable ) {
-				// allocating these tables may take several megs on big maps, but it saves 3% to 5% of
-				// the CPU time.  The table is updated at interaction::AllocAndLink() and interaction::UnlinkAndFree()
-				int index = ldef->index * this->interactionTableWidth + edef->index;
-				inter = this->interactionTable[ index ];
-				if ( inter ) {
-					// if this entity wasn't in view already, the scissor rect will be empty,
-					// so it will only be used for shadow casting
-					if ( !inter->IsEmpty() ) {
-						R_SetEntityDefViewEntity( edef );
-					}
-					continue;
-				}
-			} else {
-				// scan the doubly linked lists, which may have several dozen entries
-
-				// we could check either model refs or light refs for matches, but it is
-				// assumed that there will be less lights in an area than models
-				// so the entity chains should be somewhat shorter (they tend to be fairly close).
-				for ( inter = edef->firstInteraction; inter != NULL; inter = inter->entityNext ) {
-					if ( inter->lightDef == ldef ) {
-						break;
-					}
-				}
-
-				// if we already have an interaction, we don't need to do anything
-				if ( inter != NULL ) {
-					// if this entity wasn't in view already, the scissor rect will be empty,
-					// so it will only be used for shadow casting
-					if ( !inter->IsEmpty() ) {
-						R_SetEntityDefViewEntity( edef );
-					}
-					continue;
-				}
-			}
-
-			//
-			// create a new interaction, but don't do any work other than bbox to frustum culling
-			//
-			idInteraction *inter = idInteraction::AllocAndLink( edef, ldef );
-
-			// do a check of the entity reference bounds against the light frustum,
-			// trying to avoid creating a viewEntity if it hasn't been already
-			float	modelMatrix[16];
-			float	*m;
-
-			if ( edef->viewCount == tr.viewCount ) {
-				m = edef->viewEntity->modelMatrix;
-			} else {
-				R_AxisToModelMatrix( edef->parms.axis, edef->parms.origin, modelMatrix );
-				m = modelMatrix;
-			}
-
-			if ( R_CullLocalBox( edef->referenceBounds, m, 6, ldef->frustum ) ) {
-				inter->MakeEmpty();
-				continue;
-			}
-
-			// we will do a more precise per-surface check when we are checking the entity
-
-			// if this entity wasn't in view already, the scissor rect will be empty,
-			// so it will only be used for shadow casting
-			R_SetEntityDefViewEntity( edef );
+		portalArea_t *area = lref->area;
+		for ( areaReference_t *eref = area->entityRefs.areaNext ; eref != &area->entityRefs ; eref = eref->areaNext ) {
+			CreateInteraction( ldef, eref->entity );
 		}
 	}
+}
+
+/*
+=================
+idRenderWorldLocal::CreateInteraction
+
+Unless there is one already
+=================
+*/
+void idRenderWorldLocal::CreateInteraction( idRenderLightLocal *ldef, idRenderEntityLocal *edef ) {
+	idInteraction	*inter;
+
+	// if the entity doesn't have any light-interacting surfaces, we could skip this,
+	// but we don't want to instantiate dynamic models yet, so we can't check that on
+	// most things
+
+	// if the entity isn't viewed
+	if ( tr.viewDef && edef->viewCount != tr.viewCount ) {
+		// if the light doesn't cast shadows, skip
+		if ( !ldef->lightShader->LightCastsShadows() ) {
+			return;
+		}
+		// if we are suppressing its shadow in this view, skip
+		if ( !r_skipSuppress.GetBool() ) {
+			if ( edef->parms.suppressShadowInViewID && edef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
+				return;
+			}
+			if ( edef->parms.suppressShadowInLightID && edef->parms.suppressShadowInLightID == ldef->parms.lightId ) {
+				return;
+			}
+		}
+	}
+
+	// some big outdoor meshes are flagged to not create any dynamic interactions
+	// when the level designer knows that nearby moving lights shouldn't actually hit them
+	if ( edef->parms.noDynamicInteractions && edef->world->generateAllInteractionsCalled ) {
+		return;
+	}
+
+	// if any of the edef's interaction match this light, we don't
+	// need to consider it.
+	if ( r_useInteractionTable.GetBool() && this->interactionTable ) {
+		// allocating these tables may take several megs on big maps, but it saves 3% to 5% of
+		// the CPU time.  The table is updated at interaction::AllocAndLink() and interaction::UnlinkAndFree()
+		int index = ldef->index * this->interactionTableWidth + edef->index;
+		inter = this->interactionTable[ index ];
+		if ( inter ) {
+			// if this entity wasn't in view already, the scissor rect will be empty,
+			// so it will only be used for shadow casting
+			if ( !inter->IsEmpty() ) {
+				R_SetEntityDefViewEntity( edef );
+			}
+			return;
+		}
+	} else {
+		// scan the doubly linked lists, which may have several dozen entries
+
+		// we could check either model refs or light refs for matches, but it is
+		// assumed that there will be less lights in an area than models
+		// so the entity chains should be somewhat shorter (they tend to be fairly close).
+		for ( inter = edef->firstInteraction; inter != NULL; inter = inter->entityNext ) {
+			if ( inter->lightDef == ldef ) {
+				break;
+			}
+		}
+
+		// if we already have an interaction, we don't need to do anything
+		if ( inter != NULL ) {
+			// if this entity wasn't in view already, the scissor rect will be empty,
+			// so it will only be used for shadow casting
+			if ( !inter->IsEmpty() ) {
+				R_SetEntityDefViewEntity( edef );
+			}
+			return;
+		}
+	}
+
+	//
+	// create a new interaction, but don't do any work other than bbox to frustum culling
+	//
+	inter = idInteraction::AllocAndLink( edef, ldef );
+
+	// do a check of the entity reference bounds against the light frustum,
+	// trying to avoid creating a viewEntity if it hasn't been already
+	float	modelMatrix[16];
+	float	*m;
+
+	if ( edef->viewCount == tr.viewCount ) {
+		m = edef->viewEntity->modelMatrix;
+	} else {
+		R_AxisToModelMatrix( edef->parms.axis, edef->parms.origin, modelMatrix );
+		m = modelMatrix;
+	}
+
+	if ( R_CullLocalBox( edef->referenceBounds, m, 6, ldef->frustum ) ) {
+		inter->MakeEmpty();
+		return;
+	}
+
+	// we will do a more precise per-surface check when we are checking the entity
+
+	// if this entity wasn't in view already, the scissor rect will be empty,
+	// so it will only be used for shadow casting
+	R_SetEntityDefViewEntity( edef );
 }
 
 //===============================================================================================================
@@ -1275,6 +1292,13 @@ static void R_AddAmbientDrawsurfs( viewEntity_t *vEntity ) {
 					break;
 				}
 			}
+		}
+
+		// the parts of large models can be hidden one by one
+		if ( total > 1 && !shader->IsDiscrete() && !vEntity->weaponDepthHack && vEntity->modelDepthHack == 0.0f
+				&& occlusionBuffer.IsHidden( tri->bounds, vEntity->modelMatrix ) ) {
+			tr.pc.c_hiddenSurfaces++;
+			continue;
 		}
 
 		if ( !R_CullLocalBox( tri->bounds, vEntity->modelMatrix, 5, tr.viewDef->frustum ) ) {

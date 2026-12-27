@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __RENDERWORLDLOCAL_H__
 #define __RENDERWORLDLOCAL_H__
 
+#include "idlib/geometry/BoundsTree.h"
 #include "idlib/geometry/Winding.h"
 #include "renderer/RenderWorld.h"
 #include "renderer/tr_local.h"
@@ -163,6 +164,10 @@ public:
 	idList<idRenderEntityLocal*>	entityDefs;
 	idList<idRenderLightLocal*>		lightDefs;
 
+	// everything in the world by its bounds. The values are indexes of entityDefs and lightDefs.
+	idBoundsTree			entityTree;
+	idBoundsTree			lightTree;
+
 	idBlockAlloc<areaReference_t, 1024> areaReferenceAllocator;
 	idBlockAlloc<idInteraction, 256>	interactionAllocator;
 	idBlockAlloc<areaNumRef_t, 1024>	areaNumRefAllocator;
@@ -212,6 +217,9 @@ public:
 	areaNumRef_t *			FloodFrustumAreas_r( const idFrustum &frustum, const int areaNum, const idBounds &bounds, areaNumRef_t *areas );
 	areaNumRef_t *			FloodFrustumAreas( const idFrustum &frustum, areaNumRef_t *areas );
 	bool					CullEntityByPortals( const idRenderEntityLocal *entity, const struct portalStack_s *ps );
+	void					AddViewEntity( idRenderEntityLocal *entity, const struct portalStack_s *ps );
+	void					AddViewLight( idRenderLightLocal *light, const struct portalStack_s *ps );
+	void					FindViewInTrees( int numPlanes, const idPlane *planes );
 	void					AddAreaEntityRefs( int areaNum, const struct portalStack_s *ps );
 	bool					CullLightByPortals( const idRenderLightLocal *light, const struct portalStack_s *ps );
 	void					AddAreaLightRefs( int areaNum, const struct portalStack_s *ps );
@@ -252,6 +260,7 @@ public:
 
 	void					ResizeInteractionTable();
 
+	void					AddWorldModelRefs( idRenderEntityLocal *def, int areaNum );
 	void					AddEntityRefToArea( idRenderEntityLocal *def, portalArea_t *area );
 	void					AddLightRefToArea( idRenderLightLocal *light, portalArea_t *area );
 
@@ -270,6 +279,7 @@ public:
 	//-------------------------------
 	// tr_light.c
 	void					CreateLightDefInteractions( idRenderLightLocal *ldef );
+	void					CreateInteraction( idRenderLightLocal *ldef, idRenderEntityLocal *edef );
 };
 
 #endif /* !__RENDERWORLDLOCAL_H__ */

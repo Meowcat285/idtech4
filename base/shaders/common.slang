@@ -47,7 +47,7 @@ public struct drawParms_t {
 	public float				alphaReference;		// for ALPHATEST_GREATER
 	public float				gammaExponent;		// for the whole picture
 	public float				brightness;
-	public uint					unused;
+	public uint					linearColor;		// color and the vertexes' colors are for a picture with linear colors
 };
 
 public static const uint VERTEXCOLOR_IGNORE = 0;
@@ -110,6 +110,17 @@ public float4 ClipPosition( float3 position, float4x4 mvp ) {
 	return result;
 }
 
+// the same as R_LinearColor
+public float3 LinearColor( float3 color ) {
+	let positive = max( color, float3( 0.0 ) );
+	return select( positive <= 0.04045, positive / 12.92, pow( ( positive + 0.055 ) / 1.055, float3( 2.4 ) ) );
+}
+
+public float3 ScreenColor( float3 color ) {
+	let positive = max( color, float3( 0.0 ) );
+	return select( positive <= 0.0031308, positive * 12.92, 1.055 * pow( positive, float3( 1.0 / 2.4 ) ) - 0.055 );
+}
+
 public float4 VertexColor( float4 color, uint mode ) {
 	if ( mode == VERTEXCOLOR_MODULATE ) {
 		return color;
@@ -118,6 +129,16 @@ public float4 VertexColor( float4 color, uint mode ) {
 		return float4( 1.0 - color.rgb, color.a );
 	}
 	return float4( 1.0 );
+}
+
+// what the image of a stage is multiplied by
+public float4 StageColor( float4 vertexColor, drawParms_t parms ) {
+	let color = VertexColor( vertexColor, parms.vertexColor );
+	if ( parms.linearColor == 0 ) {
+		return saturate( parms.color ) * color;
+	}
+	// these can be brighter than the screen, but an alpha above 1 would break the blending
+	return float4( LinearColor( parms.color.rgb * color.rgb ), saturate( parms.color.a ) * color.a );
 }
 
 public bool FailsAlphaTest( float alpha, drawParms_t parms ) {

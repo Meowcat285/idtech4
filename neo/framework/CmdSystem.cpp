@@ -81,6 +81,8 @@ public:
 	virtual bool			IsHiddenCommand( const idCmdArgs &args ) const;
 	virtual void			BufferUserText( cmdExecution_t exec, const char *text );
 
+	virtual const char *	GetDescription( const char *cmdName ) const;
+
 	void					SetWait( int numFrames ) { wait = numFrames; }
 	commandDef_t *			GetCommands( void ) const { return commands; }
 
@@ -439,6 +441,20 @@ void idCmdSystemLocal::RemoveFlaggedCommands( int flags ) {
 		}
 		last = &cmd->next;
 	}
+}
+
+/*
+============
+idCmdSystemLocal::GetDescription
+============
+*/
+const char *idCmdSystemLocal::GetDescription( const char *cmdName ) const {
+	for ( const commandDef_t *cmd = commands; cmd; cmd = cmd->next ) {
+		if ( idStr::Icmp( cmdName, cmd->name ) == 0 ) {
+			return cmd->description;
+		}
+	}
+	return NULL;
 }
 
 /*

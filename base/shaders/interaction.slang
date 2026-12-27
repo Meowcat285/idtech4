@@ -117,9 +117,8 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 
 	let diffuse = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb;
 
-	// the same curve as the image _specularTable
 	let highlight = saturate( saturate( dot( normalize( input.halfAngle ), normal ) ) * 4.0 - 3.0 );
-	let specular = highlight * highlight * 2.0 * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
+	let specular = highlight * highlight * 4.0 * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
 
-	return float4( light * ( diffuse + specular ) * input.color.rgb, 1.0 );
+	return float4( light * ( diffuse + specular ) * input.color.rgb, 0.0 );
 }

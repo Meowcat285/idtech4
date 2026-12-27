@@ -1,6 +1,6 @@
 mapProcFile004
 
-checksums { /* geometry = */ 702137020 /* lights = */ 431454115 /* entities = */ 3200179315 /* options = */ "010000110" }
+checksums { /* geometry = */ 702137020 /* lights = */ 2544437019 /* entities = */ 3200179315 /* options = */ "010000110" }
 
 model { /* name = */ "playground/box_3" /* numSurfaces = */ 1
 
@@ -1489,7 +1489,7 @@ model { /* name = */ "_area0" /* numSurfaces = */ 4
 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_0" /* light = */ 3615273678
+shadowModel { /* name = */ "_prelight_room/light_0" /* light = */ 3366004806
 
 /* numVerts = */ 200 /* noCaps = */ 234 /* noFrontCaps = */ 363 /* numIndexes = */ 492 /* planeBits = */ 36
 ( -320 60 112 ) ( -184.6153869629 280 -72.4615402222 ) ( -320 49.1428489685 112 ) ( -171.7430877686 280 -90 ) ( -320 60 112 ) 
@@ -1562,7 +1562,7 @@ shadowModel { /* name = */ "_prelight_room/light_0" /* light = */ 3615273678
 174 172 168 182 180 178 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_1" /* light = */ 3890070506
+shadowModel { /* name = */ "_prelight_room/light_1" /* light = */ 4160772450
 
 /* numVerts = */ 244 /* noCaps = */ 282 /* noFrontCaps = */ 429 /* numIndexes = */ 576 /* planeBits = */ 39
 ( 400 -272 144 ) ( 480 -286.3999938965 106.7999954224 ) ( 416 -272 144 ) ( 480 -283.0769348145 115.3846206665 ) ( 416 -272 0 ) 
@@ -1648,7 +1648,7 @@ shadowModel { /* name = */ "_prelight_room/light_1" /* light = */ 3890070506
 192 190 186 200 198 196 202 200 196 208 206 204 216 214 212 218 216 212 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_2" /* light = */ 1749109555
+shadowModel { /* name = */ "_prelight_room/light_2" /* light = */ 2006766011
 
 /* numVerts = */ 254 /* noCaps = */ 306 /* noFrontCaps = */ 453 /* numIndexes = */ 600 /* planeBits = */ 38
 ( 220 -100 128 ) ( 0 -15.3846149445 -42.9230766296 ) ( 220 -100 128 ) ( 0 -15.3846149445 -42.9230766296 ) ( 220 -100 102.5 ) 
@@ -1738,7 +1738,7 @@ shadowModel { /* name = */ "_prelight_room/light_2" /* light = */ 1749109555
 234 232 230 236 234 230 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_3" /* light = */ 3359329729
+shadowModel { /* name = */ "_prelight_room/light_3" /* light = */ 3622229833
 
 /* numVerts = */ 146 /* noCaps = */ 258 /* noFrontCaps = */ 381 /* numIndexes = */ 504 /* planeBits = */ 38
 ( -736 496 192 ) ( -960 720 71.25 ) ( -736 496 192 ) ( -960 720 71.25 ) ( -736 324 106 ) 
@@ -1801,7 +1801,7 @@ shadowModel { /* name = */ "_prelight_room/light_3" /* light = */ 3359329729
 108 70 106 118 116 114 120 118 114 126 124 122 134 132 130 136 134 130 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_4" /* light = */ 856074625
+shadowModel { /* name = */ "_prelight_room/light_4" /* light = */ 752562953
 
 /* numVerts = */ 314 /* noCaps = */ 300 /* noFrontCaps = */ 474 /* numIndexes = */ 648 /* planeBits = */ 42
 ( -440 -36 16 ) ( -480 -61.0909080505 -12.5454540253 ) ( -440 -52 16 ) ( -480 -78.5454483032 -12.5454540253 ) ( -440 -52 0 ) 
@@ -1905,7 +1905,7 @@ shadowModel { /* name = */ "_prelight_room/light_4" /* light = */ 856074625
 252 250 248 254 252 248 256 246 244 262 260 258 270 268 266 272 270 266 
 }
 
-shadowModel { /* name = */ "_prelight_room/light_5" /* light = */ 3638061401
+shadowModel { /* name = */ "_prelight_room/light_5" /* light = */ 3339056081
 
 /* numVerts = */ 344 /* noCaps = */ 288 /* noFrontCaps = */ 456 /* numIndexes = */ 624 /* planeBits = */ 47
 ( 756 240 112 ) ( 960 240 -49.1304359436 ) ( 756 496 112 ) ( 960 685.2174072266 -49.1304359436 ) ( 756 240 112 ) 

@@ -3,6 +3,6 @@ material textures/relay/lamp {
 	noshadows
 	{
 		map		_white
-		color	0.85, 0.92, 1, 1
+		color	1.7, 1.84, 2, 1	// brighter than the screen, so that it looks like a light
 	}
 }

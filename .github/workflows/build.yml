@@ -27,6 +27,8 @@ permissions:
   contents: read
 
 env:
+  # compiler warnings are errors, except in releases: GitHub updates its compilers, and new ones can have new warnings
+  WARNINGS_AS_ERRORS: ${{ github.ref_type == 'tag' && 'OFF' || 'ON' }}
   # CMake reads these
   CMAKE_C_COMPILER_LAUNCHER: ccache
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -58,7 +60,7 @@ jobs:
             neo/renderer neo/sys neo/CMakeLists.txt build.py build.bat \
             .github/workflows/build.yml .github/workflows/editor.yml)"
           echo "rendertest=$(changed \
-            neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake build.py \
+            neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake neo/sys/cmake/Downloads.cmake build.py \
             .github/workflows/build.yml .github/workflows/rendertest.yml)"
         } | tee -a "$GITHUB_OUTPUT"
 
@@ -119,23 +121,23 @@ jobs:
       if: matrix.os == 'linux'
       run: |
         sudo apt-get update
-        ./build.py --yes --dedicated
-        ./build.py mapcompiler --yes --dedicated
+        ./build.py --yes --dedicated -D "WARNINGS_AS_ERRORS=$WARNINGS_AS_ERRORS"
+        ./build.py mapcompiler --yes --dedicated -D "WARNINGS_AS_ERRORS=$WARNINGS_AS_ERRORS"
 
     - name: Build (macOS)
       if: matrix.os == 'macos'
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
       run: |
-        ./build.py --yes
-        ./build.py mapcompiler --yes
+        ./build.py --yes -D "WARNINGS_AS_ERRORS=$WARNINGS_AS_ERRORS"
+        ./build.py mapcompiler --yes -D "WARNINGS_AS_ERRORS=$WARNINGS_AS_ERRORS"
 
     - name: Build (Windows)
       if: matrix.os == 'windows'
       shell: cmd
       run: |
-        call build.bat --yes --dedicated || exit /b 1
-        call build.bat mapcompiler --yes --dedicated
+        call build.bat --yes --dedicated -D WARNINGS_AS_ERRORS=%WARNINGS_AS_ERRORS% || exit /b 1
+        call build.bat mapcompiler --yes --dedicated -D WARNINGS_AS_ERRORS=%WARNINGS_AS_ERRORS%
 
     # without a graphics card, so these use software renderers
     - name: Test the new renderer (Windows)
@@ -172,8 +174,9 @@ jobs:
           # the compiled files in the repository have to fit their levels, on every platform
           ./mapcompiler samples/relay relay | tee compiled.txt
           ./mapcompiler samples/physics physics | tee -a compiled.txt
+          ./mapcompiler samples/arena arena | tee -a compiled.txt
           ./mapcompiler ../../../templates/basic start | tee -a compiled.txt
-          test "$(grep -c 'proc is up to date' compiled.txt)" = 3
+          test "$(grep -c 'proc is up to date' compiled.txt)" = 4
           ./mapcompiler -force samples/relay relay
           if ./mapcompiler samples/relay missing; then
             echo "a missing map has to be an error"
