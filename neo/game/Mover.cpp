@@ -3205,7 +3205,8 @@ idDoor::idDoor( void ) {
 	triggersize = 1.0f;
 	crusher = false;
 	noTouch = false;
-	aas_area_closed = false;
+	navAreasClosed = false;
+	navBounds.Clear();
 	buddyStr.Clear();
 	trigger = NULL;
 	sndTrigger = NULL;
@@ -3224,6 +3225,7 @@ idDoor::~idDoor
 ================
 */
 idDoor::~idDoor( void ) {
+	SetNavAreasClosed( false );
 	if ( trigger ) {
 		delete trigger;
 	}
@@ -3242,7 +3244,8 @@ void idDoor::Save( idSaveGame *savefile ) const {
 	savefile->WriteFloat( triggersize );
 	savefile->WriteBool( crusher );
 	savefile->WriteBool( noTouch );
-	savefile->WriteBool( aas_area_closed );
+	savefile->WriteBool( navAreasClosed );
+	savefile->WriteBounds( navBounds );
 	savefile->WriteString( buddyStr );
 	savefile->WriteInt( nextSndTriggerTime );
 
@@ -3269,8 +3272,11 @@ void idDoor::Restore( idRestoreGame *savefile ) {
 	savefile->ReadFloat( triggersize );
 	savefile->ReadBool( crusher );
 	savefile->ReadBool( noTouch );
-	savefile->ReadBool( aas_area_closed );
-	SetAASAreaState( aas_area_closed );
+	savefile->ReadBool( navAreasClosed );
+	savefile->ReadBounds( navBounds );
+	if ( navAreasClosed ) {
+		gameLocal.SetNavAreasClosed( navBounds, true );
+	}
 	savefile->ReadString( buddyStr );
 	savefile->ReadInt( nextSndTriggerTime );
 
@@ -3459,12 +3465,19 @@ void idDoor::PostBind( void ) {
 
 /*
 ================
-idDoor::SetAASAreaState
+idDoor::SetNavAreasClosed
 ================
 */
-void idDoor::SetAASAreaState( bool closed ) {
-	aas_area_closed = closed;
-	gameLocal.SetAASAreaState( physicsObj.GetAbsBounds(), AREACONTENTS_CLUSTERPORTAL|AREACONTENTS_OBSTACLE, closed );
+void idDoor::SetNavAreasClosed( bool closed ) {
+	if ( closed == navAreasClosed ) {
+		return;
+	}
+	navAreasClosed = closed;
+	if ( closed ) {
+		// it could be somewhere else when it opens them again
+		navBounds = physicsObj.GetAbsBounds();
+	}
+	gameLocal.SetNavAreasClosed( navBounds, closed );
 }
 
 /*
@@ -3498,7 +3511,7 @@ void idDoor::Hide( void ) {
 				if ( slaveDoor->doorway ) {
 					slaveDoor->SetDoorwayState( true );
 				}
-				slaveDoor->SetAASAreaState( false );
+				slaveDoor->SetNavAreasClosed( false );
 			}
 			slave->GetPhysics()->GetClipModel()->Disable();
 			slave->idMover_Binary::Hide();
@@ -3537,7 +3550,7 @@ void idDoor::Show( void ) {
 				if ( slaveDoor->doorway && ( slaveDoor->moverState == MOVER_POS1 ) ) {
 					slaveDoor->SetDoorwayState( false );
 				}
-				slaveDoor->SetAASAreaState( IsLocked() || IsNoTouch() );
+				slaveDoor->SetNavAreasClosed( IsLocked() || IsNoTouch() );
 			}
 			slave->GetPhysics()->GetClipModel()->Enable();
 			slave->idMover_Binary::Show();
@@ -3627,7 +3640,7 @@ void idDoor::Lock( int f ) {
 			}
 			door->spawnArgs.SetInt( "locked", f );
 			if ( ( f == 0 ) || ( !IsHidden() && ( door->moverState == MOVER_POS1 ) ) ) {
-				door->SetAASAreaState( f != 0 );
+				door->SetNavAreasClosed( f != 0 );
 			}
 		}
 	}
@@ -4008,7 +4021,7 @@ void idDoor::Event_OpenDoorway( void ) {
 			if ( slaveDoor->doorway ) {
 				slaveDoor->SetDoorwayState( true );
 			}
-			slaveDoor->SetAASAreaState( false );
+			slaveDoor->SetNavAreasClosed( false );
 		}
 	}
 }
@@ -4031,7 +4044,7 @@ void idDoor::Event_CloseDoorway( void ) {
 				if ( slaveDoor->doorway ) {
 					slaveDoor->SetDoorwayState( false );
 				}
-				slaveDoor->SetAASAreaState( IsLocked() || IsNoTouch() );
+				slaveDoor->SetNavAreasClosed( IsLocked() || IsNoTouch() );
 			}
 		}
 	}

@@ -81,6 +81,7 @@ target_link_libraries(editor PRIVATE
 	editor_style
 	Qt6::Widgets
 	physics
+	navigation
 	idlib
 	OpenAL::OpenAL
 	SDL3::SDL3

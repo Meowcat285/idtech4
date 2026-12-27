@@ -203,16 +203,8 @@ extern idCVar	g_testModelBlend;
 extern idCVar	g_exportMask;
 extern idCVar	g_flushSave;
 
-extern idCVar	aas_test;
-extern idCVar	aas_showAreas;
-extern idCVar	aas_showPath;
-extern idCVar	aas_showFlyPath;
-extern idCVar	aas_showWallEdges;
-extern idCVar	aas_showHideArea;
-extern idCVar	aas_pullPlayer;
-extern idCVar	aas_randomPullPlayer;
-extern idCVar	aas_goalArea;
-extern idCVar	aas_showPushIntoArea;
+extern idCVar	nav_type;
+extern idCVar	nav_show;
 
 extern idCVar	net_clientPredictGUI;
 

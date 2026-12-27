@@ -134,10 +134,10 @@ void idMoveState::Restore( idRestoreGame *savefile ) {
 
 /*
 ============
-idAASFindCover::idAASFindCover
+idNavFindCover::idNavFindCover
 ============
 */
-idAASFindCover::idAASFindCover( const idVec3 &hideFromPos ) {
+idNavFindCover::idNavFindCover( const idVec3 &hideFromPos ) {
 	int			numPVSAreas;
 	idBounds	bounds( hideFromPos - idVec3( 16, 16, 0 ), hideFromPos + idVec3( 16, 16, 64 ) );
 
@@ -148,24 +148,24 @@ idAASFindCover::idAASFindCover( const idVec3 &hideFromPos ) {
 
 /*
 ============
-idAASFindCover::~idAASFindCover
+idNavFindCover::~idNavFindCover
 ============
 */
-idAASFindCover::~idAASFindCover() {
+idNavFindCover::~idNavFindCover() {
 	gameLocal.pvs.FreeCurrentPVS( hidePVS );
 }
 
 /*
 ============
-idAASFindCover::TestArea
+idNavFindCover::TestArea
 ============
 */
-bool idAASFindCover::TestArea( const idAAS *aas, int areaNum ) {
+bool idNavFindCover::TestArea( const idNavMesh *navMesh, int areaNum ) {
 	idVec3	areaCenter;
 	int		numPVSAreas;
 	int		PVSAreas[ idEntity::MAX_PVS_AREAS ];
 
-	areaCenter = aas->AreaCenter( areaNum );
+	areaCenter = navMesh->AreaCenter( areaNum );
 	areaCenter[ 2 ] += 1.0f;
 
 	numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( areaCenter ).Expand( 16.0f ), PVSAreas, idEntity::MAX_PVS_AREAS );
@@ -178,21 +178,21 @@ bool idAASFindCover::TestArea( const idAAS *aas, int areaNum ) {
 
 /*
 ============
-idAASFindAreaOutOfRange::idAASFindAreaOutOfRange
+idNavFindAreaOutOfRange::idNavFindAreaOutOfRange
 ============
 */
-idAASFindAreaOutOfRange::idAASFindAreaOutOfRange( const idVec3 &targetPos, float maxDist ) {
+idNavFindAreaOutOfRange::idNavFindAreaOutOfRange( const idVec3 &targetPos, float maxDist ) {
 	this->targetPos		= targetPos;
 	this->maxDistSqr	= maxDist * maxDist;
 }
 
 /*
 ============
-idAASFindAreaOutOfRange::TestArea
+idNavFindAreaOutOfRange::TestArea
 ============
 */
-bool idAASFindAreaOutOfRange::TestArea( const idAAS *aas, int areaNum ) {
-	const idVec3 &areaCenter = aas->AreaCenter( areaNum );
+bool idNavFindAreaOutOfRange::TestArea( const idNavMesh *navMesh, int areaNum ) {
+	const idVec3 areaCenter = navMesh->AreaCenter( areaNum );
 	trace_t	trace;
 	float dist;
 
@@ -212,10 +212,10 @@ bool idAASFindAreaOutOfRange::TestArea( const idAAS *aas, int areaNum ) {
 
 /*
 ============
-idAASFindAttackPosition::idAASFindAttackPosition
+idNavFindAttackPosition::idNavFindAttackPosition
 ============
 */
-idAASFindAttackPosition::idAASFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset ) {
+idNavFindAttackPosition::idNavFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset ) {
 	int	numPVSAreas;
 
 	this->target		= target;
@@ -235,19 +235,19 @@ idAASFindAttackPosition::idAASFindAttackPosition( const idAI *self, const idMat3
 
 /*
 ============
-idAASFindAttackPosition::~idAASFindAttackPosition
+idNavFindAttackPosition::~idNavFindAttackPosition
 ============
 */
-idAASFindAttackPosition::~idAASFindAttackPosition() {
+idNavFindAttackPosition::~idNavFindAttackPosition() {
 	gameLocal.pvs.FreeCurrentPVS( targetPVS );
 }
 
 /*
 ============
-idAASFindAttackPosition::TestArea
+idNavFindAttackPosition::TestArea
 ============
 */
-bool idAASFindAttackPosition::TestArea( const idAAS *aas, int areaNum ) {
+bool idNavFindAttackPosition::TestArea( const idNavMesh *navMesh, int areaNum ) {
 	idVec3	dir;
 	idVec3	local_dir;
 	idVec3	fromPos;
@@ -256,7 +256,7 @@ bool idAASFindAttackPosition::TestArea( const idAAS *aas, int areaNum ) {
 	int		numPVSAreas;
 	int		PVSAreas[ idEntity::MAX_PVS_AREAS ];
 
-	areaCenter = aas->AreaCenter( areaNum );
+	areaCenter = navMesh->AreaCenter( areaNum );
 	areaCenter[ 2 ] += 1.0f;
 
 	if ( excludeBounds.ContainsPoint( areaCenter ) ) {
@@ -315,8 +315,7 @@ idAI::idAI() {
 	}
 	AI_SPECIAL_DAMAGE	= 0;
 
-	aas					= NULL;
-	travelFlags			= TFL_WALK|TFL_AIR;
+	navMesh					= NULL;
 
 	kickForce			= 2048.0f;
 	ignore_obstacles	= false;
@@ -436,7 +435,6 @@ idAI::Save
 void idAI::Save( idSaveGame *savefile ) const {
 	int i;
 
-	savefile->WriteInt( travelFlags );
 	move.Save( savefile );
 	savedMove.Save( savefile );
 	savefile->WriteFloat( kickForce );
@@ -576,7 +574,6 @@ void idAI::Restore( idRestoreGame *savefile ) {
 	int			num;
 	idBounds	bounds;
 
-	savefile->ReadInt( travelFlags );
 	move.Restore( savefile );
 	savedMove.Restore( savefile );
 	savefile->ReadFloat( kickForce );
@@ -717,11 +714,11 @@ void idAI::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadBool( restorePhysics );
 
-	// Set the AAS if the character has the correct gravity vector
+	// Set the navigation mesh if the character has the correct gravity vector
 	idVec3 gravity = spawnArgs.GetVector( "gravityDir", "0 0 -1" );
 	gravity *= g_gravity.GetFloat();
 	if ( gravity == gameLocal.GetGravity() ) {
-		SetAAS();
+		SetNavMesh();
 	}
 
 	SetCombatModel();
@@ -915,7 +912,7 @@ void idAI::Spawn( void ) {
 
 	move.blockTime = 0;
 
-	SetAAS();
+	SetNavMesh();
 
 	projectile		= NULL;
 	projectileDef	= NULL;
@@ -1174,8 +1171,8 @@ void idAI::Think( void ) {
 		animator.ServiceAnims( gameLocal.previousTime, gameLocal.time );
 	}
 /*	this still draws in retail builds.. not sure why.. don't care at this point.
-	if ( !aas && developer.GetBool() && !fl.hidden && !num_cinematics ) {
-		gameRenderWorld->DrawText( "No AAS", physicsObj.GetAbsBounds().GetCenter(), 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1, gameLocal.msec );
+	if ( !navMesh && developer.GetBool() && !fl.hidden && !num_cinematics ) {
+		gameRenderWorld->DrawText( "No navigation", physicsObj.GetAbsBounds().GetCenter(), 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1, gameLocal.msec );
 	}
 */
 
@@ -1306,14 +1303,9 @@ void idAI::KickObstacles( const idVec3 &dir, float force, idEntity *alwaysKick )
 ValidForBounds
 ============
 */
-bool ValidForBounds( const idAASSettings *settings, const idBounds &bounds ) {
-	int i;
-
-	for ( i = 0; i < 3; i++ ) {
-		if ( bounds[0][i] < settings->boundingBoxes[0][0][i] ) {
-			return false;
-		}
-		if ( bounds[1][i] > settings->boundingBoxes[0][1][i] ) {
+static bool ValidForBounds( const navSettings_t *settings, const idBounds &bounds ) {
+	for ( int i = 0; i < 3; i++ ) {
+		if ( bounds[0][i] < settings->bounds[0][i] || bounds[1][i] > settings->bounds[1][i] ) {
 			return false;
 		}
 	}
@@ -1322,28 +1314,43 @@ bool ValidForBounds( const idAASSettings *settings, const idBounds &bounds ) {
 
 /*
 =====================
-idAI::SetAAS
+idAI::SetNavMesh
 =====================
 */
-void idAI::SetAAS( void ) {
-	idStr use_aas;
+void idAI::SetNavMesh( void ) {
+	const char *type = spawnArgs.GetString( "navigation" );
 
-	spawnArgs.GetString( "use_aas", NULL, use_aas );
-	aas = gameLocal.GetAAS( use_aas );
-	if ( aas ) {
-		const idAASSettings *settings = aas->GetSettings();
-		if ( settings ) {
-			if ( !ValidForBounds( settings, physicsObj.GetBounds() ) ) {
-				gameLocal.Error( "%s cannot use use_aas %s\n", name.c_str(), use_aas.c_str() );
-			}
-			float height = settings->maxStepHeight;
-			physicsObj.SetMaxStepHeight( height );
-			return;
-		} else {
-			aas = NULL;
-		}
+	navMesh = NULL;
+	if ( !type[0] ) {
+		return;
 	}
-	gameLocal.Printf( "WARNING: %s has no AAS file\n", name.c_str() );
+
+	navMesh = gameLocal.FindNavMesh( type );
+	if ( !navMesh ) {
+		gameLocal.Warning( "%s has no navigation '%s'", name.c_str(), type );
+		return;
+	}
+
+	const navSettings_t *settings = navMesh->GetSettings();
+	if ( !ValidForBounds( settings, physicsObj.GetBounds() ) ) {
+		gameLocal.Error( "%s is too large for the navigation '%s'\n", name.c_str(), type );
+	}
+	physicsObj.SetMaxStepHeight( settings->maxStepHeight );
+}
+
+/*
+=====================
+idAI::DrawPath
+=====================
+*/
+void idAI::DrawPath( const idVec3 &origin, const navPath_t &path ) const {
+	const idVec3 up( 0.0f, 0.0f, 4.0f );
+	idVec3 last = origin;
+
+	for ( int i = 0; i < path.numCorners; i++ ) {
+		gameRenderWorld->DebugArrow( colorGreen, last + up, path.corners[ i ] + up, 2 );
+		last = path.corners[ i ];
+	}
 }
 
 /*
@@ -1352,11 +1359,13 @@ idAI::DrawRoute
 =====================
 */
 void idAI::DrawRoute( void ) const {
-	if ( aas && move.toAreaNum && move.moveCommand != MOVE_NONE && move.moveCommand != MOVE_WANDER && move.moveCommand != MOVE_FACE_ENEMY && move.moveCommand != MOVE_FACE_ENTITY && move.moveCommand != MOVE_TO_POSITION_DIRECT ) {
-		if ( move.moveType == MOVETYPE_FLY ) {
-			aas->ShowFlyPath( physicsObj.GetOrigin(), move.toAreaNum, move.moveDest );
-		} else {
-			aas->ShowWalkPath( physicsObj.GetOrigin(), move.toAreaNum, move.moveDest );
+	navPath_t path;
+
+	if ( navMesh && move.toAreaNum && move.moveCommand != MOVE_NONE && move.moveCommand != MOVE_WANDER && move.moveCommand != MOVE_FACE_ENEMY && move.moveCommand != MOVE_FACE_ENTITY && move.moveCommand != MOVE_TO_POSITION_DIRECT ) {
+		const idVec3 &origin = physicsObj.GetOrigin();
+
+		if ( PathToGoal( path, PointReachableAreaNum( origin ), origin, move.toAreaNum, move.moveDest ) ) {
+			DrawPath( origin, path );
 		}
 	}
 }
@@ -1395,26 +1404,19 @@ idAI::PointReachableAreaNum
 =====================
 */
 int idAI::PointReachableAreaNum( const idVec3 &pos, const float boundsScale ) const {
-	int areaNum;
-	idVec3 size;
 	idBounds bounds;
 
-	if ( !aas ) {
+	if ( !navMesh ) {
 		return 0;
 	}
 
-	size = aas->GetSettings()->boundingBoxes[0][1] * boundsScale;
-	bounds[0] = -size;
-	size.z = 32.0f;
-	bounds[1] = size;
-
+	bounds = navMesh->GetSearchBounds( boundsScale );
 	if ( move.moveType == MOVETYPE_FLY ) {
-		areaNum = aas->PointReachableAreaNum( pos, bounds, AREA_REACHABLE_WALK | AREA_REACHABLE_FLY );
-	} else {
-		areaNum = aas->PointReachableAreaNum( pos, bounds, AREA_REACHABLE_WALK );
+		// they follow the floor below them
+		bounds[0].z = -MAX_FLY_HEIGHT;
 	}
 
-	return areaNum;
+	return navMesh->FindArea( pos, bounds );
 }
 
 /*
@@ -1422,38 +1424,49 @@ int idAI::PointReachableAreaNum( const idVec3 &pos, const float boundsScale ) co
 idAI::PathToGoal
 =====================
 */
-bool idAI::PathToGoal( aasPath_t &path, int areaNum, const idVec3 &origin, int goalAreaNum, const idVec3 &goalOrigin ) const {
+bool idAI::PathToGoal( navPath_t &path, int areaNum, const idVec3 &origin, int goalAreaNum, const idVec3 &goalOrigin ) const {
 	idVec3 org;
 	idVec3 goal;
 
-	if ( !aas ) {
+	if ( !navMesh || !areaNum || !goalAreaNum ) {
 		return false;
 	}
 
 	org = origin;
-	aas->PushPointIntoAreaNum( areaNum, org );
-	if ( !areaNum ) {
-		return false;
-	}
-
+	navMesh->PushPointIntoArea( areaNum, org );
 	goal = goalOrigin;
-	aas->PushPointIntoAreaNum( goalAreaNum, goal );
-	if ( !goalAreaNum ) {
-		return false;
+	navMesh->PushPointIntoArea( goalAreaNum, goal );
+
+	if ( move.moveType != MOVETYPE_FLY ) {
+		return navMesh->FindPath( path, areaNum, org, goalAreaNum, goal );
 	}
 
-	if ( move.moveType == MOVETYPE_FLY ) {
-		return aas->FlyPathToGoal( path, areaNum, org, goalAreaNum, goal, travelFlags );
-	} else {
-		return aas->WalkPathToGoal( path, areaNum, org, goalAreaNum, goal, travelFlags );
+	// the mesh only knows the floor, so change the height evenly on the way
+	org.z = origin.z;
+	goal.z = goalOrigin.z;
+	if ( !navMesh->FindPath( path, areaNum, org, goalAreaNum, goal ) ) {
+		return false;
 	}
+	const float total = Max( path.length, 1.0f );
+	idVec3 last = org;
+	float length = 0.0f;
+	for ( int i = 0; i < path.numCorners; i++ ) {
+		const idVec3 corner = path.corners[ i ];
+
+		length += ( corner - last ).Length();
+		last = corner;
+		path.corners[ i ].z = Max( corner.z, org.z + ( goal.z - org.z ) * Min( length / total, 1.0f ) );
+	}
+	path.moveGoal = path.corners[ 0 ];
+
+	return true;
 }
 
 /*
 =====================
 idAI::TravelDistance
 
-Returns the approximate travel distance from one position to the goal, or if no AAS, the straight line distance.
+Returns the approximate travel distance from one position to the goal, or if there is no navigation mesh, the straight line distance.
 
 This is feakin' slow, so it's not good to do it too many times per frame.  It also is slower the further you
 are from the goal, so try to break the goals up into shorter distances.
@@ -1465,8 +1478,8 @@ float idAI::TravelDistance( const idVec3 &start, const idVec3 &end ) const {
 	float		dist;
 	idVec2		delta;
 
-	if ( !aas ) {
-		// no aas, so just take the straight line distance
+	if ( !navMesh ) {
+		// no navigation mesh, so just take the straight line distance
 		delta = end.ToVec2() - start.ToVec2();
 		dist = delta.LengthFast();
 
@@ -1499,21 +1512,16 @@ float idAI::TravelDistance( const idVec3 &start, const idVec3 &end ) const {
 		return dist;
 	}
 
-	idReachability *reach;
-	int travelTime;
-	if ( !aas->RouteToGoalArea( fromArea, start, toArea, travelFlags, travelTime, &reach ) ) {
+	navPath_t path;
+	if ( !PathToGoal( path, fromArea, start, toArea, end ) ) {
 		return -1;
 	}
 
 	if ( ai_debugMove.GetBool() ) {
-		if ( move.moveType == MOVETYPE_FLY ) {
-			aas->ShowFlyPath( start, toArea, end );
-		} else {
-			aas->ShowWalkPath( start, toArea, end );
-		}
+		DrawPath( start, path );
 	}
 
-	return travelTime;
+	return path.length;
 }
 
 /*
@@ -1662,7 +1670,7 @@ idAI::MoveToEnemy
 */
 bool idAI::MoveToEnemy( void ) {
 	int			areaNum;
-	aasPath_t	path;
+	navPath_t	path;
 	idActor		*enemyEnt = enemy.GetEntity();
 
 	if ( !enemyEnt ) {
@@ -1683,9 +1691,9 @@ bool idAI::MoveToEnemy( void ) {
 	idVec3 pos = lastVisibleReachableEnemyPos;
 
 	move.toAreaNum = 0;
-	if ( aas ) {
+	if ( navMesh ) {
 		move.toAreaNum = PointReachableAreaNum( pos );
-		aas->PushPointIntoAreaNum( move.toAreaNum, pos );
+		navMesh->PushPointIntoArea( move.toAreaNum, pos );
 
 		areaNum	= PointReachableAreaNum( physicsObj.GetOrigin() );
 		if ( !PathToGoal( path, areaNum, physicsObj.GetOrigin(), move.toAreaNum, pos ) ) {
@@ -1697,7 +1705,7 @@ bool idAI::MoveToEnemy( void ) {
 	if ( !move.toAreaNum ) {
 		// if only trying to update the enemy position
 		if ( move.moveCommand == MOVE_TO_ENEMY ) {
-			if ( !aas ) {
+			if ( !navMesh ) {
 				// keep the move destination up to date for wandering
 				move.moveDest = pos;
 			}
@@ -1734,7 +1742,7 @@ idAI::MoveToEntity
 */
 bool idAI::MoveToEntity( idEntity *ent ) {
 	int			areaNum;
-	aasPath_t	path;
+	navPath_t	path;
 	idVec3		pos;
 
 	if ( !ent ) {
@@ -1753,9 +1761,9 @@ bool idAI::MoveToEntity( idEntity *ent ) {
 	}
 
 	move.toAreaNum = 0;
-	if ( aas ) {
+	if ( navMesh ) {
 		move.toAreaNum = PointReachableAreaNum( pos );
-		aas->PushPointIntoAreaNum( move.toAreaNum, pos );
+		navMesh->PushPointIntoArea( move.toAreaNum, pos );
 
 		areaNum	= PointReachableAreaNum( physicsObj.GetOrigin() );
 		if ( !PathToGoal( path, areaNum, physicsObj.GetOrigin(), move.toAreaNum, pos ) ) {
@@ -1767,7 +1775,7 @@ bool idAI::MoveToEntity( idEntity *ent ) {
 	if ( !move.toAreaNum ) {
 		// if only trying to update the entity position
 		if ( move.moveCommand == MOVE_TO_ENTITY ) {
-			if ( !aas ) {
+			if ( !navMesh ) {
 				// keep the move destination up to date for wandering
 				move.moveDest = pos;
 			}
@@ -1805,12 +1813,12 @@ idAI::MoveOutOfRange
 */
 bool idAI::MoveOutOfRange( idEntity *ent, float range ) {
 	int				areaNum;
-	aasObstacle_t	obstacle;
-	aasGoal_t		goal;
+	idBounds		obstacle;
+	navGoal_t		goal;
 	idBounds		bounds;
 	idVec3			pos;
 
-	if ( !aas || !ent ) {
+	if ( !navMesh || !ent ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -1820,7 +1828,7 @@ bool idAI::MoveOutOfRange( idEntity *ent, float range ) {
 	areaNum	= PointReachableAreaNum( org );
 
 	// consider the entity the monster is getting close to as an obstacle
-	obstacle.absBounds = ent->GetPhysics()->GetAbsBounds();
+	obstacle = ent->GetPhysics()->GetAbsBounds();
 
 	if ( ent == enemy.GetEntity() ) {
 		pos = lastVisibleEnemyPos;
@@ -1828,8 +1836,8 @@ bool idAI::MoveOutOfRange( idEntity *ent, float range ) {
 		pos = ent->GetPhysics()->GetOrigin();
 	}
 
-	idAASFindAreaOutOfRange findGoal( pos, range );
-	if ( !aas->FindNearestGoal( goal, areaNum, org, pos, travelFlags, &obstacle, 1, findGoal ) ) {
+	idNavFindAreaOutOfRange findGoal( pos, range );
+	if ( !navMesh->FindNearestGoal( goal, areaNum, org, pos, obstacle, findGoal ) ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -1862,12 +1870,12 @@ idAI::MoveToAttackPosition
 */
 bool idAI::MoveToAttackPosition( idEntity *ent, int attack_anim ) {
 	int				areaNum;
-	aasObstacle_t	obstacle;
-	aasGoal_t		goal;
+	idBounds		obstacle;
+	navGoal_t		goal;
 	idBounds		bounds;
 	idVec3			pos;
 
-	if ( !aas || !ent ) {
+	if ( !navMesh || !ent ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -1877,7 +1885,7 @@ bool idAI::MoveToAttackPosition( idEntity *ent, int attack_anim ) {
 	areaNum	= PointReachableAreaNum( org );
 
 	// consider the entity the monster is getting close to as an obstacle
-	obstacle.absBounds = ent->GetPhysics()->GetAbsBounds();
+	obstacle = ent->GetPhysics()->GetAbsBounds();
 
 	if ( ent == enemy.GetEntity() ) {
 		pos = lastVisibleEnemyPos;
@@ -1885,8 +1893,8 @@ bool idAI::MoveToAttackPosition( idEntity *ent, int attack_anim ) {
 		pos = ent->GetPhysics()->GetOrigin();
 	}
 
-	idAASFindAttackPosition findGoal( this, physicsObj.GetGravityAxis(), ent, pos, missileLaunchOffset[ attack_anim ] );
-	if ( !aas->FindNearestGoal( goal, areaNum, org, pos, travelFlags, &obstacle, 1, findGoal ) ) {
+	idNavFindAttackPosition findGoal( this, physicsObj.GetGravityAxis(), ent, pos, missileLaunchOffset[ attack_anim ] );
+	if ( !navMesh->FindNearestGoal( goal, areaNum, org, pos, obstacle, findGoal ) ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -1915,7 +1923,7 @@ idAI::MoveToPosition
 bool idAI::MoveToPosition( const idVec3 &pos ) {
 	idVec3		org;
 	int			areaNum;
-	aasPath_t	path;
+	navPath_t	path;
 
 	if ( ReachedPos( pos, move.moveCommand ) ) {
 		StopMove( MOVE_STATUS_DONE );
@@ -1924,9 +1932,9 @@ bool idAI::MoveToPosition( const idVec3 &pos ) {
 
 	org = pos;
 	move.toAreaNum = 0;
-	if ( aas ) {
+	if ( navMesh ) {
 		move.toAreaNum = PointReachableAreaNum( org );
-		aas->PushPointIntoAreaNum( move.toAreaNum, org );
+		navMesh->PushPointIntoArea( move.toAreaNum, org );
 
 		areaNum	= PointReachableAreaNum( physicsObj.GetOrigin() );
 		if ( !PathToGoal( path, areaNum, physicsObj.GetOrigin(), move.toAreaNum, org ) ) {
@@ -1962,11 +1970,11 @@ idAI::MoveToCover
 */
 bool idAI::MoveToCover( idEntity *entity, const idVec3 &hideFromPos ) {
 	int				areaNum;
-	aasObstacle_t	obstacle;
-	aasGoal_t		hideGoal;
+	idBounds		obstacle;
+	navGoal_t		hideGoal;
 	idBounds		bounds;
 
-	if ( !aas || !entity ) {
+	if ( !navMesh || !entity ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -1976,10 +1984,10 @@ bool idAI::MoveToCover( idEntity *entity, const idVec3 &hideFromPos ) {
 	areaNum	= PointReachableAreaNum( org );
 
 	// consider the entity the monster tries to hide from as an obstacle
-	obstacle.absBounds = entity->GetPhysics()->GetAbsBounds();
+	obstacle = entity->GetPhysics()->GetAbsBounds();
 
-	idAASFindCover findCover( hideFromPos );
-	if ( !aas->FindNearestGoal( hideGoal, areaNum, org, hideFromPos, travelFlags, &obstacle, 1, findCover ) ) {
+	idNavFindCover findCover( hideFromPos );
+	if ( !navMesh->FindNearestGoal( hideGoal, areaNum, org, hideFromPos, obstacle, findCover ) ) {
 		StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 		AI_DEST_UNREACHABLE = true;
 		return false;
@@ -2081,7 +2089,7 @@ bool idAI::StepDirection( float dir ) {
 
 	org = physicsObj.GetOrigin();
 
-	idAI::PredictPath( this, aas, org, move.moveDir * 48.0f, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, org, move.moveDir * 48.0f, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	if ( path.blockingEntity && ( ( move.moveCommand == MOVE_TO_ENEMY ) || ( move.moveCommand == MOVE_TO_ENTITY ) ) && ( path.blockingEntity == move.goalEntity.GetEntity() ) ) {
 		// don't report being blocked if we ran into our goal entity
@@ -2094,17 +2102,17 @@ bool idAI::StepDirection( float dir ) {
 		move.moveDir = path.endVelocity * 1.0f / 48.0f;
 
 		// trace down to the floor and see if we can go forward
-		idAI::PredictPath( this, aas, org, idVec3( 0.0f, 0.0f, -1024.0f ), 1000, 1000, SE_BLOCKED, path );
+		idAI::PredictPath( this, navMesh, org, idVec3( 0.0f, 0.0f, -1024.0f ), 1000, 1000, SE_BLOCKED, path );
 
 		idVec3 floorPos = path.endPos;
-		idAI::PredictPath( this, aas, floorPos, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
+		idAI::PredictPath( this, navMesh, floorPos, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
 		if ( !path.endEvent ) {
 			move.moveDir.z = -1.0f;
 			return true;
 		}
 
 		// trace up to see if we can go over something and go forward
-		idAI::PredictPath( this, aas, org, idVec3( 0.0f, 0.0f, 256.0f ), 1000, 1000, SE_BLOCKED, path );
+		idAI::PredictPath( this, navMesh, org, idVec3( 0.0f, 0.0f, 256.0f ), 1000, 1000, SE_BLOCKED, path );
 
 		idVec3 ceilingPos = path.endPos;
 
@@ -2117,7 +2125,7 @@ bool idAI::StepDirection( float dir ) {
 			} else {
 				start = ceilingPos;
 			}
-			idAI::PredictPath( this, aas, start, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
+			idAI::PredictPath( this, navMesh, start, move.moveDir * 48.0f, 1000, 1000, SE_BLOCKED, path );
 			if ( !path.endEvent ) {
 				move.moveDir.z = 1.0f;
 				return true;
@@ -2227,7 +2235,7 @@ idAI::GetMovePos
 */
 bool idAI::GetMovePos( idVec3 &seekPos ) {
 	int			areaNum;
-	aasPath_t	path;
+	navPath_t	path;
 	bool		result;
 	idVec3		org;
 
@@ -2277,7 +2285,7 @@ bool idAI::GetMovePos( idVec3 &seekPos ) {
 			}
 		}
 
-		if ( aas && move.toAreaNum ) {
+		if ( navMesh && move.toAreaNum ) {
 			areaNum	= PointReachableAreaNum( org );
 			if ( PathToGoal( path, areaNum, org, move.toAreaNum, move.moveDest ) ) {
 				seekPos = path.moveGoal;
@@ -2582,7 +2590,7 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &newPos ) {
 
 	obstacle = NULL;
 	AI_OBSTACLE_IN_PATH = false;
-	foundPath = FindPathAroundObstacles( &physicsObj, aas, enemy.GetEntity(), origin, goalPos, path );
+	foundPath = FindPathAroundObstacles( &physicsObj, navMesh, enemy.GetEntity(), origin, goalPos, path );
 	if ( ai_showObstacleAvoidance.GetBool() ) {
 		gameRenderWorld->DebugLine( colorBlue, goalPos + idVec3( 1.0f, 1.0f, 0.0f ), goalPos + idVec3( 1.0f, 1.0f, 64.0f ), gameLocal.msec );
 		gameRenderWorld->DebugLine( foundPath ? colorYellow : colorRed, path.seekPos, path.seekPos + idVec3( 0.0f, 0.0f, 64.0f ), gameLocal.msec );
@@ -2975,7 +2983,7 @@ void idAI::AdjustFlyHeight( idVec3 &vel, const idVec3 &goalPos ) {
 	if ( origin.z > goalPos.z ) {
 		dest = goalPos;
 		dest.z = origin.z + 128.0f;
-		idAI::PredictPath( this, aas, goalPos, dest - origin, 1000, 1000, SE_BLOCKED, path );
+		idAI::PredictPath( this, navMesh, goalPos, dest - origin, 1000, 1000, SE_BLOCKED, path );
 		if ( path.endPos.z < origin.z ) {
 			idVec3 addVel = Seek( vel, origin, path.endPos, AI_SEEK_PREDICTION );
 			vel.z += addVel.z;
@@ -3684,7 +3692,7 @@ void idAI::SetEnemyPosition( void ) {
 	int			enemyAreaNum;
 	int			areaNum;
 	int			lastVisibleReachableEnemyAreaNum;
-	aasPath_t	path;
+	navPath_t	path;
 	idVec3		pos;
 	bool		onGround;
 
@@ -3712,9 +3720,9 @@ void idAI::SetEnemyPosition( void ) {
 		return;
 	}
 
-	// when we don't have an AAS, we can't tell if an enemy is reachable or not,
+	// when we don't have a navigation mesh, we can't tell if an enemy is reachable or not,
 	// so just assume that he is.
-	if ( !aas ) {
+	if ( !navMesh ) {
 		lastVisibleReachableEnemyPos = lastVisibleEnemyPos;
 		if ( move.moveCommand == MOVE_TO_ENEMY ) {
 			AI_DEST_UNREACHABLE = false;
@@ -3749,7 +3757,7 @@ void idAI::SetEnemyPosition( void ) {
 	}
 
 	if ( move.moveCommand == MOVE_TO_ENEMY ) {
-		if ( !aas ) {
+		if ( !navMesh ) {
 			// keep the move destination up to date for wandering
 			move.moveDest = lastVisibleReachableEnemyPos;
 		} else if ( enemyAreaNum ) {
@@ -3761,7 +3769,7 @@ void idAI::SetEnemyPosition( void ) {
 			predictedPath_t path;
 			idVec3 end = move.moveDest;
 			end.z += enemyEnt->EyeOffset().z + fly_offset;
-			idAI::PredictPath( this, aas, move.moveDest, end - move.moveDest, 1000, 1000, SE_BLOCKED, path );
+			idAI::PredictPath( this, navMesh, move.moveDest, end - move.moveDest, 1000, 1000, SE_BLOCKED, path );
 			move.moveDest = path.endPos;
 			move.toAreaNum = PointReachableAreaNum( move.moveDest, 1.0f );
 		}
@@ -3777,7 +3785,7 @@ void idAI::UpdateEnemyPosition( void ) {
 	idActor *enemyEnt = enemy.GetEntity();
 	int				enemyAreaNum;
 	int				areaNum;
-	aasPath_t		path;
+	navPath_t		path;
 	idVec3			enemyPos;
 	bool			onGround;
 
@@ -3798,9 +3806,9 @@ void idAI::UpdateEnemyPosition( void ) {
 	}
 
 	if ( onGround ) {
-		// when we don't have an AAS, we can't tell if an enemy is reachable or not,
+		// when we don't have a navigation mesh, we can't tell if an enemy is reachable or not,
 		// so just assume that he is.
-		if ( !aas ) {
+		if ( !navMesh ) {
 			enemyAreaNum = 0;
 			lastReachableEnemyPos = enemyPos;
 		} else {
@@ -3864,67 +3872,18 @@ void idAI::SetEnemy( idActor *newEnemy ) {
 			return;
 		}
 		// let the monster know where the enemy is
-		newEnemy->GetAASLocation( aas, lastReachableEnemyPos, enemyAreaNum );
+		newEnemy->GetNavLocation( navMesh, lastReachableEnemyPos, enemyAreaNum );
 		SetEnemyPosition();
 		SetChatSound();
 
 		lastReachableEnemyPos = lastVisibleEnemyPos;
 		lastVisibleReachableEnemyPos = lastReachableEnemyPos;
 		enemyAreaNum = PointReachableAreaNum( lastReachableEnemyPos, 1.0f );
-		if ( aas && enemyAreaNum ) {
-			aas->PushPointIntoAreaNum( enemyAreaNum, lastReachableEnemyPos );
+		if ( navMesh && enemyAreaNum ) {
+			navMesh->PushPointIntoArea( enemyAreaNum, lastReachableEnemyPos );
 			lastVisibleReachableEnemyPos = lastReachableEnemyPos;
 		}
 	}
-}
-
-/*
-============
-idAI::FirstVisiblePointOnPath
-============
-*/
-idVec3 idAI::FirstVisiblePointOnPath( const idVec3 origin, const idVec3 &target, int travelFlags ) const {
-	int i, areaNum, targetAreaNum, curAreaNum, travelTime;
-	idVec3 curOrigin;
-	idReachability *reach;
-
-	if ( !aas ) {
-		return origin;
-	}
-
-	areaNum = PointReachableAreaNum( origin );
-	targetAreaNum = PointReachableAreaNum( target );
-
-	if ( !areaNum || !targetAreaNum ) {
-		return origin;
-	}
-
-	if ( ( areaNum == targetAreaNum ) || PointVisible( origin ) ) {
-		return origin;
-	}
-
-	curAreaNum = areaNum;
-	curOrigin = origin;
-
-	for( i = 0; i < 10; i++ ) {
-
-		if ( !aas->RouteToGoalArea( curAreaNum, curOrigin, targetAreaNum, travelFlags, travelTime, &reach ) ) {
-			break;
-		}
-
-		if ( !reach ) {
-			return target;
-		}
-
-		curAreaNum = reach->toAreaNum;
-		curOrigin = reach->end;
-
-		if ( PointVisible( curOrigin ) ) {
-			return curOrigin;
-		}
-	}
-
-	return origin;
 }
 
 /*

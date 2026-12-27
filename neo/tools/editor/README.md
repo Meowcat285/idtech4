@@ -20,7 +20,7 @@ This also builds the game and the C++ code of the project, and offers to install
 ## Asset browser
 
 Every decl is an asset, no matter how many are in a file. Every other file is one asset. What compiling a map makes
-(`.proc`, `.cm`, `.aas`) isn't shown, and neither is an engine file that the project replaces.
+(`.proc`, `.cm`, `.nav_*`) isn't shown, and neither is an engine file that the project replaces.
 
 - The tree has the folders of the project, and those of the engine below them.
 - A search looks at names and paths, in the current folder and all below it. Choosing a type does the same.

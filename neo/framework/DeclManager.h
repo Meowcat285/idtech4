@@ -42,7 +42,7 @@ class idFile;
 	All "small text" data types, like materials, sound shaders, fx files,
 	entity defs, etc. are managed uniformly, allowing reloading, purging,
 	listing, printing, etc. All "large text" data types that never have more
-	than one declaration in a given file, like maps, models, AAS files, etc.
+	than one declaration in a given file, like maps, models, navigation files, etc.
 	are not handled here.
 
 	A decl will never, ever go away once it is created. The manager is

@@ -1,0 +1,7 @@
+// for the brushes of func_nav_obstacle entities
+material textures/editor/navobstacle {
+	qer_editorimage	textures/editor/navobstacle.tga
+	noshadows
+	nonsolid
+	navobstacle
+}

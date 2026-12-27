@@ -153,7 +153,7 @@ const idEventDef AI_WakeOnFlashlight( "wakeOnFlashlight", "d" );
 const idEventDef AI_LocateEnemy( "locateEnemy" );
 const idEventDef AI_KickObstacles( "kickObstacles", "Ef" );
 const idEventDef AI_GetObstacle( "getObstacle", NULL, 'e' );
-const idEventDef AI_PushPointIntoAAS( "pushPointIntoAAS", "v", 'v' );
+const idEventDef AI_PushPointIntoNavMesh( "pushPointIntoNavMesh", "v", 'v' );
 const idEventDef AI_GetTurnRate( "getTurnRate", NULL, 'f' );
 const idEventDef AI_SetTurnRate( "setTurnRate", "f" );
 const idEventDef AI_AnimTurn( "animTurn", "f" );
@@ -167,7 +167,7 @@ const idEventDef AI_GetReachableEntityPosition( "getReachableEntityPosition", "e
 
 FIELD_TABLE( idAI )
 	FIELD(			"team",									FIELD_INT,		"1",			"characters of other teams are enemies" )
-	FIELD(			"use_aas",								FIELD_STRING,	"",				"type of the navigation file, like aas_humanoid" )
+	FIELD(			"navigation",							FIELD_STRING,	"",				"size of the character for finding its way, an entityDef that nav_types lists, like nav_humanoid" )
 	FIELD(			"turn_rate",							FIELD_FLOAT,	"360",			"how fast it turns, in degrees per second" )
 	FIELD(			"mass",									FIELD_FLOAT,	"100",			"mass in kilograms" )
 	FIELD(			"gravityDir",							FIELD_VECTOR,	"0 0 -1",		"direction that it falls to" )
@@ -346,7 +346,7 @@ CLASS_DECLARATION( idActor, idAI )
 	EVENT( AI_LocateEnemy,						idAI::Event_LocateEnemy )
 	EVENT( AI_KickObstacles,					idAI::Event_KickObstacles )
 	EVENT( AI_GetObstacle,						idAI::Event_GetObstacle )
-	EVENT( AI_PushPointIntoAAS,					idAI::Event_PushPointIntoAAS )
+	EVENT( AI_PushPointIntoNavMesh,					idAI::Event_PushPointIntoNavMesh )
 	EVENT( AI_GetTurnRate,						idAI::Event_GetTurnRate )
 	EVENT( AI_SetTurnRate,						idAI::Event_SetTurnRate )
 	EVENT( AI_AnimTurn,							idAI::Event_AnimTurn )
@@ -518,7 +518,7 @@ void idAI::Event_ClosestReachableEnemyOfEntity( idEntity *team_mate ) {
 	idVec3	delta;
 	int		areaNum;
 	int		enemyAreaNum;
-	aasPath_t path;
+	navPath_t path;
 
 	if ( !team_mate->IsType( idActor::Type ) ) {
 		gameLocal.Error( "Entity '%s' is not an AI character or player", team_mate->GetName() );
@@ -1486,7 +1486,7 @@ void idAI::Event_PredictEnemyPos( float time ) {
 	}
 
 	// predict the enemy movement
-	idAI::PredictPath( enemyEnt, aas, lastVisibleEnemyPos, enemyEnt->GetPhysics()->GetLinearVelocity(), SEC2MS( time ), SEC2MS( time ), ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( enemyEnt, navMesh, lastVisibleEnemyPos, enemyEnt->GetPhysics()->GetLinearVelocity(), SEC2MS( time ), SEC2MS( time ), ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	idScriptSystem::ReturnVector( path.endPos );
 }
@@ -1737,7 +1737,7 @@ void idAI::Event_TestChargeAttack( void ) {
 		end = enemyEnt->GetPhysics()->GetOrigin();
 	}
 
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), end - physicsObj.GetOrigin(), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, physicsObj.GetOrigin(), end - physicsObj.GetOrigin(), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	if ( ai_debugMove.GetBool() ) {
 		gameRenderWorld->DebugLine( colorGreen, physicsObj.GetOrigin(), end, gameLocal.msec );
@@ -1783,7 +1783,7 @@ void idAI::Event_TestAnimMoveTowardEnemy( const char *animname ) {
 	yaw = delta.ToYaw();
 
 	moveVec = animator.TotalMovementDelta( anim ) * idAngles( 0.0f, yaw, 0.0f ).ToMat3() * physicsObj.GetGravityAxis();
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), moveVec, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, physicsObj.GetOrigin(), moveVec, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	if ( ai_debugMove.GetBool() ) {
 		gameRenderWorld->DebugLine( colorGreen, physicsObj.GetOrigin(), physicsObj.GetOrigin() + moveVec, gameLocal.msec );
@@ -1811,7 +1811,7 @@ void idAI::Event_TestAnimMove( const char *animname ) {
 	}
 
 	moveVec = animator.TotalMovementDelta( anim ) * idAngles( 0.0f, ideal_yaw, 0.0f ).ToMat3() * physicsObj.GetGravityAxis();
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), moveVec, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, physicsObj.GetOrigin(), moveVec, 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	if ( ai_debugMove.GetBool() ) {
 		gameRenderWorld->DebugLine( colorGreen, physicsObj.GetOrigin(), physicsObj.GetOrigin() + moveVec, gameLocal.msec );
@@ -1829,7 +1829,7 @@ idAI::Event_TestMoveToPosition
 void idAI::Event_TestMoveToPosition( const idVec3 &position ) {
 	predictedPath_t path;
 
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), position - physicsObj.GetOrigin(), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, physicsObj.GetOrigin(), position - physicsObj.GetOrigin(), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	if ( ai_debugMove.GetBool() ) {
 		gameRenderWorld->DebugLine( colorGreen, physicsObj.GetOrigin(), position, gameLocal.msec );
@@ -1868,7 +1868,7 @@ void idAI::Event_TestAnimAttack( const char *animname ) {
 		return;
 	}
 
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), animator.TotalMovementDelta( anim ), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
+	idAI::PredictPath( this, navMesh, physicsObj.GetOrigin(), animator.TotalMovementDelta( anim ), 1000, 1000, ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA ), path );
 
 	idScriptSystem::ReturnInt( path.blockingEntity && ( path.blockingEntity == enemy.GetEntity() ) );
 }
@@ -2003,11 +2003,6 @@ void idAI::Event_SetMoveType( int moveType ) {
 	}
 
 	move.moveType = static_cast<moveType_t>( moveType );
-	if ( move.moveType == MOVETYPE_FLY ) {
-		travelFlags = TFL_WALK|TFL_AIR|TFL_FLY;
-	} else {
-		travelFlags = TFL_WALK|TFL_AIR;
-	}
 }
 
 /*
@@ -2483,7 +2478,7 @@ void idAI::Event_LocateEnemy( void ) {
 		return;
 	}
 
-	enemyEnt->GetAASLocation( aas, lastReachableEnemyPos, areaNum );
+	enemyEnt->GetNavLocation( navMesh, lastReachableEnemyPos, areaNum );
 	SetEnemyPosition();
 	UpdateEnemyPosition();
 }
@@ -2523,17 +2518,17 @@ void idAI::Event_GetObstacle( void ) {
 
 /*
 ================
-idAI::Event_PushPointIntoAAS
+idAI::Event_PushPointIntoNavMesh
 ================
 */
-void idAI::Event_PushPointIntoAAS( const idVec3 &pos ) {
+void idAI::Event_PushPointIntoNavMesh( const idVec3 &pos ) {
 	int		areaNum;
 	idVec3	newPos;
 
 	areaNum = PointReachableAreaNum( pos );
 	if ( areaNum ) {
 		newPos = pos;
-		aas->PushPointIntoAreaNum( areaNum, newPos );
+		navMesh->PushPointIntoArea( areaNum, newPos );
 		idScriptSystem::ReturnVector( newPos );
 	} else {
 		idScriptSystem::ReturnVector( pos );
@@ -2629,7 +2624,7 @@ idAI::Event_CanReachPosition
 ================
 */
 void idAI::Event_CanReachPosition( const idVec3 &pos ) {
-	aasPath_t	path;
+	navPath_t	path;
 	int			toAreaNum;
 	int			areaNum;
 
@@ -2648,7 +2643,7 @@ idAI::Event_CanReachEntity
 ================
 */
 void idAI::Event_CanReachEntity( idEntity *ent ) {
-	aasPath_t	path;
+	navPath_t	path;
 	int			toAreaNum;
 	int			areaNum;
 	idVec3		pos;
@@ -2692,7 +2687,7 @@ idAI::Event_CanReachEnemy
 ================
 */
 void idAI::Event_CanReachEnemy( void ) {
-	aasPath_t	path;
+	navPath_t	path;
 	int			toAreaNum;
 	int			areaNum;
 	idVec3		pos;
@@ -2709,7 +2704,7 @@ void idAI::Event_CanReachEnemy( void ) {
 			idScriptSystem::ReturnInt( false );
 			return;
 		}
-		enemyEnt->GetAASLocation( aas, pos, toAreaNum );
+		enemyEnt->GetNavLocation( navMesh, pos, toAreaNum );
 	}  else {
 		pos = enemyEnt->GetPhysics()->GetOrigin();
 		toAreaNum = PointReachableAreaNum( pos );
@@ -2751,9 +2746,9 @@ void idAI::Event_GetReachableEntityPosition( idEntity *ent ) {
 		pos = ent->GetPhysics()->GetOrigin();
 	}
 
-	if ( aas ) {
+	if ( navMesh ) {
 		toAreaNum = PointReachableAreaNum( pos );
-		aas->PushPointIntoAreaNum( toAreaNum, pos );
+		navMesh->PushPointIntoArea( toAreaNum, pos );
 	}
 
 	idScriptSystem::ReturnVector( pos );

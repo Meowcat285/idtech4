@@ -621,41 +621,17 @@ private:
 /*
 ===============================================================================
 
-  idFuncAASPortal
+  idFuncNavObstacle
 
 ===============================================================================
 */
 
-class idFuncAASPortal : public idEntity {
+class idFuncNavObstacle : public idEntity {
 public:
-	CLASS_PROTOTYPE( idFuncAASPortal );
+	CLASS_PROTOTYPE( idFuncNavObstacle );
 
-						idFuncAASPortal();
-
-	void				Spawn( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
-private:
-	bool				state;
-
-	void				Event_Activate( idEntity *activator );
-};
-
-/*
-===============================================================================
-
-  idFuncAASObstacle
-
-===============================================================================
-*/
-
-class idFuncAASObstacle : public idEntity {
-public:
-	CLASS_PROTOTYPE( idFuncAASObstacle );
-
-						idFuncAASObstacle();
+						idFuncNavObstacle();
+						~idFuncNavObstacle();
 
 	void				Spawn( void );
 

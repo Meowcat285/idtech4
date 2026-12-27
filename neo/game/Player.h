@@ -64,7 +64,7 @@ const int	FOCUS_GUI_TIME = 500;
 typedef struct {
 	int		areaNum;
 	idVec3	pos;
-} aasLocation_t;
+} navLocation_t;
 
 class idPlayer : public idActor {
 public:
@@ -176,7 +176,7 @@ public:
 
 	virtual bool			Collide( const trace_t &collision, const idVec3 &velocity );
 
-	virtual void			GetAASLocation( idAAS *aas, idVec3 &pos, int &areaNum ) const;
+	virtual void			GetNavLocation( idNavMesh *navMesh, idVec3 &pos, int &areaNum ) const;
 	virtual void			GetAIAimTargets( const idVec3 &lastSightPos, idVec3 &headPos, idVec3 &chestPos );
 	virtual int				CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const idDict *damageDef, const float damageScale, const int location );
 	virtual	void			Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
@@ -245,7 +245,7 @@ private:
 
 	idPhysics_Player		physicsObj;			// player physics
 
-	idList<aasLocation_t>	aasLocation;		// for AI tracking the player
+	idList<navLocation_t>	navLocation;		// for AI tracking the player
 
 	int						bobFoot;
 	float					bobFrac;
@@ -303,8 +303,8 @@ private:
 	void					EvaluateControls( void );
 	void					AdjustSpeed( void );
 	void					AdjustBodyAngles( void );
-	void					InitAASLocation( void );
-	void					SetAASLocation( void );
+	void					InitNavLocation( void );
+	void					SetNavLocation( void );
 	void					Move( void );
 	void					UpdateShadowSuppression( void );
 

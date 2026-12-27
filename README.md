@@ -31,6 +31,7 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md). Players and ragdolls still move with the original code |
+| AI navigation with [Recast](https://github.com/recastnavigation/recastnavigation) | works, see [docs/Navigation.md](./docs/Navigation.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
@@ -54,6 +55,7 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/Physics.md](./docs/Physics.md) describes physics and objects that can be moved
+- [docs/Navigation.md](./docs/Navigation.md) describes how AI finds its way
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
 - [samples/relay](./samples/relay) is a small sample project, [samples/physics](./samples/physics) shows and tests physics,
   and [samples/arena](./samples/arena) is a small multiplayer game
@@ -135,7 +137,7 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
-- Jolt Physics is always built from source and becomes part of the program.
+- Jolt Physics and Recast are always built from source and become part of the program.
 - NVRHI and Slang are for the renderer, which uses Vulkan or DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
   They are always downloaded.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
@@ -177,6 +179,9 @@ changes for it were found by the work on high frame rates in dhewm3 and [The Dar
 Connections between players use [GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets) by Valve.
 
 Collisions and moving objects use [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe.
+
+AI finds its way with [Recast and Detour](https://github.com/recastnavigation/recastnavigation) by Mikko Mononen and its
+contributors.
 
 None of them are involved in this project.
 
@@ -237,6 +242,28 @@ Software is furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Recast and Detour
+
+Downloaded when building the engine
+
+Copyright (c) 2009 Mikko Mononen memon@inside.org
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+claim that you wrote the original software. If you use this software
+in a product, an acknowledgment in the product documentation would be
+appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
 
 ## AngelScript
 

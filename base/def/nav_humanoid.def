@@ -1,0 +1,13 @@
+entityDef nav_humanoid {
+	// the largest character that uses it
+	"mins"						"-16 -16 0"
+	"maxs"						"16 16 72"
+	"maxStepHeight"				"18"
+	// cosine of the steepest slope
+	"minFloorCos"				"0.7"
+	// how close the middle of a character gets to a drop
+	"ledgeDistance"				"8"
+	// smaller values are more exact, but take longer to build
+	"cellSize"					"2"
+	"tileSize"					"512"
+}

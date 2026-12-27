@@ -403,7 +403,8 @@ private:
 	float					triggersize;
 	bool					crusher;
 	bool					noTouch;
-	bool					aas_area_closed;
+	bool					navAreasClosed;		// AI can't go through
+	idBounds				navBounds;
 	idStr					buddyStr;
 	idClipModel *			trigger;
 	idClipModel *			sndTrigger;
@@ -415,7 +416,7 @@ private:
 	idStr					syncLock;
 	idDoor *				companionDoor;
 
-	void					SetAASAreaState( bool closed );
+	void					SetNavAreasClosed( bool closed );
 
 	void					GetLocalTriggerPosition( const idClipModel *trigger );
 	void					CalcTriggerBounds( float size, idBounds &bounds );

@@ -3691,6 +3691,73 @@ bool idCollisionModelManagerLocal::GetModelPolygon( cmHandle_t model, int polygo
 }
 
 /*
+===================
+GetPolygons_r
+===================
+*/
+static void GetPolygons_r( const cm_model_t *model, const cm_node_t *node, int contentMask, idHashIndex &hash, idList<const cm_polygon_t *> &found, idList<cmPolygonInfo_t> &polygons, idList<idVec3> &verts ) {
+	for ( ; node; node = node->children[1] ) {
+		for ( const cm_polygonRef_t *ref = node->polygons; ref; ref = ref->next ) {
+			const cm_polygon_t *p = ref->p;
+			cmPolygonInfo_t info;
+			int i;
+
+			if ( !( p->contents & contentMask ) ) {
+				continue;
+			}
+
+			// a polygon can be in several nodes
+			const int key = hash.GenerateKey( p->bounds.GetCenter() );
+			for ( i = hash.First( key ); i != -1; i = hash.Next( i ) ) {
+				if ( found[i] == p ) {
+					break;
+				}
+			}
+			if ( i != -1 ) {
+				continue;
+			}
+			hash.Add( key, found.Append( p ) );
+
+			info.normal = p->plane.Normal();
+			info.firstVert = verts.Num();
+			info.numVerts = p->numEdges;
+			for ( i = 0; i < p->numEdges; i++ ) {
+				const int edgeNum = p->edges[i];
+				verts.Append( model->vertices[ model->edges[ abs( edgeNum ) ].vertexNum[ edgeNum < 0 ] ].p );
+			}
+			polygons.Append( info );
+		}
+		if ( node->planeType == -1 ) {
+			return;
+		}
+		GetPolygons_r( model, node->children[0], contentMask, hash, found, polygons, verts );
+	}
+}
+
+/*
+===================
+idCollisionModelManagerLocal::GetModelPolygons
+===================
+*/
+bool idCollisionModelManagerLocal::GetModelPolygons( cmHandle_t model, int contentMask, idList<cmPolygonInfo_t> &polygons, idList<idVec3> &verts ) const {
+	idHashIndex hash;
+	idList<const cm_polygon_t *> found;
+
+	polygons.SetNum( 0, false );
+	verts.SetNum( 0, false );
+	if ( model < 0 || model >= numModels || !models[model] ) {
+		common->Printf( "idCollisionModelManagerLocal::GetModelPolygons: invalid model handle\n" );
+		return false;
+	}
+
+	polygons.SetGranularity( 1024 );
+	verts.SetGranularity( 4096 );
+	found.SetGranularity( 1024 );
+	GetPolygons_r( models[model], models[model]->node, contentMask, hash, found, polygons, verts );
+	return true;
+}
+
+/*
 ==================
 idCollisionModelManagerLocal::LoadModel
 ==================
