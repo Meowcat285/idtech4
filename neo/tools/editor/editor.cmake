@@ -62,6 +62,7 @@ target_compile_definitions(editor PRIVATE QT_NO_KEYWORDS EDITOR_SOURCE_DIR="${ed
 target_link_libraries(editor PRIVATE
 	editor_style
 	Qt6::Widgets
+	physics
 	idlib
 	OpenAL::OpenAL
 	SDL3::SDL3

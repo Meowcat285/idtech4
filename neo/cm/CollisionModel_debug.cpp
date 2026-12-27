@@ -489,3 +489,246 @@ void idCollisionModelManagerLocal::DebugOutput( const idVec3 &origin ) {
 	Mem_Free( testend );
 	testend = NULL;
 }
+
+/*
+===============================================================================
+
+Comparison of the original code with Jolt
+
+===============================================================================
+*/
+
+typedef struct compareStats_s {
+	const char *	name;
+	int				count;
+	int				hits;			// where any of the two found something
+	int				missed;			// only the original code found something
+	int				added;			// only Jolt found something
+	int				distance;		// both stopped, more than 0.1 units apart
+	int				normal;			// both stopped at the same place, but at another surface
+	int				solid;			// Jolt moved through something solid
+	int				oldSolid;		// so did the original code
+	double			time[2];
+} compareStats_t;
+
+/*
+================
+RandomTraceModel
+================
+*/
+static void RandomTraceModel( idRandom2 &random, idTraceModel &trm ) {
+	idBounds bounds;
+	int i;
+
+	for ( i = 0; i < 3; i++ ) {
+		bounds[0][i] = -2.0f - random.RandomFloat() * 20.0f;
+		bounds[1][i] = 2.0f + random.RandomFloat() * 20.0f;
+	}
+	switch( random.RandomInt( 6 ) ) {
+		case 0: trm.SetupCylinder( bounds, 3 + random.RandomInt( 8 ) ); break;
+		case 1: trm.SetupOctahedron( bounds ); break;
+		case 2: trm.SetupDodecahedron( bounds ); break;
+		case 3: trm.SetupCone( bounds, 3 + random.RandomInt( 8 ) ); break;
+		default: trm.SetupBox( bounds ); break;
+	}
+}
+
+/*
+================
+CompareCollision_f
+
+  usage: compareCollision [number of random tests] [seed] [number of differences to print]
+================
+*/
+void CompareCollision_f( const idCmdArgs &args ) {
+	int i, j, k, count, print, numContacts[2], contents[2];
+	idBounds worldBounds;
+	uint64_t startTime;
+	trace_t tr[2];
+	contactInfo_t contacts[2][16];
+	bool wasJolt = cvarSystem->GetCVarBool( "physics_jolt" );
+	enum { POINT, TRANSLATION, SLIDE, ROTATION, CONTENTS, CONTACTS, TRM_TRANSLATION, TRM_ROTATION, TRM_CONTENTS, NUM_TESTS };
+	static const char *names[NUM_TESTS] = { "points", "translations", "slides", "rotations", "contents", "contacts", "translations vs. trace models", "rotations vs. trace models", "contents of trace models" };
+	compareStats_t stats[NUM_TESTS];
+
+	if ( !collisionModelManager->GetModelBounds( 0, worldBounds ) ) {
+		common->Printf( "no map loaded\n" );
+		return;
+	}
+	count = ( args.Argc() > 1 ) ? atoi( args.Argv( 1 ) ) : 10000;
+	idRandom2 random( ( args.Argc() > 2 ) ? atoi( args.Argv( 2 ) ) : 0 );
+	print = ( args.Argc() > 3 ) ? atoi( args.Argv( 3 ) ) : 0;
+
+	memset( stats, 0, sizeof( stats ) );
+	const int mask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+
+	for ( i = 0; i < count; i++ ) {
+		int test = i % NUM_TESTS;
+		compareStats_t &s = stats[test];
+		idTraceModel trm, other;
+		idVec3 start, end, otherOrigin;
+		idMat3 axis = mat3_identity, otherAxis = mat3_identity;
+		cmHandle_t model = 0;
+		bool againstTrm = ( test >= TRM_TRANSLATION );
+
+		RandomTraceModel( random, trm );
+		if ( random.RandomInt( 2 ) ) {
+			axis = idAngles( random.CRandomFloat() * 180.0f, random.CRandomFloat() * 180.0f, random.CRandomFloat() * 180.0f ).ToMat3();
+		}
+		if ( againstTrm ) {
+			RandomTraceModel( random, other );
+			otherAxis = idAngles( random.CRandomFloat() * 180.0f, random.CRandomFloat() * 180.0f, random.CRandomFloat() * 180.0f ).ToMat3();
+			otherOrigin.Set( random.CRandomFloat() * 1000.0f, random.CRandomFloat() * 1000.0f, random.CRandomFloat() * 200.0f );
+			cvarSystem->SetCVarBool( "physics_jolt", true );
+			model = collisionModelManager->SetupTrmModel( other, NULL );
+		} else {
+			otherOrigin.Zero();
+		}
+
+		// find a start position
+		cvarSystem->SetCVarBool( "physics_jolt", false );
+		const idTraceModel *t = ( test == POINT ) ? NULL : &trm;
+		for ( j = 0; j < 1000; j++ ) {
+			for ( k = 0; k < 3; k++ ) {
+				if ( againstTrm ) {
+					start[k] = otherOrigin[k] + random.CRandomFloat() * 60.0f;
+				} else {
+					start[k] = worldBounds[0][k] + random.RandomFloat() * ( worldBounds[1][k] - worldBounds[0][k] );
+				}
+			}
+			if ( test == CONTENTS || test == TRM_CONTENTS || collisionModelManager->Contents( start, t, axis, mask, model, otherOrigin, otherAxis ) == 0 ) {
+				break;
+			}
+		}
+		if ( j == 1000 ) {
+			continue;
+		}
+		idVec3 dir( random.CRandomFloat(), random.CRandomFloat(), random.CRandomFloat() );
+		dir.Normalize();
+		float length = 1.0f + random.RandomFloat() * 200.0f;
+		end = start + dir * length;
+		if ( test == SLIDE || test == CONTACTS ) {
+			// move to the floor first
+			cvarSystem->SetCVarBool( "physics_jolt", true );
+			collisionModelManager->Translation( &tr[0], start, start - idVec3( 0, 0, 500 ), t, axis, mask, model, otherOrigin, otherAxis );
+			if ( tr[0].fraction >= 1.0f ) {
+				continue;
+			}
+			start = tr[0].endpos;
+			dir.z = 0.0f;
+			end = start + dir * length;
+		}
+		idRotation rotation( start + idVec3( random.CRandomFloat(), random.CRandomFloat(), random.CRandomFloat() ) * 20.0f, dir, random.CRandomFloat() * 90.0f );
+
+		for ( j = 0; j < 2; j++ ) {
+			cvarSystem->SetCVarBool( "physics_jolt", j == 1 );
+			startTime = Sys_Microseconds();
+			switch( test ) {
+				case CONTENTS:
+				case TRM_CONTENTS:
+					contents[j] = collisionModelManager->Contents( start, t, axis, mask, model, otherOrigin, otherAxis );
+					break;
+				case CONTACTS:
+					numContacts[j] = collisionModelManager->Contacts( contacts[j], 16, start, idVec6( 0, 0, -1, 0, 0, 0 ), 0.25f, t, axis, mask, model, otherOrigin, otherAxis );
+					break;
+				case ROTATION:
+				case TRM_ROTATION:
+					collisionModelManager->Rotation( &tr[j], start, rotation, t, axis, mask, model, otherOrigin, otherAxis );
+					break;
+				default:
+					collisionModelManager->Translation( &tr[j], start, end, t, axis, mask, model, otherOrigin, otherAxis );
+					break;
+			}
+			s.time[j] += ( Sys_Microseconds() - startTime ) * 0.001;
+		}
+
+		s.count++;
+		const char *difference = NULL;
+		if ( test == CONTENTS || test == TRM_CONTENTS || test == CONTACTS ) {
+			bool a, b;
+			if ( test == CONTACTS ) {
+				a = numContacts[0] > 0;
+				b = numContacts[1] > 0;
+				if ( a && b && !contacts[0][0].normal.Compare( contacts[1][0].normal, 0.01f ) ) {
+					s.normal++;
+					difference = "normal";
+				}
+			} else {
+				a = ( contents[0] & mask ) != 0;
+				b = ( contents[1] & mask ) != 0;
+			}
+			s.hits += a || b;
+			if ( a && !b ) {
+				s.missed++;
+				difference = "missed";
+			} else if ( b && !a ) {
+				s.added++;
+				difference = "added";
+			}
+		} else {
+			bool rotated = ( test == ROTATION || test == TRM_ROTATION );
+			float scale = rotated ? DEG2RAD( idMath::Fabs( rotation.GetAngle() ) ) * 20.0f : length;
+			float d = ( tr[1].fraction - tr[0].fraction ) * scale;
+			s.hits += tr[0].fraction < 1.0f || tr[1].fraction < 1.0f;
+			if ( idMath::Fabs( d ) > 0.1f ) {
+				if ( tr[1].fraction >= 1.0f ) {
+					s.missed++;
+					difference = "missed";
+				} else if ( tr[0].fraction >= 1.0f ) {
+					s.added++;
+					difference = "added";
+				} else {
+					s.distance++;
+					difference = "distance";
+				}
+			} else if ( tr[0].fraction < 1.0f && tr[1].fraction < 1.0f && !tr[0].c.normal.Compare( tr[1].c.normal, 0.02f ) ) {
+				s.normal++;
+				difference = "normal";
+			}
+			// is there anything solid on the way?
+			cvarSystem->SetCVarBool( "physics_jolt", false );
+			bool solid[2] = { false, false };
+			for ( j = 0; j < 2; j++ ) {
+				for ( k = 1; k <= 50 && !solid[j]; k++ ) {
+					idVec3 position;
+					idMat3 positionAxis = axis;
+					if ( rotated ) {
+						idRotation partial( rotation.GetOrigin(), rotation.GetVec(), rotation.GetAngle() * tr[j].fraction * k / 50.0f );
+						position = start * partial;
+						positionAxis *= partial.ToMat3();
+					} else {
+						position = start + ( tr[j].endpos - start ) * ( k / 50.0f );
+					}
+					solid[j] = ( collisionModelManager->Contents( position, t, positionAxis, mask, model, otherOrigin, otherAxis ) != 0 );
+				}
+			}
+			s.oldSolid += solid[0];
+			s.solid += solid[1];
+			if ( solid[1] && !solid[0] ) {
+				difference = "solid";
+			}
+		}
+		if ( difference != NULL && print > 0 ) {
+			print--;
+			common->Printf( "%s %d (%s, trace model %d): ", names[test], i, difference, t ? (int)t->type : -1 );
+			if ( test == CONTACTS ) {
+				common->Printf( "%d and %d contacts at %s\n", numContacts[0], numContacts[1], start.ToString( 3 ) );
+			} else if ( test == CONTENTS || test == TRM_CONTENTS ) {
+				common->Printf( "%x and %x at %s\n", contents[0], contents[1], start.ToString( 3 ) );
+			} else {
+				common->Printf( "from %s, fractions %f and %f of %1.1f, ", start.ToString( 3 ), tr[0].fraction, tr[1].fraction, length );
+				common->Printf( "normals (%s) and ", tr[0].c.normal.ToString( 4 ) );
+				common->Printf( "(%s), ", tr[1].c.normal.ToString( 4 ) );
+				common->Printf( "points (%s) and ", tr[0].c.point.ToString( 3 ) );
+				common->Printf( "(%s)\n", tr[1].c.point.ToString( 3 ) );
+			}
+		}
+	}
+	cvarSystem->SetCVarBool( "physics_jolt", wasJolt );
+
+	common->Printf( "%-30s  count   hits missed  added   dist normal  solid (old)  ms old    jolt\n", "" );
+	for ( i = 0; i < NUM_TESTS; i++ ) {
+		const compareStats_t &s = stats[i];
+		common->Printf( "%-30s %6d %6d %6d %6d %6d %6d %6d %5d %7.1f %7.1f\n", names[i], s.count, s.hits, s.missed, s.added, s.distance, s.normal, s.solid, s.oldSolid, s.time[0], s.time[1] );
+	}
+}

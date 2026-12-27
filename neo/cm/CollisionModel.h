@@ -153,4 +153,7 @@ public:
 
 extern idCollisionModelManager *		collisionModelManager;
 
+// compares the original code with Jolt, see CollisionModel_debug.cpp
+void CompareCollision_f( const class idCmdArgs &args );
+
 #endif /* !__COLLISIONMODELMANAGER_H__ */

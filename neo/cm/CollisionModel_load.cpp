@@ -53,6 +53,9 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 
 #include "cm/CollisionModel_local.h"
+#include "cm/CollisionModel_jolt.h"
+
+idCVar physics_jolt( "physics_jolt", "1", CVAR_GAME | CVAR_BOOL, "use Jolt Physics for collision detection and rigid bodies instead of the original code. Load the map again after changing it" );
 
 idCollisionModelManagerLocal	collisionModelManagerLocal;
 idCollisionModelManager *		collisionModelManager = &collisionModelManagerLocal;
@@ -371,6 +374,8 @@ void idCollisionModelManagerLocal::FreeModel( cm_model_t *model ) {
 	cm_brushRefBlock_t *brushRefBlock, *nextBrushRefBlock;
 	cm_nodeBlock_t *nodeBlock, *nextNodeBlock;
 
+	Jolt_FreeModel( model->joltModel );
+
 	// free the tree structure
 	if ( model->node ) {
 		FreeTree_r( model, model->node, model->node );
@@ -556,6 +561,7 @@ cm_model_t *idCollisionModelManagerLocal::AllocModel( void ) {
 	model->brushRefBlocks = NULL;
 	model->polygonBlock = NULL;
 	model->brushBlock = NULL;
+	model->joltModel = NULL;
 	model->numPolygons = model->polygonMemory =
 	model->numBrushes = model->brushMemory =
 	model->numNodes = model->numBrushRefs =
@@ -805,6 +811,12 @@ cmHandle_t idCollisionModelManagerLocal::SetupTrmModel( const idTraceModel &trm,
 		material = trmMaterial;
 	}
 
+	currentTrm = trm;
+	currentTrmMaterial = material;
+	if ( trm.type == TRM_INVALID ) {
+		currentTrm.numPolys = 0;
+	}
+
 	model = models[MAX_SUBMODELS];
 	model->node->brushes = NULL;
 	model->node->polygons = NULL;
@@ -866,6 +878,35 @@ cmHandle_t idCollisionModelManagerLocal::SetupTrmModel( const idTraceModel &trm,
 	model->isConvex = trm.isConvex;
 
 	return TRACE_MODEL_HANDLE;
+}
+
+/*
+================
+idCollisionModelManagerLocal::SetupJoltTarget
+
+  Returns false if the query should use the original code
+================
+*/
+bool idCollisionModelManagerLocal::SetupJoltTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, joltTarget_t &target ) {
+	if ( !physics_jolt.GetBool() || models == NULL || model < 0 || model > MAX_SUBMODELS || model > maxModels || models[model] == NULL ) {
+		return false;
+	}
+
+	target.origin = origin;
+	target.axis = axis;
+	if ( model == TRACE_MODEL_HANDLE ) {
+		target.model = NULL;
+		target.trm = &currentTrm;
+		target.material = currentTrmMaterial;
+	} else {
+		if ( models[model]->joltModel == NULL ) {
+			models[model]->joltModel = Jolt_BuildModel( models[model], ++checkCount );
+		}
+		target.model = models[model]->joltModel;
+		target.trm = NULL;
+		target.material = NULL;
+	}
+	return true;
 }
 
 /*

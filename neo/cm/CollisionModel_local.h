@@ -179,6 +179,7 @@ typedef struct cm_model_s {
 	cm_brushRefBlock_t *	brushRefBlocks;		// list with blocks of brush references
 	cm_polygonBlock_t *		polygonBlock;		// memory block with all polygons
 	cm_brushBlock_t *		brushBlock;			// memory block with all brushes
+	struct joltModel_s *	joltModel;			// the same geometry for Jolt, built when it is needed first
 	// statistics
 	int						numPolygons;
 	int						polygonMemory;
@@ -401,6 +402,7 @@ private:			// CollisionMap_trace.cpp
 	void			RecurseProcBSP_r( trace_t *results, int parentNodeNum, int nodeNum, float p1f, float p2f, const idVec3 &p1, const idVec3 &p2 );
 
 private:			// CollisionMap_load.cpp
+	bool			SetupJoltTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, struct joltTarget_s &target );
 	void			Clear( void );
 	void			FreeTrmModelStructure( void );
 					// model deallocation
@@ -514,6 +516,8 @@ private:			// collision map data
 	cm_polygonRef_t*trmPolygons[MAX_TRACEMODEL_POLYS];
 	cm_brushRef_t *	trmBrushes[1];
 	const idMaterial *trmMaterial;
+	idTraceModel	currentTrm;						// from the last call of SetupTrmModel
+	const idMaterial *currentTrmMaterial;
 					// for data pruning
 	int				numProcNodes;
 	cm_procNode_t *	procNodes;
