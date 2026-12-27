@@ -102,6 +102,9 @@ public:
 						// Between frames, for programs in which shaders can be edited: loads those again whose
 						// files have changed
 	void				ReloadChangedShaders();
+						// All shaders that the engine and the project have, for every graphics system that this
+						// operating system has. The results are in shadercache/. This also works before Init
+	void				CompileShaders();
 
 						// an emptyCommand_t list
 	void				ExecuteBackEndCommands( const void *cmds );
@@ -134,6 +137,7 @@ public:
 	void				ReadPixels( int x, int y, int width, int height, int components, byte *pixels ) {}
 	bool				ReadMaterialModel( idMaterialModel &model ) { return false; }
 	void				ReloadChangedShaders() {}
+	void				CompileShaders() {}
 	void				ExecuteBackEndCommands( const void *cmds ) {}
 	void				DrawImGui( const ImDrawData *drawData ) {}
 };
