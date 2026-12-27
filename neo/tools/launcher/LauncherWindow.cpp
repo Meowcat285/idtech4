@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QDesktopServices>
 #include <QtGui/QDragEnterEvent>
 #include <QtGui/QPainter>
+#include <QtGui/QShortcut>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
@@ -212,13 +213,15 @@ idLauncherWindow::idLauncherWindow() {
 	removeButton = new QPushButton( idEditorStyle::Icon( ICON_REMOVE ), "Remove from List" );
 	folderButton = new QPushButton( idEditorStyle::Icon( ICON_FOLDER ), "Show Folder" );
 	exportButton = new QPushButton( idEditorStyle::Icon( ICON_EXPORT ), "Export..." );
-	openButton = new QPushButton( idEditorStyle::Icon( ICON_PLAY ), "Open" );
+	playButton = new QPushButton( idEditorStyle::Icon( ICON_PLAY ), "Play" );
+	openButton = new QPushButton( idEditorStyle::Icon( ICON_OPEN ), "Open" );
 	openButton->setDefault( true );
 	QHBoxLayout *bottom = new QHBoxLayout;
 	bottom->addWidget( status, 1 );
 	bottom->addWidget( removeButton );
 	bottom->addWidget( folderButton );
 	bottom->addWidget( exportButton );
+	bottom->addWidget( playButton );
 	bottom->addWidget( openButton );
 
 	QWidget *central = new QWidget;
@@ -232,6 +235,7 @@ idLauncherWindow::idLauncherWindow() {
 	connect( newButton, &QPushButton::clicked, this, [this]() { NewProject(); } );
 	connect( addButton, &QPushButton::clicked, this, [this]() { AddProject(); } );
 	connect( openButton, &QPushButton::clicked, this, [this]() { OpenProject(); } );
+	connect( playButton, &QPushButton::clicked, this, [this]() { PlayProject(); } );
 	connect( exportButton, &QPushButton::clicked, this, [this]() { ExportProject(); } );
 	connect( folderButton, &QPushButton::clicked, this, [this]() { ShowFolder(); } );
 	connect( removeButton, &QPushButton::clicked, this, [this]() { RemoveProject(); } );
@@ -244,6 +248,10 @@ idLauncherWindow::idLauncherWindow() {
 	} );
 	connect( search, &QLineEdit::returnPressed, this, [this]() { OpenProject(); } );
 	connect( list, &QListView::doubleClicked, this, [this]() { OpenProject(); } );
+	for ( const int key : { Qt::Key_Return, Qt::Key_Enter } ) {
+		QShortcut *shortcut = new QShortcut( QKeySequence( key ), list, NULL, NULL, Qt::WidgetShortcut );
+		connect( shortcut, &QShortcut::activated, this, [this]() { OpenProject(); } );
+	}
 	connect( list, &QListView::customContextMenuRequested, this, [this]( const QPoint &position ) { ShowMenu( position ); } );
 	connect( list->selectionModel(), &QItemSelectionModel::currentChanged, this, [this]() { UpdateState(); } );
 
@@ -283,7 +291,7 @@ void idLauncherWindow::CreateMenus() {
 	QMenu *settings = menuBar()->addMenu( "&Settings" );
 	settings->addAction( "&Choose Engine...", this, [this]() { ChooseEngine(); } );
 	settings->addAction( "&Find Engine Automatically", this, [this]() {
-		runner.SetProgram( QString() );
+		runner.SetGame( QString() );
 		UpdateState();
 	} );
 }
@@ -339,18 +347,24 @@ idLauncherWindow::UpdateState
 void idLauncherWindow::UpdateState() {
 	const int	row = SelectedRow();
 	const bool	valid = row >= 0;
-	const bool	running = valid && runner.IsRunning( projects.Get( row ).file );
+	const bool	editing = valid && runner.IsRunning( PROGRAM_EDITOR, projects.Get( row ).file );
+	const bool	playing = valid && runner.IsRunning( PROGRAM_GAME, projects.Get( row ).file );
 
 	pages->setCurrentIndex( projects.rowCount() > 0 ? 0 : 1 );
-	openButton->setEnabled( valid && projects.Get( row ).error.isEmpty() && !running );
+	openButton->setEnabled( valid && projects.Get( row ).error.isEmpty() && !editing );
+	playButton->setEnabled( valid && projects.Get( row ).error.isEmpty() && !playing );
 	exportButton->setEnabled( valid && projects.Get( row ).error.isEmpty() );
 	folderButton->setEnabled( valid && QFileInfo::exists( QFileInfo( projects.Get( row ).file ).path() ) );
 	removeButton->setEnabled( valid );
 
-	if ( running ) {
+	if ( playing ) {
 		status->setText( projects.Get( row ).name + " is running" );
-	} else if ( runner.FindProgram().isEmpty() ) {
+	} else if ( editing ) {
+		status->setText( projects.Get( row ).name + " is open in the editor" );
+	} else if ( runner.FindProgram( PROGRAM_GAME ).isEmpty() ) {
 		status->setText( "The engine wasn't found, see Settings" );
+	} else if ( runner.FindProgram( PROGRAM_EDITOR ).isEmpty() ) {
+		status->setText( "The editor wasn't found" );
 	} else {
 		status->clear();
 	}
@@ -409,14 +423,36 @@ idLauncherWindow::OpenProject
 ================
 */
 void idLauncherWindow::OpenProject() {
+	if ( openButton->isEnabled() ) {
+		RunProject( PROGRAM_EDITOR );
+	}
+}
+
+/*
+================
+idLauncherWindow::PlayProject
+================
+*/
+void idLauncherWindow::PlayProject() {
+	if ( playButton->isEnabled() ) {
+		RunProject( PROGRAM_GAME );
+	}
+}
+
+/*
+================
+idLauncherWindow::RunProject
+================
+*/
+void idLauncherWindow::RunProject( projectProgram_t program ) {
 	const int row = SelectedRow();
-	if ( row < 0 || !openButton->isEnabled() ) {
+	if ( row < 0 ) {
 		return;
 	}
 	const QString	file = projects.Get( row ).file;
 	QString			error;
-	if ( !runner.Run( file, error ) ) {
-		QMessageBox::warning( this, "Open Project", error );
+	if ( !runner.Run( program, file, QStringList(), error ) ) {
+		QMessageBox::warning( this, program == PROGRAM_EDITOR ? "Open Project" : "Play Project", error );
 		return;
 	}
 	projects.SetOpened( file );
@@ -433,7 +469,7 @@ idLauncherWindow::ExportProject
 void idLauncherWindow::ExportProject() {
 	const int row = SelectedRow();
 	if ( row >= 0 ) {
-		idExportDialog dialog( projects.Get( row ).name, projects.Get( row ).file, runner.FindProgram(), this );
+		idExportDialog dialog( projects.Get( row ).name, projects.Get( row ).file, runner.FindProgram( PROGRAM_GAME ), this );
 		dialog.exec();
 	}
 }
@@ -476,9 +512,9 @@ void idLauncherWindow::ChooseEngine() {
 #else
 	const QString types;
 #endif
-	const QString program = QFileDialog::getOpenFileName( this, "Choose Engine", runner.FindProgram(), types );
+	const QString program = QFileDialog::getOpenFileName( this, "Choose Engine", runner.FindProgram( PROGRAM_GAME ), types );
 	if ( !program.isEmpty() ) {
-		runner.SetProgram( program );
+		runner.SetGame( program );
 		UpdateState();
 	}
 }
@@ -494,6 +530,7 @@ void idLauncherWindow::ShowMenu( const QPoint &position ) {
 	}
 	QMenu menu;
 	menu.addAction( "Open", this, [this]() { OpenProject(); } )->setEnabled( openButton->isEnabled() );
+	menu.addAction( "Play", this, [this]() { PlayProject(); } )->setEnabled( playButton->isEnabled() );
 	menu.addAction( "Export...", this, [this]() { ExportProject(); } )->setEnabled( exportButton->isEnabled() );
 	menu.addAction( "Show Folder", this, [this]() { ShowFolder(); } )->setEnabled( folderButton->isEnabled() );
 	menu.addSeparator();

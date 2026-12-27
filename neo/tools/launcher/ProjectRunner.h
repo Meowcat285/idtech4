@@ -30,41 +30,50 @@ If you have questions concerning this license or the applicable additional terms
 #define __PROJECTRUNNER_H__
 
 #include <QtCore/QMap>
+#include <QtCore/QPair>
 #include <QtCore/QProcess>
-#include <QtCore/QString>
+#include <QtCore/QStringList>
 
 #include <functional>
 
 /*
 ===============================================================================
 
-	Opens projects in another program. For now that's the engine itself, which
-	runs the game. Once there is an editor, FindProgram and the arguments in Run
-	are what has to change.
+	Opens projects in the editor and plays them in the game. The launcher and the
+	editor both use this.
 
-	A program keeps running when the launcher is closed.
+	A program keeps running when the one that started it is closed.
 
 ===============================================================================
 */
 
+typedef enum {
+	PROGRAM_GAME,
+	PROGRAM_EDITOR
+} projectProgram_t;
+
 class idProjectRunner {
 public:
-							// the program that opens projects, empty if it can't be found
-	QString					FindProgram() const;
-							// an empty path goes back to finding it automatically
-	void					SetProgram( const QString &path );
+							// returns an empty text if it can't be found
+	static QString			FindProgram( projectProgram_t program );
+							// Folder with the engine's own game library, which comes with the game. Empty if there is none
+	static QString			FindGameLibrary();
+							// an empty path goes back to finding the game automatically
+	static void				SetGame( const QString &path );
 
 							// returns false and the reason if the program couldn't be started
-	bool					Run( const QString &projectFile, QString &error );
-	bool					IsRunning( const QString &projectFile ) const { return processes.contains( projectFile ); }
+	bool					Run( projectProgram_t program, const QString &projectFile, const QStringList &arguments, QString &error );
+	bool					IsRunning( projectProgram_t program, const QString &projectFile ) const { return processes.contains( { program, projectFile } ); }
 
 							// called when a program has ended, the error is empty if it ended normally
 	std::function<void( const QString &projectFile, const QString &error )>	onFinished;
 
 private:
-	QMap<QString, QProcess *>	processes;
+	typedef QPair<int, QString> processKey_t;	// projectProgram_t and project file
 
-	void					Finished( const QString &projectFile, const QString &logFile, bool ok );
+	QMap<processKey_t, QProcess *>	processes;
+
+	void					Finished( const processKey_t &key, const QString &logFile, bool ok );
 };
 
 #endif /* !__PROJECTRUNNER_H__ */

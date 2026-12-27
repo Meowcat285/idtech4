@@ -16,7 +16,8 @@ New projects only use scripts. [Cpp.md](./Cpp.md) describes how to add C++ code.
 ## Making a project
 
 The [launcher](../neo/tools/launcher/README.md) creates, lists and opens projects: `./build.py launcher`, or
-`build launcher` on Windows. Without it, copy a folder from `templates/` and change the name in the project file.
+`build launcher` on Windows. *Open* shows a project in the [editor](../neo/tools/editor/README.md), and *Play* starts the
+game. Without the launcher, copy a folder from `templates/` and change the name in the project file.
 
 ## Running a project
 

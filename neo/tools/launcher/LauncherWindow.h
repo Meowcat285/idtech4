@@ -57,7 +57,10 @@ public:
 	void					AddProject();
 							// path is a project file or the folder it is in
 	bool					AddProjectFile( const QString &path );
+							// in the editor
 	void					OpenProject();
+							// in the game
+	void					PlayProject();
 	void					ExportProject();
 	void					RemoveProject();
 	void					ShowFolder();
@@ -67,6 +70,7 @@ public:
 	QLineEdit *				search;
 	QListView *				list;
 	QPushButton *			openButton;
+	QPushButton *			playButton;
 
 protected:
 	virtual void			changeEvent( QEvent *event ) override;
@@ -82,6 +86,7 @@ private:
 	QPushButton *			removeButton;
 
 	void					CreateMenus();
+	void					RunProject( projectProgram_t program );
 	QWidget *				CreateEmptyPage();
 	void					ChooseEngine();
 	void					ShowMenu( const QPoint &position );

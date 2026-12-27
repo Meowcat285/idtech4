@@ -6,7 +6,7 @@ Software's id Tech 4, the engine of _Doom 3_, and aims to make that engine as co
 The code started as a copy of [dhewm3](https://dhewm3.org), a source port of _Doom 3_. This engine isn't meant for
 playing or modding _Doom 3_: it needs none of its data, and old maps, mods and scripts aren't expected to work.
 
-**The engine is in early development and isn't ready for making a game.** It has no editor yet, and changes to file
+**The engine is in early development and isn't ready for making a game.** The editor can only show assets so far, and changes to file
 formats and scripts can break existing projects.
 
 ## Goals
@@ -31,12 +31,13 @@ tools for _Doom Eternal_.
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
-| Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
+| Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
-| Editor | a prototype that only shows the engine's view in a Qt window |
+| Editor | opens a project and shows its assets, see [its README](./neo/tools/editor/README.md). Opening an asset still starts another program |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
-| Asset browser and general decl editor | planned |
+| Asset browser | works: folders, search, types, pictures and a preview. Renaming and deleting are planned |
+| General decl editor | planned, next |
 | Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 
 ## How it's organized
@@ -77,7 +78,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | --- | --- | --- |
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
-| `./build.py editor` | `build editor` | build and run the [editor](neo/tools/editor/README.md), which is only a prototype so far |
+| `./build.py editor samples/relay` | `build editor samples\relay` | build the [editor](neo/tools/editor/README.md) and open a project in it |
 | `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#maps) |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 | `./build.py rendertest` | `build rendertest` | build and run the [prototype of the new renderer](neo/tools/rendertest/README.md) |

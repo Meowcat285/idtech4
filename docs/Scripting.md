@@ -385,7 +385,7 @@ its default value gets the new default, and one that was changed keeps its value
 | `listScriptThreads` | all threads and what they are waiting for |
 | `listScriptClasses` | the entity classes of the project |
 | `listFields <entityDef>`, `listFields <decl type> [block]` | all keys that an entity type or a decl type can have |
-| `reloadDecls` | reads the decl files that changed |
+| `reloadDecls` | reads the decl files that changed, are new or were deleted |
 | `writeScriptApi` | writes the list of all classes and functions |
 
 ## Limits

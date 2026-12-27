@@ -174,8 +174,10 @@ public:
 								idDeclFile();
 								idDeclFile( const char *fileName, declType_t defaultType );
 
-	void						Reload( bool force );
+	bool						HasChanged() const;
 	int							LoadAndParse();
+								// The decls that aren't in the file anymore become implicit, so another file can define them
+	void						RemoveMissing();
 
 public:
 	idStr						fileName;
@@ -185,6 +187,7 @@ public:
 	int							checksum;
 	int							fileSize;
 	int							numLines;
+	bool						lostDecls;				// some were gone when it was loaded the last time
 
 	idDeclLocal *				decls;
 };
@@ -254,6 +257,8 @@ private:
 	static idCVar				decl_show;
 
 private:
+	void						FindFiles( const idDeclFolder &folder, idList<idDeclFile *> &files, bool onlyNew );
+
 	static void					ListDecls_f( const idCmdArgs &args );
 	static void					ReloadDecls_f( const idCmdArgs &args );
 	static void					TouchDecl_f( const idCmdArgs &args );
@@ -566,6 +571,7 @@ idDeclFile::idDeclFile( const char *fileName, declType_t defaultType ) {
 	this->checksum = 0;
 	this->fileSize = 0;
 	this->numLines = 0;
+	this->lostDecls = false;
 	this->decls = NULL;
 }
 
@@ -581,29 +587,53 @@ idDeclFile::idDeclFile() {
 	this->checksum = 0;
 	this->fileSize = 0;
 	this->numLines = 0;
+	this->lostDecls = false;
 	this->decls = NULL;
 }
 
 /*
 ================
-idDeclFile::Reload
+idDeclFile::HasChanged
 
-ForceReload will cause it to reload even if the timestamp hasn't changed
+Also true if the file was deleted
 ================
 */
-void idDeclFile::Reload( bool force ) {
-	// check for an unchanged timestamp
-	if ( !force && timestamp != 0 ) {
-		ID_TIME_T	testTimeStamp;
-		fileSystem->ReadFile( fileName, NULL, &testTimeStamp );
+bool idDeclFile::HasChanged() const {
+	ID_TIME_T	testTimeStamp;
 
-		if ( testTimeStamp == timestamp ) {
-			return;
+	fileSystem->ReadFile( fileName, NULL, &testTimeStamp );
+	return testTimeStamp != timestamp;
+}
+
+/*
+================
+idDeclFile::RemoveMissing
+================
+*/
+void idDeclFile::RemoveMissing() {
+	idDeclLocal **	link;
+
+	lostDecls = false;
+	for ( link = &decls; *link; ) {
+		idDeclLocal *decl = *link;
+		if ( decl->redefinedInReload ) {
+			link = &decl->nextInFile;
+			continue;
 		}
+		*link = decl->nextInFile;
+		decl->nextInFile = NULL;
+		if ( decl->textSource ) {
+			Mem_Free( decl->textSource );
+			decl->textSource = NULL;
+		}
+		decl->textLength = 0;
+		decl->sourceFile = const_cast<idDeclFile *>( declManagerLocal.GetImplicitDeclFile() );
+		decl->sourceTextOffset = 0;
+		decl->sourceTextLength = 0;
+		decl->sourceLine = 0;
+		decl->MakeDefault();
+		lostDecls = true;
 	}
-
-	// parse the text
-	LoadAndParse();
 }
 
 /*
@@ -631,7 +661,14 @@ int idDeclFile::LoadAndParse() {
 	common->DPrintf( "...loading '%s'\n", fileName.c_str() );
 	length = fileSystem->ReadFile( fileName, (void **)&buffer, &timestamp );
 	if ( length == -1 ) {
-		common->FatalError( "couldn't load %s", fileName.c_str() );
+		// it was deleted
+		for ( idDeclLocal *decl = decls; decl; decl = decl->nextInFile ) {
+			decl->redefinedInReload = false;
+		}
+		checksum = 0;
+		fileSize = 0;
+		numLines = 0;
+		RemoveMissing();
 		return 0;
 	}
 
@@ -742,7 +779,12 @@ int idDeclFile::LoadAndParse() {
 		// look it up, possibly getting a newly created default decl
 		reparse = false;
 		newDecl = declManagerLocal.FindTypeWithoutParsing( identifiedType, name, false );
-		if ( newDecl ) {
+		if ( newDecl && newDecl->sourceFile == declManagerLocal.GetImplicitDeclFile() ) {
+			// something used it before there was a definition
+			newDecl->nextInFile = this->decls;
+			this->decls = newDecl;
+			reparse = ( newDecl->declState != DS_UNPARSED );
+		} else if ( newDecl ) {
 			// update the existing copy
 			if ( newDecl->sourceFile != this || newDecl->redefinedInReload ) {
 				src.Warning( "%s '%s' previously defined at %s:%i", declManagerLocal.GetDeclNameFromType( identifiedType ),
@@ -783,15 +825,7 @@ int idDeclFile::LoadAndParse() {
 
 	Mem_Free( buffer );
 
-	// any defs that weren't redefinedInReload should now be defaulted
-	for ( idDeclLocal *decl = decls ; decl ; decl = decl->nextInFile ) {
-		if ( decl->redefinedInReload == false ) {
-			decl->MakeDefault();
-			decl->sourceTextOffset = decl->sourceFile->fileSize;
-			decl->sourceTextLength = 0;
-			decl->sourceLine = decl->sourceFile->numLines;
-		}
-	}
+	RemoveMissing();
 
 	return checksum;
 }
@@ -917,9 +951,64 @@ idDeclManagerLocal::Reload
 ===================
 */
 void idDeclManagerLocal::Reload( bool force ) {
-	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
-		loadedFiles[i]->Reload( force );
+	idList<idDeclFile *>	changed;
+	int						i;
+	bool					lostDecls = false;
+
+	fileSystem->ClearDirCache();
+
+	// deleted files come first, because their decls can be in another file now
+	for ( i = 0; i < loadedFiles.Num(); i++ ) {
+		if ( fileSystem->ReadFile( loadedFiles[i]->fileName, NULL ) < 0 ) {
+			if ( loadedFiles[i]->HasChanged() ) {
+				loadedFiles[i]->LoadAndParse();
+			}
+		} else if ( force || loadedFiles[i]->HasChanged() ) {
+			changed.Append( loadedFiles[i] );
+		}
 	}
+	for ( i = 0; i < declFolders.Num(); i++ ) {
+		FindFiles( *declFolders[i], changed, true );
+	}
+
+	for ( i = 0; i < changed.Num(); i++ ) {
+		changed[i]->LoadAndParse();
+		lostDecls |= changed[i]->lostDecls;
+	}
+	if ( lostDecls ) {
+		// a file can only define a decl after it's gone from the file that had it before
+		for ( i = 0; i < changed.Num(); i++ ) {
+			changed[i]->LoadAndParse();
+		}
+	}
+}
+
+/*
+===================
+idDeclManagerLocal::FindFiles
+
+Adds the files in a folder and the ones below it, or only the ones that aren't known yet
+===================
+*/
+void idDeclManagerLocal::FindFiles( const idDeclFolder &folder, idList<idDeclFile *> &files, bool onlyNew ) {
+	int i, j;
+
+	idFileList *fileList = fileSystem->ListFilesTree( folder.folder, folder.extension, true );
+	for ( i = 0; i < fileList->GetNumFiles(); i++ ) {
+		const char *fileName = fileList->GetFile( i );
+		for ( j = 0; j < loadedFiles.Num(); j++ ) {
+			if ( loadedFiles[j]->fileName.Icmp( fileName ) == 0 ) {
+				break;
+			}
+		}
+		if ( j == loadedFiles.Num() ) {
+			loadedFiles.Append( new idDeclFile( fileName, folder.defaultType ) );
+			files.Append( loadedFiles[j] );
+		} else if ( !onlyNew ) {
+			files.Append( loadedFiles[j] );
+		}
+	}
+	fileSystem->FreeFileList( fileList );
 }
 
 /*
@@ -983,11 +1072,9 @@ idDeclManagerLocal::RegisterDeclFolder
 ===================
 */
 void idDeclManagerLocal::RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType ) {
-	int i, j;
-	idStr fileName;
+	int i;
 	idDeclFolder *declFolder;
-	idFileList *fileList;
-	idDeclFile *df;
+	idList<idDeclFile *> files;
 
 	// check whether this folder / extension combination already exists
 	for ( i = 0; i < declFolders.Num(); i++ ) {
@@ -1005,29 +1092,11 @@ void idDeclManagerLocal::RegisterDeclFolder( const char *folder, const char *ext
 		declFolders.Append( declFolder );
 	}
 
-	// scan for decl files, also in the folders below
-	fileList = fileSystem->ListFilesTree( declFolder->folder, declFolder->extension, true );
-
 	// load and parse decl files
-	for ( i = 0; i < fileList->GetNumFiles(); i++ ) {
-		fileName = fileList->GetFile( i );
-
-		// check whether this file has already been loaded
-		for ( j = 0; j < loadedFiles.Num(); j++ ) {
-			if ( fileName.Icmp( loadedFiles[j]->fileName ) == 0 ) {
-				break;
-			}
-		}
-		if ( j < loadedFiles.Num() ) {
-			df = loadedFiles[j];
-		} else {
-			df = new idDeclFile( fileName, defaultType );
-			loadedFiles.Append( df );
-		}
-		df->LoadAndParse();
+	FindFiles( *declFolder, files, false );
+	for ( i = 0; i < files.Num(); i++ ) {
+		files[i]->LoadAndParse();
 	}
-
-	fileSystem->FreeFileList( fileList );
 }
 
 /*
@@ -1167,7 +1236,9 @@ void idDeclManagerLocal::ReloadFile( const char* filename, bool force ) {
 	for ( int i = 0; i < loadedFiles.Num(); i++ ) {
 		if(!loadedFiles[i]->fileName.Icmp(filename)) {
 			checksum ^= loadedFiles[i]->checksum;
-			loadedFiles[i]->Reload( force );
+			if ( force || loadedFiles[i]->HasChanged() ) {
+				loadedFiles[i]->LoadAndParse();
+			}
 			checksum ^= loadedFiles[i]->checksum;
 		}
 	}
@@ -1624,9 +1695,6 @@ void idDeclManagerLocal::ListDecls_f( const idCmdArgs &args ) {
 /*
 ===================
 idDeclManagerLocal::ReloadDecls_f
-
-Reload will not find any new files created in the directories, it
-will only reload existing files.
 
 A reload will never cause anything to be purged.
 ===================
@@ -2148,7 +2216,9 @@ idDeclLocal::Reload
 =================
 */
 void idDeclLocal::Reload( void ) {
-	this->sourceFile->Reload( false );
+	if ( sourceFile->HasChanged() ) {
+		sourceFile->LoadAndParse();
+	}
 }
 
 /*

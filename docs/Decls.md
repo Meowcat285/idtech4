@@ -34,7 +34,7 @@ there twice. Entity definitions can have any key, because scripts can read them.
 `listFields <type>` lists the keys and blocks of a type, for example `listFields particle` and then
 `listFields particle stage` for the keys in its `stage` blocks. The names of types are in the output of `listDecls`.
 
-`reloadDecls` reads the files that changed while the game runs.
+`reloadDecls` reads the files that changed, are new or were deleted while the game runs.
 
 ## Types of a game
 

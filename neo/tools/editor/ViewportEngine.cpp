@@ -27,20 +27,14 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
-#include "idlib/LangDict.h"
 #include "framework/Common.h"
-#include "framework/Console.h"
-#include "framework/EventLoop.h"
-#include "framework/FileSystem.h"
 #include "framework/DeclManager.h"
-#include "framework/ParallelJobList.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderSystem.h"
 #include "renderer/RenderWorld.h"
 #include "renderer/tr_local.h"
-#include "sys/sys_sdl.h"
-#include "tools/compilers/compiler_public.h"
 
+#include "tools/editor/EngineSystems.h"
 #include "tools/editor/ViewportEngine.h"
 #include "tools/editor/glimp_host.h"
 
@@ -72,7 +66,6 @@ private:
 	renderLight_t			light;
 	qhandle_t				lightHandle;
 
-	void					InitSystems( const char *basePath, const char *savePath );
 	void					BuildScene();
 	void					AddObject( const char *name, idRenderModel *model, const idVec3 &origin, float yaw );
 	void					SetupView( const viewportCamera_t &camera, int width, int height, renderView_t &view ) const;
@@ -277,54 +270,6 @@ idViewportEngineLocal::idViewportEngineLocal() {
 
 /*
 ================
-idViewportEngineLocal::InitSystems
-
-The parts of idCommonLocal::Init() and InitGame() that rendering needs. Those can't be used
-themselves, because they also load the game library, start a session and open an SDL window.
-================
-*/
-void idViewportEngineLocal::InitSystems( const char *basePath, const char *savePath ) {
-	// SDL only provides threads and timers here. If its video part was started too, it would
-	// compete with Qt for the application's events, especially on macOS.
-	SDL_Init( 0 );
-	Sys_InitThreads();
-
-	idLib::sys			= sys;
-	idLib::common		= common;
-	idLib::cvarSystem	= cvarSystem;
-	idLib::fileSystem	= fileSystem;
-	idLib::Init();
-
-	cmdSystem->Init();
-	cvarSystem->Init();
-	idCVar::RegisterStaticVars();
-
-	cvarSystem->SetCVarString( "fs_basepath", basePath );
-	cvarSystem->SetCVarString( "fs_savepath", savePath );
-	cvarSystem->SetCVarString( "fs_configpath", savePath );
-	cvarSystem->SetCVarBool( "s_noSound", true );
-	cvarSystem->SetCVarBool( "r_fullscreen", false );
-	cvarSystem->SetCVarBool( "r_gammaInShader", true );
-	cvarSystem->SetCVarInteger( "r_multiSamples", 0 );
-	cvarSystem->SetCVarString( "r_clear", "0.13 0.14 0.16" );
-#ifdef _WIN32
-	cvarSystem->SetCVarBool( "win_outputEditString", false );	// the early console window is never created
-#endif
-
-	idSIMD::InitProcessor( "doom", false );
-	parallelJobManager->Init();
-
-	console->Init();
-	fileSystem->Init();
-	declManager->Init();
-	MapCompiler_Init();
-	renderSystem->Init();
-	eventLoop->Init();
-	renderSystem->InitOpenGL();
-}
-
-/*
-================
 idViewportEngineLocal::Init
 ================
 */
@@ -332,7 +277,11 @@ bool idViewportEngineLocal::Init( idViewportHost *host, const char *basePath, co
 	GLimp_SetHost( host );
 
 	try {
-		InitSystems( basePath, savePath );
+		Editor_InitSystems( basePath, savePath, "" );
+		cvarSystem->SetCVarBool( "r_gammaInShader", true );
+		cvarSystem->SetCVarInteger( "r_multiSamples", 0 );
+		cvarSystem->SetCVarString( "r_clear", "0.13 0.14 0.16" );
+		renderSystem->InitOpenGL();
 		if ( !renderSystem->IsOpenGLRunning() || !glConfig.allowARB2Path ) {
 			common->Printf( "The renderer can't use this OpenGL context\n" );
 			return false;
@@ -358,17 +307,7 @@ void idViewportEngineLocal::Shutdown() {
 	}
 	objects.Clear();
 
-	renderSystem->Shutdown();
-	eventLoop->Shutdown();
-	declManager->Shutdown();
-	fileSystem->Shutdown( false );
-	console->Shutdown();
-	parallelJobManager->Shutdown();
-	cvarSystem->Shutdown();
-	cmdSystem->Shutdown();
-	idLib::ShutDown();
-	Sys_ShutdownThreads();
-	SDL_Quit();
+	Editor_ShutdownSystems();
 	GLimp_SetHost( NULL );
 }
 
