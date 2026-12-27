@@ -26,22 +26,27 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDirIterator>
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
+#include <QtGui/QKeyEvent>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QToolButton>
+#include <QtWidgets/QTreeView>
 #include <QtWidgets/QTreeWidget>
 
 #include <cstdio>
 
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/CommandSearch.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
@@ -563,6 +568,85 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 /*
 ================
+TestConsole
+================
+*/
+static void TestConsole( idEditorWindow &window, const QDir &pictures ) {
+	idConsolePanel &	console = *window.console;
+	idCommandSearch &	search = *console.search;
+	QLineEdit *			input = console.input;
+
+	const auto press = [&console]( int key, const QString &text = QString() ) {
+		// an open popup gets all keys, like from the system
+		QWidget *target = console.matches->isVisible() ? static_cast<QWidget *>( console.matches ) : console.input;
+		QKeyEvent event( QEvent::KeyPress, key, Qt::NoModifier, text );
+		QCoreApplication::sendEvent( target, &event );
+	};
+	const auto row = [&search]( const QString &name ) {
+		const QList<QTreeWidgetItem *> items = search.list->findItems( name, Qt::MatchExactly );
+		return items.isEmpty() ? NULL : items.first();
+	};
+
+	input->setText( "listCvars com_engineHz" );
+	press( Qt::Key_Return );
+	Check( "a console command", console.text->toPlainText().contains( "com_engineHz" ) );
+
+	input->setFocus();
+	input->setText( "COM_ENGINEH" );
+	press( Qt::Key_Tab );
+	Check( "Tab completes a cvar", input->text() == "com_engineHz " || input->text() == "com_engineHz" );
+	input->setText( "listC" );
+	press( Qt::Key_Tab );
+	const int num = console.matches->model()->rowCount();
+	Check( "Tab shows several matches", console.matches->isVisible() && num >= 2 && input->text().startsWith( "listC", Qt::CaseInsensitive ) );
+	console.matches->grab().save( pictures.filePath( "console_matches.png" ) );
+	press( Qt::Key_Tab );
+	const QString first = input->text();
+	press( Qt::Key_Tab );
+	Check( "Tab goes through the matches", first != input->text() && console.matches->isVisible() );
+	press( Qt::Key_Backtab );
+	Check( "Shift+Tab goes back", input->text() == first );
+	input->setText( "listC" );
+	press( Qt::Key_V, "v" );
+	Check( "typing narrows the matches", input->text() == "listCv" && console.matches->model()->rowCount() < num );
+	press( Qt::Key_Escape );
+	Check( "Escape closes the matches", !console.matches->isVisible() && input->text() == "listCv" );
+	input->setText( "com_purgeAll" );
+	press( Qt::Key_Tab );
+	Check( "Tab shows the arguments", console.matches->isVisible() && console.matches->model()->rowCount() == 2 );
+	press( Qt::Key_Tab );
+	Check( "Tab fills in an argument", input->text() == "com_purgeAll 0" );
+	press( Qt::Key_Escape );
+	input->setText( "noSuchCommand" );
+	press( Qt::Key_Tab );
+	Check( "Tab leaves unknown text alone", input->text() == "noSuchCommand" && !console.matches->isVisible() );
+	input->clear();
+
+	console.searchButton->click();
+	Check( "the search shows commands and cvars", search.isVisible() && row( "listCvars" ) && row( "com_engineHz" ) );
+	search.kind->setCurrentIndex( 1 );
+	Check( "only cvars", !row( "listCvars" ) && row( "com_engineHz" ) );
+	search.kind->setCurrentIndex( 2 );
+	Check( "only commands", row( "listCvars" ) && !row( "com_engineHz" ) );
+	search.kind->setCurrentIndex( 0 );
+	search.search->setText( "LISTS cvars" );
+	Check( "the search finds words in descriptions", row( "listCvars" ) && !row( "com_engineHz" ) );
+	search.search->setText( "hz engine" );
+	Check( "the search finds parts of names", search.list->topLevelItemCount() > 0 && search.list->topLevelItem( 0 )->text( 0 ) == "com_engineHz"
+			&& search.details->text().contains( "Default: " ) );
+	Wait( 200 );
+	search.grab().save( pictures.filePath( "console_search.png" ) );
+	search.search->setText( "no such command" );
+	Check( "a search without a result", search.list->topLevelItemCount() == 0 && !search.useButton->isEnabled() );
+	search.search->setText( "com_engineHz" );
+	QKeyEvent enter( QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier );
+	QCoreApplication::sendEvent( search.search, &enter );
+	Check( "a result goes to the console", !search.isVisible() && input->text() == "com_engineHz " );
+	input->clear();
+}
+
+/*
+================
 TestEditor
 ================
 */
@@ -581,9 +665,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestNewDecls( window, content, pictures );
 	TestReferences( window, content, pictures );
 
-	window.console->input->setText( "listCvars com_engineHz" );
-	QMetaObject::invokeMethod( window.console->input, "returnPressed" );
-	Check( "a console command", window.console->text->toPlainText().contains( "com_engineHz" ) );
+	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;
 }

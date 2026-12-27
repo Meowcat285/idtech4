@@ -40,6 +40,8 @@ set(src_editor
 	tools/editor/AssetPreview.h
 	tools/editor/AssetReferences.cpp
 	tools/editor/AssetReferences.h
+	tools/editor/CommandSearch.cpp
+	tools/editor/CommandSearch.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
 	tools/editor/DeclDocument.cpp

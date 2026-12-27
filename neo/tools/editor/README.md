@@ -46,8 +46,15 @@ Assets of the engine can't be renamed or deleted.
 The editor looks for changed, new and deleted files whenever its window is activated, and with `Ctrl + R`. Changed scripts
 are compiled again. If they have errors, the console shows them, and the last working decl types stay.
 
+## Console
+
 The console takes the commands of the engine, for example `listFields`. The ones that need a renderer, sound or a
 running map don't exist or do nothing here.
+
+- `Tab` completes a command, a cvar or an argument, for example the file for `exec`. If there are several matches, it lists
+  them with their values and descriptions. `Tab` again or the arrow keys go through them, and `Enter` runs the line.
+- **Search** finds commands and cvars by words in their names and descriptions. It shows the value, the default and the
+  range of a cvar. Values that aren't the default are orange. `Enter` or a double-click puts the name into the console.
 
 ## Decl editor
 
@@ -95,7 +102,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
 | `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form for a block and the control for one value |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
-| `ConsolePanel` | the output of the engine and its commands |
+| `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |
 | `ViewportTest`, `ViewportEngine`, `glimp_host` | the test of the rendered view, its boundary and the engine side of it. `viewporttest/` has its materials |
 
