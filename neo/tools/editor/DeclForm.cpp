@@ -29,12 +29,16 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QPointer>
 #include <QtCore/QSettings>
 #include <QtGui/QAction>
+#include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
+#include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFormLayout>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QInputDialog>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QMessageBox>
 #include <QtWidgets/QScrollArea>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QToolButton>
@@ -72,7 +76,29 @@ public:
 							}
 };
 
+/*
+===============================================================================
+
+	idFormPage
+
+	What the properties are on. It paints behind them.
+
+===============================================================================
+*/
+
+class idFormPage : public QWidget {
+public:
+	std::function<void( QPainter &painter )>	onPaint;
+
+protected:
+	virtual void			paintEvent( QPaintEvent * ) override {
+								QPainter painter( this );
+								onPaint( painter );
+							}
+};
+
 declFormOptions_t	idDeclForm::options;
+QSet<QString>		idDeclForm::lastFolded;
 const char *		idDeclForm::HEADER_GROUP = "Header";
 const char *		idDeclForm::FAVORITES_GROUP = "Favorites";
 const char *		idDeclForm::OTHER_GROUP = "Other keys";
@@ -93,6 +119,8 @@ void idDeclForm::LoadOptions() {
 	options.sortByName = settings.value( "declEditor/sortByName", false ).toBool();
 	options.showKeys = settings.value( "declEditor/showKeys", false ).toBool();
 	options.showSetup = settings.value( "declEditor/showSetup", false ).toBool();
+	options.expandChanges = settings.value( "declEditor/expandChanges", false ).toBool();
+	options.fontSize = qBound( 80, settings.value( "declEditor/fontSize", 100 ).toInt(), 150 );
 	options.favorites = settings.value( "declEditor/favorites" ).toStringList();
 }
 
@@ -107,6 +135,8 @@ void idDeclForm::SaveOptions() {
 	settings.setValue( "declEditor/sortByName", options.sortByName );
 	settings.setValue( "declEditor/showKeys", options.showKeys );
 	settings.setValue( "declEditor/showSetup", options.showSetup );
+	settings.setValue( "declEditor/expandChanges", options.expandChanges );
+	settings.setValue( "declEditor/fontSize", options.fontSize );
 	settings.setValue( "declEditor/favorites", options.favorites );
 }
 
@@ -142,7 +172,8 @@ idDeclForm::idDeclForm
 ================
 */
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
-							header( headerLayout ), headerVisible( true ), rebuild( false ) {
+							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ) {
+	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
 	search = CreateSearchField( "Decl Properties" );
 	search->setAccessibleName( "Search properties" );
 
@@ -165,11 +196,51 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 		}
 		return action;
 	};
-	changedAction = option( "Only What Is Set Here", "Hides everything that is inherited or has its default", NULL );
-	setupAction = option( "Entity Setup Parameters", "Keys for the editor, like the box that stands for an entity in a map", &declFormOptions_t::showSetup );
+	declarationAction = option( "Sort by Declaration", "The order in the code", NULL );
+	sortAction = option( "Sort by Name", QString(), &declFormOptions_t::sortByName );
+	QActionGroup *order = new QActionGroup( this );
+	order->addAction( declarationAction );
+	order->addAction( sortAction );
+	declarationAction->setChecked( !options.sortByName );
+	connect( declarationAction, &QAction::triggered, this, [this]() {
+		options.sortByName = false;
+		ChangeOptions();
+	} );
 	menu->addSeparator();
-	sortAction = option( "Sort by Name", "Instead of the order in the code", &declFormOptions_t::sortByName );
-	keysAction = option( "Names as in the Text", "light_radius instead of Light Radius", &declFormOptions_t::showKeys );
+	expandAction = option( "Automatically Expand to Show Changes", "Unfolds what a decl sets itself when it's opened", &declFormOptions_t::expandChanges );
+	connect( expandAction, &QAction::triggered, this, [this]( bool checked ) {
+		if ( checked ) {
+			OpenBlocks( blockPath_t() );
+			Update();
+			ExpandChanges();
+			Filter();
+		}
+	} );
+	menu->addSeparator();
+	setupAction = option( "Show Entity Setup Parameters", "Keys for the editor, like the box that stands for an entity in a map", &declFormOptions_t::showSetup );
+	keysAction = option( "Programmer-Friendly Names", "light_radius instead of Light Radius", &declFormOptions_t::showKeys );
+	favoritesAction = option( "Show Only Favorites", QString(), NULL );
+	changedAction = option( "Show Only Changes", "Hides everything that is inherited or has its default", NULL );
+	menu->addSeparator();
+	QMenu *sizes = menu->addMenu( "Font Size" );
+	QActionGroup *sizeGroup = new QActionGroup( this );
+	for ( const int percent : { 80, 90, 100, 110, 125, 150 } ) {
+		QAction *action = sizes->addAction( QString( "%1%" ).arg( percent ), this, [this, percent]() {
+			options.fontSize = percent;
+			ChangeOptions();
+		} );
+		action->setCheckable( true );
+		action->setData( percent );
+		sizeGroup->addAction( action );
+	}
+	connect( sizes, &QMenu::aboutToShow, sizeGroup, [sizeGroup]() {
+		for ( QAction *action : sizeGroup->actions() ) {
+			action->setChecked( action->data().toInt() == options.fontSize );
+		}
+	} );
+	menu->addSeparator();
+	menu->addAction( "Expand All", this, [this]() { FoldAll( false ); } );
+	menu->addAction( "Collapse All", this, [this]() { FoldAll( true ); } );
 	setupAction->setVisible( document.Asset().type.compare( "entityDef", Qt::CaseInsensitive ) == 0 );
 	menu->setToolTipsVisible( true );
 	menuButton->setMenu( menu );
@@ -190,21 +261,15 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 	layout->addWidget( scroll, 1 );
 
 	connect( search, &QLineEdit::textChanged, this, [this]() { Filter(); } );
-	connect( changedAction, &QAction::toggled, this, [this]( bool checked ) {
-		// so that nobody wonders where the rest is
-		search->setPlaceholderText( checked ? "Decl Properties that are set here" : "Decl Properties" );
-		Filter();
-	} );
-}
-
-/*
-================
-idDeclForm::SetBlock
-================
-*/
-void idDeclForm::SetBlock( const blockPath_t &newPath ) {
-	path = newPath;
-	Update();
+	for ( QAction *action : { changedAction, favoritesAction } ) {
+		connect( action, &QAction::toggled, this, [this]() {
+			// so that nobody wonders where the rest is
+			const bool favorites = favoritesAction->isChecked();
+			const bool changes = changedAction->isChecked();
+			search->setPlaceholderText( favorites && changes ? "Decl Properties (only changed favorites)" : favorites ? "Decl Properties (only favorites)" : changes ? "Decl Properties (only changes)" : "Decl Properties" );
+			Filter();
+		} );
+	}
 }
 
 /*
@@ -213,7 +278,26 @@ idDeclForm::RowId
 ================
 */
 QString idDeclForm::RowId( const row_t &row ) const {
-	return QString( "%1 %2 %3 %4 %5 %6 %7" ).arg( row.kind ).arg( row.field.type ).arg( row.group ).arg( (int)row.inList ).arg( row.key, row.field.source, row.field.options.join( ';' ) );
+	return QString( "%1 %2 %3 %4 %5 %6 %7" ).arg( row.kind ).arg( row.field.type ).arg( row.group ).arg( row.parent ).arg( row.path, row.field.source, row.field.options.join( ';' ) );
+}
+
+/*
+================
+idDeclForm::FoldName
+================
+*/
+QString idDeclForm::FoldName( const row_t &row ) const {
+	const QString types = document.TypePath( row.block );
+	return types.isEmpty() ? row.key : types + '/' + row.key;
+}
+
+/*
+================
+idDeclForm::IsOpen
+================
+*/
+bool idDeclForm::IsOpen( const row_t &row ) const {
+	return filtering || ( row.kind == ROW_BLOCK ? opened.contains( row.block ) : !row.IsHead() || !folded.contains( FoldName( row ) ) );
 }
 
 /*
@@ -222,32 +306,58 @@ idDeclForm::FindRows
 ================
 */
 void idDeclForm::FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) {
+	std::vector<rowTree_t> found;
+
+	FindBlockRows( blockPath_t(), QString(), found, newGroups );
+	ArrangeRows( found, newGroups );
+	AppendRows( found, -1, 0, -1, newRows );
+}
+
+/*
+================
+idDeclForm::FindBlockRows
+
+The prefix is the path of the block. Only the properties of the decl itself have groups
+================
+*/
+void idDeclForm::FindBlockRows( const blockPath_t &path, const QString &prefix, std::vector<rowTree_t> &found, QList<group_t> &newGroups ) {
 	idFieldCollector	collector;
 	const docBlock_t *	block = document.Block( path );
-	const bool			isEntityDef = document.Asset().type.compare( "entityDef", Qt::CaseInsensitive ) == 0;
+	const bool			isRoot = path.isEmpty();
+	const bool			isEntityDef = isRoot && document.Asset().type.compare( "entityDef", Qt::CaseInsensitive ) == 0;
 
-	blockTypes.clear();
 	if ( !block ) {
 		return;
 	}
 	editorEngine->GetDeclFields( document.Asset().type.toUtf8(), document.Asset().name.toUtf8(), document.Text(), document.TypePath( path ).toUtf8(), collector );
-	blockTypes = collector.blockTypes;
 
 	QList<bool> used( block->values.size(), false );
-	const auto group = [&newGroups]( const QString &name ) {
-		for ( int i = 0; i < newGroups.size(); i++ ) {
+	const auto group = [&newGroups, isRoot]( const QString &name ) {
+		for ( int i = 0; isRoot && i < newGroups.size(); i++ ) {
 			if ( newGroups[ i ].name == name ) {
 				return i;
 			}
 		}
-		newGroups.append( { name, NULL, NULL } );
-		return (int)newGroups.size() - 1;
+		if ( isRoot ) {
+			newGroups.append( { name, NULL, NULL } );
+		}
+		return isRoot ? (int)newGroups.size() - 1 : 0;
 	};
-	const auto add = [&]( rowKind_t kind, const fieldInfo_t &field, const QString &key, int index, const QString &groupName, bool inList = false ) {
+	const auto add = [&]( std::vector<rowTree_t> &to, rowKind_t kind, const fieldInfo_t &field, const QString &key, int index, const QString &groupName ) -> row_t & {
 		if ( index >= 0 ) {
 			used[ index ] = true;
 		}
-		newRows.append( { kind, field, key, index, NULL, NULL, NULL, NULL, group( groupName ), inList, true, NULL, NULL } );
+		rowTree_t row;
+		row.row.kind = kind;
+		row.row.field = field;
+		row.row.key = key;
+		row.row.path = prefix + key;
+		row.row.block = path;
+		row.row.index = index;
+		row.row.group = group( groupName );
+		row.row.known = groupName != OTHER_GROUP && groupName != SETUP_GROUP;
+		to.push_back( row );
+		return to.back().row;
 	};
 
 	if ( isEntityDef ) {
@@ -256,7 +366,7 @@ void idDeclForm::FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) {
 		inherit.type = EDITFIELD_DECL;
 		inherit.options.append( "entityDef" );
 		inherit.description = "entityDef that this one gets all values from that it doesn't set itself";
-		add( ROW_VALUE, inherit, "inherit", block->Find( "inherit" ), HEADER_GROUP );
+		add( found, ROW_VALUE, inherit, "inherit", block->Find( "inherit" ), HEADER_GROUP );
 		fieldInfo_t spawnclass = idFieldCollector::TextField( "spawnclass", QString() );
 		spawnclass.type = EDITFIELD_CLASS;
 		spawnclass.description = "C++ or script class of the entity, which decides what properties it has";
@@ -266,22 +376,23 @@ void idDeclForm::FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) {
 				collector.inherited.removeAt( i-- );
 			}
 		}
-		add( ROW_VALUE, spawnclass, "spawnclass", block->Find( "spawnclass" ), HEADER_GROUP );
+		add( found, ROW_VALUE, spawnclass, "spawnclass", block->Find( "spawnclass" ), HEADER_GROUP );
 	}
 
 	for ( const fieldInfo_t &field : collector.fields ) {
 		const QString	source = field.source.isEmpty() && isEntityDef ? QString( "Entity" ) : field.source;
 		const bool		wildcard = field.name.endsWith( '*' );
-		const QString	prefix = wildcard ? field.name.chopped( 1 ) : field.name;
+		const QString	start = wildcard ? field.name.chopped( 1 ) : field.name;
 
 		if ( !wildcard && !field.isList ) {
-			add( ROW_VALUE, field, field.name, block->Find( field.name ), source );
+			add( found, ROW_VALUE, field, field.name, block->Find( field.name ), source );
 			continue;
 		}
-		add( ROW_ADD, field, field.name, -1, source );
+		add( found, ROW_ADD, field, field.name, -1, source );
+		std::vector<rowTree_t> items;
 		for ( int i = 0; i < block->values.size(); i++ ) {
 			const QString &key = block->values[ i ].key;
-			if ( used[ i ] || !( wildcard ? key.startsWith( prefix, Qt::CaseInsensitive ) : key.compare( prefix, Qt::CaseInsensitive ) == 0 ) ) {
+			if ( used[ i ] || !( wildcard ? key.startsWith( start, Qt::CaseInsensitive ) : key.compare( start, Qt::CaseInsensitive ) == 0 ) ) {
 				continue;
 			}
 			// another field can have exactly this name
@@ -290,82 +401,126 @@ void idDeclForm::FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) {
 				other |= f.name.compare( key, Qt::CaseInsensitive ) == 0 && f.name != field.name;
 			}
 			if ( !other ) {
-				add( ROW_LIST, field, key, i, source, true );
+				const int	number = items.size();
+				row_t &		item = add( items, ROW_LIST, field, key, i, source );
+				if ( !wildcard ) {
+					// they only differ in their place
+					item.name = QString( "%1." ).arg( number );
+					item.path += QString( "[%1]" ).arg( number );
+				}
 			}
 		}
 		if ( wildcard ) {
 			for ( int i = 0; i < collector.inherited.size(); i++ ) {
-				if ( collector.inherited[ i ].first.startsWith( prefix, Qt::CaseInsensitive ) && block->Find( collector.inherited[ i ].first ) < 0 ) {
+				if ( collector.inherited[ i ].first.startsWith( start, Qt::CaseInsensitive ) && block->Find( collector.inherited[ i ].first ) < 0 ) {
 					fieldInfo_t single = field;
 					single.defaultValue = collector.inherited[ i ].second;
-					add( ROW_VALUE, single, collector.inherited[ i ].first, -1, source, true );
+					add( items, ROW_VALUE, single, collector.inherited[ i ].first, -1, source );
 					collector.inherited.removeAt( i-- );
 				}
 			}
 		}
+		found.back().children = std::move( items );
+	}
+
+	// the blocks in it, also of types that aren't known
+	QStringList types = collector.blockTypes;
+	for ( const docBlock_t &child : block->blocks ) {
+		if ( !types.contains( child.type, Qt::CaseInsensitive ) ) {
+			types.append( child.type );
+		}
+	}
+	for ( const QString &type : types ) {
+		const fieldInfo_t name = idFieldCollector::TextField( type, QString() );
+
+		add( found, ROW_BLOCKS, name, type, -1, QString() );
+		std::vector<rowTree_t> items;
+		for ( int i = 0; i < (int)block->blocks.size(); i++ ) {
+			if ( block->blocks[ i ].type.compare( type, Qt::CaseInsensitive ) != 0 ) {
+				continue;
+			}
+			const int	number = items.size();
+			row_t &		item = add( items, ROW_BLOCK, name, type, -1, QString() );
+			item.block.append( i );
+			item.name = QString( "%1." ).arg( number );
+			item.path += QString( "[%1]" ).arg( number );
+			if ( IsOpen( item ) ) {
+				const row_t copy = item;
+				FindBlockRows( copy.block, copy.path + '.', items.back().children, newGroups );
+			}
+		}
+		found.back().children = std::move( items );
 	}
 
 	const auto otherGroup = [isEntityDef]( const QString &key ) { return isEntityDef && key.startsWith( "editor_", Qt::CaseInsensitive ) ? SETUP_GROUP : OTHER_GROUP; };
 	for ( int i = 0; i < block->values.size(); i++ ) {
 		if ( !used[ i ] ) {
-			const QString &key = block->values[ i ].key;
+			const QString &	key = block->values[ i ].key;
 			// it's there twice, or no field describes it
-			add( block->Find( key ) == i ? ROW_VALUE : ROW_LIST, idFieldCollector::TextField( key, QString() ), key, i, otherGroup( key ) );
+			const bool		first = block->Find( key ) == i;
+			row_t &			row = add( found, first ? ROW_VALUE : ROW_LIST, idFieldCollector::TextField( key, QString() ), key, i, otherGroup( key ) );
+			if ( !first ) {
+				row.path += QString( " (%1)" ).arg( i );
+			}
 		}
 	}
 	for ( const QPair<QString, QString> &value : collector.inherited ) {
 		if ( block->Find( value.first ) < 0 ) {
-			add( ROW_VALUE, idFieldCollector::TextField( value.first, value.second ), value.first, -1, otherGroup( value.first ) );
+			add( found, ROW_VALUE, idFieldCollector::TextField( value.first, value.second ), value.first, -1, otherGroup( value.first ) );
 		}
 	}
 	if ( isEntityDef ) {
 		group( OTHER_GROUP );
 	}
-	ArrangeRows( newRows, newGroups );
+	if ( options.sortByName ) {
+		const auto isHeader = [&newGroups, isRoot]( const rowTree_t &row ) { return isRoot && newGroups[ row.row.group ].name == HEADER_GROUP; };
+		std::stable_sort( found.begin(), found.end(), [&isHeader]( const rowTree_t &a, const rowTree_t &b ) {
+			if ( isHeader( a ) || isHeader( b ) ) {
+				return isHeader( a ) && !isHeader( b );
+			}
+			return DisplayName( a.row.key ).compare( DisplayName( b.row.key ), Qt::CaseInsensitive ) < 0;
+		} );
+	}
 }
 
 /*
 ================
 idDeclForm::ArrangeRows
 
-Puts the favorites first and sorts the rest. A list stays together
+Puts the favorites into a group of their own, which comes first
 ================
 */
-void idDeclForm::ArrangeRows( QList<row_t> &newRows, QList<group_t> &newGroups ) const {
-	QList<QList<row_t>>	parts;
-	bool				favorites = false;
+void idDeclForm::ArrangeRows( std::vector<rowTree_t> &found, QList<group_t> &newGroups ) const {
+	QList<rowTree_t *> favorites;
 
-	const auto isHeader = [&newGroups]( const QList<row_t> &part ) { return newGroups[ part.first().group ].name == HEADER_GROUP; };
+	for ( rowTree_t &row : found ) {
+		if ( newGroups[ row.row.group ].name != HEADER_GROUP && options.favorites.contains( FavoriteId( row.row ), Qt::CaseInsensitive ) ) {
+			favorites.append( &row );
+		}
+	}
+	if ( favorites.isEmpty() ) {
+		return;
+	}
+	newGroups.prepend( { FAVORITES_GROUP, NULL, NULL } );
+	for ( rowTree_t &row : found ) {
+		row.row.group = favorites.contains( &row ) ? 0 : row.row.group + 1;
+	}
+}
 
-	for ( row_t &row : newRows ) {
-		row.known = newGroups[ row.group ].name != OTHER_GROUP && newGroups[ row.group ].name != SETUP_GROUP;
-		if ( !row.inList ) {
-			parts.append( QList<row_t>() );
-			favorites |= newGroups[ row.group ].name != HEADER_GROUP && options.favorites.contains( FavoriteId( row ), Qt::CaseInsensitive );
-		}
-		parts.last().append( row );
-	}
-	if ( options.sortByName ) {
-		std::stable_sort( parts.begin(), parts.end(), [&isHeader]( const QList<row_t> &a, const QList<row_t> &b ) {
-			if ( isHeader( a ) || isHeader( b ) ) {
-				return isHeader( a ) && !isHeader( b );
-			}
-			return DisplayName( a.first().key ).compare( DisplayName( b.first().key ), Qt::CaseInsensitive ) < 0;
-		} );
-	}
-	if ( favorites ) {
-		newGroups.prepend( { FAVORITES_GROUP, NULL, NULL } );
-	}
-	newRows.clear();
-	for ( QList<row_t> &part : parts ) {
-		for ( row_t &row : part ) {
-			row.group += favorites;
-		}
-		const bool favorite = favorites && newGroups[ part.first().group ].name != HEADER_GROUP && options.favorites.contains( FavoriteId( part.first() ), Qt::CaseInsensitive );
-		for ( row_t &row : part ) {
-			row.group = favorite ? 0 : row.group;
-			newRows.append( row );
-		}
+/*
+================
+idDeclForm::AppendRows
+================
+*/
+void idDeclForm::AppendRows( const std::vector<rowTree_t> &found, int parent, int depth, int group, QList<row_t> &newRows ) const {
+	for ( const rowTree_t &tree : found ) {
+		row_t row = tree.row;
+		row.parent = parent;
+		row.depth = depth;
+		row.group = parent >= 0 ? group : row.group;
+		const int index = newRows.size();
+		newRows.append( row );
+		AppendRows( tree.children, index, depth + 1, row.group, newRows );
 	}
 }
 
@@ -377,7 +532,8 @@ idDeclForm::Rebuild
 void idDeclForm::Rebuild() {
 	rebuild = true;
 	setupAction->setChecked( options.showSetup );
-	sortAction->setChecked( options.sortByName );
+	expandAction->setChecked( options.expandChanges );
+	( options.sortByName ? sortAction : declarationAction )->setChecked( true );
 	keysAction->setChecked( options.showKeys );
 	Update();
 }
@@ -405,6 +561,10 @@ void idDeclForm::Update() {
 	QList<row_t>	newRows;
 	QList<group_t>	newGroups;
 
+	filtering = IsFiltering();
+	if ( form == NULL && options.expandChanges ) {
+		OpenBlocks( blockPath_t() );
+	}
 	FindRows( newRows, newGroups );
 
 	bool same = form != NULL && !rebuild && newRows.size() == rows.size() && newGroups.size() == groups.size();
@@ -414,6 +574,7 @@ void idDeclForm::Update() {
 	if ( same ) {
 		for ( int i = 0; i < rows.size(); i++ ) {
 			rows[ i ].index = newRows[ i ].index;
+			rows[ i ].block = newRows[ i ].block;
 			rows[ i ].field = newRows[ i ].field;
 		}
 		UpdateValues();
@@ -427,20 +588,41 @@ void idDeclForm::Update() {
 	const QWidget *	focused = QApplication::focusWidget();
 	for ( const row_t &row : rows ) {
 		if ( focused && row.line && row.line->isAncestorOf( focused ) ) {
-			focus = row.key;
+			focus = row.path;
 		}
 	}
+	const bool		first = form == NULL;
+	const QString	selectedPath = selected >= 0 ? rows[ selected ].path : QString();
+	QSet<QString>	selectionPaths;
+	for ( const int row : selection ) {
+		selectionPaths.insert( rows[ row ].path );
+	}
 	rebuild = false;
+	selected = -1;
+	selection.clear();
+	dropPlace = -1;
 	rows = newRows;
 	groups = newGroups;
+	if ( first && options.expandChanges ) {
+		ExpandChanges();
+	}
 	CreateControls();
 	UpdateValues();
 	Filter();
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( rows[ i ].path == selectedPath ) {
+			selected = i;
+		}
+		if ( selectionPaths.contains( rows[ i ].path ) ) {
+			selection.insert( i );
+		}
+	}
+	UpdateMarker();
 	scroll->widget()->layout()->activate();
 	scroll->widget()->adjustSize();
 	scroll->verticalScrollBar()->setValue( position );
 	for ( const row_t &row : rows ) {
-		if ( !focus.isEmpty() && row.key == focus && row.edit ) {
+		if ( !focus.isEmpty() && row.path == focus && row.edit ) {
 			row.edit->setFocus();
 			break;
 		}
@@ -470,7 +652,27 @@ void idDeclForm::CreateControls() {
 		}
 	}
 
-	QWidget *page = new QWidget;
+	idFormPage *formPage = new idFormPage;
+	formPage->onPaint = [this]( QPainter &painter ) { PaintPage( painter ); };
+	page = formPage;
+	removeButton = new QToolButton( page );
+	removeButton->setIcon( idEditorStyle::Icon( ICON_CLOSE ) );
+	removeButton->setToolTip( "Remove" );
+	removeButton->setAccessibleName( "Remove" );
+	removeButton->setFocusPolicy( Qt::NoFocus );
+	removeButton->hide();
+	connect( removeButton, &QToolButton::clicked, this, [this]() {
+		const int row = removeButton->property( "row" ).toInt();
+		if ( row < rows.size() && rows[ row ].IsItem() ) {
+			RemoveItems( rows[ row ].parent, ItemsFor( row ) );
+		}
+	} );
+	page->installEventFilter( this );
+	if ( options.fontSize != 100 ) {
+		QFont font = QApplication::font();
+		font.setPointSizeF( font.pointSizeF() * options.fontSize / 100.0 );
+		page->setFont( font );
+	}
 	QVBoxLayout *layout = new QVBoxLayout( page );
 	form = new idPropertyForm;
 	form->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
@@ -525,49 +727,54 @@ idDeclForm::CreateRow
 void idDeclForm::CreateRow( int index ) {
 	row_t &			row = rows[ index ];
 	const bool		inHeader = IsHeader( row );
-	const bool		plainKey = options.showKeys || groups[ row.group ].name == OTHER_GROUP || groups[ row.group ].name == SETUP_GROUP;
-	const QString	name = row.key == "spawnclass" && inHeader ? QString( "Class" ) : plainKey && !inHeader ? row.key : DisplayName( row.key );
-	const int		indent = inHeader ? 0 : NAME_INDENT + ( row.inList ? LIST_INDENT : 0 );
-	QString			tip = row.key;
+	const bool		plainKey = options.showKeys || !row.known;
+	const QString	name = !row.name.isEmpty() ? row.name : row.key == "spawnclass" && inHeader ? QString( "Class" ) : plainKey && !inHeader ? row.key : DisplayName( row.key );
+	const int		indent = inHeader ? 0 : NAME_INDENT + row.depth * LIST_INDENT;
 
 	row.line = new QWidget;
 	QHBoxLayout *layout = new QHBoxLayout( row.line );
 	layout->setContentsMargins( 0, 0, 0, 0 );
 	layout->setSpacing( 3 );
 
-	if ( row.kind == ROW_ADD ) {
+	if ( row.IsHead() ) {
 		row.count = new QToolButton;
 		row.count->setFocusPolicy( Qt::NoFocus );
 		row.count->setMinimumWidth( 40 );
-		row.count->setToolTip( "Show or hide the list" );
-		connect( row.count, &QToolButton::clicked, this, [this, index]() { Fold( QString( rows[ index ].key ) ); } );
+		row.count->setToolTip( "Shows or hides the list. Ctrl and a click change the number of items" );
+		row.count->setAccessibleName( "Number of items in " + row.key );
+		connect( row.count, &QToolButton::clicked, this, [this, index]() {
+			if ( QApplication::keyboardModifiers() & Qt::ControlModifier ) {
+				AskCount( index );
+			} else {
+				Toggle( index );
+			}
+		} );
 		layout->addWidget( row.count );
 	} else {
 		row.edit = new idValueEdit( row.field, picker );
 		row.edit->onEdited = [this, index]( const QString &value ) { Edited( index, value ); };
 		row.edit->onMenu = [this, index]( QMenu &menu ) { FillMenu( index, menu ); };
+		row.edit->onFocus = [this, index]() { SelectRow( index ); };
 	}
-	if ( row.kind != ROW_VALUE ) {
+	if ( row.IsHead() ) {
 		row.button = new QToolButton;
 		row.button->setFocusPolicy( Qt::NoFocus );
-		row.button->setAutoRaise( row.kind == ROW_LIST );
-		row.button->setIcon( idEditorStyle::Icon( row.kind == ROW_LIST ? ICON_REMOVE : ICON_ADD ) );
-		row.button->setToolTip( ( row.kind == ROW_LIST ? "Remove " : "Add " ) + row.key );
-		row.button->setAccessibleName( row.button->toolTip() );
+		row.button->setIcon( idEditorStyle::Icon( ICON_ADD ) );
+		row.button->setToolTip( "Add new element" );
+		row.button->setAccessibleName( "Add " + row.key );
 		connect( row.button, &QToolButton::clicked, this, [this, index]() { ButtonClicked( index ); } );
 	}
 
-	if ( !row.field.description.isEmpty() ) {
-		tip += "\n" + row.field.description;
-	}
+	QString tip = row.field.description.isEmpty() ? QString( "<i>No description</i>" ) : "<b>Description:</b><br>" + row.field.description.toHtmlEscaped();
+	tip += QString( "<br><br><b>Property:</b> %1 <b>Type:</b> %2" ).arg( row.key.toHtmlEscaped(), row.kind == ROW_BLOCKS ? QString( "list of blocks" ) : row.kind == ROW_BLOCK ? QString( "block" ) : ( row.kind == ROW_ADD ? "list of " : "" ) + idValueEdit::TypeName( row.field ).toHtmlEscaped() );
 	if ( !row.field.defaultValue.isEmpty() ) {
-		tip += "\nDefault: " + row.field.defaultValue;
+		tip += QString( "<br><b>Default:</b> %1" ).arg( row.field.defaultValue.toHtmlEscaped() );
 	}
 	if ( row.field.valueMin < row.field.valueMax ) {
-		tip += QString( "\nFrom %1 to %2" ).arg( row.field.valueMin ).arg( row.field.valueMax );
+		tip += QString( "<br><b>Range:</b> %1 to %2" ).arg( row.field.valueMin ).arg( row.field.valueMax );
 	}
 
-	if ( row.kind != ROW_ADD && row.field.type == EDITFIELD_BOOL ) {
+	if ( !row.IsHead() && row.field.type == EDITFIELD_BOOL ) {
 		// the box is before the name
 		row.mark = new idPropertyLabel( QString() );
 		row.mark->SetIndent( indent );
@@ -577,14 +784,14 @@ void idDeclForm::CreateRow( int index ) {
 		row.line->setMinimumHeight( search->sizeHint().height() );
 		row.label = new idPropertyLabel( name );
 		row.label->SetDotted( false );
-		row.label->onClick = [edit = row.edit]() { edit->Toggle(); };
+		row.label->onClick = [this, index]() {
+			SelectRow( index );
+			rows[ index ].edit->Toggle();
+		};
 		layout->addWidget( row.mark );
 		layout->addWidget( row.edit );
 		layout->addWidget( row.label );
 		layout->addStretch( 1 );
-		if ( row.button ) {
-			layout->addWidget( row.button );
-		}
 		form->addRow( row.line );
 	} else {
 		if ( row.edit ) {
@@ -593,7 +800,7 @@ void idDeclForm::CreateRow( int index ) {
 		if ( row.button ) {
 			layout->addWidget( row.button );
 		}
-		if ( row.kind == ROW_ADD ) {
+		if ( row.IsHead() ) {
 			layout->addStretch( 1 );
 		}
 		if ( inHeader ) {
@@ -608,11 +815,23 @@ void idDeclForm::CreateRow( int index ) {
 		}
 		row.mark = row.label;
 	}
-	if ( row.kind == ROW_ADD ) {
-		row.label->onClick = [this, index]() { Fold( QString( rows[ index ].key ) ); };
+	if ( row.IsHead() || row.kind == ROW_BLOCK ) {
+		row.label->onClick = [this, index]() {
+			const bool several = QApplication::keyboardModifiers() & ( Qt::ControlModifier | Qt::ShiftModifier );
+			SelectRow( index );
+			if ( !several ) {
+				Toggle( index );
+			}
+		};
+	} else if ( !row.label->onClick ) {
+		row.label->onClick = [this, index]() { SelectRow( index ); };
+	}
+	if ( row.IsItem() && row.parent >= 0 && CanReorder( row.parent ) ) {
+		row.label->onDrag = [this, index]( const QPoint &position ) { Drag( index, position ); };
+		row.label->onDrop = [this, index]( const QPoint &position ) { Drop( index, position ); };
 	}
 	row.label->setToolTip( tip );
-	row.mark->SetFavorite( groups[ row.group ].name == FAVORITES_GROUP && !row.inList );
+	row.mark->SetFavorite( groups[ row.group ].name == FAVORITES_GROUP && row.parent < 0 );
 
 	QList<QWidget *> parts = { row.line };
 	if ( !row.line->isAncestorOf( row.label ) ) {
@@ -621,6 +840,9 @@ void idDeclForm::CreateRow( int index ) {
 	for ( QWidget *part : parts ) {
 		part->setContextMenuPolicy( Qt::CustomContextMenu );
 		connect( part, &QWidget::customContextMenuRequested, this, [this, index, part]( const QPoint &position ) {
+			if ( !selection.contains( index ) ) {
+				SelectRow( index );
+			}
 			QMenu menu;
 			FillMenu( index, menu );
 			// an entry can delete the part
@@ -640,7 +862,22 @@ void idDeclForm::FillMenu( int rowIndex, QMenu &menu ) {
 	const QString	value = row.edit ? row.edit->Value() : QString();
 	const bool		favorite = options.favorites.contains( id, Qt::CaseInsensitive );
 
-	if ( row.kind != ROW_ADD ) {
+	if ( row.IsHead() ) {
+		const int count = ItemRows( rowIndex ).size();
+		menu.addAction( "Add New Element", this, [this, rowIndex]() { AddItem( rowIndex ); } );
+		menu.addAction( "Set Count...", this, [this, rowIndex]() { AskCount( rowIndex ); } );
+		menu.addAction( "Remove All...", this, [this, rowIndex]() { ChangeCount( rowIndex, 0 ); } )->setEnabled( count > 0 );
+	} else if ( row.IsItem() && row.parent >= 0 ) {
+		const QList<int>	items = ItemsFor( rowIndex );
+		const int			head = row.parent;
+		const int			count = ItemRows( head ).size();
+		const bool			canMove = CanReorder( head );
+		menu.addAction( "Insert Above", this, [this, head, items]() { InsertItem( head, items.first() ); } )->setEnabled( canMove );
+		menu.addAction( "Duplicate", this, [this, head, items]() { DuplicateItems( head, items ); } );
+		menu.addAction( "Move Up", this, [this, head, items]() { MoveItems( head, items, items.first() - 1 ); } )->setEnabled( canMove && items.first() > 0 );
+		menu.addAction( "Move Down", this, [this, head, items]() { MoveItems( head, items, items.last() + 2 ); } )->setEnabled( canMove && items.last() < count - 1 );
+		menu.addAction( "Remove", this, [this, head, items]() { RemoveItems( head, items ); } );
+	} else {
 		menu.addAction( row.kind == ROW_LIST ? "Remove" : "Revert to Default", this, [this, rowIndex]() { ButtonClicked( rowIndex ); } )->setEnabled( row.index >= 0 );
 	}
 	if ( row.edit && row.edit->IsAsset() ) {
@@ -653,7 +890,8 @@ void idDeclForm::FillMenu( int rowIndex, QMenu &menu ) {
 		menu.addAction( "Copy Value", this, [value]() { QApplication::clipboard()->setText( value ); } );
 	}
 	menu.addAction( "Copy Key", this, [row]() { QApplication::clipboard()->setText( row.key ); } );
-	if ( !row.inList && !IsHeader( row ) ) {
+	menu.addAction( "Copy Full Path", this, [row]() { QApplication::clipboard()->setText( row.path ); } );
+	if ( row.parent < 0 && !IsHeader( row ) ) {
 		menu.addSeparator();
 		menu.addAction( favorite ? "Remove from Favorites" : "Add to Favorites", this, [this, id, favorite]() {
 			if ( favorite ) {
@@ -677,7 +915,217 @@ void idDeclForm::SetFolded( const QString &name, bool fold ) {
 	} else {
 		folded.remove( name );
 	}
+	lastFolded = folded;
 	Filter();
+}
+
+/*
+================
+idDeclForm::FoldAll
+================
+*/
+void idDeclForm::FoldAll( bool fold ) {
+	folded.clear();
+	opened.clear();
+	if ( !fold ) {
+		OpenBlocks( blockPath_t() );
+	}
+	for ( int i = 0; fold && i < groups.size(); i++ ) {
+		if ( groups[ i ].title ) {
+			folded.insert( groups[ i ].name );
+		}
+	}
+	for ( int i = 0; fold && i < rows.size(); i++ ) {
+		if ( rows[ i ].IsHead() ) {
+			folded.insert( FoldName( rows[ i ] ) );
+		}
+	}
+	lastFolded = folded;
+	Update();
+}
+
+/*
+================
+idDeclForm::OpenBlocks
+
+All blocks in this one, and what is in them
+================
+*/
+void idDeclForm::OpenBlocks( const blockPath_t &path ) {
+	const docBlock_t *block = document.Block( path );
+
+	for ( int i = 0; block && i < (int)block->blocks.size(); i++ ) {
+		blockPath_t child = path;
+		child.append( i );
+		opened.insert( child );
+		OpenBlocks( child );
+	}
+}
+
+/*
+================
+idDeclForm::Toggle
+================
+*/
+void idDeclForm::Toggle( int rowIndex ) {
+	const row_t row = rows[ rowIndex ];
+
+	if ( row.kind != ROW_BLOCK ) {
+		Fold( FoldName( row ) );
+		return;
+	}
+	if ( !opened.remove( row.block ) ) {
+		opened.insert( row.block );
+	}
+	Update();
+}
+
+/*
+================
+idDeclForm::ExpandChanges
+================
+*/
+void idDeclForm::ExpandChanges() {
+	for ( const row_t &row : rows ) {
+		if ( row.index < 0 && row.kind != ROW_BLOCK ) {
+			continue;
+		}
+		folded.remove( groups[ row.group ].name );
+		for ( int parent = row.parent; parent >= 0; parent = rows[ parent ].parent ) {
+			folded.remove( FoldName( rows[ parent ] ) );
+		}
+	}
+}
+
+/*
+================
+idDeclForm::Select
+================
+*/
+void idDeclForm::Select( const QString &key ) {
+	const int row = FindRow( key );
+	if ( row >= 0 ) {
+		SelectRow( row );
+	}
+}
+
+/*
+================
+idDeclForm::SelectRow
+
+Ctrl and Shift select several items of the same list
+================
+*/
+void idDeclForm::SelectRow( int rowIndex ) {
+	const Qt::KeyboardModifiers	modifiers = QApplication::keyboardModifiers();
+	const bool					sameList = selected >= 0 && rows[ rowIndex ].IsItem() && rows[ rowIndex ].parent >= 0 && rows[ rowIndex ].parent == rows[ selected ].parent && rows[ selected ].IsItem();
+
+	if ( sameList && ( modifiers & Qt::ShiftModifier ) ) {
+		selection.clear();
+		for ( const int item : ItemRows( rows[ rowIndex ].parent ) ) {
+			if ( item >= qMin( selected, rowIndex ) && item <= qMax( selected, rowIndex ) ) {
+				selection.insert( item );
+			}
+		}
+		// the first one stays, so that another click changes the range
+	} else if ( sameList && ( modifiers & Qt::ControlModifier ) ) {
+		if ( selection.size() > 1 && selection.contains( rowIndex ) ) {
+			selection.remove( rowIndex );
+			selected = *selection.constBegin();
+		} else {
+			selection.insert( rowIndex );
+			selected = rowIndex;
+		}
+	} else {
+		selection = { rowIndex };
+		selected = rowIndex;
+	}
+	UpdateMarker();
+	if ( onSelect ) {
+		onSelect( rows[ selected ].key, rows[ selected ].path );
+	}
+}
+
+/*
+================
+idDeclForm::RowArea
+
+The place of the name and the value on the page
+================
+*/
+QRect idDeclForm::RowArea( int rowIndex ) const {
+	const row_t &	row = rows[ rowIndex ];
+	const int		start = NAME_INDENT - 4 + row.depth * LIST_INDENT;
+	QRect			area = row.line->geometry();
+
+	if ( row.line->isAncestorOf( row.label ) ) {
+		area.setLeft( area.left() + start );
+	} else {
+		area |= row.label->geometry().adjusted( start, 0, 0, 0 );
+	}
+	return area.adjusted( 0, -1, 2, 1 );
+}
+
+/*
+================
+idDeclForm::UpdateMarker
+================
+*/
+void idDeclForm::UpdateMarker() {
+	if ( !page ) {
+		return;
+	}
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( !IsHeader( rows[ i ] ) ) {
+			rows[ i ].label->SetSelected( selection.contains( i ) );
+		}
+	}
+	const bool removable = selected >= 0 && dropPlace < 0 && rows[ selected ].IsItem() && rows[ selected ].parent >= 0 && form->isRowVisible( rows[ selected ].line );
+	removeButton->setVisible( removable );
+	if ( removable ) {
+		const QRect area = RowArea( selected );
+		removeButton->setProperty( "row", selected );
+		// the arrow of a block stays free
+		const int arrow = rows[ selected ].kind == ROW_BLOCK ? 12 : 0;
+		removeButton->setGeometry( area.left() - area.height() - 1 - arrow, area.top(), area.height(), area.height() );
+		removeButton->raise();
+	}
+	page->update();
+}
+
+/*
+================
+idDeclForm::PaintPage
+
+The color behind the selected rows, and the line where a dragged item goes
+================
+*/
+void idDeclForm::PaintPage( QPainter &painter ) {
+	painter.setRenderHint( QPainter::Antialiasing );
+	painter.setPen( Qt::NoPen );
+	painter.setBrush( idEditorStyle::Color( COLOR_ACCENT ) );
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( selection.contains( i ) && !IsHeader( rows[ i ] ) && form->isRowVisible( rows[ i ].line ) ) {
+			painter.drawRoundedRect( RowArea( i ), 3, 3 );
+		}
+	}
+	if ( dropPlace >= 0 ) {
+		painter.setRenderHint( QPainter::Antialiasing, false );
+		painter.fillRect( QRect( NAME_INDENT, dropLine - 1, page->width() - NAME_INDENT, 3 ), idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
+	}
+}
+
+/*
+================
+idDeclForm::eventFilter
+================
+*/
+bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
+	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
+		// after the rows have their new places
+		QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
+	}
+	return QWidget::eventFilter( object, event );
 }
 
 /*
@@ -700,52 +1148,54 @@ idDeclForm::UpdateValues
 ================
 */
 void idDeclForm::UpdateValues() {
-	const docBlock_t *	block = document.Block( path );
-	QList<bool>			groupSet( groups.size(), false );
-	row_t *				list = NULL;
-	int					count = 0;
-	bool				listSet = false;
+	QList<bool>	groupSet( groups.size(), false );
+	QList<bool>	rowSet( rows.size(), false );
+	QList<int>	counts( rows.size(), 0 );
 
-	if ( !block ) {
-		return;
-	}
-	const auto endList = [&]() {
-		if ( list ) {
-			list->count->setText( QString::number( count ) );
-			list->label->SetModified( listSet );
-			list = NULL;
+	// what is in a row comes after it, so everything is known when it's reached from the end
+	for ( int i = rows.size() - 1; i >= 0; i-- ) {
+		row_t &				row = rows[ i ];
+		const docBlock_t *	block = document.Block( row.block );
+		const bool			set = rowSet[ i ] || row.index >= 0 || row.kind == ROW_BLOCK;
+
+		if ( !block ) {
+			return;
 		}
-	};
-	for ( row_t &row : rows ) {
-		if ( !row.inList ) {
-			endList();
+		if ( row.IsHead() ) {
+			row.count->setText( QString::number( counts[ i ] ) );
+		} else {
+			QString value = row.kind == ROW_BLOCK ? block->name : row.index >= 0 ? block->values[ row.index ].value : row.field.defaultValue;
+			if ( row.index >= 0 && value.isEmpty() && row.field.type == EDITFIELD_BOOL ) {
+				value = "1";
+			}
+			row.edit->SetValue( value );
 		}
-		if ( row.kind == ROW_ADD ) {
-			list = &row;
-			count = 0;
-			listSet = false;
-			continue;
-		}
-		const bool set = row.index >= 0;
-		QString value = set ? block->values[ row.index ].value : row.field.defaultValue;
-		if ( set && value.isEmpty() && row.field.type == EDITFIELD_BOOL ) {
-			value = "1";
-		}
-		row.edit->SetValue( value );
 		if ( !IsHeader( row ) ) {
-			row.edit->SetModified( set );
 			row.label->SetModified( set );
+			if ( row.edit ) {
+				row.edit->SetModified( set );
+			}
 		}
-		count++;
-		listSet |= set;
 		groupSet[ row.group ] = groupSet[ row.group ] || set;
+		if ( row.parent >= 0 ) {
+			rowSet[ row.parent ] = rowSet[ row.parent ] || set;
+			counts[ row.parent ]++;
+		}
 	}
-	endList();
 	for ( int i = 0; i < groups.size(); i++ ) {
 		if ( groups[ i ].title ) {
 			groups[ i ].title->SetModified( groupSet[ i ] );
 		}
 	}
+}
+
+/*
+================
+idDeclForm::IsFiltering
+================
+*/
+bool idDeclForm::IsFiltering() const {
+	return !search->text().trimmed().isEmpty() || changedAction->isChecked() || favoritesAction->isChecked();
 }
 
 /*
@@ -756,51 +1206,53 @@ idDeclForm::Filter
 void idDeclForm::Filter() {
 	const QStringList	words = search->text().split( ' ', Qt::SkipEmptyParts );
 	const bool			onlySet = changedAction->isChecked();
-	const bool			everything = words.isEmpty() && !onlySet;
+	const bool			onlyFavorites = favoritesAction->isChecked();
+	const bool			everything = !IsFiltering();
 	QList<bool>			used( groups.size(), false );
-	QList<bool>			matches;
+	QList<bool>			matches( rows.size(), false );
+	QList<bool>			open( rows.size(), true );
 
 	if ( !form ) {
 		return;
 	}
-	for ( const row_t &row : rows ) {
-		const QString	names = row.key + ' ' + DisplayName( row.key ) + ' ' + row.field.description;
-		bool			match = !onlySet || row.index >= 0;
+	if ( everything == filtering ) {
+		// closed blocks have to be searched too
+		Update();
+		return;
+	}
+	for ( int i = rows.size() - 1; i >= 0; i-- ) {
+		const row_t &	row = rows[ i ];
+		const QString	names = row.key + ' ' + DisplayName( row.key ) + ' ' + row.field.description + ' ' + ( row.kind == ROW_BLOCK ? row.edit->Value() : QString() );
+		const bool		set = row.index >= 0 || row.kind == ROW_BLOCK;
+		bool			match = !onlySet || set;
 		for ( const QString &word : words ) {
 			match &= names.contains( word, Qt::CaseInsensitive );
 		}
 		// what the decl sets itself is never hidden without being asked for
-		match &= options.showSetup || row.index >= 0 || groups[ row.group ].name != SETUP_GROUP;
-		matches.append( match );
+		match &= options.showSetup || set || groups[ row.group ].name != SETUP_GROUP;
+		match &= !onlyFavorites || groups[ row.group ].name == FAVORITES_GROUP;
+		// the list and the block stay with what is found in them
+		matches[ i ] = matches[ i ] || match;
+		if ( row.parent >= 0 && matches[ i ] ) {
+			matches[ row.parent ] = true;
+		}
 	}
 	for ( int i = 0; i < rows.size(); i++ ) {
 		const row_t &row = rows[ i ];
 		if ( IsHeader( row ) ) {
 			continue;
 		}
-		const QString &	group = groups[ row.group ].name;
-		bool			visible = matches[ i ];
-		if ( row.kind == ROW_ADD ) {
-			// the name of a list stays with what is found in it
-			int children = 0;
-			for ( int j = i + 1; j < rows.size() && rows[ j ].inList; j++ ) {
-				visible |= matches[ j ];
-				children++;
-			}
-			row.label->SetArrow( children > 0, !folded.contains( row.key ) || !everything );
-			row.count->setEnabled( children > 0 );
+		const bool hasItems = i + 1 < rows.size() && rows[ i + 1 ].parent == i;
+		if ( row.IsHead() ) {
+			row.label->SetArrow( hasItems, IsOpen( row ) );
+			row.count->setEnabled( hasItems );
+		} else if ( row.kind == ROW_BLOCK ) {
+			row.label->SetArrow( true, IsOpen( row ) );
 		}
-		used[ row.group ] = used[ row.group ] || visible;
-		if ( everything ) {
-			visible &= !folded.contains( group );
-			for ( int j = i; j >= 0 && row.inList; j-- ) {
-				if ( rows[ j ].kind == ROW_ADD ) {
-					visible &= !folded.contains( rows[ j ].key );
-					break;
-				}
-			}
-		}
-		form->setRowVisible( row.line, visible );
+		used[ row.group ] = used[ row.group ] || matches[ i ];
+		open[ i ] = row.parent >= 0 ? open[ row.parent ] && IsOpen( rows[ row.parent ] ) : !everything || !folded.contains( groups[ row.group ].name );
+		row.label->SetFound( words );
+		form->setRowVisible( row.line, matches[ i ] && open[ i ] );
 	}
 	for ( int i = 0; i < groups.size(); i++ ) {
 		const bool open = !everything || !folded.contains( groups[ i ].name );
@@ -825,12 +1277,14 @@ void idDeclForm::Edited( int rowIndex, const QString &value ) {
 	// nothing is what it already is without the key
 	const bool reset = value.isEmpty() && row.field.defaultValue.isEmpty() && row.kind == ROW_VALUE && row.known;
 
-	if ( reset ) {
-		document.RemoveValue( path, row.index );
+	if ( row.kind == ROW_BLOCK ) {
+		document.RenameBlock( row.block, value.trimmed() );
+	} else if ( reset ) {
+		document.RemoveValue( row.block, row.index );
 	} else if ( row.index >= 0 ) {
-		document.SetValue( path, row.index, value );
+		document.SetValue( row.block, row.index, value );
 	} else {
-		document.AddValue( path, row.key, value );
+		document.AddValue( row.block, row.key, value );
 	}
 }
 
@@ -840,32 +1294,436 @@ idDeclForm::ButtonClicked
 ================
 */
 void idDeclForm::ButtonClicked( int rowIndex ) {
-	const row_t			row = rows[ rowIndex ];
-	const docBlock_t *	block = document.Block( path );
+	const row_t row = rows[ rowIndex ];
 
-	if ( row.kind != ROW_ADD ) {
-		document.RemoveValue( path, row.index );
-		return;
+	if ( row.IsHead() ) {
+		AddItem( rowIndex );
+	} else if ( row.IsItem() && row.parent >= 0 ) {
+		RemoveItems( row.parent, { (int)ItemRows( row.parent ).indexOf( rowIndex ) } );
+	} else {
+		document.RemoveValue( row.block, row.index );
 	}
-	QString key = row.key;
-	if ( key.endsWith( '*' ) ) {
-		// target, target1, target2: the first one that is free
-		key.chop( 1 );
-		const QString prefix = key;
-		for ( int i = 1; block->Find( key ) >= 0; i++ ) {
-			key = prefix + QString::number( i );
+}
+
+/*
+================
+idDeclForm::FindRow
+
+By the path, or else the first one with this key
+================
+*/
+int idDeclForm::FindRow( const QString &key ) const {
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( rows[ i ].path.compare( key, Qt::CaseInsensitive ) == 0 ) {
+			return i;
 		}
 	}
-	folded.remove( row.key );
-	document.AddValue( path, key, row.field.defaultValue );
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( rows[ i ].key.compare( key, Qt::CaseInsensitive ) == 0 ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/*
+================
+idDeclForm::ItemRows
+================
+*/
+QList<int> idDeclForm::ItemRows( int head ) const {
+	QList<int> items;
+
+	for ( int i = head + 1; i < rows.size() && rows[ i ].depth > rows[ head ].depth; i++ ) {
+		if ( rows[ i ].parent == head ) {
+			items.append( i );
+		}
+	}
+	return items;
+}
+
+/*
+================
+idDeclForm::ItemsFor
+
+All that are selected if this one is, otherwise only this one
+================
+*/
+QList<int> idDeclForm::ItemsFor( int rowIndex ) const {
+	const QList<int>	all = ItemRows( rows[ rowIndex ].parent );
+	QList<int>			items;
+
+	for ( int i = 0; i < all.size(); i++ ) {
+		if ( all[ i ] == rowIndex || ( selection.contains( rowIndex ) && selection.contains( all[ i ] ) ) ) {
+			items.append( i );
+		}
+	}
+	return items;
+}
+
+/*
+================
+idDeclForm::CanReorder
+
+Keys like target, target1 and target2 are only numbered, but others with the same start have a meaning
+================
+*/
+bool idDeclForm::CanReorder( int head ) const {
+	const row_t &	list = rows[ head ];
+	const QString	start = list.key.endsWith( '*' ) ? list.key.chopped( 1 ) : list.key;
+
+	for ( const int item : ItemRows( head ) ) {
+		const QString number = rows[ item ].key.mid( start.size() );
+		if ( !rows[ item ].IsItem() || std::any_of( number.begin(), number.end(), []( QChar c ) { return !c.isDigit(); } ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
+idDeclForm::ChangeOpened
+================
+*/
+void idDeclForm::ChangeOpened( const blockPath_t &parent, const std::function<int( int )> &newPlace ) {
+	QSet<blockPath_t> changed;
+
+	for ( blockPath_t path : opened ) {
+		if ( path.size() > parent.size() && path.mid( 0, parent.size() ) == parent ) {
+			path[ parent.size() ] = newPlace( path[ parent.size() ] );
+			if ( path[ parent.size() ] < 0 ) {
+				continue;
+			}
+		}
+		changed.insert( path );
+	}
+	opened = changed;
+}
+
+/*
+================
+idDeclForm::AddItem
+================
+*/
+void idDeclForm::AddItem( int head ) {
+	const row_t			row = rows[ head ];
+	const docBlock_t *	block = document.Block( row.block );
+
+	folded.remove( FoldName( row ) );
+	lastFolded = folded;
+	if ( row.kind == ROW_BLOCKS ) {
+		blockPath_t added = row.block;
+		added.append( block->blocks.size() );
+		opened.insert( added );
+		document.AddBlock( row.block, row.key, QString() );
+	} else {
+		QString key = row.key;
+		if ( key.endsWith( '*' ) ) {
+			// target, target1, target2: the first one that is free
+			key.chop( 1 );
+			const QString start = key;
+			for ( int i = 1; block->Find( key ) >= 0; i++ ) {
+				key = start + QString::number( i );
+			}
+		}
+		document.AddValue( row.block, key, row.field.defaultValue );
+	}
 
 	// the new one is where the user goes on
-	for ( int i = rows.size() - 1; i >= 0; i-- ) {
-		if ( rows[ i ].key == key && rows[ i ].edit ) {
-			rows[ i ].edit->setFocus();
+	const int			now = FindRow( row.path );
+	const QList<int>	items = now >= 0 ? ItemRows( now ) : QList<int>();
+	for ( int i = items.size() - 1; i >= 0; i-- ) {
+		if ( rows[ items[ i ] ].IsItem() ) {
+			rows[ items[ i ] ].edit->setFocus();
 			break;
 		}
 	}
+}
+
+/*
+================
+idDeclForm::InsertItem
+================
+*/
+void idDeclForm::InsertItem( int head, int before ) {
+	const QString path = rows[ head ].path;
+
+	document.undo.beginMacro( "Insert " + rows[ head ].key );
+	AddItem( head );
+	const int now = FindRow( path );
+	MoveItems( now, { (int)ItemRows( now ).size() - 1 }, before );
+	document.undo.endMacro();
+}
+
+/*
+================
+idDeclForm::DuplicateItems
+
+Each copy comes after what it was made from
+================
+*/
+void idDeclForm::DuplicateItems( int head, const QList<int> &items ) {
+	const row_t row = rows[ head ];
+
+	document.undo.beginMacro( "Duplicate " + row.key );
+	for ( int i = items.size() - 1; i >= 0; i-- ) {
+		const int	now = FindRow( row.path );
+		const row_t	item = rows[ ItemRows( now )[ items[ i ] ] ];
+		if ( row.kind == ROW_BLOCKS ) {
+			const int place = item.block.last();
+			ChangeOpened( row.block, [place]( int other ) { return other > place ? other + 1 : other; } );
+			document.DuplicateBlock( item.block );
+			continue;
+		}
+		const bool	canMove = CanReorder( now );
+		const QString value = item.edit->Value();
+		AddItem( now );
+		const int	added = FindRow( row.path );
+		const int	last = ItemRows( added ).size() - 1;
+		if ( canMove ) {
+			const row_t copy = rows[ ItemRows( added )[ last ] ];
+			document.SetValue( copy.block, copy.index, value );
+			MoveItems( FindRow( row.path ), { last }, items[ i ] + 1 );
+		} else if ( const docBlock_t *block = document.Block( row.block ) ) {
+			// it can be anywhere in the list, but it's the last one of these keys in the text
+			for ( int j = block->values.size() - 1; j >= 0; j-- ) {
+				if ( block->values[ j ].value == row.field.defaultValue && block->values[ j ].key.startsWith( row.key.chopped( 1 ), Qt::CaseInsensitive ) ) {
+					document.SetValue( row.block, j, value );
+					break;
+				}
+			}
+		}
+	}
+	document.undo.endMacro();
+}
+
+/*
+================
+idDeclForm::RemoveItems
+================
+*/
+void idDeclForm::RemoveItems( int head, const QList<int> &items ) {
+	const QList<int>	all = ItemRows( head );
+	QList<row_t>		removed;
+
+	for ( const int item : items ) {
+		if ( rows[ all[ item ] ].IsItem() ) {
+			removed.append( rows[ all[ item ] ] );
+		}
+	}
+	if ( removed.isEmpty() ) {
+		return;
+	}
+	selection.clear();
+	selected = -1;
+	document.undo.beginMacro( "Remove " + rows[ head ].key );
+	// from the end, so that the places of the others stay the same
+	for ( int i = removed.size() - 1; i >= 0; i-- ) {
+		const row_t &item = removed[ i ];
+		if ( item.kind == ROW_BLOCK ) {
+			const int place = item.block.last();
+			ChangeOpened( item.block.mid( 0, item.block.size() - 1 ), [place]( int other ) { return other == place ? -1 : other > place ? other - 1 : other; } );
+			document.RemoveBlock( item.block );
+		} else {
+			document.RemoveValue( item.block, item.index );
+		}
+	}
+	document.undo.endMacro();
+	UpdateMarker();
+}
+
+/*
+================
+idDeclForm::MoveItems
+
+The place is one of the list as it is now, with the items still in it
+================
+*/
+void idDeclForm::MoveItems( int head, const QList<int> &items, int before ) {
+	const row_t			row = rows[ head ];
+	const QList<int>	all = ItemRows( head );
+	QList<int>			places;
+	QList<int>			order;
+	QList<int>			moved;
+
+	for ( int i = 0; i <= all.size(); i++ ) {
+		if ( i == qBound( 0, before, (int)all.size() ) ) {
+			for ( const int item : items ) {
+				moved.append( order.size() );
+				order.append( item );
+			}
+		}
+		if ( i < all.size() ) {
+			places.append( row.kind == ROW_BLOCKS ? rows[ all[ i ] ].block.last() : rows[ all[ i ] ].index );
+			if ( !items.contains( i ) ) {
+				order.append( i );
+			}
+		}
+	}
+	if ( std::is_sorted( order.begin(), order.end() ) || !CanReorder( head ) ) {
+		return;
+	}
+	if ( row.kind == ROW_BLOCKS ) {
+		ChangeOpened( row.block, [&]( int place ) {
+			const int number = places.indexOf( place );
+			return number < 0 ? place : places[ order.indexOf( number ) ];
+		} );
+		document.ReorderBlocks( row.block, places, order );
+	} else {
+		document.ReorderValues( row.block, places, order );
+	}
+	SelectItems( row.path, moved );
+}
+
+/*
+================
+idDeclForm::MoveItems
+================
+*/
+void idDeclForm::MoveItems( const QString &list, const QList<int> &items, int before ) {
+	const int head = FindRow( list );
+	if ( head >= 0 && rows[ head ].IsHead() ) {
+		MoveItems( head, items, before );
+	}
+}
+
+/*
+================
+idDeclForm::SelectItems
+================
+*/
+void idDeclForm::SelectItems( const QString &list, const QList<int> &items ) {
+	const int head = FindRow( list );
+	if ( head < 0 ) {
+		return;
+	}
+	const QList<int> all = ItemRows( head );
+	selection.clear();
+	for ( const int item : items ) {
+		if ( item < all.size() ) {
+			selection.insert( all[ item ] );
+			selected = all[ item ];
+		}
+	}
+	UpdateMarker();
+	if ( onSelect && !selection.isEmpty() ) {
+		onSelect( rows[ selected ].key, rows[ selected ].path );
+	}
+}
+
+/*
+================
+idDeclForm::ChangeCount
+================
+*/
+void idDeclForm::ChangeCount( int head, int count ) {
+	const row_t			row = rows[ head ];
+	const QList<int>	all = ItemRows( head );
+	QList<int>			own;
+
+	for ( int i = 0; i < all.size(); i++ ) {
+		// inherited ones can't be removed here
+		if ( rows[ all[ i ] ].IsItem() ) {
+			own.append( i );
+		}
+	}
+	const int fewer = qMin( all.size() - count, own.size() );
+	if ( fewer > 0 ) {
+		if ( count > 0 || ask( QString( "Remove all items of %1?" ).arg( DisplayName( row.key ) ) ) ) {
+			RemoveItems( head, own.mid( own.size() - fewer ) );
+		}
+		return;
+	}
+	if ( count > all.size() ) {
+		document.undo.beginMacro( "Add " + row.key );
+		for ( int i = all.size(); i < count; i++ ) {
+			AddItem( FindRow( row.path ) );
+		}
+		document.undo.endMacro();
+	}
+}
+
+/*
+================
+idDeclForm::SetCount
+================
+*/
+void idDeclForm::SetCount( const QString &list, int count ) {
+	const int head = FindRow( list );
+	if ( head >= 0 && rows[ head ].IsHead() ) {
+		ChangeCount( head, count );
+	}
+}
+
+/*
+================
+idDeclForm::AskCount
+================
+*/
+void idDeclForm::AskCount( int head ) {
+	const QString	path = rows[ head ].path;
+	bool			accepted = false;
+	const int		count = QInputDialog::getInt( window(), "Decl Editor", QString( "Number of items in %1" ).arg( DisplayName( rows[ head ].key ) ), ItemRows( head ).size(), 0, 256, 1, &accepted );
+
+	if ( accepted ) {
+		SetCount( path, count );
+	}
+}
+
+/*
+================
+idDeclForm::Drag
+
+Finds the place between two items that is the closest to the mouse
+================
+*/
+void idDeclForm::Drag( int rowIndex, const QPoint &position ) {
+	const QList<int>	all = ItemRows( rows[ rowIndex ].parent );
+	const int			y = page->mapFromGlobal( position ).y();
+	int					bottom = 0;
+
+	if ( !selection.contains( rowIndex ) ) {
+		selection = { rowIndex };
+		selected = rowIndex;
+	}
+	dropPlace = -1;
+	for ( int i = 0; i <= all.size(); i++ ) {
+		if ( i == all.size() ) {
+			// after everything in the last one
+			for ( int j = all.last(); j < rows.size() && ( j == all.last() || rows[ j ].depth > rows[ all.last() ].depth ); j++ ) {
+				if ( form->isRowVisible( rows[ j ].line ) ) {
+					bottom = RowArea( j ).bottom() + 2;
+				}
+			}
+		} else if ( !form->isRowVisible( rows[ all[ i ] ].line ) ) {
+			continue;
+		}
+		const int line = i < all.size() ? RowArea( all[ i ] ).top() - 2 : bottom;
+		if ( dropPlace < 0 || qAbs( line - y ) < qAbs( dropLine - y ) ) {
+			dropPlace = i;
+			dropLine = line;
+		}
+	}
+	scroll->ensureVisible( scroll->horizontalScrollBar()->value(), y, 0, 24 );
+	UpdateMarker();
+}
+
+/*
+================
+idDeclForm::Drop
+================
+*/
+void idDeclForm::Drop( int rowIndex, const QPoint &position ) {
+	const int	place = dropPlace;
+	const QRect	view( scroll->viewport()->mapToGlobal( QPoint( 0, 0 ) ), scroll->viewport()->size() );
+
+	dropPlace = -1;
+	// far away from the list means that it was a mistake
+	if ( place >= 0 && view.adjusted( 0, -40, 0, 40 ).contains( position ) ) {
+		MoveItems( rows[ rowIndex ].parent, ItemsFor( rowIndex ), place );
+	}
+	UpdateMarker();
 }
 
 /*
@@ -874,13 +1732,13 @@ idDeclForm::AddKey
 ================
 */
 void idDeclForm::AddKey( const QString &key ) {
-	const docBlock_t *block = document.Block( path );
+	const docBlock_t *block = document.Block( blockPath_t() );
 
 	if ( key.isEmpty() || !block || key.contains( '"' ) || key.contains( '{' ) || key.contains( '}' ) ) {
 		return;
 	}
 	if ( block->Find( key ) < 0 ) {
-		document.AddValue( path, key, QString() );
+		document.AddValue( blockPath_t(), key, QString() );
 	}
 	if ( idValueEdit *edit = FindEdit( key ) ) {
 		edit->setFocus();
@@ -893,6 +1751,10 @@ idDeclForm::FindEdit
 ================
 */
 idValueEdit *idDeclForm::FindEdit( const QString &key, int number ) const {
+	const int found = FindRow( key );
+	if ( found >= 0 && rows[ found ].edit && rows[ found ].path.compare( key, Qt::CaseInsensitive ) == 0 && number == 0 ) {
+		return rows[ found ].edit;
+	}
 	for ( const row_t &row : rows ) {
 		if ( row.edit && row.key.compare( key, Qt::CaseInsensitive ) == 0 && number-- == 0 ) {
 			return row.edit;
@@ -924,7 +1786,7 @@ int idDeclForm::NumVisible() const {
 	int count = 0;
 
 	for ( const row_t &row : rows ) {
-		count += row.edit && !IsHeader( row ) && form->isRowVisible( row.line );
+		count += row.edit && row.kind != ROW_BLOCK && !IsHeader( row ) && form->isRowVisible( row.line );
 	}
 	return count;
 }
@@ -938,7 +1800,7 @@ The same as the button beside a value in a list, or as reverting it
 */
 void idDeclForm::Reset( const QString &key ) {
 	for ( int i = 0; i < rows.size(); i++ ) {
-		if ( rows[ i ].key.compare( key, Qt::CaseInsensitive ) == 0 && ( rows[ i ].index >= 0 || rows[ i ].kind == ROW_ADD ) ) {
+		if ( rows[ i ].key.compare( key, Qt::CaseInsensitive ) == 0 && ( rows[ i ].index >= 0 || rows[ i ].IsHead() ) ) {
 			ButtonClicked( i );
 			return;
 		}
@@ -951,10 +1813,8 @@ idDeclForm::ClickMenu
 ================
 */
 bool idDeclForm::ClickMenu( const QString &key, const QString &entry ) {
-	for ( int i = 0; i < rows.size(); i++ ) {
-		if ( rows[ i ].key.compare( key, Qt::CaseInsensitive ) != 0 ) {
-			continue;
-		}
+	const int i = FindRow( key );
+	if ( i >= 0 ) {
 		QMenu menu;
 		FillMenu( i, menu );
 		for ( QAction *action : menu.actions() ) {
@@ -963,7 +1823,6 @@ bool idDeclForm::ClickMenu( const QString &key, const QString &entry ) {
 				return true;
 			}
 		}
-		return false;
 	}
 	return false;
 }
@@ -979,7 +1838,7 @@ QStringList idDeclForm::VisibleKeys() const {
 	for ( int i = 0; i < groups.size(); i++ ) {
 		for ( const row_t &row : rows ) {
 			if ( row.group == i && !IsHeader( row ) && form->isRowVisible( row.line ) ) {
-				keys.append( row.key );
+				keys.append( row.path );
 			}
 		}
 	}
@@ -992,5 +1851,20 @@ idDeclForm::Fold
 ================
 */
 void idDeclForm::Fold( const QString &name ) {
+	const int row = FindRow( name );
+	if ( row >= 0 && rows[ row ].kind == ROW_BLOCK && rows[ row ].path.compare( name, Qt::CaseInsensitive ) == 0 ) {
+		Toggle( row );
+		return;
+	}
 	SetFolded( name, !folded.contains( name ) );
+}
+
+/*
+================
+idDeclForm::FindLabel
+================
+*/
+idPropertyLabel *idDeclForm::FindLabel( const QString &key ) const {
+	const int row = FindRow( key );
+	return row >= 0 ? rows[ row ].label : NULL;
 }

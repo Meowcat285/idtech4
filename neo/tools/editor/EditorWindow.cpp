@@ -107,7 +107,7 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 			menu.addAction( idEditorStyle::Icon( ICON_PLAY ), "Play This Map", this, [this, map]() { Play( map ); } )->setEnabled( playAction->isEnabled() );
 		} else if ( asset.kind == ASSET_DECL ) {
 			menu.addAction( "Duplicate...", this, [this, asset]() {
-				decls->CreateWithDialog( asset.type, &asset );
+				decls->CreateWithDialog( QString(), &asset );
 				ShowDecls();
 			} );
 		}
@@ -116,7 +116,14 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 		menu.addAction( "Rename...", this, [this, asset]() { RenameAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
 		menu.addAction( "Delete...", this, [this, asset]() { DeleteAsset( asset ); } )->setEnabled( idAssetReferences::CanChange( asset ) );
 	};
+	browser->onFolderMenu = [this]( QMenu &menu ) {
+		menu.addAction( idEditorStyle::Icon( ICON_NEW ), "New Decl...", this, [this]() {
+			decls->CreateWithDialog( browser->ProjectFolder(), NULL );
+			ShowDecls();
+		} );
+	};
 	runDialog = []( idAssetDialog &dialog ) { return dialog.exec(); };
+	runPicker = []( idAssetPickDialog &dialog ) { return dialog.exec(); };
 	decls->onChanged = [this]() { UpdateActions(); };
 	decls->onSaved = [this]() { Refresh(); };
 	UpdateActions();
@@ -154,8 +161,7 @@ idEditorWindow::CreateMenus
 void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *consoleDock ) {
 	QMenu *file = menuBar()->addMenu( "&File" );
 	file->addAction( idEditorStyle::Icon( ICON_NEW ), "&New Decl...", QKeySequence::New, this, [this]() {
-		const asset_t *selected = browser->Selected();
-		decls->CreateWithDialog( selected && selected->kind == ASSET_DECL ? selected->type : QString(), NULL );
+		decls->CreateWithDialog( browser->ProjectFolder(), NULL );
 		ShowDecls();
 	} );
 	QAction *open = file->addAction( idEditorStyle::Icon( ICON_OPEN ), "&Open Project...", QKeySequence::Open, this, [this]() { OpenProject(); } );
@@ -510,32 +516,31 @@ void idEditorWindow::ShowAssetFile( const fieldInfo_t &field, const QString &val
 
 /*
 ================
-idEditorWindow::BrowseAssets
-
-With the type of the current value if there are several, and otherwise the first one that the project has
+idEditorWindow::ChooseAsset
 ================
 */
-void idEditorWindow::BrowseAssets( const fieldInfo_t &field, const QString &value ) {
-	const asset_t *best = NULL;
+QString idEditorWindow::ChooseAsset( const fieldInfo_t &field, const QString &value ) {
+	const auto	fits = [&field]( const asset_t &asset ) { return !AssetValue( field, asset ).isEmpty(); };
+	QString		current;
 
-	for ( int i = 0; i < assets.Num(); i++ ) {
-		const QString found = AssetValue( field, assets[ i ] );
-		if ( found.isEmpty() ) {
-			continue;
-		}
-		if ( found.compare( value, Qt::CaseInsensitive ) == 0 ) {
-			browser->ShowType( assets[ i ].type, assets[ i ].Key() );
-			return;
-		}
-		if ( !best || ( best->root != ROOT_PROJECT && assets[ i ].root == ROOT_PROJECT ) ) {
-			best = &assets[ i ];
+	for ( int i = 0; i < assets.Num() && !value.isEmpty(); i++ ) {
+		if ( AssetValue( field, assets[ i ] ).compare( value, Qt::CaseInsensitive ) == 0 ) {
+			current = assets[ i ].Key();
+			break;
 		}
 	}
-	if ( best ) {
-		browser->ShowType( QString( best->type ), QString() );
-		statusBar()->showMessage( "Select an asset, then click the arrow beside the field", 8000 );
-	} else {
-		statusBar()->showMessage( "The project has no asset that fits", 8000 );
+	idAssetPickDialog dialog( "Choose " + idValueEdit::TypeName( field ), assets, fits, QString::fromUtf8( editorEngine->GetProjectName() ), current, this );
+	return runPicker( dialog ) == QDialog::Accepted && dialog.Selected() ? AssetValue( field, *dialog.Selected() ) : QString();
+}
+
+/*
+================
+idEditorWindow::EditAsset
+================
+*/
+void idEditorWindow::EditAsset( const fieldInfo_t &field, const QString &value ) {
+	if ( const asset_t *asset = FindAsset( field, value ) ) {
+		OpenAsset( asset_t( *asset ) );
 	}
 }
 
