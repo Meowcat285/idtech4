@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 module interaction;
 
 import common;
+import shadow;
 
 [[vk::binding( 0, 1 )]]
 Texture2D<float4>				bumpMap : register( t0, space1 );
@@ -63,6 +64,8 @@ struct interpolated_t {
 	float2						diffuseCoord : TEXCOORD4;
 	float2						specularCoord : TEXCOORD5;
 	float4						color : COLOR;
+	float3						worldPosition : TEXCOORD6;
+	float3						worldNormal : TEXCOORD7;
 	nointerpolation uint		draw : DRAW;
 };
 
@@ -93,6 +96,8 @@ interpolated_t InteractionVertex( vertex_t input ) {
 	output.diffuseCoord = TexCoord( input.texCoord, parms.diffuseMatrix );
 	output.specularCoord = TexCoord( input.texCoord, parms.specularMatrix );
 	output.color = VertexColor( input.color, parms.vertexColor );
+	output.worldPosition = float3( dot( position, parms.modelMatrix[0] ), dot( position, parms.modelMatrix[1] ), dot( position, parms.modelMatrix[2] ) );
+	output.worldNormal = float3( dot( input.normal, parms.modelMatrix[0].xyz ), dot( input.normal, parms.modelMatrix[1].xyz ), dot( input.normal, parms.modelMatrix[2].xyz ) );
 	output.draw = input.draw;
 	return output;
 }
@@ -108,6 +113,7 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	var light = lightProjection.Sample( projectionSampler, input.lightCoord.xy / input.lightCoord.z ).rgb;
 	light *= lightFalloff.Sample( falloffSampler, float2( input.lightCoord.w, 0.5 ) ).rgb;
 	light *= saturate( dot( toLight, normal ) );
+	light *= ShadowFactor( input.worldPosition, normalize( input.worldNormal ), parms.globalLightOrigin.xyz, parms.firstShadowView, parms.numShadowViews );
 
 	let diffuse = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb;
 

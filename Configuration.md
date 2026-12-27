@@ -174,10 +174,20 @@ Configs and the `bind` command use these names:
 - `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
   `"allow_nospecular" "1"` in their worldspawn (default).
 - `r_graphicsApi`: `opengl` (default), `vulkan`, or `d3d12` for DirectX 12 on Windows. The last two are the new renderer,
-  which is in development. It doesn't draw shadows, fog, soft particles or debug lines yet. It needs a `vid_restart`. If
-  it can't start, the engine prints why and uses OpenGL.
+  which is in development. It doesn't draw fog, soft particles or debug lines yet. It needs a `vid_restart`. If it can't
+  start, the engine prints why and uses OpenGL.
 - `r_graphicsValidation`: `1` checks how the new renderer uses Vulkan or DirectX 12 and prints mistakes. That needs the
   Vulkan SDK, or the "Graphics Tools" of Windows.
+- `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper
+  shadows. This and the next four are for Vulkan and DirectX 12, because OpenGL doesn't use shadow maps.
+- `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,
+  they get smaller, starting with those of the lights that are farthest away. 4096 needs 64 MB of video memory, 8192
+  needs 256 MB.
+- `r_shadowMapBlur`: how soft the edges of shadows are, in pixels of the shadow map (default: 2.5).
+- `r_shadowMapSamples`: how often a shadow map is read for each pixel (default: 16). Fewer are faster, `1` gives hard
+  edges.
+- `r_shadowMapSplits`: number of shadow maps for lights with parallel rays, like a sun, from 1 to 5 (default: 4). Each
+  one covers a larger distance than the one before.
 - `r_glDebugContext`: `1` prints warnings and errors of the graphics driver. It needs a `vid_restart`, or has to be set
   when starting the engine.
 
