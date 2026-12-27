@@ -297,8 +297,10 @@ bool idCollisionModelManagerLocal::WriteCollisionModelForMapEntity( const idMapE
 	fileSystem->CloseFile( fp );
 
 	if ( testTraceModel ) {
-		idTraceModel trm;
-		TrmFromModel( model, trm );
+		idList<idTraceModel> pieces;
+		idStr problems;
+		PiecesFromModel( model, pieces, problems );
+		common->Printf( "%d pieces. %s\n", pieces.Num(), problems.c_str() );
 	}
 
 	FreeModel( model );

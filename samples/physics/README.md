@@ -12,6 +12,8 @@ A test level for physics, which also works as a playground. After a second, ever
 - a barrel that explodes next to a window, for debris and broken glass
 - somebody who falls down the stairs, and three more who fall on top of each other
 - a crate that hits a hanging chain
+- two tables and an arch, which are made of several pieces. A box flies through the arch, and another one stands below a
+  table
 - barrels and crates to push around
 - a character that walks over steps and a ramp, and back
 - a car that drives over bumps and a ramp, turns around and comes back, and one that is parked on a slope. Look at one
@@ -36,5 +38,5 @@ in a project.
 | `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
 | `content/def/physics_walker.def`, `content/script/PhysicsWalker.as` | the character that walks around |
 | `content/def/physics_car.def` | the car |
-| `source/make_models.py` | makes the models of the ragdolls, the character and the car |
+| `source/make_models.py` | makes the models of the ragdolls, the character, the car and the round table |
 | `source/make_map.py` | makes the level and its prefabs. Run `mapcompiler /path/to/samples/physics physics` after changing something |
