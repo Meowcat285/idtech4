@@ -157,6 +157,10 @@ Configs and the `bind` command use these names:
 
 - `r_fullscreenDesktop`: what `r_fullscreen 1` does. `0` is exclusive fullscreen, which may change the resolution of the
   screen (default). `1` keeps the resolution and works more like a window without borders.
+- `com_engineHz`: how many frames per second the engine draws and the game calculates, `30` to `250`. The default `0`
+  uses the rate of the display, but at least 60. The game plays the same at any rate. If the computer is too slow for
+  it, it draws fewer frames and the game keeps its speed. Network games always run at 60. The settings menu has this as
+  "Frames per Second".
 - `r_windowResizable`: `1` allows resizing the window (default).
 - `r_fillWindowAlphaChan`: `1` makes the window opaque at the end of every frame, which can be needed on Wayland. `0`
   doesn't, `-1` lets the engine decide (default).

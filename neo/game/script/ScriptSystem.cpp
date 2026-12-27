@@ -291,9 +291,11 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 	int			i;
 	void *		buffer;
 	idTimer		timer;
+	bool		ok = true;
 
 	timer.Start();
 	messages.Clear();
+	newFields.Clear();
 	FindFiles( files );
 
 	asIScriptModule *newModule = engine->GetModule( va( "game%d", moduleCount++ ), asGM_ALWAYS_CREATE );
@@ -303,11 +305,14 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 		if ( length < 0 ) {
 			continue;
 		}
+		if ( !newFields.ReadFile( engine, files[ i ].name, static_cast<char *>( buffer ), length ) ) {
+			ok = false;
+		}
 		newModule->AddScriptSection( files[ i ].name, static_cast<const char *>( buffer ), length );
 		fileSystem->FreeFile( buffer );
 	}
 
-	const bool ok = ( newModule->Build() >= 0 && InitGlobalVars( newModule ) );
+	ok = ( ok && newModule->Build() >= 0 && newFields.FindTypes( newModule ) && InitGlobalVars( newModule ) );
 	timer.Stop();
 	if ( !ok ) {
 		newModule->Discard();
@@ -345,6 +350,7 @@ void idScriptSystem::SetModule( asIScriptModule *newModule ) {
 		module->Discard();
 	}
 	module = newModule;
+	fields = newFields;
 	FindClasses();
 }
 
@@ -422,6 +428,7 @@ void idScriptSystem::MapShutdown( void ) {
 	}
 	FreeThreads();
 	FreeSignals();
+	entityFields.Clear();
 	engine->GarbageCollect();
 }
 
@@ -432,6 +439,8 @@ idScriptSystem::RunFrame
 */
 void idScriptSystem::RunFrame( void ) {
 	int i;
+
+	SetEntityFields();
 
 	if ( g_reloadScripts.GetBool() && sys->GetMilliseconds() >= nextFileCheck ) {
 		nextFileCheck = sys->GetMilliseconds() + FILE_CHECK_TIME;
@@ -833,6 +842,64 @@ idEntity *idScriptSystem::GetEntity( asIScriptObject *instance ) const {
 
 /*
 ================
+idScriptSystem::SetEntityFields
+
+Sets the fields that hold other entities, which can spawn after the entity that has the field
+================
+*/
+void idScriptSystem::SetEntityFields( void ) {
+	int i;
+
+	// creating the script objects of the other entities doesn't spawn anything
+	for( i = 0; i < entityFields.Num(); i++ ) {
+		// it could be gone already
+		idEntity *ent = gameLocal.entities[ entityFields[ i ].entityId & ( MAX_GENTITIES - 1 ) ];
+		if ( ent && ent->scriptInstance && gameLocal.GetSpawnId( ent ) == entityFields[ i ].entityId ) {
+			if ( entityFields[ i ].member.Length() ) {
+				fields.SetValue( ent->scriptInstance, entityFields[ i ].member, ent->spawnArgs, true );
+			} else {
+				fields.SetValues( ent->scriptInstance, ent->spawnArgs, true );
+			}
+		}
+	}
+	entityFields.Clear();
+}
+
+/*
+================
+idScriptSystem::AddEntityField
+================
+*/
+void idScriptSystem::AddEntityField( const idEntity *ent, const char *member ) {
+	scriptEntityField_t &field = entityFields.Alloc();
+	field.entityId = gameLocal.GetSpawnId( ent );
+	field.member = member;
+}
+
+/*
+================
+idScriptSystem::GetClassFields
+================
+*/
+const idTypeInfo *idScriptSystem::GetClassFields( const char *name, idFieldList &list ) {
+	const idScriptClass *scriptClass = FindClass( name );
+	if ( !scriptClass ) {
+		return NULL;
+	}
+
+	// this object doesn't belong to an entity, and only shows which values its constructor sets
+	asIScriptObject *instance = static_cast<asIScriptObject *>( engine->CreateScriptObject( scriptClass->type ) );
+	for( const asITypeInfo *type = scriptClass->type; type; type = type->GetBaseType() ) {
+		fields.GetFields( type, instance, list );
+	}
+	if ( instance ) {
+		instance->Release();
+	}
+	return scriptClass->nativeType;
+}
+
+/*
+================
 idScriptSystem::AttachEntity
 
 Gives an entity that was just spawned the script class from its spawnclass
@@ -850,6 +917,13 @@ void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptCla
 		return;
 	}
 	ent->scriptClass = scriptClass;
+
+	if ( fields.SetValues( ent->scriptInstance, ent->spawnArgs, false ) ) {
+		AddEntityField( ent, "" );
+		if ( gameLocal.GameState() == GAMESTATE_ACTIVE ) {
+			SetEntityFields();
+		}
+	}
 
 	if ( scriptClass->spawn ) {
 		CallFunction( scriptClass->spawn, ent->scriptInstance );

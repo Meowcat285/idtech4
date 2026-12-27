@@ -128,6 +128,10 @@ idTarget_Damage
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_Damage )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_generic",		"damage that it does", "entityDef" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_Damage )
 	EVENT( EV_Activate, idTarget_Damage::Event_Activate )
 END_CLASS
@@ -160,6 +164,10 @@ idTarget_SessionCommand
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_SessionCommand )
+	FIELD(			"command",	FIELD_STRING,	"",				"what the session does, like a map change" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_SessionCommand )
 	EVENT( EV_Activate, idTarget_SessionCommand::Event_Activate )
 END_CLASS
@@ -182,6 +190,11 @@ idTarget_EndLevel
 Just a modified form of idTarget_SessionCommand
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_EndLevel )
+	FIELD(			"nextMap",		FIELD_STRING,	"",				"map that comes next" )
+	FIELD(			"endOfGame",	FIELD_BOOL,		"0",			"goes back to the main menu instead" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_EndLevel )
 	EVENT( EV_Activate,		idTarget_EndLevel::Event_Activate )
@@ -271,6 +284,10 @@ idTarget_SetGlobalShaderParm
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_SetGlobalShaderTime )
+	FIELD_RANGE(	"globalParm",	FIELD_INT,		"0",			"number of the global that gets the current time", 0.0f, 11.0f )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_SetGlobalShaderTime )
 EVENT( EV_Activate,	idTarget_SetGlobalShaderTime::Event_Activate )
 END_CLASS
@@ -295,6 +312,10 @@ idTarget_SetShaderParm
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_SetShaderParm )
+	FIELD(			"toggle",	FIELD_BOOL,		"0",			"activating it again sets the numbers to their opposite" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_SetShaderParm )
 	EVENT( EV_Activate,	idTarget_SetShaderParm::Event_Activate )
@@ -383,6 +404,10 @@ idTarget_FadeEntity
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_FadeEntity )
+	FIELD(			"fadetime",	FIELD_FLOAT,	"0",			"seconds that it takes to fade the targets to _color" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_FadeEntity )
 	EVENT( EV_Activate,				idTarget_FadeEntity::Event_Activate )
@@ -493,6 +518,10 @@ idTarget_LightFadeIn
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_LightFadeIn )
+	FIELD(			"fadetime",	FIELD_FLOAT,	"0",			"seconds until the lights are on" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_LightFadeIn )
 	EVENT( EV_Activate,				idTarget_LightFadeIn::Event_Activate )
 END_CLASS
@@ -536,6 +565,10 @@ idTarget_LightFadeOut
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_LightFadeOut )
+	FIELD(			"fadetime",	FIELD_FLOAT,	"0",			"seconds until the lights are off" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_LightFadeOut )
 	EVENT( EV_Activate,				idTarget_LightFadeOut::Event_Activate )
 END_CLASS
@@ -578,6 +611,12 @@ idTarget_Give
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_Give )
+	FIELD(			"onSpawn",	FIELD_BOOL,		"0",			"gives it when the map starts" )
+	FIELD(			"health",	FIELD_INT,		"0",			"health that the player gets" )
+	FIELD(			"inv_*",	FIELD_INT,		"",				"number of items with this name that the player gets" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_Give )
 	EVENT( EV_Activate,				idTarget_Give::Event_Activate )
@@ -630,6 +669,10 @@ idTarget_SetModel
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_SetModel )
+	FIELD(			"newmodel",	FIELD_MODEL,	"",				"model that the targets get" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_SetModel )
 	EVENT( EV_Activate,	idTarget_SetModel::Event_Activate )
 END_CLASS
@@ -673,6 +716,10 @@ idTarget_SetKeyVal
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_SetKeyVal )
+	FIELD(			"keyval*",	FIELD_STRING,	"",				"key and value that the targets get, as key;value" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_SetKeyVal )
 	EVENT( EV_Activate,	idTarget_SetKeyVal::Event_Activate )
@@ -725,6 +772,11 @@ idTarget_SetFov
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTarget_SetFov )
+	FIELD(			"fov",	FIELD_FLOAT,	"0",			"field of view that the player gets, in degrees" )
+	FIELD(			"time",	FIELD_FLOAT,	"0",			"seconds that it takes" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_SetFov )
 	EVENT( EV_Activate,	idTarget_SetFov::Event_Activate )
@@ -805,6 +857,10 @@ idTarget_LockDoor
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_LockDoor )
+	FIELD(			"locked",	FIELD_INT,		"1",			"what the lock of the doors is set to, activating it again unlocks them" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_LockDoor )
 	EVENT( EV_Activate,	idTarget_LockDoor::Event_Activate )
 END_CLASS
@@ -840,6 +896,10 @@ idTarget_CallObjectFunction
 ===============================================================================
 */
 
+FIELD_TABLE( idTarget_CallObjectFunction )
+	FIELD(			"call",	FIELD_FUNCTION,	"",				"function of the target's script class" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_CallObjectFunction )
 	EVENT( EV_Activate,	idTarget_CallObjectFunction::Event_Activate )
 END_CLASS
@@ -872,6 +932,14 @@ idTarget_FadeSoundClass
 */
 
 const idEventDef EV_RestoreVolume( "<RestoreVolume>" );
+FIELD_TABLE( idTarget_FadeSoundClass )
+	FIELD(			"fadeTime",		FIELD_FLOAT,	"0",			"seconds that it takes" )
+	FIELD(			"fadeDB",		FIELD_FLOAT,	"0",			"decibels to lower the volume by" )
+	FIELD(			"fadeDuration",	FIELD_FLOAT,	"0",			"seconds until it changes back" )
+	FIELD(			"fadeClass",	FIELD_INT,		"0",			"sound class that it changes" )
+	FIELD(			"fadeIn",		FIELD_BOOL,		"0",			"raises the volume and doesn't lower it" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTarget, idTarget_FadeSoundClass )
 EVENT( EV_Activate,	idTarget_FadeSoundClass::Event_Activate )
 EVENT( EV_RestoreVolume, idTarget_FadeSoundClass::Event_RestoreVolume )

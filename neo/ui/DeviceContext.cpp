@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/geometry/DrawVert.h"
+#include "framework/EditField.h"
 
 #include "ui/DeviceContext.h"
 
@@ -918,7 +919,7 @@ idRegion *idDeviceContext::GetTextRegion(const char *text, float textScale, idRe
 }
 
 void idDeviceContext::DrawEditCursor( float x, float y, float scale ) {
-	if ( (int)( com_ticNumber >> 4 ) & 1 ) {
+	if ( ( com_frameTime / CURSOR_BLINK_MSEC ) & 1 ) {
 		return;
 	}
 	SetFontByScale(scale);

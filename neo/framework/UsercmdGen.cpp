@@ -389,6 +389,7 @@ private:
 	usercmd_t		buffered[MAX_BUFFERED_USERCMD];
 
 	int				continuousMouseX, continuousMouseY;	// for gui event generatioin, never zerod
+	float			fakeMouseX, fakeMouseY;				// joystick movement not added to continuousMouse yet
 	int				mouseButton;						// for gui event generatioin
 	bool			mouseDown;
 
@@ -475,6 +476,8 @@ idUsercmdGenLocal::idUsercmdGenLocal( void ) {
 	toggled_run.on = in_alwaysRun.GetBool();
 
 	lastLookValuePitch = lastLookValueYaw = 0.0f;
+
+	fakeMouseX = fakeMouseY = 0.0f;
 
 	ClearAngles();
 	Clear();
@@ -569,9 +572,9 @@ void idUsercmdGenLocal::AdjustAngles( void ) {
 	float	speed;
 
 	if ( toggled_run.on ^ ( in_alwaysRun.GetBool() && AlwaysRunAllowed() ) ) { // DG: always run in SP
-		speed = idMath::M_MS2SEC * USERCMD_MSEC * in_angleSpeedKey.GetFloat();
+		speed = 1.0f / common->GetEngineHz() * in_angleSpeedKey.GetFloat();
 	} else {
-		speed = idMath::M_MS2SEC * USERCMD_MSEC;
+		speed = 1.0f / common->GetEngineHz();
 	}
 
 	if ( !ButtonState( UB_STRAFE ) ) {
@@ -625,51 +628,60 @@ void idUsercmdGenLocal::KeyMove( void ) {
 
 /*
 =================
+MouseSmoothSamples
+
+m_smooth and m_strafeSmooth count samples of 1/60 second. Returns how many frames take as long
+=================
+*/
+const int MAX_MOUSE_HISTORY = 64;		// has to be a power of two
+
+static int MouseSmoothSamples( int smooth ) {
+	smooth = idMath::ClampInt( 1, 8, smooth );
+	if ( smooth == 1 ) {
+		return 1;		// no smoothing
+	}
+	return idMath::ClampInt( 1, MAX_MOUSE_HISTORY, ( smooth * common->GetEngineHz() + USERCMD_HZ / 2 ) / USERCMD_HZ );
+}
+
+/*
+=================
 idUsercmdGenLocal::MouseMove
 =================
 */
 void idUsercmdGenLocal::MouseMove( void ) {
 	float		mx, my, strafeMx, strafeMy;
-	static int	history[8][2];
+	static int	history[MAX_MOUSE_HISTORY][2];
 	static int	historyCounter;
 	int			i;
 
-	history[historyCounter&7][0] = mouseDx;
-	history[historyCounter&7][1] = mouseDy;
+	history[historyCounter & ( MAX_MOUSE_HISTORY - 1 )][0] = mouseDx;
+	history[historyCounter & ( MAX_MOUSE_HISTORY - 1 )][1] = mouseDy;
 
 	// allow mouse movement to be smoothed together
-	int smooth = m_smooth.GetInteger();
-	if ( smooth < 1 ) {
-		smooth = 1;
-	}
-	if ( smooth > 8 ) {
-		smooth = 8;
-	}
+	int smooth = MouseSmoothSamples( m_smooth.GetInteger() );
 	mx = 0;
 	my = 0;
 	for ( i = 0 ; i < smooth ; i++ ) {
-		mx += history[ ( historyCounter - i + 8 ) & 7 ][0];
-		my += history[ ( historyCounter - i + 8 ) & 7 ][1];
+		mx += history[ ( historyCounter - i ) & ( MAX_MOUSE_HISTORY - 1 ) ][0];
+		my += history[ ( historyCounter - i ) & ( MAX_MOUSE_HISTORY - 1 ) ][1];
 	}
 	mx /= smooth;
 	my /= smooth;
 
 	// use a larger smoothing for strafing
-	smooth = m_strafeSmooth.GetInteger();
-	if ( smooth < 1 ) {
-		smooth = 1;
-	}
-	if ( smooth > 8 ) {
-		smooth = 8;
-	}
+	smooth = MouseSmoothSamples( m_strafeSmooth.GetInteger() );
 	strafeMx = 0;
 	strafeMy = 0;
 	for ( i = 0 ; i < smooth ; i++ ) {
-		strafeMx += history[ ( historyCounter - i + 8 ) & 7 ][0];
-		strafeMy += history[ ( historyCounter - i + 8 ) & 7 ][1];
+		strafeMx += history[ ( historyCounter - i ) & ( MAX_MOUSE_HISTORY - 1 ) ][0];
+		strafeMy += history[ ( historyCounter - i ) & ( MAX_MOUSE_HISTORY - 1 ) ][1];
 	}
 	strafeMx /= smooth;
 	strafeMy /= smooth;
+
+	// strafing sets a speed, so it needs the movement per 1/60 second and not per frame
+	strafeMx *= (float)common->GetEngineHz() / USERCMD_HZ;
+	strafeMy *= (float)common->GetEngineHz() / USERCMD_HZ;
 
 	historyCounter++;
 
@@ -917,10 +929,18 @@ extern bool D3_IN_interactiveIngameGuiActive; // from sys/events.cpp
 void idUsercmdGenLocal::JoystickFakeMouse(float axis_x, float axis_y, float deadzone)
 {
 	if ( D3_IN_interactiveIngameGuiActive ) {
-		float x = joyAxisToMouseDelta(axis_x, deadzone);
-		float y = joyAxisToMouseDelta(axis_y, deadzone);
+		// the deltas are for 1/60 second. What is left after the decimal point is added next time,
+		// because it would be lost in every frame otherwise
+		const float scale = (float)USERCMD_HZ / common->GetEngineHz();
+		fakeMouseX += joyAxisToMouseDelta(axis_x, deadzone) * scale;
+		fakeMouseY += joyAxisToMouseDelta(axis_y, deadzone) * scale;
+
+		const int x = idMath::Ftoi( fakeMouseX );
+		const int y = idMath::Ftoi( fakeMouseY );
 		continuousMouseX += x;
 		continuousMouseY += y;
+		fakeMouseX -= x;
+		fakeMouseY -= y;
 	}
 }
 

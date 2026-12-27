@@ -237,7 +237,7 @@ void idForce_Field::Evaluate( int time ) {
 			}
 			case FORCEFIELD_APPLY_VELOCITY: {
 				physics->SetLinearVelocity( force * magnitude, cm->GetId() );
-				if ( randomTorque != 0.0f ) {
+				if ( randomTorque != 0.0f && gameLocal.GetReferenceTicsThisFrame() > 0 ) {
 					angularVelocity = physics->GetAngularVelocity( cm->GetId() );
 					physics->SetAngularVelocity( 0.5f * (angularVelocity + torque * randomTorque), cm->GetId() );
 				}
@@ -245,10 +245,10 @@ void idForce_Field::Evaluate( int time ) {
 			}
 			case FORCEFIELD_APPLY_IMPULSE: {
 				if ( randomTorque != 0.0f ) {
-					entity->ApplyImpulse( gameLocal.world, cm->GetId(), cm->GetOrigin() + torque.Cross( dir ) * randomTorque, dir * magnitude );
+					entity->ApplyImpulse( gameLocal.world, cm->GetId(), cm->GetOrigin() + torque.Cross( dir ) * randomTorque, dir * magnitude * gameLocal.GetFrameScale() );
 				}
 				else {
-					entity->ApplyImpulse( gameLocal.world, cm->GetId(), cm->GetOrigin(), force * magnitude );
+					entity->ApplyImpulse( gameLocal.world, cm->GetId(), cm->GetOrigin(), force * magnitude * gameLocal.GetFrameScale() );
 				}
 				break;
 			}

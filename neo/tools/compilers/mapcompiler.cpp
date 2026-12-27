@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/CVarSystem.h"
 #include "framework/DeclManager.h"
 #include "framework/FileSystem.h"
+#include "framework/UsercmdGen.h"
 #include "renderer/RenderSystem.h"
 #include "sys/sys_public.h"
 #include "sys/sys_sdl.h"
@@ -97,6 +98,7 @@ public:
 	virtual int					ButtonState( int key ) { return 0; }
 	virtual int					KeyState( int key ) { return 0; }
 	virtual bool				SetCallback( CallbackType cbt, FunctionPointer cb, void *userArg ) { return false; }
+	virtual int					GetEngineHz( void ) const { return USERCMD_HZ; }
 
 	void						SetQuiet( bool set ) { quiet = set; }
 

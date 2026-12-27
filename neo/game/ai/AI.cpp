@@ -2925,8 +2925,9 @@ void idAI::AdjustFlyingAngles( void ) {
 		}
 	}
 
-	fly_roll = fly_roll * 0.95f + roll * 0.05f;
-	fly_pitch = fly_pitch * 0.95f + pitch * 0.05f;
+	const float keep = gameLocal.ScaleDamping( 0.95f );
+	fly_roll = fly_roll * keep + roll * ( 1.0f - keep );
+	fly_pitch = fly_pitch * keep + pitch * ( 1.0f - keep );
 
 	if ( flyTiltJoint != INVALID_JOINT ) {
 		animator.SetJointAxis( flyTiltJoint, JOINTMOD_WORLD, idAngles( fly_pitch, 0.0f, fly_roll ).ToMat3() );
@@ -4783,7 +4784,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 		focusPos = focusEnt->GetPhysics()->GetOrigin();
 	}
 
-	currentFocusPos = currentFocusPos + ( focusPos - currentFocusPos ) * eyeFocusRate;
+	currentFocusPos = currentFocusPos + ( focusPos - currentFocusPos ) * gameLocal.ScaleBlend( eyeFocusRate );
 
 	// determine yaw from origin instead of from focus joint since joint may be offset, which can cause us to bounce between two angles
 	dir = focusPos - orientationJointPos;
@@ -4840,7 +4841,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 			diff.yaw += 360.0f;
 		}
 	}
-	lookAng = lookAng + diff * headFocusRate;
+	lookAng = lookAng + diff * gameLocal.ScaleBlend( headFocusRate );
 	lookAng.Normalize180();
 
 	jointAng.roll = 0.0f;
@@ -4893,6 +4894,16 @@ idCombatNode
 ***********************************************************************/
 
 const idEventDef EV_CombatNode_MarkUsed( "markUsed" );
+
+FIELD_TABLE( idCombatNode )
+	FIELD(			"min",			FIELD_FLOAT,	"0",			"smallest distance that an enemy has to have" )
+	FIELD(			"max",			FIELD_FLOAT,	"0",			"largest distance that an enemy can have" )
+	FIELD(			"height",		FIELD_FLOAT,	"0",			"largest difference in height to an enemy" )
+	FIELD_RANGE(	"fov",			FIELD_FLOAT,	"60",			"field of view in degrees", 0.0f, 360.0f )
+	FIELD(			"offset",		FIELD_VECTOR,	"",				"position of the eyes relative to the origin" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+	FIELD(			"use_once",		FIELD_BOOL,		"0",			"can only be used once" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idCombatNode )
 	EVENT( EV_CombatNode_MarkUsed,				idCombatNode::Event_MarkUsed )

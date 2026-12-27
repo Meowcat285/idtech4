@@ -52,7 +52,54 @@ The engine calls these functions if a class has them:
 | --- | --- |
 | `void Spawn()` | when the entity spawns. Other entities of the map may not exist yet, and it can't wait |
 | `void Main()` | in a thread of its own, which starts when the whole map has spawned. It can wait |
-| `void Think()` | every frame, after the C++ code of the entity. It can't wait |
+| `void Think()` | every frame, after the C++ code of the entity. It can't wait. See [frame rate](#frame-rate) |
+
+### Fields
+
+A description in front of a variable makes it a field, which the entity definition and the map can set with a key of the
+same name:
+
+```
+class RelayCore : idRotater {
+	[field "distance at which the player picks it up" min 0]
+	float		pickupDistance = 72;
+
+	[field "light that goes out when the core is picked up"]
+	idLight@	glow;
+}
+```
+
+```
+entityDef relay_core {
+	"spawnclass"		"RelayCore"
+	"pickupDistance"	"100"
+}
+```
+
+The variable has the value of its key when `Spawn` runs, or its own default if there is no key. Variables that hold
+other entities take the name of the entity, and are set before `Main` starts, because the other entity may not exist
+when `Spawn` runs.
+
+Fields can be `bool`, `int`, `float`, `idStr`, `idVec3`, `idAngles`, an `enum` or a handle to an entity class. These
+options can follow the description:
+
+| Option | |
+| --- | --- |
+| `min 0 max 10` | limits for numbers, also only one of them. Editors use them, the game doesn't check them |
+| `key "name"` | the key has another name than the variable |
+| `color` | an `idVec3` that is a color |
+| `decl "material"` | an `idStr` with the name of a decl of this type |
+| `choice "a" "b"` | an `idStr` that is one of these |
+| `file "gui"` | an `idStr` with the name of a file with one of these extensions |
+| `model`, `entity`, `function` | an `idStr` with the name of a model, an entity or a script function |
+
+The keys of the C++ classes are described in the same way, in tables in front of the class, for example
+`FIELD_TABLE( idDoor )` in `neo/game/Mover.cpp`. The console command `listFields func_door` lists all keys that an
+entity type can have, with their type, default and description. Editors get the same list from
+`gameEdit->GetEntityFields()`.
+
+An entity definition can describe more keys, for example ones that a script reads with `GetKey`:
+`"editor_float height"  "how high it flies"`.
 
 ### Events
 
@@ -203,6 +250,20 @@ started with `StartThread` are threads.
 | `int StartThread( function )` | returns the number of the thread |
 | `WaitForThread( thread )`, `KillThread( thread )` | |
 
+### Frame rate
+
+The number of frames per second depends on the display and on `com_engineHz`, and it can change while the game runs.
+`Think` runs once per frame, and so does a loop with `WaitFrame`. To move or change something at the same speed
+everywhere, multiply by `GetFrameTime()`, which is the length of the frame in seconds:
+
+```
+void Think() {
+	heat = Max( 0, heat - 20 * GetFrameTime() );	// cools down by 20 per second
+}
+```
+
+`Wait( seconds )` takes the same time at any rate.
+
 A thread that runs a function of an entity ends when the entity is removed.
 
 ## Errors
@@ -255,6 +316,7 @@ its default value gets the new default, and one that was changed keeps its value
 | `reloadScripts` | compiles the scripts again |
 | `listScriptThreads` | all threads and what they are waiting for |
 | `listScriptClasses` | the entity classes of the project |
+| `listFields <entityDef>` | all keys that an entity type can have |
 | `writeScriptApi` | writes the list of all classes and functions |
 
 ## Limits

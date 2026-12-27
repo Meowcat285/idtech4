@@ -230,6 +230,7 @@ void idSessionLocal::Clear() {
 	writeDemo = NULL;
 	renderdemoVersion = 0;
 	cmdDemoFile = NULL;
+	cmdDemoHz = 0;
 
 	syncNextGameFrame = false;
 	mapSpawned = false;
@@ -430,9 +431,9 @@ void idSessionLocal::ShowLoadingGui() {
 		session->UpdateScreen( false );
 	}
 #else
-	int stop = com_ticNumber + 1000.0f / USERCMD_MSEC * 1.0f;
+	int stop = com_ticNumber + common->GetEngineHz();
 	while ( com_ticNumber < stop ) {
-		com_frameTime = com_ticNumber * USERCMD_MSEC;
+		Com_UpdateFrameTime();
 		session->Frame();
 		session->UpdateScreen( false );
 	}
@@ -1200,6 +1201,23 @@ void idSessionLocal::WriteCmdDemo( const char *demoName, bool save ) {
 
 /*
 ===============
+idSessionLocal::GetDemoHz
+===============
+*/
+int idSessionLocal::GetDemoHz( void ) const {
+	if ( cmdDemoFile ) {
+		// the same commands only give the same result at the rate they were recorded at
+		return cmdDemoHz;
+	}
+	if ( readDemo || writeDemo || aviCaptureMode ) {
+		// these count in tics of 1/60 second, see USERCMD_PER_DEMO_FRAME and com_aviDemoTics
+		return USERCMD_HZ;
+	}
+	return 0;
+}
+
+/*
+===============
 idSessionLocal::FinishCmdLoad
 ===============
 */
@@ -1253,8 +1271,9 @@ void idSessionLocal::TimeCmdDemo( const char *demoName ) {
 	UpdateScreen();
 
 	int		startTime = Sys_Milliseconds();
-	int		count = 0;
 	int		minuteStart, minuteEnd;
+	int		minutes = 0;
+	double	gameSeconds = 0.0;
 	float	sec;
 
 	// run all the frames in sequence
@@ -1262,20 +1281,21 @@ void idSessionLocal::TimeCmdDemo( const char *demoName ) {
 
 	while( cmdDemoFile ) {
 		RunGameTic();
-		count++;
+		gameSeconds += 1.0 / common->GetEngineHz();
 
-		if ( count / 3600 != ( count - 1 ) / 3600 ) {
+		if ( gameSeconds >= ( minutes + 1 ) * 60 ) {
+			minutes++;
 			minuteEnd = Sys_Milliseconds();
 			sec = ( minuteEnd - minuteStart ) / 1000.0;
 			minuteStart = minuteEnd;
-			common->Printf( "minute %i took %3.1f seconds\n", count / 3600, sec );
+			common->Printf( "minute %i took %3.1f seconds\n", minutes, sec );
 			UpdateScreen();
 		}
 	}
 
 	int		endTime = Sys_Milliseconds();
 	sec = ( endTime - startTime ) / 1000.0;
-	common->Printf( "%i seconds of game, replayed in %5.1f seconds\n", count / 60, sec );
+	common->Printf( "%i seconds of game, replayed in %5.1f seconds\n", idMath::Ftoi( gameSeconds ), sec );
 }
 
 /*
@@ -2490,7 +2510,7 @@ void idSessionLocal::Frame() {
 
 		name = va("demos/%s/%s_%05i.tga", aviDemoShortName.c_str(), aviDemoShortName.c_str(), aviTicStart );
 
-		float ratio = 30.0f / ( 1000.0f / USERCMD_MSEC / com_aviDemoTics.GetInteger() );
+		float ratio = 30.0f / ( (float)common->GetEngineHz() / com_aviDemoTics.GetInteger() );
 		aviDemoFrameCount += ratio;
 		if ( aviTicStart + 1 != ( int )aviDemoFrameCount ) {
 			// skipped frames so write them out
@@ -2592,15 +2612,16 @@ void idSessionLocal::Frame() {
 
 	// don't let a long onDemand sound load unsync everything
 	if ( timeHitch ) {
-		int	skip = timeHitch / USERCMD_MSEC;
+		int	skip = timeHitch * common->GetEngineHz() / 1000;
 		lastGameTic += skip;
 		numCmdsToRun -= skip;
 		timeHitch = 0;
 	}
 
-	// don't get too far behind after a hitch
-	if ( numCmdsToRun > 10 ) {
-		lastGameTic = latchedTicNumber - 10;
+	// don't get too far behind after a hitch, a sixth of a second is enough
+	const int maxCmdsToRun = Max( 1, common->GetEngineHz() / 6 );
+	if ( numCmdsToRun > maxCmdsToRun ) {
+		lastGameTic = latchedTicNumber - maxCmdsToRun;
 	}
 
 	// never use more than USERCMD_PER_DEMO_FRAME,
@@ -2677,6 +2698,8 @@ void idSessionLocal::RunGameTic() {
 			cmd = logCmd.cmd;
 			cmd.ByteSwap();
 			logCmd.consistencyHash = LittleInt( logCmd.consistencyHash );
+			cmdDemoHz = LittleInt( logCmd.engineHz );
+			Com_UpdateEngineHz();
 		}
 	}
 
@@ -2708,6 +2731,7 @@ void idSessionLocal::RunGameTic() {
 		loggedUsercmds[logIndex].cmd = cmd;
 		// save the consistencyHash for demo playback verification
 		loggedUsercmds[logIndex].consistencyHash = ret.consistencyHash;
+		loggedUsercmds[logIndex].engineHz = common->GetEngineHz();
 		logIndex++;
 	}
 

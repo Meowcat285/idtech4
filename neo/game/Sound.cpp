@@ -43,6 +43,13 @@ const idEventDef EV_Speaker_On( "On", NULL );
 const idEventDef EV_Speaker_Off( "Off", NULL );
 const idEventDef EV_Speaker_Timer( "<timer>", NULL );
 
+FIELD_TABLE( idSound )
+	FIELD(			"wait",		FIELD_FLOAT,	"0",			"seconds until it plays the sound again" )
+	FIELD(			"random",	FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
+	FIELD(			"move",		FIELD_VECTOR,	"0 0 0",		"how it moves while it plays, in units per second" )
+	FIELD(			"rotate",	FIELD_ANGLES,	"0 0 0",		"how it turns while it plays, in degrees per second" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idSound )
 	EVENT( EV_Activate,				idSound::Event_Trigger )
 	EVENT( EV_Speaker_On,			idSound::Event_On )

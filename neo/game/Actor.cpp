@@ -358,6 +358,29 @@ const idEventDef AI_SetState( "setState", "s" );
 const idEventDef AI_GetState( "getState", NULL, 's' );
 const idEventDef AI_GetHead( "getHead", NULL, 'e' );
 
+FIELD_TABLE( idActor )
+	FIELD(			"team",				FIELD_INT,		"0",			"characters of other teams are enemies" )
+	FIELD(			"rank",				FIELD_INT,		"0",			"less important characters make way for more important ones" )
+	FIELD_RANGE(	"fov",				FIELD_FLOAT,	"90",			"field of view in degrees", 0.0f, 360.0f )
+	FIELD(			"eye_height",		FIELD_FLOAT,	"0",			"height of the eyes above the floor" )
+	FIELD(			"offsetModel",		FIELD_VECTOR,	"0 0 0",		"position of the model relative to the origin" )
+	FIELD_OPTIONS(	"def_head",			FIELD_DECL,		"",				"entityDef of the head, if it isn't a part of the model", "entityDef" )
+	FIELD(			"head_joint",		FIELD_STRING,	"",				"joint that the head is attached to" )
+	FIELD(			"sound_bone",		FIELD_STRING,	"",				"joint that sounds come from" )
+	FIELD_OPTIONS(	"def_attach*",		FIELD_DECL,		"",				"thing that the character carries", "entityDef" )
+	FIELD(			"copy_joint*",		FIELD_STRING,	"",				"joint of the head that follows the same joint of the body" )
+	FIELD_OPTIONS(	"ragdoll",			FIELD_DECL,		"",				"bodies and joints that move it after its death", "articulatedFigure" )
+	FIELD(			"bleed",			FIELD_BOOL,		"0",			"shots leave blood" )
+	FIELD(			"pain_delay",		FIELD_FLOAT,	"0",			"seconds until it can show pain again" )
+	FIELD(			"pain_threshold",	FIELD_INT,		"0",			"smallest damage that hurts" )
+	FIELD(			"damage_zone*",		FIELD_STRING,	"",				"joints that belong to a part of the body, after the name of the part" )
+	FIELD(			"damage_scale*",	FIELD_FLOAT,	"",				"how much damage a part of the body takes, after the name of the part" )
+	FIELD(			"use_combat_bbox",	FIELD_BOOL,		"0",			"shots hit its box and not its model" )
+	FIELD(			"blink_min",		FIELD_FLOAT,	"0.5",			"shortest time between blinks, in seconds" )
+	FIELD(			"blink_max",		FIELD_FLOAT,	"8",			"longest time between blinks, in seconds" )
+	FIELD_OPTIONS(	"snd_footstep",		FIELD_DECL,		"",				"sound of a step", "sound" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idAFEntity_Gibbable, idActor )
 	EVENT( AI_EnableEyeFocus,			idActor::Event_EnableEyeFocus )
 	EVENT( AI_DisableEyeFocus,			idActor::Event_DisableEyeFocus )

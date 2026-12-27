@@ -587,7 +587,7 @@ void idEditField::Draw( int x, int y, int width, bool showCursor, const idMateri
 		return;
 	}
 
-	if ( (int)( com_ticNumber >> 4 ) & 1 ) {
+	if ( ( com_frameTime / CURSOR_BLINK_MSEC ) & 1 ) {
 		return;		// off blink
 	}
 

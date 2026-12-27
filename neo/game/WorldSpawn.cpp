@@ -41,6 +41,11 @@ Worldspawn class.  Each map has one worldspawn which handles global spawnargs.
 Every map should have exactly one worldspawn.
 ================
 */
+FIELD_TABLE( idWorldspawn )
+	FIELD(			"gravity",			FIELD_FLOAT,	"1066",			"gravity of the map" )
+	FIELD(			"inlineAllStatics",	FIELD_BOOL,		"0",			"the map compiler makes all static entities a part of the map" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idWorldspawn )
 	EVENT( EV_Remove,				idWorldspawn::Event_Remove )
 	EVENT( EV_SafeRemove,			idWorldspawn::Event_Remove )

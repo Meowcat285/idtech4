@@ -72,6 +72,11 @@ renderView_t *idCamera::GetRenderView() {
 ***********************************************************************/
 const idEventDef EV_Camera_SetAttachments( "<getattachments>", NULL );
 
+FIELD_TABLE( idCameraView )
+	FIELD_RANGE(	"fov",		FIELD_FLOAT,	"90",			"field of view in degrees", 1.0f, 179.0f )
+	FIELD(			"trigger",	FIELD_BOOL,		"0",			"activating it again switches back to the player's view" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idCamera, idCameraView )
 	EVENT( EV_Activate,				idCameraView::Event_Activate )
 	EVENT( EV_Camera_SetAttachments, idCameraView::Event_SetAttachments )
@@ -231,6 +236,11 @@ void idCameraView::GetViewParms( renderView_t *view ) {
 
 const idEventDef EV_Camera_Start( "start", NULL );
 const idEventDef EV_Camera_Stop( "stop", NULL );
+
+FIELD_TABLE( idCameraAnim )
+	FIELD(			"anim",		FIELD_STRING,	"",				"camera animation, without the anim in front of its key" )
+	FIELD(			"cycle",	FIELD_INT,		"1",			"how often it plays, -1 for forever" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idCamera, idCameraAnim )
 	EVENT( EV_SetCallback,	idCameraAnim::Event_SetCallback )
@@ -547,9 +557,9 @@ void idCameraAnim::Think( void ) {
 			return;
 		}
 
-		if ( frameRate == USERCMD_HZ ) {
+		if ( frameRate == gameLocal.gameHz ) {
 			frameTime	= gameLocal.time - starttime;
-			frame		= frameTime / gameLocal.msecPrecise;
+			frame		= frameTime / gameLocal.msecPrecise + 0.5f;
 		} else {
 			frameTime	= ( gameLocal.time - starttime ) * frameRate;
 			frame		= frameTime / 1000;
@@ -594,9 +604,9 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 		return;
 	}
 
-	if ( frameRate == USERCMD_HZ ) {
+	if ( frameRate == gameLocal.gameHz ) {
 		frameTime	= gameLocal.time - starttime;
-		frame		= frameTime / gameLocal.msecPrecise;
+		frame		= frameTime / gameLocal.msecPrecise + 0.5f;
 		lerp		= 0.0f;
 	} else {
 		frameTime	= ( gameLocal.time - starttime ) * frameRate;

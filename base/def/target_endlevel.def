@@ -3,8 +3,6 @@ entityDef target_endlevel {
 	"editor_mins"				"-8 -8 -8"
 	"editor_maxs"				"8 8 8"
 	"editor_usage"				"Goes to another map."
-	"editor_var nextMap"		"map to load"
-	"editor_bool endOfGame"		"go back to the main menu instead"
 
 	"spawnclass"				"idTarget_EndLevel"
 }

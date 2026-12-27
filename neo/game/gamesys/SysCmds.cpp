@@ -568,6 +568,49 @@ void Cmd_Trigger_f( const idCmdArgs &args ) {
 
 /*
 ===================
+Cmd_ListFields_f
+
+Lists the keys that an entity type can have
+===================
+*/
+static void Cmd_ListFields_f( const idCmdArgs &args ) {
+	idFieldList	fields;
+	idStr		type;
+	int			i, j;
+
+	if ( args.Argc() != 2 ) {
+		gameLocal.Printf( "usage: listFields <entityDef>\n" );
+		return;
+	}
+	if ( !gameEdit->GetEntityFields( args.Argv( 1 ), fields ) ) {
+		gameLocal.Printf( "there is no entityDef '%s'\n", args.Argv( 1 ) );
+		return;
+	}
+
+	for( i = 0; i < fields.Num(); i++ ) {
+		const idField &field = fields[ i ];
+		type = idField::TypeName( field.type );
+		for( j = 0; j < field.options.Num(); j++ ) {
+			type += j ? "|" : " ";
+			type += field.options[ j ];
+		}
+		if ( field.HasRange() ) {
+			// one side can be without a limit
+			if ( field.valueMin > -idMath::INFINITY ) {
+				type += va( " from %g", field.valueMin );
+			}
+			if ( field.valueMax < idMath::INFINITY ) {
+				type += va( " to %g", field.valueMax );
+			}
+		}
+		gameLocal.Printf( "%-24s %-24s %-16s %s (%s)\n", field.name.c_str(), type.c_str(), field.defaultValue.Length() ? field.defaultValue.c_str() : "-",
+							field.description.c_str(), field.source.Length() ? field.source.c_str() : "entityDef" );
+	}
+	gameLocal.Printf( "%d fields\n", fields.Num() );
+}
+
+/*
+===================
 Cmd_Spawn_f
 ===================
 */
@@ -1997,6 +2040,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "scriptExec",			idScriptSystem::ScriptExec_f, CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of AngelScript" );
 	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
+	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
 	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
 	cmdSystem->AddCommand( "listEntities",			Cmd_EntityList_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"lists game entities" );
 	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );
