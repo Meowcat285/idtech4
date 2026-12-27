@@ -708,6 +708,7 @@ set(src_idlib
 	idlib/math/Simd_SSE3.cpp
 	idlib/math/Vector.cpp
 	idlib/BitMsg.cpp
+	idlib/DeclBlock.cpp
 	idlib/Fields.cpp
 	idlib/GLTF.cpp
 	idlib/LangDict.cpp

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLMANAGER_H__
 #define __DECLMANAGER_H__
 
+#include "idlib/DeclBlock.h"
 #include "idlib/Lexer.h"
 
 class idFile;
@@ -129,7 +130,7 @@ public:
 };
 
 
-class idDecl {
+class idDecl : public idDeclFormat {
 public:
 							// The constructor should initialize variables such that
 							// an immediate call to FreeData() does no harm.
@@ -212,6 +213,16 @@ public:
 							// The subclass can call MakeDefault() internally at any point if
 							// there are parse errors.
 	virtual bool			Parse( const char *text, const int textLength ) { return base->Parse( text, textLength ); }
+
+							// For subclasses that use the common decl format: parses the text into blocks and
+							// warns about keys that the type doesn't have. Returns false if it can't be used.
+	bool					ParseBlock( const char *text, const int textLength, idDeclBlock &block ) const {
+								if ( !block.ParseDecl( text, textLength, GetFileName(), GetLineNum() ) ) {
+									return false;
+								}
+								block.Check( *this, GetFileName() );
+								return true;
+							}
 
 							// Frees any pointers held by the subclass. This may be called before
 							// any Parse(), so the constructor must have set sane values. The decl will be

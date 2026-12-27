@@ -46,6 +46,7 @@ public:
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
 	virtual void			FreeData( void );
 
 	float					TableLookup( float index ) const;

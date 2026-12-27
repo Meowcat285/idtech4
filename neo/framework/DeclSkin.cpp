@@ -39,6 +39,11 @@ size_t idDeclSkin::Size( void ) const {
 	return sizeof( idDeclSkin );
 }
 
+FIELD_TABLE( idDeclSkin )
+	FIELD_LIST(		"model",	FIELD_MODEL,	"model that the skin is made for", "" )
+	FIELD_OPTIONS(	"*",		FIELD_DECL,		"",		"material that replaces the one in the key, or all others for the key *", "material" )
+END_FIELD_TABLE
+
 /*
 ================
 idDeclSkin::FreeData
@@ -50,53 +55,51 @@ void idDeclSkin::FreeData( void ) {
 
 /*
 ================
+idDeclSkin::GetBlockFields
+================
+*/
+bool idDeclSkin::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	return !blockType[0] && fields.AddTable( "idDeclSkin" );
+}
+
+/*
+================
 idDeclSkin::Parse
 ================
 */
 bool idDeclSkin::Parse( const char *text, const int textLength ) {
-	idLexer src;
-	idToken	token, token2;
-
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
+	idDeclBlock	block;
+	int			i;
 
 	associatedModels.Clear();
 
-	while (1) {
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
+	if ( !ParseBlock( text, textLength, block ) ) {
+		MakeDefault();
+		return false;
+	}
 
-		if ( !token.Icmp( "}" ) ) {
-			break;
-		}
-		if ( !src.ReadToken( &token2 ) ) {
-			src.Warning( "Unexpected end of file" );
-			MakeDefault();
-			return false;
-		}
+	for( i = 0; i < block.NumValues(); i++ ) {
+		const declValue_t &value = block.GetValue( i );
 
-		if ( !token.Icmp( "model" ) ) {
-			associatedModels.Append( token2 );
+		if ( value.key.Icmp( "model" ) == 0 ) {
+			associatedModels.Append( value.value );
 			continue;
 		}
 
 		skinMapping_t	map;
 
-		if ( !token.Icmp( "*" ) ) {
+		if ( value.key == "*" ) {
 			// wildcard
 			map.from = NULL;
 		} else {
-			map.from = declManager->FindMaterial( token );
+			map.from = declManager->FindMaterial( value.key );
 		}
-
-		map.to = declManager->FindMaterial( token2 );
+		map.to = declManager->FindMaterial( value.value );
 
 		mappings.Append( map );
 	}
 
-	return false;
+	return true;
 }
 
 /*

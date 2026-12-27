@@ -40,6 +40,7 @@ idField::idField( void ) {
 	type		= FIELD_STRING;
 	valueMin	= 0.0f;
 	valueMax	= 0.0f;
+	isList		= false;
 }
 
 /*
@@ -56,6 +57,7 @@ idField::idField( const fieldDef_t &def, const char *source ) {
 	description		= def.description;
 	valueMin		= def.valueMin;
 	valueMax		= def.valueMax;
+	isList			= def.isList;
 	this->source	= source;
 
 	for( start = def.options; *start; start = *end ? end + 1 : end ) {
@@ -86,7 +88,7 @@ idField::TypeName
 */
 const char *idField::TypeName( fieldType_t type ) {
 	static const char *names[ NUM_FIELD_TYPES ] = {
-		"bool", "int", "float", "string", "vector", "angles", "color", "choice", "entity", "decl", "model", "file", "function"
+		"bool", "int", "float", "string", "vector", "angles", "color", "choice", "entity", "decl", "model", "file", "function", "numbers"
 	};
 
 	return ( type >= 0 && type < NUM_FIELD_TYPES ) ? names[ type ] : "unknown";
