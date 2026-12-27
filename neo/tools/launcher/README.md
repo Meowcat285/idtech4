@@ -35,6 +35,13 @@ The engine is under the GPL, so an export has its license and says which commit 
 launcher warns if that commit isn't pushed, or if there are changes that aren't committed. The address comes from the
 CMake option `ENGINE_SOURCE_URL`.
 
+The export has the Slang compiler, because the game compiles its shaders when it runs. That also lets players change them.
+
+On macOS, the app has a Vulkan driver too. If the engine was built with Homebrew's `mesa`, that driver needs other Homebrew
+libraries, so the game only works on your own Mac, and the launcher warns about it. To give the game to others, install
+the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) 1.4.363 or newer and build the engine again. Its driver only needs
+macOS 26 and Apple silicon.
+
 On Windows, players need Microsoft's Visual C++ Redistributable. On Linux they need OpenAL Soft. The macOS
 app is only signed for the computer it's built on, so macOS blocks it after downloading until it's signed and notarized
 with an Apple developer account.
