@@ -148,7 +148,7 @@ idDeclForm::idDeclForm
 ================
 */
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
-							header( headerLayout ), headerVisible( true ), rebuild( false ), folded( lastFolded ), selected( -1 ), hovered( -1 ) {
+							header( headerLayout ), headerVisible( true ), rebuild( false ), folded( lastFolded ), selected( -1 ) {
 	search = CreateSearchField( "Decl Properties" );
 	search->setAccessibleName( "Search properties" );
 
@@ -483,7 +483,6 @@ void idDeclForm::Update() {
 	const QString	selectedKey = selected >= 0 ? rows[ selected ].key : QString();
 	rebuild = false;
 	selected = -1;
-	hovered = -1;
 	rows = newRows;
 	groups = newGroups;
 	if ( first && options.expandChanges ) {
@@ -542,7 +541,6 @@ void idDeclForm::CreateControls() {
 	removeButton->setAccessibleName( "Remove" );
 	removeButton->setFocusPolicy( Qt::NoFocus );
 	removeButton->hide();
-	removeButton->installEventFilter( this );
 	connect( removeButton, &QToolButton::clicked, this, [this]() {
 		const int row = removeButton->property( "row" ).toInt();
 		if ( row < rows.size() && rows[ row ].kind == ROW_LIST ) {
@@ -707,8 +705,6 @@ void idDeclForm::CreateRow( int index ) {
 	}
 	for ( QWidget *part : parts ) {
 		part->setContextMenuPolicy( Qt::CustomContextMenu );
-		part->setProperty( "row", index );
-		part->installEventFilter( this );
 		connect( part, &QWidget::customContextMenuRequested, this, [this, index, part]( const QPoint &position ) {
 			SelectRow( index );
 			QMenu menu;
@@ -851,19 +847,18 @@ void idDeclForm::UpdateMarker() {
 	if ( !marker ) {
 		return;
 	}
-	const int shown = hovered >= 0 ? hovered : selected;
 	for ( int i = 0; i < rows.size(); i++ ) {
 		if ( !IsHeader( rows[ i ] ) ) {
-			rows[ i ].label->SetSelected( i == shown );
+			rows[ i ].label->SetSelected( i == selected );
 		}
 	}
-	const bool visible = shown >= 0 && !IsHeader( rows[ shown ] ) && form->isRowVisible( rows[ shown ].line );
+	const bool visible = selected >= 0 && !IsHeader( rows[ selected ] ) && form->isRowVisible( rows[ selected ].line );
 	marker->setVisible( visible );
-	removeButton->setVisible( visible && rows[ shown ].kind == ROW_LIST );
+	removeButton->setVisible( visible && rows[ selected ].kind == ROW_LIST );
 	if ( !visible ) {
 		return;
 	}
-	const row_t &	row = rows[ shown ];
+	const row_t &	row = rows[ selected ];
 	const int		start = NAME_INDENT - 4 + ( row.inList ? LIST_INDENT : 0 );
 	QRect			area = row.line->geometry();
 	if ( row.line->isAncestorOf( row.label ) ) {
@@ -874,7 +869,7 @@ void idDeclForm::UpdateMarker() {
 	area.adjust( 0, -1, 2, 1 );
 	marker->setGeometry( area );
 	marker->lower();
-	removeButton->setProperty( "row", shown );
+	removeButton->setProperty( "row", selected );
 	removeButton->setGeometry( area.left() - area.height() - 1, area.top(), area.height(), area.height() );
 	removeButton->raise();
 }
@@ -885,14 +880,6 @@ idDeclForm::eventFilter
 ================
 */
 bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
-	if ( event->type() == QEvent::Enter || event->type() == QEvent::Leave ) {
-		// leaving one part of a row comes before entering the next one
-		const QVariant row = object->property( "row" );
-		if ( row.isValid() ) {
-			hovered = event->type() == QEvent::Enter && row.toInt() < rows.size() ? row.toInt() : -1;
-			QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
-		}
-	}
 	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
 		// after the rows have their new places
 		QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );

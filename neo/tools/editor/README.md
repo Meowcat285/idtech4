@@ -82,7 +82,7 @@ description, key, type, default and range. The line at the bottom shows the key 
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
   it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
-- The cross beside an item of a list removes it.
+- Click the name of an item in a list to select it. The cross beside it removes it.
 - Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove
   them.
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.

@@ -168,8 +168,7 @@ private:
 	QSet<QString>			folded;				// groups and lists
 	static QSet<QString>	lastFolded;			// the same in the next decl
 	int						selected;			// a row, or -1
-	int						hovered;			// the row under the mouse, or -1
-	QPointer<QWidget>		marker;				// the color behind the row under the mouse, or the selected one
+	QPointer<QWidget>		marker;				// the color behind the selected row
 	QPointer<QToolButton>	removeButton;		// beside the marker, for items of a list
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
