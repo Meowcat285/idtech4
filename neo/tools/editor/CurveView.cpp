@@ -333,6 +333,16 @@ double idCurveView::GridStep( double size, double pixels, double minPixels ) {
 
 /*
 ================
+idCurveView::Grid
+================
+*/
+QPointF idCurveView::Grid() const {
+	const QRectF space = Space();
+	return QPointF( GridStep( visible.width(), space.width(), GRID_PIXELS_X ), GridStep( visible.height(), space.height(), GRID_PIXELS_Y ) ) / 2.0;
+}
+
+/*
+================
 idCurveView::DrawGrid
 ================
 */
@@ -563,14 +573,12 @@ A point can't pass the ones beside it, and stays in the range
 ================
 */
 void idCurveView::MovePoints( const QPointF &screen, bool snap ) {
-	const QRectF		space = Space();
 	const curvePoint_t	grabbed = dragPoints[ dragPoint ];
 	QPointF				target = Rounded( QPointF( grabbed.x, grabbed.y ) + FromScreen( screen ) - FromScreen( dragStart ) );
 
 	if ( snap ) {
-		const double stepX = GridStep( visible.width(), space.width(), GRID_PIXELS_X ) / 2.0;
-		const double stepY = GridStep( visible.height(), space.height(), GRID_PIXELS_Y ) / 2.0;
-		target = QPointF( std::round( target.x() / stepX ) * stepX, std::round( target.y() / stepY ) * stepY );
+		const QPointF grid = Grid();
+		target = QPointF( std::round( target.x() / grid.x() ) * grid.x(), std::round( target.y() / grid.y() ) * grid.y() );
 	}
 	// a direction in which the mouse didn't move keeps all of its digits
 	double	moveX = std::fabs( screen.x() - dragStart.x() ) < 1.0 && !snap ? 0.0 : target.x() - grabbed.x;

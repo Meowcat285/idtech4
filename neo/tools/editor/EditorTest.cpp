@@ -1022,13 +1022,18 @@ static void TestTables( idEditorWindow &window, const QString &content, const QD
 	document.undo.undo();
 	Check( "undo moves it back", pointAt( 1, 0.3, 0.6 ) );
 	dragTo( QPointF( 0.3, 0.6 ), QPointF( 0.41, 0.52 ), Qt::ControlModifier );
-	Check( "Ctrl puts it on the grid", view.Curve().points[ 1 ].x == 0.4 && view.Curve().points[ 1 ].y == 0.5 );
+	// on a small screen the grid is coarser
+	const QPointF grid = view.Grid();
+	Check( "Ctrl puts it on the grid", std::fabs( view.Curve().points[ 1 ].x - std::round( 0.41 / grid.x() ) * grid.x() ) < 1e-6
+			&& std::fabs( view.Curve().points[ 1 ].y - std::round( 0.52 / grid.y() ) * grid.y() ) < 1e-6 );
 
 	click( 0, 0.9, Qt::ShiftModifier );
 	Check( "select several points", view.Selection().size() == 2 && table->pointFields.size() == 4 );
-	table->pointFields[ 3 ]->setText( "0.25" );
-	table->pointFields[ 3 ]->setModified( true );
-	Q_EMIT table->pointFields[ 3 ]->editingFinished();
+	for ( const auto &[ field, text ] : { std::pair( 2, "0.4" ), std::pair( 3, "0.25" ) } ) {
+		table->pointFields[ field ]->setText( text );
+		table->pointFields[ field ]->setModified( true );
+		Q_EMIT table->pointFields[ field ]->editingFinished();
+	}
 	Check( "type the place of a point", view.Curve().points[ 1 ].y == 0.25 && document.Text().contains( "point\t0.4 0.25\n" ) && view.Selection().size() == 2 );
 	table->pointFields[ 0 ]->setText( "nothing" );
 	table->pointFields[ 0 ]->setModified( true );

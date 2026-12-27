@@ -92,6 +92,8 @@ public:
 	QPointF					FromScreen( const QPointF &position ) const;
 							// the value of the curve under the mouse
 	double					CursorValue() const { return cursorValue; }
+							// the distance between two marks, which depends on the size and zoom of the view
+	QPointF					Grid() const;
 
 	virtual QSize			minimumSizeHint() const override { return QSize( 200, 160 ); }
 	virtual QSize			sizeHint() const override { return QSize( 640, 480 ); }
