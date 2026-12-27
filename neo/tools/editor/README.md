@@ -26,7 +26,7 @@ Every decl is an asset, no matter how many are in a file. Every other file is on
 - A search looks at names and paths, in the current folder and all below it. Choosing a type does the same.
 - `Alt + Left`, `Alt + Right` and `Alt + Up` go back, forward and up. `Ctrl + F` goes to the search.
 - Images and materials have a picture. The preview shows it larger, and the text of decls, scripts, GUIs and maps.
-- Opening a decl shows it in the decl editor. Other assets start the program that the system uses for the file, until the
+- Opening a decl shows it in the decl editor, or in an editor of its own for [tables](#table-editor). Other assets start the program that the system uses for the file, until the
   editor has its own.
 - **Play** (`F5`) starts the project in the game build. The menu of a map has *Play This Map*.
 
@@ -109,10 +109,29 @@ A change only replaces that part of the text. Comments, the order of the keys an
 Saving checks the text first, and asks if another program has changed the decl since it was opened. Saving a decl of the
 engine puts a copy of its file into the project.
 
+## Table editor
+
+Double-click a [table](../../../docs/Decls.md#tables). It gets a tab beside the asset browser, with its properties on the left
+and the curve on the right.
+
+- Double-click to add a point. Close to the curve it goes on it, so the curve stays the same.
+- Drag a point to move it. It stays between the points beside it and in the range. `Ctrl` puts it on the grid, and `Escape`
+  cancels it.
+- Selected points are red and show their place. *Selection* has fields to type it. `Ctrl` or `Shift` and a click select several
+  points, and so does dragging a box around them. `Ctrl + A` selects all.
+- `Delete`, or *Remove Point* in the menu (right-click), removes the selected points.
+- The lines that follow the mouse show the value of the curve at that place, with the numbers at the axes.
+- The wheel zooms, with `Ctrl` only up and down and with `Shift` only sideways. Drag with the middle button to move the view.
+  `F` shows everything again.
+- Thin blue lines are the parts of the range before the first and after the last point.
+
+The first point of a new table also sets the range to 0 to 1 in both directions, which can be changed on the left. Undo,
+saving and *Save All* work like in the decl editor. *Open in Decl Editor* in the asset's menu shows the text of a table.
+
 ## Tests
 
 `editor --selftest <directory>` changes files in a copy of the Relay sample while it's open, checks the browser, the
-preview, the console, the decl editor, renaming and deleting, saves pictures and returns 0 if everything passed. On
+preview, the console, the decl editor, the table editor, renaming and deleting, saves pictures and returns 0 if everything passed. On
 Linux it doesn't run as root.
 
 `editor --viewport` shows the engine's rendered view in two Qt viewports, which is what the map editor will use. With
@@ -131,6 +150,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
 | `DeclEditor`, `BlockTree`, `DeclForm`, `ValueEdit` | the tabs, the tree of blocks, the form for one of them, and the control for one value |
+| `TableEditor`, `CurveView` | the table editor, and its graph, which other editors can use for their curves too |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |

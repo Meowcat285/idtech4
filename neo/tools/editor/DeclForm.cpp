@@ -177,7 +177,7 @@ QString idDeclForm::DisplayName( const QString &key ) {
 idDeclForm::idDeclForm
 ================
 */
-idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
+idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : showGroups( true ), document( declDocument ), picker( assetPicker ), form( NULL ),
 							header( headerLayout ), headerVisible( true ), rebuild( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ), hoverLine( -1 ) {
 	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
 	tell = [this]( const QString &message ) { QMessageBox::information( window(), "Decl Editor", message ); };
@@ -432,7 +432,13 @@ void idDeclForm::FindBlockRows( std::vector<rowTree_t> &found, QList<group_t> &n
 		add( found, ROW_VALUE, spawnclass, "spawnclass", block->Find( "spawnclass" ), HEADER_GROUP );
 	}
 
+	for ( int i = 0; i < block->values.size(); i++ ) {
+		used[ i ] = hiddenKeys.contains( block->values[ i ].key, Qt::CaseInsensitive );
+	}
 	for ( const fieldInfo_t &field : collector.fields ) {
+		if ( hiddenKeys.contains( field.name, Qt::CaseInsensitive ) ) {
+			continue;
+		}
 		const QString	source = field.source.isEmpty() && isEntityDef ? QString( "Entity" ) : field.source;
 		const bool		wildcard = field.name.endsWith( '*' );
 		const QString	start = wildcard ? field.name.chopped( 1 ) : field.name;
@@ -651,10 +657,25 @@ void idDeclForm::Update() {
 
 /*
 ================
+idDeclForm::SetFooter
+================
+*/
+void idDeclForm::SetFooter( QWidget *widget ) {
+	footer = widget;
+	footer->setParent( this );
+	footer->hide();
+	rebuild = true;
+}
+
+/*
+================
 idDeclForm::CreateControls
 ================
 */
 void idDeclForm::CreateControls() {
+	if ( footer ) {
+		footer->setParent( this );
+	}
 	// one of the old controls can be what called this
 	if ( QWidget *old = scroll->takeWidget() ) {
 		old->hide();
@@ -691,11 +712,15 @@ void idDeclForm::CreateControls() {
 	form->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
 	layout->setContentsMargins( 0, 4, 6, 4 );
 	layout->addLayout( form );
+	if ( footer ) {
+		layout->addWidget( footer );
+		footer->show();
+	}
 	layout->addStretch( 1 );
 
 	for ( int g = 0; g < groups.size(); g++ ) {
 		const QString name = groups[ g ].name;
-		if ( !name.isEmpty() && name != HEADER_GROUP && name != FAVORITES_GROUP ) {
+		if ( showGroups && !name.isEmpty() && name != HEADER_GROUP && name != FAVORITES_GROUP ) {
 			idPropertyLabel *title = new idPropertyLabel( name );
 			QFont font = title->font();
 			font.setBold( true );
@@ -1324,12 +1349,12 @@ void idDeclForm::Filter() {
 			row.count->setEnabled( hasItems );
 		}
 		used[ row.group ] = used[ row.group ] || matches[ i ];
-		open[ i ] = row.parent >= 0 ? open[ row.parent ] && IsOpen( rows[ row.parent ] ) : !everything || !folded.contains( groups[ row.group ].name );
+		open[ i ] = row.parent >= 0 ? open[ row.parent ] && IsOpen( rows[ row.parent ] ) : !everything || !showGroups || !folded.contains( groups[ row.group ].name );
 		row.label->SetFound( words );
 		form->setRowVisible( row.line, matches[ i ] && open[ i ] );
 	}
 	for ( int i = 0; i < groups.size(); i++ ) {
-		const bool open = !everything || !folded.contains( groups[ i ].name );
+		const bool open = !everything || !showGroups || !folded.contains( groups[ i ].name );
 		if ( groups[ i ].title ) {
 			groups[ i ].title->SetArrow( true, open );
 			form->setRowVisible( groups[ i ].title, used[ i ] || ( everything && groups[ i ].name != SETUP_GROUP ) );

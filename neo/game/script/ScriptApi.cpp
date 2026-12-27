@@ -404,6 +404,13 @@ static int		Api_MaxInt( int a, int b ) { return a > b ? a : b; }
 static float	Api_MinFloat( float a, float b ) { return a < b ? a : b; }
 static float	Api_MaxFloat( float a, float b ) { return a > b ? a : b; }
 static float	Api_Clamp( float value, float min, float max ) { return idMath::ClampFloat( min, max, value ); }
+static float	Api_TableLookup( const idStr &table, float input ) {
+	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, table, false ) );
+	if ( !decl ) {
+		throw idScriptException( va( "there is no table '%s'", table.c_str() ) );
+	}
+	return decl->TableLookup( input );
+}
 static float	Api_AngleNormalize180( float a ) { return idMath::AngleNormalize180( a ); }
 
 static idStr	Api_GetCVarString( const idStr &name ) { return cvarSystem->GetCVarString( name ); }
@@ -808,6 +815,7 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "float Max( float a, float b )", Api_MaxFloat );
 	FUNCTION( "float Clamp( float value, float min, float max )", Api_Clamp );
 	FUNCTION( "float AngleNormalize180( float angle )", Api_AngleNormalize180 );
+	FUNCTION( "float TableLookup( const idStr &in table, float input )", Api_TableLookup );
 
 	FUNCTION( "idStr GetCVarString( const idStr &in name )", Api_GetCVarString );
 	FUNCTION( "float GetCVarFloat( const idStr &in name )", Api_GetCVarFloat );

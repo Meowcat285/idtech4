@@ -43,6 +43,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QTabBar>
+#include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolBar>
 
 #include "tools/editor/EditorEngine.h"
@@ -67,7 +69,21 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	assets.Refresh();
 
 	browser = new idAssetBrowser( assets, name );
-	setCentralWidget( browser );
+	mainTabs = new QTabWidget;
+	mainTabs->setDocumentMode( true );
+	mainTabs->setTabPosition( QTabWidget::South );
+	mainTabs->setTabsClosable( true );
+	mainTabs->setUsesScrollButtons( true );
+	// it looks like there are no tabs while there is only the browser
+	mainTabs->setTabBarAutoHide( true );
+	mainTabs->addTab( browser, "Asset Browser" );
+	for ( const QTabBar::ButtonPosition side : { QTabBar::LeftSide, QTabBar::RightSide } ) {
+		if ( QWidget *button = mainTabs->tabBar()->tabButton( 0, side ) ) {
+			mainTabs->tabBar()->setTabButton( 0, side, NULL );
+			button->deleteLater();
+		}
+	}
+	setCentralWidget( mainTabs );
 	browser->setFocus();
 
 	preview = new idAssetPreview;
@@ -79,6 +95,7 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	idDeclForm::LoadOptions();
 	decls = new idDeclPanel( assets, this );
 	decls->SetProjectContent( projectContent );
+	decls->SetMainTabs( mainTabs );
 	declDock = new QDockWidget( "Decl Editor", this );
 	declDock->setObjectName( "declDock" );
 	declDock->setWidget( decls );
@@ -106,6 +123,12 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 			const QString map = asset.file.section( '/', 1 ).section( '.', 0, -2 );
 			menu.addAction( idEditorStyle::Icon( ICON_PLAY ), "Play This Map", this, [this, map]() { Play( map ); } )->setEnabled( playAction->isEnabled() );
 		} else if ( asset.kind == ASSET_DECL ) {
+			if ( idDeclPanel::HasOwnEditor( asset ) ) {
+				menu.addAction( "Open in Decl Editor", this, [this, asset]() {
+					decls->Open( asset, true );
+					ShowDecls();
+				} );
+			}
 			menu.addAction( "Duplicate...", this, [this, asset]() {
 				decls->CreateWithDialog( QString(), &asset );
 				ShowDecls();
@@ -171,8 +194,8 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 	file->addAction( "&Refresh Assets", QKeySequence( Qt::CTRL | Qt::Key_R ), this, [this]() { Refresh(); } );
 	file->addSeparator();
 	saveAction = file->addAction( idEditorStyle::Icon( ICON_SAVE ), "&Save Decl", QKeySequence::Save, this, [this]() {
-		if ( decls->Current() ) {
-			decls->Save( decls->Current() );
+		if ( decls->Active() ) {
+			decls->Save( decls->Active() );
 		}
 	} );
 	file->addAction( "Save &All", QKeySequence( Qt::CTRL | Qt::SHIFT | Qt::Key_S ), this, [this]() { decls->SaveAll(); } );
@@ -181,13 +204,13 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 
 	QMenu *edit = menuBar()->addMenu( "&Edit" );
 	undoAction = edit->addAction( idEditorStyle::Icon( ICON_UNDO ), "&Undo", QKeySequence::Undo, this, [this]() {
-		if ( decls->Current() ) {
-			decls->Current()->document.undo.undo();
+		if ( decls->Active() ) {
+			decls->Active()->document.undo.undo();
 		}
 	} );
 	redoAction = edit->addAction( idEditorStyle::Icon( ICON_REDO ), "&Redo", QKeySequence::Redo, this, [this]() {
-		if ( decls->Current() ) {
-			decls->Current()->document.undo.redo();
+		if ( decls->Active() ) {
+			decls->Active()->document.undo.redo();
 		}
 	} );
 
@@ -260,7 +283,7 @@ idEditorWindow::CheckEngine
 void idEditorWindow::CheckEngine() {
 	if ( !failed && editorEngine->HasFailed() ) {
 		failed = true;
-		browser->setEnabled( false );
+		centralWidget()->setEnabled( false );
 		decls->setEnabled( false );
 		console->DisableCommands();
 		QMessageBox::critical( this, "Editor", QString( "The engine stopped with an error. Please restart the editor.\n\n%1" )
@@ -287,6 +310,16 @@ void idEditorWindow::OpenAsset( const asset_t &asset ) {
 
 /*
 ================
+idEditorWindow::ShowInBrowser
+================
+*/
+void idEditorWindow::ShowInBrowser( const QString &assetKey ) {
+	mainTabs->setCurrentWidget( browser );
+	browser->ShowAsset( assetKey );
+}
+
+/*
+================
 idEditorWindow::ShowUses
 ================
 */
@@ -294,7 +327,7 @@ void idEditorWindow::ShowUses( const asset_t &asset ) {
 	// it stays open while the user looks at the places
 	idAssetDialog *dialog = new idAssetDialog( references, asset, ASSETDIALOG_USES, this );
 	dialog->setAttribute( Qt::WA_DeleteOnClose );
-	dialog->onShow = [this]( const assetUse_t &use ) { browser->ShowAsset( use.asset.Key() ); };
+	dialog->onShow = [this]( const assetUse_t &use ) { ShowInBrowser( use.asset.Key() ); };
 	dialog->show();
 }
 
@@ -417,7 +450,8 @@ idEditorWindow::ShowDecls
 ================
 */
 void idEditorWindow::ShowDecls() {
-	if ( decls->NumOpen() > 0 ) {
+	// tables are in the middle
+	if ( decls->Current() && decls->Active() == decls->Current() ) {
 		declDock->show();
 		declDock->raise();
 	}
@@ -429,7 +463,7 @@ idEditorWindow::UpdateActions
 ================
 */
 void idEditorWindow::UpdateActions() {
-	const idDeclEditor *current = decls->Current();
+	const idAssetEditor *current = decls->Active();
 
 	saveAction->setEnabled( current != NULL );
 	undoAction->setEnabled( current && current->document.undo.canUndo() );
@@ -513,7 +547,7 @@ idEditorWindow::ShowAsset
 */
 void idEditorWindow::ShowAsset( const fieldInfo_t &field, const QString &value ) {
 	if ( const asset_t *asset = FindAsset( field, value ) ) {
-		browser->ShowAsset( asset->Key() );
+		ShowInBrowser( asset->Key() );
 	}
 }
 
