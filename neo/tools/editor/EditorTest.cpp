@@ -34,7 +34,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
 #include <QtGui/QKeyEvent>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
@@ -337,7 +339,7 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	form.sortAction->trigger();
 	QStringList sorted = form.VisibleKeys();
 	Check( "sort by name", sorted != order && sorted.size() == order.size() );
-	form.sortAction->trigger();
+	form.declarationAction->trigger();
 	Check( "and back", form.VisibleKeys() == order );
 	Check( "revert with the menu", form.ClickMenu( "damage", "Revert to Default" ) && !form.IsSet( "damage" ) && !form.ClickMenu( "damage", "Revert to Default" ) );
 	window.undoAction->trigger();
@@ -449,6 +451,29 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	while ( window.decls->NumOpen() > 0 && window.decls->Close( window.decls->Current() ) ) {
 	}
 
+	Check( "the file for a new decl", idDeclPanel::FileForDecl( "WeaponDef", "bow", "decls/weapons" ) == "decls/weapons/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "weapons/bow", "decls/weapons" ) == "decls/weapons/bow.decl"
+			&& idDeclPanel::FileForDecl( "WeaponDef", "bow", "maps" ) == "decls/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "bow", "declsother" ) == "decls/bow.decl" );
+	// nothing is chosen for the user
+	bool askedType = false;
+	QTimer::singleShot( 0, &window, [&]() {
+		QWidget *dialog = QApplication::activeModalWidget();
+		if ( !dialog ) {
+			return;
+		}
+		QComboBox *types = dialog->findChild<QComboBox *>();
+		QPushButton *create = dialog->findChild<QDialogButtonBox *>()->button( QDialogButtonBox::Ok );
+		const QList<QLineEdit *> edits = dialog->findChildren<QLineEdit *>();
+		edits[ 0 ]->setText( "bow" );
+		askedType = types->currentIndex() < 0 && !create->isEnabled();
+		types->setCurrentText( "WeaponDef" );
+		askedType &= create->isEnabled() && edits[ 1 ]->text() == "decls/bow.decl";
+		Wait( 100 );
+		dialog->grab().save( pictures.filePath( "new_decl.png" ) );
+		dialog->close();
+	} );
+	window.decls->CreateWithDialog( "maps", NULL );
+	Check( "a new decl asks for its type", askedType );
+
 	Check( "duplicate", window.decls->Create( "WeaponDef", "pistol2", "decls/pistol2.decl", editorEngine->GetDeclText( "WeaponDef", "pistol" ), error )
 			&& ReadFile( content + "/decls/pistol2.decl" ) == "WeaponDef pistol2 {\n\tdamage 25\n}\n" );
 
@@ -490,6 +515,44 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	window.decls->Current()->document.AddValue( {}, "spawnclass", "idNothing" );
 	Check( "an unknown class stays and is marked", value( "spawnclass" ) == "idNothing" && !classBox()->IsKnown() );
 	window.undoAction->trigger();
+
+	// choosing an asset
+	const auto buttonFor = [&form]( const QString &key, const QString &tip ) {
+		for ( QToolButton *b : form.FindEdit( key )->findChildren<QToolButton *>() ) {
+			if ( b->toolTip() == tip ) {
+				return b;
+			}
+		}
+		Check( qPrintable( QString( "%1 has the button %2" ).arg( key, tip ) ), false );
+		return new QToolButton;
+	};
+	const auto oldPicker = window.runPicker;
+	bool onlyFitting = true;
+	window.runPicker = [&]( idAssetPickDialog &dialog ) {
+		for ( int row = 0; row < dialog.browser->model.rowCount(); row++ ) {
+			const asset_t *found = dialog.browser->model.Asset( dialog.browser->model.index( row, 0 ) );
+			onlyFitting &= !found || found->type == "entityDef";
+		}
+		const asset_t *relay = FindAsset( window.assets, "entityDef", "relay_core" );
+		return relay && dialog.browser->ShowAsset( relay->Key() ) ? QDialog::Accepted : QDialog::Rejected;
+	};
+	buttonFor( "inherit", "Choose an asset" )->click();
+	Check( "choose an asset, with only those that fit", onlyFitting && value( "inherit" ) == "relay_core" );
+	window.undoAction->trigger();
+	window.runPicker = []( idAssetPickDialog & ) { return (int)QDialog::Rejected; };
+	buttonFor( "inherit", "Choose an asset" )->click();
+	Check( "cancel choosing", value( "inherit" ) == "test_lamp" );
+	window.runPicker = oldPicker;
+	buttonFor( "inherit", "Clear parent decl" )->click();
+	Check( "clear the parent", value( "inherit" ).isEmpty() );
+	window.undoAction->trigger();
+
+	QString selected;
+	const auto oldSelect = form.onSelect;
+	form.onSelect = [&]( const QString &key, const QString &path ) { selected = key + ' ' + path; };
+	form.Select( "light_radius" );
+	Check( "select a property", selected == "light_radius light_radius" );
+	form.onSelect = oldSelect;
 
 	const int unfolded = form.NumVisible();
 	form.Fold( "idLight" );

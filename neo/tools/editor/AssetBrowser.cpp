@@ -753,6 +753,10 @@ void idAssetBrowser::ShowMenu( QAbstractItemView *view, const QPoint &position )
 	QMenu						menu;
 
 	if ( !index.isValid() ) {
+		if ( onFolderMenu ) {
+			onFolderMenu( menu );
+			menu.exec( view->viewport()->mapToGlobal( position ) );
+		}
 		return;
 	}
 	menu.setDefaultAction( menu.addAction( "Open", this, [this, index]() { Activate( index ); } ) );

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QPointer>
 #include <QtCore/QSettings>
 #include <QtGui/QAction>
+#include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFormLayout>
@@ -73,6 +74,7 @@ public:
 };
 
 declFormOptions_t	idDeclForm::options;
+QSet<QString>		idDeclForm::lastFolded;
 const char *		idDeclForm::HEADER_GROUP = "Header";
 const char *		idDeclForm::FAVORITES_GROUP = "Favorites";
 const char *		idDeclForm::OTHER_GROUP = "Other keys";
@@ -93,6 +95,8 @@ void idDeclForm::LoadOptions() {
 	options.sortByName = settings.value( "declEditor/sortByName", false ).toBool();
 	options.showKeys = settings.value( "declEditor/showKeys", false ).toBool();
 	options.showSetup = settings.value( "declEditor/showSetup", false ).toBool();
+	options.expandChanges = settings.value( "declEditor/expandChanges", false ).toBool();
+	options.fontSize = qBound( 80, settings.value( "declEditor/fontSize", 100 ).toInt(), 150 );
 	options.favorites = settings.value( "declEditor/favorites" ).toStringList();
 }
 
@@ -107,6 +111,8 @@ void idDeclForm::SaveOptions() {
 	settings.setValue( "declEditor/sortByName", options.sortByName );
 	settings.setValue( "declEditor/showKeys", options.showKeys );
 	settings.setValue( "declEditor/showSetup", options.showSetup );
+	settings.setValue( "declEditor/expandChanges", options.expandChanges );
+	settings.setValue( "declEditor/fontSize", options.fontSize );
 	settings.setValue( "declEditor/favorites", options.favorites );
 }
 
@@ -142,7 +148,7 @@ idDeclForm::idDeclForm
 ================
 */
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
-							header( headerLayout ), headerVisible( true ), rebuild( false ) {
+							header( headerLayout ), headerVisible( true ), rebuild( false ), folded( lastFolded ), selected( -1 ) {
 	search = CreateSearchField( "Decl Properties" );
 	search->setAccessibleName( "Search properties" );
 
@@ -165,11 +171,49 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 		}
 		return action;
 	};
-	changedAction = option( "Only What Is Set Here", "Hides everything that is inherited or has its default", NULL );
-	setupAction = option( "Entity Setup Parameters", "Keys for the editor, like the box that stands for an entity in a map", &declFormOptions_t::showSetup );
+	declarationAction = option( "Sort by Declaration", "The order in the code", NULL );
+	sortAction = option( "Sort by Name", QString(), &declFormOptions_t::sortByName );
+	QActionGroup *order = new QActionGroup( this );
+	order->addAction( declarationAction );
+	order->addAction( sortAction );
+	declarationAction->setChecked( !options.sortByName );
+	connect( declarationAction, &QAction::triggered, this, [this]() {
+		options.sortByName = false;
+		ChangeOptions();
+	} );
 	menu->addSeparator();
-	sortAction = option( "Sort by Name", "Instead of the order in the code", &declFormOptions_t::sortByName );
-	keysAction = option( "Names as in the Text", "light_radius instead of Light Radius", &declFormOptions_t::showKeys );
+	expandAction = option( "Automatically Expand to Show Changes", "Unfolds what a decl sets itself when it's opened", &declFormOptions_t::expandChanges );
+	connect( expandAction, &QAction::triggered, this, [this]( bool checked ) {
+		if ( checked ) {
+			ExpandChanges();
+			Filter();
+		}
+	} );
+	menu->addSeparator();
+	setupAction = option( "Show Entity Setup Parameters", "Keys for the editor, like the box that stands for an entity in a map", &declFormOptions_t::showSetup );
+	keysAction = option( "Programmer-Friendly Names", "light_radius instead of Light Radius", &declFormOptions_t::showKeys );
+	favoritesAction = option( "Show Only Favorites", QString(), NULL );
+	changedAction = option( "Show Only Changes", "Hides everything that is inherited or has its default", NULL );
+	menu->addSeparator();
+	QMenu *sizes = menu->addMenu( "Font Size" );
+	QActionGroup *sizeGroup = new QActionGroup( this );
+	for ( const int percent : { 80, 90, 100, 110, 125, 150 } ) {
+		QAction *action = sizes->addAction( QString( "%1%" ).arg( percent ), this, [this, percent]() {
+			options.fontSize = percent;
+			ChangeOptions();
+		} );
+		action->setCheckable( true );
+		action->setData( percent );
+		sizeGroup->addAction( action );
+	}
+	connect( sizes, &QMenu::aboutToShow, sizeGroup, [sizeGroup]() {
+		for ( QAction *action : sizeGroup->actions() ) {
+			action->setChecked( action->data().toInt() == options.fontSize );
+		}
+	} );
+	menu->addSeparator();
+	menu->addAction( "Expand All", this, [this]() { FoldAll( false ); } );
+	menu->addAction( "Collapse All", this, [this]() { FoldAll( true ); } );
 	setupAction->setVisible( document.Asset().type.compare( "entityDef", Qt::CaseInsensitive ) == 0 );
 	menu->setToolTipsVisible( true );
 	menuButton->setMenu( menu );
@@ -190,11 +234,15 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 	layout->addWidget( scroll, 1 );
 
 	connect( search, &QLineEdit::textChanged, this, [this]() { Filter(); } );
-	connect( changedAction, &QAction::toggled, this, [this]( bool checked ) {
-		// so that nobody wonders where the rest is
-		search->setPlaceholderText( checked ? "Decl Properties that are set here" : "Decl Properties" );
-		Filter();
-	} );
+	for ( QAction *action : { changedAction, favoritesAction } ) {
+		connect( action, &QAction::toggled, this, [this]() {
+			// so that nobody wonders where the rest is
+			const bool favorites = favoritesAction->isChecked();
+			const bool changes = changedAction->isChecked();
+			search->setPlaceholderText( favorites && changes ? "Decl Properties (only changed favorites)" : favorites ? "Decl Properties (only favorites)" : changes ? "Decl Properties (only changes)" : "Decl Properties" );
+			Filter();
+		} );
+	}
 }
 
 /*
@@ -377,7 +425,8 @@ idDeclForm::Rebuild
 void idDeclForm::Rebuild() {
 	rebuild = true;
 	setupAction->setChecked( options.showSetup );
-	sortAction->setChecked( options.sortByName );
+	expandAction->setChecked( options.expandChanges );
+	( options.sortByName ? sortAction : declarationAction )->setChecked( true );
 	keysAction->setChecked( options.showKeys );
 	Update();
 }
@@ -430,12 +479,21 @@ void idDeclForm::Update() {
 			focus = row.key;
 		}
 	}
+	const bool		first = form == NULL;
+	const QString	selectedKey = selected >= 0 ? rows[ selected ].key : QString();
 	rebuild = false;
+	selected = -1;
 	rows = newRows;
 	groups = newGroups;
+	if ( first && options.expandChanges ) {
+		ExpandChanges();
+	}
 	CreateControls();
 	UpdateValues();
 	Filter();
+	if ( !selectedKey.isEmpty() ) {
+		Select( selectedKey );
+	}
 	scroll->widget()->layout()->activate();
 	scroll->widget()->adjustSize();
 	scroll->verticalScrollBar()->setValue( position );
@@ -471,6 +529,30 @@ void idDeclForm::CreateControls() {
 	}
 
 	QWidget *page = new QWidget;
+	marker = new QWidget( page );
+	marker->setAutoFillBackground( true );
+	QPalette accent;
+	accent.setColor( QPalette::Window, idEditorStyle::Color( COLOR_ACCENT ) );
+	marker->setPalette( accent );
+	marker->hide();
+	removeButton = new QToolButton( page );
+	removeButton->setIcon( idEditorStyle::Icon( ICON_CLOSE ) );
+	removeButton->setToolTip( "Remove" );
+	removeButton->setAccessibleName( "Remove" );
+	removeButton->setFocusPolicy( Qt::NoFocus );
+	removeButton->hide();
+	connect( removeButton, &QToolButton::clicked, this, [this]() {
+		const int row = removeButton->property( "row" ).toInt();
+		if ( row < rows.size() && rows[ row ].kind == ROW_LIST ) {
+			ButtonClicked( row );
+		}
+	} );
+	page->installEventFilter( this );
+	if ( options.fontSize != 100 ) {
+		QFont font = QApplication::font();
+		font.setPointSizeF( font.pointSizeF() * options.fontSize / 100.0 );
+		page->setFont( font );
+	}
 	QVBoxLayout *layout = new QVBoxLayout( page );
 	form = new idPropertyForm;
 	form->setFieldGrowthPolicy( QFormLayout::AllNonFixedFieldsGrow );
@@ -528,7 +610,6 @@ void idDeclForm::CreateRow( int index ) {
 	const bool		plainKey = options.showKeys || groups[ row.group ].name == OTHER_GROUP || groups[ row.group ].name == SETUP_GROUP;
 	const QString	name = row.key == "spawnclass" && inHeader ? QString( "Class" ) : plainKey && !inHeader ? row.key : DisplayName( row.key );
 	const int		indent = inHeader ? 0 : NAME_INDENT + ( row.inList ? LIST_INDENT : 0 );
-	QString			tip = row.key;
 
 	row.line = new QWidget;
 	QHBoxLayout *layout = new QHBoxLayout( row.line );
@@ -546,25 +627,24 @@ void idDeclForm::CreateRow( int index ) {
 		row.edit = new idValueEdit( row.field, picker );
 		row.edit->onEdited = [this, index]( const QString &value ) { Edited( index, value ); };
 		row.edit->onMenu = [this, index]( QMenu &menu ) { FillMenu( index, menu ); };
+		row.edit->onFocus = [this, index]() { SelectRow( index ); };
 	}
-	if ( row.kind != ROW_VALUE ) {
+	if ( row.kind == ROW_ADD ) {
 		row.button = new QToolButton;
 		row.button->setFocusPolicy( Qt::NoFocus );
-		row.button->setAutoRaise( row.kind == ROW_LIST );
-		row.button->setIcon( idEditorStyle::Icon( row.kind == ROW_LIST ? ICON_REMOVE : ICON_ADD ) );
-		row.button->setToolTip( ( row.kind == ROW_LIST ? "Remove " : "Add " ) + row.key );
-		row.button->setAccessibleName( row.button->toolTip() );
+		row.button->setIcon( idEditorStyle::Icon( ICON_ADD ) );
+		row.button->setToolTip( "Add new element" );
+		row.button->setAccessibleName( "Add " + row.key );
 		connect( row.button, &QToolButton::clicked, this, [this, index]() { ButtonClicked( index ); } );
 	}
 
-	if ( !row.field.description.isEmpty() ) {
-		tip += "\n" + row.field.description;
-	}
+	QString tip = row.field.description.isEmpty() ? QString( "<i>No description</i>" ) : "<b>Description:</b><br>" + row.field.description.toHtmlEscaped();
+	tip += QString( "<br><br><b>Property:</b> %1 <b>Type:</b> %2" ).arg( row.key.toHtmlEscaped(), ( row.kind == ROW_ADD ? "list of " : "" ) + idValueEdit::TypeName( row.field ).toHtmlEscaped() );
 	if ( !row.field.defaultValue.isEmpty() ) {
-		tip += "\nDefault: " + row.field.defaultValue;
+		tip += QString( "<br><b>Default:</b> %1" ).arg( row.field.defaultValue.toHtmlEscaped() );
 	}
 	if ( row.field.valueMin < row.field.valueMax ) {
-		tip += QString( "\nFrom %1 to %2" ).arg( row.field.valueMin ).arg( row.field.valueMax );
+		tip += QString( "<br><b>Range:</b> %1 to %2" ).arg( row.field.valueMin ).arg( row.field.valueMax );
 	}
 
 	if ( row.kind != ROW_ADD && row.field.type == EDITFIELD_BOOL ) {
@@ -577,14 +657,14 @@ void idDeclForm::CreateRow( int index ) {
 		row.line->setMinimumHeight( search->sizeHint().height() );
 		row.label = new idPropertyLabel( name );
 		row.label->SetDotted( false );
-		row.label->onClick = [edit = row.edit]() { edit->Toggle(); };
+		row.label->onClick = [this, index]() {
+			SelectRow( index );
+			rows[ index ].edit->Toggle();
+		};
 		layout->addWidget( row.mark );
 		layout->addWidget( row.edit );
 		layout->addWidget( row.label );
 		layout->addStretch( 1 );
-		if ( row.button ) {
-			layout->addWidget( row.button );
-		}
 		form->addRow( row.line );
 	} else {
 		if ( row.edit ) {
@@ -609,7 +689,12 @@ void idDeclForm::CreateRow( int index ) {
 		row.mark = row.label;
 	}
 	if ( row.kind == ROW_ADD ) {
-		row.label->onClick = [this, index]() { Fold( QString( rows[ index ].key ) ); };
+		row.label->onClick = [this, index]() {
+			SelectRow( index );
+			Fold( QString( rows[ index ].key ) );
+		};
+	} else if ( !row.label->onClick ) {
+		row.label->onClick = [this, index]() { SelectRow( index ); };
 	}
 	row.label->setToolTip( tip );
 	row.mark->SetFavorite( groups[ row.group ].name == FAVORITES_GROUP && !row.inList );
@@ -621,6 +706,7 @@ void idDeclForm::CreateRow( int index ) {
 	for ( QWidget *part : parts ) {
 		part->setContextMenuPolicy( Qt::CustomContextMenu );
 		connect( part, &QWidget::customContextMenuRequested, this, [this, index, part]( const QPoint &position ) {
+			SelectRow( index );
 			QMenu menu;
 			FillMenu( index, menu );
 			// an entry can delete the part
@@ -677,7 +763,128 @@ void idDeclForm::SetFolded( const QString &name, bool fold ) {
 	} else {
 		folded.remove( name );
 	}
+	lastFolded = folded;
 	Filter();
+}
+
+/*
+================
+idDeclForm::FoldAll
+================
+*/
+void idDeclForm::FoldAll( bool fold ) {
+	folded.clear();
+	for ( int i = 0; fold && i < groups.size(); i++ ) {
+		if ( groups[ i ].title ) {
+			folded.insert( groups[ i ].name );
+		}
+	}
+	for ( int i = 0; fold && i < rows.size(); i++ ) {
+		if ( rows[ i ].kind == ROW_ADD ) {
+			folded.insert( rows[ i ].key );
+		}
+	}
+	lastFolded = folded;
+	Filter();
+}
+
+/*
+================
+idDeclForm::ExpandChanges
+================
+*/
+void idDeclForm::ExpandChanges() {
+	QString list;
+
+	for ( const row_t &row : rows ) {
+		if ( row.kind == ROW_ADD ) {
+			list = row.key;
+		} else if ( row.index >= 0 ) {
+			folded.remove( groups[ row.group ].name );
+			if ( row.inList ) {
+				folded.remove( list );
+			}
+		}
+	}
+}
+
+/*
+================
+idDeclForm::Select
+================
+*/
+void idDeclForm::Select( const QString &key ) {
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( rows[ i ].key.compare( key, Qt::CaseInsensitive ) == 0 ) {
+			SelectRow( i );
+			return;
+		}
+	}
+}
+
+/*
+================
+idDeclForm::SelectRow
+================
+*/
+void idDeclForm::SelectRow( int rowIndex ) {
+	selected = rowIndex;
+	UpdateMarker();
+	if ( onSelect ) {
+		const QString types = document.TypePath( path );
+		onSelect( rows[ selected ].key, types.isEmpty() ? rows[ selected ].key : types + '/' + rows[ selected ].key );
+	}
+}
+
+/*
+================
+idDeclForm::UpdateMarker
+
+Puts the color behind the name and the value
+================
+*/
+void idDeclForm::UpdateMarker() {
+	if ( !marker ) {
+		return;
+	}
+	for ( int i = 0; i < rows.size(); i++ ) {
+		if ( !IsHeader( rows[ i ] ) ) {
+			rows[ i ].label->SetSelected( i == selected );
+		}
+	}
+	const bool visible = selected >= 0 && !IsHeader( rows[ selected ] ) && form->isRowVisible( rows[ selected ].line );
+	marker->setVisible( visible );
+	removeButton->setVisible( visible && rows[ selected ].kind == ROW_LIST );
+	if ( !visible ) {
+		return;
+	}
+	const row_t &	row = rows[ selected ];
+	const int		start = NAME_INDENT - 4 + ( row.inList ? LIST_INDENT : 0 );
+	QRect			area = row.line->geometry();
+	if ( row.line->isAncestorOf( row.label ) ) {
+		area.setLeft( area.left() + start );
+	} else {
+		area |= row.label->geometry().adjusted( start, 0, 0, 0 );
+	}
+	area.adjust( 0, -1, 2, 1 );
+	marker->setGeometry( area );
+	marker->lower();
+	removeButton->setProperty( "row", selected );
+	removeButton->setGeometry( area.left() - area.height() - 1, area.top(), area.height(), area.height() );
+	removeButton->raise();
+}
+
+/*
+================
+idDeclForm::eventFilter
+================
+*/
+bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
+	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
+		// after the rows have their new places
+		QMetaObject::invokeMethod( this, [this]() { UpdateMarker(); }, Qt::QueuedConnection );
+	}
+	return QWidget::eventFilter( object, event );
 }
 
 /*
@@ -756,7 +963,8 @@ idDeclForm::Filter
 void idDeclForm::Filter() {
 	const QStringList	words = search->text().split( ' ', Qt::SkipEmptyParts );
 	const bool			onlySet = changedAction->isChecked();
-	const bool			everything = words.isEmpty() && !onlySet;
+	const bool			onlyFavorites = favoritesAction->isChecked();
+	const bool			everything = words.isEmpty() && !onlySet && !onlyFavorites;
 	QList<bool>			used( groups.size(), false );
 	QList<bool>			matches;
 
@@ -771,6 +979,7 @@ void idDeclForm::Filter() {
 		}
 		// what the decl sets itself is never hidden without being asked for
 		match &= options.showSetup || row.index >= 0 || groups[ row.group ].name != SETUP_GROUP;
+		match &= !onlyFavorites || groups[ row.group ].name == FAVORITES_GROUP;
 		matches.append( match );
 	}
 	for ( int i = 0; i < rows.size(); i++ ) {
@@ -800,6 +1009,7 @@ void idDeclForm::Filter() {
 				}
 			}
 		}
+		row.label->SetFound( words );
 		form->setRowVisible( row.line, visible );
 	}
 	for ( int i = 0; i < groups.size(); i++ ) {
