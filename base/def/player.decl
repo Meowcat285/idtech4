@@ -1,5 +1,5 @@
 // The player of projects that don't have their own. To replace it, put a
-// player.def with "inherit" "player_base" into the project, or set g_playerDef
+// player.decl with "inherit" "player_base" into the project, or set g_playerDef
 entityDef player {
 	"inherit"					"player_base"
 }

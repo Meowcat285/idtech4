@@ -102,7 +102,7 @@ description, key, type, default and range. The line at the bottom shows the key 
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
 `Ctrl + N`, or a right-click beside the assets in the browser, makes a new decl in a file of its own. It asks for the type, and
-suggests a file in the open folder if the engine looks for that type there. If not, it says which folder is used instead. *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
+suggests a file in the open folder, or in the usual one of the type if no folder is open. *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
 `Ctrl + Shift + S` saves all, and *Play* saves all first. Undo works across the form and the text, also after saving.
 
 A change only replaces that part of the text. Comments, the order of the keys and other decls in the same file stay.

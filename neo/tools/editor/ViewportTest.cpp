@@ -703,7 +703,7 @@ static QString FindBasePath() {
 	const QStringList paths = { exe, exe + "/../Resources", EDITOR_SOURCE_DIR };
 
 	for ( const QString &path : paths ) {
-		if ( QFileInfo::exists( path + "/viewporttest/base/materials/viewport.mtr" ) ) {
+		if ( QFileInfo::exists( path + "/viewporttest/base/materials/viewport.decl" ) ) {
 			return QDir( path + "/viewporttest" ).absolutePath();
 		}
 	}

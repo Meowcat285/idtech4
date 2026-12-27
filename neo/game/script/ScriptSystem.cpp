@@ -485,8 +485,7 @@ void idScriptSystem::RegisterDecls( void ) {
 		}
 	}
 
-	// reads the files again if they were loaded before, because they can have decls of new types
-	declManager->RegisterDeclFolder( "decls", ".decl", DECL_MAX_TYPES );
+	declManager->LoadNewTypes( true );
 }
 
 /*

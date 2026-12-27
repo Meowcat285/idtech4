@@ -28,7 +28,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "framework/CmdSystem.h"
-#include "framework/DeclManager.h"
 
 #include "tools/compilers/compiler_public.h"
 
@@ -38,7 +37,5 @@ MapCompiler_Init
 ================
 */
 void MapCompiler_Init( void ) {
-	declManager->RegisterDeclFolder( "def", ".def", DECL_ENTITYDEF );
-
 	cmdSystem->AddCommand( "compileLevel", CompileLevel_f, CMD_FL_TOOL, "makes the files for collision and AI navigation of a level", idCmdSystem::ArgCompletion_MapName );
 }

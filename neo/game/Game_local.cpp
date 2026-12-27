@@ -293,15 +293,12 @@ void idGameLocal::Init( void ) {
 	Printf( "gamedate: %s\n", ID__DATE__ );
 
 	// register game specific decl types
-	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef> );
+	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef>, "def" );
 	declManager->RegisterDeclType( "export",			DECL_MODELEXPORT,	idDeclAllocator<idDecl> );
-	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage> );
+	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage>, "decls/damage" );
 
-	// register game specific decl folders
-	declManager->RegisterDeclFolder( "def",				".def",				DECL_ENTITYDEF );
-	declManager->RegisterDeclFolder( "fx",				".fx",				DECL_FX );
-	declManager->RegisterDeclFolder( "particles",		".prt",				DECL_PARTICLE );
-	declManager->RegisterDeclFolder( "af",				".af",				DECL_AF );
+	// the types of the scripts come later
+	declManager->LoadNewTypes( false );
 
 	cmdSystem->AddCommand( "listModelDefs", idListDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "lists model defs" );
 	cmdSystem->AddCommand( "printModelDefs", idPrintDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "prints a model def", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
