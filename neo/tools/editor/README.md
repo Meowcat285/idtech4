@@ -19,6 +19,8 @@ The workflow `.github/workflows/editor.yml` uploads a ready-made Windows program
 `editor --selftest <directory>` checks rendering, a second view, a Qt control, selecting, resizing, undocking
 and hiding, saves pictures of each and returns 0 if everything passed.
 
+The look is in [tools/style](../style/README.md). *View > Style Gallery* shows every control in it.
+
 ## How it works
 
 | File | Purpose |

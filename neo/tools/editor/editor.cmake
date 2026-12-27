@@ -35,6 +35,7 @@ set_target_properties(editor PROPERTIES
 )
 target_compile_definitions(editor PRIVATE QT_NO_KEYWORDS EDITOR_SOURCE_DIR="${editor_dir}")
 target_link_libraries(editor PRIVATE
+	editor_style
 	Qt6::Widgets
 	idlib
 	OpenAL::OpenAL

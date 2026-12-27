@@ -52,20 +52,23 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QColorDialog>
 #include <QtWidgets/QDockWidget>
-#include <QtWidgets/QFormLayout>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QSlider>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QTreeWidget>
 
 #include <clocale>
 #include <cstdio>
 #include <functional>
 
 #include "tools/editor/ViewportEngine.h"
+#include "tools/style/EditorStyle.h"
+#include "tools/style/StyleGallery.h"
 
 /*
 ===============================================================================
@@ -358,7 +361,14 @@ idViewportMainWindow::idViewportMainWindow( idQtViewportHost &viewportHost ) : l
 	addDockWidget( Qt::RightDockWidgetArea, settingsDock );
 	resizeDocks( { topDock }, { 380 }, Qt::Horizontal );
 
-	menuBar()->addMenu( "&View" )->addActions( { topDock->toggleViewAction(), settingsDock->toggleViewAction() } );
+	QMenu *view = menuBar()->addMenu( "&View" );
+	view->addActions( { topDock->toggleViewAction(), settingsDock->toggleViewAction() } );
+	view->addSeparator();
+	view->addAction( "Style &Gallery", this, [this]() {
+		idStyleGallery *gallery = new idStyleGallery( this );
+		gallery->setAttribute( Qt::WA_DeleteOnClose );
+		gallery->show();
+	} );
 	statusBar()->addWidget( new QLabel( "Drag to orbit, scroll to zoom, click to select" ) );
 
 	clock.start();
@@ -370,8 +380,8 @@ idViewportMainWindow::CreateSettings
 ================
 */
 QWidget *idViewportMainWindow::CreateSettings() {
-	QWidget *		widget = new QWidget;
-	QFormLayout *	form = new QFormLayout( widget );
+	QWidget *			widget = new QWidget;
+	idPropertyForm *	form = new idPropertyForm( widget );
 
 	colorButton = new QPushButton( "Choose..." );
 	connect( colorButton, &QPushButton::clicked, this, [this]() {
@@ -380,32 +390,32 @@ QWidget *idViewportMainWindow::CreateSettings() {
 			SetLight( color, radiusSlider->value() );
 		}
 	} );
-	form->addRow( "Light color", colorButton );
+	form->AddProperty( "Light color", colorButton );
 
 	radiusSlider = new QSlider( Qt::Horizontal );
 	radiusSlider->setRange( 200, 1200 );
 	radiusSlider->setValue( 600 );
 	connect( radiusSlider, &QSlider::valueChanged, this, [this]( int value ) { SetLight( lightColor, value ); } );
-	form->addRow( "Light radius", radiusSlider );
+	form->AddProperty( "Light radius", radiusSlider );
 
 	QCheckBox *shadows = new QCheckBox;
 	shadows->setChecked( true );
 	connect( shadows, &QCheckBox::toggled, this, []( bool checked ) { viewportEngine->SetShadows( checked ); } );
-	form->addRow( "Shadows", shadows );
+	form->AddProperty( "Shadows", shadows );
 
 	selectedLabel = new QLabel( "nothing" );
-	form->addRow( "Selected", selectedLabel );
+	form->AddProperty( "Selected", selectedLabel );
 
 	speedLabel = new QLabel;
-	form->addRow( "Speed", speedLabel );
+	form->AddProperty( "Speed", speedLabel );
 	sizeLabel = new QLabel;
-	form->addRow( "View size", sizeLabel );
+	form->AddProperty( "View size", sizeLabel );
 
 	QLabel *label = new QLabel( QString( "%1\n%2\nQt %3, %4" ).arg( viewportEngine->GetRenderer(), viewportEngine->GetVersion(),
 										qVersion(), QGuiApplication::platformName() ) );
 	label->setWordWrap( true );
 	label->setTextInteractionFlags( Qt::TextSelectableByMouse );
-	form->addRow( "Graphics", label );
+	form->AddProperty( "Graphics", label );
 
 	return widget;
 }
@@ -480,6 +490,7 @@ private:
 
 	void					Wait( int msec ) const;
 	void					Check( const char *what, bool ok );
+	void					CheckStyle();
 	void					Click( idViewportWindow *view, float x, float y ) const;
 	QImage					Capture( idViewportWindow *view, const char *name );
 	static bool				HasScene( const QImage &image );
@@ -515,6 +526,27 @@ void idSelfTest::Check( const char *what, bool ok ) {
 	printf( "selftest: %s: %s\n", ok ? "PASS" : "FAIL", what );
 	fflush( stdout );
 	passed &= ok;
+}
+
+/*
+================
+idSelfTest::CheckStyle
+
+The system can have a style and colors of its own, which mustn't get through
+================
+*/
+void idSelfTest::CheckStyle() {
+	idStyleGallery	gallery;
+	QLineEdit		field;
+
+	gallery.show();
+	Wait( 500 );
+	gallery.grab().save( dir.filePath( "gallery.png" ) );
+	field.resize( 100, 30 );
+	Check( "fields have the editor's color", field.grab().toImage().pixelColor( 50, 5 ) == idEditorStyle::Color( COLOR_FIELD ) );
+	const QImage status = gallery.statusBar()->grab().toImage();
+	Check( "windows have the editor's color", status.pixelColor( status.width() / 2, status.height() / 2 ) == idEditorStyle::Color( COLOR_WINDOW ) );
+	Check( "lists have the editor's color", QTreeWidget().palette().color( QPalette::Base ) == idEditorStyle::Color( COLOR_VIEW ) );
 }
 
 /*
@@ -594,6 +626,7 @@ idSelfTest::Run
 ================
 */
 bool idSelfTest::Run() {
+	CheckStyle();
 	Wait( 1500 );
 	Check( "main view renders", HasScene( Capture( window.perspective, "main" ) ) );
 	Check( "second view renders with the same context", HasScene( Capture( window.top, "top" ) ) );
@@ -682,6 +715,7 @@ int main( int argc, char **argv ) {
 
 	QApplication app( argc, argv );
 	app.setApplicationName( "idtech4-editor" );
+	idEditorStyle::Apply( app );
 
 	// Qt sets the user's locale on Unix, but the engine's parsers need a point in decimal numbers
 	setlocale( LC_NUMERIC, "C" );

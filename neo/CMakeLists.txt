@@ -1022,6 +1022,7 @@ endif()
 endif()
 
 if(EDITOR)
+	include(tools/style/style.cmake)
 	include(tools/editor/editor.cmake)
 	include(tools/launcher/launcher.cmake)
 endif()

@@ -5,6 +5,7 @@ on:
     paths:
       - 'neo/tools/editor/**'
       - 'neo/tools/launcher/**'
+      - 'neo/tools/style/**'
       - 'neo/framework/Project.*'
       - 'templates/**'
       - 'neo/renderer/**'
