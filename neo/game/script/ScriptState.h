@@ -93,7 +93,8 @@ private:
 typedef enum {
 	SCRIPTOBJECT_CLASS,
 	SCRIPTOBJECT_ARRAY,
-	SCRIPTOBJECT_FUNCTION
+	SCRIPTOBJECT_FUNCTION,
+	SCRIPTOBJECT_DECL			// belongs to a decl, so only its name is written
 } scriptObjectKind_t;
 
 // object that handles can refer to
@@ -108,7 +109,7 @@ typedef struct scriptStateObject_s {
 
 	int						size;				// of an array
 	idStr					functionType;		// class of the function, or empty
-	idStr					functionName;		// declaration
+	idStr					functionName;		// declaration, or the name of a decl
 	int						functionObject;		// or OBJECT_NULL
 	idStrList				newMembers;			// variables of the class that were not saved
 	bool					resolved;

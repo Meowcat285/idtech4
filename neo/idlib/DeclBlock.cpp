@@ -196,14 +196,14 @@ bool idDeclBlock::Check( const idDeclFormat &format, const char *fileName ) cons
 idDeclBlock::CheckBlock
 ================
 */
-bool idDeclBlock::CheckBlock( const idDeclFormat &format, const char *blockType, const char *fileName ) const {
+bool idDeclBlock::CheckBlock( const idDeclFormat &format, const char *path, const char *fileName ) const {
 	idFieldList	fields;
 	idStrList	types;
 	int			i, j;
 	bool		valid = true;
 
-	format.GetBlockFields( blockType, fields );
-	format.GetBlockTypes( blockType, types );
+	format.GetBlockFields( path, fields );
+	format.GetBlockTypes( path, types );
 
 	for( i = 0; i < values.Num(); i++ ) {
 		const declValue_t &value = values[ i ];
@@ -226,10 +226,11 @@ bool idDeclBlock::CheckBlock( const idDeclFormat &format, const char *blockType,
 				break;
 			}
 		}
+		const idStr blockPath = path[0] ? idStr( path ) + "/" + block.type : block.type;
 		if ( j == types.Num() ) {
 			idLib::common->Warning( "file %s, line %d: unknown block '%s'", fileName, block.line, block.type.c_str() );
 			valid = false;
-		} else if ( !block.CheckBlock( format, block.type, fileName ) ) {
+		} else if ( !block.CheckBlock( format, blockPath, fileName ) ) {
 			valid = false;
 		}
 	}

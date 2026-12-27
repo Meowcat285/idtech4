@@ -28,10 +28,12 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include <angelscript.h>
+#include <scriptarray/scriptarray.h>
 
 #include "Game_local.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptFields.h"
+#include "script/ScriptDecl.h"
 
 /*
 ===============================================================================
@@ -395,22 +397,65 @@ static int Fields_FindProperty( const asITypeInfo *type, const char *name ) {
 
 /*
 ================
-Fields_EntityClass
-
-Returns NULL if it isn't a handle to an entity
+Fields_InheritsFrom
 ================
 */
-static asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
+static bool Fields_InheritsFrom( const asITypeInfo *type, const char *name ) {
+	for( ; type; type = type->GetBaseType() ) {
+		if ( idStr::Cmp( type->GetName(), name ) == 0 ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+Fields_HandleClass
+
+Returns NULL if it isn't a handle to a class that inherits from this one
+================
+*/
+static asITypeInfo *Fields_HandleClass( asIScriptEngine *engine, int typeId, const char *baseClass ) {
 	if ( !( typeId & asTYPEID_OBJHANDLE ) || !( typeId & asTYPEID_SCRIPTOBJECT ) ) {
 		return NULL;
 	}
 	asITypeInfo *type = engine->GetTypeInfoById( typeId );
-	for( const asITypeInfo *base = type; base; base = base->GetBaseType() ) {
-		if ( idStr::Cmp( base->GetName(), "idEntity" ) == 0 ) {
-			return type;
-		}
+	return Fields_InheritsFrom( type, baseClass ) ? type : NULL;
+}
+
+/*
+================
+Fields_EntityClass
+================
+*/
+static asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
+	return Fields_HandleClass( engine, typeId, "idEntity" );
+}
+
+/*
+================
+Fields_DeclClass
+================
+*/
+static asITypeInfo *Fields_DeclClass( asIScriptEngine *engine, int typeId ) {
+	return Fields_HandleClass( engine, typeId, "idDecl" );
+}
+
+/*
+================
+Fields_ElementType
+
+Returns the type of the elements of an array, or 0 if it isn't one
+================
+*/
+static int Fields_ElementType( asIScriptEngine *engine, int typeId ) {
+	const asITypeInfo *type = engine->GetTypeInfoById( typeId );
+
+	if ( !type || ( typeId & asTYPEID_OBJHANDLE ) || !( type->GetFlags() & asOBJ_TEMPLATE ) || idStr::Cmp( type->GetName(), "array" ) != 0 ) {
+		return 0;
 	}
-	return NULL;
+	return type->GetSubTypeId();
 }
 
 /*
@@ -481,6 +526,11 @@ static idStr Fields_GetText( asIScriptEngine *engine, const void *address, int t
 		return static_cast<const idAngles *>( address )->ToString();
 	}
 
+	if ( Fields_DeclClass( engine, typeId ) ) {
+		asIScriptObject *decl = *static_cast<asIScriptObject * const *>( address );
+		return decl ? idDeclScript::GetInstanceName( decl ) : "";
+	}
+
 	const asITypeInfo *type = engine->GetTypeInfoById( typeId );
 	if ( Fields_IsEnum( type ) ) {
 		for( i = 0; i < type->GetEnumValueCount(); i++ ) {
@@ -528,6 +578,16 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 			error = va( "fields don't work in class '%s'", field.className.c_str() );
 		} else {
 			type->GetProperty( property, NULL, &typeId );
+
+			const bool isEntity = Fields_InheritsFrom( type, "idEntity" );
+			const int elementType = Fields_ElementType( engine, typeId );
+			if ( elementType ) {
+				if ( isEntity ) {
+					error = "only decls can have lists as fields";
+				}
+				typeId = elementType;
+				field.field.isList = true;
+			}
 			const asITypeInfo *valueType = engine->GetTypeInfoById( typeId );
 			const asITypeInfo *entityClass = Fields_EntityClass( engine, typeId );
 			fieldType_t fieldType = FIELD_STRING;
@@ -540,10 +600,19 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 			} else if ( typeId == asTYPEID_FLOAT ) {
 				fieldType = FIELD_FLOAT;
 			} else if ( entityClass ) {
+				if ( !isEntity ) {
+					error = "a decl can't hold an entity, because it exists without a map";
+				}
 				fieldType = FIELD_ENTITY;
 				field.field.options.Clear();
 				field.field.options.Append( entityClass->GetName() );
 				match = ( field.field.type == FIELD_ENTITY );
+			} else if ( Fields_DeclClass( engine, typeId ) ) {
+				fieldType = FIELD_DECL;
+				field.field.options.Clear();
+				field.field.options.Append( valueType->GetName() );
+			} else if ( elementType && Fields_HandleClass( engine, typeId, valueType ? valueType->GetName() : "" ) ) {
+				field.blockClass = valueType->GetName();
 			} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
 				match = ( field.field.type != FIELD_COLOR );
 			} else if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
@@ -598,7 +667,7 @@ void idScriptFields::GetFields( const asITypeInfo *type, asIScriptObject *instan
 	int i;
 
 	for( i = 0; i < fields.Num(); i++ ) {
-		if ( fields[ i ].className != type->GetName() ) {
+		if ( fields[ i ].className != type->GetName() || fields[ i ].blockClass.Length() ) {
 			continue;
 		}
 		idField field = fields[ i ].field;
@@ -630,20 +699,88 @@ bool idScriptFields::SetValues( asIScriptObject *instance, const idDict &args, b
 
 /*
 ================
+idScriptFields::FindField
+
+Returns the field of a variable, which can also belong to a class that this one inherits from
+================
+*/
+const scriptField_t *idScriptFields::FindField( const asITypeInfo *type, const char *member ) const {
+	int i;
+
+	for( ; type; type = type->GetBaseType() ) {
+		for( i = 0; i < fields.Num(); i++ ) {
+			if ( fields[ i ].member == member && fields[ i ].className == type->GetName() ) {
+				return &fields[ i ];
+			}
+		}
+	}
+	return NULL;
+}
+
+/*
+================
 idScriptFields::SetValue
 ================
 */
 bool idScriptFields::SetValue( asIScriptObject *instance, const char *member, const idDict &args, bool entities ) const {
-	int i;
+	const scriptField_t *field = FindField( instance->GetObjectType(), member );
 
-	for( const asITypeInfo *type = instance->GetObjectType(); type; type = type->GetBaseType() ) {
-		for( i = 0; i < fields.Num(); i++ ) {
-			if ( fields[ i ].member == member && fields[ i ].className == type->GetName() ) {
-				return SetFieldValue( instance, Fields_FindProperty( instance->GetObjectType(), member ), fields[ i ], args, entities );
+	return field && SetFieldValue( instance, Fields_FindProperty( instance->GetObjectType(), member ), *field, args, entities );
+}
+
+/*
+================
+Fields_SetText
+
+Sets a variable to a value from an entityDef, a map or a decl. Entities are not set here
+================
+*/
+static void Fields_SetText( asIScriptEngine *engine, void *address, int typeId, const char *key, const char *text, const char *owner ) {
+	asUINT i;
+
+	if ( typeId == asTYPEID_BOOL ) {
+		*static_cast<bool *>( address ) = ( idStr::Icmp( text, "true" ) == 0 || atoi( text ) != 0 );
+	} else if ( typeId == asTYPEID_INT32 ) {
+		*static_cast<int *>( address ) = atoi( text );
+	} else if ( typeId == asTYPEID_FLOAT ) {
+		*static_cast<float *>( address ) = atof( text );
+	} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
+		*static_cast<idStr *>( address ) = text;
+	} else if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
+		idVec3 &vec = *static_cast<idVec3 *>( address );
+		vec.Zero();
+		sscanf( text, "%f %f %f", &vec.x, &vec.y, &vec.z );
+	} else if ( Fields_IsType( engine, typeId, "idAngles" ) ) {
+		idAngles &angles = *static_cast<idAngles *>( address );
+		angles.Zero();
+		sscanf( text, "%f %f %f", &angles.pitch, &angles.yaw, &angles.roll );
+	} else if ( asITypeInfo *declClass = Fields_DeclClass( engine, typeId ) ) {
+		void **handle = static_cast<void **>( address );
+		if ( *handle ) {
+			engine->ReleaseScriptObject( *handle, declClass );
+			*handle = NULL;
+		}
+		if ( !text[ 0 ] ) {
+			return;
+		}
+		asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( declClass->GetName(), text );
+		if ( decl ) {
+			engine->RefCastObject( decl, decl->GetObjectType(), declClass, handle );
+		} else {
+			gameLocal.Warning( "key '%s' of %s: there is no %s '%s'", key, owner, declClass->GetName(), text );
+		}
+	} else {
+		const asITypeInfo *type = engine->GetTypeInfoById( typeId );
+		for( i = 0; i < type->GetEnumValueCount(); i++ ) {
+			asINT64 value;
+			const char *name = type->GetEnumValueByIndex( i, &value );
+			if ( idStr::Icmp( name, text ) == 0 ) {
+				*static_cast<int *>( address ) = (int)value;
+				return;
 			}
 		}
+		gameLocal.Warning( "key '%s' of %s: '%s' is no %s", key, owner, text, type->GetName() );
 	}
-	return false;
 }
 
 /*
@@ -653,7 +790,6 @@ idScriptFields::SetFieldValue
 */
 bool idScriptFields::SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const {
 	const char *text;
-	asUINT		i;
 
 	const idKeyValue *kv = args.FindKey( field.field.name );
 	if ( !kv ) {
@@ -690,29 +826,119 @@ bool idScriptFields::SetFieldValue( asIScriptObject *instance, int property, con
 		return false;
 	}
 
-	if ( typeId == asTYPEID_BOOL ) {
-		*static_cast<bool *>( address ) = args.GetBool( field.field.name );
-	} else if ( typeId == asTYPEID_INT32 ) {
-		*static_cast<int *>( address ) = args.GetInt( field.field.name );
-	} else if ( typeId == asTYPEID_FLOAT ) {
-		*static_cast<float *>( address ) = args.GetFloat( field.field.name );
-	} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
-		*static_cast<idStr *>( address ) = text;
-	} else if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
-		*static_cast<idVec3 *>( address ) = args.GetVector( field.field.name );
-	} else if ( Fields_IsType( engine, typeId, "idAngles" ) ) {
-		*static_cast<idAngles *>( address ) = args.GetAngles( field.field.name );
-	} else {
-		const asITypeInfo *type = engine->GetTypeInfoById( typeId );
-		for( i = 0; i < type->GetEnumValueCount(); i++ ) {
-			asINT64 value;
-			const char *name = type->GetEnumValueByIndex( i, &value );
-			if ( idStr::Icmp( name, text ) == 0 ) {
-				*static_cast<int *>( address ) = (int)value;
-				return false;
+	Fields_SetText( engine, address, typeId, field.field.name, text, va( "entity '%s'", args.GetString( "name" ) ) );
+	return false;
+}
+
+/*
+================
+idScriptFields::SetBlockValues
+================
+*/
+void idScriptFields::SetBlockValues( asIScriptObject *instance, const idDeclBlock &block, const char *owner ) const {
+	asIScriptEngine *engine = instance->GetEngine();
+	int i, j;
+
+	for( i = 0; i < (int)instance->GetPropertyCount(); i++ ) {
+		const scriptField_t *field = FindField( instance->GetObjectType(), instance->GetPropertyName( i ) );
+		if ( !field ) {
+			continue;
+		}
+		void *address = instance->GetAddressOfProperty( i );
+		const char *key = field->field.name;
+
+		if ( !field->field.isList ) {
+			j = block.FindValue( key );
+			if ( j != -1 ) {
+				// a key without a value turns a bool on
+				const int typeId = instance->GetPropertyTypeId( i );
+				const idStr &text = block.GetValue( j ).value;
+				Fields_SetText( engine, address, typeId, key, ( typeId == asTYPEID_BOOL && !text.Length() ) ? "1" : text.c_str(), owner );
+			}
+			continue;
+		}
+
+		// what is in the decl replaces the list that the class has
+		CScriptArray *array = static_cast<CScriptArray *>( address );
+		if ( !field->blockClass.Length() ) {
+			for( j = block.FindValue( key ); j != -1; j = block.FindValue( key, j ) ) {
+				if ( j == block.FindValue( key ) ) {
+					array->Resize( 0 );
+				}
+				array->Resize( array->GetSize() + 1 );
+				Fields_SetText( engine, array->At( array->GetSize() - 1 ), array->GetElementTypeId(), key, block.GetValue( j ).value, owner );
+			}
+			continue;
+		}
+
+		bool first = true;
+		asITypeInfo *type = engine->GetTypeInfoById( array->GetElementTypeId() );
+		for( j = 0; j < block.NumBlocks(); j++ ) {
+			const idDeclBlock &child = block.GetBlock( j );
+			if ( idStr::Icmp( child.GetType(), key ) != 0 ) {
+				continue;
+			}
+			if ( first ) {
+				array->Resize( 0 );
+				first = false;
+			}
+			asIScriptObject *object = static_cast<asIScriptObject *>( engine->CreateScriptObject( type ) );
+			if ( !object ) {
+				gameLocal.Warning( "%s: couldn't create a %s, it needs a constructor without parameters", owner, type->GetName() );
+				break;
+			}
+			const int nameProperty = Fields_FindProperty( type, "name" );
+			if ( nameProperty >= 0 && Fields_IsType( engine, object->GetPropertyTypeId( nameProperty ), "idStr" ) ) {
+				*static_cast<idStr *>( object->GetAddressOfProperty( nameProperty ) ) = child.GetName();
+			}
+			SetBlockValues( object, child, owner );
+			array->InsertLast( &object );
+			object->Release();
+		}
+	}
+}
+
+/*
+================
+idScriptFields::FindBlockClass
+================
+*/
+const asITypeInfo *idScriptFields::FindBlockClass( const asITypeInfo *type, const char *path ) const {
+	idStr	name;
+	int		i;
+
+	while( type && path[ 0 ] ) {
+		const char *end = strchr( path, '/' );
+		name = end ? idStr( path, 0, end - path ) : idStr( path );
+		path = end ? end + 1 : "";
+
+		const asITypeInfo *blockType = NULL;
+		for( const asITypeInfo *base = type; base && !blockType; base = base->GetBaseType() ) {
+			for( i = 0; i < fields.Num(); i++ ) {
+				if ( fields[ i ].blockClass.Length() && fields[ i ].className == base->GetName() && fields[ i ].field.name.Icmp( name ) == 0 ) {
+					blockType = type->GetModule()->GetTypeInfoByName( fields[ i ].blockClass );
+					break;
+				}
 			}
 		}
-		gameLocal.Warning( "key '%s' of entity '%s': '%s' is no %s", field.field.name.c_str(), args.GetString( "name" ), text, type->GetName() );
+		type = blockType;
 	}
-	return false;
+	return type;
+}
+
+/*
+================
+idScriptFields::GetBlockTypes
+================
+*/
+void idScriptFields::GetBlockTypes( const asITypeInfo *type, idStrList &types ) const {
+	int i;
+
+	for( ; type; type = type->GetBaseType() ) {
+		for( i = 0; i < fields.Num(); i++ ) {
+			if ( fields[ i ].blockClass.Length() && fields[ i ].className == type->GetName() ) {
+				types.Append( fields[ i ].field.name );
+			}
+		}
+	}
 }

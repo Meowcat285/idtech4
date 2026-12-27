@@ -578,13 +578,28 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 	idStr		type;
 	int			i, j;
 
-	if ( args.Argc() != 2 ) {
-		gameLocal.Printf( "usage: listFields <entityDef>\n" );
+	if ( args.Argc() != 2 && args.Argc() != 3 ) {
+		gameLocal.Printf( "usage: listFields <entityDef>, or listFields <decl type> [block/block]\n" );
 		return;
 	}
-	if ( !gameEdit->GetEntityFields( args.Argv( 1 ), fields ) ) {
-		gameLocal.Printf( "there is no entityDef '%s'\n", args.Argv( 1 ) );
-		return;
+	if ( args.Argc() == 3 || !gameEdit->GetEntityFields( args.Argv( 1 ), fields ) ) {
+		const declType_t declType = declManager->GetDeclTypeFromName( args.Argv( 1 ) );
+		if ( declType == DECL_MAX_TYPES || declType == DECL_ENTITYDEF ) {
+			gameLocal.Printf( "there is no entityDef or decl type '%s'\n", args.Argv( 1 ) );
+			return;
+		}
+
+		// all decls of a type have the same fields
+		idStrList types;
+		const idDecl *decl = declManager->GetNumDecls( declType ) ? declManager->DeclByIndex( declType, 0 ) : declManager->FindType( declType, "_default" );
+		if ( !decl->GetBlockFields( args.Argv( 2 ), fields ) ) {
+			gameLocal.Printf( "nothing is known about the keys of '%s %s'\n", args.Argv( 1 ), args.Argv( 2 ) );
+			return;
+		}
+		decl->GetBlockTypes( args.Argv( 2 ), types );
+		for( i = 0; i < types.Num(); i++ ) {
+			gameLocal.Printf( "block %s\n", types[ i ].c_str() );
+		}
 	}
 
 	for( i = 0; i < fields.Num(); i++ ) {
@@ -2040,7 +2055,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "scriptExec",			idScriptSystem::ScriptExec_f, CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of AngelScript" );
 	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
-	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
 	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
 	cmdSystem->AddCommand( "listEntities",			Cmd_EntityList_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"lists game entities" );
 	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );

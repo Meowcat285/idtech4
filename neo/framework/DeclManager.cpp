@@ -686,7 +686,14 @@ int idDeclFile::LoadAndParse() {
 			} else {
 
 				if ( defaultType == DECL_MAX_TYPES ) {
-					src.Warning( "No type" );
+					// skip the whole decl
+					src.Warning( "unknown decl type '%s'", token.c_str() );
+					while( src.ReadToken( &token ) ) {
+						if ( token == "{" ) {
+							src.SkipBracedSection( false );
+							break;
+						}
+					}
 					continue;
 				}
 				src.UnreadToken( &token );

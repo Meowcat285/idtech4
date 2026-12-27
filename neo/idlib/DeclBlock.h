@@ -68,7 +68,8 @@ class idDeclFormat {
 public:
 	virtual					~idDeclFormat( void ) {}
 
-							// adds the fields of a type of block, "" is the decl itself
+							// adds the fields of a type of block, "" is the decl itself. Blocks inside of other ones
+							// have the types of all of them, like "column/text"
 							// returns false if there is no such block
 	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const { return false; }
 							// adds the types of the blocks that can be inside this one
@@ -134,7 +135,7 @@ private:
 							idDeclBlock( const idDeclBlock & );
 	void					operator=( const idDeclBlock & );
 
-	bool					CheckBlock( const idDeclFormat &format, const char *blockType, const char *fileName ) const;
+	bool					CheckBlock( const idDeclFormat &format, const char *path, const char *fileName ) const;
 	static bool				NeedsQuotes( const char *text );
 	static void				AppendWord( idStr &text, const char *word, bool isValue );
 };

@@ -796,6 +796,7 @@ set(src_game
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
 	game/script/ScriptConsole.cpp
+	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp

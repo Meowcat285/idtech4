@@ -82,7 +82,9 @@ typedef enum {
 
 	// new decl types can be added here
 
-	DECL_MAX_TYPES			= 32
+	// the types that scripts declare come after these
+
+	DECL_MAX_TYPES			= 256
 } declType_t;
 
 typedef enum {
