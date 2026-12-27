@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/ClassBox.h"
 #include "tools/editor/AssetBrowser.h"
+#include "tools/editor/FlagsBox.h"
 #include "tools/editor/ValueEdit.h"
 #include "tools/style/EditorStyle.h"
 
@@ -51,7 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 idValueEdit::idValueEdit
 ================
 */
-idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ),
+idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ), flagsBox( NULL ),
 							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), dropping( false ), colorButton( NULL ), clearButton( NULL ), showButton( NULL ), editButton( NULL ) {
 	QHBoxLayout *layout = new QHBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
@@ -90,6 +91,14 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 			connect( combo, &QComboBox::activated, this, [this]() { Edit( combo->currentText() ); } );
 			layout->addWidget( combo, 1 );
 			setFocusProxy( combo );
+			return;
+		case EDITFIELD_FLAGS:
+			flagsBox = new idFlagsBox( field.options );
+			flagsBox->setAccessibleName( field.name );
+			flagsBox->installEventFilter( this );
+			flagsBox->onEdited = [this]( const QString &flags ) { Edit( flags ); };
+			layout->addWidget( flagsBox, 1 );
+			setFocusProxy( flagsBox );
 			return;
 		case EDITFIELD_CLASS:
 			classBox = new idClassBox;
@@ -233,6 +242,7 @@ QString idValueEdit::TypeName( const fieldInfo_t &field ) {
 		case EDITFIELD_ANGLES:	return "angles";
 		case EDITFIELD_COLOR:	return "color";
 		case EDITFIELD_CHOICE:	return "choice";
+		case EDITFIELD_FLAGS:	return "flags";
 		case EDITFIELD_CLASS:	return "class";
 		case EDITFIELD_MODEL:	return "model";
 		case EDITFIELD_FILE:	return field.options.isEmpty() ? QString( "file" ) : field.options.join( " or " ) + " file";
@@ -260,13 +270,13 @@ idValueEdit::SetModified
 */
 void idValueEdit::SetModified( bool isModified ) {
 	modified = isModified;
-	if ( combo ) {
+	if ( combo || flagsBox ) {
 		QPalette palette;
 		if ( modified ) {
 			palette.setColor( QPalette::ButtonText, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
 			palette.setColor( QPalette::Text, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
 		}
-		combo->setPalette( palette );
+		( combo ? combo : flagsBox )->setPalette( palette );
 	}
 	UpdateValid();
 }
@@ -355,6 +365,8 @@ void idValueEdit::SetValue( const QString &newValue ) {
 		check->setChecked( !value.compare( "true", Qt::CaseInsensitive ) || value.toDouble() != 0.0 );
 	} else if ( classBox ) {
 		classBox->SetClass( value );
+	} else if ( flagsBox ) {
+		flagsBox->SetFlags( value );
 	} else if ( combo ) {
 		const QSignalBlocker blocker( combo );
 		int index = combo->findText( value, Qt::MatchFixedString );
@@ -504,7 +516,7 @@ bool idValueEdit::eventFilter( QObject *object, QEvent *event ) {
 	if ( event->type() == QEvent::FocusIn && onFocus ) {
 		onFocus();
 	}
-	if ( object == check || object == classBox ) {
+	if ( object == check || object == classBox || object == flagsBox ) {
 		return false;
 	}
 	if ( object == combo ) {

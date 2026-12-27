@@ -41,15 +41,43 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QVBoxLayout>
 
 #include "tools/editor/CommandSearch.h"
-#include "tools/editor/EditorEngine.h"
 #include "tools/style/EditorStyle.h"
 
-// the entries of the box beside the search
-typedef enum {
-	KIND_ALL,
-	KIND_CVARS,
-	KIND_COMMANDS
-} commandKind_t;
+/*
+================
+IsKind
+================
+*/
+static bool IsKind( const commandInfo_t &command, int kind ) {
+	switch( kind ) {
+		case KIND_COMMANDS:
+			return !command.isCVar;
+		case KIND_CVARS:
+			return command.isCVar;
+		case KIND_BOOL:
+			return command.isCVar && command.type == EDITFIELD_BOOL;
+		case KIND_FLOAT:
+			return command.isCVar && command.type == EDITFIELD_FLOAT;
+		case KIND_INTEGER:
+			return command.isCVar && command.type == EDITFIELD_INT;
+		case KIND_STRING:
+			return command.isCVar && command.type == EDITFIELD_STRING;
+		default:
+			return true;
+	}
+}
+
+/*
+================
+TypeName
+================
+*/
+static QString TypeName( const commandInfo_t &command ) {
+	if ( !command.isCVar ) {
+		return "Command";
+	}
+	return command.type == EDITFIELD_BOOL ? "Bool" : command.type == EDITFIELD_FLOAT ? "Float" : command.type == EDITFIELD_INT ? "Integer" : "String";
+}
 
 /*
 ================
@@ -66,6 +94,7 @@ QList<commandInfo_t> ListCommands() {
 			info.name			= QString::fromUtf8( command.name );
 			info.description	= QString::fromUtf8( command.description ).simplified();
 			info.isCVar			= command.isCVar;
+			info.type			= command.type;
 			info.isReadOnly		= command.isReadOnly;
 			info.value			= QString::fromUtf8( command.value );
 			info.defaultValue	= QString::fromUtf8( command.defaultValue );
@@ -90,26 +119,27 @@ idCommandSearch::idCommandSearch
 */
 idCommandSearch::idCommandSearch( QWidget *parent ) : QDialog( parent ) {
 	setWindowTitle( "Search Commands and CVars" );
-	resize( 820, 520 );
+	resize( 880, 520 );
 
 	search = CreateSearchField( "Search names and descriptions" );
 	search->setAccessibleName( "Search" );
 	search->installEventFilter( this );
 	kind = new QComboBox;
-	kind->setAccessibleName( "Kind" );
-	kind->addItems( { "All", "CVars", "Commands" } );
+	kind->setAccessibleName( "Type" );
+	kind->addItems( { "All", "Commands", "All CVars", "Bool CVars", "Float CVars", "Integer CVars", "String CVars" } );
 	QHBoxLayout *bar = new QHBoxLayout;
 	bar->addWidget( search, 1 );
 	bar->addWidget( kind );
 
 	list = new QTreeWidget;
-	list->setHeaderLabels( { "Name", "Value", "Description" } );
+	list->setHeaderLabels( { "Name", "Type", "Value", "Description" } );
 	list->setRootIsDecorated( false );
 	list->setUniformRowHeights( true );
 	list->setAccessibleName( "Commands and cvars" );
 	list->header()->setStretchLastSection( true );
 	list->setColumnWidth( 0, 240 );
-	list->setColumnWidth( 1, 120 );
+	list->setColumnWidth( 1, 80 );
+	list->setColumnWidth( 2, 120 );
 
 	details = new QLabel;
 	details->setTextFormat( Qt::PlainText );
@@ -178,7 +208,7 @@ void idCommandSearch::ShowFound( const QString &selected ) {
 
 	found.clear();
 	for ( const commandInfo_t &command : commands ) {
-		if ( kind->currentIndex() != KIND_ALL && command.isCVar != ( kind->currentIndex() == KIND_CVARS ) ) {
+		if ( !IsKind( command, kind->currentIndex() ) ) {
 			continue;
 		}
 		bool inName = true;
@@ -198,9 +228,9 @@ void idCommandSearch::ShowFound( const QString &selected ) {
 
 	QList<QTreeWidgetItem *> items;
 	for ( const commandInfo_t &command : found ) {
-		QTreeWidgetItem *item = new QTreeWidgetItem( { command.name, command.value, command.description } );
+		QTreeWidgetItem *item = new QTreeWidgetItem( { command.name, TypeName( command ), command.value, command.description } );
 		if ( command.isCVar && command.value != command.defaultValue ) {
-			item->setForeground( 1, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
+			item->setForeground( 2, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
 		}
 		if ( command.name == selected ) {
 			current = item;

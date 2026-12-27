@@ -48,11 +48,13 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QSplitter>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
+#include "tools/editor/BlockTree.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/style/EditorStyle.h"
@@ -139,8 +141,16 @@ idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : docu
 	text->setUndoRedoEnabled( false );
 	text->installEventFilter( this );
 
+	blocks = new idBlockTree( document, form );
+	QSplitter *splitter = new QSplitter( Qt::Vertical );
+	splitter->addWidget( blocks );
+	splitter->addWidget( form );
+	splitter->setStretchFactor( 0, 1 );
+	splitter->setStretchFactor( 1, 3 );
+	splitter->setChildrenCollapsible( false );
+
 	pages = new QStackedWidget;
-	pages->addWidget( form );
+	pages->addWidget( splitter );
 	pages->addWidget( text );
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
@@ -251,7 +261,8 @@ void idDeclEditor::Changed() {
 	if ( pages->currentIndex() == 1 ) {
 		UpdateText();
 	} else if ( document.Error().isEmpty() ) {
-		form->Update();
+		blocks->setVisible( blocks->IsNeeded() );
+		blocks->Update();
 	}
 	// materials don't have the common format, so there is nothing to say about them until they are saved
 	const bool error = hasForm && !document.Error().isEmpty();
