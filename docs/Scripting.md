@@ -45,7 +45,8 @@ entityDef relay_core {
 }
 ```
 
-Script classes can also inherit from each other.
+Script classes can also inherit from each other. `idEntity` itself can't be used for this, so something simple with a model
+inherits from `idStaticEntity`.
 
 The engine calls these functions if a class has them:
 
@@ -206,8 +207,9 @@ while the character thinks, so it stops while a monster is far away from the pla
 | `WaitMove()` | waits until the AI has arrived. Only for AI |
 
 `state_Killed` is the state that an AI gets when it dies. Players get the animation states `Legs_Death` and
-`Torso_Death`, and `impulse_20` runs when the player presses the key for impulse 20. All of these are optional. A
-player that respawns in multiplayer gets a new script object, so `Spawn` runs again and the variables start over.
+`Torso_Death`, and `impulse_20` runs when the player presses the key for impulse 20. All of these are optional.
+
+A player that respawns in multiplayer keeps its variables. Its threads end, and `Spawn`, `Main` and `ClientMain` run again.
 
 Variables like `AI_PAIN` and `AI_ONGROUND` tell what happens to the character. `writeScriptApi` lists them.
 
@@ -434,6 +436,71 @@ hasn't seen the entity yet, misses these calls. What it has to know belongs in a
 
 Players own themselves. Other entities belong to nobody until the server calls `SetOwningPlayer( player )`, for example
 for a weapon that a player picks up. `GetOwningPlayer()` returns null if there is no owner or if the player left.
+
+### Default rules
+
+`script/Multiplayer.as` in `base/` has rules that many games can start with: scores, a time and score limit, teams, chat and
+votes to kick a player. The class of the map inherits from `MultiplayerMap` and the one of the player from `MultiplayerPlayer`:
+
+```
+class ArenaMap : MultiplayerMap {
+	void PlayerKilled( idEntity@ player, idEntity@ attacker ) {
+		MultiplayerMap::PlayerKilled( player, attacker );
+		StartSound( "snd_killed", SND_CHANNEL_ANY, true );
+	}
+	bool CanJoinTeam( idPlayer@ player, int team ) {
+		return team != player.GetTeam();
+	}
+}
+```
+
+A map that needs no changes can use `spawnclass MultiplayerMap` directly. These fields of the worldspawn set the rules:
+
+| Key | |
+| --- | --- |
+| `numTeams` | up to 4 teams, or 0 if everyone plays alone. The default is 0 |
+| `scoreLimit`, `timeLimit` | the score and the number of minutes that end a match. 0 means no limit, and both are 10 by default |
+| `friendlyFire` | if players can hurt others in their team. Off by default |
+| `respawnDelay` | seconds until a dead player can come back |
+| `matchDelay` | seconds between the end of a match and the next one |
+
+Everything in these classes can be replaced, such as `GetTeamName`, `Chat`, `GetMatchResult` or `NextMatch`, which
+restarts the map. `guis/multiplayer.gui` is a HUD with the scores, chat and votes, and the player's definition selects
+it with `"hud" "guis/multiplayer.gui"`. A HUD of your own can use the same `mp_` variables.
+
+Until there is a menu for them, chat, teams and votes are commands in the console: `say`, `sayTeam`, `joinTeam`,
+`voteKick`, `vote` and `listPlayers`.
+
+[Arena](../samples/arena) is a small game with these rules.
+
+### Rules of your own
+
+The default rules are made with functions that the engine calls on the server. A game that works differently can inherit from
+`idWorldspawn` and `idPlayer` and use these directly:
+
+| Function of the map | |
+| --- | --- |
+| `idStr AllowPlayer( const idStr &in address, const idStr &in password )` | somebody wants to join. Returns the reason why they may not, or an empty text. If it isn't replaced, it checks `g_password` when `si_usePass` is on. A script error refuses the player |
+| `void PlayerJoined( idEntity@ player )` | a player is in the game but not in the map yet, so this can choose a team. Also called for everyone when a map starts or restarts, and `player.IsNewPlayer()` tells the difference |
+| `idEntity@ SelectSpawnPoint( idEntity@ player )` | returns the entity where the player appears |
+| `void PlayerLeft( idEntity@ player )` | the player is about to be removed |
+| `void PlayerKilled( idEntity@ player, idEntity@ attacker )` | the attacker is null if there is none. Also called in single player |
+| `bool CanDamagePlayer( idEntity@ player, idEntity@ attacker )` | false protects the player, for example from their own team |
+
+The entities are handles to `idEntity`, so they need a cast to `idPlayer` or the class of the player.
+
+| Function of the player | |
+| --- | --- |
+| `GetPlayerNum()` | number of the player, starting at 0. `GetPlayer( num )` finds the player with a number, or returns null |
+| `GetUserInfo( name )` | a setting that the player chose, such as `ui_name`. Players can send any text, so don't trust it |
+| `GetTeam()`, `SetTeam( team )` | the team, from 1. 0 means no team. All computers know it |
+| `GetPing()` | in milliseconds. Only the server knows it |
+| `Respawn()` | brings the player back in the next frame, at a new place and with full health |
+| `Kick()` | removes the player from the server |
+| `void UpdateRespawn()` | the engine calls this in every frame while the player is dead. It decides when to call `Respawn` |
+
+Without a `SelectSpawnPoint` of its own, a map chooses one of its `info_player_spawn` entities. Their key `team`
+reserves them for a team. Players without a team can use all of them.
 
 ## Errors
 

@@ -1,0 +1,5 @@
+entityDef arena_shot {
+	"spawnclass"				"ArenaShot"
+	"model"						"models/shot.gltf"
+	"solid"						"0"
+}

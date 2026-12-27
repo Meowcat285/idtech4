@@ -417,6 +417,7 @@ void Script_GenerateClasses( idStr &source ) {
 		"idEntity@ FindEntity( const idStr &in name ) { return __GetEntity( __native::FindEntity( name ) ); }\n"
 		"idEntity@ SpawnEntity( const idStr &in classname ) { idDict args; return SpawnEntity( classname, args ); }\n"
 		"idEntity@ SpawnEntity( const idStr &in classname, const idDict &in args ) { return __GetEntity( __native::SpawnEntity( classname, args ) ); }\n"
+		"idPlayer@ GetPlayer( int num ) { return cast<idPlayer>( __GetEntity( __native::GetPlayer( num ) ) ); }\n"
 		"idPlayer@ GetLocalPlayer() { return cast<idPlayer>( __GetEntity( __native::GetLocalPlayer() ) ); }\n"
 		"idWorldspawn@ GetWorld() { return cast<idWorldspawn>( __GetEntity( __native::GetWorld() ) ); }\n"
 		"void Trigger( idEntity@ ent ) { __native::Trigger( __GetId( ent ) ); }\n"
