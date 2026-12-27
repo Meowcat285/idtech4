@@ -102,6 +102,7 @@ private:
 	void					UpdateActions();
 
 	virtual QString			PickAsset( const fieldInfo_t &field ) override;
+	virtual QString			ValueForAsset( const fieldInfo_t &field, const QString &assetKey ) override;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) override;
 	virtual QString			ChooseAsset( const fieldInfo_t &field, const QString &value ) override;
 	virtual void			EditAsset( const fieldInfo_t &field, const QString &value ) override;

@@ -118,6 +118,8 @@ idRenderWorldLocal::idRenderWorldLocal() {
 	interactionTable = 0;
 	interactionTableWidth = 0;
 	interactionTableHeight = 0;
+
+	environment = NULL;
 }
 
 /*
@@ -133,6 +135,15 @@ idRenderWorldLocal::~idRenderWorldLocal() {
 	RB_ClearDebugPolygons( 0 );
 	RB_ClearDebugLines( 0 );
 	RB_ClearDebugText( 0 );
+}
+
+/*
+===================
+idRenderWorldLocal::SetEnvironment
+===================
+*/
+void idRenderWorldLocal::SetEnvironment( const idDeclEnvironment *environment ) {
+	this->environment = environment;
 }
 
 /*
@@ -726,6 +737,11 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 	}
 
 
+	if ( environment != NULL ) {
+		parms->environment = environment->settings;
+	} else {
+		idDeclEnvironment::SetDefaults( parms->environment );
+	}
 	AddViewProbes( parms );
 	ShowProbes();
 

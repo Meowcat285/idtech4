@@ -393,7 +393,14 @@ int idPhysicsWorldLocal::AddBody( const physicsBody_t &parms ) {
 	JPH::RefConst<JPH::Shape> shape;
 
 	if ( parms.trm != NULL ) {
-		shape = Jolt_ShapeForTraceModel( *parms.trm, moves ? BODY_ENLARGE : 0.0f );
+		JPH::Array<JPH::RefConst<JPH::Shape>> pieces;
+		for ( int i = 0; i < parms.numTrms; i++ ) {
+			JPH::RefConst<JPH::Shape> piece = Jolt_ShapeForTraceModel( parms.trm[i], moves ? BODY_ENLARGE : 0.0f );
+			if ( piece != NULL ) {
+				pieces.push_back( piece );
+			}
+		}
+		shape = Jolt_CombineShapes( pieces );
 	} else if ( parms.model != NULL && !moves ) {
 		shape = parms.model->allMeshes;
 	}
@@ -462,6 +469,7 @@ int idPhysicsWorldLocal::AllocRecord( const physicsBody_t &parms ) {
 	record.body = NULL;
 	record.parms = parms;
 	record.parms.trm = NULL;
+	record.parms.numTrms = 0;
 	record.force = JPH::Vec3::sZero();
 	record.torque = JPH::Vec3::sZero();
 	record.timeScale = 1.0f;

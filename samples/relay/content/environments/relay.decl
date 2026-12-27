@@ -1,0 +1,6 @@
+environment relay {
+	// lamps and power cores are the brightest things in the dark rooms
+	bloomStrength	0.8
+	bloomSpread		0.75
+	contrast		1.05
+}

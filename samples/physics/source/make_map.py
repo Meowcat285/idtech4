@@ -190,6 +190,40 @@ def Chain():
 	return chain
 
 
+def Furniture():
+	"""things that aren't convex: a box flies through an arch, others are on and below tables"""
+	furniture = Prefab( "furniture" )
+	arch = furniture.Add( "moveable", "arch", ( -180, 0, 40 ), model="arch", nodrop=1, mass=80 )
+	stones, inner, outer, top = 7, 24, 40, 40
+	for side in ( -1, 1 ):
+		center = -180 + side * ( inner + outer ) / 2
+		arch.Box( ( center - 8, -12, 0.25 ), ( center + 8, 12, top ), CRATE )
+	for i in range( stones ):
+		a, b = math.pi * i / stones, math.pi * ( i + 1 ) / stones
+		middle = ( a + b ) / 2
+		c, s, flat = math.cos( middle ), math.sin( middle ), math.cos( ( b - a ) / 2 )
+		# the planes go through the center of the arch, which is between its feet
+		def Plane( normal, dist, material ):
+			return ( normal, dist + normal[ 0 ] * -180 + normal[ 2 ] * top, material )
+		arch.Convex( (
+			Plane( ( c, 0, s ), outer * flat, CRATE ), Plane( ( -c, 0, -s ), -inner * flat, CRATE ),
+			Plane( ( math.sin( a ), 0, -math.cos( a ) ), 0, MARK ), Plane( ( -math.sin( b ), 0, math.cos( b ) ), 0, MARK ),
+			( ( 0, 1, 0 ), 12, CRATE ), ( ( 0, -1, 0 ), 12, CRATE ) ) )
+	furniture.Box( "arch_box", ( -180, -70, 30 ), ( 16, 16, 16 ), init_velocity="0 400 40" )
+
+	table = furniture.Add( "moveable", "table", ( -50, 0, 20 ), model="table", nodrop=1, mass=30 )
+	table.Box( ( -90, -30, 32.25 ), ( -10, 30, 36.25 ), CRATE )
+	for x in ( -87, -19 ):
+		for y in ( -27, 21 ):
+			table.Box( ( x, y, 0.25 ), ( x + 6, y + 6, 32.25 ), WALL )
+	furniture.Box( "table_box", ( -50, 0, 12.25 ), ( 24, 24, 24 ) )
+	furniture.Box( "table_load", ( -60, 5, 60 ), ( 16, 16, 16 ) )
+
+	# this one is a model
+	furniture.Add( "moveable", "round_table", ( 90, 0, 40 ), model="models/table.gltf", nodrop=1, mass=30, bouncyness=0.2, init_velocity="30 0 0" )
+	return furniture
+
+
 def Playground():
 	playground = Prefab( "playground" )
 	for i in range( 4 ):
@@ -264,6 +298,7 @@ def MakeLevel():
 		( Pile(), ( -240, -40, 0 ) ),
 		( Chain(), ( -150, -100, 0 ) ),
 		( Playground(), ( 0, -300, 0 ) ),
+		( Furniture(), ( -540, -280, 0 ) ),
 		( Pool(), ( 684, 368, 0 ) ),
 		( Patrol(), ( -400, -440, 0 ) ),
 		( Track(), ( 0, -620, 0 ) ),
