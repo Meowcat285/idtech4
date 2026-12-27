@@ -64,11 +64,6 @@ If you have questions concerning this license or the applicable additional terms
 #define SOURCE_CODE_BASE_FOLDER			"neo"
 
 
-// default master server port
-#ifndef IDNET_MASTER_PORT
-	#define IDNET_MASTER_PORT			"27650"
-#endif
-
 // default network server port
 #ifndef PORT_SERVER
 	#define	PORT_SERVER					27666

@@ -147,12 +147,6 @@ public:
 	virtual void				WriteFlaggedCVarsToFile( const char *filename, int flags, const char *setCmd ) = 0;
 
 
-								// Begins redirection of console output to the given buffer.
-	virtual void				BeginRedirect( char *buffer, int buffersize, void (*flush)( const char * ) ) = 0;
-
-								// Stops redirection of console output.
-	virtual void				EndRedirect( void ) = 0;
-
 								// Update the screen with every message printed.
 	virtual void				SetRefreshOnPrint( bool set ) = 0;
 

@@ -160,8 +160,6 @@ public:
 	virtual void				ActivateTool( bool active );
 	virtual void				WriteConfigToFile( const char *filename );
 	virtual void				WriteFlaggedCVarsToFile( const char *filename, int flags, const char *setCmd );
-	virtual void				BeginRedirect( char *buffer, int buffersize, void (*flush)( const char * ) );
-	virtual void				EndRedirect( void );
 	virtual void				SetRefreshOnPrint( bool set );
 	virtual void				Printf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				VPrintf( const char *fmt, va_list arg );
@@ -234,9 +232,6 @@ private:
 
 	char						errorMessage[MAX_PRINT_MSG_SIZE];
 
-	char *						rd_buffer;
-	int							rd_buffersize;
-	void						(*rd_flush)( const char *buffer );
 
 	idStr						warningCaption;
 	idStrList					warningList;
@@ -367,9 +362,6 @@ idCommonLocal::idCommonLocal( void ) {
 
 	strcpy( errorMessage, "" );
 
-	rd_buffer = NULL;
-	rd_buffersize = 0;
-	rd_flush = NULL;
 
 	gameDLL = 0;
 
@@ -379,37 +371,6 @@ idCommonLocal::idCommonLocal( void ) {
 
 	memset( &asyncThread, 0, sizeof(asyncThread) );
 	runAsyncThread = false;
-}
-
-/*
-==================
-idCommonLocal::BeginRedirect
-==================
-*/
-void idCommonLocal::BeginRedirect( char *buffer, int buffersize, void (*flush)( const char *) ) {
-	if ( !buffer || !buffersize || !flush ) {
-		return;
-	}
-	rd_buffer = buffer;
-	rd_buffersize = buffersize;
-	rd_flush = flush;
-
-	*rd_buffer = 0;
-}
-
-/*
-==================
-idCommonLocal::EndRedirect
-==================
-*/
-void idCommonLocal::EndRedirect( void ) {
-	if ( rd_flush && rd_buffer[ 0 ] ) {
-		rd_flush( rd_buffer );
-	}
-
-	rd_buffer = NULL;
-	rd_buffersize = 0;
-	rd_flush = NULL;
 }
 
 /*
@@ -454,15 +415,6 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 	if ( idStr::vsnPrintf( msg+timeLength, MAX_PRINT_MSG_SIZE-timeLength-1, fmt, args ) < 0 ) {
 		msg[sizeof(msg)-2] = '\n'; msg[sizeof(msg)-1] = '\0'; // avoid output garbling
 		Sys_Printf( "idCommon::VPrintf: truncated to %zd characters\n", strlen(msg)-1 );
-	}
-
-	if ( rd_buffer ) {
-		if ( (int)( strlen( msg ) + strlen( rd_buffer ) ) > ( rd_buffersize - 1 ) ) {
-			rd_flush( rd_buffer );
-			*rd_buffer = 0;
-		}
-		strcat( rd_buffer, msg );
-		return;
 	}
 
 	// echo to console buffer
@@ -2184,7 +2136,6 @@ void Com_Help_f( const idCmdArgs &args ) {
 	common->Printf( "\nCommonly used variables:\n" );
 	common->Printf( "  si_name          - server name (change requires a restart to see)\n" );
 	common->Printf( "  si_gametype      - type of game.\n" );
-	common->Printf( "  si_pure          - pure server.\n" );
 	common->Printf( "  g_mapCycle       - name of the script function that chooses the next map.\n" );
 	common->Printf( "\n" );
 }

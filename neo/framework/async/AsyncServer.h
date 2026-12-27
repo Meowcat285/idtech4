@@ -43,41 +43,6 @@ If you have questions concerning this license or the applicable additional terms
 // all of them out before legitimate users connected
 const int MAX_CHALLENGES				= 1024;
 
-// if we don't hear from authorize server, assume it is down
-const int AUTHORIZE_TIMEOUT				= 5000;
-
-// states for the server's authorization process
-typedef enum {
-	CDK_WAIT = 0,	// we are waiting for a confirm/deny from auth
-					// this is subject to timeout if we don't hear from auth
-					// or a permanent wait if auth said so
-	CDK_OK,
-	CDK_ONLYLAN,
-	CDK_PUREWAIT,
-	CDK_PUREOK,
-	CDK_MAXSTATES
-} authState_t;
-
-// states from the auth server, while the client is in CDK_WAIT
-typedef enum {
-	AUTH_NONE = 0,	// no reply yet
-	AUTH_OK,		// this client is good
-	AUTH_WAIT,		// wait - keep sending me srvAuth though
-	AUTH_DENY,		// denied - don't send me anything about this client anymore
-	AUTH_MAXSTATES
-} authReply_t;
-
-// message from auth to be forwarded back to the client
-// some are locally hardcoded to save space, auth has the possibility to send a custom reply
-typedef enum {
-	AUTH_REPLY_WAITING = 0,	// waiting on an initial reply from auth
-	AUTH_REPLY_UNKNOWN,		// client unknown to auth
-	AUTH_REPLY_DENIED,		// access denied
-	AUTH_REPLY_PRINT,		// custom message
-	AUTH_REPLY_SRVWAIT,		// auth server replied and tells us he's working on it
-	AUTH_REPLY_MAXSTATES
-} authReplyMsg_t;
-
 typedef struct challenge_s {
 	netadr_t			address;		// client address
 	int					clientId;		// client identification
@@ -85,17 +50,12 @@ typedef struct challenge_s {
 	int					time;			// time the challenge was created
 	int					pingTime;		// time the challenge response was sent to client
 	bool				connected;		// true if the client is connected
-	authState_t			authState;		// local state regarding the client
-	authReply_t			authReply;		// cd key check replies
-	authReplyMsg_t		authReplyMsg;	// default auth messages
-	idStr				authReplyPrint;	// custom msg
 	char				guid[12];		// guid
 } challenge_t;
 
 typedef enum {
 	SCS_FREE,			// can be reused for a new connection
 	SCS_ZOMBIE,			// client has been disconnected, but don't reuse connection for a couple seconds
-	SCS_PUREWAIT,		// client needs to update it's pure checksums before we can go further
 	SCS_CONNECTED,		// client is connected
 	SCS_INGAME			// client is in the game
 } serverClientState_t;
@@ -160,12 +120,10 @@ public:
 
 	void				RunFrame( void );
 	void				ProcessConnectionLessMessages( void );
-	void				RemoteConsoleOutput( const char *string );
 	void				SendReliableGameMessage( int clientNum, const idBitMsg &msg );
 	void				SendReliableGameMessageExcluding( int clientNum, const idBitMsg &msg );
 	void				LocalClientSendReliableMessage( const idBitMsg &msg );
 
-	void				MasterHeartbeat( bool force = false );
 	void				DropClient( int clientNum, const char *reason );
 
 	void				PacifierUpdate( void );
@@ -196,16 +154,9 @@ private:
 	int					gameTime;					// local game time
 	int					gameTimeResidual;			// left over time from previous frame
 
-	netadr_t			rconAddress;
-
-	int					nextHeartbeatTime;
 	int					nextAsyncStatsTime;
 
-	bool				serverReloadingEngine;		// flip-flop to not loop over when net_serverReloadEngine is on
-
-	bool				noRconOutput;				// for default rcon response when command is silent
-
-	int					lastAuthTime;				// global for auth server timeout
+	bool				serverReloadingEngine;		// set while the engine reloads for a map in an addon, to not reload again
 
 	// track the max outgoing rate over the last few secs to watch for spikes
 	// dependent on net_serverSnapshotDelay. 50ms, for a 3 seconds backlog -> 60 samples
@@ -239,21 +190,13 @@ private:
 	void				ProcessReliableClientMessages( int clientNum );
 	void				ProcessChallengeMessage( const netadr_t from, const idBitMsg &msg );
 	void				ProcessConnectMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessRemoteConsoleMessage( const netadr_t from, const idBitMsg &msg );
 	void				ProcessGetInfoMessage( const netadr_t from, const idBitMsg &msg );
-	bool				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
-	bool				ProcessMessage( const netadr_t from, idBitMsg &msg );
-	void				ProcessAuthMessage( const idBitMsg &msg );
-	bool				SendPureServerMessage( const netadr_t to );										// returns false if no pure paks on the list
-	void				ProcessPureMessage( const netadr_t from, const idBitMsg &msg );
+	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
+	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
 	int					ValidateChallenge( const netadr_t from, int challenge, int clientId );	// returns -1 if validate failed
-	bool				SendReliablePureToClient( int clientNum );
-	void				ProcessReliablePure( int clientNum, const idBitMsg &msg );
-	bool				VerifyChecksumMessage( int clientNum, const netadr_t *from, const idBitMsg &msg, idStr &reply ); // if from is NULL, clientNum is used for error messages
 	void				SendReliableMessage( int clientNum, const idBitMsg &msg );				// checks for overflow and disconnects the faulty client
 	int					UpdateTime( int clamp );
 	void				SendEnterGameToClient( int clientNum );
-	void				ProcessDownloadRequestMessage( const netadr_t from, const idBitMsg &msg );
 };
 
 #endif /* !__ASYNCSERVER_H__ */

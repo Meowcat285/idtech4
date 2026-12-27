@@ -27,8 +27,11 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/hashing/CRC32.h"
 #include "idlib/LangDict.h"
 #include "framework/Console.h"
+#include "framework/DeclManager.h"
+#include "framework/FileSystem.h"
 #include "framework/Game.h"
 #include "renderer/RenderSystem.h"
 #include "sound/sound.h"
@@ -54,24 +57,12 @@ idCVar				idAsyncNetwork::serverZombieTimeout( "net_serverZombieTimeout", "5", C
 idCVar				idAsyncNetwork::serverClientTimeout( "net_serverClientTimeout", "40", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "client time out in seconds" );
 idCVar				idAsyncNetwork::clientServerTimeout( "net_clientServerTimeout", "40", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "server time out in seconds" );
 idCVar				idAsyncNetwork::serverDrawClient( "net_serverDrawClient", "-1", CVAR_SYSTEM | CVAR_INTEGER, "number of client for which to draw view on server" );
-idCVar				idAsyncNetwork::serverRemoteConsolePassword( "net_serverRemoteConsolePassword", "", CVAR_SYSTEM | CVAR_NOCHEAT, "remote console password" );
 idCVar				idAsyncNetwork::clientPrediction( "net_clientPrediction", "16", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "additional client side prediction in milliseconds" );
 idCVar				idAsyncNetwork::clientMaxPrediction( "net_clientMaxPrediction", "1000", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of milliseconds a client can predict ahead of server." );
 idCVar				idAsyncNetwork::clientUsercmdBackup( "net_clientUsercmdBackup", "5", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "number of usercmds to resend" );
-idCVar				idAsyncNetwork::clientRemoteConsoleAddress( "net_clientRemoteConsoleAddress", "localhost", CVAR_SYSTEM | CVAR_NOCHEAT, "remote console address" );
-idCVar				idAsyncNetwork::clientRemoteConsolePassword( "net_clientRemoteConsolePassword", "", CVAR_SYSTEM | CVAR_NOCHEAT, "remote console password" );
-idCVar				idAsyncNetwork::master0( "net_master0", "", CVAR_SYSTEM | CVAR_ARCHIVE, "address of the main master server" );
-idCVar				idAsyncNetwork::master1( "net_master1", "", CVAR_SYSTEM | CVAR_ARCHIVE, "1st master server address" );
-idCVar				idAsyncNetwork::master2( "net_master2", "", CVAR_SYSTEM | CVAR_ARCHIVE, "2nd master server address" );
-idCVar				idAsyncNetwork::master3( "net_master3", "", CVAR_SYSTEM | CVAR_ARCHIVE, "3rd master server address" );
-idCVar				idAsyncNetwork::master4( "net_master4", "", CVAR_SYSTEM | CVAR_ARCHIVE, "4th master server address" );
-idCVar				idAsyncNetwork::LANServer( "net_LANServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT, "config LAN games only - affects clients and servers" );
-idCVar				idAsyncNetwork::serverReloadEngine( "net_serverReloadEngine", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "perform a full reload on next map restart (including flushing referenced pak files) - decreased if > 0" );
 idCVar				idAsyncNetwork::idleServer( "si_idleServer", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_INIT | CVAR_SERVERINFO, "game clients are idle" );
-idCVar				idAsyncNetwork::clientDownload( "net_clientDownload", "1", CVAR_SYSTEM | CVAR_INTEGER | CVAR_ARCHIVE, "client pk4 downloads policy: 0 - never, 1 - ask, 2 - always (will still prompt for binary code)" );
 
 int					idAsyncNetwork::realTime;
-master_t			idAsyncNetwork::masters[ MAX_MASTER_SERVERS ];
 
 /*
 ==================
@@ -90,13 +81,6 @@ void idAsyncNetwork::Init( void ) {
 
 	realTime = 0;
 
-	memset( masters, 0, sizeof( masters ) );
-	masters[0].var = &master0;
-	masters[1].var = &master1;
-	masters[2].var = &master2;
-	masters[3].var = &master3;
-	masters[4].var = &master4;
-
 	cmdSystem->AddCommand( "spawnServer", SpawnServer_f, CMD_FL_SYSTEM, "spawns a server", idCmdSystem::ArgCompletion_MapName );
 	cmdSystem->AddCommand( "nextMap", NextMap_f, CMD_FL_SYSTEM, "loads the next map on the server" );
 	cmdSystem->AddCommand( "connect", Connect_f, CMD_FL_SYSTEM, "connects to a server" );
@@ -104,51 +88,58 @@ void idAsyncNetwork::Init( void ) {
 	cmdSystem->AddCommand( "serverInfo", GetServerInfo_f, CMD_FL_SYSTEM, "shows server info" );
 	cmdSystem->AddCommand( "LANScan", GetLANServers_f, CMD_FL_SYSTEM, "scans LAN for servers" );
 	cmdSystem->AddCommand( "listServers", ListServers_f, CMD_FL_SYSTEM, "lists scanned servers" );
-	cmdSystem->AddCommand( "rcon", RemoteConsole_f, CMD_FL_SYSTEM, "sends remote console command to server" );
-	cmdSystem->AddCommand( "heartbeat", Heartbeat_f, CMD_FL_SYSTEM, "send a heartbeat to the the master servers" );
 	cmdSystem->AddCommand( "kick", Kick_f, CMD_FL_SYSTEM, "kick a client by connection number" );
-	cmdSystem->AddCommand( "checkNewVersion", CheckNewVersion_f, CMD_FL_SYSTEM, "check if a new version of the game is available" );
 	cmdSystem->AddCommand( "updateUI", UpdateUI_f, CMD_FL_SYSTEM, "internal - cause a sync down of game-modified userinfo" );
 }
 
 /*
 ==================
-idAsyncNetwork::GetMasterAddress
-==================
-*/
-netadr_t idAsyncNetwork::GetMasterAddress( void ) {
-	netadr_t ret;
-	GetMasterAddress( 0, ret );
-	return masters[ 0 ].address;
-}
+idAsyncNetwork::GetContentChecksum
 
-/*
-==================
-idAsyncNetwork::GetMasterAddress
+Both sides of a connection need the same decls, scripts and maps, or they disagree about the game.
+Other files like sounds and textures may differ.
 ==================
 */
-bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
-	if ( !masters[ index ].var ) {
-		return false;
+int idAsyncNetwork::GetContentChecksum( void ) {
+	static const char *content[][2] = {
+		{ "script",	".as" },
+		{ "maps",	".as" },
+		{ "maps",	".map" }
+	};
+	unsigned int crc;
+
+	CRC32_InitChecksum( crc );
+
+	int declChecksum = LittleInt( declManager->GetChecksum() );
+	CRC32_UpdateChecksum( crc, &declChecksum, sizeof( declChecksum ) );
+	if ( verbose.GetInteger() ) {
+		common->Printf( "content: 0x%08x after the decls\n", crc );
 	}
-	if ( masters[ index ].var->GetString()[0] == '\0' ) {
-		return false;
-	}
-	if ( !masters[ index ].resolved || masters[ index ].var->IsModified() ) {
-		masters[ index ].var->ClearModified();
-		if ( !Sys_StringToNetAdr( masters[ index ].var->GetString(), &masters[ index ].address, true ) ) {
-			common->Printf( "Failed to resolve master%d: %s\n", index, masters[ index ].var->GetString() );
-			memset( &masters[ index ].address, 0, sizeof( netadr_t ) );
-			masters[ index ].resolved = true;
-			return false;
+
+	for ( int i = 0; i < (int)( sizeof( content ) / sizeof( content[0] ) ); i++ ) {
+		idFileList *files = fileSystem->ListFilesTree( content[i][0], content[i][1], true );
+		for ( int j = 0; j < files->GetNumFiles(); j++ ) {
+			char *buffer;
+			int length = fileSystem->ReadFile( files->GetFile( j ), (void **)&buffer, NULL );
+			if ( length < 0 ) {
+				continue;
+			}
+			// names in pk4 files are always lower case
+			idStr name = files->GetFile( j );
+			name.ToLower();
+			CRC32_UpdateChecksum( crc, name.c_str(), name.Length() + 1 );
+			CRC32_UpdateTextChecksum( crc, buffer, length );
+			fileSystem->FreeFile( buffer );
+			// shows which file is different
+			if ( verbose.GetInteger() ) {
+				common->Printf( "content: 0x%08x after %s\n", crc, name.c_str() );
+			}
 		}
-		if ( masters[ index ].address.port == 0 ) {
-			masters[ index ].address.port = atoi( IDNET_MASTER_PORT );
-		}
-		masters[ index ].resolved = true;
+		fileSystem->FreeFileList( files );
 	}
-	adr = masters[ index ].address;
-	return true;
+
+	CRC32_FinishChecksum( crc );
+	return (int)crc;
 }
 
 /*
@@ -391,28 +382,6 @@ void idAsyncNetwork::ListServers_f( const idCmdArgs &args ) {
 
 /*
 ==================
-idAsyncNetwork::RemoteConsole_f
-==================
-*/
-void idAsyncNetwork::RemoteConsole_f( const idCmdArgs &args ) {
-	client.RemoteConsole( args.Args() );
-}
-
-/*
-==================
-idAsyncNetwork::Heartbeat_f
-==================
-*/
-void idAsyncNetwork::Heartbeat_f( const idCmdArgs &args ) {
-	if ( !server.IsActive() ) {
-		common->Printf( "server is not running\n" );
-		return;
-	}
-	server.MasterHeartbeat( true );
-}
-
-/*
-==================
 idAsyncNetwork::Kick_f
 ==================
 */
@@ -438,24 +407,6 @@ void idAsyncNetwork::Kick_f( const idCmdArgs &args ) {
 	}
 
 	server.DropClient( iclient, "#str_07134" );
-}
-
-/*
-==================
-idAsyncNetwork::GetNETServers
-==================
-*/
-void idAsyncNetwork::GetNETServers( ) {
-	client.GetNETServers();
-}
-
-/*
-==================
-idAsyncNetwork::CheckNewVersion_f
-==================
-*/
-void idAsyncNetwork::CheckNewVersion_f( const idCmdArgs &args ) {
-	client.SendVersionCheck();
 }
 
 /*

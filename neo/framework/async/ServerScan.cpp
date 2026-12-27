@@ -63,15 +63,10 @@ idServerScan::LocalClear
 */
 void idServerScan::LocalClear( ) {
 	scan_state = IDLE;
-	incoming_net = false;
 	lan_pingtime = -1;
-	net_info.Clear();
-	net_servers.Clear();
-	cur_info = 0;
 	if ( listGUI ) {
 		listGUI->Clear();
 	}
-	incoming_useTimeout = false;
 	m_sortedServers.Clear();
 }
 
@@ -131,27 +126,13 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 		return false;
 	}
 
-	if ( scan_state == NET_SCAN ) {
-		const idKeyValue *info = net_info.FindKey( serv.c_str() );
-		if ( !info ) {
-			common->DPrintf( "idServerScan::InfoResponse NET_SCAN: reply from unknown %s\n", serv.c_str() );
-			return false;
-		}
-		int id = atoi( info->GetValue() );
-		net_info.Delete( serv.c_str() );
-		inServer_t iserv = net_servers[ id ];
-		server.ping = Sys_Milliseconds() - iserv.time;
-		server.id = iserv.id;
-	} else {
-		server.ping = Sys_Milliseconds() - lan_pingtime;
-		server.id = 0;
+	server.ping = Sys_Milliseconds() - lan_pingtime;
 
-		// check for duplicate servers
-		for ( int i = 0; i < Num() ; i++ ) {
-			if ( memcmp( &(*this)[ i ].adr, &server.adr, sizeof(netadr_t) ) == 0 ) {
-				common->DPrintf( "idServerScan::InfoResponse LAN_SCAN: duplicate server %s\n", serv.c_str() );
-				return true;
-			}
+	// check for duplicate servers
+	for ( int i = 0; i < Num() ; i++ ) {
+		if ( memcmp( &(*this)[ i ].adr, &server.adr, sizeof(netadr_t) ) == 0 ) {
+			common->DPrintf( "idServerScan::InfoResponse: duplicate server %s\n", serv.c_str() );
+			return true;
 		}
 	}
 
@@ -179,107 +160,12 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 }
 
 /*
-================
-idServerScan::AddServer
-================
-*/
-void idServerScan::AddServer( int id, const char *srv ) {
-	inServer_t s;
-
-	incoming_net = true;
-	incoming_lastTime = Sys_Milliseconds() + INCOMING_TIMEOUT;
-	s.id = id;
-
-	// using IPs, not hosts
-	if ( !Sys_StringToNetAdr( srv, &s.adr, false ) ) {
-		common->DPrintf( "idServerScan::AddServer: failed to parse server %s\n", srv );
-		return;
-	}
-	if ( !s.adr.port ) {
-		s.adr.port = PORT_SERVER;
-	}
-
-	net_servers.Append( s );
-}
-
-/*
-================
-idServerScan::EndServers
-================
-*/
-void idServerScan::EndServers( ) {
-	incoming_net = false;
-	l_serverScan = this;
-	m_sortedServers.Sort( idServerScan::Cmp );
-	ApplyFilter();
-}
-
-/*
-================
-idServerScan::StartServers
-================
-*/
-void idServerScan::StartServers( bool timeout ) {
-	incoming_net = true;
-	incoming_useTimeout = timeout;
-	incoming_lastTime = Sys_Milliseconds() + REFRESH_START;
-}
-
-/*
-================
-idServerScan::EmitGetInfo
-================
-*/
-void idServerScan::EmitGetInfo( netadr_t &serv ) {
-	idAsyncNetwork::client.GetServerInfo( serv );
-}
-
-/*
 ===============
 idServerScan::GetChallenge
 ===============
 */
 int idServerScan::GetChallenge( ) {
 	return challenge;
-}
-
-/*
-================
-idServerScan::NetScan
-================
-*/
-void idServerScan::NetScan( ) {
-	if ( !idAsyncNetwork::client.IsPortInitialized() ) {
-		// if the port isn't open, initialize it, but wait for a short
-		// time to let the OS do whatever magic things it needs to do...
-		idAsyncNetwork::client.InitPort();
-		// start the scan one second from now...
-		scan_state = WAIT_ON_INIT;
-		endWaitTime = Sys_Milliseconds() + 1000;
-		return;
-	}
-
-	// make sure the client port is open
-	idAsyncNetwork::client.InitPort();
-
-	scan_state = NET_SCAN;
-	challenge++;
-
-	idList<networkServer_t>::Clear();
-	m_sortedServers.Clear();
-	cur_info = 0;
-	net_info.Clear();
-	listGUI->Clear();
-	GUIUpdateSelected();
-	common->DPrintf( "NetScan with challenge %d\n", challenge );
-
-	while ( cur_info < Min( net_servers.Num(), MAX_PINGREQUESTS ) ) {
-		netadr_t serv = net_servers[ cur_info ].adr;
-		EmitGetInfo( serv );
-		net_servers[ cur_info ].time = Sys_Milliseconds();
-		net_info.SetInt( Sys_NetAdrToString( serv ), cur_info );
-		cur_info++;
-	}
 }
 
 /*
@@ -292,51 +178,10 @@ void idServerScan::RunFrame( ) {
 		return;
 	}
 
-	if ( scan_state == WAIT_ON_INIT ) {
-		if ( Sys_Milliseconds() >= endWaitTime ) {
-				scan_state = IDLE;
-				NetScan();
-			}
-		return;
-	}
-
-	int timeout_limit = Sys_Milliseconds() - REPLY_TIMEOUT;
-
-	if ( scan_state == LAN_SCAN ) {
-		if ( timeout_limit > lan_pingtime ) {
-			common->Printf( "Scanned for servers on the LAN\n" );
-			scan_state = IDLE;
-		}
-		return;
-	}
-
-	// if scan_state == NET_SCAN
-
-	// check for timeouts
-	int i = 0;
-	while ( i < net_info.GetNumKeyVals() ) {
-		if ( timeout_limit > net_servers[ atoi( net_info.GetKeyVal( i )->GetValue().c_str() ) ].time ) {
-			common->DPrintf( "timeout %s\n", net_info.GetKeyVal( i )->GetKey().c_str() );
-			net_info.Delete( net_info.GetKeyVal( i )->GetKey().c_str() );
-		} else {
-			i++;
-		}
-	}
-
-	// possibly send more queries
-	while ( cur_info < net_servers.Num() && net_info.GetNumKeyVals() < MAX_PINGREQUESTS ) {
-		netadr_t serv = net_servers[ cur_info ].adr;
-		EmitGetInfo( serv );
-		net_servers[ cur_info ].time = Sys_Milliseconds();
-		net_info.SetInt( Sys_NetAdrToString( serv ), cur_info );
-		cur_info++;
-	}
-
-	// update state
-	if ( ( !incoming_net || ( incoming_useTimeout && Sys_Milliseconds() > incoming_lastTime ) ) && net_info.GetNumKeyVals() == 0 ) {
-		EndServers();
-		// the list is complete, we are no longer waiting for any getInfo replies
-		common->Printf( "Scanned %d servers.\n", cur_info );
+	// signed, because the engine may have run for less than the timeout
+	int elapsed = Sys_Milliseconds() - lan_pingtime;
+	if ( elapsed > REPLY_TIMEOUT ) {
+		common->Printf( "Scanned for servers on the LAN\n" );
 		scan_state = IDLE;
 	}
 }
