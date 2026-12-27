@@ -747,6 +747,7 @@ set(src_game
 	game/AFEntity.cpp
 	game/Actor.cpp
 	game/Camera.cpp
+	game/DeclDamage.cpp
 	game/Entity.cpp
 	game/BrittleFracture.cpp
 	game/Fx.cpp

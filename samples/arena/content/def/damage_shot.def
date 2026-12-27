@@ -1,4 +1,0 @@
-entityDef damage_shot {
-	"damage"					"35"
-	"knockback"					"40"
-}

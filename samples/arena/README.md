@@ -19,7 +19,8 @@ Most of the rules come from `script/Multiplayer.as` of the engine, and the sampl
 | `content/maps/arena.level` | the level. Its `settings` choose the rules, such as `scoreLimit` |
 | `content/script/ArenaPlayer.as` | shooting, and the color of the players |
 | `content/script/ArenaShot.as` | a shot, which moves smoothly on all computers although the server only sends where it started |
-| `content/def/` | the player, the shot and its damage |
+| `content/def/` | the player and the shot |
+| `content/decls/damage/shot.decl` | the damage of a shot |
 | `content/materials/arena/` | materials that take their color from the scripts |
 
 For two teams, add `numTeams 2` to the `settings` of the level. The west side belongs to the red team and the east side

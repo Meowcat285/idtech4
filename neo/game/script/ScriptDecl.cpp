@@ -142,12 +142,11 @@ void idDeclScript::GetBlockTypes( const char *blockType, idStrList &types ) cons
 
 /*
 ================
-idDeclScript::Parse
+idDeclScript::CreateInstance
 ================
 */
-bool idDeclScript::Parse( const char *text, const int textLength ) {
-	idDeclBlock			block;
-	asIScriptObject *	defaults;
+bool idDeclScript::CreateInstance( void ) {
+	asIScriptObject *defaults;
 
 	asITypeInfo *type = GetClass();
 	if ( !type ) {
@@ -168,11 +167,33 @@ bool idDeclScript::Parse( const char *text, const int textLength ) {
 	}
 	// decls that hold each other can already get this one now
 	*static_cast<idStr *>( instance->GetAddressOfProperty( 0 ) ) = GetName();
+	return true;
+}
 
+/*
+================
+idDeclScript::SetInstanceValues
+================
+*/
+void idDeclScript::SetInstanceValues( const idDeclBlock &block ) {
+	gameLocal.scriptSystem.GetFields().SetBlockValues( instance, block, va( "%s '%s'", declManager->GetDeclNameFromType( GetType() ), GetName() ) );
+}
+
+/*
+================
+idDeclScript::Parse
+================
+*/
+bool idDeclScript::Parse( const char *text, const int textLength ) {
+	idDeclBlock block;
+
+	if ( !CreateInstance() ) {
+		return false;
+	}
 	if ( !ParseBlock( text, textLength, block ) ) {
 		MakeDefault();
 		return false;
 	}
-	gameLocal.scriptSystem.GetFields().SetBlockValues( instance, block, va( "%s '%s'", type->GetName(), GetName() ) );
+	SetInstanceValues( block );
 	return true;
 }

@@ -30,7 +30,10 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <SDL3/SDL.h>
 
+#include <slang-tag-version.h>
+
 #include "sys/platform.h"
+#include "idlib/hashing/MD5.h"
 #include "framework/FileSystem.h"
 
 using Slang::ComPtr;
@@ -104,17 +107,35 @@ static bool SetError( std::string &error, const std::string &what, slang::IBlob 
 /*
 ================
 idShaderCompiler::Init
+================
+*/
+void idShaderCompiler::Init( bool useD3D12 ) {
+	d3d12 = useD3D12;
+	ForgetFiles();
+	compiledModules.clear();
+}
+
+/*
+================
+idShaderCompiler::GetVersion
+================
+*/
+std::string idShaderCompiler::GetVersion() {
+	return SLANG_TAG_VERSION;
+}
+
+/*
+================
+idShaderCompiler::Start
 
 The program isn't linked with the library, so that it can print an error if it's missing
 ================
 */
-bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
+bool idShaderCompiler::Start( std::string &error ) {
 	// stays loaded until the program ends, because it can't be unloaded safely
 	static createGlobalSession_t createGlobalSession = NULL;
 	static std::string libraryDirectory;
 
-	d3d12 = useD3D12;
-	ForgetFiles();
 	if ( global != nullptr ) {
 		return true;
 	}
@@ -187,21 +208,20 @@ public:
 	}
 
 	SLANG_NO_THROW SlangResult SLANG_MCALL loadFile( const char *path, ISlangBlob **blob ) override {
-		void *file = NULL;
-		ID_TIME_T time = 0;
-		const int length = fileSystem->ReadFile( path, &file, &time );
+		void *contents = NULL;
+		const shaderFile_t file = idShaderCompiler::ReadShaderFile( path, &contents );
 		if ( files != NULL ) {
-			( *files )[path] = file != NULL ? std::make_pair( (long long)time, length ) : std::make_pair( 0LL, -1 );
+			( *files )[path] = file;
 		}
-		if ( file == NULL ) {
+		if ( contents == NULL ) {
 			return SLANG_E_NOT_FOUND;
 		}
-		*blob = createBlob( file, length );
-		fileSystem->FreeFile( file );
+		*blob = createBlob( contents, file.length );
+		fileSystem->FreeFile( contents );
 		return *blob != NULL ? SLANG_OK : SLANG_FAIL;
 	}
 
-	shaderFileTimes_t *		files = NULL;		// where to remember what is read
+	shaderFiles_t *			files = NULL;		// where to remember what is read
 };
 
 static idShaderFiles shaderFiles;
@@ -213,8 +233,34 @@ idShaderCompiler::ForgetFiles
 */
 void idShaderCompiler::ForgetFiles() {
 	session = nullptr;
-	compiledModules.clear();
 	files.clear();
+	shaders.clear();
+	hasNewShaders = false;
+}
+
+/*
+================
+idShaderCompiler::ReadShaderFile
+================
+*/
+shaderFile_t idShaderCompiler::ReadShaderFile( const char *name, void **contents ) {
+	shaderFile_t	file;
+	void *			buffer = NULL;
+	ID_TIME_T		time = 0;
+	const int		length = fileSystem->ReadFile( name, &buffer, &time );
+
+	if ( buffer != NULL ) {
+		file.time = (long long)time;
+		file.length = length;
+		file.checksum = MD5_BlockChecksum( buffer, length );
+		if ( contents == NULL ) {
+			fileSystem->FreeFile( buffer );
+		}
+	}
+	if ( contents != NULL ) {
+		*contents = buffer;
+	}
+	return file;
 }
 
 /*
@@ -222,12 +268,12 @@ void idShaderCompiler::ForgetFiles() {
 idShaderCompiler::HaveChanged
 ================
 */
-bool idShaderCompiler::HaveChanged( const shaderFileTimes_t &files ) {
+bool idShaderCompiler::HaveChanged( const shaderFiles_t &files ) {
 	for ( const auto &file : files ) {
 		ID_TIME_T time = 0;
 		const int length = fileSystem->ReadFile( file.first.c_str(), NULL, &time );
 		// Some editors delete a file before they write it again
-		if ( length > 0 && ( length != file.second.second || (long long)time != file.second.first ) ) {
+		if ( length > 0 && ( length != file.second.length || (long long)time != file.second.time ) ) {
 			return true;
 		}
 	}
@@ -240,6 +286,9 @@ idShaderCompiler::CreateSession
 ================
 */
 bool idShaderCompiler::CreateSession( ComPtr<slang::ISession> &newSession, std::string &error ) {
+	if ( !Start( error ) ) {
+		return false;
+	}
 	slang::TargetDesc target;
 	target.format = d3d12 ? SLANG_DXIL : SLANG_SPIRV;
 	target.profile = global->findProfile( d3d12 ? "sm_6_2" : "spirv_1_5" );
@@ -292,6 +341,7 @@ bool idShaderCompiler::GetCode( slang::ISession *session, slang::IModule *module
 	}
 	const uint8_t *bytes = (const uint8_t *)blob->getBufferPointer();
 	code.assign( bytes, bytes + blob->getBufferSize() );
+	numCompiled++;
 	return true;
 }
 
@@ -302,16 +352,29 @@ idShaderCompiler::Compile
 */
 bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, std::vector<uint8_t> &code, std::string &error ) {
 	const std::string		fileName = std::string( "shaders/" ) + moduleName + ".slang";
+	const std::string		shaderName = std::string( moduleName ) + " " + entryPoint;
 	ComPtr<slang::IBlob>	diagnostics;
 
+	const auto cached = shaders.find( shaderName );
+	if ( cached != shaders.end() ) {
+		code = cached->second;
+		return true;
+	}
 	if ( !session && !CreateSession( session, error ) ) {
 		return false;
 	}
 	shaderFiles.files = &files;
 	slang::IModule *module = session->loadModule( moduleName, diagnostics.writeRef() );
 	shaderFiles.files = NULL;
-	return module != NULL ? GetCode( session, module, entryPoint, fileName, code, error )
-							: SetError( error, "Can't compile " + fileName, diagnostics );
+	if ( module == NULL ) {
+		return SetError( error, "Can't compile " + fileName, diagnostics );
+	}
+	if ( !GetCode( session, module, entryPoint, fileName, code, error ) ) {
+		return false;
+	}
+	shaders[shaderName] = code;
+	hasNewShaders = true;
+	return true;
 }
 
 /*
@@ -334,16 +397,20 @@ bool idShaderCompiler::CompileEngineModules( std::string &error ) {
 	// in this order, because each one can import those before it
 	static const char *names[] = { "common", "shadow", "probe", "material", "materialpass" };
 
-	if ( !compiledModules.empty() ) {
+	if ( !compiledModules.empty() && !HaveChanged( moduleFiles ) ) {
 		return true;
 	}
-	if ( !session && !CreateSession( session, error ) ) {
+	compiledModules.clear();
+	moduleFiles.clear();
+
+	ComPtr<slang::ISession> moduleSession;
+	if ( !CreateSession( moduleSession, error ) ) {
 		return false;
 	}
 	for ( const char *name : names ) {
 		ComPtr<slang::IBlob> diagnostics;
-		shaderFiles.files = &files;
-		slang::IModule *module = session->loadModule( name, diagnostics.writeRef() );
+		shaderFiles.files = &moduleFiles;
+		slang::IModule *module = moduleSession->loadModule( name, diagnostics.writeRef() );
 		shaderFiles.files = NULL;
 		if ( module == NULL || SLANG_FAILED( module->serialize( compiledModules[name].writeRef() ) ) ) {
 			compiledModules.clear();
@@ -369,8 +436,54 @@ const char *idShaderCompiler::GetPassName( modelPass_t pass ) {
 idShaderCompiler::CompileModel
 ================
 */
-bool idShaderCompiler::CompileModel( const shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error ) {
-	return GetCode( model.session, model.module, GetPassName( pass ), "shaders/materials/" + model.name + ".slang", code, error );
+bool idShaderCompiler::CompileModel( shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error ) {
+	const std::string fileName = "shaders/materials/" + model.name + ".slang";
+
+	const auto cached = model.shaders.find( GetPassName( pass ) );
+	if ( cached != model.shaders.end() ) {
+		code = cached->second;
+		return true;
+	}
+	if ( model.module == NULL ) {
+		// the one on the disk didn't need this pass
+		shaderModel_t source;
+		if ( !BuildModel( model.name.c_str(), source, error ) ) {
+			return false;
+		}
+		for ( const auto &file : model.files ) {
+			if ( source.files[file.first].checksum != file.second.checksum ) {
+				// it's about to be loaded again
+				return SetError( error, fileName + " has changed", NULL );
+			}
+		}
+		source.shaders = model.shaders;
+		model = source;
+	}
+	if ( !GetCode( model.session, model.module, GetPassName( pass ), fileName, code, error ) ) {
+		return false;
+	}
+	model.shaders[GetPassName( pass )] = code;
+	WriteModelCache( model );
+	return true;
+}
+
+/*
+================
+idShaderCompiler::GetModelSource
+================
+*/
+std::string idShaderCompiler::GetModelSource( const std::string &name ) {
+	return "import materialpass;\nimport \"materials/" + name + "\";\n"
+		"[[vk::binding( 0, 2 )]]\n"
+		"ParameterBlock<materialParms_t<Model>> material : register( space2 );\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialDepthPixel( interpolated_t input ) : SV_Target { return DepthPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"void MaterialShadowPixel( interpolated_t input ) { ShadowPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialGlowPixel( interpolated_t input ) : SV_Target { return GlowPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialLightPixel( interpolated_t input ) : SV_Target { return LightPixel( material, input ); }\n";
 }
 
 /*
@@ -379,6 +492,21 @@ idShaderCompiler::ReadModel
 ================
 */
 bool idShaderCompiler::ReadModel( const char *name, shaderModel_t &model, std::string &error ) {
+	model = shaderModel_t();
+	model.name = name;
+	// the name also gets into the source
+	if ( !name[0] || model.name.find_first_not_of( "abcdefghijklmnopqrstuvwxyz0123456789_/" ) != std::string::npos ) {
+		return SetError( error, "'" + model.name + "' can't be the name of a material model", NULL );
+	}
+	return ReadModelCache( name, model ) || BuildModel( name, model, error );
+}
+
+/*
+================
+idShaderCompiler::BuildModel
+================
+*/
+bool idShaderCompiler::BuildModel( const char *name, shaderModel_t &model, std::string &error ) {
 	const std::string		fileName = std::string( "shaders/materials/" ) + name + ".slang";
 	ComPtr<slang::IBlob>	diagnostics;
 
@@ -386,11 +514,9 @@ bool idShaderCompiler::ReadModel( const char *name, shaderModel_t &model, std::s
 	model.name = name;
 	model.d3d12 = d3d12;
 
-	// the name also gets into the source below
-	if ( !name[0] || model.name.find_first_not_of( "abcdefghijklmnopqrstuvwxyz0123456789_/" ) != std::string::npos ) {
-		return SetError( error, "'" + model.name + "' can't be the name of a material model", NULL );
-	}
-	if ( !CompileEngineModules( error ) || !CreateSession( model.session, error ) ) {
+	const bool hasModules = CompileEngineModules( error );
+	model.files = moduleFiles;
+	if ( !hasModules || !CreateSession( model.session, error ) ) {
 		return false;
 	}
 	for ( const auto &module : compiledModules ) {
@@ -406,24 +532,13 @@ bool idShaderCompiler::ReadModel( const char *name, shaderModel_t &model, std::s
 	shaderFiles.files = NULL;
 	if ( own == NULL ) {
 		const auto file = model.files.find( fileName );
-		if ( file == model.files.end() || file->second.second < 0 ) {
+		if ( file == model.files.end() || file->second.length < 0 ) {
 			return SetError( error, "There is no " + fileName, NULL );
 		}
 		return SetError( error, "Can't compile " + fileName, diagnostics );
 	}
 
-	// what the engine puts around every model
-	const std::string source = "import materialpass;\nimport \"materials/" + model.name + "\";\n"
-		"[[vk::binding( 0, 2 )]]\n"
-		"ParameterBlock<materialParms_t<Model>> material : register( space2 );\n"
-		"[shader( \"fragment\" )]\n"
-		"float4 MaterialDepthPixel( interpolated_t input ) : SV_Target { return DepthPixel( material, input ); }\n"
-		"[shader( \"fragment\" )]\n"
-		"void MaterialShadowPixel( interpolated_t input ) { ShadowPixel( material, input ); }\n"
-		"[shader( \"fragment\" )]\n"
-		"float4 MaterialGlowPixel( interpolated_t input ) : SV_Target { return GlowPixel( material, input ); }\n"
-		"[shader( \"fragment\" )]\n"
-		"float4 MaterialLightPixel( interpolated_t input ) : SV_Target { return LightPixel( material, input ); }\n";
+	const std::string source = GetModelSource( model.name );
 	model.module = model.session->loadModuleFromSourceString( "generated", "generated.slang", source.c_str(), diagnostics.writeRef() );
 	if ( model.module == NULL ) {
 		return SetError( error, fileName + " needs a public struct Model : IMaterialModel", diagnostics );
@@ -436,6 +551,7 @@ bool idShaderCompiler::ReadModel( const char *name, shaderModel_t &model, std::s
 	if ( !ReadFields( layout, model, problem ) ) {
 		return SetError( error, fileName + ": " + problem, NULL );
 	}
+	model.isValid = true;
 	return true;
 }
 

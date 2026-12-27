@@ -1,0 +1,4 @@
+damage moverCrush {
+	damage 10
+	knockback 0
+}

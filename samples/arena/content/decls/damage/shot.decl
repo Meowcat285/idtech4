@@ -1,0 +1,4 @@
+damage shot {
+	damage 35
+	knockback 40
+}

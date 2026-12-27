@@ -5,5 +5,5 @@ entityDef trigger_hurt {
 	"editor_usage"				"Hurts everything inside it. Trigger it to turn it on or off."
 
 	"spawnclass"				"idTrigger_Hurt"
-	"def_damage"				"damage_painTrigger"
+	"def_damage"				"painTrigger"
 }

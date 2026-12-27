@@ -1273,15 +1273,8 @@ void idSessionLocal::HandleNoteCommands( const char *menuCommand ) {
 			}
 			fileName += severity;
 
-			const idDecl *mapDecl = declManager->FindType(DECL_ENTITYDEF, mapSpawnData.serverInfo.GetString( "si_map" ), false );
-			const idDeclEntityDef *mapInfo = static_cast<const idDeclEntityDef *>(mapDecl);
-
-			if ( mapInfo ) {
-				fileName += mapInfo->dict.GetString( "devname" );
-			} else {
-				fileName += mapSpawnData.serverInfo.GetString( "si_map" );
-				fileName.StripFileExtension();
-			}
+			fileName += mapSpawnData.serverInfo.GetString( "si_map" );
+			fileName.StripFileExtension();
 
 			int count = guiTakeNotes->State().GetInt( "person_numsel" );
 			if ( count == 0 ) {

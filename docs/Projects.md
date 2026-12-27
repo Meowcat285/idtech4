@@ -103,7 +103,7 @@ those, so keys that you add later also reach players who have played before.
 | `models/` | models and animations, in the glTF format |
 | `cameras/` | camera animations, in the glTF format |
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
-| `decls/` | `.decl` files with decls of the types that scripts add |
+| `decls/` | `.decl` files with [damage](./Decls.md#damage) and the types that scripts add |
 | `script/` | scripts |
 | `maps/` | [levels](./Levels.md), their prefabs and their scripts |
 | `prefabs/` | prefabs that are useful in many places |
