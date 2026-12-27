@@ -1089,7 +1089,7 @@ idGameEdit::MapSave
 void idGameEdit::MapSave( const char *path ) const {
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	if (mapFile) {
-		mapFile->Write( (path) ? path : mapFile->GetName(), ".map");
+		mapFile->Write( (path) ? path : mapFile->GetName() );
 	}
 }
 

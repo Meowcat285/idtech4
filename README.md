@@ -48,6 +48,7 @@ build on, with entities, physics, animation, AI navigation, triggers, movers, a 
 particular game, like its items and rules, is written in the project's scripts.
 
 - [docs/Projects.md](./docs/Projects.md) describes projects and how to make one
+- [docs/Levels.md](./docs/Levels.md) describes the files of a level
 - [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
 - [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
@@ -81,7 +82,7 @@ See [Configuration.md](./Configuration.md) for the settings menu, the console, g
 | `./build.py` | `build` | build the engine |
 | `./build.py run samples/relay` | `build run samples/relay` | build it, then run a project |
 | `./build.py editor samples/relay` | `build editor samples\relay` | build the [editor](neo/tools/editor/README.md) and open a project in it |
-| `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#maps) |
+| `./build.py mapcompiler` | `build mapcompiler` | build the [map compiler](docs/Projects.md#levels) |
 | `./build.py launcher` | `build launcher` | build and run the [project launcher](neo/tools/launcher/README.md) |
 | `./build.py rendertest` | `build rendertest` | build and run the [prototype of the new renderer](neo/tools/rendertest/README.md) |
 

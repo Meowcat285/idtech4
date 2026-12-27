@@ -29,4 +29,4 @@ To see that it's the same at other rates, start it with
 | `content/def/player.def`, `content/guis/hud.gui` | the player with a HUD that shows which physics are used |
 | `content/def/physics_ragdoll.def` | the bodies and joints of the ragdolls |
 | `source/make_ragdoll.py` | makes the model of the ragdolls |
-| `source/make_map.py` | makes the map. Run `mapcompiler /path/to/samples/physics physics` after changing something |
+| `source/make_map.py` | makes the level. Run `mapcompiler /path/to/samples/physics physics` after changing something |

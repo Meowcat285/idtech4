@@ -1,0 +1,348 @@
+section hall {
+	version	1
+	brush {
+		id	e6696dce9c3abedb
+		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/floor
+		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	b51c47933017cebd
+		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -304 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 288 0.0078125 0 0 0 0.0078125 0 textures/relay/ceiling
+	}
+	brush {
+		id	eb3d4661ccac3d71
+		side	1 0 0 384 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	-1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -928 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	a3d0295e47634a8f
+		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 384 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 1 0 -928 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	f3525bf44cbc9b63
+		side	1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 928 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	f1d585c09565a9fc
+		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 928 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	fce2900c1d295b97
+		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -944 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 928 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	feb0874796da648a
+		side	1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	eb69a7dea31d2061
+		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	b597e5841ba615f4
+		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
+		side	0 -1 0 272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	e11e73db4cb320aa
+		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -274 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 270 0.0078125 0 0 0 0.0078125 0 textures/editor/visportal
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	ed5e2e230939f094
+		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -946 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 942 0.0078125 0 0 0 0.0078125 0 textures/editor/visportal
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	bf056107b1958787
+		side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 400 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -16 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	b5f3cae31e068d80
+		side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -544 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -32 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	b960d10eab68c01c
+		side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -616 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 544 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	adffe8534726e104
+		side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -688 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 616 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -64 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	b6365f456ba0d713
+		side	1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -760 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 688 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -80 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	a5f0e6ffe5e92ff4
+		side	1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -384 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -896 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 640 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/floor
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	f5662bad80e7797d
+		side	1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 424 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	}
+	brush {
+		id	a1cd1fc9ace3ba1b
+		side	1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 424 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	}
+	brush {
+		id	a9521e533b7db760
+		side	1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -792 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 744 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	}
+	brush {
+		id	fbb6a05d2f54c1af
+		side	1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -792 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 744 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	}
+	brush {
+		id	b41831e61865dabd
+		side	1 0 0 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -624 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 592 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	brush {
+		id	ac35560472de01da
+		side	1 0 0 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	-1 0 0 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 1 0 -624 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 -1 0 592 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	}
+	entity core_2 {
+		id	f37f0234374a15ac
+		classname	relay_core
+		origin	320 724 116
+		model	core_2
+		glow	core_2_light
+		brush {
+			id	f16120a4ae44096f
+			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+		}
+	}
+	entity core_2_light {
+		id	ac5bb3378feaa909
+		classname	light
+		origin	320 724 130
+		light_radius	140 140 140
+		_color	1 0.55 0.2
+		noshadows	1
+	}
+	entity core_3 {
+		id	e38a9498e81aaff3
+		classname	relay_core
+		origin	-336 840 184
+		model	core_3
+		glow	core_3_light
+		brush {
+			id	fec41367a71cd1c2
+			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
+		}
+	}
+	entity core_3_light {
+		id	f237573cd63a3a39
+		classname	light
+		origin	-336 840 198
+		light_radius	140 140 140
+		_color	1 0.55 0.2
+		noshadows	1
+	}
+	entity lift {
+		id	e85cf688484c3d91
+		classname	func_mover
+		origin	-320 588 4
+		model	lift
+		brush {
+			id	b549d960ea4a5764
+			side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		}
+	}
+	entity hall_light_0 {
+		id	a5538e6753bb5ce2
+		classname	light
+		origin	-176 448 240
+		light_radius	360 360 340
+		_color	0.36 0.43 0.54
+	}
+	entity hall_light_1 {
+		id	e23b48b670fd45ae
+		classname	light
+		origin	176 448 240
+		light_radius	360 360 340
+		_color	0.36 0.43 0.54
+	}
+	entity hall_light_2 {
+		id	fc687f6fba090273
+		classname	light
+		origin	-176 768 240
+		light_radius	360 360 340
+		_color	0.36 0.43 0.54
+	}
+	entity hall_light_3 {
+		id	f7ee187456c7a355
+		classname	light
+		origin	176 768 240
+		light_radius	360 360 340
+		_color	0.36 0.43 0.54
+	}
+	entity gate {
+		id	e9ab4a161537def8
+		classname	func_door
+		origin	0 944 56
+		model	gate
+		movedir	-1
+		speed	80
+		wait	-1
+		lip	2
+		no_touch	1
+		locked	1
+		snd_open	relay_door
+		brush {
+			id	f10ae5e77b599a3f
+			side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 -1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 0 1 -56 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+			side	0 0 -1 -56 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+		}
+	}
+	entity gate_light {
+		id	e6086598f0552446
+		classname	light
+		origin	0 900 136
+		light_radius	160 160 160
+		_color	1 0.1 0.05
+		noshadows	1
+	}
+	entity ambient {
+		id	fd9e7fff96081cc5
+		classname	light
+		origin	0 544 144
+		light_radius	640 1100 420
+		_color	0.05 0.055 0.07
+		texture	lights/ambient
+	}
+}

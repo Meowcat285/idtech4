@@ -1,0 +1,9 @@
+level {
+	version	1
+	settings {
+		spawnclass	PhysicsMap
+	}
+	section main {
+		id	fad58de7366495db
+	}
+}

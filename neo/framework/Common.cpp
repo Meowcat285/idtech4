@@ -1540,7 +1540,7 @@ void idCommonLocal::LocalizeSpecificMapData( const char *fileName, idLangDict &l
 	idStr out, ws, work;
 
 	idMapFile map;
-	if ( map.Parse( fileName, false, false ) ) {
+	if ( map.Parse( fileName ) ) {
 		int count = map.GetNumEntities();
 		for ( int i = 0; i < count; i++ ) {
 			idMapEntity *ent = map.GetEntity( i );
@@ -1557,7 +1557,7 @@ void idCommonLocal::LocalizeSpecificMapData( const char *fileName, idLangDict &l
 				}
 			}
 		}
-	map.Write( fileName, ".map" );
+	map.Write( fileName );
 	}
 }
 
@@ -1811,7 +1811,7 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 	int strCount = 0;
 
 	idMapFile map;
-	if ( map.Parse(mapName, false, false ) ) {
+	if ( map.Parse( mapName ) ) {
 		int count = map.GetNumEntities();
 		for ( int j = 0; j < count; j++ ) {
 			idMapEntity *ent = map.GetEntity( j );
@@ -1870,13 +1870,16 @@ int LocalizeMap(const char* mapName, idLangDict &langDict, ListHash& listHash, i
 			}
 		}
 		if(writeFile && strCount > 0)  {
-			//Before we write the map file lets make a backup of the original
-			idStr file =  fileSystem->RelativePathToOSPath(mapName);
-			idStr bak = file.Left(file.Length() - 4);
-			bak.Append(".bak_loc");
-			fileSystem->CopyFile( file, bak );
+			//Before we write the sections lets make a backup of the originals
+			for ( int i = 0; i < map.GetNumSections(); i++ ) {
+				if ( map.GetSection( i ).level.Length() ) {
+					continue;
+				}
+				idStr file = fileSystem->RelativePathToOSPath( va( "%s/%s.section", map.GetName(), map.GetSection( i ).name.c_str() ) );
+				fileSystem->CopyFile( file, file + ".bak" );
+			}
 
-			map.Write( mapName, ".map" );
+			map.Write( mapName );
 		}
 	}
 
@@ -1936,7 +1939,7 @@ void Com_LocalizeMaps_f( const idCmdArgs &args ) {
 		strCount += LocalizeMap(args.Argv(2), strTable, listHash, excludeList, write);
 	} else {
 		idStrList files;
-		GetFileList( "maps", ".map", files );
+		GetFileList( "maps", ".level", files );
 		for ( int i = 0; i < files.Num(); i++ ) {
 			idStr file = files[i];
 			strCount += LocalizeMap(file, strTable, listHash, excludeList, write);
@@ -2015,7 +2018,7 @@ void Com_LocalizeGuiParmsTest_f( const idCmdArgs &args ) {
 	LoadGuiParmExcludeList(excludeList);
 
 	idStrList files;
-	GetFileList( "maps", ".map", files );
+	GetFileList( "maps", ".level", files );
 
 	for ( int i = 0; i < files.Num(); i++ ) {
 
@@ -2023,7 +2026,7 @@ void Com_LocalizeGuiParmsTest_f( const idCmdArgs &args ) {
 		idMapFile map;
 
 		idStr file = files[i];
-		if ( map.Parse(file, false, false ) ) {
+		if ( map.Parse( file ) ) {
 			int count = map.GetNumEntities();
 			for ( int j = 0; j < count; j++ ) {
 				idMapEntity *ent = map.GetEntity( j );
@@ -2062,7 +2065,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 	idFile *localizeFile = fileSystem->OpenFileWrite( "map_localize.csv" );
 
 	idStrList files;
-	GetFileList( "maps", ".map", files );
+	GetFileList( "maps", ".level", files );
 
 	for ( int i = 0; i < files.Num(); i++ ) {
 
@@ -2070,7 +2073,7 @@ void Com_LocalizeMapsTest_f( const idCmdArgs &args ) {
 		idMapFile map;
 
 		idStr file = files[i];
-		if ( map.Parse(file, false, false ) ) {
+		if ( map.Parse( file ) ) {
 			int count = map.GetNumEntities();
 			for ( int j = 0; j < count; j++ ) {
 				idMapEntity *ent = map.GetEntity( j );

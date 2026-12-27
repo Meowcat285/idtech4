@@ -36,9 +36,23 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Reads or writes the contents of .map files into a standard internal
-	format, which can then be moved into private formats for collision
-	detection, map processing, or editor use.
+	Reads or writes levels into a standard internal format, which can then be
+	moved into private formats for collision detection, map processing, or
+	editor use.
+
+	A level is a .level file with the settings and the list of sections. The
+	brushes, patches and entities are in one .section file for each section, in
+	a folder with the name of the level:
+
+		maps/harbor.level
+		maps/harbor/docks.section
+		maps/harbor/warehouse.section
+
+	A section can also be another level, which is placed at an offset. Both
+	files are in the format of idDeclBlock, see docs/Levels.md.
+
+	The world is made of the brushes and patches of all sections, and is always
+	the first entity.
 
 	No validation (duplicate planes, null area brushes, etc) is performed.
 	There are no limits to the number of any of the elements in maps.
@@ -47,7 +61,10 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-const int OLD_MAP_VERSION					= 1;
+class idDeclBlock;
+
+const int LEVEL_VERSION						= 1;
+const int OLD_MAP_VERSION					= 1;		// for .map files, which can only be imported
 const int CURRENT_MAP_VERSION				= 2;
 const int DEFAULT_CURVE_SUBDIVISION			= 4;
 const float DEFAULT_CURVE_MAX_ERROR			= 4.0f;
@@ -61,8 +78,10 @@ public:
 	enum { TYPE_INVALID = -1, TYPE_BRUSH, TYPE_PATCH };
 
 	idDict					epairs;
+	idStr					id;				// stays the same for as long as the primitive exists
+	int						section;		// index for idMapFile::GetSection(), -1 = a new primitive
 
-							idMapPrimitive( void ) { type = TYPE_INVALID; }
+							idMapPrimitive( void ) { type = TYPE_INVALID; section = -1; }
 	virtual					~idMapPrimitive( void ) { }
 	int						GetType( void ) const { return type; }
 
@@ -106,7 +125,9 @@ public:
 							~idMapBrush( void ) { sides.DeleteContents( true ); }
 	static idMapBrush *		Parse( idLexer &src, const idVec3 &origin, bool newFormat = true, float version = CURRENT_MAP_VERSION );
 	static idMapBrush *		ParseQ3( idLexer &src, const idVec3 &origin );
-	bool					Write( idFile *fp, int primitiveNum, const idVec3 &origin ) const;
+	static idMapBrush *		FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName );
+	void					ToBlock( idDeclBlock &block ) const;
+	void					Translate( const idVec3 &translation );
 	int						GetNumSides( void ) const { return sides.Num(); }
 	int						AddSide( idMapBrushSide *side ) { return sides.Append( side ); }
 	idMapBrushSide *		GetSide( int i ) const { return sides[i]; }
@@ -124,7 +145,9 @@ public:
 							idMapPatch( int maxPatchWidth, int maxPatchHeight );
 							~idMapPatch( void ) { }
 	static idMapPatch *		Parse( idLexer &src, const idVec3 &origin, bool patchDef3 = true, float version = CURRENT_MAP_VERSION );
-	bool					Write( idFile *fp, int primitiveNum, const idVec3 &origin ) const;
+	static idMapPatch *		FromBlock( const idDeclBlock &block, const char *fileName );
+	void					ToBlock( idDeclBlock &block ) const;
+	void					Translate( const idVec3 &translation );
 	const char *			GetMaterial( void ) const { return material; }
 	void					SetMaterial( const char *p ) { material = p; }
 	int						GetHorzSubdivisions( void ) const { return horzSubdivisions; }
@@ -168,12 +191,17 @@ class idMapEntity {
 
 public:
 	idDict					epairs;
+	idStr					id;				// stays the same for as long as the entity exists
+	int						section;		// index for idMapFile::GetSection(), -1 = a new entity
 
 public:
-							idMapEntity( void ) { epairs.SetHashSize( 64 ); }
+							idMapEntity( void ) { epairs.SetHashSize( 64 ); section = -1; }
 							~idMapEntity( void ) { primitives.DeleteContents( true ); }
 	static idMapEntity *	Parse( idLexer &src, bool worldSpawn = false, float version = CURRENT_MAP_VERSION );
-	bool					Write( idFile *fp, int entityNum ) const;
+	static idMapEntity *	FromBlock( const idDeclBlock &block, const char *fileName );
+	void					ToBlock( idDeclBlock &block ) const;
+							// moves the entity, but not the brushes and patches, which are relative to it
+	void					Translate( const idVec3 &translation );
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }
@@ -185,24 +213,38 @@ protected:
 };
 
 
+typedef struct mapSection_s {
+	idStr					name;			// also the name of the file
+	idStr					id;
+	idStr					level;			// a section is another level if this isn't empty, like "maps/harbor"
+	idVec3					origin;
+	bool					loadByScript;	// if the game decides when it is loaded, instead of loading it with the level
+	idStrList				renamed;		// names that another section already had, with the name of this one in front
+} mapSection_t;
+
+
 class idMapFile {
 public:
 							idMapFile( void );
 							~idMapFile( void ) { entities.DeleteContents( true ); }
 
 							// filename does not require an extension
-							// normally this will use a .reg file instead of a .map file if it exists,
-							// which is what the game and dmap want, but the editor will want to always
-							// load a .map file
-	bool					Parse( const char *filename, bool ignoreRegion = false, bool osPath = false );
-	bool					Write( const char *fileName, const char *ext, bool fromBasePath = true );
+							// prints a warning and returns false if one of the files is missing or isn't valid
+	bool					Parse( const char *filename );
+							// reads a .map file of an older engine or of another editor
+	bool					Import( const char *osPath );
+							// writes the .level file and those of its own sections, but not the levels it contains
+							// files that wouldn't change aren't touched
+	bool					Write( const char *fileName );
 							// get the number of entities in the map
 	int						GetNumEntities( void ) const { return entities.Num(); }
 							// get the specified entity
 	idMapEntity *			GetEntity( int i ) const { return entities[i]; }
+	int						GetNumSections( void ) const { return sections.Num(); }
+	const mapSection_t &	GetSection( int i ) const { return sections[i]; }
 							// get the name without file extension
 	const char *			GetName( void ) const { return name; }
-							// get the file time
+							// get the time of the newest file
 	ID_TIME_T					GetFileTime( void ) const { return fileTime; }
 							// get CRC for the map geometry
 							// texture coordinates and entity key/value pairs are not taken into account
@@ -219,19 +261,25 @@ public:
 	bool					HasPrimitiveData() { return hasPrimitiveData; }
 
 protected:
-	float					version;
 	ID_TIME_T					fileTime;
 	unsigned int			geometryCRC;
 	idList<idMapEntity *>	entities;
+	idList<mapSection_t>	sections;
 	idStr					name;
 	bool					hasPrimitiveData;
 
 private:
 	void					SetGeometryCRC( void );
+	bool					ReadBlock( const char *fileName, const char *type, idDeclBlock &block );
+	bool					WriteBlock( const char *fileName, const idDeclBlock &block ) const;
+	bool					ParseLevel( const char *levelName, const idVec3 &origin, int parentSection, idStrList &openLevels );
+	bool					ParseSection( const char *fileName, const idVec3 &origin, int section );
+	void					ApplyWorldSettings( void );
+	void					RenameEntities( int first, int last, const idStrList &names, const char *prefix );
+	void					CompleteIds( void );
 };
 
 ID_INLINE idMapFile::idMapFile( void ) {
-	version = CURRENT_MAP_VERSION;
 	fileTime = 0;
 	geometryCRC = 0;
 	entities.Resize( 1024, 256 );

@@ -275,8 +275,8 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 
 	// things that don't belong into an export
 	WriteFile( location + "/Space Game/content/.hidden", "x" );
-	WriteFile( location + "/Space Game/content/maps/start.map.bak", "x" );
-	WriteFile( location + "/Space Game/content/maps/other.map", "x" );
+	WriteFile( location + "/Space Game/content/maps/start.level.bak", "x" );
+	WriteFile( location + "/Space Game/content/maps/other.level", "x" );
 	WriteFile( file, "project 1 {\n\t\"name\" \"Space Game\"\n\t\"startMap\" \"start\"\n\t\"shippingHidden\" \"god noc*\"\n}\n" );
 
 	Check( "no export into the project", !PrepareExport( file, program, location + "/Space Game/export", EXPORT_SHIPPING, job, error ) );
