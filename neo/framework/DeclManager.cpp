@@ -237,6 +237,7 @@ public:
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
+	void						ParseOutdated( void );
 	idDeclLocal *				FindTypeWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
 
 	idDeclType *				GetDeclType( int type ) const { return declTypes[type]; }
@@ -985,6 +986,25 @@ void idDeclManagerLocal::Reload( bool force ) {
 			changed[i]->LoadAndParse();
 		}
 	}
+	ParseOutdated();
+}
+
+/*
+===================
+idDeclManagerLocal::ParseOutdated
+
+Decls that aren't in a changed file, but use the text of one that is
+===================
+*/
+void idDeclManagerLocal::ParseOutdated( void ) {
+	for ( int i = 0; i < declTypes.Num(); i++ ) {
+		for ( int j = 0; j < linearLists[i].Num(); j++ ) {
+			idDeclLocal *decl = linearLists[i][j];
+			if ( decl->self != NULL && decl->declState != DS_UNPARSED && decl->self->IsOutdated() ) {
+				decl->ParseLocal();
+			}
+		}
+	}
 }
 
 /*
@@ -1247,6 +1267,7 @@ const idDecl* idDeclManagerLocal::FindDeclWithoutParsing( declType_t type, const
 	idDeclLocal* decl;
 	decl = FindTypeWithoutParsing(type, name, makeDefault);
 	if(decl) {
+		decl->AllocateSelf();
 		return decl->self;
 	}
 	return NULL;
@@ -1267,6 +1288,7 @@ void idDeclManagerLocal::ReloadFile( const char* filename, bool force ) {
 			checksum ^= loadedFiles[i]->checksum;
 		}
 	}
+	ParseOutdated();
 }
 
 /*

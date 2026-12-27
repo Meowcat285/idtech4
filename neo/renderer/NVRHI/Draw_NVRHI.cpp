@@ -577,6 +577,9 @@ static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawP
 
 	if ( RB_SetMaterial( surf, MODEL_GLOW, draw ) ) {
 		RB_SetMaterialParms( surf, parms );
+		if ( shader->GetModel()->isLit ) {
+			RB_SetProbes( surf, parms );
+		}
 	} else {
 		// a color that nobody can miss
 		backendImage_t *image = RB_FindImage( globalImages->whiteImage );
@@ -1149,6 +1152,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		return;
 	}
 
+	RB_StartProbes();
 	rb->drawingScene = viewDef->viewEntitys != NULL;
 	if ( viewDef->viewEntitys ) {
 		if ( !rb->sceneStarted ) {
@@ -1173,5 +1177,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		rb->drawingScene = false;
 		rb->sceneStarted = false;
 	}
-	RB_DrawDebugTools( viewDef );
+	if ( !viewDef->isProbe ) {
+		RB_DrawDebugTools( viewDef );
+	}
 }

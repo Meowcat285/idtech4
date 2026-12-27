@@ -189,12 +189,11 @@ prefab room {
 		light_radius	480 480 420
 		_color	0.56 0.6 0.67
 	}
-	entity ambient {
-		id	e32e6fddfa614f75
-		classname	light
+	entity probe {
+		id	abdc59c89013fbbc
+		classname	env_probe
 		origin	0 -256 192
-		light_radius	1000 1050 500
-		_color	0.2 0.2 0.23
-		texture	lights/ambient
+		probe_radius	768 768 192
+		probe_strength	2
 	}
 }

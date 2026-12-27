@@ -493,6 +493,7 @@ set(src_renderer
 	renderer/RenderWorld_demo.cpp
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
+	renderer/RenderWorld_probes.cpp
 	renderer/RenderWorld_view.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp

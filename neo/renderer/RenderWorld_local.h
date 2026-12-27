@@ -56,6 +56,10 @@ public:
 	virtual	void			FreeLightDef( qhandle_t lightHandle );
 	virtual const renderLight_t *GetRenderLight( qhandle_t lightHandle ) const;
 
+	virtual	qhandle_t		AddProbeDef( const renderProbe_t *rprobe );
+	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe );
+	virtual	void			FreeProbeDef( qhandle_t probeHandle );
+
 	virtual	void			GenerateAllInteractions();
 	virtual void			RegenerateWorld();
 
@@ -104,6 +108,7 @@ public:
 
 	idList<idRenderEntityLocal*>	entityDefs;
 	idList<idRenderLightLocal*>		lightDefs;
+	idList<renderProbeLocal_t*>		probeDefs;
 
 	// everything in the world by its bounds. The values are indexes of entityDefs and lightDefs.
 	idBoundsTree			entityTree;
@@ -132,6 +137,13 @@ public:
 
 	void					AddWorldModelEntities();
 	virtual	bool			InitFromMap( const char *mapName );
+
+	//--------------------------
+	// RenderWorld_probes.cpp
+
+	void					CaptureProbes( const renderView_t &renderView );
+	void					AddViewProbes( viewDef_t *viewDef );
+	void					ShowProbes();
 
 	//--------------------------
 	// RenderWorld_level.cpp

@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sound/sound.h"
 
 #include "renderer/Material.h"
+#include "idlib/hashing/MD5.h"
 #include "renderer/MaterialModel.h"
 
 /*
@@ -142,6 +143,8 @@ idMaterial::idMaterial() {
 	// we put this here instead of in CommonInit, because
 	// we don't want it cleared when a material is purged
 	surfaceArea = 0;
+	// and this one is still needed after an error, when the material that is missing comes back
+	inheritedChecksum = 0;
 }
 
 /*
@@ -1934,6 +1937,7 @@ void idMaterial::SetGui( const char *_gui ) const {
 */
 
 FIELD_TABLE( idMaterial )
+	FIELD_OPTIONS(	"inherit",			FIELD_DECL,		"",			"material that this one gets all settings from that it doesn't have itself", "material" )
 	FIELD(			"model",			FIELD_STRING,	"",			"how the surface looks and reflects light: pbr, unlit or a file in shaders/materials" )
 	FIELD_OPTIONS(	"blend",			FIELD_CHOICE,	"opaque",	"masked has holes where the alpha channel is below alphaTest, add only makes things brighter, and multiply only darker", "opaque;masked;translucent;add;multiply" )
 	FIELD_RANGE(	"alphaTest",		FIELD_FLOAT,	"0.5",		"see blend masked", 0.0f, 1.0f )
@@ -1981,6 +1985,19 @@ static void AddFlagFields( idFieldList &fields ) {
 
 /*
 =========================
+ParseText
+=========================
+*/
+static bool ParseText( const idMaterial &material, idDeclBlock &block ) {
+	idList<char> text;
+
+	text.SetNum( material.GetTextLength() + 1 );
+	material.GetText( text.Ptr() );
+	return block.ParseDecl( text.Ptr(), material.GetTextLength(), material.GetFileName(), material.GetLineNum() );
+}
+
+/*
+=========================
 idMaterial::GetBlockFields
 =========================
 */
@@ -1994,6 +2011,21 @@ bool idMaterial::GetBlockFields( const char *blockType, idFieldList &fields ) co
 			fields.Add( model->fields[i] );
 		}
 	}
+
+	// without a setting, the material has the one that it inherits
+	if ( inheritedChecksum != 0 ) {
+		idDeclBlock block;
+		if ( ParseText( *this, block ) ) {
+			const int numOwn = block.NumValues();
+			AddInherited( block, false );
+			for ( int i = numOwn; i < block.NumValues(); i++ ) {
+				const int index = fields.Find( block.GetValue( i ).key );
+				if ( index != -1 ) {
+					fields[index].defaultValue = block.GetValue( i ).value;
+				}
+			}
+		}
+	}
 	return true;
 }
 
@@ -2001,7 +2033,7 @@ bool idMaterial::GetBlockFields( const char *blockType, idFieldList &fields ) co
 =========================
 UsesModel
 
-True if the text of a material has a "model" key. Those with stages don't
+True if the text of a material has a "model" or an "inherit" key. Those with stages don't
 =========================
 */
 static bool UsesModel( const char *text, int textLength ) {
@@ -2014,7 +2046,7 @@ static bool UsesModel( const char *text, int textLength ) {
 	src.LoadMemory( text, textLength, "material" );
 	src.SetFlags( DECL_LEXER_FLAGS | LEXFL_NOWARNINGS | LEXFL_NOERRORS );
 	while ( src.ReadToken( &token ) ) {
-		if ( depth == 1 && ( isKey || token.linesCrossed > 0 ) && !token.Icmp( "model" ) ) {
+		if ( depth == 1 && ( isKey || token.linesCrossed > 0 ) && ( !token.Icmp( "model" ) || !token.Icmp( "inherit" ) ) ) {
 			return true;
 		}
 		isKey = token == "{" || token == "}";
@@ -2025,6 +2057,73 @@ static bool UsesModel( const char *text, int textLength ) {
 		}
 	}
 	return false;
+}
+
+/*
+=========================
+idMaterial::AddInherited
+
+Adds the settings of the material that this one inherits from, and of the one that that inherits from. Returns a
+checksum of their texts, or 0 if there are none
+=========================
+*/
+int idMaterial::AddInherited( idDeclBlock &block, bool warn ) const {
+	idList<const idDecl *>	parents;
+	idStr					name = block.GetString( "inherit" );
+	idStr					texts;
+
+	while ( name.Length() > 0 ) {
+		texts += name;
+		const idDecl *parent = declManager->FindDeclWithoutParsing( DECL_MATERIAL, name, false );
+		const char *problem = NULL;
+		idDeclBlock inherited;
+		if ( parent == NULL || parent->IsImplicit() ) {
+			problem = "doesn't exist";
+		} else if ( parent == this || parents.FindIndex( parent ) != -1 ) {
+			problem = "inherits from itself";
+		} else {
+			idList<char> text;
+			text.SetNum( parent->GetTextLength() + 1 );
+			parent->GetText( text.Ptr() );
+			texts += text.Ptr();
+			if ( !UsesModel( text.Ptr(), parent->GetTextLength() ) ) {
+				problem = "has stages instead of a model";
+			} else if ( !inherited.ParseDecl( text.Ptr(), parent->GetTextLength(), parent->GetFileName(), parent->GetLineNum() ) ) {
+				problem = "has an error";
+			}
+		}
+		if ( problem != NULL ) {
+			if ( warn ) {
+				common->Warning( "material '%s' can't inherit from '%s', which %s", GetName(), name.c_str(), problem );
+			}
+			break;
+		}
+		parents.Append( parent );
+
+		for ( int i = 0; i < inherited.NumValues(); i++ ) {
+			const declValue_t &value = inherited.GetValue( i );
+			// these are about a single material
+			if ( !value.key.Icmp( "description" ) || !value.key.Icmp( "editorImage" ) ) {
+				continue;
+			}
+			if ( !block.HasKey( value.key ) ) {
+				block.AddValue( value.key, value.value );
+			}
+		}
+		name = inherited.GetString( "inherit" );
+	}
+	return texts.Length() > 0 ? (int)MD5_BlockChecksum( texts.c_str(), texts.Length() ) : 0;
+}
+
+/*
+=========================
+idMaterial::IsOutdated
+=========================
+*/
+bool idMaterial::IsOutdated( void ) const {
+	idDeclBlock block;
+
+	return inheritedChecksum != 0 && ParseText( *this, block ) && AddInherited( block, false ) != inheritedChecksum;
 }
 
 /*
@@ -2086,7 +2185,11 @@ void idMaterial::ParseModelNumbers( const idDeclBlock &block, const char *key, i
 			registers[i] = registers[0];
 		}
 	} else if ( found != count && !( isColor && found == 3 ) ) {
-		common->Warning( "file %s, line %d: '%s' has %d values and needs %d", GetFileName(), value.line, key, found, count );
+		if ( value.line > 0 ) {
+			common->Warning( "file %s, line %d: '%s' has %d values and needs %d", GetFileName(), value.line, key, found, count );
+		} else {
+			common->Warning( "material '%s' inherits '%s' with %d values, and it needs %d", GetName(), key, found, count );
+		}
 	}
 }
 
@@ -2108,9 +2211,18 @@ void idMaterial::ParseModelMaterial( const char *text, int textLength ) {
 		SetMaterialFlag( MF_DEFAULTED );
 		return;
 	}
+	// the inherited settings can be for another model, so only its own ones are checked
+	idDeclBlock own;
+	own.ParseDecl( text, textLength, GetFileName(), GetLineNum() );
+	inheritedChecksum = AddInherited( block, true );
+	if ( !block.HasKey( "model" ) ) {
+		common->Warning( "material '%s' has no model", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
 	model = R_FindMaterialModel( block.GetString( "model" ) );
 	if ( model->isValid ) {
-		block.Check( *this, GetFileName() );
+		own.Check( *this, GetFileName() );
 	}
 
 	numRegisters = EXP_REG_NUM_PREDEFINED;
@@ -2198,7 +2310,20 @@ void idMaterial::ParseModelMaterial( const char *text, int textLength ) {
 		for ( j = 0; j < value.count; j++ ) {
 			registers[j] = GetExpressionConstant( value.defaults[j] );
 		}
-		if ( value.type == MMV_BOOL ) {
+		if ( value.type == MMV_CHOICE ) {
+			if ( block.HasKey( key ) ) {
+				const char *name = block.GetString( key );
+				int choice = 0;
+				while ( choice < model->fields[i].options.Num() && model->fields[i].options[choice].Icmp( name ) ) {
+					choice++;
+				}
+				if ( choice < model->fields[i].options.Num() ) {
+					registers[0] = GetExpressionConstant( choice );
+				} else {
+					common->Warning( "material '%s' has an unknown %s '%s'", GetName(), key, name );
+				}
+			}
+		} else if ( value.type == MMV_BOOL ) {
 			registers[0] = GetExpressionConstant( block.GetBool( key, value.defaults[0] != 0.0f ) ? 1.0f : 0.0f );
 		} else {
 			ParseModelNumbers( block, key, value.count, value.isColor, registers );
