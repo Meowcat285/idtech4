@@ -35,7 +35,6 @@ If you have questions concerning this license or the applicable additional terms
 CLASS_DECLARATION( idPhysics_Actor, idPhysics_Monster )
 END_CLASS
 
-const float OVERCLIP = 1.001f;
 
 /*
 =====================
@@ -89,17 +88,22 @@ void idPhysics_Monster::CheckGround( monsterPState_t &state ) {
 
 /*
 =====================
-idPhysics_Monster::JoltMove
+idPhysics_Monster::SlideMove
 
-  returns false if the original code has to do it
+  moves start by delta, with step also up and down steps
+  the velocity is clipped conform any collisions
 =====================
 */
-bool idPhysics_Monster::JoltMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta, bool step, monsterMoveResult_t &result ) {
+monsterMoveResult_t idPhysics_Monster::SlideMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta, bool step ) {
 	int i, j, numWalls;
 	bool actor;
 	characterMove_t parms;
 	physicsCharacterMove_t move;
+	monsterMoveResult_t result;
 
+	if ( step && delta == vec3_origin ) {
+		return MM_OK;
+	}
 	if ( gravityNormal == vec3_zero ) {
 		step = false;
 	}
@@ -118,9 +122,7 @@ bool idPhysics_Monster::JoltMove( idVec3 &start, idVec3 &velocity, const idVec3 
 	parms.stepUp = step ? maxStepHeight : 0.0f;
 	parms.stepDown = step ? maxStepHeight : 0.0f;
 	parms.minFloorCosine = minFloorCosine;
-	if ( !gameLocal.characterMovement.Move( parms, move ) ) {
-		return false;
-	}
+	gameLocal.characterMovement.Move( parms, move );
 
 	actor = false;
 	for ( i = 0; i < move.numHits; i++ ) {
@@ -172,169 +174,7 @@ bool idPhysics_Monster::JoltMove( idVec3 &start, idVec3 &velocity, const idVec3 
 
 	idCharacterMovement::ClipVelocity( velocity, move );
 	start = parms.origin;
-	return true;
-}
-
-/*
-=====================
-idPhysics_Monster::SlideMove
-=====================
-*/
-monsterMoveResult_t idPhysics_Monster::SlideMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta ) {
-	int i;
-	trace_t tr;
-	idVec3 move;
-	monsterMoveResult_t result;
-
-	if ( JoltMove( start, velocity, delta, false, result ) ) {
-		return result;
-	}
-
-	blockingEntity = NULL;
-	move = delta;
-	for( i = 0; i < 3; i++ ) {
-		gameLocal.clip.Translation( tr, start, start + move, clipModel, clipModel->GetAxis(), clipMask, self );
-
-		start = tr.endpos;
-
-		if ( tr.fraction == 1.0f ) {
-			if ( i > 0 ) {
-				return MM_SLIDING;
-			}
-			return MM_OK;
-		}
-
-		if ( tr.c.entityNum != ENTITYNUM_NONE ) {
-			blockingEntity = gameLocal.entities[ tr.c.entityNum ];
-		}
-
-		// clip the movement delta and velocity
-		move.ProjectOntoPlane( tr.c.normal, OVERCLIP );
-		velocity.ProjectOntoPlane( tr.c.normal, OVERCLIP );
-	}
-
-	return MM_BLOCKED;
-}
-
-/*
-=====================
-idPhysics_Monster::StepMove
-
-  move start into the delta direction
-  the velocity is clipped conform any collisions
-=====================
-*/
-monsterMoveResult_t idPhysics_Monster::StepMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta ) {
-	trace_t tr;
-	idVec3 up, down, noStepPos, noStepVel, stepPos, stepVel;
-	monsterMoveResult_t result1, result2;
-	float	stepdist;
-	float	nostepdist;
-
-	if ( delta == vec3_origin ) {
-		return MM_OK;
-	}
-
-	if ( JoltMove( start, velocity, delta, true, result1 ) ) {
-		return result1;
-	}
-
-	// try to move without stepping up
-	noStepPos = start;
-	noStepVel = velocity;
-	result1 = SlideMove( noStepPos, noStepVel, delta );
-	if ( result1 == MM_OK ) {
-		velocity = noStepVel;
-		if ( gravityNormal == vec3_zero ) {
-			start = noStepPos;
-			return MM_OK;
-		}
-
-		// try to step down so that we walk down slopes and stairs at a normal rate
-		down = noStepPos + gravityNormal * maxStepHeight;
-		gameLocal.clip.Translation( tr, noStepPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
-		if ( tr.fraction < 1.0f ) {
-			start = tr.endpos;
-			return MM_STEPPED;
-		} else {
-			start = noStepPos;
-			return MM_OK;
-		}
-	}
-
-	if ( blockingEntity && blockingEntity->IsType( idActor::Type ) ) {
-		// try to step down in case walking into an actor while going down steps
-		down = noStepPos + gravityNormal * maxStepHeight;
-		gameLocal.clip.Translation( tr, noStepPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
-		start = tr.endpos;
-		velocity = noStepVel;
-		return MM_BLOCKED;
-	}
-
-	if ( gravityNormal == vec3_zero ) {
-		return result1;
-	}
-
-	// try to step up
-	up = start - gravityNormal * maxStepHeight;
-	gameLocal.clip.Translation( tr, start, up, clipModel, clipModel->GetAxis(), clipMask, self );
-	if ( tr.fraction == 0.0f ) {
-		start = noStepPos;
-		velocity = noStepVel;
-		return result1;
-	}
-
-	// try to move at the stepped up position
-	stepPos = tr.endpos;
-	stepVel = velocity;
-	result2 = SlideMove( stepPos, stepVel, delta );
-	if ( result2 == MM_BLOCKED ) {
-		start = noStepPos;
-		velocity = noStepVel;
-		return result1;
-	}
-
-	// step down again
-	down = stepPos + gravityNormal * maxStepHeight;
-	gameLocal.clip.Translation( tr, stepPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
-	stepPos = tr.endpos;
-
-	// the distance moved in a short frame can be too small to get over the edge of a step, and slow
-	// monsters would never climb stairs then. see if there is a step within the distance for 1/60 second
-	if ( gameLocal.GetFrameScale() < 1.0f && ( start - stepPos ) * gravityNormal < CONTACT_EPSILON ) {
-		trace_t farTrace;
-		idVec3 farPos, farVel;
-		idEntity *oldBlockingEntity = blockingEntity;
-
-		gameLocal.clip.Translation( farTrace, start, up, clipModel, clipModel->GetAxis(), clipMask, self );
-		farPos = farTrace.endpos;
-		farVel = velocity;
-		if ( SlideMove( farPos, farVel, delta / gameLocal.GetFrameScale() ) != MM_BLOCKED ) {
-			down = farPos + gravityNormal * maxStepHeight;
-			gameLocal.clip.Translation( farTrace, farPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
-			// only if it's really a step up
-			if ( ( start - farTrace.endpos ) * gravityNormal >= CONTACT_EPSILON ) {
-				tr = farTrace;
-				stepPos = farTrace.endpos;
-				stepVel = farVel;
-			}
-		}
-		blockingEntity = oldBlockingEntity;
-	}
-
-	// if the move is further without stepping up, or the slope is too steap, don't step up
-	nostepdist = ( noStepPos - start ).LengthSqr();
-	stepdist = ( stepPos - start ).LengthSqr();
-	if ( ( nostepdist >= stepdist ) || ( ( tr.c.normal * -gravityNormal ) < minFloorCosine ) ) {
-		start = noStepPos;
-		velocity = noStepVel;
-		return MM_SLIDING;
-	}
-
-	start = stepPos;
-	velocity = stepVel;
-
-	return MM_STEPPED;
+	return result;
 }
 
 /*
@@ -626,7 +466,7 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 		}
 		delta = current.velocity * timeStep;
 		if ( delta != vec3_origin ) {
-			moveResult = idPhysics_Monster::SlideMove( current.origin, current.velocity, delta );
+			moveResult = idPhysics_Monster::SlideMove( current.origin, current.velocity, delta, false );
 			delta.Zero();
 		}
 
@@ -646,7 +486,7 @@ bool idPhysics_Monster::Evaluate( int timeStepMSec, int endTimeMSec ) {
 			Rest();
 		} else {
 			// try moving into the desired direction
-			moveResult = idPhysics_Monster::StepMove( current.origin, current.velocity, delta );
+			moveResult = idPhysics_Monster::SlideMove( current.origin, current.velocity, delta, true );
 			delta.Zero();
 		}
 	}

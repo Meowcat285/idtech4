@@ -30,7 +30,7 @@ tools for _Doom Eternal_.
 | --- | --- |
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
-| Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md). Players and ragdolls still move with the original code |
+| Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md) |
 | AI navigation with [Recast](https://github.com/recastnavigation/recastnavigation) | works, see [docs/Navigation.md](./docs/Navigation.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
