@@ -432,6 +432,8 @@ static void Api_FadeTo( const idVec3 &color, float alpha, float time ) {
 }
 
 static idStr	Api_GetPersistentArg( const idStr &key ) { return gameLocal.persistentLevelInfo.GetString( key ); }
+static void	Api_SetPrefabEnabled( const idStr &name, bool enabled ) { gameLocal.levelPrefabs.SetEnabled( name, enabled ); }
+static bool	Api_IsPrefabEnabled( const idStr &name ) { return gameLocal.levelPrefabs.IsEnabled( name ); }
 static int		Api_GetNumDecls( const idStr &type ) { return gameLocal.scriptSystem.GetNumDecls( type ); }
 static void		Api_SetPersistentArg( const idStr &key, const idStr &value ) { gameLocal.persistentLevelInfo.Set( key, value ); }
 
@@ -563,6 +565,36 @@ static int		Native_FindEntity( const idStr &name ) { return Script_IdForEntity( 
 static int		Native_GetLocalPlayer( void ) { return Script_IdForEntity( gameLocal.GetLocalPlayer() ); }
 static int		Native_GetWorld( void ) { return Script_IdForEntity( gameLocal.world ); }
 
+static bool		Api_IsServer( void ) { return !gameLocal.isClient; }
+static bool		Api_IsClient( void ) { return gameLocal.isClient; }
+static bool		Api_IsMultiplayer( void ) { return gameLocal.isMultiplayer; }
+static int		Native_GetOwningPlayer( int id ) { return Script_IdForEntity( NeedEntity( id )->GetOwningPlayer() ); }
+
+/*
+================
+Native_SetOwningPlayer
+================
+*/
+static void Native_SetOwningPlayer( int id, int player ) {
+	idEntity *ent = NeedEntity( id );
+	if ( gameLocal.isClient ) {
+		throw idScriptException( "only the server can say who owns an entity" );
+	}
+	if ( ent->IsType( idPlayer::Type ) ) {
+		throw idScriptException( "a player always owns itself" );
+	}
+	ent->SetOwningPlayer( Script_IdForEntity( Script_EntityForId( player ) ) );
+}
+
+/*
+================
+Native_CallRemote
+================
+*/
+static bool Native_CallRemote( int id, int index ) {
+	return gameLocal.scriptSystem.GetNetwork().CallRemote( NeedEntity( id ), index );
+}
+
 /*
 ================
 Native_SpawnEntity
@@ -572,6 +604,10 @@ static int Native_SpawnEntity( const idStr &classname, const idDict &args ) {
 	idEntity *	ent;
 	idDict		spawnArgs = args;
 
+	if ( gameLocal.isClient && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
+		// it would take the number of an entity that the server spawns
+		throw idScriptException( "a client can't spawn entities, only the server can" );
+	}
 	spawnArgs.Set( "classname", classname );
 	gameLocal.SpawnEntityDef( spawnArgs, &ent );
 	return Script_IdForEntity( ent );
@@ -722,6 +758,11 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "float GetTime()", Api_GetTime );
 	FUNCTION( "float GetFrameTime()", Api_GetFrameTime );
 
+	// where the script runs
+	FUNCTION( "bool IsServer()", Api_IsServer );
+	FUNCTION( "bool IsClient()", Api_IsClient );
+	FUNCTION( "bool IsMultiplayer()", Api_IsMultiplayer );
+
 	// threads
 	Script_CheckResult( engine->RegisterFuncdef( "void threadFunc_t()" ), "threadFunc_t" );
 	Script_CheckResult( engine->RegisterGlobalFunction( "int StartThread( threadFunc_t @+function )", asFUNCTION( Api_StartThread ), asCALL_GENERIC ), "StartThread" );
@@ -761,6 +802,8 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 
 	// kept from one map to the next
 	FUNCTION( "idStr GetPersistentArg( const idStr &in key )", Api_GetPersistentArg );
+	FUNCTION( "void SetPrefabEnabled( const idStr &in name, bool enabled )", Api_SetPrefabEnabled );
+	FUNCTION( "bool IsPrefabEnabled( const idStr &in name )", Api_IsPrefabEnabled );
 	FUNCTION( "int GetNumDecls( const idStr &in type )", Api_GetNumDecls );
 	FUNCTION( "void SetPersistentArg( const idStr &in key, const idStr &in value )", Api_SetPersistentArg );
 
@@ -784,6 +827,9 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "int SpawnEntity( const idStr &in classname, const idDict &in args )", Native_SpawnEntity );
 	FUNCTION( "int GetLocalPlayer()", Native_GetLocalPlayer );
 	FUNCTION( "int GetWorld()", Native_GetWorld );
+	FUNCTION( "int GetOwningPlayer( int id )", Native_GetOwningPlayer );
+	FUNCTION( "void SetOwningPlayer( int id, int player )", Native_SetOwningPlayer );
+	FUNCTION( "bool CallRemote( int id, int index )", Native_CallRemote );
 	FUNCTION( "void Trigger( int id )", Native_Trigger );
 	FUNCTION( "void WaitFor( int id )", Native_WaitFor );
 	FUNCTION( "void SetCamera( int id )", Native_SetCamera );

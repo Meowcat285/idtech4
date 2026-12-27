@@ -204,6 +204,29 @@ void idBitMsg::WriteString( const char *s, int maxLength, bool make7Bit ) {
 
 /*
 ================
+idBitMsg::WriteText
+
+Writes at most maxLength bytes with the terminating zero, and doesn't cut a UTF-8 character in half
+================
+*/
+void idBitMsg::WriteText( const char *s, int maxLength ) {
+	int i, l;
+
+	l = idStr::Length( s );
+	if ( l >= maxLength ) {
+		l = maxLength - 1;
+		while( l > 0 && ( s[l] & 0xC0 ) == 0x80 ) {
+			l--;
+		}
+	}
+	for ( i = 0; i < l; i++ ) {
+		WriteBits( (byte)s[i], 8 );
+	}
+	WriteBits( 0, 8 );
+}
+
+/*
+================
 idBitMsg::WriteData
 ================
 */
@@ -445,6 +468,25 @@ int idBitMsg::ReadString( char *buffer, int bufferSize ) const {
 		}
 	}
 
+	buffer[l] = 0;
+	return l;
+}
+
+/*
+================
+idBitMsg::ReadText
+================
+*/
+int idBitMsg::ReadText( char *buffer, int bufferSize ) const {
+	int l, c;
+
+	l = 0;
+	// -1 at the end of the message
+	for ( c = ReadBits( 8 ); c > 0; c = ReadBits( 8 ) ) {
+		if ( l < bufferSize - 1 ) {
+			buffer[l++] = c;
+		}
+	}
 	buffer[l] = 0;
 	return l;
 }
@@ -790,6 +832,34 @@ void idBitMsgDelta::WriteString( const char *s, int maxLength ) {
 
 /*
 ================
+idBitMsgDelta::WriteText
+================
+*/
+void idBitMsgDelta::WriteText( const char *s, int maxLength ) {
+	assert( maxLength <= MAX_DATA_BUFFER );
+
+	if ( newBase ) {
+		newBase->WriteText( s, maxLength );
+	}
+
+	if ( !base ) {
+		writeDelta->WriteText( s, maxLength );
+		changed = true;
+	} else {
+		char baseText[MAX_DATA_BUFFER];
+		base->ReadText( baseText, sizeof( baseText ) );
+		if ( idStr::Cmp( s, baseText ) == 0 ) {
+			writeDelta->WriteBits( 0, 1 );
+		} else {
+			writeDelta->WriteBits( 1, 1 );
+			writeDelta->WriteText( s, maxLength );
+			changed = true;
+		}
+	}
+}
+
+/*
+================
 idBitMsgDelta::WriteData
 ================
 */
@@ -932,6 +1002,31 @@ void idBitMsgDelta::ReadString( char *buffer, int bufferSize ) const {
 
 	if ( newBase ) {
 		newBase->WriteString( buffer );
+	}
+}
+
+/*
+================
+idBitMsgDelta::ReadText
+================
+*/
+void idBitMsgDelta::ReadText( char *buffer, int bufferSize ) const {
+	if ( !base ) {
+		readDelta->ReadText( buffer, bufferSize );
+		changed = true;
+	} else {
+		char baseText[MAX_DATA_BUFFER];
+		base->ReadText( baseText, sizeof( baseText ) );
+		if ( !readDelta || readDelta->ReadBits( 1 ) == 0 ) {
+			idStr::Copynz( buffer, baseText, bufferSize );
+		} else {
+			readDelta->ReadText( buffer, bufferSize );
+			changed = true;
+		}
+	}
+
+	if ( newBase ) {
+		newBase->WriteText( buffer, bufferSize );
 	}
 }
 

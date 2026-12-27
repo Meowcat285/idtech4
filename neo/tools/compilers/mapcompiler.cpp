@@ -525,7 +525,7 @@ static bool ImportMap( const char *file, const char *map ) {
 		common->Warning( "couldn't read %s", file );
 		return false;
 	}
-	return mapFile.Write( name );
+	return mapFile.WriteNew( name );
 }
 
 /*

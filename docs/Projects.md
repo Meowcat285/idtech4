@@ -102,7 +102,8 @@ it the place for default settings and key bindings of the game.
 | `particles/`, `fx/`, `skins/`, `af/` | particles, effects, skins and articulated figures |
 | `decls/` | `.decl` files with decls of the types that scripts add |
 | `script/` | scripts |
-| `maps/` | [levels](./Levels.md) and their scripts |
+| `maps/` | [levels](./Levels.md), their prefabs and their scripts |
+| `prefabs/` | prefabs that are useful in many places |
 | `guis/` | GUIs |
 | `strings/` | translated texts |
 

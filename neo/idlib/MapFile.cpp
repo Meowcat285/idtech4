@@ -90,6 +90,47 @@ static const char *ParseFloats( const char *text, float *values, int num ) {
 
 /*
 ===============
+RotationToString
+===============
+*/
+static idStr RotationToString( idMat3 rotation ) {
+	idStr text;
+
+	// 90 degrees shouldn't be a tiny bit off
+	for ( int i = 0; i < 3; i++ ) {
+		for ( int j = 0; j < 3; j++ ) {
+			const float rounded = idMath::Rint( rotation[i][j] );
+			if ( idMath::Fabs( rotation[i][j] - rounded ) < 1e-6f ) {
+				rotation[i][j] = rounded;
+			}
+		}
+	}
+	AppendFloats( text, rotation.ToFloatPtr(), 9 );
+	return text;
+}
+
+/*
+===============
+GetRotation
+
+An entity has either a matrix or an angle
+===============
+*/
+static idMat3 GetRotation( const idDict &epairs ) {
+	idMat3 rotation;
+
+	if ( !epairs.GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", rotation ) ) {
+		rotation = idAngles( 0.0f, epairs.GetFloat( "angle" ), 0.0f ).ToMat3();
+		sscanf( RotationToString( rotation ), "%f %f %f %f %f %f %f %f %f",
+				&rotation[0][0], &rotation[0][1], &rotation[0][2],
+				&rotation[1][0], &rotation[1][1], &rotation[1][2],
+				&rotation[2][0], &rotation[2][1], &rotation[2][2] );
+	}
+	return rotation;
+}
+
+/*
+===============
 BlockWarning
 ===============
 */
@@ -335,6 +376,17 @@ idMapPatch::Translate
 void idMapPatch::Translate( const idVec3 &translation ) {
 	for ( int i = 0; i < verts.Num(); i++ ) {
 		verts[i].xyz += translation;
+	}
+}
+
+/*
+============
+idMapPatch::Rotate
+============
+*/
+void idMapPatch::Rotate( const idMat3 &rotation ) {
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		verts[i].xyz *= rotation;
 	}
 }
 
@@ -643,6 +695,35 @@ void idMapBrush::Translate( const idVec3 &translation ) {
 }
 
 /*
+============
+idMapBrush::Rotate
+
+The textures turn with the brush
+============
+*/
+void idMapBrush::Rotate( const idMat3 &rotation ) {
+	for ( int i = 0; i < GetNumSides(); i++ ) {
+		idMapBrushSide *side = GetSide( i );
+		idVec3 texX, texY, vectors[2];
+
+		ComputeAxisBase( side->plane.Normal(), texX, texY );
+		for ( int j = 0; j < 2; j++ ) {
+			vectors[j] = ( texX * side->texMat[j][0] + texY * side->texMat[j][1] ) * rotation;
+		}
+
+		// turning it around the origin doesn't change the distance
+		side->plane.SetNormal( side->plane.Normal() * rotation );
+		side->origin *= rotation;
+
+		ComputeAxisBase( side->plane.Normal(), texX, texY );
+		for ( int j = 0; j < 2; j++ ) {
+			side->texMat[j][0] = vectors[j] * texX;
+			side->texMat[j][1] = vectors[j] * texY;
+		}
+	}
+}
+
+/*
 ===============
 idMapBrush::GetGeometryCRC
 ===============
@@ -849,46 +930,79 @@ void idMapEntity::ToBlock( idDeclBlock &block ) const {
 
 /*
 ============
+MovePositions
+
+Turns and then moves the positions in the keys of an entity
+============
+*/
+static void MovePositions( idDict &epairs, const idMat3 &rotation, const idVec3 &translation ) {
+	idVec3 v;
+
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		const idStr key = epairs.GetKeyVal( i )->GetKey();
+		const idStr value = epairs.GetKeyVal( i )->GetValue();
+		idStr moved;
+
+		if ( !key.Icmp( "origin" ) || !key.Icmp( "light_origin" ) || !key.Icmpn( "floorPos_", 9 ) ) {
+			if ( ParseFloats( value, v.ToFloatPtr(), 3 ) ) {
+				v = v * rotation + translation;
+				AppendFloats( moved, v.ToFloatPtr(), 3 );
+				epairs.Set( key, moved );
+			}
+		} else if ( !key.Icmpn( "curve_", 6 ) ) {
+			// the points of a curve aren't relative to the entity: "3 ( x y z x y z x y z )"
+			const int numPoints = atoi( value );
+			const char *text = strchr( value, '(' );
+
+			for ( int j = 0; j < numPoints && text; j++ ) {
+				text = ParseFloats( text + ( j == 0 ), v.ToFloatPtr(), 3 );
+				v = v * rotation + translation;
+				AppendFloats( moved, v.ToFloatPtr(), 3 );
+			}
+			if ( text ) {
+				epairs.Set( key, va( "%d ( %s )", numPoints, moved.c_str() ) );
+			}
+		}
+	}
+}
+
+/*
+============
 idMapEntity::Translate
 ============
 */
 void idMapEntity::Translate( const idVec3 &translation ) {
-	idVec3 v;
-
 	if ( translation == vec3_origin ) {
 		return;
 	}
-
-	idStr origin;
-	v = epairs.GetVector( "origin" ) + translation;
-	AppendFloats( origin, v.ToFloatPtr(), 3 );
-	epairs.Set( "origin", origin );
-
-	if ( epairs.GetVector( "light_origin", "", v ) ) {
-		idStr lightOrigin;
-		v += translation;
-		AppendFloats( lightOrigin, v.ToFloatPtr(), 3 );
-		epairs.Set( "light_origin", lightOrigin );
+	if ( !epairs.FindKey( "origin" ) ) {
+		epairs.Set( "origin", "0 0 0" );
 	}
+	MovePositions( epairs, mat3_identity, translation );
+}
 
-	// the points of a curve aren't relative to the entity: "3 ( x y z x y z x y z )"
-	const idKeyValue *kv = epairs.MatchPrefix( "curve_" );
-	if ( kv ) {
-		const idStr key = kv->GetKey();
-		const idStr oldCurve = kv->GetValue();
-		idStr curve;
-		const int numPoints = atoi( oldCurve );
-		const char *text = strchr( oldCurve, '(' );
+/*
+============
+idMapEntity::Rotate
 
-		for ( int i = 0; i < numPoints && text; i++ ) {
-			text = ParseFloats( text + ( i == 0 ), v.ToFloatPtr(), 3 );
-			v += translation;
-			AppendFloats( curve, v.ToFloatPtr(), 3 );
-		}
-		if ( text ) {
-			epairs.Set( key, va( "%d ( %s )", numPoints, curve.c_str() ) );
-		}
+The brushes and patches turn with the entity while the game runs. "angle" keeps its value, because it
+is the direction that a door without a "movedir" opens to. Doors turn that with "prefab_rotation".
+============
+*/
+void idMapEntity::Rotate( const idMat3 &rotation ) {
+	idMat3 oldRotation;
+
+	if ( rotation == mat3_identity ) {
+		return;
 	}
+	MovePositions( epairs, rotation, vec3_origin );
+
+	epairs.Set( "rotation", RotationToString( GetRotation( epairs ) * rotation ) );
+	if ( epairs.GetMatrix( "light_rotation", "", oldRotation ) ) {
+		epairs.Set( "light_rotation", RotationToString( oldRotation * rotation ) );
+	}
+	epairs.GetMatrix( "prefab_rotation", "1 0 0 0 1 0 0 0 1", oldRotation );
+	epairs.Set( "prefab_rotation", RotationToString( oldRotation * rotation ) );
 }
 
 /*
@@ -964,12 +1078,12 @@ bool idMapFile::ReadBlock( const char *fileName, const char *type, idDeclBlock &
 
 /*
 ===============
-IsSectionName
+IsPrefabName
 
-They are the names of files and in front of the names of entities
+It is in front of the names of entities
 ===============
 */
-static bool IsSectionName( const char *name ) {
+static bool IsPrefabName( const char *name ) {
 	for ( int i = 0; name[i]; i++ ) {
 		if ( !idStr::CharIsAlpha( name[i] ) && !idStr::CharIsNumeric( name[i] ) && name[i] != '_' && name[i] != '-' ) {
 			return false;
@@ -994,225 +1108,320 @@ static int FindName( const idHashIndex &hash, const idStrList &names, const char
 
 /*
 ===============
-idMapFile::RenameEntities
-
-Puts the prefix in front of these names, and changes everything in the entities that refers to them
+idMapFile::Clear
 ===============
 */
-void idMapFile::RenameEntities( int first, int last, const idStrList &names, const char *prefix ) {
-	idHashIndex hash;
+void idMapFile::Clear( void ) {
+	entities.DeleteContents( true );
+	models.DeleteContents( true );
+	prefabs.Clear();
+	removed.Clear();
+	hasPrimitiveData = false;
+}
 
-	for ( int i = 0; i < names.Num(); i++ ) {
-		hash.Add( hash.GenerateKey( names[i], false ), i );
-	}
-	for ( int i = first; i < last; i++ ) {
-		idDict &epairs = entities[i]->epairs;
+/*
+===============
+idMapFile::GetEnd
 
-		for ( int j = 0; j < epairs.GetNumKeyVals(); j++ ) {
-			const idKeyValue *kv = epairs.GetKeyVal( j );
+What is loaded after this is a range that starts here
+===============
+*/
+idMapFile::objectRange_t idMapFile::GetEnd( void ) const {
+	objectRange_t end;
 
-			// a light can have the name "light"
-			if ( kv->GetKey().Icmp( "classname" ) == 0 || FindName( hash, names, kv->GetValue() ) == -1 ) {
-				continue;
-			}
-			const idStr key = kv->GetKey();
-			const idStr value = idStr( prefix ) + kv->GetValue();
-			epairs.Set( key, value );
+	end.firstEntity = entities.Num();
+	end.firstModel = models.Num();
+	end.firstPrimitive = entities[0]->GetNumPrimitives();
+	end.firstPrefab = prefabs.Num();
+	return end;
+}
+
+/*
+===============
+RenameValues
+===============
+*/
+static void RenameValues( idDict &epairs, const idHashIndex &hash, const idStrList &names, const char *prefix ) {
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = epairs.GetKeyVal( i );
+
+		// a light can have the name "light"
+		if ( kv->GetKey().Icmp( "classname" ) == 0 || FindName( hash, names, kv->GetValue() ) == -1 ) {
+			continue;
 		}
+		const idStr key = kv->GetKey();
+		const idStr value = idStr( prefix ) + kv->GetValue();
+		epairs.Set( key, value );
 	}
 }
 
 /*
 ===============
-idMapFile::ParseSection
+idMapFile::RenameEntities
+
+Puts the prefix in front of these names, and changes everything in the range that refers to them
 ===============
 */
-bool idMapFile::ParseSection( const char *fileName, const idVec3 &origin, int section ) {
-	idDeclBlock block;
+void idMapFile::RenameEntities( const objectRange_t &range, const idStrList &names, const char *prefix ) {
+	idHashIndex hash;
 
-	if ( !ReadBlock( fileName, "section", block ) ) {
+	for ( int i = 0; i < names.Num(); i++ ) {
+		hash.Add( hash.GenerateKey( names[i], false ), i );
+	}
+	for ( int i = range.firstEntity; i < entities.Num(); i++ ) {
+		RenameValues( entities[i]->epairs, hash, names, prefix );
+	}
+	for ( int i = range.firstModel; i < models.Num(); i++ ) {
+		RenameValues( models[i]->epairs, hash, names, prefix );
+	}
+}
+
+/*
+===============
+idMapFile::ParsePrefab
+
+block is the entry of the prefab in the file of the level or of another prefab
+===============
+*/
+bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int parent, idStrList &openFiles ) {
+	idStrList		names;
+	mapPrefab_t		prefab;
+	idDict			placement;
+
+	prefab.name = block.GetName();
+	prefab.parent = parent;
+	prefab.enabled = true;
+	prefab.switchable = false;
+	prefab.fixedGeometry = false;
+	prefab.loadByScript = false;
+	if ( !IsPrefabName( prefab.name ) ) {
+		BlockWarning( fileName, block.GetLine(), "a prefab needs a name of letters, numbers, _ and -" );
 		return false;
 	}
 	for ( int i = 0; i < block.NumValues(); i++ ) {
-		if ( block.GetValue( i ).key.Icmp( "version" ) != 0 ) {
-			BlockWarning( fileName, block.GetValue( i ).line, va( "unknown key '%s'", block.GetValue( i ).key.c_str() ) );
+		const declValue_t &value = block.GetValue( i );
+
+		if ( !value.key.Icmp( "id" ) ) {
+			prefab.id = value.value;
+		} else if ( !value.key.Icmp( "source" ) ) {
+			prefab.source = value.value;
+		} else if ( !value.key.Icmp( "enabled" ) ) {
+			prefab.enabled = ( atoi( value.value ) != 0 );
+			prefab.switchable = true;
+		} else if ( !value.key.Icmp( "load" ) && ( !value.value.Icmp( "always" ) || !value.value.Icmp( "script" ) ) ) {
+			prefab.loadByScript = ( value.value.Icmp( "script" ) == 0 );
+		} else if ( !value.key.Icmp( "origin" ) || !value.key.Icmp( "angle" ) || !value.key.Icmp( "rotation" ) ) {
+			placement.Set( value.key, value.value );
+		} else {
+			BlockWarning( fileName, value.line, va( "unknown key or value '%s %s'", value.key.c_str(), value.value.c_str() ) );
 		}
 	}
-	for ( int i = 0; i < block.NumBlocks(); i++ ) {
-		const idDeclBlock &child = block.GetBlock( i );
+	prefab.origin.Zero();
+	if ( placement.FindKey( "origin" ) && !ParseFloats( placement.GetString( "origin" ), prefab.origin.ToFloatPtr(), 3 ) ) {
+		BlockWarning( fileName, block.GetLine(), "an origin has three numbers" );
+		return false;
+	}
+	prefab.axis = GetRotation( placement );
 
-		if ( !idStr::Icmp( child.GetType(), "brush" ) ) {
-			idMapBrush *brush = idMapBrush::FromBlock( child, vec3_origin, fileName );
-			if ( !brush ) {
-				return false;
-			}
-			brush->Translate( origin );
-			brush->section = section;
-			entities[0]->AddPrimitive( brush );
-		} else if ( !idStr::Icmp( child.GetType(), "patch" ) ) {
-			idMapPatch *patch = idMapPatch::FromBlock( child, fileName );
-			if ( !patch ) {
-				return false;
-			}
-			patch->Translate( origin );
-			patch->section = section;
-			entities[0]->AddPrimitive( patch );
-		} else if ( !idStr::Icmp( child.GetType(), "entity" ) ) {
-			idMapEntity *mapEnt = idMapEntity::FromBlock( child, fileName );
-			if ( !mapEnt ) {
-				return false;
-			}
-			if ( !idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "worldspawn" ) ) {
-				BlockWarning( fileName, child.GetLine(), "the keys of the world belong into the settings of the level" );
-				delete mapEnt;
-				return false;
-			}
-			mapEnt->Translate( origin );
-			mapEnt->section = section;
-			entities.Append( mapEnt );
-		} else {
-			BlockWarning( fileName, child.GetLine(), va( "unknown block '%s'", child.GetType() ) );
+	if ( ( prefab.source.Icmpn( "maps/", 5 ) != 0 && prefab.source.Icmpn( "prefabs/", 8 ) != 0 ) || prefab.source.Find( ".." ) != -1 ) {
+		BlockWarning( fileName, block.GetLine(), va( "the prefab '%s' needs a source in the folder maps/ or prefabs/", prefab.name.c_str() ) );
+		return false;
+	}
+	if ( !prefab.source.CheckExtension( ".level" ) ) {
+		prefab.source.SetFileExtension( ".prefab" );
+	}
+	for ( int i = 0; i < openFiles.Num(); i++ ) {
+		if ( openFiles[i].Icmp( prefab.source ) == 0 ) {
+			BlockWarning( fileName, block.GetLine(), va( "%s contains itself", prefab.source.c_str() ) );
 			return false;
 		}
+	}
+
+	const objectRange_t	range = GetEnd();
+	const int			prefabNum = prefabs.Append( prefab );
+	const idStr &		name = prefab.name;
+
+	if ( !ParseFile( prefab.source, prefabNum, openFiles ) ) {
+		return false;
+	}
+
+	// the same prefab can be there several times
+	for ( int i = range.firstEntity; i < entities.Num(); i++ ) {
+		if ( entities[i]->epairs.GetString( "name" )[0] ) {
+			names.Append( entities[i]->epairs.GetString( "name" ) );
+		}
+	}
+	for ( int i = range.firstModel; i < models.Num(); i++ ) {
+		if ( models[i]->epairs.GetString( "name" )[0] ) {
+			names.Append( models[i]->epairs.GetString( "name" ) );
+		}
+	}
+	RenameEntities( range, names, name + "/" );
+
+	// The values that differ. They are set after renaming, because they refer to what is outside of the prefab
+	for ( int i = 0; i < block.NumBlocks(); i++ ) {
+		const idDeclBlock &child = block.GetBlock( i );
+		idMapEntity *target = NULL;
+
+		if ( idStr::Icmp( child.GetType(), "override" ) != 0 || !child.GetName()[0] || child.NumBlocks() ) {
+			BlockWarning( fileName, child.GetLine(), "a prefab can only have blocks like: override <name> { <key> <value> }" );
+			return false;
+		}
+		const idStr targetName = name + "/" + child.GetName();
+		for ( int j = range.firstEntity; j < entities.Num() && !target; j++ ) {
+			if ( targetName.Icmp( entities[j]->epairs.GetString( "name" ) ) == 0 ) {
+				target = entities[j];
+			}
+		}
+		for ( int j = range.firstModel; j < models.Num() && !target; j++ ) {
+			if ( targetName.Icmp( models[j]->epairs.GetString( "name" ) ) == 0 ) {
+				target = models[j];
+			}
+		}
+		if ( !target ) {
+			BlockWarning( fileName, child.GetLine(), va( "%s has nothing with the name '%s'", prefab.source.c_str(), child.GetName() ) );
+			continue;
+		}
+		for ( int j = 0; j < child.NumValues(); j++ ) {
+			const declValue_t &value = child.GetValue( j );
+
+			if ( !value.key.Icmp( "name" ) || !value.key.Icmp( "id" ) ) {
+				BlockWarning( fileName, value.line, va( "a prefab can't change the %s of something in it", value.key.c_str() ) );
+				continue;
+			}
+			target->epairs.Set( value.key, value.value );
+			target->overriddenKeys.AddUnique( value.key );
+		}
+	}
+
+	// the brushes and patches of the world are always there, so those that can be removed get an entity
+	if ( prefab.switchable && range.firstPrimitive < entities[0]->GetNumPrimitives() ) {
+		idMapEntity *geometry = new idMapEntity();
+		idStr geometryName = name + "/geometry";
+
+		while( names.FindIndex( geometryName.c_str() + name.Length() + 1 ) != -1 ) {
+			geometryName += "_";
+		}
+		geometry->epairs.Set( "classname", "func_static" );
+		geometry->epairs.Set( "name", geometryName );
+		geometry->epairs.Set( "model", geometryName );
+		geometry->prefab = prefabNum;
+		for ( int i = range.firstPrimitive; i < entities[0]->GetNumPrimitives(); i++ ) {
+			geometry->AddPrimitive( entities[0]->GetPrimitive( i ) );
+		}
+		entities[0]->primitives.SetNum( range.firstPrimitive, false );
+		entities.Append( geometry );
+	}
+
+	prefabs[ prefabNum ].fixedGeometry = ( !prefab.switchable && range.firstPrimitive < entities[0]->GetNumPrimitives() );
+
+	// everything in the prefab is relative to it
+	for ( int i = range.firstPrimitive; i < entities[0]->GetNumPrimitives(); i++ ) {
+		idMapPrimitive *primitive = entities[0]->GetPrimitive( i );
+		if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
+			if ( prefab.axis != mat3_identity ) {
+				static_cast<idMapBrush *>( primitive )->Rotate( prefab.axis );
+			}
+			static_cast<idMapBrush *>( primitive )->Translate( prefab.origin );
+		} else {
+			static_cast<idMapPatch *>( primitive )->Rotate( prefab.axis );
+			static_cast<idMapPatch *>( primitive )->Translate( prefab.origin );
+		}
+	}
+	for ( int i = range.firstEntity; i < entities.Num(); i++ ) {
+		entities[i]->Rotate( prefab.axis );
+		entities[i]->Translate( prefab.origin );
+	}
+	for ( int i = range.firstModel; i < models.Num(); i++ ) {
+		models[i]->Rotate( prefab.axis );
+		models[i]->Translate( prefab.origin );
+	}
+	for ( int i = prefabNum + 1; i < prefabs.Num(); i++ ) {
+		prefabs[i].name = name + "/" + prefabs[i].name;
+		prefabs[i].origin = prefabs[i].origin * prefab.axis + prefab.origin;
+		prefabs[i].axis = prefabs[i].axis * prefab.axis;
 	}
 	return true;
 }
 
 /*
 ===============
-idMapFile::ParseLevel
+idMapFile::ParseFile
 
-parentSection is the section that this level is in, or -1 for the main level
+Loads a level or a prefab. prefab is -1 for the level itself
 ===============
 */
-bool idMapFile::ParseLevel( const char *levelName, const idVec3 &origin, int parentSection, idStrList &openLevels ) {
+bool idMapFile::ParseFile( const char *fileName, int prefab, idStrList &openFiles ) {
 	idDeclBlock	block;
-	idStrList	sectionNames;
-	idStrList	names;				// of all entities so far
-	idHashIndex	hash;
-	const idStr	fileName = idStr( levelName ) + ".level";
+	idStrList	prefabNames;
+	const bool	isLevel = idStr::CheckExtension( fileName, ".level" );
 
-	for ( int i = 0; i < openLevels.Num(); i++ ) {
-		if ( openLevels[i].Icmp( levelName ) == 0 ) {
-			idLib::common->Warning( "%s contains itself", fileName.c_str() );
-			return false;
-		}
-	}
-	openLevels.Append( levelName );
-
-	if ( !ReadBlock( fileName, "level", block ) ) {
+	if ( !ReadBlock( fileName, isLevel ? "level" : "prefab", block ) ) {
 		return false;
 	}
+	openFiles.Append( fileName );
+
 	for ( int i = 0; i < block.NumValues(); i++ ) {
 		if ( block.GetValue( i ).key.Icmp( "version" ) != 0 ) {
 			BlockWarning( fileName, block.GetValue( i ).line, va( "unknown key '%s'", block.GetValue( i ).key.c_str() ) );
 		}
 	}
-
 	for ( int i = 0; i < block.NumBlocks(); i++ ) {
 		const idDeclBlock &child = block.GetBlock( i );
+		idMapPrimitive *primitive;
 
-		if ( !idStr::Icmp( child.GetType(), "settings" ) ) {
-			// only the settings of the main level count
-			for ( int j = 0; j < child.NumValues() && parentSection == -1; j++ ) {
+		if ( isLevel && !idStr::Icmp( child.GetType(), "settings" ) ) {
+			// those of a level inside of this one don't count
+			for ( int j = 0; j < child.NumValues() && prefab == -1; j++ ) {
 				entities[0]->epairs.Set( child.GetValue( j ).key, child.GetValue( j ).value );
 			}
-			continue;
-		}
-		if ( idStr::Icmp( child.GetType(), "section" ) != 0 ) {
+		} else if ( !idStr::Icmp( child.GetType(), "brush" ) || !idStr::Icmp( child.GetType(), "patch" ) ) {
+			if ( !idStr::Icmp( child.GetType(), "brush" ) ) {
+				primitive = idMapBrush::FromBlock( child, vec3_origin, fileName );
+			} else {
+				primitive = idMapPatch::FromBlock( child, fileName );
+			}
+			if ( !primitive ) {
+				return false;
+			}
+			entities[0]->AddPrimitive( primitive );
+		} else if ( !idStr::Icmp( child.GetType(), "entity" ) || !idStr::Icmp( child.GetType(), "model" ) ) {
+			const bool isModel = ( idStr::Icmp( child.GetType(), "model" ) == 0 );
+
+			idMapEntity *mapEnt = idMapEntity::FromBlock( child, fileName );
+			if ( !mapEnt ) {
+				return false;
+			}
+			mapEnt->prefab = prefab;
+			if ( isModel ) {
+				models.Append( mapEnt );
+				if ( !mapEnt->epairs.GetString( "model" )[0] || mapEnt->GetNumPrimitives() ) {
+					BlockWarning( fileName, child.GetLine(), "a placed model needs a model file, and can't have brushes or patches" );
+					return false;
+				}
+			} else {
+				entities.Append( mapEnt );
+				if ( !idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "worldspawn" ) ) {
+					BlockWarning( fileName, child.GetLine(), "the keys of the world belong into the settings of the level" );
+					return false;
+				}
+			}
+		} else if ( !idStr::Icmp( child.GetType(), "prefab" ) ) {
+			if ( prefabNames.FindIndex( child.GetName() ) != -1 ) {
+				BlockWarning( fileName, child.GetLine(), va( "there are two prefabs with the name '%s'", child.GetName() ) );
+				return false;
+			}
+			prefabNames.Append( child.GetName() );
+			if ( !ParsePrefab( child, fileName, prefab, openFiles ) ) {
+				return false;
+			}
+		} else {
 			BlockWarning( fileName, child.GetLine(), va( "unknown block '%s'", child.GetType() ) );
 			return false;
 		}
-
-		mapSection_t section;
-		section.name = child.GetName();
-		section.origin.Zero();
-		section.loadByScript = false;
-
-		if ( !IsSectionName( section.name ) ) {
-			BlockWarning( fileName, child.GetLine(), "a section needs a name of letters, numbers, _ and -" );
-			return false;
-		}
-		if ( sectionNames.FindIndex( section.name ) != -1 ) {
-			BlockWarning( fileName, child.GetLine(), va( "there are two sections with the name '%s'", section.name.c_str() ) );
-			return false;
-		}
-		sectionNames.Append( section.name );
-
-		for ( int j = 0; j < child.NumValues(); j++ ) {
-			const declValue_t &value = child.GetValue( j );
-
-			if ( !value.key.Icmp( "id" ) ) {
-				section.id = value.value;
-			} else if ( !value.key.Icmp( "level" ) ) {
-				section.level = value.value;
-				section.level.StripFileExtension();
-			} else if ( !value.key.Icmp( "origin" ) ) {
-				if ( !ParseFloats( value.value, section.origin.ToFloatPtr(), 3 ) ) {
-					BlockWarning( fileName, value.line, "an origin has three numbers" );
-					return false;
-				}
-			} else if ( !value.key.Icmp( "load" ) && ( !value.value.Icmp( "always" ) || !value.value.Icmp( "script" ) ) ) {
-				section.loadByScript = ( value.value.Icmp( "script" ) == 0 );
-			} else {
-				BlockWarning( fileName, value.line, va( "unknown key or value '%s %s'", value.key.c_str(), value.value.c_str() ) );
-			}
-		}
-
-		int sectionNum = parentSection;
-		if ( parentSection == -1 ) {
-			sectionNum = sections.Append( section );
-		}
-		const int firstEntity = entities.Num();
-		const idVec3 sectionOrigin = origin + section.origin;
-
-		if ( section.level.Length() ) {
-			idStrList levelNames;
-
-			if ( !ParseLevel( section.level, sectionOrigin, sectionNum, openLevels ) ) {
-				return false;
-			}
-			// the same level can be there several times, so its entities get the name of the section in front
-			for ( int j = firstEntity; j < entities.Num(); j++ ) {
-				if ( entities[j]->epairs.GetString( "name" )[0] ) {
-					levelNames.Append( entities[j]->epairs.GetString( "name" ) );
-				}
-			}
-			RenameEntities( firstEntity, entities.Num(), levelNames, section.name + "/" );
-		} else {
-			idStrList duplicates;
-
-			if ( !ParseSection( idStr( levelName ) + "/" + section.name + ".section", sectionOrigin, sectionNum ) ) {
-				return false;
-			}
-			// two people can give the same name to something in their sections
-			for ( int j = firstEntity; j < entities.Num(); j++ ) {
-				const char *entityName = entities[j]->epairs.GetString( "name" );
-				if ( entityName[0] && FindName( hash, names, entityName ) != -1 ) {
-					idLib::common->Warning( "%s: '%s' is also in another section, the one in '%s' is now '%s/%s'",
-							fileName.c_str(), entityName, section.name.c_str(), section.name.c_str(), entityName );
-					duplicates.AddUnique( entityName );
-				}
-			}
-			if ( duplicates.Num() ) {
-				RenameEntities( firstEntity, entities.Num(), duplicates, section.name + "/" );
-				if ( parentSection == -1 ) {
-					for ( int j = 0; j < duplicates.Num(); j++ ) {
-						sections[ sectionNum ].renamed.Append( section.name + "/" + duplicates[j] );
-					}
-				}
-			}
-		}
-
-		for ( int j = firstEntity; j < entities.Num(); j++ ) {
-			const char *entityName = entities[j]->epairs.GetString( "name" );
-			if ( entityName[0] ) {
-				hash.Add( hash.GenerateKey( entityName, false ), names.Append( entityName ) );
-			}
-		}
 	}
 
-	openLevels.RemoveIndex( openLevels.Num() - 1 );
+	openFiles.RemoveIndex( openFiles.Num() - 1 );
 	return true;
 }
 
@@ -1289,28 +1498,30 @@ idMapFile::Parse
 ===============
 */
 bool idMapFile::Parse( const char *filename ) {
-	idStrList openLevels;
+	idStrList openFiles;
 
 	name = filename;
 	name.StripFileExtension();
-	hasPrimitiveData = false;
 	fileTime = 0;
-	entities.DeleteContents( true );
-	sections.Clear();
+	Clear();
 
 	idMapEntity *world = new idMapEntity();
 	world->primitives.Resize( 1024, 256 );
 	world->epairs.Set( "classname", "worldspawn" );
 	entities.Append( world );
 
-	if ( !ParseLevel( name, vec3_origin, -1, openLevels ) ) {
-		entities.DeleteContents( true );
-		sections.Clear();
+	if ( !ParseFile( name + ".level", -1, openFiles ) ) {
+		Clear();
 		return false;
 	}
 
 	SetGeometryCRC();
 	ApplyWorldSettings();
+
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		entities[i]->loaded = true;
+		entities[i]->loadedKeys = entities[i]->epairs;
+	}
 
 	hasPrimitiveData = true;
 	return true;
@@ -1329,9 +1540,7 @@ bool idMapFile::Import( const char *osPath ) {
 
 	name = osPath;
 	name.StripFileExtension();
-	hasPrimitiveData = false;
-	entities.DeleteContents( true );
-	sections.Clear();
+	Clear();
 
 	if ( !src.LoadFile( osPath, true ) ) {
 		return false;
@@ -1363,41 +1572,28 @@ bool idMapFile::Import( const char *osPath ) {
 
 /*
 ===============
-idMapFile::CompleteIds
+CompleteIds
 
-Gives an id to everything that has none, or the same as something else because it was copied.
+Gives an id to everything that has none, or the same as something else in the file because it was copied.
 They start with a letter, so they are never read as a number.
 ===============
 */
-void idMapFile::CompleteIds( void ) {
-	std::random_device	random;
-	idStrList			ids;
-	idHashIndex			hash;
-	idList<idStr *>		all;
+static void CompleteIds( idDeclBlock &block, idHashIndex &hash, idStrList &ids ) {
+	static std::random_device random;
 
-	for ( int i = 0; i < sections.Num(); i++ ) {
-		all.Append( &sections[i].id );
-	}
-	for ( int i = 0; i < entities.Num(); i++ ) {
-		if ( entities[i]->section != -1 && sections[ entities[i]->section ].level.Length() ) {
-			// the other level can be there twice
+	for ( int i = 0; i < block.NumBlocks(); i++ ) {
+		idDeclBlock &child = block.GetBlock( i );
+
+		if ( !idStr::Icmp( child.GetType(), "settings" ) || !idStr::Icmp( child.GetType(), "override" ) ) {
 			continue;
 		}
-		if ( i > 0 ) {
-			all.Append( &entities[i]->id );
+		idStr id = child.GetString( "id" );
+		while( id.Length() == 0 || FindName( hash, ids, id ) != -1 ) {
+			id = va( "%08x%08x", (unsigned int)random() | 0xa0000000, (unsigned int)random() );
 		}
-		for ( int j = 0; j < entities[i]->GetNumPrimitives(); j++ ) {
-			idMapPrimitive *primitive = entities[i]->GetPrimitive( j );
-			if ( primitive->section == -1 || !sections[ primitive->section ].level.Length() ) {
-				all.Append( &primitive->id );
-			}
-		}
-	}
-	for ( int i = 0; i < all.Num(); i++ ) {
-		while( all[i]->Length() == 0 || FindName( hash, ids, *all[i] ) != -1 ) {
-			*all[i] = va( "%08x%08x", (unsigned int)random() | 0xa0000000, (unsigned int)random() );
-		}
-		hash.Add( hash.GenerateKey( *all[i], false ), ids.Append( *all[i] ) );
+		hash.Add( hash.GenerateKey( id, false ), ids.Append( id ) );
+		child.SetValue( "id", id );
+		CompleteIds( child, hash, ids );
 	}
 }
 
@@ -1439,120 +1635,239 @@ bool idMapFile::WriteBlock( const char *fileName, const idDeclBlock &block ) con
 
 /*
 ============
+WriteSettings
+============
+*/
+static void WriteSettings( const idDict &epairs, idDeclBlock &level ) {
+	int num;
+
+	for ( num = 0; num < level.NumBlocks(); num++ ) {
+		if ( !idStr::Icmp( level.GetBlock( num ).GetType(), "settings" ) ) {
+			break;
+		}
+	}
+	idDeclBlock &settings = ( num < level.NumBlocks() ) ? level.GetBlock( num ) : level.AddBlock( "settings", "" );
+	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
+		if ( epairs.GetKeyVal( i )->GetKey().Icmp( "classname" ) != 0 ) {
+			settings.SetValue( epairs.GetKeyVal( i )->GetKey(), epairs.GetKeyVal( i )->GetValue() );
+		}
+	}
+	for ( int i = settings.NumValues() - 1; i >= 0; i-- ) {
+		if ( !epairs.FindKey( settings.GetValue( i ).key ) ) {
+			settings.RemoveValue( i );
+		}
+	}
+}
+
+/*
+============
+idMapFile::FindInFile
+
+Returns the block of an entity, or the one of the whole file if entityName is NULL.
+Returns NULL after a warning if it can't be changed.
+============
+*/
+idDeclBlock *idMapFile::FindInFile( idList<openFile_t> &files, int prefab, const char *entityName ) {
+	const idStr		fileName = ( prefab == -1 ) ? name + ".level" : prefabs[ prefab ].source;
+	idDeclBlock *	block = NULL;
+	int				num = 0;
+
+	if ( prefab != -1 ) {
+		for ( int i = 0; i < prefabs.Num(); i++ ) {
+			num += ( prefabs[i].source.Icmp( fileName ) == 0 );
+		}
+		if ( num > 1 ) {
+			idLib::common->Warning( "the changes to '%s' aren't written, because %s is in the level %d times", entityName, fileName.c_str(), num );
+			return NULL;
+		}
+		if ( entityName ) {
+			entityName += prefabs[ prefab ].name.Length() + 1;
+		}
+	}
+
+	for ( int i = 0; i < files.Num() && !block; i++ ) {
+		if ( files[i].name.Icmp( fileName ) == 0 ) {
+			block = files[i].block;
+		}
+	}
+	if ( !block ) {
+		block = new idDeclBlock();
+		if ( !ReadBlock( fileName, idStr::CheckExtension( fileName, ".level" ) ? "level" : "prefab", *block ) ) {
+			delete block;
+			return NULL;
+		}
+		openFile_t &file = files.Alloc();
+		file.name = fileName;
+		file.block = block;
+	}
+	if ( !entityName ) {
+		return block;
+	}
+
+	for ( int i = 0; i < block->NumBlocks(); i++ ) {
+		idDeclBlock &child = block->GetBlock( i );
+		if ( !idStr::Icmp( child.GetType(), "entity" ) && !idStr::Icmp( child.GetName(), entityName ) ) {
+			return &child;
+		}
+	}
+	idLib::common->Warning( "the changes to '%s' aren't written, because it isn't in %s", entityName, fileName.c_str() );
+	return NULL;
+}
+
+/*
+============
+idMapFile::WriteChanges
+============
+*/
+bool idMapFile::WriteChanges( idList<openFile_t> &files, idMapEntity *mapEnt ) {
+	const idStr	entityName = mapEnt->loadedKeys.GetString( "name" );
+	idMapEntity	local;
+	idStr		prefix;
+
+	idDeclBlock *block = FindInFile( files, mapEnt->prefab, entityName );
+	if ( !block ) {
+		return false;
+	}
+
+	// back to what it is inside of the prefab
+	local.epairs = mapEnt->epairs;
+	if ( mapEnt->prefab != -1 ) {
+		const mapPrefab_t &prefab = prefabs[ mapEnt->prefab ];
+		local.Translate( -prefab.origin );
+		local.Rotate( prefab.axis.Transpose() );
+		prefix = prefab.name + "/";
+	}
+
+	for ( int i = 0; i < mapEnt->epairs.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = mapEnt->epairs.GetKeyVal( i );
+		const idKeyValue *loaded = mapEnt->loadedKeys.FindKey( kv->GetKey() );
+
+		if ( ( loaded && loaded->GetValue().Cmp( kv->GetValue() ) == 0 ) || kv->GetKey().Icmp( "prefab_rotation" ) == 0 ) {
+			continue;
+		}
+		if ( mapEnt->overriddenKeys.FindIndex( kv->GetKey() ) != -1 ) {
+			idLib::common->Warning( "the new value of '%s' in '%s' isn't written, because a prefab overrides it", kv->GetKey().c_str(), entityName.c_str() );
+			continue;
+		}
+		const char *value = local.epairs.GetString( kv->GetKey() );
+		if ( prefix.Length() && idStr::Icmpn( value, prefix, prefix.Length() ) == 0 && FindEntity( value ) ) {
+			value += prefix.Length();
+		}
+		if ( kv->GetKey().Icmp( "name" ) == 0 ) {
+			block->SetName( value );
+		} else {
+			block->SetValue( kv->GetKey(), value );
+		}
+	}
+	for ( int i = 0; i < mapEnt->loadedKeys.GetNumKeyVals(); i++ ) {
+		const char *key = mapEnt->loadedKeys.GetKeyVal( i )->GetKey();
+		if ( !mapEnt->epairs.FindKey( key ) && block->HasKey( key ) ) {
+			block->RemoveValue( block->FindValue( key ) );
+		}
+	}
+	return true;
+}
+
+/*
+============
 idMapFile::Write
 ============
 */
-bool idMapFile::Write( const char *fileName ) {
-	idStr	levelName = fileName;
-	int		i, j, defaultSection;
+bool idMapFile::Write( void ) {
+	idList<openFile_t>	files;
+	idDeclBlock *		block;
+	bool				written = true;
 
-	levelName.StripFileExtension();
 	if ( !entities.Num() ) {
 		return false;
 	}
 
-	// what the game or an importer added goes to the first section that isn't another level
-	for ( defaultSection = 0; defaultSection < sections.Num(); defaultSection++ ) {
-		if ( !sections[ defaultSection ].level.Length() ) {
-			break;
-		}
-	}
-	if ( defaultSection == sections.Num() ) {
-		mapSection_t section;
-		section.name = "main";
-		section.origin.Zero();
-		section.loadByScript = false;
-		sections.Append( section );
-	}
-
-	for ( i = 0; i < entities.Num(); i++ ) {
-		if ( i > 0 && entities[i]->section == -1 ) {
-			entities[i]->section = defaultSection;
-		}
-		for ( j = 0; j < entities[i]->GetNumPrimitives(); j++ ) {
-			idMapPrimitive *primitive = entities[i]->GetPrimitive( j );
-			if ( primitive->section == -1 ) {
-				primitive->section = ( i > 0 ) ? entities[i]->section : defaultSection;
-			}
-		}
-	}
-	CompleteIds();
-
-	idDeclBlock level;
-	level.SetType( "level" );
-	level.AddValue( "version", va( "%d", LEVEL_VERSION ) );
-
-	const idDict &settings = entities[0]->epairs;
-	idDeclBlock &settingsBlock = level.AddBlock( "settings", "" );
-	for ( i = 0; i < settings.GetNumKeyVals(); i++ ) {
-		if ( settings.GetKeyVal( i )->GetKey().Icmp( "classname" ) != 0 ) {
-			settingsBlock.AddValue( settings.GetKeyVal( i )->GetKey(), settings.GetKeyVal( i )->GetValue() );
-		}
-	}
-
-	for ( i = 0; i < sections.Num(); i++ ) {
-		const mapSection_t &section = sections[i];
-
-		idDeclBlock &block = level.AddBlock( "section", section.name );
-		block.AddValue( "id", section.id );
-		if ( section.level.Length() ) {
-			block.AddValue( "level", section.level );
-		}
-		if ( section.origin != vec3_origin ) {
-			idStr origin;
-			AppendFloats( origin, section.origin.ToFloatPtr(), 3 );
-			block.AddValue( "origin", origin );
-		}
-		if ( section.loadByScript ) {
-			block.AddValue( "load", "script" );
-		}
-		if ( section.level.Length() ) {
+	for ( int i = 0; i < removed.Num(); i++ ) {
+		block = FindInFile( files, removed[i].prefab, removed[i].name );
+		if ( !block ) {
 			continue;
 		}
-
-		idDeclBlock file;
-		file.SetType( "section" );
-		file.SetName( section.name );
-		file.AddValue( "version", va( "%d", LEVEL_VERSION ) );
-
-		for ( j = 0; j < entities[0]->GetNumPrimitives(); j++ ) {
-			idMapPrimitive *primitive = entities[0]->GetPrimitive( j );
-
-			if ( primitive->section != i ) {
-				continue;
+		idDeclBlock *file = FindInFile( files, removed[i].prefab, NULL );
+		for ( int j = 0; j < file->NumBlocks(); j++ ) {
+			if ( &file->GetBlock( j ) == block ) {
+				file->RemoveBlock( j );
+				break;
 			}
-			if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
-				static_cast<idMapBrush *>( primitive )->Translate( -section.origin );
-				PrimitiveToBlock( primitive, file );
-				static_cast<idMapBrush *>( primitive )->Translate( section.origin );
-			} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
-				static_cast<idMapPatch *>( primitive )->Translate( -section.origin );
-				PrimitiveToBlock( primitive, file );
-				static_cast<idMapPatch *>( primitive )->Translate( section.origin );
-			}
-		}
-		for ( j = 1; j < entities.Num(); j++ ) {
-			if ( entities[j]->section != i ) {
-				continue;
-			}
-			const idDict epairs = entities[j]->epairs;
-
-			for ( int k = 0; k < section.renamed.Num(); k++ ) {
-				for ( int n = 0; n < epairs.GetNumKeyVals(); n++ ) {
-					if ( epairs.GetKeyVal( n )->GetValue().Icmp( section.renamed[k] ) == 0 ) {
-						entities[j]->epairs.Set( epairs.GetKeyVal( n )->GetKey(), section.renamed[k].c_str() + section.name.Length() + 1 );
-					}
-				}
-			}
-			entities[j]->Translate( -section.origin );
-			entities[j]->ToBlock( file.AddBlock( "entity", "" ) );
-			entities[j]->epairs = epairs;
-		}
-		if ( !WriteBlock( levelName + "/" + section.name + ".section", file ) ) {
-			return false;
 		}
 	}
-	return WriteBlock( levelName + ".level", level );
+	removed.Clear();
+
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		idMapEntity *mapEnt = entities[i];
+
+		if ( mapEnt->loaded && mapEnt->epairs.Checksum() == mapEnt->loadedKeys.Checksum() ) {
+			continue;
+		}
+		if ( i > 0 && mapEnt->loaded ) {
+			if ( !WriteChanges( files, mapEnt ) ) {
+				continue;
+			}
+		} else {
+			block = FindInFile( files, -1, NULL );
+			if ( !block ) {
+				written = false;
+				break;
+			}
+			if ( i > 0 ) {
+				mapEnt->ToBlock( block->AddBlock( "entity", "" ) );
+			} else {
+				WriteSettings( mapEnt->epairs, *block );
+			}
+		}
+		mapEnt->loaded = true;
+		mapEnt->loadedKeys = mapEnt->epairs;
+	}
+
+	for ( int i = 0; i < files.Num(); i++ ) {
+		idHashIndex	hash;
+		idStrList	ids;
+
+		CompleteIds( *files[i].block, hash, ids );
+		written &= WriteBlock( files[i].name, *files[i].block );
+		delete files[i].block;
+	}
+	return written;
+}
+
+/*
+============
+idMapFile::WriteNew
+============
+*/
+bool idMapFile::WriteNew( const char *levelName ) {
+	idDeclBlock	level, prefab;
+	idHashIndex	hash;
+	idStrList	ids;
+
+	if ( !entities.Num() ) {
+		return false;
+	}
+	const idStr source = idStr( levelName ) + "/main";
+
+	level.SetType( "level" );
+	level.AddValue( "version", va( "%d", LEVEL_VERSION ) );
+	WriteSettings( entities[0]->epairs, level );
+	level.AddBlock( "prefab", "main" ).AddValue( "id", "" );
+	CompleteIds( level, hash, ids );
+	level.GetBlock( level.NumBlocks() - 1 ).AddValue( "source", source );
+
+	prefab.SetType( "prefab" );
+	prefab.SetName( "main" );
+	prefab.AddValue( "version", va( "%d", LEVEL_VERSION ) );
+	for ( int i = 0; i < entities[0]->GetNumPrimitives(); i++ ) {
+		PrimitiveToBlock( entities[0]->GetPrimitive( i ), prefab );
+	}
+	for ( int i = 1; i < entities.Num(); i++ ) {
+		entities[i]->ToBlock( prefab.AddBlock( "entity", "" ) );
+	}
+	CompleteIds( prefab, hash, ids );
+
+	return WriteBlock( source + ".prefab", prefab ) && WriteBlock( idStr( levelName ) + ".level", level );
 }
 
 /*
@@ -1600,6 +1915,11 @@ idMapFile::RemoveEntity
 ===============
 */
 void idMapFile::RemoveEntity( idMapEntity *mapEnt ) {
+	if ( mapEnt->loaded ) {
+		removedEntity_t &removedEntity = removed.Alloc();
+		removedEntity.prefab = mapEnt->prefab;
+		removedEntity.name = mapEnt->loadedKeys.GetString( "name" );
+	}
 	entities.Remove( mapEnt );
 	delete mapEnt;
 }
@@ -1618,16 +1938,6 @@ void idMapFile::RemoveEntities( const char *classname ) {
 			i--;
 		}
 	}
-}
-
-/*
-===============
-idMapFile::RemoveAllEntities
-===============
-*/
-void idMapFile::RemoveAllEntities() {
-	entities.DeleteContents( true );
-	hasPrimitiveData = false;
 }
 
 /*

@@ -1,4 +1,4 @@
-section start {
+prefab start {
 	version	1
 	brush {
 		id	af23d10e6643d951
@@ -114,29 +114,10 @@ section start {
 		origin	0 -192 8
 		angle	90
 	}
-	entity core_1 {
+	prefab core_1 {
 		id	a75a8f1f884baf45
-		classname	relay_core
 		origin	-216 208 40
-		model	core_1
-		glow	core_1_light
-		brush {
-			id	a3198f41131f5b7f
-			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-		}
-	}
-	entity core_1_light {
-		id	a666a486b0183942
-		classname	light
-		origin	-216 208 54
-		light_radius	140 140 140
-		_color	1 0.55 0.2
-		noshadows	1
+		source	prefabs/core
 	}
 	entity start_light {
 		id	aac476f347cdb4ac

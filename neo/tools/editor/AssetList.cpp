@@ -43,7 +43,7 @@ typedef struct fileKind_s {
 
 static const fileKind_t fileKinds[] = {
 	{ "level",	ASSET_MAP,		"Level" },
-	{ "section",	ASSET_TEXT,	"Level section" },
+	{ "prefab",	ASSET_TEXT,		"Prefab" },
 	{ "glb",	ASSET_MODEL,	"Model file" },
 	{ "gltf",	ASSET_MODEL,	"Model file" },
 	{ "tga",	ASSET_IMAGE,	"Image" },

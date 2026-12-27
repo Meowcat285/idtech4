@@ -297,7 +297,6 @@ private:
 	static idCVar			fs_gameDllPath;
 
 	backgroundDownload_t *	backgroundDownloads;
-	backgroundDownload_t	defaultBackgroundDownload;
 	xthreadInfo				backgroundThread;
 	bool					backgroundThread_exit;
 

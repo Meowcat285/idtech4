@@ -189,17 +189,13 @@ def MakeMap():
 	for i in range( 4 ):
 		Crate( "crate_%d" % i, ( -200 + i * 50, -300, 12.25 + i * 4 ), ( 24 + i * 8, 24 + i * 8, 24 + i * 8 ), nodrop=1, mass=10 + i * 20 )
 
-	os.makedirs( os.path.join( MAPS, "physics" ), exist_ok=True )
-	with open( os.path.join( MAPS, "physics", "main.section" ), "w", newline="\n" ) as f:
-		f.write( "section main {\n\tversion\t1\n" )
+	# a level can hold brushes and entities itself, this one is too small for prefabs
+	with open( os.path.join( MAPS, "physics.level" ), "w", newline="\n" ) as f:
+		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )
 		world.WriteBrushes( f, "main", "\t" )
 		for entity in entities:
 			entity.Write( f, "main" )
 		f.write( "}\n" )
-
-	with open( os.path.join( MAPS, "physics.level" ), "w", newline="\n" ) as f:
-		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )
-		f.write( "\tsection main {\n\t\tid\t%s\n\t}\n}\n" % MakeId( "main" ) )
 
 
 MakeMap()

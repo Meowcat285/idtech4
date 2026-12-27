@@ -236,7 +236,7 @@ if(NOT WIN32)
 		add_definitions(-DD3_HAVE_LIBBACKTRACE)
 		message(STATUS "Using libbacktrace")
 	else()
-		message(WARNING "libbacktrace wasn't found. It's not required but recommended, because it provides useful backtraces if dhewm3 crashes")
+		message(STATUS "libbacktrace wasn't found. It's not required but recommended, because it provides useful backtraces if dhewm3 crashes")
 	endif()
 endif() # NOT WIN32
 
@@ -779,6 +779,7 @@ set(src_game
 	game/Game_local.cpp
 	game/Game_network.cpp
 	game/IK.cpp
+	game/LevelPrefabs.cpp
 	game/Light.cpp
 	game/Misc.cpp
 	game/Mover.cpp
@@ -814,6 +815,7 @@ set(src_game
 	game/script/ScriptConsole.cpp
 	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
+	game/script/ScriptNetwork.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp

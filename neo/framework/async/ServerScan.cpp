@@ -50,6 +50,7 @@ idServerScan::idServerScan
 */
 idServerScan::idServerScan( ) {
 	m_pGUI = NULL;
+	listGUI = NULL;
 	m_sort = SORT_PING;
 	m_sortAscending = true;
 	challenge = 0;

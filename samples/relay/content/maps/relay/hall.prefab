@@ -1,4 +1,4 @@
-section hall {
+prefab hall {
 	version	1
 	brush {
 		id	e6696dce9c3abedb
@@ -164,42 +164,6 @@ section hall {
 	}
 	brush {
 		id	f5662bad80e7797d
-		side	1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 424 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
-	}
-	brush {
-		id	a1cd1fc9ace3ba1b
-		side	1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -472 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 424 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
-	}
-	brush {
-		id	a9521e533b7db760
-		side	1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -792 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 744 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
-	}
-	brush {
-		id	fbb6a05d2f54c1af
-		side	1 0 0 -200 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -792 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 744 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 280 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
-	}
-	brush {
-		id	b41831e61865dabd
 		side	1 0 0 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	-1 0 0 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 1 0 -624 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
@@ -208,7 +172,7 @@ section hall {
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 	}
 	brush {
-		id	ac35560472de01da
+		id	a1cd1fc9ace3ba1b
 		side	1 0 0 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	-1 0 0 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 1 0 -624 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
@@ -216,53 +180,15 @@ section hall {
 		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 	}
-	entity core_2 {
+	prefab core_2 {
 		id	f37f0234374a15ac
-		classname	relay_core
 		origin	320 724 116
-		model	core_2
-		glow	core_2_light
-		brush {
-			id	f16120a4ae44096f
-			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-		}
+		source	prefabs/core
 	}
-	entity core_2_light {
-		id	ac5bb3378feaa909
-		classname	light
-		origin	320 724 130
-		light_radius	140 140 140
-		_color	1 0.55 0.2
-		noshadows	1
-	}
-	entity core_3 {
+	prefab core_3 {
 		id	e38a9498e81aaff3
-		classname	relay_core
 		origin	-336 840 184
-		model	core_3
-		glow	core_3_light
-		brush {
-			id	fec41367a71cd1c2
-			side	1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	-1 0 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 -1 0 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-			side	0 0 -1 -10 0.0078125 0 0 0 0.0078125 0 textures/relay/core
-		}
-	}
-	entity core_3_light {
-		id	f237573cd63a3a39
-		classname	light
-		origin	-336 840 198
-		light_radius	140 140 140
-		_color	1 0.55 0.2
-		noshadows	1
+		source	prefabs/core
 	}
 	entity lift {
 		id	e85cf688484c3d91
@@ -279,33 +205,43 @@ section hall {
 			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
 		}
 	}
-	entity hall_light_0 {
-		id	a5538e6753bb5ce2
-		classname	light
-		origin	-176 448 240
-		light_radius	360 360 340
-		_color	0.36 0.43 0.54
+	prefab lamp_0 {
+		id	bf026ac17e221c76
+		origin	-176 448 288
+		source	prefabs/hall_lamp
 	}
-	entity hall_light_1 {
-		id	e23b48b670fd45ae
-		classname	light
-		origin	176 448 240
-		light_radius	360 360 340
-		_color	0.36 0.43 0.54
+	prefab lamp_1 {
+		id	a196cb4d73eeb5c7
+		origin	176 448 288
+		source	prefabs/hall_lamp
 	}
-	entity hall_light_2 {
-		id	fc687f6fba090273
-		classname	light
-		origin	-176 768 240
-		light_radius	360 360 340
-		_color	0.36 0.43 0.54
+	prefab lamp_2 {
+		id	bf29327a637ae506
+		origin	-176 768 288
+		source	prefabs/hall_lamp
 	}
-	entity hall_light_3 {
-		id	f7ee187456c7a355
-		classname	light
-		origin	176 768 240
-		light_radius	360 360 340
-		_color	0.36 0.43 0.54
+	prefab lamp_3 {
+		id	aa24207c99dbad0b
+		origin	176 768 288
+		source	prefabs/hall_lamp
+	}
+	model crate_1 {
+		id	a8b053558f5e2129
+		origin	-300 380 0
+		model	models/crate.gltf
+		angle	15
+	}
+	model crate_2 {
+		id	a7e24bcc902c67f1
+		origin	-340 336 0
+		model	models/crate.gltf
+		angle	80
+	}
+	model crate_3 {
+		id	a9a316be1c9efbab
+		origin	-316 362 39.37
+		model	models/crate.gltf
+		angle	40
 	}
 	entity gate {
 		id	e9ab4a161537def8

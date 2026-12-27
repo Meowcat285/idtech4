@@ -52,6 +52,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "script/ScriptConsole.h"
 #include "script/ScriptFields.h"
+#include "script/ScriptNetwork.h"
 
 class asIScriptContext;
 class asIScriptEngine;
@@ -134,7 +135,7 @@ private:
 // script class that can be spawned
 class idScriptClass {
 public:
-							idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType );
+							idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType, const idScriptNetwork &network );
 							~idScriptClass( void );
 
 	const char *			GetName( void ) const;
@@ -146,7 +147,12 @@ public:
 	asIScriptFunction *		spawn;
 	asIScriptFunction *		main;
 	asIScriptFunction *		think;
+	asIScriptFunction *		clientMain;			// these run on every computer that shows the game to a player
+	asIScriptFunction *		clientThink;
 	asIScriptFunction **	eventMap;			// functions that replace events, by event number
+
+	bool					networked;			// has variables or functions that use the network
+	idList<netVariable_t>	variables;			// replicated ones
 };
 
 // field that holds another entity, which may not have spawned yet
@@ -154,6 +160,19 @@ typedef struct scriptEntityField_s {
 	int						entityId;			// spawn id of the entity that has the field
 	idStr					member;				// empty for all of them
 } scriptEntityField_t;
+
+// a call of a script function, gives the context and the object back, also if there is an exception
+class idScriptCall {
+public:
+	asIScriptContext *		context;
+
+							// the object is NULL for global functions
+							idScriptCall( asIScriptFunction *function, asIScriptObject *object );
+							~idScriptCall( void );
+
+private:
+	asIScriptObject *		object;
+};
 
 class idScriptSystem {
 public:
@@ -192,6 +211,8 @@ public:
 	bool					GetBlockFields( asITypeInfo *type, const char *path, idFieldList &list );
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );
 	void					DetachEntity( idEntity *ent );
+							// sets the fields that refer to other entities, after a group of entities was spawned
+	void					SetEntityFields( void );
 							// starts again with a new script object, for players that respawn
 	void					ResetEntity( idEntity *ent );
 	void					ThinkEntity( idEntity *ent );
@@ -245,6 +266,10 @@ public:
 	asIScriptEngine *		GetEngine( void ) const { return engine; }
 	idScriptConsole &		GetConsole( void ) { return console; }
 	const idScriptFields &	GetFields( void ) const { return fields; }
+	const idScriptNetwork &	GetNetwork( void ) const { return network; }
+							// the numbers of classes are the same on all computers that have the same scripts
+	int						GetClassNum( const idScriptClass *scriptClass ) const { return classes.FindIndex( const_cast<idScriptClass *>( scriptClass ) ); }
+	const idScriptClass *	GetClassByNum( int num ) const { return ( num >= 0 && num < classes.Num() ) ? classes[ num ] : NULL; }
 							// sets a field that holds another entity before the next frame
 	void					AddEntityField( const idEntity *ent, const char *member );
 	const idList<scriptMessage_t> &GetMessages( void ) const { return messages; }
@@ -284,6 +309,8 @@ private:
 
 	idScriptFields			fields;
 	idScriptFields			newFields;			// of the module that is being compiled
+	idScriptNetwork			network;
+	idScriptNetwork			newNetwork;
 	idList<scriptEntityField_t> entityFields;	// fields that wait for other entities
 
 	idList<asIScriptContext *> freeContexts;
@@ -312,7 +339,6 @@ private:
 	void					FindClasses( void );
 	asIScriptFunction *		FindFunction( const char *name, asIScriptObject **object ) const;
 	asIScriptObject *		CreateInstance( idEntity *ent, asITypeInfo *type );
-	void					SetEntityFields( void );
 	bool					CallFunction( asIScriptFunction *function, asIScriptObject *object );
 	void					FreeThreads( void );
 	void					FreeSignals( void );
