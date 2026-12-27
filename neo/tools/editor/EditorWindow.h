@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/DeclEditor.h"
 #include "tools/launcher/ProjectRunner.h"
 
+class QTabWidget;
 class QTimer;
 
 /*
@@ -49,7 +50,8 @@ class QTimer;
 	The main window of the editor. It shows one project, another one opens in an
 	editor of its own.
 
-	The asset browser is in the middle, and everything else is a dock around it.
+	The asset browser is in the middle, with a tab for each asset that has an editor of
+	its own. Everything else is a dock around it.
 	The engine has to run already.
 
 ===============================================================================
@@ -88,12 +90,14 @@ private:
 	QString					projectFile;
 	idProjectRunner			runner;
 	QTimer *				refreshTimer;
+	QTabWidget *			mainTabs;
 	QDockWidget *			declDock;
 	QByteArray				defaultLayout;
 	bool					failed;
 
 	void					CreateMenus( QDockWidget *previewDock, QDockWidget *consoleDock );
 	void					OpenAsset( const asset_t &asset );
+	void					ShowInBrowser( const QString &assetKey );
 	void					ShowUses( const asset_t &asset );
 	void					OpenProject();
 	void					Play( const QString &map );

@@ -137,6 +137,18 @@ typedef struct editorCommand_s {
 	float					valueMax;
 } editorCommand_t;
 
+// a curve through points, like a table
+typedef struct editorCurve_s {
+	const char *			type;				// linear, spline or step
+	const float *			points;				// x and y of each one
+	int						numPoints;
+	bool					clamp;
+	float					xMin;				// SampleCurve changes the range of x if it comes from the points
+	float					xMax;
+	float					yMin;
+	float					yMax;
+} editorCurve_t;
+
 class idCommandVisitor {
 public:
 	virtual					~idCommandVisitor() {}
@@ -218,6 +230,9 @@ public:
 	virtual void			FreeImage( unsigned char *pixels ) = 0;
 							// the image that stands for a material, or an empty text
 	virtual const char *	GetMaterialImage( const char *name ) = 0;
+
+							// Calculates the curve like the game does, but without repeating it outside of its range
+	virtual void			SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num ) = 0;
 };
 
 extern idEditorEngine *		editorEngine;
