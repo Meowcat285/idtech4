@@ -36,6 +36,8 @@ there twice. Entity definitions can have any key, because scripts can read them.
 
 `reloadDecls` reads the files that changed, are new or were deleted while the game runs.
 
+The [editor](../neo/tools/editor/README.md#decl-editor) shows the same keys as a form, with their descriptions and defaults.
+
 ## Types of a game
 
 A script class that inherits from `idDecl` is a new type. [Scripting.md](./Scripting.md#decl-types) describes how to

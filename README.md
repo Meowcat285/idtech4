@@ -34,10 +34,10 @@ tools for _Doom Eternal_.
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
-| Editor | opens a project and shows its assets, see [its README](./neo/tools/editor/README.md). Opening an asset still starts another program |
+| Editor | opens a project, shows its assets and edits its decls, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
 | Asset browser | works: folders, search, types, pictures and a preview. Renaming and deleting are planned |
-| General decl editor | planned, next |
+| General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
 | Map editor, then editors for GUIs, materials, particles and articulated figures | planned |
 
 ## How it's organized
