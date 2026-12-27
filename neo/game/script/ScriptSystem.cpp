@@ -43,6 +43,10 @@ If you have questions concerning this license or the applicable additional terms
 #include "DeclDamage.h"
 #include "script/ScriptDecl.h"
 #include "script/ScriptThread.h"
+#include "script/ScriptTypes.h"
+
+SCRIPT_CONSTANTS( SIG_TOUCH, SIG_USE, SIG_TRIGGER, SIG_REMOVED, SIG_DAMAGE, SIG_BLOCKED, SIG_MOVER_POS1, SIG_MOVER_POS2,
+	SIG_MOVER_1TO2, SIG_MOVER_2TO1 )
 
 // a function that runs longer than this without waiting is stuck in a loop
 static const int MAX_SCRIPT_LINES	= 10000000;
@@ -56,6 +60,18 @@ static const int MAX_REPORTED_CALLS	= 16;
 static const int MAX_SCRIPT_DEPTH	= 64;
 
 static const char *SCRIPT_CLASSES_NAME	= "generated classes";
+static const char *SCRIPT_ENGINE_FILE	= "script/EngineClasses.as";
+
+/*
+================
+IsEngineSection
+
+True for the parts of the script classes that belong to the engine
+================
+*/
+static bool IsEngineSection( const char *section ) {
+	return idStr::Cmp( section, SCRIPT_CLASSES_NAME ) == 0 || idStr::Icmp( section, SCRIPT_ENGINE_FILE ) == 0;
+}
 
 /*
 ===============================================================================
@@ -833,7 +849,7 @@ void idScriptSystem::ReportError( asIScriptContext *context, const char *text ) 
 	message.text = text;
 
 	// errors in the generated classes belong to the script that called them
-	for( i = 0; i < context->GetCallstackSize() && message.fileName == SCRIPT_CLASSES_NAME; i++ ) {
+	for( i = 0; i < context->GetCallstackSize() && IsEngineSection( message.fileName ); i++ ) {
 		message.line = context->GetLineNumber( i, &message.column, &section );
 		message.fileName = section ? section : "";
 	}
@@ -846,7 +862,7 @@ void idScriptSystem::ReportError( asIScriptContext *context, const char *text ) 
 			break;
 		}
 		const int line = context->GetLineNumber( i, NULL, &section );
-		if ( section && idStr::Cmp( section, SCRIPT_CLASSES_NAME ) != 0 ) {
+		if ( section && !IsEngineSection( section ) ) {
 			common->Printf( "    %s(%d): %s\n", section, line, context->GetFunction( i )->GetDeclaration( true, true ) );
 		}
 	}
@@ -1307,11 +1323,10 @@ bool idScriptSystem::ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t
 		return true;
 	}
 
-	if ( Script_EventReturnsBool( ev ) ) {
-		ReturnInt( call.context->GetReturnByte() );
-		return true;
-	}
 	switch( ev->GetReturnType() ) {
+	case D_EVENT_BOOL :
+		ReturnInt( call.context->GetReturnByte() );
+		break;
 	case D_EVENT_INTEGER :
 		ReturnInt( call.context->GetReturnDWord() );
 		break;
@@ -1917,7 +1932,7 @@ IsGeneratedFunction
 static bool IsGeneratedFunction( const asIScriptFunction *function ) {
 	const char *section = NULL;
 	function->GetDeclaredAt( &section, NULL, NULL );
-	return section && idStr::Cmp( section, SCRIPT_CLASSES_NAME ) == 0;
+	return section && IsEngineSection( section );
 }
 
 /*
@@ -1985,6 +2000,9 @@ void idScriptSystem::WriteScriptApi_f( const idCmdArgs &args ) {
 			text += va( "\t%s\n", type->GetEnumValueByIndex( j, NULL ) );
 		}
 	}
+
+	text += "\nConstants\n=========\n\n";
+	idScriptValueDef::GenerateConstants( text );
 
 	text += "\nTypes of functions\n==================\n\n";
 	for( i = 0; i < self.engine->GetFuncdefCount(); i++ ) {

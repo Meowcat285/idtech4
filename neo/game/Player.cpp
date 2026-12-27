@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "WorldSpawn.h"
 #include "DeclDamage.h"
 #include "Player.h"
+#include "script/ScriptTypes.h"
 #include "Camera.h"
 #include "Fx.h"
 #include "Misc.h"
@@ -64,6 +65,8 @@ const int STEPUP_TIME = 200;
 // prefix of the inventory keys in the persistent player info
 static const char *PERSISTENT_ITEM_PREFIX = "inventory_";
 
+SCRIPT_CONSTANTS( BUTTON_ATTACK, BUTTON_RUN, BUTTON_ZOOM, BUTTON_SCORES )
+
 const idEventDef EV_Player_GetButtons( "getButtons", NULL, 'd' );
 const idEventDef EV_Player_GetMove( "getMove", NULL, 'v' );
 const idEventDef EV_Player_GetViewAngles( "getViewAngles", NULL, 'v' );
@@ -74,7 +77,7 @@ const idEventDef EV_Player_SetHudParm( "setHudParm", "ss" );
 const idEventDef EV_Player_HudEvent( "hudEvent", "s" );
 const idEventDef EV_Player_GetPlayerNum( "getPlayerNum", NULL, 'd' );
 const idEventDef EV_Player_GetUserInfo( "getUserInfo", "s", 's' );
-const idEventDef EV_Player_IsNewPlayer( "isNewPlayer", NULL, 'd' );
+const idEventDef EV_Player_IsNewPlayer( "isNewPlayer", NULL, 'b' );
 const idEventDef EV_Player_GetPing( "getPing", NULL, 'd' );
 const idEventDef EV_Player_GetTeam( "getTeam", NULL, 'd' );
 const idEventDef EV_Player_SetTeam( "setTeam", "d" );
@@ -146,27 +149,26 @@ static void ReadInterpolate( idRestoreGame *savefile, idInterpolate<float> &inte
 	interpolate.SetEndValue( set );
 }
 
-// bools that the script class of a player can use
-const scriptBool_t idPlayer::scriptBools[] = {
-	{ "AI_FORWARD",			static_cast<bool idEntity::*>( &idPlayer::AI_FORWARD ) },
-	{ "AI_BACKWARD",		static_cast<bool idEntity::*>( &idPlayer::AI_BACKWARD ) },
-	{ "AI_STRAFE_LEFT",		static_cast<bool idEntity::*>( &idPlayer::AI_STRAFE_LEFT ) },
-	{ "AI_STRAFE_RIGHT",	static_cast<bool idEntity::*>( &idPlayer::AI_STRAFE_RIGHT ) },
-	{ "AI_ATTACK_HELD",		static_cast<bool idEntity::*>( &idPlayer::AI_ATTACK_HELD ) },
-	{ "AI_JUMP",			static_cast<bool idEntity::*>( &idPlayer::AI_JUMP ) },
-	{ "AI_CROUCH",			static_cast<bool idEntity::*>( &idPlayer::AI_CROUCH ) },
-	{ "AI_ONGROUND",		static_cast<bool idEntity::*>( &idPlayer::AI_ONGROUND ) },
-	{ "AI_ONLADDER",		static_cast<bool idEntity::*>( &idPlayer::AI_ONLADDER ) },
-	{ "AI_DEAD",			static_cast<bool idEntity::*>( &idPlayer::AI_DEAD ) },
-	{ "AI_RUN",				static_cast<bool idEntity::*>( &idPlayer::AI_RUN ) },
-	{ "AI_PAIN",			static_cast<bool idEntity::*>( &idPlayer::AI_PAIN ) },
-	{ "AI_HARDLANDING",		static_cast<bool idEntity::*>( &idPlayer::AI_HARDLANDING ) },
-	{ "AI_SOFTLANDING",		static_cast<bool idEntity::*>( &idPlayer::AI_SOFTLANDING ) },
-	{ "AI_TELEPORT",		static_cast<bool idEntity::*>( &idPlayer::AI_TELEPORT ) },
-	{ "AI_TURN_LEFT",		static_cast<bool idEntity::*>( &idPlayer::AI_TURN_LEFT ) },
-	{ "AI_TURN_RIGHT",		static_cast<bool idEntity::*>( &idPlayer::AI_TURN_RIGHT ) },
-	{ NULL, NULL }
-};
+// variables that scripts can use
+SCRIPT_VARS( idPlayer )
+	SCRIPT_VAR( AI_FORWARD )
+	SCRIPT_VAR( AI_BACKWARD )
+	SCRIPT_VAR( AI_STRAFE_LEFT )
+	SCRIPT_VAR( AI_STRAFE_RIGHT )
+	SCRIPT_VAR( AI_ATTACK_HELD )
+	SCRIPT_VAR( AI_JUMP )
+	SCRIPT_VAR( AI_CROUCH )
+	SCRIPT_VAR( AI_ONGROUND )
+	SCRIPT_VAR( AI_ONLADDER )
+	SCRIPT_VAR( AI_DEAD )
+	SCRIPT_VAR( AI_RUN )
+	SCRIPT_VAR( AI_PAIN )
+	SCRIPT_VAR( AI_HARDLANDING )
+	SCRIPT_VAR( AI_SOFTLANDING )
+	SCRIPT_VAR( AI_TELEPORT )
+	SCRIPT_VAR( AI_TURN_LEFT )
+	SCRIPT_VAR( AI_TURN_RIGHT )
+END_SCRIPT_VARS( idPlayer )
 
 /*
 ==============
@@ -514,9 +516,7 @@ void idPlayer::Save( idSaveGame *savefile ) const {
 	savefile->WriteAngles( viewAngles );
 	savefile->WriteAngles( cmdAngles );
 
-	for( i = 0; scriptBools[ i ].name; i++ ) {
-		savefile->WriteBool( this->*scriptBools[ i ].member );
-	}
+	idScriptVarTable::Save( scriptVars, this, savefile );
 
 	savefile->WriteInt( buttonMask );
 	savefile->WriteInt( oldButtons );
@@ -618,9 +618,7 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	SetViewAngles( viewAngles );
 	spawnAnglesSet = true;
 
-	for( i = 0; scriptBools[ i ].name; i++ ) {
-		savefile->ReadBool( this->*scriptBools[ i ].member );
-	}
+	idScriptVarTable::Restore( scriptVars, this, savefile );
 
 	savefile->ReadInt( buttonMask );
 	savefile->ReadInt( oldButtons );

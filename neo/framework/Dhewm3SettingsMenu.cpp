@@ -1902,7 +1902,6 @@ static void DrawVideoOptionsMenu()
 		ImGui::BeginDisabled();
 
 		ImGui::Text( "Graphics card: %s", glConfig.renderer_string );
-		ImGui::Text( "Graphics system: %s", glConfig.api_string );
 
 		ImGui::EndDisabled();
 		ImGui::TreePop();

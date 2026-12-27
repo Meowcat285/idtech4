@@ -37,6 +37,22 @@ extern const idEventDef EV_PartBlocked;
 extern const idEventDef EV_ReachedPos;
 extern const idEventDef EV_ReachedAng;
 
+// directions for the function move() and the key movedir. Mover.cpp lists them for scripts
+typedef enum {
+	DIR_UP				= -1,
+	DIR_DOWN			= -2,
+	DIR_LEFT			= -3,
+	DIR_RIGHT			= -4,
+	DIR_FORWARD			= -5,
+	DIR_BACK			= -6,
+	DIR_REL_UP			= -7,
+	DIR_REL_DOWN		= -8,
+	DIR_REL_LEFT		= -9,
+	DIR_REL_RIGHT		= -10,
+	DIR_REL_FORWARD		= -11,
+	DIR_REL_BACK		= -12
+} moverDir_t;
+
 /*
 ===============================================================================
 
@@ -80,24 +96,6 @@ protected:
 		MOVER_MOVING,
 		MOVER_SPLINE
 	} moverCommand_t;
-
-	//
-	// mover directions.  make sure to change script/Constants.as if you add any, or change their order
-	//
-	typedef enum {
-		DIR_UP				= -1,
-		DIR_DOWN			= -2,
-		DIR_LEFT			= -3,
-		DIR_RIGHT			= -4,
-		DIR_FORWARD			= -5,
-		DIR_BACK			= -6,
-		DIR_REL_UP			= -7,
-		DIR_REL_DOWN		= -8,
-		DIR_REL_LEFT		= -9,
-		DIR_REL_RIGHT		= -10,
-		DIR_REL_FORWARD		= -11,
-		DIR_REL_BACK		= -12
-	} moverDir_t;
 
 	typedef struct {
 		moveStage_t			stage;

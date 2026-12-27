@@ -35,25 +35,25 @@ import common;
 import shadow;
 
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				bumpMap : register( t0, space1 );
+Texture2D<float4>				bumpMap;
 [[vk::binding( 1, 1 )]]
-Texture2D<float4>				diffuseMap : register( t1, space1 );
+Texture2D<float4>				diffuseMap;
 [[vk::binding( 2, 1 )]]
-Texture2D<float4>				specularMap : register( t2, space1 );
+Texture2D<float4>				specularMap;
 [[vk::binding( 3, 1 )]]
-Texture2D<float4>				lightFalloff : register( t3, space1 );
+Texture2D<float4>				lightFalloff;
 [[vk::binding( 4, 1 )]]
-Texture2D<float4>				lightProjection : register( t4, space1 );
+Texture2D<float4>				lightProjection;
 [[vk::binding( 128, 1 )]]
-SamplerState					bumpSampler : register( s0, space1 );
+SamplerState					bumpSampler;
 [[vk::binding( 129, 1 )]]
-SamplerState					diffuseSampler : register( s1, space1 );
+SamplerState					diffuseSampler;
 [[vk::binding( 130, 1 )]]
-SamplerState					specularSampler : register( s2, space1 );
+SamplerState					specularSampler;
 [[vk::binding( 131, 1 )]]
-SamplerState					falloffSampler : register( s3, space1 );
+SamplerState					falloffSampler;
 [[vk::binding( 132, 1 )]]
-SamplerState					projectionSampler : register( s4, space1 );
+SamplerState					projectionSampler;
 
 struct interpolated_t {
 	float4						position : SV_Position;

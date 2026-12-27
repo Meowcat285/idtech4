@@ -662,7 +662,7 @@ ID_INLINE int idEntityPtr<type>::GetEntityNum( void ) const {
 
 //
 // these defines work for all startsounds from all entity types
-// make sure to change script/Constants.as if you add any channels, or change their order
+// Game_local.cpp lists them for scripts
 //
 typedef enum {
 	SND_CHANNEL_ANY = SCHANNEL_ANY,

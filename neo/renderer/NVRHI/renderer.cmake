@@ -1,4 +1,4 @@
-# Defines add_renderer, which adds the renderer for Vulkan and DirectX 12 to a program
+# Defines add_renderer, which adds the renderer for Vulkan to a program
 
 # NVRHI needs C++17, the rest of the engine is C++11
 set(renderer_sources

@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Game_local.h"
 #include "DeclDamage.h"
+#include "script/ScriptTypes.h"
 
 #ifndef GAME_DLL
 #include "navigation/NavMesh.h"
@@ -97,6 +98,19 @@ const char *idGameLocal::sufaceTypeNames[ MAX_SURFACE_TYPES ] = {
 	"none",	"metal", "stone", "flesh", "wood", "cardboard", "liquid", "glass", "plastic",
 	"ricochet", "surftype10", "surftype11", "surftype12", "surftype13", "surftype14", "surftype15"
 };
+
+SCRIPT_CONSTANTS( SND_CHANNEL_ANY, SND_CHANNEL_VOICE, SND_CHANNEL_VOICE2, SND_CHANNEL_BODY, SND_CHANNEL_BODY2,
+	SND_CHANNEL_BODY3, SND_CHANNEL_WEAPON, SND_CHANNEL_ITEM, SND_CHANNEL_GUI, SND_CHANNEL_MUSIC )
+
+SCRIPT_CONSTANTS( CONTENTS_SOLID, CONTENTS_OPAQUE, CONTENTS_WATER, CONTENTS_PLAYERCLIP, CONTENTS_MONSTERCLIP,
+	CONTENTS_MOVEABLECLIP, CONTENTS_IKCLIP, CONTENTS_BODY, CONTENTS_PROJECTILE, CONTENTS_CORPSE,
+	CONTENTS_RENDERMODEL, CONTENTS_TRIGGER )
+
+SCRIPT_CONSTANTS( MASK_SOLID, MASK_MONSTERSOLID, MASK_PLAYERSOLID, MASK_WATER, MASK_OPAQUE, MASK_SHOT_RENDERMODEL,
+	MASK_SHOT_BOUNDINGBOX )
+
+// most players that a multiplayer game can have, for GetPlayer()
+SCRIPT_CONSTANT( MAX_PLAYERS, MAX_CLIENTS )
 
 /*
 ===========

@@ -1,7 +1,7 @@
 # Decls
 
 Decls are the definitions in the text files of a project: entity definitions, [damage](#damage), sounds, skins,
-particles, effects, models, articulated figures, tables, [materials](./Materials.md),
+particles, effects, models, articulated figures, [tables](#tables), [materials](./Materials.md),
 [environments](./Environments.md), and the types that a game adds in its scripts. They use the same format, except for
 materials without a `model`.
 
@@ -75,6 +75,37 @@ engine has these for what it does itself, and a project can replace them with a 
 `telefrag`.
 
 Scripts can [add fields](./Scripting.md#damage) to all damage decls of a game.
+
+## Tables
+
+A `table` is a curve through points, which turns one number into another one. Materials, particles, GUIs and scripts use
+them for things like a flickering light, a fade or the speed of a movement:
+
+```
+table lampFlicker {
+	type spline
+	xMax 2
+	point 0 1
+	point 0.4 0.2
+	point 0.5 0.9
+	point 1.7 1
+}
+```
+
+- `point` has an input and the value there. The points can be at any distance from each other. Two with the same input
+  are a jump.
+- `type` is what is between them: `linear` has straight lines and is the default, `spline` is a smooth curve that never
+  goes higher or lower than the two points beside it, and `step` keeps the value of a point up to the next one.
+- `xMin` and `xMax` are the range of the input. Without them, it goes from the first to the last point. If the range is
+  wider than the points, the first and the last value stay the same up to its ends.
+- The table repeats outside of its range. With `clamp`, it keeps the value at the end of the range instead.
+- `yMin` and `yMax` limit the values. There is no limit if `yMax` isn't higher than `yMin`, which is the default.
+
+A material looks up a value with `lampFlicker[ time ]`, and a script with `TableLookup( "lampFlicker", GetTime() )`. The
+engine has `sinTable`, `cosTable`, `triangleTable`, `squareTable`, `pulseTable` and `sawToothTable`, which repeat once
+for each 1 of the input.
+
+The editor has a [table editor](../neo/tools/editor/README.md#table-editor) that shows the curve.
 
 ## Types of a game
 

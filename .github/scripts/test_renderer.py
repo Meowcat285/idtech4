@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Draws the first room of Relay with Vulkan or DirectX 12, and checks that the room and the HUD are there.
+"""Draws the first room of Relay with Vulkan, and checks that the room and the HUD are there.
 
-usage: test_renderer.py <dhewm3> <vulkan|d3d12>
+usage: test_renderer.py <dhewm3>
 Set the variable SCREENSHOTS to a folder to keep the picture."""
 
 import os
@@ -11,8 +11,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
-NAMES = {"vulkan": "Vulkan", "d3d12": "DirectX 12"}
 
 
 def count_pixels(path):
@@ -39,12 +37,11 @@ def count_pixels(path):
 
 def main():
 	program = Path(sys.argv[1]).resolve()
-	api = sys.argv[2]
 	root = Path(__file__).resolve().parents[2]
 	save = Path(tempfile.mkdtemp())
 	command = [program, "+set", "fs_basepath", root, "+set", "fs_project", root / "samples" / "relay", "+set", "fs_savepath", save,
 		"+set", "r_fullscreen", "0", "+set", "r_mode", "-1", "+set", "r_customWidth", "640", "+set", "r_customHeight", "480",
-		"+set", "r_graphicsApi", api, "+set", "r_graphicsValidation", os.environ.get("VALIDATION", "1"), "+set", "r_graphicsSoftware", "1",
+		"+set", "r_graphicsValidation", os.environ.get("VALIDATION", "1"),
 		"+exec", "test.cfg"]
 	(save / "relay").mkdir()
 	(save / "relay" / "test.cfg").write_text("r_screenshotFormat 1\nmap relay\nwait 60\nscreenshot hud.bmp\nconDump log.txt\nquit\n")
@@ -58,18 +55,15 @@ def main():
 	print(log)
 	if result != 0:
 		sys.exit(f"the engine ended with {result}")
-	for problem in ("Validation Error", "D3D12 ERROR"):
-		if problem in log:
-			sys.exit(f"found in the log: {problem}")
-	if f"Initializing {NAMES[api]}" not in log:
-		sys.exit(f"it didn't use {NAMES[api]}")
+	if "Validation Error" in log:
+		sys.exit("found in the log: Validation Error")
 	pictures = list(save.rglob("hud.bmp"))
 	if not pictures:
 		sys.exit("there is no screenshot")
 	if "SCREENSHOTS" in os.environ:
 		folder = Path(os.environ["SCREENSHOTS"])
 		folder.mkdir(parents=True, exist_ok=True)
-		shutil.copy(pictures[0], folder / f"{api}.bmp")
+		shutil.copy(pictures[0], folder / "relay.bmp")
 	lit, number = count_pixels(pictures[0])
 	print(f"{lit:.0%} of the picture is lit, and the number has {number} pixels")
 	if lit < 0.3:

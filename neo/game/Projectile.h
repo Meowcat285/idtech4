@@ -43,6 +43,15 @@ If you have questions concerning this license or the applicable additional terms
 
 extern const idEventDef EV_Explode;
 
+// Projectile.cpp lists them for scripts
+typedef enum {
+	PROJECTILE_SPAWNED,
+	PROJECTILE_CREATED,
+	PROJECTILE_LAUNCHED,
+	PROJECTILE_FIZZLED,
+	PROJECTILE_EXPLODED
+} projectileState_t;
+
 class idProjectile : public idEntity {
 public :
 	CLASS_PROTOTYPE( idProjectile );
@@ -109,15 +118,6 @@ protected:
 
 	const idDeclParticle *	smokeFly;
 	int						smokeFlyTime;
-
-	typedef enum {
-		// must update these in script/Constants.as if changed
-		SPAWNED = 0,
-		CREATED = 1,
-		LAUNCHED = 2,
-		FIZZLED = 3,
-		EXPLODED = 4
-	} projectileState_t;
 
 	projectileState_t		state;
 
