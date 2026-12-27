@@ -486,6 +486,7 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 	model.constantBytes = (int)( ( reflection.spReflectionTypeLayout_GetSize( parms, SLANG_PARAMETER_CATEGORY_UNIFORM ) + 15 ) & ~(size_t)15 );
 	model.samplerSlot = (int)( GetOffset( element, samplerSlots ) + GetOffset( sampler, samplerSlots ) );
 
+	std::string group;
 	for ( unsigned int i = 0; i < reflection.spReflectionTypeLayout_GetFieldCount( type ); i++ ) {
 		SlangReflectionVariableLayout *	fieldLayout = reflection.spReflectionTypeLayout_GetFieldByIndex( type, i );
 		SlangReflectionVariable *		variable = reflection.spReflectionVariableLayout_GetVariable( fieldLayout );
@@ -499,6 +500,14 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 		if ( SlangReflectionUserAttribute *help = FindAttribute( "Help" ) ) {
 			field.help = StringArgument( help );
 		}
+		if ( SlangReflectionUserAttribute *label = FindAttribute( "Label" ) ) {
+			field.label = StringArgument( label );
+		}
+		// also for the fields after this one
+		if ( SlangReflectionUserAttribute *newGroup = FindAttribute( "Group" ) ) {
+			group = StringArgument( newGroup );
+		}
+		field.group = group;
 		if ( SlangReflectionUserAttribute *range = FindAttribute( "Range" ) ) {
 			reflection.spReflectionUserAttribute_GetArgumentValueFloat( range, 0, &field.minimum );
 			reflection.spReflectionUserAttribute_GetArgumentValueFloat( range, 1, &field.maximum );
@@ -541,7 +550,8 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 		field.count = kind == SLANG_TYPE_KIND_VECTOR ? (int)reflection.spReflectionType_GetElementCount( fieldType ) : 1;
 		field.slot = (int)( GetOffset( own, SLANG_PARAMETER_CATEGORY_UNIFORM ) + GetOffset( fieldLayout, SLANG_PARAMETER_CATEGORY_UNIFORM ) );
 		field.isColor = FindAttribute( "Color" ) != NULL;
-		const SlangScalarType scalar = reflection.spReflectionType_GetScalarType( fieldType );
+		// the one of the layout, because an enum is an integer there
+		const SlangScalarType scalar = reflection.spReflectionType_GetScalarType( reflection.spReflectionTypeLayout_GetType( reflection.spReflectionVariableLayout_GetTypeLayout( fieldLayout ) ) );
 		if ( scalar == SLANG_SCALAR_TYPE_FLOAT32 ) {
 			field.type = SHADERFIELD_FLOAT;
 		} else if ( scalar == SLANG_SCALAR_TYPE_INT32 && field.count == 1 ) {
@@ -550,6 +560,18 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 			field.type = SHADERFIELD_BOOL;
 		} else {
 			return SetError( error, field.name + " has a type that settings can't have. Use float, float2, float3, float4, int, bool or Texture2D", NULL );
+		}
+		if ( SlangReflectionUserAttribute *choices = FindAttribute( "Choices" ) ) {
+			std::string names = StringArgument( choices ) + ";";
+			for ( size_t end = names.find( ';' ); end != std::string::npos; end = names.find( ';' ) ) {
+				if ( end > 0 ) {
+					field.choices.push_back( names.substr( 0, end ) );
+				}
+				names.erase( 0, end + 1 );
+			}
+			if ( field.type != SHADERFIELD_INT || field.choices.empty() ) {
+				return SetError( error, field.name + " needs to be an int or an enum for [Choices], which has names with semicolons between them", NULL );
+			}
 		}
 		if ( field.isColor && ( field.type != SHADERFIELD_FLOAT || field.count < 3 ) ) {
 			return SetError( error, field.name + " has to be a float3 or float4 for [Color]", NULL );
