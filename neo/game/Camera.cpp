@@ -547,9 +547,9 @@ void idCameraAnim::Think( void ) {
 			return;
 		}
 
-		if ( frameRate == USERCMD_HZ ) {
+		if ( frameRate == gameLocal.gameHz ) {
 			frameTime	= gameLocal.time - starttime;
-			frame		= frameTime / gameLocal.msecPrecise;
+			frame		= frameTime / gameLocal.msecPrecise + 0.5f;
 		} else {
 			frameTime	= ( gameLocal.time - starttime ) * frameRate;
 			frame		= frameTime / 1000;
@@ -594,9 +594,9 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 		return;
 	}
 
-	if ( frameRate == USERCMD_HZ ) {
+	if ( frameRate == gameLocal.gameHz ) {
 		frameTime	= gameLocal.time - starttime;
-		frame		= frameTime / gameLocal.msecPrecise;
+		frame		= frameTime / gameLocal.msecPrecise + 0.5f;
 		lerp		= 0.0f;
 	} else {
 		frameTime	= ( gameLocal.time - starttime ) * frameRate;

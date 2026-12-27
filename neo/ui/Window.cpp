@@ -592,15 +592,27 @@ void idWindow::UpdateWinVars() {
 
 /*
 ================
+OnFrameNumber
+================
+*/
+static int OnFrameNumber( int time ) {
+	return (int)floor( time * ( USERCMD_HZ / 1000.0 ) + 0.5 );
+}
+
+/*
+================
 idWindow::RunTimeEvents
 ================
 */
 bool idWindow::RunTimeEvents(int time) {
 
-	if ( time - lastTimeRun < USERCMD_MSEC ) {
+	if ( time == lastTimeRun ) {
 		//common->Printf("Skipping gui time events at %i\n", time);
 		return false;
 	}
+
+	// onFrame scripts count frames, so they run 60 times per second even if there are more frames
+	const bool runOnFrame = ( OnFrameNumber( time ) != OnFrameNumber( lastTimeRun ) );
 
 	lastTimeRun = time;
 
@@ -617,7 +629,9 @@ bool idWindow::RunTimeEvents(int time) {
 	Time();
 
 	// renamed ON_EVENT to ON_FRAME
-	RunScript(ON_FRAME);
+	if ( runOnFrame ) {
+		RunScript(ON_FRAME);
+	}
 
 	int c = children.Num();
 	for (int i = 0; i < c; i++) {
