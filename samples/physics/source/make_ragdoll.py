@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Makes the model of the ragdoll in the physics test, a figure of boxes. The result is checked in, so this is only needed
+Makes the model of the ragdolls and the walker in the physics test, a figure of boxes. The result is checked in, so this is only needed
 to change it:
 
 	python3 samples/physics/source/make_ragdoll.py
@@ -10,6 +10,7 @@ The bodies and joints for the physics are in content/def/physics_ragdoll.def.
 
 import base64
 import json
+import math
 import os
 import struct
 
@@ -39,6 +40,32 @@ JOINTS = {
 def ToGltf( v ):
 	"""up is y and forward is z there, in meters"""
 	return [ v[ 1 ] * 0.0254, v[ 2 ] * 0.0254, v[ 0 ] * 0.0254 ]
+
+
+# the arms hang down, they are stretched out in the model
+STAND = { "upperarm_l": ( 0, -80 ), "upperarm_r": ( 0, 80 ) }
+
+# one second of walking, which is a step with each foot
+WALK_FRAMES	= 24
+WALK_LENGTH	= 56
+
+
+def Rotation( swing, side ):
+	"""in degrees, first around the axis to the front, then around the one to the left"""
+	a, b = math.radians( side ) / 2, math.radians( swing ) / 2
+	# swing * side, in the engine's axes
+	x, y, z, w = math.cos( b ) * math.sin( a ), math.sin( b ) * math.cos( a ), -math.sin( b ) * math.sin( a ), math.cos( b ) * math.cos( a )
+	return [ y, z, x, w ]
+
+
+def WalkPose( time ):
+	angle = math.sin( 2 * math.pi * time )
+	bend = math.cos( 2 * math.pi * time )
+	return {
+		"upperleg_l": ( -25 * angle, 0 ), "lowerleg_l": ( 35 * max( 0, bend ), 0 ),
+		"upperleg_r": ( 25 * angle, 0 ), "lowerleg_r": ( 35 * max( 0, -bend ), 0 ),
+		"upperarm_l": ( 20 * angle, -80 ), "upperarm_r": ( -20 * angle, 80 ),
+	}
 
 
 class Buffer:
@@ -106,9 +133,23 @@ def MakeModel():
 		x, y, z = ToGltf( position )
 		inverse.append( [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1 ] )
 	matrices = buffer.Add( inverse, "f", 5126, "MAT4" )
-	# standing still
-	times = buffer.Add( [ [ 0 ], [ 1 ] ], "f", 5126, "SCALAR", min=[ 0 ], max=[ 1 ] )
-	still = buffer.Add( [ [ 0, 0, 0 ] ] * 2, "f", 5126, "VEC3" )
+
+	animations = []
+
+	def AddAnimation( name, poses, length ):
+		"""poses are one for each frame, with the rotations of joints. The model moves forward by length"""
+		count = len( poses )
+		times = buffer.Add( [ [ i / WALK_FRAMES ] for i in range( count ) ], "f", 5126, "SCALAR", min=[ 0 ], max=[ ( count - 1 ) / WALK_FRAMES ] )
+		tracks = [ ( "origin", "translation", buffer.Add( [ ToGltf( ( length * i / ( count - 1 ), 0, 0 ) ) for i in range( count ) ], "f", 5126, "VEC3" ) ) ]
+		for joint in poses[ 0 ]:
+			tracks.append( ( joint, "rotation", buffer.Add( [ Rotation( *pose[ joint ] ) for pose in poses ], "f", 5126, "VEC4" ) ) )
+		animations.append( { "name": name,
+			"channels": [ { "sampler": i, "target": { "node": names.index( joint ), "path": path } } for i, ( joint, path, _ ) in enumerate( tracks ) ],
+			"samplers": [ { "input": times, "output": output } for _, _, output in tracks ] } )
+
+	AddAnimation( "idle", [ {} ] * ( WALK_FRAMES + 1 ), 0 )
+	AddAnimation( "stand", [ STAND ] * ( WALK_FRAMES + 1 ), 0 )
+	AddAnimation( "walk", [ WalkPose( i / WALK_FRAMES ) for i in range( WALK_FRAMES + 1 ) ], WALK_LENGTH )
 	nodes.append( { "name": "ragdoll", "mesh": 0, "skin": 0 } )
 
 	model = {
@@ -119,8 +160,7 @@ def MakeModel():
 		"meshes": [ { "name": "ragdoll", "primitives": primitives } ],
 		"materials": [ { "name": ORANGE }, { "name": GREEN } ],
 		"skins": [ { "joints": list( range( len( names ) ) ), "skeleton": 0, "inverseBindMatrices": matrices } ],
-		"animations": [ { "name": "idle", "channels": [ { "sampler": 0, "target": { "node": 0, "path": "translation" } } ],
-			"samplers": [ { "input": times, "output": still } ] } ],
+		"animations": animations,
 		"accessors": buffer.accessors,
 		"bufferViews": buffer.views,
 		"buffers": [ { "byteLength": len( buffer.data ), "uri": "data:application/octet-stream;base64," + base64.b64encode( buffer.data ).decode() } ],

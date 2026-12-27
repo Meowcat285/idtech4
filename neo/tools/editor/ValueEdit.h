@@ -38,8 +38,11 @@ If you have questions concerning this license or the applicable additional terms
 
 class QCheckBox;
 class QComboBox;
+class QLabel;
 class QLineEdit;
+class QMenu;
 class QToolButton;
+class idClassBox;
 
 /*
 ===============================================================================
@@ -72,6 +75,9 @@ public:
 							// the value for the asset that is selected in the browser, or an empty text if it doesn't fit
 	virtual QString			PickAsset( const fieldInfo_t &field ) = 0;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) = 0;
+							// the browser shows everything that fits
+	virtual void			BrowseAssets( const fieldInfo_t &field, const QString &value ) = 0;
+	virtual void			ShowAssetFile( const fieldInfo_t &field, const QString &value ) = 0;
 							// names of all values that fit, for completing what is typed
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) = 0;
 };
@@ -82,12 +88,21 @@ public:
 
 	void					SetValue( const QString &newValue );
 	const QString &			Value() const { return value; }
+							// for a value that isn't the default or the inherited one
+	void					SetModified( bool isModified );
+							// an asset that can be picked and shown in the browser
+	bool					IsAsset() const { return picker && ( field.type == EDITFIELD_DECL || field.type == EDITFIELD_MODEL || field.type == EDITFIELD_FILE ); }
+	void					ApplyFromBrowser();
+	void					Toggle();
 
 							// the user has changed the value
 	std::function<void( const QString &value )>	onEdited;
+							// adds entries for the property to the menu of a text field
+	std::function<void( QMenu &menu )>	onMenu;
 
 	// for the self test: types a value and leaves the field
 	void					Enter( const QString &newValue );
+	idClassBox *			ClassBox() const { return classBox; }
 
 protected:
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
@@ -98,9 +113,13 @@ private:
 	QString					value;
 	QCheckBox *				check;
 	QComboBox *				combo;
+	idClassBox *			classBox;
 	QLineEdit *				text;
 	QLineEdit *				numbers[3];
+	QLabel *				axes[3];
+	bool					modified;
 	QToolButton *			colorButton;
+	QToolButton *			browseButton;
 	QToolButton *			pickButton;
 	QToolButton *			showButton;
 

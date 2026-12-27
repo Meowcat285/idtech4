@@ -139,6 +139,8 @@ public:
 							~idScriptClass( void );
 
 	const char *			GetName( void ) const;
+							// the script or C++ class that it inherits from
+	const char *			GetBaseName( void ) const;
 
 	asITypeInfo *			type;
 	const idTypeInfo *		nativeType;			// closest C++ class that it inherits from

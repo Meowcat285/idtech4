@@ -98,6 +98,12 @@ public:
 							// the entity wants to stop, it could also have changed its physics
 	static bool				ReportCollisions( idEntity *self, simBody_t &sim, const idVec3 &origin, const idMat3 &axis, float inverseMass );
 
+							// everything except for the values of bodies that move
+	static void				ParmsForClipModel( physicsBody_t &parms, const idClipModel *clipModel );
+							// false if a body has to be created again
+	static bool				SameBody( const physicsBody_t &a, const physicsBody_t &b );
+	static void				AddLevel( idPhysicsWorld *world );
+
 	// moves all bodies from gameLocal.previousTime to gameLocal.time
 	void					RunFrame( void );
 
