@@ -173,11 +173,7 @@ void idMoveable::Spawn( void ) {
 
 	// setup the physics
 	physicsObj.SetSelf( this );
-	if ( cvarSystem->GetCVarBool( "physics_jolt" ) ) {
-		physicsObj.SetSimulated( true );
-	} else {
-		friction *= 0.1f;			// a different unit, see SetSimulated
-	}
+	physicsObj.SetSimulated( true );
 	physicsObj.SetClipModel( new idClipModel( trm ), density );
 	physicsObj.GetClipModel()->SetMaterial( GetRenderModelMaterial() );
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
