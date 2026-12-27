@@ -94,6 +94,27 @@ jobs:
         call build.bat --yes --dedicated || exit /b 1
         call build.bat mapcompiler --yes --dedicated
 
+    # without a graphics card, so these use software renderers
+    - name: Test the new renderer (Windows)
+      if: matrix.os == 'windows'
+      timeout-minutes: 10
+      run: |
+        VALIDATION=0 python .github/scripts/test_renderer.py build/release/dhewm3.exe d3d12
+        # the Vulkan loader and software renderer that come with Edge
+        EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
+        mkdir vulkan-test
+        cp build/release/*.{exe,dll} "$EDGE/vulkan-1.dll" vulkan-test/
+        export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
+        VALIDATION=0 python .github/scripts/test_renderer.py vulkan-test/dhewm3.exe vulkan
+        rm -r vulkan-test
+
+    - name: Test the new renderer (Linux)
+      if: matrix.os == 'linux'
+      timeout-minutes: 10
+      run: |
+        sudo apt-get install -y xvfb mesa-vulkan-drivers
+        VALIDATION=0 xvfb-run -a -s "-screen 0 1280x800x24" python3 .github/scripts/test_renderer.py build/release/dhewm3 vulkan
+
     - name: Package
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"
 

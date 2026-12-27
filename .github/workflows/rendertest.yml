@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'neo/tools/rendertest/**'
+      - 'neo/renderer/NVRHI/**'
+      - 'neo/sys/cmake/GraphicsLibraries.cmake'
       - 'build.py'
       - '.github/workflows/rendertest.yml'
 concurrency:

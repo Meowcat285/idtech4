@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/sys_sdl.h"
+#include <SDL3/SDL_vulkan.h>
 
 // backwards-compat with SDL2
 #define SDL_WINDOW_ALLOW_HIGHDPI SDL_WINDOW_HIGH_PIXEL_DENSITY
@@ -38,11 +39,15 @@ typedef SDL_WindowFlags My_SDL_WindowFlags;
 #include "framework/Project.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 #include "sys/sys_imgui.h"
 
 static SDL_Window *window = NULL;
-static SDL_GLContext context = NULL;
+static SDL_GLContext context = NULL;	// NULL if the window is used by renderBackend
+#ifdef __APPLE__
+static SDL_MetalView metalView = NULL;
+#endif
 
 
 extern idCVar in_grabKeyboard;
@@ -62,15 +67,96 @@ static void SetSDLIcon()
 
 /*
 ===================
-GLimp_Init
+CreateVulkanSurface
 ===================
 */
-bool GLimp_Init(glimpParms_t parms) {
-	common->Printf("Initializing OpenGL subsystem\n");
+static uint64_t CreateVulkanSurface( void *vulkanInstance ) {
+	VkSurfaceKHR surface = 0;
+	if ( !SDL_Vulkan_CreateSurface( window, (VkInstance)vulkanInstance, NULL, &surface ) ) {
+		common->Warning( "SDL_Vulkan_CreateSurface: %s", SDL_GetError() );
+	}
+	return (uint64_t)surface;
+}
+
+/*
+===================
+GetWindowFlagsForAPI
+===================
+*/
+static My_SDL_WindowFlags GetWindowFlagsForAPI( bool openGL ) {
+	if ( openGL ) {
+		return SDL_WINDOW_OPENGL;
+	}
+#if defined( __APPLE__ )
+	return SDL_WINDOW_METAL;
+#elif defined( _WIN32 )
+	return 0;		// Vulkan and DirectX 12 can use any window
+#else
+	return SDL_WINDOW_VULKAN;
+#endif
+}
+
+/*
+===================
+InitRenderBackend
+===================
+*/
+static bool InitRenderBackend() {
+	renderWindow_t renderWindow = {};
+#if defined( __APPLE__ )
+	metalView = SDL_Metal_CreateView( window );
+	renderWindow.handle = SDL_Metal_GetLayer( metalView );
+	// macOS has no Vulkan driver, so the app has one. If it isn't there, the system is searched
+	const char *basePath = SDL_GetBasePath();
+	static idStr library, driver;
+	library = va( "%s../Frameworks/libvulkan.1.dylib", basePath ? basePath : "" );
+	driver = va( "%svulkan/icd.d/libkosmickrisp_icd.json", basePath ? basePath : "" );
+	if ( SDL_GetPathInfo( library, NULL ) && SDL_GetPathInfo( driver, NULL ) ) {
+		renderWindow.vulkanLibrary = library;
+		SDL_setenv_unsafe( "VK_DRIVER_FILES", driver, 1 );
+	}
+#elif defined( _WIN32 )
+	renderWindow.handle = SDL_GetPointerProperty( SDL_GetWindowProperties( window ), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL );
+#else
+	Uint32 numExtensions = 0;
+	renderWindow.vulkanExtensions = SDL_Vulkan_GetInstanceExtensions( &numExtensions );
+	renderWindow.numVulkanExtensions = numExtensions;
+	renderWindow.createVulkanSurface = CreateVulkanSurface;
+#endif
+	return renderBackend.Init( renderWindow );
+}
+
+/*
+===================
+DestroyWindow
+===================
+*/
+static void DestroyWindow() {
+#ifdef __APPLE__
+	if ( metalView ) {
+		SDL_Metal_DestroyView( metalView );
+		metalView = NULL;
+	}
+#endif
+	if ( window ) {
+		SDL_DestroyWindow( window );
+		window = NULL;
+	}
+}
+
+/*
+===================
+CreateWindowAndContext
+
+For OpenGL, or for renderBackend
+===================
+*/
+static bool CreateWindowAndContext( glimpParms_t parms, bool openGL ) {
+	common->Printf("Initializing %s subsystem\n", openGL ? "OpenGL" : renderBackend.GetApiName());
 
 	assert(SDL_WasInit(SDL_INIT_VIDEO));
 
-	My_SDL_WindowFlags flags = SDL_WINDOW_OPENGL;
+	My_SDL_WindowFlags flags = GetWindowFlagsForAPI( openGL );
 
 	if (parms.fullScreen == 1)
 	{
@@ -276,6 +362,10 @@ try_again:
 
 		window = SDL_CreateWindowWithProperties(props);
 		SDL_DestroyProperties(props);
+		if (window == NULL && !openGL) {
+			common->Warning("Couldn't create a window for %s: %s", renderBackend.GetApiName(), SDL_GetError());
+			return false;
+		}
 		if (window == NULL) {
 			common->Warning("Couldn't set GL mode %d/%d/%d with %dx MSAA: %s",
 							channelcolorbits, tdepthbits, tstencilbits, multisamples, SDL_GetError());
@@ -290,7 +380,7 @@ try_again:
 			}
 
 			continue;
-		} else {
+		} else if (openGL) {
 			// creating the window succeeded, so adjust r_multiSamples to the value that was actually used
 			parms.multiSamples = multisamples;
 			r_multiSamples.SetInteger(multisamples);
@@ -334,7 +424,9 @@ try_again:
 		}
 
 
-		context = SDL_GL_CreateContext(window);
+		if ( openGL ) {
+			context = SDL_GL_CreateContext(window);
+		}
 
 		GLimp_SetSwapInterval( r_swapInterval.GetInteger() );
 		r_swapInterval.ClearModified();
@@ -354,6 +446,23 @@ try_again:
 			common->Printf( "Got a %swindow with resolution %g x %g\n", fsStr, glConfig.winWidth, glConfig.winHeight );
 		}
 
+
+		glConfig.displayFrequency = 0;
+		glConfig.shouldFillWindowAlpha = false;
+		glConfig.isWayland = idStr::Icmp( SDL_GetCurrentVideoDriver(), "wayland" ) == 0;
+		glConfig.haveDebugContext = false;
+
+		if ( !openGL ) {
+			if ( !InitRenderBackend() ) {
+				DestroyWindow();
+				return false;
+			}
+			glConfig.colorBits = 24;
+			glConfig.alphabits = 8;
+			glConfig.depthBits = 24;
+			glConfig.stencilBits = 8;
+			break;
+		}
 
 		idStr msaaStr;
 		if (parms.multiSamples > 0)
@@ -392,17 +501,6 @@ try_again:
 			r_multiSamples.SetInteger(msaa);
 		}
 
-		glConfig.displayFrequency = 0;
-
-		// for r_fillWindowAlphaChan -1, see also the big comment above
-		glConfig.shouldFillWindowAlpha = false;
-		glConfig.isWayland = false;
-		const char* videoDriver = SDL_GetCurrentVideoDriver();
-		if (idStr::Icmp(videoDriver, "wayland") == 0) {
-			glConfig.isWayland = true;
-		}
-
-		glConfig.haveDebugContext = false;
 		int cflags = 0;
 		if ( SDL_GL_GetAttribute( SDL_GL_CONTEXT_FLAGS, &cflags ) ) {
 			glConfig.haveDebugContext = (cflags & SDL_GL_CONTEXT_DEBUG_FLAG) != 0;
@@ -417,6 +515,27 @@ try_again:
 
 	if (!window) {
 		common->Warning("No usable GL mode found: %s", SDL_GetError());
+		return false;
+	}
+
+	return true;
+}
+
+/*
+===================
+GLimp_Init
+===================
+*/
+bool GLimp_Init(glimpParms_t parms) {
+	bool started = false;
+
+	if ( renderBackend.IsWanted() ) {
+		started = CreateWindowAndContext( parms, false );
+		if ( !started ) {
+			common->Warning( "Using OpenGL instead of %s", renderBackend.GetApiName() );
+		}
+	}
+	if ( !started && !CreateWindowAndContext( parms, true ) ) {
 		return false;
 	}
 
@@ -565,7 +684,9 @@ glimpParms_t GLimp_GetCurState()
 	ret.fullScreen = (winFlags & SDL_WINDOW_FULLSCREEN) != 0;
 	int curMultiSamples = 0;
 
-	if ( SDL_GL_GetAttribute( SDL_GL_MULTISAMPLEBUFFERS, &curMultiSamples ) && curMultiSamples > 0 ) {
+	if ( renderBackend.IsActive() ) {
+		curMultiSamples = r_multiSamples.GetInteger(); // not supported, so changing it changes nothing
+	} else if ( SDL_GL_GetAttribute( SDL_GL_MULTISAMPLEBUFFERS, &curMultiSamples ) && curMultiSamples > 0 ) {
 		if ( ! SDL_GL_GetAttribute( SDL_GL_MULTISAMPLESAMPLES, &curMultiSamples ) ) {
 			curMultiSamples = 0; // SDL_GL_GetAttribute() call failed, assume no MSAA
 		}
@@ -612,17 +733,16 @@ void GLimp_Shutdown() {
 
 	D3::ImGuiHooks::Shutdown();
 
-	common->Printf("Shutting down OpenGL subsystem\n");
+	common->Printf("Shutting down %s subsystem\n", renderBackend.IsActive() ? renderBackend.GetApiName() : "OpenGL");
+
+	renderBackend.Shutdown();
 
 	if (context) {
 		SDL_GL_DeleteContext(context);
 		context = NULL;
 	}
 
-	if (window) {
-		SDL_DestroyWindow(window);
-		window = NULL;
-	}
+	DestroyWindow();
 }
 
 /*
@@ -689,6 +809,10 @@ GLimp_ExtensionPointer
 GLExtension_t GLimp_ExtensionPointer(const char *name) {
 	assert(SDL_WasInit(SDL_INIT_VIDEO));
 
+	if ( renderBackend.IsActive() ) {
+		return (GLExtension_t)renderBackend.GetProcAddress(name);
+	}
+
 	return (GLExtension_t)SDL_GL_GetProcAddress(name);
 }
 
@@ -720,6 +844,10 @@ void GLimp_GrabInput(int flags) {
 static int cur_swapInterval = 0;
 bool GLimp_SetSwapInterval( int swapInterval )
 {
+	if ( context == NULL ) {
+		cur_swapInterval = swapInterval; // renderBackend looks at it in every frame
+		return true;
+	}
 	if ( ! SDL_GL_SetSwapInterval( swapInterval ) ) {
 		common->Warning( "SDL_GL_SetSwapInterval( %d ) not supported", swapInterval );
 		cur_swapInterval = 0;

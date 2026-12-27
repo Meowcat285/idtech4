@@ -68,6 +68,16 @@ option(ONATIVE		"Optimize for the host CPU" OFF)
 option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
 
+# also needs what NVRHI and Slang support
+if((MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64") OR
+	(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64") OR
+	(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|aarch64"))
+	set(new_renderer_default ON)
+else()
+	set(new_renderer_default OFF)
+endif()
+option(NEW_RENDERER "Build the renderer for Vulkan and DirectX 12, see r_graphicsApi" ${new_renderer_default})
+
 option(TRACY		"Build and integrate the Tracy profiler, requires HARDLINK_GAME" OFF)
 
 option(HARDLINK_GAME "Compile gamecode into executable (no game DLLs)" OFF)
@@ -81,6 +91,10 @@ if(NOT MSVC) # GCC/clang or compatible, hopefully
 		message(STATUS "UBSAN requires linking the gamecode into the executable, will enable HARDLINK_GAME")
 		set(HARDLINK_GAME ON)
 	endif()
+endif()
+
+if(CORE AND NEW_RENDERER)
+	include(GraphicsLibraries)
 endif()
 
 if(NOT CMAKE_SYSTEM_PROCESSOR)
@@ -958,6 +972,10 @@ endif()
 		SDL3::SDL3
 		${sys_libs}
 	)
+
+	if(NEW_RENDERER)
+		include(renderer/NVRHI/renderer.cmake)
+	endif()
 
 	if(NOT APPLE AND NOT WIN32)
 		install(TARGETS ${DHEWM3BINARY}

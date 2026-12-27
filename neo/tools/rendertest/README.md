@@ -91,5 +91,5 @@ depends on other Homebrew libraries, so it only works on Macs that have those.
 
 ## Credits
 
-`GraphicsDevice_VK.cpp` and `GraphicsDevice_DX12.cpp` are based on the device managers of
+`GraphicsDevice_VK.cpp` and `GraphicsDevice_DX12.cpp` in [neo/renderer/NVRHI](../../renderer/NVRHI) are based on the device managers of
 [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which come from NVIDIA's Donut.

@@ -28,6 +28,7 @@
 #include "framework/Session_local.h" // sessLocal.GetActiveMenu()
 #include "renderer/qgl.h"
 #include "renderer/tr_local.h" // glconfig
+#include "renderer/NVRHI/RenderBackend.h"
 #include "ui/DeviceContext.h"
 #include "ui/UserInterface.h"
 
@@ -470,6 +471,24 @@ bool ShouldShowCursor()
 	}
 }
 
+// OpenGL's functions work for images, but not for drawing
+static void DrawWithRenderBackend( ImDrawData* drawData )
+{
+	if ( drawData->Textures != NULL ) {
+		for ( ImTextureData* tex : *drawData->Textures ) {
+			if ( tex->Status == ImTextureStatus_WantUpdates ) {
+				// changing only a part of an image isn't supported
+				qglBindTexture( GL_TEXTURE_2D, (GLuint)tex->GetTexID() );
+				qglTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, tex->Width, tex->Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex->GetPixels() );
+				tex->SetStatus( ImTextureStatus_OK );
+			} else if ( tex->Status != ImTextureStatus_OK ) {
+				ImGui_ImplOpenGL2_UpdateTexture( tex );
+			}
+		}
+	}
+	renderBackend.DrawImGui( drawData );
+}
+
 void EndFrame()
 {
 	if (openImguiWindows == 0 && !haveNewFrame)
@@ -481,6 +500,12 @@ void EndFrame()
 	}
 	haveNewFrame = false;
 	ImGui::Render();
+
+	if ( renderBackend.IsActive() ) {
+		DrawWithRenderBackend( ImGui::GetDrawData() );
+		hadKeyDownEvent = false;
+		return;
+	}
 
 	// Doom3 uses the OpenGL ARB shader extensions, for most things it renders.
 	// disable those shaders, the OpenGL classic integration of ImGui doesn't use shaders

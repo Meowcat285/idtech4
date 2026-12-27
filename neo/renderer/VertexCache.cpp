@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "framework/Common.h"
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 #include "renderer/VertexCache.h"
 
@@ -162,6 +163,9 @@ void idVertexCache::Init() {
 	// use ARB_vertex_buffer_object unless explicitly disabled
 	if( r_useVertexBuffers.GetInteger() && glConfig.ARBVertexBufferObjectAvailable ) {
 		common->Printf( "using ARB_vertex_buffer_object memory\n" );
+	} else if ( renderBackend.IsActive() ) {
+		// it copies what it draws into its own buffers
+		virtualMemory = true;
 	} else {
 		virtualMemory = true;
 		r_useIndexBuffers.SetBool( false );
@@ -244,6 +248,8 @@ void idVertexCache::Alloc( void *data, int size, vertCache_t **buffer, bool inde
 			block->next->prev = block;
 			block->prev->next = block;
 
+			block->vbo = 0;
+			block->virtMem = NULL;
 			if( !virtualMemory ) {
 				qglGenBuffersARB( 1, & block->vbo );
 			}
