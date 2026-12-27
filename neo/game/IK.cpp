@@ -678,7 +678,7 @@ void idIK_Walk::Evaluate( void ) {
 
 		if ( oldHeightsValid && !onPlat ) {
 			step = height + shift - oldAnkleHeights[i];
-			shift -= smoothing * step;
+			shift -= gameLocal.ScaleDamping( smoothing ) * step;
 		}
 
 		newHeight = height + shift;
@@ -720,7 +720,7 @@ void idIK_Walk::Evaluate( void ) {
 		// smoothly adjust height of waist
 		newHeight = ( waistOrigin + waistOffset ) * normal;
 		step = newHeight - oldWaistHeight;
-		waistOffset -= waistSmoothing * step * normal;
+		waistOffset -= gameLocal.ScaleDamping( waistSmoothing ) * step * normal;
 	}
 
 	// save height of waist for smoothing

@@ -293,7 +293,7 @@ bool idPhysics_Player::SlideMove( bool gravity, bool stepUp, bool stepDown, bool
 
 			if ( totalMass > 0.0f ) {
 				// decrease velocity based on the total mass of the objects being pushed ?
-				current.velocity *= 1.0f - idMath::ClampFloat( 0.0f, 1000.0f, totalMass - 20.0f ) * ( 1.0f / 950.0f );
+				current.velocity *= gameLocal.ScaleDamping( 1.0f - idMath::ClampFloat( 0.0f, 950.0f, totalMass - 20.0f ) * ( 1.0f / 950.0f ) );
 				pushed = true;
 			}
 
@@ -450,7 +450,8 @@ void idPhysics_Player::Friction( void ) {
 	}
 
 	speed = vel.Length();
-	if ( speed < 1.0f ) {
+	// accelerating adds less speed in a shorter frame
+	if ( speed < gameLocal.GetFrameScale() ) {
 		// remove all movement orthogonal to gravity, allows for sinking underwater
 		if ( fabs( current.velocity * gravityNormal ) < 1e-5f ) {
 			current.velocity.Zero();
@@ -711,6 +712,16 @@ void idPhysics_Player::WalkMove( void ) {
 
 	idPhysics_Player::Accelerate( wishdir, wishspeed, accelerate );
 
+	// below 60 units per second friction is stronger than acceleration, so slow movement with a gamepad
+	// only gets as fast as a single frame of acceleration allows. make that independent of the frame rate
+	if ( accelerate == PM_ACCELERATE && gameLocal.GetFrameScale() < 1.0f ) {
+		const float minSpeed = PM_ACCELERATE * wishspeed / USERCMD_HZ;
+		const float speed = current.velocity * wishdir;
+		if ( speed >= 0.0f && speed < minSpeed ) {
+			current.velocity += ( minSpeed - speed ) * wishdir;
+		}
+	}
+
 	if ( ( groundMaterial && groundMaterial->GetSurfaceFlags() & SURF_SLICK ) || current.movementFlags & PMF_TIME_KNOCKBACK ) {
 		current.velocity += gravityVector * frametime;
 	}
@@ -757,7 +768,7 @@ void idPhysics_Player::DeadMove( void ) {
 
 	// extra friction
 	forward = current.velocity.Length();
-	forward -= 20;
+	forward -= 20 * gameLocal.GetFrameScale();
 	if ( forward <= 0 ) {
 		current.velocity = vec3_origin;
 	}
@@ -779,7 +790,7 @@ void idPhysics_Player::NoclipMove( void ) {
 
 	// friction
 	speed = current.velocity.Length();
-	if ( speed < 20.0f ) {
+	if ( speed < 20.0f * gameLocal.GetFrameScale() ) {
 		current.velocity = vec3_origin;
 	}
 	else {
@@ -1057,7 +1068,9 @@ void idPhysics_Player::CheckGround( void ) {
 		impactInfo_t info;
 		groundEntityPtr.GetEntity()->GetImpactInfo( self, groundTrace.c.id, groundTrace.c.point, &info );
 		if ( info.invMass != 0.0f ) {
-			groundEntityPtr.GetEntity()->ApplyImpulse( self, groundTrace.c.id, groundTrace.c.point, current.velocity / ( info.invMass * 10.0f ) );
+			// this happens in every frame while standing on the entity, but only once when landing on it
+			const float scale = hadGroundContacts ? gameLocal.GetFrameScale() : 1.0f;
+			groundEntityPtr.GetEntity()->ApplyImpulse( self, groundTrace.c.id, groundTrace.c.point, current.velocity * scale / ( info.invMass * 10.0f ) );
 		}
 	}
 }

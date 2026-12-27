@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+// Network games always run at this rate, others run at idCommon::GetEngineHz()
 const int USERCMD_HZ			= 60;			// 60 frames per second
 const int USERCMD_MSEC			= 1000 / USERCMD_HZ;
 

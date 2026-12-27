@@ -58,6 +58,7 @@ extern idCVar		com_machineSpec;
 extern idCVar		com_purgeAll;
 extern idCVar		com_developer;
 extern idCVar		com_speeds;
+extern idCVar		com_engineHz;
 extern idCVar		com_showFPS;
 extern idCVar		com_showMemoryUsage;
 extern idCVar		com_showAsyncStats;
@@ -73,7 +74,7 @@ extern int			time_frontend;			// renderer frontend time
 extern int			time_backend;			// renderer backend time
 
 extern int			com_frameTime;			// time for the current frame in milliseconds
-extern volatile int	com_ticNumber;			// 60 hz tics, incremented by async function
+extern volatile int	com_ticNumber;			// tics since the start, see idCommon::GetEngineHz()
 extern int			com_editors;			// current active editor(s)
 extern bool			com_editorActive;		// true if an editor has focus
 
@@ -243,6 +244,10 @@ public:
 	// so you usually don't have to worry about that; but you can call this with cb = NULL
 	// and userArg = NULL to remove a callback manually (e.g. if userArg refers to an object you deleted)
 	virtual bool				SetCallback(CallbackType cbt, FunctionPointer cb, void* userArg) = 0;
+
+								// Returns how many tics there are per second right now. The game runs once per tic.
+								// It can change at any time, but not while the game runs a frame.
+	virtual int					GetEngineHz( void ) const = 0;
 };
 
 extern idCommon *		common;

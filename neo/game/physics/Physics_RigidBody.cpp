@@ -157,8 +157,9 @@ bool idPhysics_RigidBody::CollisionImpulse( const trace_t &collision, idVec3 &im
 
 	// if no movement at all don't blow up
 	if ( collision.fraction < 0.0001f ) {
-		current.i.linearMomentum *= 0.5f;
-		current.i.angularMomentum *= 0.5f;
+		const float keep = gameLocal.ScaleDamping( 0.5f );
+		current.i.linearMomentum *= keep;
+		current.i.angularMomentum *= keep;
 	}
 
 	// callback to self to let the entity know about the collision
@@ -229,6 +230,8 @@ void idPhysics_RigidBody::ContactFriction( float deltaTime ) {
 
 	massCenter = current.i.position + centerOfMass * current.i.orientation;
 
+	const float friction = gameLocal.ScaleBlend( contactFriction );
+
 	for ( i = 0; i < contacts.Num(); i++ ) {
 
 		r = contacts[i].point - massCenter;
@@ -244,7 +247,7 @@ void idPhysics_RigidBody::ContactFriction( float deltaTime ) {
 		// calculate friction impulse
 		normal = -( velocity - normalVelocity );
 		magnitude = normal.Normalize();
-		impulseNumerator = contactFriction * magnitude;
+		impulseNumerator = friction * magnitude;
 		impulseDenominator = inverseMass + ( ( inverseWorldInertiaTensor * r.Cross( normal ) ).Cross( r ) * normal );
 		impulse = (impulseNumerator / impulseDenominator) * normal;
 

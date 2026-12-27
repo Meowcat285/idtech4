@@ -1714,15 +1714,16 @@ idAFEntity_Vehicle::GetSteerAngle
 ================
 */
 float idAFEntity_Vehicle::GetSteerAngle( void ) {
-	float idealSteerAngle, angleDelta;
+	float idealSteerAngle, angleDelta, maxDelta;
 
 	idealSteerAngle = player->usercmd.rightmove * ( 30.0f / 128.0f );
 	angleDelta = idealSteerAngle - steerAngle;
+	maxDelta = steerSpeed * gameLocal.GetFrameScale();
 
-	if ( angleDelta > steerSpeed ) {
-		steerAngle += steerSpeed;
-	} else if ( angleDelta < -steerSpeed ) {
-		steerAngle -= steerSpeed;
+	if ( angleDelta > maxDelta ) {
+		steerAngle += maxDelta;
+	} else if ( angleDelta < -maxDelta ) {
+		steerAngle -= maxDelta;
 	} else {
 		steerAngle = idealSteerAngle;
 	}

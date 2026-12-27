@@ -145,6 +145,27 @@ END_CLASS
 
 /*
 ================
+CrushEntity
+
+Called in every frame in which the mover is blocked. The damage is for 1/60 second, and it's not
+divided for shorter frames, because it would be rounded down to nothing for some entities
+================
+*/
+static void CrushEntity( idEntity *mover, idEntity *blockingEntity, float damage, int &lastCrushTic ) {
+	const int tic = gameLocal.GetReferenceTic();
+
+	if ( damage <= 0.0f || tic == lastCrushTic ) {
+		return;
+	}
+	lastCrushTic = tic;
+
+	// a frame can also be longer than 1/60 second
+	const int numTics = Max( 1, gameLocal.GetReferenceTicsThisFrame() );
+	blockingEntity->Damage( mover, mover, vec3_origin, "damage_moverCrush", damage * numTics, INVALID_JOINT );
+}
+
+/*
+================
 idMover::idMover
 ================
 */
@@ -165,6 +186,7 @@ idMover::idMover( void ) {
 	useSplineAngles = true;
 	lastCommand = MOVER_NONE;
 	damage = 0.0f;
+	lastCrushTic = -1;
 	areaPortal = 0;
 	fl.networkSync = true;
 }
@@ -1008,9 +1030,7 @@ idMover::Event_PartBlocked
 ===============
 */
 void idMover::Event_PartBlocked( idEntity *blockingEntity ) {
-	if ( damage > 0.0f ) {
-		blockingEntity->Damage( this, this, vec3_origin, "damage_moverCrush", damage, INVALID_JOINT );
-	}
+	CrushEntity( this, blockingEntity, damage, lastCrushTic );
 	if ( g_debugMover.GetBool() ) {
 		gameLocal.Printf( "%d: '%s' blocked by '%s'\n", gameLocal.time, name.c_str(), blockingEntity->name.c_str() );
 	}
@@ -2144,6 +2164,7 @@ idMover_Binary::idMover_Binary() {
 	soundLoop = 0;
 	wait = 0.0f;
 	damage = 0.0f;
+	lastCrushTic = -1;
 	duration = 0;
 	accelTime = 0;
 	decelTime = 0;
@@ -2843,9 +2864,9 @@ void idMover_Binary::Use_BinaryMover( idEntity *activator ) {
 	activatedBy = activator;
 
 	if ( moverState == MOVER_POS1 ) {
-		// FIXME: start moving USERCMD_MSEC later, because if this was player
+		// FIXME: start moving one frame later, because if this was player
 		// triggered, gameLocal.time hasn't been advanced yet
-		MatchActivateTeam( MOVER_1TO2, gameLocal.time + USERCMD_MSEC );
+		MatchActivateTeam( MOVER_1TO2, gameLocal.time + gameLocal.msec );
 
 		SetGuiStates( guiBinaryMoverStates[MOVER_1TO2] );
 		// open areaportal
@@ -3839,9 +3860,7 @@ idDoor::Event_PartBlocked
 ===============
 */
 void idDoor::Event_PartBlocked( idEntity *blockingEntity ) {
-	if ( damage > 0.0f ) {
-		blockingEntity->Damage( this, this, vec3_origin, "damage_moverCrush", damage, INVALID_JOINT );
-	}
+	CrushEntity( this, blockingEntity, damage, lastCrushTic );
 }
 
 /*
@@ -4254,9 +4273,7 @@ idPlat::Event_PartBlocked
 ===============
 */
 void idPlat::Event_PartBlocked( idEntity *blockingEntity ) {
-	if ( damage > 0.0f ) {
-		blockingEntity->Damage( this, this, vec3_origin, "damage_moverCrush", damage, INVALID_JOINT );
-	}
+	CrushEntity( this, blockingEntity, damage, lastCrushTic );
 }
 
 
@@ -4286,6 +4303,7 @@ idMover_Periodic::idMover_Periodic
 */
 idMover_Periodic::idMover_Periodic( void ) {
 	damage = 0.0f;
+	lastCrushTic = -1;
 	fl.neverDormant	= false;
 }
 
@@ -4351,9 +4369,7 @@ idMover_Periodic::Event_PartBlocked
 ===============
 */
 void idMover_Periodic::Event_PartBlocked( idEntity *blockingEntity ) {
-	if ( damage > 0.0f ) {
-		blockingEntity->Damage( this, this, vec3_origin, "damage_moverCrush", damage, INVALID_JOINT );
-	}
+	CrushEntity( this, blockingEntity, damage, lastCrushTic );
 }
 
 /*
