@@ -314,10 +314,7 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 			return "Unexpected end of line";
 		}
 		fc.type = FC_SCRIPTFUNCTION;
-		fc.function = gameLocal.program.FindFunction( token );
-		if ( !fc.function ) {
-			return va( "Function '%s' not found", token.c_str() );
-		}
+		fc.string = new idStr( token );
 	} else if ( token == "object_call" ) {
 		if( !src.ReadTokenOnLine( &token ) ) {
 			return "Unexpected end of line";
@@ -684,7 +681,7 @@ void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 			const frameCommand_t &command = frameCommands[ index++ ];
 			switch( command.type ) {
 				case FC_SCRIPTFUNCTION: {
-					gameLocal.CallFrameCommand( ent, command.function );
+					gameLocal.CallFrameCommand( ent, command.string->c_str() );
 					break;
 				}
 				case FC_SCRIPTFUNCTIONOBJECT: {

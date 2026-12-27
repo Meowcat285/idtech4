@@ -525,7 +525,7 @@ idMoveable::Event_IsAtRest
 ================
 */
 void idMoveable::Event_IsAtRest( void ) {
-	idThread::ReturnInt( physicsObj.IsAtRest() );
+	idScriptSystem::ReturnInt( physicsObj.IsAtRest() );
 }
 
 /*

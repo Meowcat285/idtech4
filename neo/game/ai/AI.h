@@ -55,7 +55,7 @@ const int	DEFAULT_FLY_OFFSET			= 68;
 #define ATTACK_ON_ACTIVATE		2
 #define ATTACK_ON_SIGHT			4
 
-// defined in script/ai_base.script.  please keep them up to date.
+// the script constants are in script/Constants.as.  please keep them up to date.
 typedef enum {
 	MOVETYPE_DEAD,
 	MOVETYPE_ANIM,
@@ -96,7 +96,7 @@ typedef enum {
 
 //
 // status results from move commands
-// make sure to change script/engine_defs.script if you add any, or change their order
+// make sure to change script/Constants.as if you add any, or change their order
 //
 typedef enum {
 	MOVE_STATUS_DONE,
@@ -245,6 +245,8 @@ private:
 
 class idAI : public idActor {
 public:
+	static const scriptBool_t scriptBools[];		// bools that the script class can use
+
 	CLASS_PROTOTYPE( idAI );
 
 							idAI();
@@ -400,25 +402,25 @@ protected:
 	bool					wakeOnFlashlight;
 
 	// script variables
-	idScriptBool			AI_TALK;
-	idScriptBool			AI_DAMAGE;
-	idScriptBool			AI_PAIN;
-	idScriptFloat			AI_SPECIAL_DAMAGE;
-	idScriptBool			AI_DEAD;
-	idScriptBool			AI_ENEMY_VISIBLE;
-	idScriptBool			AI_ENEMY_IN_FOV;
-	idScriptBool			AI_ENEMY_DEAD;
-	idScriptBool			AI_MOVE_DONE;
-	idScriptBool			AI_ONGROUND;
-	idScriptBool			AI_ACTIVATED;
-	idScriptBool			AI_FORWARD;
-	idScriptBool			AI_JUMP;
-	idScriptBool			AI_ENEMY_REACHABLE;
-	idScriptBool			AI_BLOCKED;
-	idScriptBool			AI_OBSTACLE_IN_PATH;
-	idScriptBool			AI_DEST_UNREACHABLE;
-	idScriptBool			AI_HIT_ENEMY;
-	idScriptBool			AI_PUSHED;
+	bool					AI_TALK;
+	bool					AI_DAMAGE;
+	bool					AI_PAIN;
+	int						AI_SPECIAL_DAMAGE;
+	bool					AI_DEAD;
+	bool					AI_ENEMY_VISIBLE;
+	bool					AI_ENEMY_IN_FOV;
+	bool					AI_ENEMY_DEAD;
+	bool					AI_MOVE_DONE;
+	bool					AI_ONGROUND;
+	bool					AI_ACTIVATED;
+	bool					AI_FORWARD;
+	bool					AI_JUMP;
+	bool					AI_ENEMY_REACHABLE;
+	bool					AI_BLOCKED;
+	bool					AI_OBSTACLE_IN_PATH;
+	bool					AI_DEST_UNREACHABLE;
+	bool					AI_HIT_ENEMY;
+	bool					AI_PUSHED;
 
 	//
 	// ai/ai.cpp
@@ -530,8 +532,8 @@ protected:
 	void					TriggerParticles( const char *jointName );
 
 	// AI script state management
-	void					LinkScriptVariables( void );
 	void					UpdateAIScript( void );
+	void					UpdateShrivel( void );
 
 	//
 	// ai/ai_events.cpp
@@ -584,10 +586,12 @@ protected:
 	void					Event_FacingIdeal( void );
 	void					Event_FaceEnemy( void );
 	void					Event_FaceEntity( idEntity *ent );
-	void					Event_WaitAction( const char *waitForState );
+	void					Event_SetWaitState( const char *waitForState );
+	void					Event_IsWaitingForAction( void );
 	void					Event_GetCombatNode( void );
 	void					Event_EnemyInCombatCone( idEntity *ent, int use_current_enemy_location );
-	void					Event_WaitMove( void );
+	void					Event_IsMoveDone( void );
+	void					Event_GetSpecialDamage( void );
 	void					Event_GetJumpVelocity( const idVec3 &pos, float speed, float max_height );
 	void					Event_EntityInAttackCone( idEntity *ent );
 	void					Event_CanSeeEntity( idEntity *ent );

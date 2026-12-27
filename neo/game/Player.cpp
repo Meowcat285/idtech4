@@ -33,7 +33,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderSystem.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "ai/AI.h"
 #include "WorldSpawn.h"
 #include "Player.h"
@@ -115,6 +114,28 @@ static void ReadInterpolate( idRestoreGame *savefile, idInterpolate<float> &inte
 	savefile->ReadFloat( set );
 	interpolate.SetEndValue( set );
 }
+
+// bools that the script class of a player can use
+const scriptBool_t idPlayer::scriptBools[] = {
+	{ "AI_FORWARD",			static_cast<bool idEntity::*>( &idPlayer::AI_FORWARD ) },
+	{ "AI_BACKWARD",		static_cast<bool idEntity::*>( &idPlayer::AI_BACKWARD ) },
+	{ "AI_STRAFE_LEFT",		static_cast<bool idEntity::*>( &idPlayer::AI_STRAFE_LEFT ) },
+	{ "AI_STRAFE_RIGHT",	static_cast<bool idEntity::*>( &idPlayer::AI_STRAFE_RIGHT ) },
+	{ "AI_ATTACK_HELD",		static_cast<bool idEntity::*>( &idPlayer::AI_ATTACK_HELD ) },
+	{ "AI_JUMP",			static_cast<bool idEntity::*>( &idPlayer::AI_JUMP ) },
+	{ "AI_CROUCH",			static_cast<bool idEntity::*>( &idPlayer::AI_CROUCH ) },
+	{ "AI_ONGROUND",		static_cast<bool idEntity::*>( &idPlayer::AI_ONGROUND ) },
+	{ "AI_ONLADDER",		static_cast<bool idEntity::*>( &idPlayer::AI_ONLADDER ) },
+	{ "AI_DEAD",			static_cast<bool idEntity::*>( &idPlayer::AI_DEAD ) },
+	{ "AI_RUN",				static_cast<bool idEntity::*>( &idPlayer::AI_RUN ) },
+	{ "AI_PAIN",			static_cast<bool idEntity::*>( &idPlayer::AI_PAIN ) },
+	{ "AI_HARDLANDING",		static_cast<bool idEntity::*>( &idPlayer::AI_HARDLANDING ) },
+	{ "AI_SOFTLANDING",		static_cast<bool idEntity::*>( &idPlayer::AI_SOFTLANDING ) },
+	{ "AI_TELEPORT",		static_cast<bool idEntity::*>( &idPlayer::AI_TELEPORT ) },
+	{ "AI_TURN_LEFT",		static_cast<bool idEntity::*>( &idPlayer::AI_TURN_LEFT ) },
+	{ "AI_TURN_RIGHT",		static_cast<bool idEntity::*>( &idPlayer::AI_TURN_RIGHT ) },
+	{ NULL, NULL }
+};
 
 /*
 ==============
@@ -200,36 +221,6 @@ idPlayer::~idPlayer
 ==============
 */
 idPlayer::~idPlayer() {
-}
-
-/*
-==============
-idPlayer::LinkScriptVariables
-==============
-*/
-void idPlayer::LinkScriptVariables( void ) {
-	// the script object is optional
-	if ( !scriptObject.HasObject() ) {
-		return;
-	}
-
-	AI_FORWARD.LinkTo(			scriptObject, "AI_FORWARD" );
-	AI_BACKWARD.LinkTo(			scriptObject, "AI_BACKWARD" );
-	AI_STRAFE_LEFT.LinkTo(		scriptObject, "AI_STRAFE_LEFT" );
-	AI_STRAFE_RIGHT.LinkTo(		scriptObject, "AI_STRAFE_RIGHT" );
-	AI_ATTACK_HELD.LinkTo(		scriptObject, "AI_ATTACK_HELD" );
-	AI_JUMP.LinkTo(				scriptObject, "AI_JUMP" );
-	AI_CROUCH.LinkTo(			scriptObject, "AI_CROUCH" );
-	AI_ONGROUND.LinkTo(			scriptObject, "AI_ONGROUND" );
-	AI_ONLADDER.LinkTo(			scriptObject, "AI_ONLADDER" );
-	AI_DEAD.LinkTo(				scriptObject, "AI_DEAD" );
-	AI_RUN.LinkTo(				scriptObject, "AI_RUN" );
-	AI_PAIN.LinkTo(				scriptObject, "AI_PAIN" );
-	AI_HARDLANDING.LinkTo(		scriptObject, "AI_HARDLANDING" );
-	AI_SOFTLANDING.LinkTo(		scriptObject, "AI_SOFTLANDING" );
-	AI_TELEPORT.LinkTo(			scriptObject, "AI_TELEPORT" );
-	AI_TURN_LEFT.LinkTo(		scriptObject, "AI_TURN_LEFT" );
-	AI_TURN_RIGHT.LinkTo(		scriptObject, "AI_TURN_RIGHT" );
 }
 
 /*
@@ -365,14 +356,6 @@ void idPlayer::Init( void ) {
 	// initialize the script variables
 	ClearScriptVariables();
 
-	if ( scriptObject.HasObject() ) {
-		// reset the script object
-		ConstructScriptObject();
-
-		// execute the script so the script object's constructor takes effect immediately
-		scriptThread->Execute();
-	}
-
 	teleportEntity			= NULL;
 	teleportKiller			= -1;
 
@@ -423,19 +406,11 @@ void idPlayer::Spawn( void ) {
 			cursor = uiManager->FindGui( temp, true, gameLocal.isMultiplayer, gameLocal.isMultiplayer );
 		}
 		if ( cursor ) {
-			// DG: make it scale to 4:3 so crosshair looks properly round
-			//     yes, like so many scaling-related things this is a bit hacky
-			//     and note that this is special cased in StateChanged and you
-			//     can *not* generally set windowDef properties like this.
-			cursor->SetStateBool( "scaleto43", true );
-			cursor->StateChanged( gameLocal.time ); // DG end
-
 			cursor->Activate( true, gameLocal.time );
 		}
 	}
 
 	// set up conditions for animation
-	LinkScriptVariables();
 
 	animator.RemoveOriginOffset( true );
 
@@ -497,6 +472,10 @@ void idPlayer::Save( idSaveGame *savefile ) const {
 	savefile->WriteAngles( spawnAngles );
 	savefile->WriteAngles( viewAngles );
 	savefile->WriteAngles( cmdAngles );
+
+	for( i = 0; scriptBools[ i ].name; i++ ) {
+		savefile->WriteBool( this->*scriptBools[ i ].member );
+	}
 
 	savefile->WriteInt( buttonMask );
 	savefile->WriteInt( oldButtons );
@@ -598,6 +577,10 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	SetViewAngles( viewAngles );
 	spawnAnglesSet = true;
 
+	for( i = 0; scriptBools[ i ].name; i++ ) {
+		savefile->ReadBool( this->*scriptBools[ i ].member );
+	}
+
 	savefile->ReadInt( buttonMask );
 	savefile->ReadInt( oldButtons );
 	savefile->ReadInt( oldFlags );
@@ -693,9 +676,6 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 		kv = spawnArgs.MatchPrefix( "pm_", kv );
 	}
 
-	// re-link the script variables
-	LinkScriptVariables();
-
 	// create combat collision hull for exact collision detection
 	SetCombatModel();
 }
@@ -708,8 +688,9 @@ idPlayer::PrepareForRestart
 void idPlayer::PrepareForRestart( void ) {
 	forceRespawn = true;
 
-	// we will be restarting program, clear the client entities from program-related things first
+	// the scripts start again, and could be compiled again
 	ShutdownThreads();
+	gameLocal.scriptSystem.DetachEntity( this );
 
 	// the sound world is going to be cleared, don't keep references to emitters
 	FreeSoundEmitter( false );
@@ -723,9 +704,9 @@ idPlayer::Restart
 void idPlayer::Restart( void ) {
 	idActor::Restart();
 
-	// client needs to setup the animation script object again
 	if ( gameLocal.isClient ) {
 		Init();
+		ResetScript();
 	} else {
 		SpawnFromSpawnSpot();
 	}
@@ -825,6 +806,11 @@ void idPlayer::SpawnToPoint( const idVec3 &spawn_origin, const idAngles &spawn_a
 	// set our respawn time and buttons so that if we're killed we don't respawn immediately
 	minRespawnTime = gameLocal.time;
 	maxRespawnTime = gameLocal.time;
+
+	// the player gets its script class after the first spawn, and starts again with it after the others
+	if ( scriptClass || forceRespawn ) {
+		ResetScript();
+	}
 	forceRespawn = false;
 
 	privateCameraView = NULL;
@@ -971,7 +957,7 @@ idPlayer::CallOptionalState
 */
 void idPlayer::CallOptionalState( const char *stateName ) {
 	// a project doesn't have to handle every state
-	if ( scriptObject.HasObject() && scriptObject.GetFunction( stateName ) ) {
+	if ( gameLocal.scriptSystem.HasEntityFunction( this, stateName ) ) {
 		SetState( stateName );
 		UpdateScript();
 	}
@@ -1719,11 +1705,8 @@ void idPlayer::PerformImpulse( int impulse ) {
 		}
 		default: {
 			// all other impulses are up to the project
-			const function_t *func = scriptObject.HasObject() ? scriptObject.GetFunction( va( "impulse_%d", impulse ) ) : NULL;
-			if ( func && !gameLocal.isClient ) {
-				idThread *thread = new idThread();
-				thread->CallFunction( this, func, true );
-				thread->DelayedStart( 0 );
+			if ( !gameLocal.isClient ) {
+				gameLocal.scriptSystem.StartEntityFunction( this, va( "impulse_%d", impulse ) );
 			}
 			break;
 		}
@@ -2233,7 +2216,7 @@ void idPlayer::Think( void ) {
 			UpdateConditions();
 		}
 
-		if ( scriptObject.HasObject() ) {
+		if ( scriptClass ) {
 			// update player script
 			UpdateScript();
 
@@ -2329,13 +2312,11 @@ idPlayer::StartDeath
 */
 void idPlayer::StartDeath( void ) {
 	AI_DEAD = true;
-	if ( scriptObject.HasObject() ) {
-		if ( scriptObject.GetFunction( "Legs_Death" ) ) {
-			SetAnimState( ANIMCHANNEL_LEGS, "Legs_Death", 4 );
-		}
-		if ( scriptObject.GetFunction( "Torso_Death" ) ) {
-			SetAnimState( ANIMCHANNEL_TORSO, "Torso_Death", 4 );
-		}
+	if ( gameLocal.scriptSystem.HasEntityFunction( this, "Legs_Death" ) ) {
+		SetAnimState( ANIMCHANNEL_LEGS, "Legs_Death", 4 );
+	}
+	if ( gameLocal.scriptSystem.HasEntityFunction( this, "Torso_Death" ) ) {
+		SetAnimState( ANIMCHANNEL_TORSO, "Torso_Death", 4 );
 	}
 	SetWaitState( "" );
 
@@ -2889,7 +2870,7 @@ idPlayer::Event_GetButtons
 ==============
 */
 void idPlayer::Event_GetButtons( void ) {
-	idThread::ReturnInt( usercmd.buttons );
+	idScriptSystem::ReturnInt( usercmd.buttons );
 }
 
 /*
@@ -2899,7 +2880,7 @@ idPlayer::Event_GetMove
 */
 void idPlayer::Event_GetMove( void ) {
 	idVec3 move( usercmd.forwardmove, usercmd.rightmove, usercmd.upmove );
-	idThread::ReturnVector( move );
+	idScriptSystem::ReturnVector( move );
 }
 
 /*
@@ -2908,7 +2889,7 @@ idPlayer::Event_GetViewAngles
 ==============
 */
 void idPlayer::Event_GetViewAngles( void ) {
-	idThread::ReturnVector( idVec3( viewAngles[0], viewAngles[1], viewAngles[2] ) );
+	idScriptSystem::ReturnVector( idVec3( viewAngles[0], viewAngles[1], viewAngles[2] ) );
 }
 
 /*
@@ -2935,7 +2916,7 @@ idPlayer::Event_GetItemCount
 ==============
 */
 void idPlayer::Event_GetItemCount( const char *itemName ) {
-	idThread::ReturnInt( GetItemCount( itemName ) );
+	idScriptSystem::ReturnInt( GetItemCount( itemName ) );
 }
 
 /*
@@ -3082,7 +3063,7 @@ void idPlayer::ClientPredictionThink( void ) {
 		UpdateConditions();
 
 		// service animations
-		if ( scriptObject.HasObject() ) {
+		if ( scriptClass ) {
 			UpdateAnimState();
 			CheckBlink();
 		}

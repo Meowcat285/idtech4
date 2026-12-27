@@ -97,7 +97,6 @@ public:
 	virtual int					ButtonState( int key ) { return 0; }
 	virtual int					KeyState( int key ) { return 0; }
 	virtual bool				SetCallback( CallbackType cbt, FunctionPointer cb, void *userArg ) { return false; }
-	virtual bool				GetAdditionalFunction( FunctionType ft, FunctionPointer *out_fnptr, void **out_userArg );
 
 	void						SetQuiet( bool set ) { quiet = set; }
 
@@ -258,19 +257,6 @@ void idCommonMapCompiler::FatalError( const char *fmt, ... ) {
 	fflush( stdout );
 	fprintf( stderr, "ERROR: %s\n", msg );
 	Exit( 1 );
-}
-
-/*
-================
-idCommonMapCompiler::GetAdditionalFunction
-================
-*/
-bool idCommonMapCompiler::GetAdditionalFunction( FunctionType ft, FunctionPointer *out_fnptr, void **out_userArg ) {
-	*out_fnptr = NULL;
-	if ( out_userArg ) {
-		*out_userArg = NULL;
-	}
-	return false;
 }
 
 /*

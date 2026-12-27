@@ -805,10 +805,6 @@ set(src_game
 	game/anim/Anim.cpp
 	game/anim/Anim_Blend.cpp
 	game/anim/Anim_Testmodel.cpp
-	game/script/Script_Compiler.cpp
-	game/script/Script_Interpreter.cpp
-	game/script/Script_Program.cpp
-	game/script/Script_Thread.cpp
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
 	game/script/ScriptConsole.cpp
@@ -837,17 +833,6 @@ set(src_game
 )
 
 add_globbed_headers(src_game "game")
-
-set(src_debuggerServer
-	tools/debugger/DebuggerBreakpoint.h
-	tools/debugger/DebuggerBreakpoint.cpp
-	tools/debugger/DebuggerServer.h
-	tools/debugger/DebuggerServer.cpp
-	tools/debugger/DebuggerScript.h
-	tools/debugger/DebuggerScript.cpp
-	tools/debugger/DebuggerMessages.h
-	tools/debugger/debugger.cpp
-)
 
 set(src_core
 	${src_renderer}
@@ -959,13 +944,12 @@ if(CORE)
 		${src_sys_base}
 		${src_sys_core}
 		${src_imgui}
-		${src_debuggerServer}
 	)
 	
 	# the project that Visual Studio starts for debugging (instead of trying to launch ALL_BUILD ...)
 	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${DHEWM3BINARY})
 
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui} ${src_debuggerServer})
+	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui})
 
 	target_include_directories(${DHEWM3BINARY} PRIVATE "${CMAKE_SOURCE_DIR}/libs/imgui")
 
@@ -1004,10 +988,9 @@ if(DEDICATED)
 		${src_stub_openal}
 		${src_stub_gl}
 		${src_sys_base}
-		${src_debuggerServer}
 	)
 	
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_stub_openal} ${src_stub_gl} ${src_debuggerServer})
+	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_stub_openal} ${src_stub_gl})
 
 if(HARDLINK_GAME)
 	set_target_properties(${DHEWM3BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED")

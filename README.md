@@ -32,8 +32,8 @@ tools for _Doom Eternal_.
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates, runs and exports projects, see [its README](./neo/tools/launcher/README.md). There is no editor to open them in yet |
-| AngelScript for entities, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
-| AngelScript for actors and decls | in progress |
+| AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
+| AngelScript for decls | in progress |
 | Editor | a prototype that only shows the engine's view in a Qt window |
 | C++ code in projects | the engine loads a project's own library, but there are no tools for making one yet |
 | Asset browser and general decl editor | planned |

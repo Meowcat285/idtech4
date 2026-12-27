@@ -32,6 +32,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
+#include "Player.h"
+#include "ai/AI.h"
 #include "Game_local.h"
 #include "script/ScriptSystem.h"
 
@@ -44,7 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 // events that the C++ code keeps for itself have a name in brackets. Scripts can use these anyway.
-// Events without a name here are only for Doom scripts
+// Events without a name here are used by the generated classes in another way
 typedef struct {
 	const char *	event;
 	const char *	name;
@@ -56,10 +58,6 @@ static const eventName_t scriptEventNames[] = {
 	{ "<partblocked>",		"PartBlocked" },
 	{ "<reachedpos>",		"ReachedPos" },
 	{ "<reachedang>",		"ReachedAng" },
-	{ "wait",				NULL },
-	{ "waitFrame",			NULL },
-	{ "hasFunction",		NULL },
-	{ "callFunction",		NULL },
 	{ NULL,					NULL }
 };
 
@@ -371,6 +369,41 @@ static void GenerateEvents( const idTypeInfo *type, idStr &source ) {
 
 /*
 ================
+Script_GetBools
+================
+*/
+const scriptBool_t *Script_GetBools( const idTypeInfo *type ) {
+	if ( type->IsType( idPlayer::Type ) ) {
+		return idPlayer::scriptBools;
+	}
+	if ( type->IsType( idAI::Type ) ) {
+		return idAI::scriptBools;
+	}
+	return NULL;
+}
+
+/*
+================
+GenerateBools
+================
+*/
+static void GenerateBools( const idTypeInfo *type, idStr &source ) {
+	int i;
+
+	const scriptBool_t *bools = Script_GetBools( type );
+	if ( !bools || Script_GetBools( idClass::GetClass( type->superclass ) ) ) {
+		return;
+	}
+	for( i = 0; bools[ i ].name; i++ ) {
+		source += va( "\tbool %s {\n"
+					"\t\tget const { return __native::GetBool( __id, %d ); }\n"
+					"\t\tset { __native::SetBool( __id, %d, value ); }\n"
+					"\t}\n", bools[ i ].name, i, i );
+	}
+}
+
+/*
+================
 Script_GenerateClasses
 ================
 */
@@ -387,6 +420,8 @@ void Script_GenerateClasses( idStr &source ) {
 		"idPlayer@ GetLocalPlayer() { return cast<idPlayer>( __GetEntity( __native::GetLocalPlayer() ) ); }\n"
 		"idWorldspawn@ GetWorld() { return cast<idWorldspawn>( __GetEntity( __native::GetWorld() ) ); }\n"
 		"void Trigger( idEntity@ ent ) { __native::Trigger( __GetId( ent ) ); }\n"
+		"void SetSignal( idEntity@ ent, int signal, threadFunc_t@ function ) { __native::SetSignal( __GetId( ent ), signal, function ); }\n"
+		"void ClearSignal( idEntity@ ent, int signal ) { __native::ClearSignal( __GetId( ent ), signal ); }\n"
 		"void WaitFor( idEntity@ ent ) { __native::WaitFor( __GetId( ent ) ); }\n"
 		"void SetCamera( idEntity@ camera ) { __native::SetCamera( __GetId( camera ) ); }\n"
 		"trace_t TracePoint( const idVec3 &in start, const idVec3 &in end, int contentMask, idEntity@ passEntity = null ) {\n"
@@ -396,6 +431,9 @@ void Script_GenerateClasses( idStr &source ) {
 		"	return __native::TraceBounds( start, end, mins, maxs, contentMask, __GetId( passEntity ) );\n"
 		"}\n"
 		"idEntity@ GetTraceEntity( const trace_t &in trace ) { return __GetEntity( __native::GetTraceEntity( trace ) ); }\n"
+		"void Damage( idEntity@ target, idEntity@ inflictor, idEntity@ attacker, const idVec3 &in dir, const idStr &in damageDef, float scale = 1 ) {\n"
+		"	__native::Damage( __GetId( target ), __GetId( inflictor ), __GetId( attacker ), dir, damageDef, scale );\n"
+		"}\n"
 		"void RadiusDamage( const idVec3 &in origin, idEntity@ inflictor, idEntity@ attacker, idEntity@ ignore, const idStr &in damageDef, float power = 1 ) {\n"
 		"	__native::RadiusDamage( origin, __GetId( inflictor ), __GetId( attacker ), __GetId( ignore ), damageDef, power );\n"
 		"}\n"
@@ -426,6 +464,12 @@ void Script_GenerateClasses( idStr &source ) {
 		} else {
 			source += va( "class %s : %s {\n", type->classname, type->superclass );
 		}
+		if ( type == &idAI::Type ) {
+			source +=
+				"	void WaitAction( const idStr &in action ) { SetWaitState( action ); while( IsWaitingForAction() ) { WaitFrame(); } }\n"
+				"	void WaitMove() { while( !IsMoveDone() ) { WaitFrame(); } }\n";
+		}
+		GenerateBools( type, source );
 		GenerateEvents( type, source );
 		source += "}\n\n";
 	}

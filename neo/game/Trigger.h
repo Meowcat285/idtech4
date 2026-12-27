@@ -49,13 +49,7 @@ public:
 
 	static void			DrawDebugInfo( void );
 
-						idTrigger();
 	void				Spawn( void );
-
-	const function_t *	GetScriptFunction( void ) const;
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Enable( void );
 	virtual void		Disable( void );
@@ -65,8 +59,6 @@ protected:
 
 	void				Event_Enable( void );
 	void				Event_Disable( void );
-
-	const function_t *	scriptFunction;
 };
 
 

@@ -59,6 +59,7 @@ class asIScriptModule;
 class asIScriptObject;
 class asITypeInfo;
 struct asSMessageInfo;
+struct scriptBool_s;
 
 class idEntity;
 class idEventDef;
@@ -84,7 +85,34 @@ typedef struct scriptMessage_s {
 	idStr					text;
 } scriptMessage_t;
 
-// receives what an event returns while it is in scope, see idThread::ReturnFloat etc.
+//
+// Signals
+// make sure to change script/Constants.as if you add any, or change their order
+//
+typedef enum {
+	SIG_TOUCH,				// object was touched
+	SIG_USE,				// object was used
+	SIG_TRIGGER,			// object was activated
+	SIG_REMOVED,			// object was removed from the game
+	SIG_DAMAGE,				// object was damaged
+	SIG_BLOCKED,			// object was blocked
+
+	SIG_MOVER_POS1,			// mover at position 1 (door closed)
+	SIG_MOVER_POS2,			// mover at position 2 (door open)
+	SIG_MOVER_1TO2,			// mover changing from position 1 to 2
+	SIG_MOVER_2TO1,			// mover changing from position 2 to 1
+
+	NUM_SIGNALS
+} signalNum_t;
+
+// function that runs when something happens to an entity
+typedef struct scriptSignal_s {
+	int						entityId;			// spawn id
+	int						signalnum;
+	asIScriptFunction *		function;
+} scriptSignal_t;
+
+// receives what an event returns while it is in scope, see idScriptSystem::ReturnFloat etc.
 class idScriptEventReturn {
 public:
 	float					floatValue;
@@ -146,19 +174,44 @@ public:
 	const idScriptClass *	FindClass( const char *name ) const;
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );
 	void					DetachEntity( idEntity *ent );
+							// starts again with a new script object, for players that respawn
+	void					ResetEntity( idEntity *ent );
 	void					ThinkEntity( idEntity *ent );
 	bool					ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t *data );
 
 							// functions that maps and GUIs call by name. These are functions of the script
 							// class that the worldspawn has, or global ones. They run as a new thread
 	bool					HasFunction( const char *name ) const;
-	bool					StartFunction( const char *name );
+							// the function runs with the other threads, or right now until it waits for something.
+							// Returns false if there is no such function
+	bool					StartFunction( const char *name, bool now = false );
 
 							// functions without parameters of the script class of an entity
-	bool					StartEntityFunction( idEntity *ent, const char *name );
+	bool					HasEntityFunction( const idEntity *ent, const char *name ) const;
+	bool					StartEntityFunction( idEntity *ent, const char *name, bool now = false );
+							// for states of actors. The thread only runs when RunThread is called. Returns
+							// the number of the thread, or 0 if there is no such function
+	int						StartState( idEntity *ent, const char *name );
 
+							// returns false if the thread has ended or still waits for something
+	bool					RunThread( int threadNum );
+	void					KillThread( int threadNum );
 	int						CurrentThreadNum( void ) const;
 	void					ObjectMoveDone( int threadNum, idEntity *ent );
+
+							// functions that run when something happens to an entity
+	void					SetSignal( idEntity *ent, signalNum_t signalnum, asIScriptFunction *function );
+	void					ClearSignal( idEntity *ent, signalNum_t signalnum );
+	void					ClearSignals( idEntity *ent );
+	bool					HasSignal( const idEntity *ent, signalNum_t signalnum ) const;
+	void					Signal( idEntity *ent, signalNum_t signalnum );
+
+							// what an event of an entity returns to the caller
+	static void				ReturnString( const char *text );
+	static void				ReturnFloat( float value );
+	static void				ReturnInt( int value );
+	static void				ReturnVector( const idVec3 &vec );
+	static void				ReturnEntity( const idEntity *ent );
 
 							// for console commands of scripts
 	void					CallCommand( asIScriptFunction *function, const idCmdArgs &args );
@@ -184,10 +237,12 @@ public:
 	idEntity *				GetEntity( asIScriptObject *instance ) const;
 
 	int						StartThread( asIScriptFunction *function, asIScriptObject *object, const char *name );
+							// the function can be one that belongs to an object
+	int						StartThread( asIScriptFunction *function );
 	idScriptThread *		GetThread( int threadNum ) const;
 							// returns NULL if the running function isn't a thread, so that it can't wait
 	idScriptThread *		GetWaitingThread( void ) const;
-	void					KillThread( int threadNum );
+	const idList<scriptSignal_t> &GetSignals( void ) const { return signals; }
 
 private:
 	typedef struct scriptFile_s {
@@ -213,6 +268,7 @@ private:
 	idList<idScriptThread *> threads;
 	idScriptThread *		currentThread;
 	int						threadCount;
+	idList<scriptSignal_t>	signals;
 	unsigned int			nextFileCheck;		// real time
 
 	void					FindFiles( idList<scriptFile_t> &list ) const;
@@ -229,6 +285,8 @@ private:
 	asIScriptObject *		CreateInstance( idEntity *ent, asITypeInfo *type );
 	bool					CallFunction( asIScriptFunction *function, asIScriptObject *object );
 	void					FreeThreads( void );
+	void					FreeSignals( void );
+	void					ExecuteThread( idScriptThread *thread );
 	void					ReportError( asIScriptContext *context, const char *text );
 
 	static void				MessageCallback( const asSMessageInfo *msg, void *param );
@@ -245,6 +303,8 @@ idStr						Script_GetEventDeclaration( const idEventDef *ev );
 bool						Script_EventReturnsBool( const idEventDef *ev );
 void						Script_RegisterEvents( asIScriptEngine *engine );
 void						Script_GenerateClasses( idStr &source );
+							// the list ends with an entry without a name. Returns NULL for classes that have none
+const scriptBool_s *		Script_GetBools( const idTypeInfo *type );
 
 // ScriptApi.cpp
 

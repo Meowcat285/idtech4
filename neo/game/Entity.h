@@ -34,7 +34,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "physics/Physics_Static.h"
 #include "physics/Physics.h"
-#include "script/Script_Program.h"
 #include "gamesys/Class.h"
 #include "gamesys/Event.h"
 #include "Game_local.h"
@@ -68,6 +67,7 @@ extern const idEventDef EV_SetSkin;
 extern const idEventDef EV_StartSoundShader;
 extern const idEventDef EV_StopSound;
 extern const idEventDef EV_CacheSoundShader;
+extern const idEventDef EV_SetCallback;
 
 // Think flags
 enum {
@@ -79,41 +79,6 @@ enum {
 	TH_UPDATEPARTICLES		= 16,
 	TH_SCRIPT				= 32		// run Think() of the script class each frame
 };
-
-//
-// Signals
-// make sure to change script/engine_defs.script if you add any, or change their order
-//
-typedef enum {
-	SIG_TOUCH,				// object was touched
-	SIG_USE,				// object was used
-	SIG_TRIGGER,			// object was activated
-	SIG_REMOVED,			// object was removed from the game
-	SIG_DAMAGE,				// object was damaged
-	SIG_BLOCKED,			// object was blocked
-
-	SIG_MOVER_POS1,			// mover at position 1 (door closed)
-	SIG_MOVER_POS2,			// mover at position 2 (door open)
-	SIG_MOVER_1TO2,			// mover changing from position 1 to 2
-	SIG_MOVER_2TO1,			// mover changing from position 2 to 1
-
-	NUM_SIGNALS
-} signalNum_t;
-
-// FIXME: At some point we may want to just limit it to one thread per signal, but
-// for now, I'm allowing multiple threads.  We should reevaluate this later in the project
-#define MAX_SIGNAL_THREADS 16		// probably overkill, but idList uses a granularity of 16
-
-struct signal_t {
-	int					threadnum;
-	const function_t	*function;
-};
-
-class signalList_t {
-public:
-	idList<signal_t> signal[ NUM_SIGNALS ];
-};
-
 
 class asIScriptObject;
 class idScriptClass;
@@ -134,7 +99,6 @@ public:
 
 	idStr					name;					// name of entity
 	idDict					spawnArgs;				// key/value pairs used to spawn and initialize entity
-	idScriptObject			scriptObject;			// contains all script defined data for this entity
 	const idScriptClass *	scriptClass;			// AngelScript class from the spawnclass, or NULL
 	asIScriptObject *		scriptInstance;			// NULL until a script uses the entity, if it has no scriptClass
 
@@ -321,15 +285,8 @@ public:
 	virtual void			Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
 
 	// scripting
-	virtual bool			ShouldConstructScriptObjectAtSpawn( void ) const;
-	virtual idThread *		ConstructScriptObject( void );
-	virtual void			DeconstructScriptObject( void );
-	void					SetSignal( signalNum_t signalnum, idThread *thread, const function_t *function );
-	void					ClearSignal( idThread *thread, signalNum_t signalnum );
-	void					ClearSignalThread( signalNum_t signalnum, idThread *thread );
 	bool					HasSignal( signalNum_t signalnum ) const;
 	void					Signal( signalNum_t signalnum );
-	void					SignalEvent( idThread *thread, signalNum_t signalnum );
 
 	// gui
 	void					TriggerGuis( void );
@@ -388,7 +345,6 @@ private:
 	int						numPVSAreas;						// number of renderer areas the entity covers
 	int						PVSAreas[MAX_PVS_AREAS];			// numbers of the renderer areas the entity covers
 
-	signalList_t *			signals;
 
 	int						mpGUIState;							// local cache to avoid systematic SetStateInt
 
@@ -470,12 +426,15 @@ private:
 	void					Event_DistanceTo( idEntity *ent );
 	void					Event_DistanceToPoint( const idVec3 &point );
 	void					Event_StartFx( const char *fx );
-	void					Event_WaitFrame( void );
-	void					Event_Wait( float time );
-	void					Event_HasFunction( const char *name );
-	void					Event_CallFunction( const char *name );
 	void					Event_SetNeverDormant( int enable );
 };
+
+// bool of an entity class that scripts can use like one of their own. This has to come after idEntity,
+// because the size of pointers to members depends on the class with some compilers
+typedef struct scriptBool_s {
+	const char *			name;
+	bool idEntity::*		member;
+} scriptBool_t;
 
 /*
 ===============================================================================

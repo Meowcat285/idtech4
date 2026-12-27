@@ -87,7 +87,8 @@ If you have questions concerning this license or the applicable additional terms
 // 16: Doom v1.1
 // 17: Doom v1.2 / D3XP. Can still read old v16 with defaults for new data
 // 18: dhewm3 with CstDoom3 anchored window support - can still read v16 and v17, unless gamedata changed
-#define SAVEGAME_VERSION				18
+// 19: GUI windows with anchorx and anchory instead of cstAnchor - older ones can't be read
+#define SAVEGAME_VERSION				19
 
 // <= Doom v1.1: 1. no DS_VERSION token ( default )
 // Doom v1.2: 2

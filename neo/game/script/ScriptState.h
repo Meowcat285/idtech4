@@ -117,7 +117,7 @@ class idScriptStateWriter {
 public:
 							idScriptStateWriter( asIScriptModule *module, idScriptStateBuffer *file );
 
-	void					Write( const idList<idScriptThread *> &threads );
+	void					Write( const idList<idScriptThread *> &threads, const idList<scriptSignal_t> &signals );
 
 private:
 	asIScriptModule *		module;
@@ -144,9 +144,9 @@ public:
 							idScriptStateReader( asIScriptModule *module, idScriptStateBuffer *file );
 							~idScriptStateReader( void );
 
-							// the threads are added to the list. Think functions run again if they were stopped
+							// the threads and signals are added to the lists. Think functions run again if they were stopped
 							// by an error when the scripts are reloaded
-	void					Read( idList<idScriptThread *> &threads, bool reload );
+	void					Read( idList<idScriptThread *> &threads, idList<scriptSignal_t> &signals, bool reload );
 
 private:
 	asIScriptModule *		module;

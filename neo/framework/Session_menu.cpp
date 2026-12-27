@@ -1216,7 +1216,7 @@ const char* idSessionLocal::MessageBox( msgBoxType_t type, const char *message, 
 	msgFireBack[ 1 ] = fire_no ? fire_no : "";
 	guiMsgRestore = guiActive;
 	guiActive = guiMsg;
-	guiMsg->SetCursor( 325, 290 );
+	guiMsg->SetCursor( renderSystem->GetVirtualWidth() * 0.5f + 5.0f, renderSystem->GetVirtualHeight() * 0.5f + 50.0f );
 	guiActive->Activate( true, com_frameTime );
 	msgRunning = true;
 	msgRetIndex = -1;

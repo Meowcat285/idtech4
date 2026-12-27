@@ -6,6 +6,7 @@ windowDef Desktop {
 
 	windowDef Label {
 		rect		60, 390, 520, 30
+		anchory		bottom
 		text		"Loading"
 		textscale	0.35
 		forecolor	0.8, 0.85, 0.9, 1
@@ -13,11 +14,13 @@ windowDef Desktop {
 
 	windowDef Back {
 		rect		60, 430, 520, 4
+		anchory		bottom
 		backcolor	0.2, 0.22, 0.26, 1
 	}
 
 	windowDef Bar {
 		rect		60, 430, "520 * gui::map_loading", 4
+		anchory		bottom
 		backcolor	1, 0.7, 0.3, 1
 	}
 }

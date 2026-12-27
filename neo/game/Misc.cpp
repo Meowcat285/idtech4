@@ -35,7 +35,6 @@ Various utility objects and functions.
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "ai/AI.h"
 #include "Player.h"
 #include "Camera.h"
@@ -413,7 +412,7 @@ void idPathCorner::Event_RandomPath( void ) {
 	idPathCorner *path;
 
 	path = RandomPath( this, NULL );
-	idThread::ReturnEntity( path );
+	idScriptSystem::ReturnEntity( path );
 }
 
 /*

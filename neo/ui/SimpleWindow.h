@@ -72,6 +72,8 @@ protected:
 	idRectangle		clientRect;			// client area
 	idRectangle		textRect;
 	idVec2			origin;
+	rectAnchor_t	anchorX;
+	rectAnchor_t	anchorY;
 	int				fontNum;
 	float			matScalex;
 	float			matScaley;
@@ -98,13 +100,6 @@ protected:
 	idWindow *		mParent;
 
 	idWinBool	hideCursor;
-
-	//#modified-fva; BEGIN
-	idWinInt	cstAnchor;
-	idWinInt	cstAnchorTo;		// for anchor transitions
-	idWinFloat	cstAnchorFactor;	// for anchor transitions
-	bool		cstNoClipBackground;
-	//#modified-fva; END
 };
 
 #endif /* !__SIMPLEWIN_H__ */

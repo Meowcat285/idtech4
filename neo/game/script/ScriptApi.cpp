@@ -38,7 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 #include "WorldSpawn.h"
 #include "Game_local.h"
-#include "script/Script_Thread.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptThread.h"
 #include "script/ScriptWrapper.h"
@@ -460,15 +459,33 @@ NeedThread
 static idScriptThread *NeedThread( void ) {
 	idScriptThread *thread = gameLocal.scriptSystem.GetWaitingThread();
 	if ( !thread ) {
-		throw idScriptException( "this function can't wait. Only Main() and functions that are started with StartThread() can" );
+		throw idScriptException( "this function can't wait. Only Main(), states and functions that are started with StartThread() can" );
 	}
 	return thread;
 }
 
 static void		Api_Wait( float time ) { NeedThread()->WaitMS( SEC2MS( time ) ); }
-static void		Api_WaitFrame( void ) { NeedThread()->WaitMS( 0 ); }
+static void		Api_WaitFrame( void ) { NeedThread()->WaitMS( 1 ); }
 static void		Api_WaitForThread( int num ) { NeedThread()->WaitForThread( num ); }
 static void		Api_KillThread( int num ) { gameLocal.scriptSystem.KillThread( num ); }
+
+/*
+================
+GetThreadFunction
+
+Returns the function that was passed as a threadFunc_t
+================
+*/
+static asIScriptFunction *GetThreadFunction( asIScriptGeneric *gen, int parm ) {
+	asIScriptFunction *function = static_cast<asIScriptFunction *>( gen->GetArgAddress( parm ) );
+	if ( !function ) {
+		throw idScriptException( "needs a function, but got null" );
+	}
+	if ( function->GetFuncType() == asFUNC_DELEGATE && !( function->GetDelegateObjectType()->GetFlags() & asOBJ_SCRIPT_OBJECT ) ) {
+		throw idScriptException( "only functions of script classes can be threads" );
+	}
+	return function;
+}
 
 /*
 ================
@@ -476,21 +493,7 @@ Api_StartThread
 ================
 */
 static void Api_StartThread( asIScriptGeneric *gen ) {
-	asIScriptFunction *function = static_cast<asIScriptFunction *>( gen->GetArgAddress( 0 ) );
-	if ( !function ) {
-		throw idScriptException( "StartThread needs a function, but got null" );
-	}
-
-	asIScriptObject *	object = NULL;
-	asIScriptFunction *	target = function;
-	if ( function->GetFuncType() == asFUNC_DELEGATE ) {
-		target = function->GetDelegateFunction();
-		if ( !( function->GetDelegateObjectType()->GetFlags() & asOBJ_SCRIPT_OBJECT ) ) {
-			throw idScriptException( "only functions of script classes can be threads" );
-		}
-		object = static_cast<asIScriptObject *>( function->GetDelegateObject() );
-	}
-	gen->SetReturnDWord( gameLocal.scriptSystem.StartThread( target, object, target->GetName() ) );
+	gen->SetReturnDWord( gameLocal.scriptSystem.StartThread( GetThreadFunction( gen, 0 ) ) );
 }
 
 /*
@@ -560,6 +563,43 @@ static void Native_Trigger( int id ) {
 
 /*
 ================
+NeedSignal
+================
+*/
+static signalNum_t NeedSignal( int signalnum ) {
+	if ( signalnum < 0 || signalnum >= NUM_SIGNALS ) {
+		throw idScriptException( va( "signal %d is out of range", signalnum ) );
+	}
+	return static_cast<signalNum_t>( signalnum );
+}
+
+/*
+================
+Native_SetSignal
+================
+*/
+static void Native_SetSignal( asIScriptGeneric *gen ) {
+	const signalNum_t signalnum = NeedSignal( gen->GetArgDWord( 1 ) );
+	gameLocal.scriptSystem.SetSignal( NeedEntity( gen->GetArgDWord( 0 ) ), signalnum, GetThreadFunction( gen, 2 ) );
+}
+
+static void		Native_ClearSignal( int id, int signalnum ) { gameLocal.scriptSystem.ClearSignal( NeedEntity( id ), NeedSignal( signalnum ) ); }
+
+/*
+================
+GetBool
+================
+*/
+static bool &GetBool( int id, int index ) {
+	idEntity *ent = NeedEntity( id );
+	return ent->*( Script_GetBools( ent->GetType() )[ index ].member );
+}
+
+static bool		Native_GetBool( int id, int index ) { return GetBool( id, index ); }
+static void		Native_SetBool( int id, int index, bool value ) { GetBool( id, index ) = value; }
+
+/*
+================
 Native_WaitFor
 
 Entities that are moving or playing something call ObjectMoveDone when they are done
@@ -570,8 +610,8 @@ static void Native_WaitFor( int id ) {
 	idEntity *ent = NeedEntity( id );
 
 	idScriptEventReturn result;
-	if ( ent->RespondsTo( EV_Thread_SetCallback ) ) {
-		ent->ProcessEvent( &EV_Thread_SetCallback );
+	if ( ent->RespondsTo( EV_SetCallback ) ) {
+		ent->ProcessEvent( &EV_SetCallback );
 	}
 	if ( result.intValue ) {
 		thread->WaitForEntity( ent );
@@ -620,6 +660,15 @@ Native_GetTraceEntity
 */
 static int Native_GetTraceEntity( const trace_t &trace ) {
 	return trace.fraction < 1.0f || trace.c.entityNum != ENTITYNUM_NONE ? Script_IdForEntity( gameLocal.GetTraceEntity( trace ) ) : 0;
+}
+
+/*
+================
+Native_Damage
+================
+*/
+static void Native_Damage( int target, int inflictor, int attacker, const idVec3 &dir, const idStr &damageDef, float scale ) {
+	NeedEntity( target )->Damage( Script_EntityForId( inflictor ), Script_EntityForId( attacker ), dir, damageDef, scale, INVALID_JOINT );
 }
 
 /*
@@ -691,6 +740,10 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "void DebugText( const idStr &in text, const idVec3 &in origin, float scale, const idVec3 &in color, float seconds = 0 )", Api_DebugText );
 
 	engine->SetDefaultNamespace( "__native" );
+	Script_CheckResult( engine->RegisterGlobalFunction( "void SetSignal( int id, int signal, threadFunc_t @+function )", asFUNCTION( Native_SetSignal ), asCALL_GENERIC ), "SetSignal" );
+	FUNCTION( "void ClearSignal( int id, int signal )", Native_ClearSignal );
+	FUNCTION( "bool GetBool( int id, int index )", Native_GetBool );
+	FUNCTION( "void SetBool( int id, int index, bool value )", Native_SetBool );
 	Script_CheckResult( engine->RegisterGlobalFunction( "void GetInstance( int id, ?&out instance )", asFUNCTION( Native_GetInstance ), asCALL_GENERIC ), "GetInstance" );
 	FUNCTION( "bool IsValid( int id )", Native_IsValid );
 	FUNCTION( "int GetHealth( int id )", Native_GetHealth );
@@ -705,6 +758,7 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "trace_t TracePoint( const idVec3 &in start, const idVec3 &in end, int contentMask, int passEntity )", Native_TracePoint );
 	FUNCTION( "trace_t TraceBounds( const idVec3 &in start, const idVec3 &in end, const idVec3 &in mins, const idVec3 &in maxs, int contentMask, int passEntity )", Native_TraceBounds );
 	FUNCTION( "int GetTraceEntity( const trace_t &in trace )", Native_GetTraceEntity );
+	FUNCTION( "void Damage( int target, int inflictor, int attacker, const idVec3 &in dir, const idStr &in damageDef, float scale )", Native_Damage );
 	FUNCTION( "void RadiusDamage( const idVec3 &in origin, int inflictor, int attacker, int ignore, const idStr &in damageDef, float power )", Native_RadiusDamage );
 	engine->SetDefaultNamespace( "" );
 }

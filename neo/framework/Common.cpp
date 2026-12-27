@@ -52,7 +52,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h" // to get swapinterval and refreshrate
 #include "tools/compilers/compiler_public.h"
 #include "aas/AASFileManager.h"
-#include "tools/edit_public.h"
 
 #include "sys/sys_imgui.h"
 
@@ -106,9 +105,6 @@ idCVar com_timescale( "timescale", "1", CVAR_SYSTEM | CVAR_FLOAT, "scales the ti
 idCVar com_makingBuild( "com_makingBuild", "0", CVAR_BOOL | CVAR_SYSTEM, "1 when making a build" );
 idCVar com_updateLoadSize( "com_updateLoadSize", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_NOCHEAT, "update the load size after loading a map" );
 
-idCVar com_enableDebuggerServer( "com_enableDebuggerServer", "0", CVAR_BOOL | CVAR_SYSTEM, "toggle debugger server and try to connect to com_dbgClientAdr" );
-idCVar com_dbgClientAdr( "com_dbgClientAdr", "localhost", CVAR_SYSTEM | CVAR_ARCHIVE, "debuggerApp client address" );
-idCVar com_dbgServerAdr( "com_dbgServerAdr", "localhost", CVAR_SYSTEM | CVAR_ARCHIVE, "debugger server address" );
 
 idCVar com_product_lang_ext( "com_product_lang_ext", "1", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE, "Extension to use when creating language files." );
 
@@ -132,7 +128,6 @@ volatile int	com_ticNumber;			// 60 hz tics
 int				com_editors;			// currently opened editor(s)
 bool			com_editorActive;		//  true if an editor has focus
 
-bool			com_debuggerSupported;	// only set to true when the updateDebugger function is set. see GetAdditionalFunction()
 
 #ifdef __DOOM_DLL__
 idGame *		game = NULL;
@@ -191,7 +186,6 @@ public:
 	// *out_fnptr will be the function (you'll have to cast it probably)
 	// *out_userArg will be an argument you have to pass to the function, if appropriate (else NULL)
 	// NOTE: this doesn't do anything yet, but allows to add ugly mod-specific hacks without breaking the Game interface
-	virtual bool				GetAdditionalFunction(idCommon::FunctionType ft, idCommon::FunctionPointer* out_fnptr, void** out_userArg);
 
 	// DG end
 
@@ -320,7 +314,6 @@ idCommonLocal::idCommonLocal( void ) {
 	com_fullyInitialized = false;
 	com_refreshOnPrint = false;
 	com_errorEntered = 0;
-	com_debuggerSupported = false;
 
 	strcpy( errorMessage, "" );
 
@@ -428,17 +421,7 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 	// remove any color codes
 	idStr::RemoveColors( msg );
 
-	if ( com_enableDebuggerServer.GetBool( ) ) 	{
-		// print to script debugger server
-		if ( com_editors & EDITOR_DEBUGGER )
-			DebuggerServerPrint( msg );
-		else
-			// only echo to dedicated console and early console when debugger is not running so no 
-			// deadlocks occur if engine functions called from the debuggerthread trace stuff..
-			Sys_Printf( "%s", msg );
-	} else {
-		Sys_Printf( "%s", msg );
-	}
+	Sys_Printf( "%s", msg );
 
 	// don't trigger any updates if we are in the process of doing a fatal error
 	if ( com_errorEntered != ERP_FATAL ) {
@@ -694,16 +677,9 @@ void idCommonLocal::Error( const char *fmt, ... ) {
 	// add the message to the error list
 	errorList.AddUnique( errorMessage );
 
-	// Dont shut down the session for the debugger
-	if ( !( com_editors & EDITOR_DEBUGGER ) ) {
-		session->Stop();
-	}
+	session->Stop();
 
 	if ( code == ERP_DISCONNECT ) {
-		com_errorEntered = 0;
-		throw idException( errorMessage );
-	// The debugger doesnt want thing to com_error so it handles exceptions instead
-	} else if( com_editors & EDITOR_DEBUGGER ) {
 		com_errorEntered = 0;
 		throw idException( errorMessage );
 	} else if ( code == ERP_DROP ) {
@@ -2159,8 +2135,8 @@ void Com_Help_f( const idCmdArgs &args ) {
 	common->Printf( "  si_name          - server name (change requires a restart to see)\n" );
 	common->Printf( "  si_gametype      - type of game.\n" );
 	common->Printf( "  si_pure          - pure server.\n" );
-	common->Printf( "  g_mapCycle       - name of .scriptcfg file for cycling maps.\n" );
-	common->Printf( "See mapcycle.scriptcfg for an example of a mapcyle script.\n\n" );
+	common->Printf( "  g_mapCycle       - name of the script function that chooses the next map.\n" );
+	common->Printf( "\n" );
 }
 
 /*
@@ -2241,9 +2217,29 @@ void idCommonLocal::PrintLoadingMessage( const char *msg ) {
 		return;
 	}
 	renderSystem->BeginFrame( renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
-	renderSystem->DrawStretchPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0, 1, 1, declManager->FindMaterial( "splashScreen" ) );
+
+	const float screenWidth = renderSystem->GetVirtualWidth();
+	const float screenHeight = renderSystem->GetVirtualHeight();
+	renderSystem->SetColor( colorBlack );
+	renderSystem->DrawStretchPic( 0, 0, screenWidth, screenHeight, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
+
+	// show all of the picture without stretching it
+	const idMaterial *splash = declManager->FindMaterial( "splashScreen" );
+	float width = splash->GetImageWidth();
+	float height = splash->GetImageHeight();
+	if ( width > 0.0f && height > 0.0f ) {
+		const float scale = Min( screenWidth / width, screenHeight / height );
+		width *= scale;
+		height *= scale;
+	} else {
+		width = screenWidth;
+		height = screenHeight;
+	}
+	renderSystem->SetColor( colorWhite );
+	renderSystem->DrawStretchPic( ( screenWidth - width ) * 0.5f, ( screenHeight - height ) * 0.5f, width, height, 0, 0, 1, 1, splash );
+
 	int len = strlen( msg );
-	renderSystem->DrawSmallStringExt( ( 640 - len * SMALLCHAR_WIDTH ) / 2, 410, msg, idVec4( 0.0f, 0.81f, 0.94f, 1.0f ), true, declManager->FindMaterial( "textures/bigchars" ) );
+	renderSystem->DrawSmallStringExt( ( screenWidth - len * SMALLCHAR_WIDTH ) * 0.5f, screenHeight - 70, msg, idVec4( 0.0f, 0.81f, 0.94f, 1.0f ), true, declManager->FindMaterial( "textures/bigchars" ) );
 	renderSystem->EndFrame( NULL, NULL );
 }
 
@@ -2278,14 +2274,6 @@ void idCommonLocal::Frame( void ) {
 		// change SIMD implementation if required
 		if ( com_forceGenericSIMD.IsModified() ) {
 			InitSIMD();
-		}
-
-		if ( com_enableDebuggerServer.IsModified() ) {
-			if ( com_enableDebuggerServer.GetBool() ) {
-				DebuggerServerInit();
-			} else {
-				DebuggerServerShutdown();
-			}
 		}
 
 		eventLoop->RunEventLoop();
@@ -2559,7 +2547,6 @@ void idCommonLocal::UnloadGameDLL( void ) {
 
 #endif
 
-	com_debuggerSupported = false; // HvG: Reset debugger availability.
 	gameCallbacks.Reset(); // DG: these callbacks are invalid now because DLL has been unloaded
 }
 
@@ -3057,10 +3044,6 @@ void idCommonLocal::InitGame( void ) {
 	// load the game dll
 	LoadGameDLL();
 
-	// startup the script debugger
-	if ( com_enableDebuggerServer.GetBool( ) )
-		DebuggerServerInit( );
-
 	PrintLoadingMessage( common->GetLanguageDict()->GetString( "#str_04351" ) );
 
 	// init the session
@@ -3095,10 +3078,6 @@ void idCommonLocal::ShutdownGame( bool reloading ) {
 	if ( sw ) {
 		sw->StopAllSounds();
 	}
-
-	// shutdown the script debugger
-	if ( com_enableDebuggerServer.GetBool() )	
-		DebuggerServerShutdown();
 
 	idAsyncNetwork::client.Shutdown();
 
@@ -3157,44 +3136,6 @@ bool idCommonLocal::SetCallback(idCommon::CallbackType cbt, idCommon::FunctionPo
 
 		default:
 			Warning("Called idCommon::SetCallback() with unknown CallbackType %d!\n", cbt);
-			return false;
-	}
-}
-
-static bool updateDebugger( idInterpreter *interpreter, idProgram *program, int instructionPointer )
-{
-	if (com_editors & EDITOR_DEBUGGER) 
-	{
-		DebuggerServerCheckBreakpoint( interpreter, program, instructionPointer );
-		return true;
-	}
-	return false;
-}
-
-// returns true if that function is available in this version of dhewm3
-// *out_fnptr will be the function (you'll have to cast it probably)
-// *out_userArg will be an argument you have to pass to the function, if appropriate (else NULL)
-bool idCommonLocal::GetAdditionalFunction(idCommon::FunctionType ft, idCommon::FunctionPointer* out_fnptr, void** out_userArg)
-{
-	if(out_userArg != NULL)
-		*out_userArg = NULL;
-
-	if(out_fnptr == NULL)
-	{
-		Warning("Called idCommon::GetAdditionalFunction() with out_fnptr == NULL!\n");
-		return false;
-	}
-
-	switch(ft)
-	{
-		case idCommon::FT_UpdateDebugger:
-			*out_fnptr = (idCommon::FunctionPointer)updateDebugger;
-			com_debuggerSupported = true;
-			return true;
-
-		default:
-			*out_fnptr = NULL;
-			Warning("Called idCommon::SetCallback() with unknown FunctionType %d!\n", ft);
 			return false;
 	}
 }

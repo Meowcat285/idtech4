@@ -27,7 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-// Implementation details for idCommon::SetCallback() and idCommon::GetAdditionalFunction()
+// Implementation details for idCommon::SetCallback()
 // Needed in different parts of the Engine (that are supposed to call the callbacks)
 // but *not* part of the Game API exported to Game DLLs.
 // Common.h (above idCommon::SetCallback()) has a lengthy explanation of what all this is good for..

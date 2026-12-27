@@ -271,9 +271,9 @@ void idGuiModel::EmitFullScreen( void ) {
 
 	viewDef->floatTime = tr.frameShaderTime;
 
-	// qglOrtho( 0, 640, 480, 0, 0, 1 );		// always assume 640x480 virtual coordinates
-	viewDef->projectionMatrix[0] = 2.0f / 640.0f;
-	viewDef->projectionMatrix[5] = -2.0f / 480.0f;
+	// qglOrtho( 0, GetVirtualWidth(), GetVirtualHeight(), 0, 0, 1 );
+	viewDef->projectionMatrix[0] = 2.0f / tr.GetVirtualWidth();
+	viewDef->projectionMatrix[5] = -2.0f / tr.GetVirtualHeight();
 	viewDef->projectionMatrix[10] = -2.0f / 1.0f;
 	viewDef->projectionMatrix[12] = -1.0f;
 	viewDef->projectionMatrix[13] = 1.0f;
@@ -364,7 +364,7 @@ DrawStretchPic
 =============
 */
 void idGuiModel::DrawStretchPic( const idDrawVert *dverts, const glIndex_t *dindexes, int vertCount, int indexCount, const idMaterial *hShader,
-									   bool clip, float min_x, float min_y, float max_x, float max_y ) {
+									   bool clip ) {
 	if ( !glConfig.isInitialized ) {
 		return;
 	}
@@ -385,6 +385,10 @@ void idGuiModel::DrawStretchPic( const idDrawVert *dverts, const glIndex_t *dind
 
 	if ( clip ) {
 		int i, j;
+		const float min_x = 0.0f;
+		const float min_y = 0.0f;
+		const float max_x = tr.GetVirtualWidth();
+		const float max_y = tr.GetVirtualHeight();
 
 		// FIXME:	this is grim stuff, and should be rewritten if we have any significant
 		//			number of guis asking for clipping
@@ -460,7 +464,7 @@ void idGuiModel::DrawStretchPic( const idDrawVert *dverts, const glIndex_t *dind
 =============
 DrawStretchPic
 
-x/y/w/h are in the 0,0 to 640,480 range
+x/y/w/h are in the 0,0 to GetVirtualWidth(),GetVirtualHeight() range
 =============
 */
 void idGuiModel::DrawStretchPic( float x, float y, float w, float h, float s1, float t1, float s2, float t2, const idMaterial *hShader ) {
@@ -474,6 +478,9 @@ void idGuiModel::DrawStretchPic( float x, float y, float w, float h, float s1, f
 		return;
 	}
 
+	const float maxX = tr.GetVirtualWidth();
+	const float maxY = tr.GetVirtualHeight();
+
 	// clip to edges, because the pic may be going into a guiShader
 	// instead of full screen
 	if ( x < 0 ) {
@@ -486,13 +493,13 @@ void idGuiModel::DrawStretchPic( float x, float y, float w, float h, float s1, f
 		h += y;
 		y = 0;
 	}
-	if ( x + w > 640 ) {
-		s2 -= ( s2 - s1 ) * ( x + w - 640 ) / w;
-		w = 640 - x;
+	if ( x + w > maxX ) {
+		s2 -= ( s2 - s1 ) * ( x + w - maxX ) / w;
+		w = maxX - x;
 	}
-	if ( y + h > 480 ) {
-		t2 -= ( t2 - t1 ) * ( y + h - 480 ) / h;
-		h = 480 - y;
+	if ( y + h > maxY ) {
+		t2 -= ( t2 - t1 ) * ( y + h - maxY ) / h;
+		h = maxY - y;
 	}
 
 	if ( w <= 0 || h <= 0 ) {
@@ -562,14 +569,14 @@ void idGuiModel::DrawStretchPic( float x, float y, float w, float h, float s1, f
 	verts[3].tangents[1][1] = 1;
 	verts[3].tangents[1][2] = 0;
 
-	DrawStretchPic( &verts[0], &indexes[0], 4, 6, hShader, false, 0.0f, 0.0f, 640.0f, 480.0f );
+	DrawStretchPic( &verts[0], &indexes[0], 4, 6, hShader, false );
 }
 
 /*
 =============
 DrawStretchTri
 
-x/y/w/h are in the 0,0 to 640,480 range
+x/y/w/h are in the 0,0 to GetVirtualWidth(),GetVirtualHeight() range
 =============
 */
 void idGuiModel::DrawStretchTri( idVec2 p1, idVec2 p2, idVec2 p3, idVec2 t1, idVec2 t2, idVec2 t3, const idMaterial *material ) {

@@ -30,7 +30,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 
 #include "Light.h"
 
@@ -780,7 +779,7 @@ void idLight::Event_GetLightParm( int parmnum ) {
 		gameLocal.Error( "shader parm index (%d) out of range", parmnum );
 	}
 
-	idThread::ReturnFloat( renderLight.shaderParms[ parmnum ] );
+	idScriptSystem::ReturnFloat( renderLight.shaderParms[ parmnum ] );
 }
 
 /*

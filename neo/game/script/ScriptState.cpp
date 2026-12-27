@@ -697,7 +697,7 @@ void idScriptStateWriter::WriteThread( const idScriptThread *thread ) {
 idScriptStateWriter::Write
 ================
 */
-void idScriptStateWriter::Write( const idList<idScriptThread *> &threads ) {
+void idScriptStateWriter::Write( const idList<idScriptThread *> &threads, const idList<scriptSignal_t> &signals ) {
 	int				i, typeId, num;
 	asUINT			j;
 	const char *	name;
@@ -726,6 +726,10 @@ void idScriptStateWriter::Write( const idList<idScriptThread *> &threads ) {
 			AddThread( threads[ i ] );
 			numThreads++;
 		}
+	}
+	asITypeInfo *functionType = engine->GetTypeInfoById( engine->GetTypeIdByDecl( "threadFunc_t" ) );
+	for( i = 0; i < signals.Num(); i++ ) {
+		AddObject( signals[ i ].function, functionType );
 	}
 	for( i = 0; i < objects.Num(); i++ ) {
 		AddMembers( i );
@@ -777,6 +781,13 @@ void idScriptStateWriter::Write( const idList<idScriptThread *> &threads ) {
 		if ( !threads[ i ]->IsDying() ) {
 			WriteThread( threads[ i ] );
 		}
+	}
+
+	file->WriteInt( signals.Num() );
+	for( i = 0; i < signals.Num(); i++ ) {
+		file->WriteInt( signals[ i ].entityId );
+		file->WriteInt( signals[ i ].signalnum );
+		WriteHandle( signals[ i ].function );
 	}
 }
 
@@ -1096,7 +1107,8 @@ void idScriptStateReader::ReadEntity( bool reload ) {
 ================
 idScriptStateReader::ReadFrame
 
-Restores the variables of the function on top of the stack. The slots have random content before
+Restores the parameters and variables of the function on top of the stack. The slots have random
+content before
 ================
 */
 void idScriptStateReader::ReadFrame( asIScriptContext *context ) {
@@ -1262,7 +1274,7 @@ idScriptThread *idScriptStateReader::ReadThread( void ) {
 idScriptStateReader::Read
 ================
 */
-void idScriptStateReader::Read( idList<idScriptThread *> &threads, bool reload ) {
+void idScriptStateReader::Read( idList<idScriptThread *> &threads, idList<scriptSignal_t> &signals, bool reload ) {
 	int		i, num, kind;
 	idStr	name;
 
@@ -1312,6 +1324,20 @@ void idScriptStateReader::Read( idList<idScriptThread *> &threads, bool reload )
 		idScriptThread *thread = ReadThread();
 		if ( thread ) {
 			threads.Append( thread );
+		}
+	}
+
+	const int functionTypeId = engine->GetTypeIdByDecl( "threadFunc_t@" );
+	file->ReadInt( num );
+	for( i = 0; i < num; i++ ) {
+		scriptSignal_t signal;
+		void *function = NULL;
+		file->ReadInt( signal.entityId );
+		file->ReadInt( signal.signalnum );
+		ReadHandle( &function, functionTypeId );
+		if ( function ) {
+			signal.function = static_cast<asIScriptFunction *>( function );
+			signals.Append( signal );
 		}
 	}
 }

@@ -7,6 +7,7 @@ windowDef Desktop {
 
 	windowDef Label {
 		rect		60, 130, 520, 60
+		anchorx		left
 		text		"You died"
 		textscale	0.7
 		forecolor	1, 1, 1, 1
@@ -14,6 +15,7 @@ windowDef Desktop {
 
 	windowDef Restart {
 		rect		60, 230, 220, 30
+		anchorx		left
 		text		"Try again"
 		textscale	0.4
 		textaligny	2
@@ -26,6 +28,7 @@ windowDef Desktop {
 
 	windowDef Quit {
 		rect		60, 270, 220, 30
+		anchorx		left
 		text		"Quit"
 		textscale	0.4
 		textaligny	2

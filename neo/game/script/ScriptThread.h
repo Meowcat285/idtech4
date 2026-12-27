@@ -44,6 +44,9 @@ class idScriptStateBuffer;
 	ends, and is continued in a later frame. Threads that run a function of an
 	entity end when the entity is removed.
 
+	The states of actors are manual threads: the actor runs them when it thinks,
+	and not the script system.
+
 ===============================================================================
 */
 
@@ -66,6 +69,8 @@ public:
 	asIScriptContext *		GetContext( void ) const { return context; }
 	asIScriptObject *		GetObject( void ) const { return object; }
 	bool					IsDying( void ) const { return dying; }
+	bool					IsManual( void ) const { return manual; }
+	void					SetManual( bool manual ) { this->manual = manual; }
 
 	bool					IsReady( void );
 	void					Execute( void );
@@ -79,12 +84,13 @@ public:
 	idStr					GetStatus( void ) const;
 
 private:
-	int						threadNum;			// negative, because Doom script threads have positive ones
+	int						threadNum;			// more than 0
 	idStr					name;
 	int						ownerId;			// spawn id of the entity, or 0
 	asIScriptObject *		object;
 	asIScriptContext *		context;
 	bool					dying;
+	bool					manual;				// only runs when idScriptSystem::RunThread is called
 
 	int						waitingUntil;
 	int						waitingForEntity;	// spawn id, or 0

@@ -114,10 +114,6 @@ public:
 	virtual void				SetCursor( float x, float y ) = 0;
 	virtual float				CursorX() = 0;
 	virtual float				CursorY() = 0;
-
-	// DG: making this static so it doesn't change the vtable (and thus ABI)
-	// returns true if the ui's window is *not* being scaled to 4:3
-	static bool					IsUserInterfaceScaledTo43( const idUserInterface* ui );
 };
 
 
@@ -129,9 +125,6 @@ public:
 	virtual void				Shutdown() = 0;
 	virtual void				Touch( const char *name ) = 0;
 	virtual void				WritePrecacheCommands( idFile *f ) = 0;
-
-								// Sets the size for 640x480 adjustment.
-	virtual void				SetSize( float width, float height ) = 0;
 
 	virtual void				BeginLevelLoad() = 0;
 	virtual void				EndLevelLoad() = 0;

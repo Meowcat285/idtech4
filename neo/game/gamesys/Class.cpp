@@ -28,7 +28,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
+#include "Entity.h"
+#include "Game_local.h"
 
 #include "Class.h"
 
@@ -643,8 +644,7 @@ bool idClass::PostEventArgs( const idEventDef *ev, int time, int numargs, ... ) 
 
 	// we service events on the client to avoid any bad code filling up the event pool
 	// we don't want them processed usually, unless when the map is (re)loading.
-	// we allow threads to run fine, though.
-	if ( gameLocal.isClient && ( gameLocal.GameState() != GAMESTATE_STARTUP ) && !IsType( idThread::Type ) ) {
+	if ( gameLocal.isClient && ( gameLocal.GameState() != GAMESTATE_STARTUP ) ) {
 		return true;
 	}
 

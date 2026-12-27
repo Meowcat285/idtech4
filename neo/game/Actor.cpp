@@ -28,7 +28,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "gamesys/SysCvar.h"
-#include "script/Script_Thread.h"
 #include "Light.h"
 #include "Projectile.h"
 #include "WorldSpawn.h"
@@ -50,7 +49,7 @@ idAnimState::idAnimState
 idAnimState::idAnimState() {
 	self			= NULL;
 	animator		= NULL;
-	thread			= NULL;
+	thread			= 0;
 	idleAnim		= true;
 	disabled		= true;
 	channel			= ANIMCHANNEL_ALL;
@@ -64,7 +63,7 @@ idAnimState::~idAnimState
 =====================
 */
 idAnimState::~idAnimState() {
-	delete thread;
+	Shutdown();
 }
 
 /*
@@ -79,7 +78,7 @@ void idAnimState::Save( idSaveGame *savefile ) const {
 	// Save the entity owner of the animator
 	savefile->WriteObject( animator->GetEntity() );
 
-	savefile->WriteObject( thread );
+	savefile->WriteInt( thread );
 
 	savefile->WriteString( state );
 
@@ -104,7 +103,7 @@ void idAnimState::Restore( idRestoreGame *savefile ) {
 		animator = animowner->GetAnimator();
 	}
 
-	savefile->ReadObject( reinterpret_cast<idClass *&>( thread ) );
+	savefile->ReadInt( thread );
 
 	savefile->ReadString( state );
 
@@ -127,12 +126,7 @@ void idAnimState::Init( idActor *owner, idAnimator *_animator, int animchannel )
 	animator = _animator;
 	channel = animchannel;
 
-	if ( !thread ) {
-		thread = new idThread();
-		thread->ManualDelete();
-	}
-	thread->EndThread();
-	thread->ManualControl();
+	Shutdown();
 }
 
 /*
@@ -141,8 +135,9 @@ idAnimState::Shutdown
 =====================
 */
 void idAnimState::Shutdown( void ) {
-	delete thread;
-	thread = NULL;
+	gameLocal.scriptSystem.KillThread( thread );
+	thread = 0;
+	state = "";
 }
 
 /*
@@ -151,20 +146,15 @@ idAnimState::SetState
 =====================
 */
 void idAnimState::SetState( const char *statename, int blendFrames ) {
-	const function_t *func;
-
-	func = self->scriptObject.GetFunction( statename );
-	if ( !func ) {
-		assert( 0 );
-		gameLocal.Error( "Can't find function '%s' in object '%s'", statename, self->scriptObject.GetTypeName() );
+	if ( !gameLocal.scriptSystem.HasEntityFunction( self, statename ) ) {
+		gameLocal.Error( "Can't find function '%s' for '%s'", statename, self->name.c_str() );
 	}
 
-	state = statename;
-	disabled = false;
-	animBlendFrames = blendFrames;
-	lastAnimBlendFrames = blendFrames;
-	thread->CallFunction( self, func, true );
+	const idStr newState = statename;
+	gameLocal.scriptSystem.KillThread( thread );
+	thread = gameLocal.scriptSystem.StartState( self, newState );
 
+	state = newState;
 	animBlendFrames = blendFrames;
 	lastAnimBlendFrames = blendFrames;
 	disabled = false;
@@ -303,17 +293,20 @@ idAnimState::UpdateState
 =====================
 */
 bool idAnimState::UpdateState( void ) {
+	int i;
+
 	if ( disabled ) {
 		return false;
 	}
 
-	if ( ai_debugScript.GetInteger() == self->entityNumber ) {
-		thread->EnableDebugInfo();
-	} else {
-		thread->DisableDebugInfo();
+	// a state can go on to another one, which runs in the same frame.
+	// this loop limits them in case we've entered an infinite loop.
+	for( i = 0; i < MAX_STATE_CHANGES; i++ ) {
+		const int previous = thread;
+		if ( !gameLocal.scriptSystem.RunThread( thread ) || thread == previous ) {
+			break;
+		}
 	}
-
-	thread->Execute();
 
 	return true;
 }
@@ -417,7 +410,7 @@ idActor::idActor
 idActor::idActor( void ) {
 	viewAxis.Identity();
 
-	scriptThread		= NULL;		// initialized by ConstructScriptObject, which is called by idEntity::Spawn
+	scriptThread		= 0;
 
 	use_combat_bbox		= false;
 	head				= NULL;
@@ -430,8 +423,6 @@ idActor::idActor( void ) {
 	pain_delay			= 0;
 	pain_threshold		= 0;
 
-	state				= NULL;
-	idealState			= NULL;
 
 	leftEyeJoint		= INVALID_JOINT;
 	rightEyeJoint		= INVALID_JOINT;
@@ -467,9 +458,6 @@ idActor::~idActor( void ) {
 	int i;
 	idEntity *ent;
 
-	DeconstructScriptObject();
-	scriptObject.Free();
-
 	StopSound( SND_CHANNEL_ANY, false );
 
 	delete combatModel;
@@ -503,8 +491,6 @@ void idActor::Spawn( void ) {
 	copyJoints_t	copyJoint;
 
 	animPrefix	= "";
-	state		= NULL;
-	idealState	= NULL;
 
 	spawnArgs.GetInt( "rank", "0", rank );
 	spawnArgs.GetInt( "team", "0", team );
@@ -624,26 +610,6 @@ void idActor::Spawn( void ) {
 	}
 
 
-	FinishSetup();
-}
-
-/*
-================
-idActor::FinishSetup
-================
-*/
-void idActor::FinishSetup( void ) {
-	const char	*scriptObjectName;
-
-	// setup script object
-	if ( spawnArgs.GetString( "scriptobject", NULL, &scriptObjectName ) ) {
-		if ( !scriptObject.SetType( scriptObjectName ) ) {
-			gameLocal.Error( "Script object '%s' not found on entity '%s'.", scriptObjectName, name.c_str() );
-		}
-
-		ConstructScriptObject();
-	}
-
 	SetupBody();
 }
 
@@ -751,7 +717,7 @@ idActor::Restart
 void idActor::Restart( void ) {
 	assert( !head.GetEntity() );
 	SetupHead();
-	FinishSetup();
+	SetupBody();
 }
 
 /*
@@ -818,7 +784,7 @@ void idActor::Save( idSaveGame *savefile ) const {
 	savefile->WriteInt( blink_max );
 
 	// script variables
-	savefile->WriteObject( scriptThread );
+	savefile->WriteInt( scriptThread );
 
 	savefile->WriteString( waitState );
 
@@ -837,34 +803,8 @@ void idActor::Save( idSaveGame *savefile ) const {
 		savefile->WriteInt( attachments[i].channel );
 	}
 
-
-	idToken token;
-
-	//FIXME: this is unneccesary
-	if ( state ) {
-		idLexer src( state->Name(), idStr::Length( state->Name() ), "idAI::Save" );
-
-		src.ReadTokenOnLine( &token );
-		src.ExpectTokenString( "::" );
-		src.ReadTokenOnLine( &token );
-
-		savefile->WriteString( token );
-	} else {
-		savefile->WriteString( "" );
-	}
-
-	if ( idealState ) {
-		idLexer src( idealState->Name(), idStr::Length( idealState->Name() ), "idAI::Save" );
-
-		src.ReadTokenOnLine( &token );
-		src.ExpectTokenString( "::" );
-		src.ReadTokenOnLine( &token );
-
-		savefile->WriteString( token );
-	} else {
-		savefile->WriteString( "" );
-	}
-
+	savefile->WriteString( state );
+	savefile->WriteString( idealState );
 }
 
 /*
@@ -940,7 +880,7 @@ void idActor::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( blink_min );
 	savefile->ReadInt( blink_max );
 
-	savefile->ReadObject( reinterpret_cast<idClass *&>( scriptThread ) );
+	savefile->ReadInt( scriptThread );
 
 	savefile->ReadString( waitState );
 
@@ -960,18 +900,8 @@ void idActor::Restore( idRestoreGame *savefile ) {
 		savefile->ReadInt( attach.channel );
 	}
 
-
-	idStr statename;
-
-	savefile->ReadString( statename );
-	if ( statename.Length() > 0 ) {
-		state = GetScriptFunction( statename );
-	}
-
-	savefile->ReadString( statename );
-	if ( statename.Length() > 0 ) {
-		idealState = GetScriptFunction( statename );
-	}
+	savefile->ReadString( state );
+	savefile->ReadString( idealState );
 }
 
 /*
@@ -1211,100 +1141,17 @@ void idActor::ShutdownThreads( void ) {
 	torsoAnim.Shutdown();
 	legsAnim.Shutdown();
 
-	if ( scriptThread ) {
-		scriptThread->EndThread();
-		scriptThread->PostEventMS( &EV_Remove, 0 );
-		delete scriptThread;
-		scriptThread = NULL;
-	}
+	SetState( "" );
 }
 
 /*
 ================
-idActor::ShouldConstructScriptObjectAtSpawn
-
-Called during idEntity::Spawn to see if it should construct the script object or not.
-Overridden by subclasses that need to spawn the script object themselves.
+idActor::ResetScript
 ================
 */
-bool idActor::ShouldConstructScriptObjectAtSpawn( void ) const {
-	return false;
-}
-
-/*
-================
-idActor::ConstructScriptObject
-
-Called during idEntity::Spawn.  Calls the constructor on the script object.
-Can be overridden by subclasses when a thread doesn't need to be allocated.
-================
-*/
-idThread *idActor::ConstructScriptObject( void ) {
-	const function_t *constructor;
-
-	// make sure we have a scriptObject
-	if ( !scriptObject.HasObject() ) {
-		gameLocal.Error( "No scriptobject set on '%s'.  Check the '%s' entityDef.", name.c_str(), GetEntityDefName() );
-	}
-
-	if ( !scriptThread ) {
-		// create script thread
-		scriptThread = new idThread();
-		scriptThread->ManualDelete();
-		scriptThread->ManualControl();
-		scriptThread->SetThreadName( name.c_str() );
-	} else {
-		scriptThread->EndThread();
-	}
-
-	// call script object's constructor
-	constructor = scriptObject.GetConstructor();
-	if ( !constructor ) {
-		gameLocal.Error( "Missing constructor on '%s' for entity '%s'", scriptObject.GetTypeName(), name.c_str() );
-	}
-
-	// init the script object's data
-	scriptObject.ClearObject();
-
-	// just set the current function on the script.  we'll execute in the subclasses.
-	scriptThread->CallFunction( this, constructor, true );
-
-	return scriptThread;
-}
-
-/*
-=====================
-idActor::GetScriptFunction
-=====================
-*/
-const function_t *idActor::GetScriptFunction( const char *funcname ) {
-	const function_t *func;
-
-	func = scriptObject.GetFunction( funcname );
-	if ( !func ) {
-		scriptThread->Error( "Unknown function '%s' in '%s'", funcname, scriptObject.GetTypeName() );
-	}
-
-	return func;
-}
-
-/*
-=====================
-idActor::SetState
-=====================
-*/
-void idActor::SetState( const function_t *newState ) {
-	if ( !newState ) {
-		gameLocal.Error( "idActor::SetState: Null state" );
-	}
-
-	if ( ai_debugScript.GetInteger() == entityNumber ) {
-		gameLocal.Printf( "%d: %s: State: %s\n", gameLocal.time, name.c_str(), newState->Name() );
-	}
-
-	state = newState;
-	idealState = state;
-	scriptThread->CallFunction( this, state, true );
+void idActor::ResetScript( void ) {
+	ShutdownThreads();
+	gameLocal.scriptSystem.ResetEntity( this );
 }
 
 /*
@@ -1313,10 +1160,22 @@ idActor::SetState
 =====================
 */
 void idActor::SetState( const char *statename ) {
-	const function_t *newState;
+	const idStr newState = statename;
 
-	newState = GetScriptFunction( statename );
-	SetState( newState );
+	gameLocal.scriptSystem.KillThread( scriptThread );
+	scriptThread = 0;
+	if ( newState.Length() ) {
+		if ( ai_debugScript.GetInteger() == entityNumber ) {
+			gameLocal.Printf( "%d: %s: State: %s\n", gameLocal.time, name.c_str(), newState.c_str() );
+		}
+		scriptThread = gameLocal.scriptSystem.StartState( this, newState );
+		if ( !scriptThread ) {
+			gameLocal.Warning( "Can't find function '%s' for '%s'", newState.c_str(), name.c_str() );
+		}
+	}
+
+	state = newState;
+	idealState = newState;
 }
 
 /*
@@ -1327,32 +1186,21 @@ idActor::UpdateScript
 void idActor::UpdateScript( void ) {
 	int	i;
 
-	if ( ai_debugScript.GetInteger() == entityNumber ) {
-		scriptThread->EnableDebugInfo();
-	} else {
-		scriptThread->DisableDebugInfo();
-	}
-
 	// a series of state changes can happen in a single frame.
 	// this loop limits them in case we've entered an infinite loop.
-	for( i = 0; i < 20; i++ ) {
+	for( i = 0; i < MAX_STATE_CHANGES; i++ ) {
 		if ( idealState != state ) {
 			SetState( idealState );
 		}
 
 		// don't call script until it's done waiting
-		if ( scriptThread->IsWaiting() ) {
-			break;
-		}
-
-		scriptThread->Execute();
-		if ( idealState == state ) {
+		if ( !gameLocal.scriptSystem.RunThread( scriptThread ) || idealState == state ) {
 			break;
 		}
 	}
 
-	if ( i == 20 ) {
-		scriptThread->Warning( "idActor::UpdateScript: exited loop to prevent lockup" );
+	if ( i == MAX_STATE_CHANGES ) {
+		gameLocal.Warning( "'%s' changes its state too often in one frame, the last one was '%s'", name.c_str(), idealState.c_str() );
 	}
 }
 
@@ -1884,14 +1732,6 @@ idActor::SetAnimState
 =====================
 */
 void idActor::SetAnimState( int channel, const char *statename, int blendFrames ) {
-	const function_t *func;
-
-	func = scriptObject.GetFunction( statename );
-	if ( !func ) {
-		assert( 0 );
-		gameLocal.Error( "Can't find function '%s' in object '%s'", statename, scriptObject.GetTypeName() );
-	}
-
 	switch( channel ) {
 	case ANIMCHANNEL_HEAD :
 		headAnim.SetState( statename, blendFrames );
@@ -2514,9 +2354,9 @@ idActor::Event_GetPainAnim
 */
 void idActor::Event_GetPainAnim( void ) {
 	if ( !painAnim.Length() ) {
-		idThread::ReturnString( "pain" );
+		idScriptSystem::ReturnString( "pain" );
 	} else {
-		idThread::ReturnString( painAnim );
+		idScriptSystem::ReturnString( painAnim );
 	}
 }
 
@@ -2571,7 +2411,7 @@ void idActor::Event_PlayAnim( int channel, const char *animname ) {
 		} else {
 			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetEntityDefName() );
 		}
-		idThread::ReturnInt( 0 );
+		idScriptSystem::ReturnInt( 0 );
 		return;
 	}
 
@@ -2631,7 +2471,7 @@ void idActor::Event_PlayAnim( int channel, const char *animname ) {
 		gameLocal.Error( "Unknown anim group" );
 		break;
 	}
-	idThread::ReturnInt( 1 );
+	idScriptSystem::ReturnInt( 1 );
 }
 
 /*
@@ -2650,7 +2490,7 @@ void idActor::Event_PlayCycle( int channel, const char *animname ) {
 		} else {
 			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetEntityDefName() );
 		}
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -2705,7 +2545,7 @@ void idActor::Event_PlayCycle( int channel, const char *animname ) {
 		gameLocal.Error( "Unknown anim group" );
 	}
 
-	idThread::ReturnInt( true );
+	idScriptSystem::ReturnInt( true );
 }
 
 /*
@@ -2741,7 +2581,7 @@ void idActor::Event_IdleAnim( int channel, const char *animname ) {
 			gameLocal.Error( "Unknown anim group" );
 		}
 
-		idThread::ReturnInt( false );
+		idScriptSystem::ReturnInt( false );
 		return;
 	}
 
@@ -2812,7 +2652,7 @@ void idActor::Event_IdleAnim( int channel, const char *animname ) {
 		gameLocal.Error( "Unknown anim group" );
 	}
 
-	idThread::ReturnInt( true );
+	idScriptSystem::ReturnInt( true );
 }
 
 /*
@@ -2960,15 +2800,15 @@ idActor::Event_GetBlendFrames
 void idActor::Event_GetBlendFrames( int channel ) {
 	switch( channel ) {
 	case ANIMCHANNEL_HEAD :
-		idThread::ReturnInt( headAnim.animBlendFrames );
+		idScriptSystem::ReturnInt( headAnim.animBlendFrames );
 		break;
 
 	case ANIMCHANNEL_TORSO :
-		idThread::ReturnInt( torsoAnim.animBlendFrames );
+		idScriptSystem::ReturnInt( torsoAnim.animBlendFrames );
 		break;
 
 	case ANIMCHANNEL_LEGS :
-		idThread::ReturnInt( legsAnim.animBlendFrames );
+		idScriptSystem::ReturnInt( legsAnim.animBlendFrames );
 		break;
 
 	default:
@@ -2995,7 +2835,7 @@ void idActor::Event_GetAnimState( int channel ) {
 	const char *state;
 
 	state = GetAnimState( channel );
-	idThread::ReturnString( state );
+	idScriptSystem::ReturnString( state );
 }
 
 /*
@@ -3007,7 +2847,7 @@ void idActor::Event_InAnimState( int channel, const char *statename ) {
 	bool instate;
 
 	instate = InAnimState( channel, statename );
-	idThread::ReturnInt( instate );
+	idScriptSystem::ReturnInt( instate );
 }
 
 /*
@@ -3032,17 +2872,17 @@ void idActor::Event_AnimDone( int channel, int blendFrames ) {
 	switch( channel ) {
 	case ANIMCHANNEL_HEAD :
 		result = headAnim.AnimDone( blendFrames );
-		idThread::ReturnInt( result );
+		idScriptSystem::ReturnInt( result );
 		break;
 
 	case ANIMCHANNEL_TORSO :
 		result = torsoAnim.AnimDone( blendFrames );
-		idThread::ReturnInt( result );
+		idScriptSystem::ReturnInt( result );
 		break;
 
 	case ANIMCHANNEL_LEGS :
 		result = legsAnim.AnimDone( blendFrames );
-		idThread::ReturnInt( result );
+		idScriptSystem::ReturnInt( result );
 		break;
 
 	default:
@@ -3057,9 +2897,9 @@ idActor::Event_HasAnim
 */
 void idActor::Event_HasAnim( int channel, const char *animname ) {
 	if ( GetAnim( channel, animname ) != 0 ) {
-		idThread::ReturnFloat( 1.0f );
+		idScriptSystem::ReturnFloat( 1.0f );
 	} else {
-		idThread::ReturnFloat( 0.0f );
+		idScriptSystem::ReturnFloat( 0.0f );
 	}
 }
 
@@ -3090,16 +2930,16 @@ void idActor::Event_ChooseAnim( int channel, const char *animname ) {
 	if ( anim ) {
 		if ( channel == ANIMCHANNEL_HEAD ) {
 			if ( head.GetEntity() ) {
-				idThread::ReturnString( head.GetEntity()->GetAnimator()->AnimFullName( anim ) );
+				idScriptSystem::ReturnString( head.GetEntity()->GetAnimator()->AnimFullName( anim ) );
 				return;
 			}
 		} else {
-			idThread::ReturnString( animator.AnimFullName( anim ) );
+			idScriptSystem::ReturnString( animator.AnimFullName( anim ) );
 			return;
 		}
 	}
 
-	idThread::ReturnString( "" );
+	idScriptSystem::ReturnString( "" );
 }
 
 /*
@@ -3114,16 +2954,16 @@ void idActor::Event_AnimLength( int channel, const char *animname ) {
 	if ( anim ) {
 		if ( channel == ANIMCHANNEL_HEAD ) {
 			if ( head.GetEntity() ) {
-				idThread::ReturnFloat( MS2SEC( head.GetEntity()->GetAnimator()->AnimLength( anim ) ) );
+				idScriptSystem::ReturnFloat( MS2SEC( head.GetEntity()->GetAnimator()->AnimLength( anim ) ) );
 				return;
 			}
 		} else {
-			idThread::ReturnFloat( MS2SEC( animator.AnimLength( anim ) ) );
+			idScriptSystem::ReturnFloat( MS2SEC( animator.AnimLength( anim ) ) );
 			return;
 		}
 	}
 
-	idThread::ReturnFloat( 0.0f );
+	idScriptSystem::ReturnFloat( 0.0f );
 }
 
 /*
@@ -3138,16 +2978,16 @@ void idActor::Event_AnimDistance( int channel, const char *animname ) {
 	if ( anim ) {
 		if ( channel == ANIMCHANNEL_HEAD ) {
 			if ( head.GetEntity() ) {
-				idThread::ReturnFloat( head.GetEntity()->GetAnimator()->TotalMovementDelta( anim ).Length() );
+				idScriptSystem::ReturnFloat( head.GetEntity()->GetAnimator()->TotalMovementDelta( anim ).Length() );
 				return;
 			}
 		} else {
-			idThread::ReturnFloat( animator.TotalMovementDelta( anim ).Length() );
+			idScriptSystem::ReturnFloat( animator.TotalMovementDelta( anim ).Length() );
 			return;
 		}
 	}
 
-	idThread::ReturnFloat( 0.0f );
+	idScriptSystem::ReturnFloat( 0.0f );
 }
 
 /*
@@ -3159,7 +2999,7 @@ void idActor::Event_HasEnemies( void ) {
 	bool hasEnemy;
 
 	hasEnemy = HasEnemies();
-	idThread::ReturnInt( hasEnemy );
+	idScriptSystem::ReturnInt( hasEnemy );
 }
 
 /*
@@ -3185,12 +3025,12 @@ void idActor::Event_NextEnemy( idEntity *ent ) {
 
 	for( ; actor != NULL; actor = actor->enemyNode.Next() ) {
 		if ( !actor->fl.hidden ) {
-			idThread::ReturnEntity( actor );
+			idScriptSystem::ReturnEntity( actor );
 			return;
 		}
 	}
 
-	idThread::ReturnEntity( NULL );
+	idScriptSystem::ReturnEntity( NULL );
 }
 
 /*
@@ -3200,7 +3040,7 @@ idActor::Event_ClosestEnemyToPoint
 */
 void idActor::Event_ClosestEnemyToPoint( const idVec3 &pos ) {
 	idActor *bestEnt = ClosestEnemyToPoint( pos );
-	idThread::ReturnEntity( bestEnt );
+	idScriptSystem::ReturnEntity( bestEnt );
 }
 
 /*
@@ -3224,9 +3064,13 @@ idActor::Event_SetNextState
 =====================
 */
 void idActor::Event_SetNextState( const char *name ) {
-	idealState = GetScriptFunction( name );
+	if ( name[ 0 ] && !gameLocal.scriptSystem.HasEntityFunction( this, name ) ) {
+		gameLocal.Error( "Can't find function '%s' for '%s'", name, this->name.c_str() );
+	}
+	idealState = name;
 	if ( idealState == state ) {
-		state = NULL;
+		// start it again
+		state = "";
 	}
 }
 
@@ -3236,11 +3080,8 @@ idActor::Event_SetState
 =====================
 */
 void idActor::Event_SetState( const char *name ) {
-	idealState = GetScriptFunction( name );
-	if ( idealState == state ) {
-		state = NULL;
-	}
-	scriptThread->DoneProcessing();
+	Event_SetNextState( name );
+	gameLocal.scriptSystem.KillThread( scriptThread );
 }
 
 /*
@@ -3249,11 +3090,7 @@ idActor::Event_GetState
 =====================
 */
 void idActor::Event_GetState( void ) {
-	if ( state ) {
-		idThread::ReturnString( state->Name() );
-	} else {
-		idThread::ReturnString( "" );
-	}
+	idScriptSystem::ReturnString( state );
 }
 
 /*
@@ -3262,5 +3099,5 @@ idActor::Event_GetHead
 =====================
 */
 void idActor::Event_GetHead( void ) {
-	idThread::ReturnEntity( head.GetEntity() );
+	idScriptSystem::ReturnEntity( head.GetEntity() );
 }
