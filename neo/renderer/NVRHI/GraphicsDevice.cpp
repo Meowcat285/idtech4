@@ -52,7 +52,9 @@ void idGraphicsMessages::message( nvrhi::MessageSeverity severity, const char *m
 	// the same mistake is usually made in every frame
 	if ( texts.size() < MAX_TEXTS && std::find( texts.begin(), texts.end(), text ) == texts.end() ) {
 		texts.push_back( text );
-		fprintf( stderr, "%s\n", text.c_str() );
+		if ( printToStderr ) {
+			fprintf( stderr, "%s\n", text.c_str() );
+		}
 	}
 }
 
@@ -76,6 +78,20 @@ std::string idGraphicsMessages::GetTexts() {
 	std::string result;
 	for ( const std::string &text : texts ) {
 		result += text + "\n";
+	}
+	return result;
+}
+
+/*
+================
+idGraphicsMessages::TakeNewTexts
+================
+*/
+std::string idGraphicsMessages::TakeNewTexts() {
+	std::lock_guard<std::mutex> lock( mutex );
+	std::string result;
+	for ( ; numTakenTexts < texts.size(); numTakenTexts++ ) {
+		result += texts[numTakenTexts] + "\n";
 	}
 	return result;
 }

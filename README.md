@@ -124,6 +124,8 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
 - libcurl comes with macOS, is built from source on Windows and is optional on Linux. It's only needed to download
   files from servers.
+- NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
+  [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play
@@ -163,7 +165,7 @@ EXCLUDED CODE:  The code described below and contained in the Doom 3 GPL Source 
 
 ## NVRHI device and swap chain
 
-neo/tools/rendertest/GraphicsDevice_VK.cpp, neo/tools/rendertest/GraphicsDevice_DX12.cpp
+neo/renderer/NVRHI/GraphicsDevice_VK.cpp, neo/renderer/NVRHI/GraphicsDevice_DX12.cpp
 
 The MIT License (MIT)
 

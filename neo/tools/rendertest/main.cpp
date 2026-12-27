@@ -214,6 +214,7 @@ bool idRenderWindow::CreateViewport() {
 #elif defined( __APPLE__ )
 	window.handle = Sys_GetMetalLayer( (void *)winId() );
 #else
+	window.keepVulkanSurface = true;
 	window.createVulkanSurface = [this]( void *instance ) -> uint64_t {
 		if ( !vulkanInstance.isValid() ) {
 			vulkanInstance.setVkInstance( (VkInstance)instance );
@@ -861,6 +862,13 @@ static int SelfTest( idRenderTestWindow &window, idTestScene &scene, const QStri
 			QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
 		}
 	};
+	// software renderers can take a second for a frame, so there is no fixed time in which a shader is loaded again
+	auto waitFor = [&run]( const std::function<bool()> &condition ) {
+		for ( int i = 0; i < 100 && !condition(); i++ ) {
+			run( 200 );
+		}
+		return condition();
+	};
 	auto write = [&modelFile]( const QByteArray &data ) {
 		QFile file( modelFile );
 		return file.open( QIODevice::WriteOnly ) && file.write( data ) == data.size();
@@ -893,19 +901,17 @@ static int SelfTest( idRenderTestWindow &window, idTestScene &scene, const QStri
 	QByteArray changed = original;
 	changed.replace( "module stripes;", "module stripes; " ).replace( "float\t\tstripes = 8.0;", "float\t\tstripes = 2.0;" );
 	check( changed.contains( "stripes = 2.0" ) && write( changed ), "change the shader file" );
-	run( 1500 );
-	check( scene.GetModel( MODEL_PROJECT ).Describe().find( "32: 2" ) != std::string::npos, "the running program uses the changed shader" );
+	check( waitFor( [&scene]() { return scene.GetModel( MODEL_PROJECT ).Describe().find( "32: 2" ) != std::string::npos; } ), "the running program uses the changed shader" );
 	const QImage different = CaptureImage( scene, perspectiveCamera, 1000 );
 	check( !different.isNull() && different != images[0], "the picture is different" );
 	different.save( directory + "/changed.png" );
 	write( QByteArray( original ).replace( "return surface;", "return surfaces;" ) );
-	run( 1500 );
-	check( window.shaderError.contains( "stripes.slang" ) && window.shaderError.contains( "surfaces" ), "a mistake in the shader is reported" );
+	check( waitFor( [&window]() { return window.shaderError.contains( "stripes.slang" ) && window.shaderError.contains( "surfaces" ); } ), "a mistake in the shader is reported" );
 	printf( "%s\n", qPrintable( window.shaderError ) );
 	check( CaptureImage( scene, perspectiveCamera, 1000 ) == different, "the last working shader stays in use" );
 	write( original );
-	run( 1500 );
-	check( window.shaderError.isEmpty() && CaptureImage( scene, perspectiveCamera, 1000 ) == images[0], "the original shader gives the same picture again" );
+	check( waitFor( [&window]() { return window.shaderError.isEmpty(); } ), "the corrected shader is loaded" );
+	check( CaptureImage( scene, perspectiveCamera, 1000 ) == images[0], "the original shader gives the same picture again" );
 
 	check( idGraphicsDevice::GetErrorCount() == 0, QString( "%1 graphics errors" ).arg( idGraphicsDevice::GetErrorCount() ) );
 	fflush( stdout );

@@ -54,15 +54,20 @@ fi
 cp "$bin/game$lib" "$pkg/"
 # the game can't compile maps itself
 cp "$bin/mapcompiler$tool" "$pkg/"
+# the shader compiler for Vulkan and DirectX 12, on macOS it's in the app
+case "$os" in
+	linux) cp "$bin"/libslang-{compiler,glslang-*}.so "$pkg/" ;;
+	windows) cp "$bin"/{slang-compiler,slang-glslang,dxcompiler,dxil}.dll "$pkg/" ;;
+esac
 # content of the engine, and the sample projects
 cp -R base samples "$pkg/"
 
 cp COPYING.txt "$pkg/"
-# licenses of the libraries that are a part of the executables
+# licenses of the libraries that are a part of the executables or next to them
 mkdir "$pkg/licenses"
-for library in sdl3 openal curl; do
+for library in sdl3 openal curl nvrhi slang dxc; do
 	if [ -d "$bin/_deps/$library-src" ]; then
-		cat "$bin/_deps/$library-src"/{LICENSE.txt,COPYING} 2> /dev/null > "$pkg/licenses/$library.txt" || true
+		cat "$bin/_deps/$library-src"/{LICENSE,LICENSE.txt,LICENSE-LLVM.txt,LICENCE-MIT.txt,LICENSE-MS.txt,COPYING} 2> /dev/null > "$pkg/licenses/$library.txt" || true
 		# fails if there was neither of these files
 		[ -s "$pkg/licenses/$library.txt" ]
 	fi
