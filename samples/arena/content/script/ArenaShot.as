@@ -64,7 +64,7 @@ class ArenaShot : idStaticEntity {
 		if ( trace.fraction < 1 ) {
 			ArenaPlayer@ target = cast<ArenaPlayer>( GetTraceEntity( trace ) );
 			if ( target !is null ) {
-				Damage( target, this, owner, velocity, "damage_shot" );
+				Damage( target, this, owner, velocity, "shot" );
 			}
 			Remove();
 		} else if ( GetTime() > startTime + SHOT_TIME ) {

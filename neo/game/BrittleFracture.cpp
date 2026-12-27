@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "Fx.h"
+#include "DeclDamage.h"
 
 #include "BrittleFracture.h"
 
@@ -711,13 +712,10 @@ void idBrittleFracture::ProjectDecal( const idVec3 &point, const idVec3 &dir, co
 
 	if ( time >= gameLocal.time ) {
 		// try to get the sound from the damage def
-		const idDeclEntityDef *damageDef = NULL;
+		const idDeclDamage *damageDef = damageDefName ? gameLocal.FindDamage( damageDefName, false ) : NULL;
 		const idSoundShader *sndShader = NULL;
-		if ( damageDefName ) {
-			damageDef = gameLocal.FindEntityDef( damageDefName, false );
-			if ( damageDef ) {
-				sndShader = declManager->FindSound( damageDef->dict.GetString( "snd_shatter", "" ) );
-			}
+		if ( damageDef && damageDef->shatterSound.Length() ) {
+			sndShader = declManager->FindSound( damageDef->shatterSound );
 		}
 
 		if ( sndShader ) {

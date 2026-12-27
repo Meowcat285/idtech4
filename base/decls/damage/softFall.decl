@@ -1,0 +1,4 @@
+damage softFall {
+	damage 5
+	knockback 0
+}

@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Light.h"
 #include "Projectile.h"
 #include "WorldSpawn.h"
+#include "DeclDamage.h"
 
 #include "Actor.h"
 
@@ -2017,12 +2018,12 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 		attacker = gameLocal.world;
 	}
 
-	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Error( "Unknown damageDef '%s'", damageDefName );
+		return;
 	}
 
-	int	damage = damageDef->GetInt( "damage" ) * damageScale;
+	int	damage = damageDef->damage * damageScale;
 	damage = GetDamageForLocation( damage, location );
 
 	// inform the attacker that they hit someone
@@ -2034,7 +2035,7 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 				health = -999;
 			}
 			Killed( inflictor, attacker, damage, dir, location );
-			if ( ( health < -20 ) && spawnArgs.GetBool( "gib" ) && damageDef->GetBool( "gib" ) ) {
+			if ( ( health < -20 ) && spawnArgs.GetBool( "gib" ) && damageDef->gib ) {
 				Gib( dir, damageDefName );
 			}
 		} else {

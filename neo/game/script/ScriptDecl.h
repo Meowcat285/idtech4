@@ -44,6 +44,8 @@ If you have questions concerning this license or the applicable additional terms
 	one has a single script object that everything shares. The object stays the
 	same when the file changes, and only gets new values.
 
+	Scripts can also add fields to some of the engine's own types, see DeclDamage.h.
+
 ===============================================================================
 */
 
@@ -69,6 +71,11 @@ public:
 	static const char *		GetInstanceName( asIScriptObject *instance );
 							// lets go of all script objects, before their module is gone
 	static void				ReleaseInstances( void );
+
+protected:
+							// creates the script object if there is none yet, and sets all of its variables to their defaults
+	bool					CreateInstance( void );
+	void					SetInstanceValues( const idDeclBlock &block );
 
 private:
 	asIScriptObject *		instance;

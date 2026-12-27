@@ -129,7 +129,7 @@ idTarget_Damage
 */
 
 FIELD_TABLE( idTarget_Damage )
-	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_generic",		"damage that it does", "entityDef" )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"generic",		"damage that it does", "damage" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_Damage )
@@ -146,7 +146,7 @@ void idTarget_Damage::Event_Activate( idEntity *activator ) {
 	const char *damage;
 	idEntity *	ent;
 
-	damage = spawnArgs.GetString( "def_damage", "damage_generic" );
+	damage = spawnArgs.GetString( "def_damage", "generic" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
 		if ( ent ) {

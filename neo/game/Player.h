@@ -178,7 +178,7 @@ public:
 
 	virtual void			GetNavLocation( idNavMesh *navMesh, idVec3 &pos, int &areaNum ) const;
 	virtual void			GetAIAimTargets( const idVec3 &lastSightPos, idVec3 &headPos, idVec3 &chestPos );
-	virtual int				CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const idDict *damageDef, const float damageScale, const int location );
+	virtual int				CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const idDeclDamage *damageDef, const float damageScale, const int location );
 	virtual	void			Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
 
 							// use exitEntityNum to specify a teleport with private camera view and delayed exit

@@ -1,6 +1,0 @@
-entityDef damage_explosion {
-	"damage"					"100"
-	"radius"					"150"
-	"push"						"120"
-	"knockback"					"100"
-}

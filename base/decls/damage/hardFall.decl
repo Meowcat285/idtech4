@@ -1,0 +1,4 @@
+damage hardFall {
+	damage 25
+	knockback 0
+}
