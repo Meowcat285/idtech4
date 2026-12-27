@@ -532,10 +532,10 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 	// a material and its image have the same name
 	const asset_t	wall = find( "material", "textures/relay/wall" );
-	const int		faces = ReadFile( content + "/maps/relay/hall.section" ).count( " textures/relay/wall\n" );
+	const int		faces = ReadFile( content + "/maps/relay/hall.section" ).replace( "\r\n", "\n" ).count( " textures/relay/wall\n" );
 	newName = "textures/relay/brick";
 	window.RenameAsset( wall );
-	Check( "rename a material in a level, but not its image", faces > 0 && places > faces && ReadFile( content + "/maps/relay/hall.section" ).count( " textures/relay/brick\n" ) == faces
+	Check( "rename a material in a level, but not its image", faces > 0 && places > faces && ReadFile( content + "/maps/relay/hall.section" ).replace( "\r\n", "\n" ).count( " textures/relay/brick\n" ) == faces
 			&& QByteArray( editorEngine->GetDeclText( "material", "textures/relay/brick" ) ).contains( "textures/relay/wall.tga" ) );
 	newName = "textures/relay/stone";
 	window.RenameAsset( find( "Image", "wall.tga" ) );
