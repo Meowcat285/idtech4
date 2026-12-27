@@ -405,6 +405,17 @@ else()
 	message(FATAL_ERROR "Unsupported compiler")
 endif()
 
+include(WarningsAsErrors)
+add_compile_options(${warnings_as_errors})
+
+# The sources of libraries that are in this repository are built with the engine's flags. Their warnings don't
+# stop the build. Visual Studio has no way to say that for one file without another warning
+function(allow_warnings)
+	if(NOT MSVC)
+		set_property(SOURCE ${ARGN} APPEND PROPERTY COMPILE_OPTIONS -Wno-error)
+	endif()
+endfunction()
+
 set(CMAKE_CXX_FLAGS_DEBUG ${CMAKE_C_FLAGS_DEBUG})
 set(CMAKE_CXX_FLAGS_RELWITHDEBINFO ${CMAKE_C_FLAGS_RELWITHDEBINFO})
 # disable assertions in release builds
@@ -432,6 +443,7 @@ function(always_optimize_sourcefile srcfilename)
 	else()
 		set_source_files_properties(${srcfilename} PROPERTIES COMPILE_OPTIONS "-O2")
 	endif()
+	allow_warnings(${srcfilename})
 endfunction()
 
 set(bindir		"${CMAKE_INSTALL_FULL_BINDIR}")
@@ -764,6 +776,9 @@ set(src_imgui
 	sys/sys_imgui.cpp
 	sys/imgui_savestyle.cpp
 )
+set(src_imgui_library ${src_imgui})
+list(FILTER src_imgui_library INCLUDE REGEX "^libs/")
+allow_warnings(${src_imgui_library})
 else()
 set(src_imgui sys/sys_imgui.h)
 endif()
