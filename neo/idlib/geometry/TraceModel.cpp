@@ -664,9 +664,9 @@ void idTraceModel::SetupCone( const idBounds &coneBounds, const int numSides ) {
 	if ( n < 2 ) {
 		n = 3;
 	}
-	if ( n + 1 > MAX_TRACEMODEL_VERTS ) {
+	if ( n > MAX_TRACEMODEL_POLYEDGES ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCone: too many vertices\n" );
-		n = MAX_TRACEMODEL_VERTS - 1;
+		n = MAX_TRACEMODEL_POLYEDGES;
 	}
 	if ( n * 2 > MAX_TRACEMODEL_EDGES ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCone: too many edges\n" );
@@ -868,10 +868,9 @@ void idTraceModel::SetupPolygon( const idVec3 *v, const int count ) {
 
 	type = TRM_POLYGON;
 	numVerts = count;
-	// times three because we need to be able to turn the polygon into a volume
-	if ( numVerts * 3 > MAX_TRACEMODEL_EDGES ) {
+	if ( numVerts > MAX_TRACEMODEL_POLYEDGES ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupPolygon: too many vertices\n" );
-		numVerts = MAX_TRACEMODEL_EDGES / 3;
+		numVerts = MAX_TRACEMODEL_POLYEDGES;
 	}
 
 	numEdges = numVerts;
@@ -924,6 +923,204 @@ void idTraceModel::SetupPolygon( const idWinding &w ) {
 		verts[i] = w[i].ToVec3();
 	}
 	SetupPolygon( verts, w.GetNumPoints() );
+}
+
+/*
+============
+idTraceModel::SetupPlanes
+
+  Some planes may not touch the volume, or only an edge of it. The corners are calculated with
+  double precision, because the corners of polygons that are clipped by each other don't meet exactly.
+============
+*/
+const char *idTraceModel::SetupPlanes( const idPlane *planes, const int numPlanes ) {
+	const double OUTSIDE_EPSILON = 0.01;		// corners can be this far in front of another plane
+	const double SAME_CORNER = 0.05;
+	int i, j, k, l, a, b, num;
+	int faceVerts[MAX_TRACEMODEL_POLYEDGES];
+	int edgeUsers[MAX_TRACEMODEL_EDGES+1];
+	float angles[MAX_TRACEMODEL_POLYEDGES];
+
+	type = TRM_CUSTOM;
+	numVerts = numEdges = numPolys = 0;
+	isConvex = true;
+	bounds.Clear();
+
+	// corners
+	for ( i = 0; i < numPlanes; i++ ) {
+		for ( j = i + 1; j < numPlanes; j++ ) {
+			for ( k = j + 1; k < numPlanes; k++ ) {
+				const idPlane &p1 = planes[i], &p2 = planes[j], &p3 = planes[k];
+				double c23[3], c31[3], c12[3], p[3];
+				for ( l = 0; l < 3; l++ ) {
+					a = ( l + 1 ) % 3;
+					b = ( l + 2 ) % 3;
+					c23[l] = (double)p2[a] * p3[b] - (double)p2[b] * p3[a];
+					c31[l] = (double)p3[a] * p1[b] - (double)p3[b] * p1[a];
+					c12[l] = (double)p1[a] * p2[b] - (double)p1[b] * p2[a];
+				}
+				double det = p1[0] * c23[0] + p1[1] * c23[1] + p1[2] * c23[2];
+				if ( fabs( det ) < 1e-5 ) {
+					continue;
+				}
+				for ( l = 0; l < 3; l++ ) {
+					p[l] = -( p1[3] * c23[l] + p2[3] * c31[l] + p3[3] * c12[l] ) / det;
+				}
+				for ( l = 0; l < numPlanes; l++ ) {
+					if ( planes[l][0] * p[0] + planes[l][1] * p[1] + planes[l][2] * p[2] + planes[l][3] > OUTSIDE_EPSILON ) {
+						break;
+					}
+				}
+				if ( l < numPlanes ) {
+					continue;
+				}
+				const idVec3 corner( (float)p[0], (float)p[1], (float)p[2] );
+				for ( l = 0; l < numVerts; l++ ) {
+					if ( ( verts[l] - corner ).LengthSqr() < Square( SAME_CORNER ) ) {
+						break;
+					}
+				}
+				if ( l < numVerts ) {
+					continue;
+				}
+				if ( numVerts >= MAX_TRACEMODEL_VERTS ) {
+					return va( "has more than %d corners", MAX_TRACEMODEL_VERTS );
+				}
+				verts[numVerts++] = corner;
+				bounds.AddPoint( corner );
+			}
+		}
+	}
+	if ( numVerts < 4 ) {
+		return "has no volume";
+	}
+	offset = bounds.GetCenter();
+
+	// polygons
+	memset( edgeUsers, 0, sizeof( edgeUsers ) );
+	for ( i = 0; i < numPlanes; i++ ) {
+		const idVec3 &normal = planes[i].Normal();
+
+		for ( j = 0; j < numPolys; j++ ) {
+			if ( normal * polys[j].normal > 0.99999f && idMath::Fabs( planes[i].Dist() - polys[j].dist ) < SAME_CORNER ) {
+				break;		// the same plane twice
+			}
+		}
+		if ( j < numPolys ) {
+			continue;
+		}
+
+		idVec3 center = vec3_origin;
+		num = 0;
+		for ( j = 0; j < numVerts; j++ ) {
+			if ( idMath::Fabs( planes[i].Distance( verts[j] ) ) < SAME_CORNER ) {
+				if ( num >= MAX_TRACEMODEL_POLYEDGES ) {
+					return va( "has a face with more than %d corners", MAX_TRACEMODEL_POLYEDGES );
+				}
+				faceVerts[num++] = j;
+				center += verts[j];
+			}
+		}
+		if ( num < 3 ) {
+			continue;
+		}
+		if ( numPolys >= MAX_TRACEMODEL_POLYS ) {
+			return va( "has more than %d faces", MAX_TRACEMODEL_POLYS );
+		}
+		center /= (float)num;
+
+		// counterclockwise when seen from the outside
+		idVec3 right, up;
+		normal.NormalVectors( right, up );
+		if ( right.Cross( up ) * normal < 0.0f ) {
+			up = -up;
+		}
+		for ( j = 0; j < num; j++ ) {
+			const int v = faceVerts[j];
+			const idVec3 dir = verts[v] - center;
+			const float angle = idMath::ATan( dir * up, dir * right );
+			for ( k = j; k > 0 && angles[k-1] > angle; k-- ) {
+				angles[k] = angles[k-1];
+				faceVerts[k] = faceVerts[k-1];
+			}
+			angles[k] = angle;
+			faceVerts[k] = v;
+		}
+
+		traceModelPoly_t &poly = polys[numPolys++];
+		poly.normal = normal;
+		poly.dist = planes[i].Dist();
+		poly.bounds.Clear();
+		poly.numEdges = num;
+		for ( j = 0; j < num; j++ ) {
+			a = faceVerts[j];
+			b = faceVerts[( j + 1 ) % num];
+			poly.bounds.AddPoint( verts[a] );
+			for ( k = 1; k <= numEdges; k++ ) {
+				if ( ( edges[k].v[0] == a && edges[k].v[1] == b ) || ( edges[k].v[0] == b && edges[k].v[1] == a ) ) {
+					break;
+				}
+			}
+			if ( k > numEdges ) {
+				if ( numEdges >= MAX_TRACEMODEL_EDGES ) {
+					return "has faces that don't fit together";
+				}
+				numEdges++;
+				edges[k].v[0] = a;
+				edges[k].v[1] = b;
+			}
+			edgeUsers[k]++;
+			poly.edges[j] = ( edges[k].v[0] == a ) ? k : -k;
+		}
+	}
+	for ( i = 1; i <= numEdges; i++ ) {
+		if ( edgeUsers[i] != 2 ) {
+			break;
+		}
+	}
+	if ( numPolys < 4 || i <= numEdges ) {
+		return "has faces that don't fit together";
+	}
+
+	GenerateEdgeNormals();
+	return NULL;
+}
+
+/*
+============
+idTraceModel::operator=
+============
+*/
+idTraceModel &idTraceModel::operator=( const idTraceModel &trm ) {
+	int i;
+
+	if ( this == &trm ) {
+		return *this;
+	}
+	type = trm.type;
+	numVerts = trm.numVerts;
+	for ( i = 0; i < numVerts; i++ ) {
+		verts[i] = trm.verts[i];
+	}
+	numEdges = trm.numEdges;
+	// the first edge isn't used
+	for ( i = 1; i <= numEdges; i++ ) {
+		edges[i] = trm.edges[i];
+	}
+	numPolys = trm.numPolys;
+	for ( i = 0; i < numPolys; i++ ) {
+		const traceModelPoly_t &from = trm.polys[i];
+		traceModelPoly_t &to = polys[i];
+		to.normal = from.normal;
+		to.dist = from.dist;
+		to.bounds = from.bounds;
+		to.numEdges = from.numEdges;
+		memcpy( to.edges, from.edges, from.numEdges * sizeof( to.edges[0] ) );
+	}
+	offset = trm.offset;
+	bounds = trm.bounds;
+	isConvex = trm.isConvex;
+	return *this;
 }
 
 /*

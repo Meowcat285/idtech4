@@ -43,12 +43,13 @@ class QLineEdit;
 class QMenu;
 class QToolButton;
 class idClassBox;
+class idFlagsBox;
 
 /*
 ===============================================================================
 
 	The control for one value. Which one it is depends on the type of the field:
-	a checkbox, a list of choices, three numbers, or a text with buttons that take
+	a checkbox, a list of choices or flags, three numbers, or a text with buttons that take
 	the asset that is selected in the asset browser and that show the one in it.
 
 ===============================================================================
@@ -113,6 +114,7 @@ public:
 	// for the self test: types a value and leaves the field
 	void					Enter( const QString &newValue );
 	idClassBox *			ClassBox() const { return classBox; }
+	idFlagsBox *			FlagsBox() const { return flagsBox; }
 
 protected:
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
@@ -127,6 +129,7 @@ private:
 	QCheckBox *				check;
 	QComboBox *				combo;
 	idClassBox *			classBox;
+	idFlagsBox *			flagsBox;
 	QLineEdit *				text;
 	QLineEdit *				numbers[3];
 	QLabel *				axes[3];
