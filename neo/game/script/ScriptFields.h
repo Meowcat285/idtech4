@@ -43,6 +43,11 @@ If you have questions concerning this license or the applicable additional terms
 			[field "distance at which the player picks it up" min 0]
 			float	pickupDistance = 72;
 
+	A class that is a decl type can have a description too:
+
+		[decl "what a weapon fires, and how"]
+		class WeaponDef : idDecl {
+
 	The variables of decl classes can also be lists, and a list of objects holds
 	blocks. A class that is only used for blocks can have fields too.
 
@@ -72,9 +77,17 @@ typedef struct scriptField_s {
 	int						column;
 } scriptField_t;
 
+typedef struct {
+	idStr					className;
+	idStr					description;
+	idStr					fileName;
+	int						line;
+	int						column;
+} scriptDeclType_t;
+
 class idScriptFields {
 public:
-	void					Clear( void ) { fields.Clear(); }
+	void					Clear( void ) { fields.Clear(); declTypes.Clear(); }
 
 							// Returns false after an error, which goes to the messages of the script engine. What
 							// is about multiplayer games goes to the network object, see ScriptNetwork.h
@@ -99,9 +112,12 @@ public:
 	const asITypeInfo *		FindBlockClass( const asITypeInfo *type, const char *path ) const;
 							// adds the types of the blocks that a class can have
 	void					GetBlockTypes( const asITypeInfo *type, idStrList &types ) const;
+							// what a decl type is for, empty if its class doesn't say it
+	const char *			GetDeclDescription( const char *className ) const;
 
 private:
 	idList<scriptField_t>	fields;
+	idList<scriptDeclType_t>	declTypes;		// only the ones with a description
 
 	const scriptField_t *	FindField( const asITypeInfo *type, const char *member ) const;
 	bool					SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const;

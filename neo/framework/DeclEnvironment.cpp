@@ -59,6 +59,8 @@ static const struct {
 
 static const char *toneMappingNames[] = { "none", "neutral", "filmic", NULL };
 
+DECL_DECLARATION( idDeclEnvironment );
+
 /*
 =================
 idDeclEnvironment::idDeclEnvironment

@@ -327,6 +327,8 @@ class idSoundEmitter;
 
 class idMaterial : public idDecl {
 public:
+	DECL_PROTOTYPE( "material", "materials", "how a surface looks and what it does" )
+
 						idMaterial();
 	virtual				~idMaterial();
 

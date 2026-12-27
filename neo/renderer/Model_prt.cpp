@@ -49,7 +49,7 @@ idRenderModelPrt::InitFromFile
 */
 void idRenderModelPrt::InitFromFile( const char *fileName ) {
 	name = fileName;
-	particleSystem = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, fileName ) );
+	particleSystem = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), fileName ) );
 	SetSofteningRadii();  // # 3878
 }
 
@@ -60,7 +60,7 @@ idRenderModelPrt::TouchData
 */
 void idRenderModelPrt::TouchData( void ) {
 	// Ensure our particle system is added to the list of referenced decls
-	particleSystem = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, name ) );
+	particleSystem = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), name ) );
 }
 
 /*

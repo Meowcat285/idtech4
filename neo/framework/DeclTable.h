@@ -104,6 +104,8 @@ private:
 
 class idDeclTable : public idDecl {
 public:
+	DECL_PROTOTYPE( "table", "materials/tables", "a curve that materials and scripts look up, such as a flicker" )
+
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );

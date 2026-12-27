@@ -315,6 +315,8 @@ public:
 
 class idDeclModelDef : public idDecl {
 public:
+	DECL_PROTOTYPE( "model", "def", "a model with its animations" )
+
 								idDeclModelDef();
 								~idDeclModelDef();
 

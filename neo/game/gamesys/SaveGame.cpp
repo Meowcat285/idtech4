@@ -1168,7 +1168,7 @@ void idRestoreGame::ReadParticle( const idDeclParticle *&particle ) {
 	if ( !name.Length() ) {
 		particle = NULL;
 	} else {
-		particle = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, name ) );
+		particle = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), name ) );
 	}
 }
 
@@ -1184,7 +1184,7 @@ void idRestoreGame::ReadFX( const idDeclFX *&fx ) {
 	if ( !name.Length() ) {
 		fx = NULL;
 	} else {
-		fx = static_cast<const idDeclFX *>( declManager->FindType( DECL_FX, name ) );
+		fx = static_cast<const idDeclFX *>( declManager->FindType( idDeclFX::DeclType(), name ) );
 	}
 }
 
@@ -1216,7 +1216,7 @@ void idRestoreGame::ReadModelDef( const idDeclModelDef *&modelDef ) {
 	if ( !name.Length() ) {
 		modelDef = NULL;
 	} else {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), name, false ) );
 	}
 }
 

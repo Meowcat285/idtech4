@@ -77,7 +77,7 @@ FindEntityDef
 ================
 */
 static const idDict *FindEntityDef( const char *name ) {
-	const idDeclEntityDef *decl = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, name, false ) );
+	const idDeclEntityDef *decl = static_cast<const idDeclEntityDef *>( declManager->FindType( idDeclEntityDef::DeclType(), name, false ) );
 	return decl ? &decl->dict : NULL;
 }
 

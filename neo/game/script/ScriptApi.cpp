@@ -326,7 +326,7 @@ SCRIPT_FUNCTION( float, Min, ( float a, float b ) ) { return a < b ? a : b; }
 SCRIPT_FUNCTION( float, Max, ( float a, float b ) ) { return a > b ? a : b; }
 SCRIPT_FUNCTION( float, Clamp, ( float value, float min, float max ) ) { return idMath::ClampFloat( min, max, value ); }
 SCRIPT_FUNCTION( float, TableLookup, ( const idStr &table, float input ) ) {
-	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, table, false ) );
+	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), table, false ) );
 	if ( !decl ) {
 		throw idScriptException( va( "there is no table '%s'", table.c_str() ) );
 	}
@@ -446,7 +446,7 @@ Native_GetDamageValue
 */
 static void Native_GetDamageValue( asIScriptGeneric *gen ) {
 	const char *name = *static_cast<idStr *>( gen->GetArgAddress( 0 ) );
-	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( DECL_DAMAGE, name, false ) : NULL );
+	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( idDeclDamage::DeclType(), name, false ) : NULL );
 
 	if ( !decl ) {
 		throw idScriptException( "this damage isn't from a file" );

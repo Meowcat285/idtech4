@@ -61,6 +61,8 @@ typedef struct damageSurface_s {
 
 class idDeclDamage : public idDeclScript {
 public:
+	DECL_PROTOTYPE( "damage", "decls/damage", "how much a hit or a fall hurts, and what else it does" )
+
 	int						damage;
 	float					selfDamageScale;		// for a player who hurts themselves
 	bool					noGod;					// also hurts players in god mode

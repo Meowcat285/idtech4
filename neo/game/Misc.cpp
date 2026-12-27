@@ -1977,7 +1977,7 @@ idFuncSmoke::Spawn
 void idFuncSmoke::Spawn( void ) {
 	const char *smokeName = spawnArgs.GetString( "smoke" );
 	if ( *smokeName != '\0' ) {
-		smoke = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smoke = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 	} else {
 		smoke = NULL;
 	}

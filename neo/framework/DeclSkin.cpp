@@ -30,6 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/DeclSkin.h"
 
+DECL_DECLARATION( idDeclSkin );
+
 /*
 =================
 idDeclSkin::Size
@@ -109,7 +111,7 @@ idDeclSkin::SetDefaultText
 */
 bool idDeclSkin::SetDefaultText( void ) {
 	// if there exists a material with the same name
-	if ( declManager->FindType( DECL_MATERIAL, GetName(), false ) ) {
+	if ( declManager->FindType( idMaterial::DeclType(), GetName(), false ) ) {
 		char generated[2048];
 
 		idStr::snPrintf( generated, sizeof( generated ),

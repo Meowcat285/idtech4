@@ -207,6 +207,8 @@ public:
 	const idTypeInfo *		GetClassFields( const char *name, idFieldList &list );
 							// finds a script class that is a decl type
 	asITypeInfo *			FindDeclClass( const char *declType ) const;
+							// what a decl type from a script is for, or NULL if it isn't from a script
+	const char *			GetDeclDescription( const char *declType ) const;
 							// returns NULL if there is no such decl, and turns an unknown type into a script error
 	asIScriptObject *		FindDecl( const char *typeName, const char *name );
 	int						GetNumDecls( const char *typeName );
@@ -332,6 +334,7 @@ private:
 	int						threadCount;
 	idList<scriptSignal_t>	signals;
 	unsigned int			nextFileCheck;		// real time
+	int						numNativeDeclTypes;	// scripts registered the types after these
 
 	void					FindFiles( idList<scriptFile_t> &list ) const;
 	bool					FilesChanged( void ) const;

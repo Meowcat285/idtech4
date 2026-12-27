@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Licensee.h"
 #include "framework/BuildVersion.h"
 #include "framework/DeclEntityDef.h"
+#include "framework/DeclNavigation.h"
 
 #include "GameBase.h"
 
@@ -87,7 +88,7 @@ idCVar g_hitEffect(					"g_hitEffect",				"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR
 idCVar g_monsters(					"g_monsters",				"1",			CVAR_GAME | CVAR_BOOL, "" );
 idCVar g_decals(					"g_decals",					"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "show decals such as bullet holes" );
 idCVar g_knockback(					"g_knockback",				"1000",			CVAR_GAME | CVAR_INTEGER, "" );
-idCVar g_playerDef(				"g_playerDef",				"player",		CVAR_GAME, "entity def used to spawn players. a \"<name>_mp\" def is used in multiplayer games if there is one", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+idCVar g_playerDef(				"g_playerDef",				"player",		CVAR_GAME, "entity def used to spawn players. a \"<name>_mp\" def is used in multiplayer games if there is one", idCmdSystem::ArgCompletion_Decl<idDeclEntityDef> );
 idCVar g_skill(						"g_skill",					"1",			CVAR_GAME | CVAR_INTEGER, "difficulty from 0 to 3, entities with not_easy, not_medium or not_hard set are left out" );
 idCVar g_gravity(					"g_gravity",		DEFAULT_GRAVITY_STRING, CVAR_GAME | CVAR_FLOAT, "" );
 idCVar g_skipFX(					"g_skipFX",					"0",			CVAR_GAME | CVAR_BOOL, "" );
@@ -240,7 +241,7 @@ idCVar g_testDeath(					"g_testDeath",				"0",			CVAR_GAME | CVAR_BOOL, "" );
 idCVar g_exportMask(				"g_exportMask",				"",				CVAR_GAME, "" );
 idCVar g_flushSave(					"g_flushSave",				"0",			CVAR_GAME | CVAR_BOOL, "1 = don't buffer file writing for save games." );
 
-idCVar nav_type(					"nav_type",					"humanoid",		CVAR_GAME, "name of the navigation decl whose mesh nav_show and ai_testPredictPath use", idCmdSystem::ArgCompletion_Decl<DECL_NAVIGATION> );
+idCVar nav_type(					"nav_type",					"humanoid",		CVAR_GAME, "name of the navigation decl whose mesh nav_show and ai_testPredictPath use", idCmdSystem::ArgCompletion_Decl<idDeclNavigation> );
 idCVar nav_show(					"nav_show",					"0",			CVAR_GAME | CVAR_INTEGER, "draws the navigation mesh around the player, closed areas are red. 2 = also the borders that AI walks along", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 
 idCVar g_reloadScripts(				"g_reloadScripts",			"1",			CVAR_GAME | CVAR_BOOL, "compile AngelScript files again when they change while a map is running" );

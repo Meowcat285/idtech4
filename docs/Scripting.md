@@ -252,7 +252,8 @@ also [enable and disable prefabs](./Levels.md#enabling-and-disabling).
 
 ## Decl types
 
-A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys:
+A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys. The description in
+front of the class is optional, and the editor shows it where the type of a new decl is chosen:
 
 ```
 class FireMode {
@@ -262,6 +263,7 @@ class FireMode {
 	float		rate = 1;
 }
 
+[decl "what a weapon fires, and how"]
 class WeaponDef : idDecl {
 	[field "health that a hit takes" min 0]
 	int			damage = 10;
@@ -516,7 +518,7 @@ votes to kick a player. The class of the map inherits from `MultiplayerMap` and 
 class ArenaMap : MultiplayerMap {
 	void PlayerKilled( idEntity@ player, idEntity@ attacker ) {
 		MultiplayerMap::PlayerKilled( player, attacker );
-		StartSound( "snd_killed", SND_CHANNEL_ANY, true );
+		StartSound( "snd_killed", SND_CHANNEL_ANY, 1 );
 	}
 	bool CanJoinTeam( idPlayer@ player, int team ) {
 		return team != player.GetTeam();

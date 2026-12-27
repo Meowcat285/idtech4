@@ -44,6 +44,8 @@ FIELD_TABLE( idDeclTable )
 	FIELD_LIST(		"point",	FIELD_NUMBERS,	"an input and the value there", "" )
 END_FIELD_TABLE
 
+DECL_DECLARATION( idDeclTable );
+
 /*
 ===============================================================================
 
