@@ -30,13 +30,12 @@ If you have questions concerning this license or the applicable additional terms
 
 idRenderBackend renderBackend;
 
-static const char *r_graphicsApiArgs[] = { "vulkan", "d3d12", NULL };
-static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: vulkan, or d3d12 on Windows. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
-static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
-static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
+static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan, which is slow and needs the Vulkan SDK. Used after vid_restart" );
 
 // the functions in DebugDraw.h have no other way to get this
 renderBackendState_t *	rb = NULL;
+
+static std::string startError;		// why Init didn't work
 
 /*
 ===============================================================================
@@ -211,25 +210,15 @@ The last file tells the launcher that everything has worked
 void idRenderBackend::CompileShaders() {
 	static const char *RESULT_FILE = "shadercache/result.txt";
 	const int	start = Sys_Milliseconds();
-	int			numCompiled = 0;
 	std::string	error;
 
 	fileSystem->RemoveFile( RESULT_FILE );
-#ifdef _WIN32
-	const int numSystems = 2;
-#else
-	const int numSystems = 1;
-#endif
-	for ( int i = 0; i < numSystems && error.empty(); i++ ) {
-		idShaderCompiler compiler;
-		compiler.Init( i == 1 );
-		::CompileShaders( compiler, error );
-		numCompiled += compiler.GetNumCompiled();
-	}
+	idShaderCompiler compiler;
+	::CompileShaders( compiler, error );
 	if ( !error.empty() ) {
 		common->Warning( "%s", error.c_str() );
 	} else {
-		common->Printf( "Compiled %d shaders in %d ms, the others haven't changed\n", numCompiled, Sys_Milliseconds() - start );
+		common->Printf( "Compiled %d shaders in %d ms, the others haven't changed\n", compiler.GetNumCompiled(), Sys_Milliseconds() - start );
 	}
 	const std::string result = error.empty() ? "ok" : error;
 	fileSystem->WriteFile( RESULT_FILE, result.c_str(), (int)result.size() );
@@ -269,24 +258,6 @@ static nvrhi::BlendFactor DestBlend( int stateBits ) {
 		case GLS_DSTBLEND_DST_ALPHA:			return nvrhi::BlendFactor::DstAlpha;
 		case GLS_DSTBLEND_ONE_MINUS_DST_ALPHA:	return nvrhi::BlendFactor::InvDstAlpha;
 		default:								return nvrhi::BlendFactor::Zero;
-	}
-}
-
-/*
-================
-AlphaBlend
-
-DirectX 12 doesn't allow the color factors for the alpha channel. These do the same there
-================
-*/
-static nvrhi::BlendFactor AlphaBlend( nvrhi::BlendFactor factor ) {
-	switch ( factor ) {
-		case nvrhi::BlendFactor::SrcColor:			return nvrhi::BlendFactor::SrcAlpha;
-		case nvrhi::BlendFactor::InvSrcColor:		return nvrhi::BlendFactor::InvSrcAlpha;
-		case nvrhi::BlendFactor::DstColor:			return nvrhi::BlendFactor::DstAlpha;
-		case nvrhi::BlendFactor::InvDstColor:		return nvrhi::BlendFactor::InvDstAlpha;
-		case nvrhi::BlendFactor::SrcAlphaSaturate:	return nvrhi::BlendFactor::One;
-		default:									return factor;
 	}
 }
 
@@ -340,8 +311,8 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	nvrhi::BlendState::RenderTarget &blend = desc.renderState.blendState.targets[0];
 	blend.srcBlend = SourceBlend( stateBits );
 	blend.destBlend = DestBlend( stateBits );
-	blend.srcBlendAlpha = AlphaBlend( blend.srcBlend );
-	blend.destBlendAlpha = AlphaBlend( blend.destBlend );
+	blend.srcBlendAlpha = blend.srcBlend;
+	blend.destBlendAlpha = blend.destBlend;
 	if ( !info.colorFormats.empty() && info.colorFormats[0] == SCENE_FORMAT && ( stateBits & GLS_COLORMASK ) != GLS_COLORMASK ) {
 		// The alpha channel says how much of the picture behind a scene is covered. It can have values above 1,
 		// so it doesn't stay at 1 by itself
@@ -1020,21 +991,29 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 
 /*
 ================
-idRenderBackend::GetApiName
-================
-*/
-const char *idRenderBackend::GetApiName() const {
-	const bool d3d12 = rb != NULL ? rb->d3d12 : idStr::Icmp( r_graphicsApi.GetString(), "d3d12" ) == 0;
-	return d3d12 ? "DirectX 12" : "Vulkan";
-}
-
-/*
-================
 idRenderBackend::GetRenderer
 ================
 */
 const char *idRenderBackend::GetRenderer() const {
 	return rb != NULL ? rb->graphics->GetName().c_str() : "";
+}
+
+/*
+================
+idRenderBackend::SetStartError
+================
+*/
+void idRenderBackend::SetStartError( const char *error ) {
+	startError = error;
+}
+
+/*
+================
+idRenderBackend::GetStartError
+================
+*/
+const char *idRenderBackend::GetStartError() const {
+	return startError.c_str();
 }
 
 /*
@@ -1047,7 +1026,7 @@ What doesn't depend on the window's size or on images
 static bool RB_CreateObjects( std::string &error ) {
 	rb->commandList = rb->device->createCommandList();
 
-	// these have to match the registers in the shaders
+	// these have to match the bindings in the shaders
 	nvrhi::BindingLayoutDesc layoutDesc;
 	layoutDesc.visibility = nvrhi::ShaderType::AllGraphics;
 	layoutDesc.registerSpaceIsDescriptorSet = true;
@@ -1065,7 +1044,6 @@ static bool RB_CreateObjects( std::string &error ) {
 		rb->imageLayouts[i + 1] = rb->device->createBindingLayout( layoutDesc );
 	}
 
-	RB_StartCompiler( rb->d3d12 );
 	if ( !RB_LoadShaders( error ) ) {
 		return false;
 	}
@@ -1180,24 +1158,21 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		Watchdog_Start();
 		watchdogStarted = true;
 	}
-	cmdSystem->AddCommand( "reloadShaders", R_ReloadShaders_f, CMD_FL_RENDERER, "compiles the shaders for Vulkan or DirectX 12 again" );
+	cmdSystem->AddCommand( "reloadShaders", R_ReloadShaders_f, CMD_FL_RENDERER, "compiles the shaders again" );
 	// they are printed to the console instead
 	graphicsMessages.printToStderr = false;
 
 	graphicsDeviceParms_t parms;
-	parms.d3d12 = idStr::Icmp( r_graphicsApi.GetString(), "d3d12" ) == 0;
 	parms.validation = r_graphicsValidation.GetBool();
-	parms.software = r_graphicsSoftware.GetBool();
 	parms.vulkanInstanceExtensions.assign( window.vulkanExtensions, window.vulkanExtensions + window.numVulkanExtensions );
 	if ( window.vulkanLibrary != NULL ) {
 		parms.vulkanLibrary = window.vulkanLibrary;
 	}
 
-	common->Printf( "Initializing %s\n", GetApiName() );
+	common->Printf( "Initializing Vulkan\n" );
 	std::string error;
 	bool started = false;
 	rb = state = new renderBackendState_t;
-	rb->d3d12 = parms.d3d12;
 	{
 		idWatchedStep step( "start the graphics system", 60 );
 		rb->graphics.reset( idGraphicsDevice::Create( parms, error ) );
@@ -1240,7 +1215,8 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		common->Printf( "%s", messages.c_str() );
 	}
 	if ( !started ) {
-		common->Warning( "Can't use %s: %s", GetApiName(), error.c_str() );
+		SetStartError( error.c_str() );
+		common->Warning( "Can't use Vulkan: %s", error.c_str() );
 		Shutdown();
 		return false;
 	}

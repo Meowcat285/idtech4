@@ -30,7 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/ParallelJobList.h"
 
-static idCVar r_shadowMapAtlasSize( "r_shadowMapAtlasSize", "4096", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "width and height of the image with all shadow maps, for Vulkan and DirectX 12", 1024, 16384 );
+static idCVar r_shadowMapAtlasSize( "r_shadowMapAtlasSize", "4096", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "width and height of the image with all shadow maps", 1024, 16384 );
 static idCVar r_shadowMapImageSize( "r_shadowMapImageSize", "1024", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "largest width and height of one shadow map. A light that shines in all directions has six", 128, 4096 );
 static idCVar r_shadowMapSamples( "r_shadowMapSamples", "16", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "how often a shadow map is read for the soft edges. 1 = hard edges", 1, 64 );
 static idCVar r_shadowMapBlur( "r_shadowMapBlur", "2.5", CVAR_RENDERER | CVAR_FLOAT | CVAR_ARCHIVE, "how soft the edges of shadows are, in pixels of the shadow map", 0.0f, 6.0f );

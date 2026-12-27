@@ -130,11 +130,9 @@ jobs:
       if: github.ref == 'refs/heads/master'
       run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
     - name: Self test
-      # these machines have no graphics card, so the viewport uses Microsoft's software renderer
+      # these machines have no graphics card, so the viewport uses the Vulkan loader and software renderer that come with Edge
       run: |
         build/editor-release/editor.exe --selftest selftest
-        build/editor-release/editor.exe --viewport --api d3d12 --software --validation --selftest selftest/viewport-d3d12
-        # and the Vulkan loader and software renderer that come with Edge
         EDGE="$(dirname "$(find "/c/Program Files (x86)/Microsoft/Edge/Application" -name vk_swiftshader_icd.json | head -1)")"
         cp "$EDGE/vulkan-1.dll" build/editor-release/
         export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"

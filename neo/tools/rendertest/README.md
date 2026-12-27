@@ -1,8 +1,8 @@
 # Renderer test
 
 A prototype for the new renderer. It draws two viewports in one Qt window through
-[NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the graphics library that RBDOOM-3-BFG's renderer uses. NVRHI
-runs on Vulkan and on DirectX 12. The shaders are written in [Slang](https://shader-slang.org/), and the
+[NVRHI](https://github.com/NVIDIA-RTX/NVRHI), the graphics library that RBDOOM-3-BFG's renderer uses. It
+uses Vulkan. The shaders are written in [Slang](https://shader-slang.org/), and the
 program compiles them while it runs.
 
 It doesn't use any engine code. It will be deleted once the engine's own renderer works this way.
@@ -13,12 +13,11 @@ It doesn't use any engine code. It will be deleted once the engine's own rendere
 
 On Windows it's `build rendertest`. The computer needs:
 
-- Windows: a graphics driver with DirectX 12 or Vulkan 1.3. The program starts with DirectX 12, and `build rendertest -- --api vulkan` uses Vulkan.
+- Windows: a graphics driver with Vulkan 1.3.
 - macOS: macOS 26 and Apple silicon. If [LunarG's Vulkan SDK](https://vulkan.lunarg.com/sdk/home) 1.4.363 or newer is installed, `build.py` uses its KosmicKrisp driver. Otherwise it offers to install Homebrew's `mesa` and `vulkan-loader`.
 - Linux: a graphics driver with Vulkan 1.3.
 
-"Measure and copy report" takes about 20 seconds and puts the results in the clipboard. On Windows it measures
-DirectX 12 and Vulkan, one after the other.
+"Measure and copy report" takes about 20 seconds and puts the results in the clipboard.
 
 Drag in a viewport to orbit and scroll to zoom. The top view can be undocked.
 
@@ -37,7 +36,7 @@ the driver features and texture formats that RBDOOM-3-BFG uses and the driver do
 
 The report measures the cubes in several ways: with a draw call and constants for each, with a draw call each but
 the same constants, without setting the state again either, like the engine does it, and with one instanced draw call.
-"Like the engine" is the one to compare graphics systems with: the constants of all objects are in one buffer, and the
+"Like the engine" is the one to compare drivers with: the constants of all objects are in one buffer, and the
 state changes for every third draw call. The report also shows where the time of a frame goes. Drivers without timers still get a GPU time from "one frame at a time", where it's the time for waiting.
 
 KosmicKrisp got much faster in 2026. The driver of Vulkan SDK 1.4.341 (February) creates a Metal heap and a buffer
@@ -56,17 +55,17 @@ Frames per second on an M5 Pro, without waiting for the display:
 
 So the remaining cost of a draw call is mostly on the CPU, and most of that comes from giving each one its own constants.
 
-On Windows with a Radeon RX 9070 XT, the CPU needs this long to record a frame, in milliseconds:
+The engine used to have DirectX 12 as well. On Windows with a Radeon RX 9070 XT, a frame with 24,668 draw calls took this
+long in December 2026, in milliseconds:
 
-| Draw calls | DirectX 12 | Vulkan |
-| --- | --- | --- |
-| 24,668 | 4.5 | 15.0 |
-| 24,668 with the same constants | 2.9 | 3.9 |
-| 24,668 with the same state | 1.8 | 1.7 |
-| the same cubes instanced (98) | 0.6 | 0.7 |
+| Draw calls | DirectX 12, CPU | Vulkan, CPU | DirectX 12, GPU | Vulkan, GPU |
+| --- | --- | --- | --- | --- |
+| with their own constants | 6.0 | 14.3 | 3.1 | 1.1 |
+| like the engine | 4.0 | 5.0 | 3.2 | 1.2 |
+| with the same state | 1.7 | 1.7 | 3.2 | 1.1 |
 
-With new constants, NVRHI only changes one address in DirectX 12, but binds all images and buffers again in Vulkan. The
-engine avoids that: the constants of all draw calls are in one buffer, and it only sets the state when it changes.
+With new constants, NVRHI binds all images and buffers again in Vulkan. The engine avoids that: the constants of all draw
+calls are in one buffer, and it only sets the state when it changes.
 
 ## When a driver doesn't answer
 
@@ -104,5 +103,5 @@ depends on other Homebrew libraries, so it only works on Macs that have those.
 
 ## Credits
 
-`GraphicsDevice_VK.cpp` and `GraphicsDevice_DX12.cpp` in [neo/renderer/NVRHI](../../renderer/NVRHI) are based on the device managers of
-[RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which come from NVIDIA's Donut.
+`GraphicsDevice_VK.cpp` in [neo/renderer/NVRHI](../../renderer/NVRHI) is based on the device manager of
+[RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which comes from NVIDIA's Donut.

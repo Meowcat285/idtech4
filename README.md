@@ -141,7 +141,7 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
 - Jolt Physics and Recast are always built from source and become part of the program.
-- NVRHI and Slang are for the renderer, which uses Vulkan or DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
+- NVRHI and Slang are for the renderer, which uses Vulkan.
   They are always downloaded.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
@@ -207,7 +207,7 @@ EXCLUDED CODE:  The code described below and contained in the Doom 3 GPL Source 
 
 ## NVRHI device and swap chain
 
-neo/renderer/NVRHI/GraphicsDevice_VK.cpp, neo/renderer/NVRHI/GraphicsDevice_DX12.cpp
+neo/renderer/NVRHI/GraphicsDevice_VK.cpp
 
 The MIT License (MIT)
 

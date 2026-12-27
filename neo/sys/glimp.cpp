@@ -86,7 +86,7 @@ static My_SDL_WindowFlags GetWindowFlagsForAPI() {
 #if defined( __APPLE__ )
 	return SDL_WINDOW_METAL;
 #elif defined( _WIN32 )
-	return 0;		// Vulkan and DirectX 12 can use any window
+	return 0;		// Vulkan can use any window
 #else
 	return SDL_WINDOW_VULKAN;
 #endif
@@ -149,7 +149,7 @@ CreateWindowForAPI
 ===================
 */
 static bool CreateWindowForAPI( const glimpParms_t &parms ) {
-	common->Printf( "Initializing %s subsystem\n", renderBackend.GetApiName() );
+	common->Printf( "Initializing Vulkan subsystem\n" );
 
 	assert(SDL_WasInit(SDL_INIT_VIDEO));
 
@@ -235,7 +235,8 @@ static bool CreateWindowForAPI( const glimpParms_t &parms ) {
 	window = SDL_CreateWindowWithProperties(props);
 	SDL_DestroyProperties(props);
 	if ( window == NULL ) {
-		common->Warning( "Couldn't create a window for %s: %s", renderBackend.GetApiName(), SDL_GetError() );
+		renderBackend.SetStartError( va( "%s\nThis needs a graphics card and a driver with Vulkan 1.3. A newer driver can help.", SDL_GetError() ) );
+		common->Warning( "Couldn't create a window for Vulkan: %s", SDL_GetError() );
 		return false;
 	}
 
@@ -308,19 +309,7 @@ GLimp_Init
 */
 bool GLimp_Init(glimpParms_t parms) {
 	if ( !CreateWindowForAPI( parms ) ) {
-#ifdef _WIN32
-		// there is another one to try
-		const idStr api = cvarSystem->GetCVarString( "r_graphicsApi" );
-		const idStr name = renderBackend.GetApiName();
-		cvarSystem->SetCVarString( "r_graphicsApi", api.Icmp( "d3d12" ) == 0 ? "vulkan" : "d3d12" );
-		common->Warning( "Can't use %s, trying %s", name.c_str(), renderBackend.GetApiName() );
-		if ( !CreateWindowForAPI( parms ) ) {
-			cvarSystem->SetCVarString( "r_graphicsApi", api );
-			return false;
-		}
-#else
 		return false;
-#endif
 	}
 
 	D3::ImGuiHooks::Init(window);
@@ -499,7 +488,7 @@ void GLimp_Shutdown() {
 
 	D3::ImGuiHooks::Shutdown();
 
-	common->Printf("Shutting down %s subsystem\n", renderBackend.GetApiName());
+	common->Printf("Shutting down Vulkan subsystem\n");
 
 	renderBackend.Shutdown();
 
