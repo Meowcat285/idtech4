@@ -304,67 +304,18 @@ void RB_BindVariableStageImage( const textureStage_t *texture, const float *shad
 
 
 /*
-=================
-RB_DetermineLightScale
+==================
+R_LinearColor
 
-Sets:
-backEnd.lightScale
-backEnd.overBright
-
-Find out how much we are going to need to overscale the lighting, so we
-can down modulate the pre-lighting passes.
-
-We only look at light calculations, but an argument could be made that
-we should also look at surface evaluations, which would let surfaces
-overbright past 1.0
-=================
+Colors are entered as they look on a screen. Values above 1 go on along the same curve
+==================
 */
-void RB_DetermineLightScale( void ) {
-	viewLight_t			*vLight;
-	const idMaterial	*shader;
-	float				max;
-	int					i, j, numStages;
-	const shaderStage_t	*stage;
-
-	// the light scale will be based on the largest color component of any surface
-	// that will be drawn.
-	// should we consider separating rgb scales?
-
-	// if there are no lights, this will remain at 1.0, so GUI-only
-	// rendering will not lose any bits of precision
-	max = 1.0;
-
-	for ( vLight = backEnd.viewDef->viewLights ; vLight ; vLight = vLight->next ) {
-		// lights with no surfaces or shaderparms may still be present
-		// for debug display
-		if ( !vLight->localInteractions && !vLight->globalInteractions
-			&& !vLight->translucentInteractions ) {
-			continue;
-		}
-
-		shader = vLight->lightShader;
-		numStages = shader->GetNumStages();
-		for ( i = 0 ; i < numStages ; i++ ) {
-			stage = shader->GetStage( i );
-			for ( j = 0 ; j < 3 ; j++ ) {
-				float	v = r_lightScale.GetFloat() * vLight->shaderRegisters[ stage->color.registers[j] ];
-				if ( v > max ) {
-					max = v;
-				}
-			}
-		}
+float R_LinearColor( float value ) {
+	if ( value <= 0.04045f ) {
+		return Max( value, 0.0f ) / 12.92f;
 	}
-
-	backEnd.pc.maxLightValue = max;
-	if ( max <= MAX_LIGHT_VALUE ) {
-		backEnd.lightScale = r_lightScale.GetFloat();
-		backEnd.overBright = 1.0;
-	} else {
-		backEnd.lightScale = r_lightScale.GetFloat() * MAX_LIGHT_VALUE / max;
-		backEnd.overBright = max / MAX_LIGHT_VALUE;
-	}
+	return idMath::Pow( ( value + 0.055f ) / 1.055f, 2.4f );
 }
-
 
 /*
 ==================
@@ -567,11 +518,9 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 
 		float lightColor[4];
 
-		// backEnd.lightScale is calculated so that lightColor[] will never exceed
-		// MAX_LIGHT_VALUE
-		lightColor[0] = backEnd.lightScale * lightRegs[ lightStage->color.registers[0] ];
-		lightColor[1] = backEnd.lightScale * lightRegs[ lightStage->color.registers[1] ];
-		lightColor[2] = backEnd.lightScale * lightRegs[ lightStage->color.registers[2] ];
+		lightColor[0] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[0] ] );
+		lightColor[1] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[1] ] );
+		lightColor[2] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[2] ] );
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
 
 		// go through the individual stages
@@ -605,9 +554,9 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 					}
 					R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.diffuseImage,
 											inter.diffuseMatrix, inter.diffuseColor.ToFloatPtr() );
-					inter.diffuseColor[0] *= lightColor[0];
-					inter.diffuseColor[1] *= lightColor[1];
-					inter.diffuseColor[2] *= lightColor[2];
+					inter.diffuseColor[0] = R_LinearColor( inter.diffuseColor[0] ) * lightColor[0];
+					inter.diffuseColor[1] = R_LinearColor( inter.diffuseColor[1] ) * lightColor[1];
+					inter.diffuseColor[2] = R_LinearColor( inter.diffuseColor[2] ) * lightColor[2];
 					inter.diffuseColor[3] *= lightColor[3];
 					inter.vertexColor = surfaceStage->vertexColor;
 					break;
@@ -625,9 +574,9 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 					{
 						R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
 												inter.specularMatrix, inter.specularColor.ToFloatPtr() );
-						inter.specularColor[0] *= lightColor[0];
-						inter.specularColor[1] *= lightColor[1];
-						inter.specularColor[2] *= lightColor[2];
+						inter.specularColor[0] = R_LinearColor( inter.specularColor[0] ) * lightColor[0];
+						inter.specularColor[1] = R_LinearColor( inter.specularColor[1] ) * lightColor[1];
+						inter.specularColor[2] = R_LinearColor( inter.specularColor[2] ) * lightColor[2];
 						inter.specularColor[3] *= lightColor[3];
 						inter.vertexColor = surfaceStage->vertexColor;
 					}

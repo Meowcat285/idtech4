@@ -59,7 +59,7 @@ interpolated_t LightVolumeVertex( vertex_t input ) {
 	output.position = ClipPosition( input.position, parms.mvp );
 	output.projected = float3( dot( position, parms.texMatrixS ), dot( position, parms.texMatrixT ), dot( position, parms.modelMatrix[0] ) );
 	output.falloff = float2( dot( position, parms.modelMatrix[1] ), dot( position, parms.modelMatrix[2] ) );
-	output.color = saturate( parms.color );
+	output.color = float4( LinearColor( parms.color.rgb ), saturate( parms.color.a ) );
 	return output;
 }
 
