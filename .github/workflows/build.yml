@@ -1,6 +1,7 @@
 name: Build
 
-# Builds and packages every platform. Pushing a tag like v1.2.3 also publishes
+# Builds and packages every platform. For pull requests, this also runs the tests in
+# editor.yml and rendertest.yml if something that they cover has changed. Pushing a tag like v1.2.3 also publishes
 # the packages as a GitHub release, v1.2.3-beta1 publishes a prerelease.
 on:
   push:
@@ -31,6 +32,47 @@ env:
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
 
 jobs:
+  changes:
+    name: Find out what changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      editor: ${{ steps.changes.outputs.editor }}
+      rendertest: ${{ steps.changes.outputs.rendertest }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        # GitHub's merge of the pull request, and the commit it is merged into
+        fetch-depth: 2
+    - name: Compare with the target branch
+      id: changes
+      run: |
+        # prints true if one of the paths has changed
+        changed() {
+          if git diff --quiet HEAD^1 HEAD -- "$@"; then echo false; else echo true; fi
+        }
+        {
+          echo "editor=$(changed \
+            neo/tools/editor neo/tools/launcher neo/tools/style ':(glob)neo/framework/Project.*' templates \
+            neo/renderer neo/sys neo/CMakeLists.txt build.py build.bat \
+            .github/workflows/build.yml .github/workflows/editor.yml)"
+          echo "rendertest=$(changed \
+            neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake build.py \
+            .github/workflows/build.yml .github/workflows/rendertest.yml)"
+        } | tee -a "$GITHUB_OUTPUT"
+
+  editor:
+    name: Editor
+    needs: changes
+    if: needs.changes.outputs.editor == 'true'
+    uses: ./.github/workflows/editor.yml
+
+  rendertest:
+    name: Renderer test
+    needs: changes
+    if: needs.changes.outputs.rendertest == 'true'
+    uses: ./.github/workflows/rendertest.yml
+
   build:
     name: ${{ matrix.os }} ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}

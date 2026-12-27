@@ -1,16 +1,8 @@
 name: Renderer test
+# build.yml runs this for pull requests that change something it covers
 on:
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'neo/tools/rendertest/**'
-      - 'neo/renderer/NVRHI/**'
-      - 'neo/sys/cmake/GraphicsLibraries.cmake'
-      - 'build.py'
-      - '.github/workflows/rendertest.yml'
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
 # None of these machines has a graphics card, so this only shows that everything works, not how fast it is
