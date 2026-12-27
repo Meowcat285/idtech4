@@ -130,6 +130,9 @@ typedef struct joltModel_s {
 // has to be called before anything else of Jolt is used
 void							Jolt_Init( void );
 
+// a single shape for all of them, NULL if there are none
+JPH::RefConst<JPH::Shape>		Jolt_CombineShapes( const JPH::Array<JPH::RefConst<JPH::Shape>> &shapes );
+
 // convex shape for the simulation that is larger than the trace model on all sides, by a number
 // of units. NULL if it isn't possible
 JPH::RefConst<JPH::Shape>		Jolt_ShapeForTraceModel( const idTraceModel &trm, float enlarge );

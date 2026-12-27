@@ -22,7 +22,8 @@ faces forward in the engine.
 The name of the glTF material is the name of the material declaration, for example `textures/base/crate`. The textures
 and colors in the glTF file aren't used. The engine ignores anything after a dot, so Blender's `crate.001` is `crate`.
 
-Static models can also be used for collision, with the same surface flags as any other material.
+Static models can also be used for collision, with the same surface flags as any other material. For objects that physics
+moves, the parts of the model have to be convex, see [Physics.md](./Physics.md#moveable-entities).
 
 ## Skeletons
 
