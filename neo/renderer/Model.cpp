@@ -286,8 +286,6 @@ void idRenderModelStatic::InitFromFile( const char *fileName ) {
 
 	InitEmpty( fileName );
 
-	// FIXME: load new .proc map format
-
 	name.ExtractFileExtension( extension );
 
 	if ( extension.Icmp( "ase" ) == 0 ) {
@@ -336,15 +334,8 @@ idRenderModelStatic::InitEmpty
 ================
 */
 void idRenderModelStatic::InitEmpty( const char *fileName ) {
-	// model names of the form _area* are static parts of the
-	// world, and have already been considered for optimized shadows
-	// other model names are inline entity models, and need to be
-	// shadowed normally
-	if ( !idStr::Cmpn( fileName, "_area", 5 ) ) {
-		isStaticWorldModel = true;
-	} else {
-		isStaticWorldModel = false;
-	}
+	// the parts of the world are named _world*
+	isStaticWorldModel = ( idStr::Cmpn( fileName, "_world", 6 ) == 0 );
 
 	name = fileName;
 	reloadable = false;	// if it didn't come from a file, we can't reload it

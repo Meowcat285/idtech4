@@ -87,10 +87,6 @@ typedef struct {
 } surfaceInteraction_t;
 
 
-typedef struct areaNumRef_s {
-	struct areaNumRef_s *	next;
-	int						areaNum;
-} areaNumRef_t;
 
 
 class idRenderEntityLocal;
@@ -107,7 +103,7 @@ public:
 	// possibly having a shader to specify the shadow sorting order
 	surfaceInteraction_t *	surfaces;
 
-	// get space from here, if NULL, it is a pre-generated shadow volume from dmap
+	// get space from here
 	idRenderEntityLocal *	entityDef;
 	idRenderLightLocal *	lightDef;
 
@@ -157,10 +153,8 @@ private:
 		FRUSTUM_UNINITIALIZED,
 		FRUSTUM_INVALID,
 		FRUSTUM_VALID,
-		FRUSTUM_VALIDAREAS,
 	}						frustumState;
 	idFrustum				frustum;				// frustum which contains the interaction
-	areaNumRef_t *			frustumAreas;			// numbers of the areas the frustum touches
 
 	int						dynamicModelFrameCount;	// so we can tell if a callback model animated
 

@@ -453,7 +453,8 @@ def command_editor(args):
 def command_launcher(args):
 	prepare(args)
 	# the launcher opens projects in the editor, and plays them in the game build
-	build(args, ["dhewm3", "game"])
+	# and builds the levels of a game that it exports
+	build(args, ["dhewm3", "game", "mapcompiler"])
 	build(args, ["launcher", "editor"], editor=True)
 	if args.no_run:
 		return 0

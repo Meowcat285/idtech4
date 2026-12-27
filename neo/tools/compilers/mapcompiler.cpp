@@ -268,43 +268,18 @@ void idCommonMapCompiler::FatalError( const char *fmt, ... ) {
 ===============================================================================
 */
 
-typedef struct compilerOption_s {
-	const char *			name;
-	bool					hasValue;
-} compilerOption_t;
-
-// the ones for the compilers, see DmapHelp()
-static const compilerOption_t compilerOptions[] = {
-	{ "v",					false },
-	{ "noNav",				false },
-	{ "noCM",				false },
-	{ "force",				false },
-	{ "noCurves",			false },
-	{ "noModels",			false },
-	{ "noFlood",			false },
-	{ "noOpt",				false },
-	{ "noTjunc",			false },
-	{ "noClipSides",		false },
-	{ "noCarve",			false },
-	{ "noLightCarve",		false },
-	{ "lightCarve",			false },
-	{ "shadowOpt",			true },
-	{ "verboseentities",	false },
-	{ NULL,					false }
-};
-
 typedef struct compilerArgs_s {
 	bool					verbose;
+	levelCompileOptions_t	options;
 	idStr					import;				// an old .map file to turn into a level
 	idStr					project;
 	idStrList				maps;
-	idStrList				options;			// for the compilers, with their values
 	idStrList				cvars;				// name, value, name, value...
 } compilerArgs_t;
 
 static const char *usage =
-	"Compiles maps, so that they draw faster and have AI navigation. Only the files that\n"
-	"aren't up to date are made again.\n"
+	"Makes the files for collision and AI navigation of levels, so that they load faster and\n"
+	"AI finds its way. Only the files that aren't up to date are made again.\n"
 	"\n"
 	"usage: mapcompiler [options] <project> <map> [<map> ...]\n"
 	"       mapcompiler -import <file.map> <project> <map>\n"
@@ -315,33 +290,11 @@ static const char *usage =
 	"  -v                 print more about each step\n"
 	"  -force             also make the files again that are up to date\n"
 	"  -noNav             don't create the files for AI navigation\n"
-	"  -noCM              don't create the collision map\n"
-	"  -noCurves          leave out curves\n"
-	"  -noModels          leave out models\n"
-	"  -noFlood           don't check for leaks, the whole map is one area\n"
-	"  -noOpt             don't optimize triangles\n"
-	"  -noTjunc           don't fix T-junctions, also doesn't optimize triangles\n"
-	"  -noClipSides       keep the parts of brush sides that can't be seen\n"
-	"  -shadowOpt <0-5>   how much to optimize shadows, 1 is the default\n"
+	"  -noCM              don't create the file for collision\n"
 	"  -import <file.map> make a new level from a .map file of another editor, without compiling it\n"
 	"  +set <name> <value>  set a console variable, for example fs_basepath\n"
 	"\n"
-	"A map that isn't closed is compiled with a warning, and a .lin file shows the way out.\n"
 	"The exit code is 0 if all maps were compiled, and 1 if anything failed.\n";
-
-/*
-================
-FindOption
-================
-*/
-static const compilerOption_t *FindOption( const char *name ) {
-	for ( const compilerOption_t *option = compilerOptions; option->name; option++ ) {
-		if ( !idStr::Icmp( option->name, name ) ) {
-			return option;
-		}
-	}
-	return NULL;
-}
 
 /*
 ================
@@ -360,6 +313,9 @@ ParseArguments
 */
 static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 	args.verbose = false;
+	args.options.collision = true;
+	args.options.navigation = true;
+	args.options.force = false;
 
 	for ( int i = 1; i < argc; i++ ) {
 		const char *arg = argv[i];
@@ -378,21 +334,16 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 					return UsageError( "a file is missing after ", arg );
 				}
 				args.import = argv[i];
-				continue;
-			}
-			const compilerOption_t *option = FindOption( arg + 1 );
-			if ( !option ) {
-				return UsageError( "unknown option ", arg );
-			}
-			args.options.Append( arg );
-			if ( option->hasValue ) {
-				if ( ++i >= argc ) {
-					return UsageError( "a value is missing after ", arg );
-				}
-				args.options.Append( argv[i] );
-			}
-			if ( !idStr::Icmp( option->name, "v" ) ) {
+			} else if ( !idStr::Icmp( arg, "-v" ) ) {
 				args.verbose = true;
+			} else if ( !idStr::Icmp( arg, "-force" ) ) {
+				args.options.force = true;
+			} else if ( !idStr::Icmp( arg, "-noNav" ) ) {
+				args.options.navigation = false;
+			} else if ( !idStr::Icmp( arg, "-noCM" ) ) {
+				args.options.collision = false;
+			} else {
+				return UsageError( "unknown option ", arg );
 			}
 			continue;
 		}
@@ -409,8 +360,8 @@ static bool ParseArguments( int argc, char **argv, compilerArgs_t &args ) {
 	if ( args.maps.Num() == 0 ) {
 		return UsageError( "the name of a map is missing", "" );
 	}
-	if ( args.import.Length() && ( args.maps.Num() != 1 || args.options.Num() ) ) {
-		return UsageError( "-import makes a single level, without other options", "" );
+	if ( args.import.Length() && args.maps.Num() != 1 ) {
+		return UsageError( "-import makes a single level", "" );
 	}
 	return true;
 }
@@ -457,23 +408,6 @@ static void InitSystems( const compilerArgs_t &args ) {
 	renderSystem->Init();
 
 	commonMapCompiler.SetQuiet( false );
-}
-
-/*
-================
-CompileMap
-================
-*/
-static bool CompileMap( const compilerArgs_t &args, const char *map ) {
-	idCmdArgs	cmdArgs;
-
-	cmdArgs.AppendArg( "dmap" );
-	for ( int i = 0; i < args.options.Num(); i++ ) {
-		cmdArgs.AppendArg( args.options[i] );
-	}
-	cmdArgs.AppendArg( map );
-
-	return Dmap( cmdArgs );
 }
 
 /*
@@ -612,7 +546,7 @@ int main( int argc, char **argv ) {
 		}
 
 		for ( int i = 0; i < args.maps.Num(); i++ ) {
-			if ( !CompileMap( args, args.maps[i] ) ) {
+			if ( !CompileLevel( args.maps[i], args.options ) ) {
 				failed.Append( args.maps[i] );
 			}
 			fflush( stdout );

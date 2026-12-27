@@ -8,13 +8,17 @@ Compile the level again afterwards, see the README of the sample.
 """
 
 import base64
-import hashlib
 import json
 import math
 import os
 import struct
+import sys
 
-CONTENT = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content" )
+SOURCE = os.path.dirname( os.path.abspath( __file__ ) )
+CONTENT = os.path.join( SOURCE, "..", "content" )
+
+sys.path.append( os.path.join( SOURCE, "..", ".." ) )
+from levels import Entity, World, WriteLevel
 
 FLOOR	= "textures/dev/gray"
 WALL	= "textures/dev/dark"
@@ -24,72 +28,43 @@ NODRAW	= "textures/common/nodraw"
 UNITS	= 39.37		# in a meter
 
 
-def MakeId( *names ):
-	"""the ids stay the same when the script runs again, and start with a letter so they are never read as a number"""
-	number = int( hashlib.md5( "/".join( str( name ) for name in names ).encode() ).hexdigest()[ :16 ], 16 )
-	return "%016x" % ( number | 0xa << 60 )
-
-
 #
 # level
 #
 
-def Box( mins, maxs, material, **faces ):
-	"""the faces are east, west, north, south, top and bottom and can have their own material"""
-	lines = []
-	for axis, sign, name in ( ( 0, 1, "east" ), ( 0, -1, "west" ), ( 1, 1, "north" ), ( 1, -1, "south" ), ( 2, 1, "top" ), ( 2, -1, "bottom" ) ):
-		normal = [ 0, 0, 0 ]
-		normal[ axis ] = sign
-		dist = -maxs[ axis ] if sign > 0 else mins[ axis ]
-		lines.append( "%d %d %d %g 0.0078125 0 0 0 0.0078125 0 %s" % ( *normal, dist, faces.get( name, material ) ) )
-	return lines
-
-
 def MakeLevel():
 	size, height, t = 640, 288, 16
-	brushes = [
-		Box( ( -size - t, -size - t, -t ), ( size + t, size + t, 0 ), NODRAW, top=FLOOR ),
-		Box( ( -size - t, -size - t, height ), ( size + t, size + t, height + t ), NODRAW, bottom=WALL ),
-		Box( ( -size - t, -size, 0 ), ( -size, size, height ), NODRAW, east=WALL ),
-		Box( ( size, -size, 0 ), ( size + t, size, height ), NODRAW, west=WALL ),
-		Box( ( -size - t, size, 0 ), ( size + t, size + t, height ), NODRAW, south=WALL ),
-		Box( ( -size - t, -size - t, 0 ), ( size + t, -size, height ), NODRAW, north=WALL ),
-		# a platform in the middle with steps on two sides
-		Box( ( -128, -128, 0 ), ( 128, 128, 64 ), BLOCK, top=FLOOR ),
-	]
+	world = World()
+	world.Box( ( -size - t, -size - t, -t ), ( size + t, size + t, 0 ), NODRAW, top=FLOOR )
+	world.Box( ( -size - t, -size - t, height ), ( size + t, size + t, height + t ), NODRAW, bottom=WALL )
+	world.Box( ( -size - t, -size, 0 ), ( -size, size, height ), NODRAW, east=WALL )
+	world.Box( ( size, -size, 0 ), ( size + t, size, height ), NODRAW, west=WALL )
+	world.Box( ( -size - t, size, 0 ), ( size + t, size + t, height ), NODRAW, south=WALL )
+	world.Box( ( -size - t, -size - t, 0 ), ( size + t, -size, height ), NODRAW, north=WALL )
+	# a platform in the middle with steps on two sides
+	world.Box( ( -128, -128, 0 ), ( 128, 128, 64 ), BLOCK, top=FLOOR )
 	for i in range( 4 ):
-		brushes.append( Box( ( -64, 128 + i * 24, 0 ), ( 64, 152 + i * 24, 52 - i * 13 ), BLOCK, top=FLOOR ) )
-		brushes.append( Box( ( -64, -152 - i * 24, 0 ), ( 64, -128 - i * 24, 52 - i * 13 ), BLOCK, top=FLOOR ) )
+		world.Box( ( -64, 128 + i * 24, 0 ), ( 64, 152 + i * 24, 52 - i * 13 ), BLOCK, top=FLOOR )
+		world.Box( ( -64, -152 - i * 24, 0 ), ( 64, -128 - i * 24, 52 - i * 13 ), BLOCK, top=FLOOR )
 	# cover
 	for x in ( -1, 1 ):
 		for y in ( -1, 1 ):
-			brushes.append( Box( ( x * 340 - 32, y * 340 - 32, 0 ), ( x * 340 + 32, y * 340 + 32, height ), BLOCK ) )
-		brushes.append( Box( ( x * 320 - 16, -96, 0 ), ( x * 320 + 16, 96, 56 ), BLOCK ) )
+			world.Box( ( x * 340 - 32, y * 340 - 32, 0 ), ( x * 340 + 32, y * 340 + 32, height ), BLOCK )
+		world.Box( ( x * 320 - 16, -96, 0 ), ( x * 320 + 16, 96, 56 ), BLOCK )
 
-	entities = [ ( "info_player_start", "start", ( 0, -560, 8 ), { "angle": 90 } ) ]
+	entities = [ Entity( "info_player_start", "start", ( 0, -560, 8 ), angle=90 ) ]
 	# with teams, the west belongs to the first one and the east to the second one
 	for i, y in enumerate( ( -540, -180, 180, 540 ) ):
-		entities.append( ( "info_player_spawn", "west_%d" % i, ( -560, y, 8 ), { "angle": 0, "team": 1 } ) )
-		entities.append( ( "info_player_spawn", "east_%d" % i, ( 560, y, 8 ), { "angle": 180, "team": 2 } ) )
+		entities.append( Entity( "info_player_spawn", "west_%d" % i, ( -560, y, 8 ), angle=0, team=1 ) )
+		entities.append( Entity( "info_player_spawn", "east_%d" % i, ( 560, y, 8 ), angle=180, team=2 ) )
 	for x in ( -1, 1 ):
 		for y in ( -1, 1 ):
-			entities.append( ( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), { "light_radius": "520 520 420", "_color": "0.56 0.6 0.68" } ) )
-	entities.append( ( "env_probe", "probe", ( 0, 0, height / 2 ), { "probe_radius": "%g %g %g" % ( size, size, height / 2 ), "probe_center": "0 0 20", "probe_strength": 2 } ) )
+			entities.append( Entity( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), light_radius="520 520 420", _color="0.56 0.6 0.68" ) )
+	entities.append( Entity( "env_probe", "probe", ( 0, 0, height / 2 ), probe_radius="%g %g %g" % ( size, size, height / 2 ), probe_center="0 0 20", probe_strength=2 ) )
 
 	os.makedirs( os.path.join( CONTENT, "maps" ), exist_ok=True )
-	with open( os.path.join( CONTENT, "maps", "arena.level" ), "w", newline="\n" ) as f:
-		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tMultiplayerMap\n\t\tscoreLimit\t10\n\t\ttimeLimit\t10\n\t}\n" )
-		for i, lines in enumerate( brushes ):
-			f.write( "\tbrush {\n\t\tid\t%s\n" % MakeId( "level", "brush", i ) )
-			for line in lines:
-				f.write( "\t\tside\t%s\n" % line )
-			f.write( "\t}\n" )
-		for classname, name, origin, keys in entities:
-			f.write( "\tentity %s {\n\t\tid\t%s\n\t\tclassname\t%s\n\t\torigin\t%g %g %g\n" % ( name, MakeId( "level", name ), classname, *origin ) )
-			for key, value in keys.items():
-				f.write( "\t\t%s\t%s\n" % ( key, value ) )
-			f.write( "\t}\n" )
-		f.write( "}\n" )
+	settings = { "spawnclass": "MultiplayerMap", "scoreLimit": 10, "timeLimit": 10 }
+	WriteLevel( os.path.join( CONTENT, "maps", "arena.level" ), settings, world, entities )
 
 
 #

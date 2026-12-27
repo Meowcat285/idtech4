@@ -17,7 +17,7 @@ How a level is split up is up to you. A small one can have a single prefab.
 
 All of them are text files in the format of [decls](./Decls.md). [Relay](../samples/relay/content/maps/relay.level)
 has a prefab for each of its three rooms, and they use other prefabs for lamps and power cores. A changed level
-can be played right away, and [compiling](./Projects.md#levels) it makes it draw faster.
+can be played right away, and [compiling](./Projects.md#levels) it makes it load faster.
 
 ## Level files
 
@@ -46,39 +46,28 @@ file can have the same blocks as a prefab.
 ```
 prefab hall {
 	version	1
-	brush {
+	mesh {
 		id	e6696dce9c3abedb
-		side	1 0 0 -400 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-	}
-	patch {
-		id	c1f2e3d4a5b69788
-		material	textures/relay/wall
-		size	3 3
-		vertex	0 0 64 0 0
 	}
 	entity gate {
 		id	d50cda17e6b2f394
 		classname	func_door
 		movedir	-1
-		brush {
+		mesh {
 		}
 	}
 }
 ```
 
-The brush and the patch are shortened here. A brush needs at least four sides, and a patch as many vertices as its size says.
+The meshes are shortened here.
 
 | Block | |
 | --- | --- |
 | `mesh` | anything that can be seen, made of polygons, see [Meshes](#meshes) |
-| `volume` | the shape of a trigger, water and the like, see [Volumes](#volumes) |
-| `brush` | each `side` has a plane (its normal, which points out of the brush, and its distance), the six numbers of the texture matrix, and a material |
-| `patch` | a curved surface: `material`, `size` with its width and height, each `vertex` with its position and texture coordinates, and optionally `subdivisions` |
-| `entity` | its keys, and meshes, volumes, brushes and patches if it has any. Those outside of an entity belong to the world |
+| `volume` | the shape of something that isn't drawn, such as a trigger, see [Volumes](#volumes) |
+| `entity` | its keys, and meshes and volumes if it has any. Those outside of an entity belong to the world |
 | `model` | a model without an entity, see [Placed models](#placed-models) |
 | `prefab` | another prefab, see below |
-
-Meshes and volumes will replace brushes and patches, which only still exist because the samples use them.
 
 ### Meshes
 
@@ -132,8 +121,8 @@ volume {
 }
 ```
 
-A volume is a convex shape with one material, for things that aren't drawn as polygons of the level. Each side has its
-normal, which points outwards, and its distance.
+A volume is a convex shape with one material, and it isn't drawn. Each side has its normal, which points outwards, and
+its distance. Water that players can see needs a mesh.
 
 ## Placing prefabs
 
@@ -156,8 +145,8 @@ prefab lamp_12 {
 | `source` | the file. It can also be a whole level, such as `maps/house.level`, whose settings are left out then |
 | `origin` | its position |
 | `angle` or `rotation` | turns it around the vertical axis, or in any direction with a 3x3 matrix |
-| `enabled` | `0` if it isn't there when the level starts. See [Enabling and disabling](#enabling-and-disabling) |
-| `load` | `always` or `script`. Prefabs with `script` are meant to be loaded by the game's scripts when it needs them. That isn't possible yet, so they are loaded together with the level |
+| `enabled` | `1` if scripts can disable it, or `0` if it also isn't there when the level starts. See [Enabling and disabling](#enabling-and-disabling) |
+| `load` | `always` or `script`. Prefabs with `script` can be disabled as well. They are meant to be loaded by the game's scripts when it needs them. That isn't possible yet, so they are loaded together with the level |
 
 An `override` changes keys of one entity or model in this copy. For something in a prefab inside the prefab, its name
 is like `post/bulb`. A change to the file of a prefab changes all of its copies, except for keys with an override.
@@ -173,7 +162,7 @@ An entity in the prefab `start` can have `hall/gate` as its target, for example.
 
 ### Enabling and disabling
 
-Scripts can switch every prefab in a level:
+Scripts can switch the prefabs that have the key `enabled` where they are placed, with `0` or `1`:
 
 ```
 SetPrefabEnabled( "hall/night_lights", true );
@@ -187,10 +176,10 @@ the next frame. In multiplayer the server decides.
 The entities of a disabled prefab are removed. When it's enabled again, they start from the beginning, except for
 those that the game had removed itself, such as an item that was picked up.
 
-Meshes and everything else without an entity normally become a part of the world and can't be removed. If the prefab has the key `enabled`,
-with `0` or `1`, they become an entity with the name `<prefab>/geometry` instead. They don't seal the level against
-[leaks](./Projects.md#levels) then. Without the key, disabling a prefab leaves them in the level, and the console
-warns about it. [Rooms and doorways](#rooms-and-doorways) also stay when their prefab is disabled.
+The other prefabs become a part of the level or of the switchable prefab around them, and their meshes are drawn together
+with those next to them. Disabling one of those does nothing except for a warning in the console. The meshes of a switchable
+prefab become an entity with the name `<prefab>/geometry`. [Rooms and doorways](#rooms-and-doorways) stay when
+their prefab is disabled.
 
 `listPrefabs` shows all prefabs in the console, and `enablePrefab <name>` and `disablePrefab <name>` switch them.
 Put a name with `*` in quotes there.
@@ -222,6 +211,11 @@ change them. The name is optional.
 | `noshadows` | `1` if it has no shadow |
 | `solid` | `0` if nothing collides with it |
 | `clipmodel` | another model for collisions, such as one with fewer triangles |
+| `merge` | `1` if it's drawn together with the meshes of the level |
+
+`merge` is for models that are only there once or twice, such as a rock or a statue. Pieces that are close to each other
+and have the same material are then drawn at once. It doesn't work for animated models, for models with `noshadows`, or in
+a switchable prefab. Each merged copy takes memory of its own, so don't use it for something that is there many times.
 
 ## Rooms and doorways
 

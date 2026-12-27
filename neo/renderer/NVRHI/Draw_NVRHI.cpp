@@ -609,7 +609,7 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 	const float *			regs = surf->shaderRegisters;
 	const viewDef_t *		viewDef = backEnd.viewDef;
 
-	if ( !shader->HasAmbient() || shader->IsPortalSky() || !tri->numIndexes || !tri->ambientCache ) {
+	if ( !shader->HasAmbient() || !tri->numIndexes || !tri->ambientCache ) {
 		return;
 	}
 

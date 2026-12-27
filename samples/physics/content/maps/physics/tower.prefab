@@ -2,42 +2,42 @@ prefab tower {
 	version	1
 	prefab crate_0 {
 		id	f69932fc0ece9764
-		source	prefabs/crate
 		origin	0 0 16.25
+		source	prefabs/crate
 	}
 	prefab crate_1 {
 		id	f03627a77e263273
-		source	prefabs/crate
 		origin	0 0 48.5
+		source	prefabs/crate
 	}
 	prefab crate_2 {
 		id	fa202eb6a317676a
-		source	prefabs/crate
 		origin	0 0 80.75
+		source	prefabs/crate
 	}
 	prefab crate_3 {
 		id	a3c55172f96110d2
-		source	prefabs/crate
 		origin	0 0 113
+		source	prefabs/crate
 	}
 	prefab crate_4 {
 		id	e24a5a074ac818d7
-		source	prefabs/crate
 		origin	0 0 145.25
+		source	prefabs/crate
 	}
 	prefab crate_5 {
 		id	b2761d05cf28170e
-		source	prefabs/crate
 		origin	0 0 177.5
+		source	prefabs/crate
 	}
 	prefab crate_6 {
 		id	f3e1e11383a4e469
-		source	prefabs/crate
 		origin	0 0 209.75
+		source	prefabs/crate
 	}
 	prefab crate_7 {
 		id	fc9f5926607ed103
-		source	prefabs/crate
 		origin	0 0 242
+		source	prefabs/crate
 	}
 }

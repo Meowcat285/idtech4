@@ -246,7 +246,7 @@ public:
 	// if some surfaces are noSelfShadow and others aren't
 	virtual srfTriangles_t	*	ShadowHull() const = 0;
 
-	// models of the form "_area*" may have a prelight shadow model associated with it
+	// true for the parts of the world, which are named "_world*"
 	virtual bool				IsStaticWorldModel() const = 0;
 
 	// models parsed from inside map files or dynamically created cannot be reloaded by

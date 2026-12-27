@@ -493,8 +493,8 @@ set(src_renderer
 	renderer/RenderWorld_demo.cpp
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
-	renderer/RenderWorld_portals.cpp
 	renderer/RenderWorld_probes.cpp
+	renderer/RenderWorld_view.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
 	renderer/tr_backend.cpp
@@ -557,7 +557,6 @@ set(src_framework
 	framework/ParallelJobListTest.cpp
 	framework/Thread.cpp
 	framework/KeyInput.cpp
-	framework/LevelBuild.cpp
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp
 	framework/Session.cpp
@@ -593,24 +592,6 @@ set(src_physics
 	cm/PhysicsWorld_jolt.cpp
 )
 
-set(src_dmap
-	tools/compilers/dmap/dmap.cpp
-	tools/compilers/dmap/facebsp.cpp
-	tools/compilers/dmap/glfile.cpp
-	tools/compilers/dmap/leakfile.cpp
-	tools/compilers/dmap/map.cpp
-	tools/compilers/dmap/optimize.cpp
-	tools/compilers/dmap/output.cpp
-	tools/compilers/dmap/portals.cpp
-	tools/compilers/dmap/shadowopt3.cpp
-	tools/compilers/dmap/tritjunction.cpp
-	tools/compilers/dmap/tritools.cpp
-	tools/compilers/dmap/ubrush.cpp
-	tools/compilers/dmap/usurface.cpp
-)
-
-add_globbed_headers(src_dmap "tools/compilers/dmap")
-
 # building and using navigation meshes, see the target navigation below
 set(src_navigation
 	navigation/NavMesh.cpp
@@ -621,8 +602,8 @@ add_globbed_headers(src_navigation "navigation")
 
 # The map compilers aren't a part of the game, only of the editor and mapcompiler
 set(src_mapcompiler
-	${src_dmap}
 	tools/compilers/compiler_public.h
+	tools/compilers/LevelCompiler.cpp
 	tools/compilers/MapCompilerInit.cpp
 	renderer/RenderLightArgs.cpp
 )
