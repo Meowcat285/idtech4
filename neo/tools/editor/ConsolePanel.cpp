@@ -26,6 +26,8 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <QtCore/QSettings>
+#include <QtGui/QAction>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QStandardItemModel>
@@ -33,10 +35,11 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
-#include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTabBar>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeView>
 #include <QtWidgets/QVBoxLayout>
 
@@ -86,11 +89,6 @@ idConsolePanel::idConsolePanel( idConsoleLog &consoleLog ) : log( consoleLog ), 
 	for ( int i = 0; i < NUM_LEVELS; i++ ) {
 		tabs->addTab( QString() );
 	}
-	QPushButton *clear = new QPushButton( "Clear" );
-	QHBoxLayout *bar = new QHBoxLayout;
-	bar->addWidget( tabs );
-	bar->addStretch( 1 );
-	bar->addWidget( clear );
 
 	text = new QPlainTextEdit;
 	text->setReadOnly( true );
@@ -101,11 +99,38 @@ idConsolePanel::idConsolePanel( idConsoleLog &consoleLog ) : log( consoleLog ), 
 	input->setPlaceholderText( "Command, Tab completes it" );
 	input->setAccessibleName( "Command" );
 	input->installEventFilter( this );
-	searchButton = new QPushButton( idEditorStyle::Icon( ICON_SEARCH ), "Search..." );
-	searchButton->setToolTip( "Search all commands and cvars" );
+
 	QHBoxLayout *line = new QHBoxLayout;
+	const auto button = [line]( editorIcon_t icon, const QString &tip ) {
+		QToolButton *b = new QToolButton;
+		b->setIcon( idEditorStyle::Icon( icon ) );
+		b->setToolTip( tip );
+		b->setAccessibleName( tip );
+		line->addWidget( b );
+		return b;
+	};
+	clearButton = button( ICON_CLOSE, "Clear Console" );
+	settingsButton = button( ICON_SETTINGS, "Console Settings" );
+	searchButton = button( ICON_SEARCH, "Search Console" );
 	line->addWidget( input, 1 );
-	line->addWidget( searchButton );
+
+	QMenu *settingsMenu = new QMenu( settingsButton );
+	const auto setting = [settingsMenu]( const QString &name, const QString &key ) {
+		QAction *action = settingsMenu->addAction( name );
+		action->setCheckable( true );
+		action->setChecked( QSettings().value( key, true ).toBool() );
+		QObject::connect( action, &QAction::toggled, action, [key]( bool checked ) { QSettings().setValue( key, checked ); } );
+		return action;
+	};
+	wrapLines = setting( "Wrap Lines", "console/wrapLines" );
+	autoScroll = setting( "Auto Scroll", "console/autoScroll" );
+	// with setMenu the button would draw an arrow over its icon
+	connect( settingsButton, &QToolButton::clicked, this, [this, settingsMenu]() {
+		settingsMenu->popup( settingsButton->mapToGlobal( QPoint( 0, -settingsMenu->sizeHint().height() ) ) );
+	} );
+	const auto updateWrap = [this]() { text->setLineWrapMode( wrapLines->isChecked() ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap ); };
+	updateWrap();
+	connect( wrapLines, &QAction::toggled, this, updateWrap );
 
 	matchModel = new QStandardItemModel( 0, 3, this );
 	matches = new QTreeView;
@@ -133,12 +158,12 @@ idConsolePanel::idConsolePanel( idConsoleLog &consoleLog ) : log( consoleLog ), 
 	};
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
-	layout->addLayout( bar );
+	layout->addWidget( tabs );
 	layout->addWidget( text, 1 );
 	layout->addLayout( line );
 
 	connect( tabs, &QTabBar::currentChanged, this, [this]() { ShowAll(); } );
-	connect( clear, &QPushButton::clicked, this, [this]() { Clear(); } );
+	connect( clearButton, &QToolButton::clicked, this, [this]() { Clear(); } );
 	connect( input, &QLineEdit::returnPressed, this, [this]() { Execute(); } );
 	connect( input, &QLineEdit::textEdited, this, [this]() {
 		if ( matches->isVisible() ) {
@@ -147,7 +172,7 @@ idConsolePanel::idConsolePanel( idConsoleLog &consoleLog ) : log( consoleLog ), 
 		}
 	} );
 	connect( completer, qOverload<const QString &>( &QCompleter::activated ), this, [this]( const QString &match ) { input->setText( match ); } );
-	connect( searchButton, &QPushButton::clicked, this, [this]() { search->Open(); } );
+	connect( searchButton, &QToolButton::clicked, this, [this]() { search->Open(); } );
 	connect( &timer, &QTimer::timeout, this, [this]() { Flush(); } );
 	timer.start( 100 );
 	UpdateTabs();
@@ -215,7 +240,7 @@ void idConsolePanel::Flush() {
 	// stays at the end only if it's already there
 	QScrollBar *	bar = text->verticalScrollBar();
 	const int		position = bar->value();
-	const bool		atEnd = position >= bar->maximum();
+	const bool		atEnd = autoScroll->isChecked() && position >= bar->maximum();
 
 	partial += added;
 	int start = 0;
@@ -314,7 +339,9 @@ void idConsolePanel::Execute() {
 	log.Print( ( "] " + command + "\n" ).toUtf8() );
 	editorEngine->ExecuteCommand( command.toUtf8() );
 	Flush();
-	text->verticalScrollBar()->setValue( text->verticalScrollBar()->maximum() );
+	if ( autoScroll->isChecked() ) {
+		text->verticalScrollBar()->setValue( text->verticalScrollBar()->maximum() );
+	}
 	if ( search->isVisible() && !editorEngine->HasFailed() ) {
 		search->Refresh();
 	}
