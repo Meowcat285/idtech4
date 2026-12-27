@@ -167,7 +167,7 @@ const idEventDef AI_GetReachableEntityPosition( "getReachableEntityPosition", "e
 
 FIELD_TABLE( idAI )
 	FIELD(			"team",									FIELD_INT,		"1",			"characters of other teams are enemies" )
-	FIELD(			"navigation",							FIELD_STRING,	"",				"size of the character for finding its way, an entityDef that nav_types lists, like nav_humanoid" )
+	FIELD_OPTIONS(	"navigation",							FIELD_DECL,		"",				"size of the character for finding its way. It walks straight to its goal without one", "navigation" )
 	FIELD(			"turn_rate",							FIELD_FLOAT,	"360",			"how fast it turns, in degrees per second" )
 	FIELD(			"mass",									FIELD_FLOAT,	"100",			"mass in kilograms" )
 	FIELD(			"gravityDir",							FIELD_VECTOR,	"0 0 -1",		"direction that it falls to" )

@@ -442,7 +442,7 @@ void idScriptSystem::RegisterDecls( void ) {
 		}
 
 		const declType_t declType = declManager->GetDeclTypeFromName( type->GetName() );
-		if ( declType <= DECL_MAPDEF ) {
+		if ( declType < DECL_NUM_ENGINE_TYPES ) {
 			gameLocal.Warning( "script class '%s' can't be a decl type, because the engine has one with this name", type->GetName() );
 		} else if ( declType == DECL_MAX_TYPES ) {
 			// types stay when their class is removed, so it can come back
@@ -492,7 +492,7 @@ declType_t idScriptSystem::FindDeclType( const char *typeName ) const {
 		ThrowError( "global variables can't get decls when they are created, because the decls are loaded later" );
 		return DECL_MAX_TYPES;
 	}
-	if ( type <= DECL_MAPDEF || type == DECL_MAX_TYPES || !FindDeclClass( typeName ) ) {
+	if ( type < DECL_NUM_ENGINE_TYPES || type == DECL_MAX_TYPES || !FindDeclClass( typeName ) ) {
 		ThrowError( va( "there is no script class '%s' that is a decl type", typeName ) );
 		return DECL_MAX_TYPES;
 	}

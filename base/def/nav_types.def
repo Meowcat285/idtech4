@@ -1,5 +1,0 @@
-// The sizes of characters that levels get navigation for. A project adds its own with
-// a file of the same name.
-entityDef nav_types {
-	"type1"						"nav_humanoid"
-}

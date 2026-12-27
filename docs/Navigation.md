@@ -10,25 +10,27 @@ changed, the engine builds the mesh while loading.
 ## Sizes of characters
 
 A character needs to know how large it is to find its way, and characters of about the same size share a mesh. The
-engine has one size, `nav_humanoid`. The entityDef of a character says which one it uses:
+engine has one size, `humanoid`. The entityDef of a character says which one it uses:
 
 ```
 entityDef guard {
 	"spawnclass"	"Guard"
-	"navigation"	"nav_humanoid"
+	"navigation"	"humanoid"
 }
 ```
 
-A project adds more in its own `def/nav_types.def`, which replaces the one of the engine:
+A size is a decl of the type `navigation`. A project adds more as files in `navigation/`, such as `navigation/large.nav`:
 
 ```
-entityDef nav_types {
-	"type1"			"nav_humanoid"
-	"type2"			"nav_large"
+navigation large {
+	mins			-32 -32 0
+	maxs			32 32 128
+	maxStepHeight	24
 }
 ```
 
-`nav_large` is an entityDef with these keys:
+A project's own `navigation/humanoid.nav` replaces the one of the engine. These are the keys. Those that are left out have
+the values of `humanoid`:
 
 | Key | |
 | --- | --- |
@@ -71,5 +73,5 @@ other place. Triggering it closes or opens the way, and `start_on 1` closes it f
 | --- | --- |
 | `nav_show 1` | draws the mesh around the player, with closed places in red |
 | `nav_show 2` | also draws its borders |
-| `nav_type 1` | chooses the second type in `nav_types` for that |
+| `nav_type large` | chooses the size for that |
 | `navStats` | prints the size of each mesh |
