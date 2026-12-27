@@ -213,7 +213,7 @@ static QStringList FindOtherLibraries( const QString &library ) {
 ================
 AddRendererLibraries
 
-The shaders are compiled when the game runs, so it needs the compiler. On macOS, that and the Vulkan
+The game compiles shaders that players change, so it needs the compiler. On macOS, that and the Vulkan
 driver are already in the app.
 libraries is the folder where the engine has them
 ================
@@ -332,6 +332,8 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 
 	job = exportJob_t();
 	job.type = type;
+	job.engineProgram = engineProgram;
+	job.projectFile = projectFile;
 
 	if ( !info.error.isEmpty() ) {
 		error = info.error;
@@ -421,7 +423,8 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 #endif
 
 	AddFolder( job, enginePath + "/base", root + "base" );
-	AddFolder( job, content, root + "content" );
+	job.content = root + "content";
+	AddFolder( job, content, job.content );
 	if ( type == EXPORT_SHIPPING ) {
 		// tells the engine to hide what the project lists in "shippingHidden"
 		QByteArray text;
@@ -479,10 +482,61 @@ static bool FinishApp( const exportJob_t &job, const QString &folder, QString &e
 
 /*
 ================
+CompileShaders
+
+Lets the engine compile the shaders of the project, so that the game starts faster. Without them it does that when
+it runs for the first time
+================
+*/
+static void CompileShaders( exportJob_t &job, const QString &folder, const QString &work ) {
+	QProcess			process;
+	QProcessEnvironment	environment = QProcessEnvironment::systemEnvironment();
+
+	// as a server, it needs neither a window nor a graphics card
+	environment.insert( "SDL_VIDEODRIVER", "dummy" );
+	process.setProcessEnvironment( environment );
+	process.setStandardInputFile( QProcess::nullDevice() );
+	process.setStandardOutputFile( QProcess::nullDevice() );
+	process.setStandardErrorFile( QProcess::nullDevice() );
+	process.start( job.engineProgram, { "+set", "fs_project", job.projectFile, "+set", "fs_savepath", folder,
+					"+set", "fs_configpath", folder, "+set", "net_serverDedicated", "1", "+compileShaders", "+quit" } );
+	QString result;
+	if ( process.waitForStarted() && process.waitForFinished( 120000 ) ) {
+		// the name of the folder in between is the project's
+		QDirIterator it( folder, { "result.txt" }, QDir::Files, QDirIterator::Subdirectories );
+		QFile file( it.hasNext() ? it.next() : QString() );
+		if ( !file.fileName().isEmpty() && file.open( QIODevice::ReadOnly ) ) {
+			result = QString::fromUtf8( file.readAll() ).trimmed();
+		}
+		if ( result == "ok" ) {
+			const QDir shaders = QFileInfo( file.fileName() ).dir();
+			QDirIterator compiled( shaders.path(), { "*.bin" }, QDir::Files, QDirIterator::Subdirectories );
+			while ( compiled.hasNext() ) {
+				const QString from = compiled.next();
+				const QString to = work + "/" + job.content + "/shadercache/" + shaders.relativeFilePath( from );
+				// the project can already have older ones
+				QFile::remove( to );
+				if ( !QDir().mkpath( QFileInfo( to ).path() ) || !QFile::copy( from, to ) ) {
+					result = "They couldn't be copied.";
+				}
+			}
+		}
+	} else {
+		result = process.errorString();
+		process.kill();
+		process.waitForFinished();
+	}
+	if ( result != "ok" ) {
+		job.warnings.append( QString( "The shaders couldn't be compiled, so the game does that when it starts for the first time. %1" ).arg( result ) );
+	}
+}
+
+/*
+================
 RunExport
 ================
 */
-bool RunExport( const exportJob_t &job, std::atomic<int> &filesDone, std::atomic<bool> &cancel, QString &error ) {
+bool RunExport( exportJob_t &job, std::atomic<int> &filesDone, std::atomic<bool> &cancel, QString &error ) {
 	const QString location = QFileInfo( job.target ).path();
 
 	error.clear();
@@ -520,6 +574,12 @@ bool RunExport( const exportJob_t &job, std::atomic<int> &filesDone, std::atomic
 			return false;
 		}
 	}
+
+	if ( cancel ) {
+		return false;
+	}
+	// before the app is signed, because its signature includes all files
+	CompileShaders( job, temp.filePath( "shaders" ), work );
 
 #if defined( Q_OS_MACOS )
 	if ( !FinishApp( job, work, error ) ) {

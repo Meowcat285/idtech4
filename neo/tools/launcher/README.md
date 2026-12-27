@@ -35,7 +35,10 @@ The engine is under the GPL, so an export has its license and says which commit 
 launcher warns if that commit isn't pushed, or if there are changes that aren't committed. The address comes from the
 CMake option `ENGINE_SOURCE_URL`.
 
-The export has the Slang compiler, because the game compiles its shaders when it runs. That also lets players change them.
+The export has the shaders of the engine and the project already compiled, for Vulkan and on Windows also for DirectX 12,
+so players don't wait for that at the first start. If a shader has a mistake, the launcher shows it and exports the game
+without them. The Slang compiler and the source of the shaders are in the export too, so players can change shaders. The
+game then compiles the changed ones itself.
 
 On macOS, the app has a Vulkan driver too. If the engine was built with Homebrew's `mesa`, that driver needs other Homebrew
 libraries, so the game only works on your own Mac, and the launcher warns about it. To give the game to others, install

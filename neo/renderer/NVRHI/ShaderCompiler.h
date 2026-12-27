@@ -30,7 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 #define __SHADERCOMPILER_H__
 
 /*
-	Compiles Slang shaders while the game runs, for Vulkan or for DirectX 12.
+	Compiles Slang shaders while the game runs, for Vulkan or for DirectX 12. The results are kept on disk, see
+	ShaderCache.cpp, and the compiler only starts when a shader is new or has changed.
 
 	The files are in the "shaders" directory of the project, or of the engine if the project doesn't
 	have one with that name.
@@ -45,8 +46,16 @@ If you have questions concerning this license or the applicable additional terms
 #include <string>
 #include <vector>
 
-// when a file was read last, and how long it was. The length is -1 if there was none
-typedef std::map<std::string, std::pair<long long, int>> shaderFileTimes_t;
+// a file as it was when it was read last
+struct shaderFile_t {
+	long long						time = 0;
+	int								length = -1;			// -1 if there was none
+	unsigned int					checksum = 0;
+};
+typedef std::map<std::string, shaderFile_t>	shaderFiles_t;
+
+// by the name of the entry point
+typedef std::map<std::string, std::vector<uint8_t>>	compiledShaders_t;
 
 // what is drawn with a material model
 enum modelPass_t {
@@ -90,40 +99,54 @@ struct shaderField_t {
 // a file in shaders/materials
 struct shaderModel_t {
 	std::string						name;
+	bool							isValid = false;
 	bool							isLit = true;
 	std::vector<shaderField_t>		fields;
 	int								constantBytes = 0;		// 0 if there are no constants
 	int								samplerSlot = 0;
 	bool							d3d12 = false;			// the slots are only for this graphics system
-	shaderFileTimes_t				files;					// also if there was an error
+	shaderFiles_t					files;					// also if there was an error
+	compiledShaders_t				shaders;				// those that were needed so far
 	std::vector<Slang::ComPtr<slang::IBlob>>	engineModules;	// that the session was made with
 
-	// for compiling more of it, also after the file has changed
+	// For compiling more of it, also after the file has changed. NULL if it comes from the disk
 	Slang::ComPtr<slang::ISession>	session;
 	slang::IModule *				module = nullptr;		// belongs to the session
 };
 
 class idShaderCompiler {
 public:
-									// loads the compiler, which is a library next to the program
-	bool							Init( bool d3d12, std::string &error );
+	void							Init( bool d3d12 );
 									// for example Compile( "surface", "SurfaceVertex", ... ) for shaders/surface.slang
 	bool							Compile( const char *module, const char *entryPoint, std::vector<uint8_t> &code, std::string &error );
 									// Reads shaders/materials/<name>.slang. Model has the files that were read even if it returns false
 	bool							ReadModel( const char *name, shaderModel_t &model, std::string &error );
-	bool							CompileModel( const shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error );
+	bool							CompileModel( shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error );
 	static const char *				GetPassName( modelPass_t pass );
 									// otherwise a file that was already used isn't read again
 	void							ForgetFiles();
+									// What Compile returns, from the disk if none of the files has changed
+	void							ReadCache();
+	void							WriteCache();
 									// those that Compile has used
-	const shaderFileTimes_t &		GetFiles() const { return files; }
+	const shaderFiles_t &			GetFiles() const { return files; }
+									// Contents can be NULL. FreeFile frees them
+	static shaderFile_t				ReadShaderFile( const char *name, void **contents );
 									// true if one of them isn't what it was when it was read
-	static bool						HaveChanged( const shaderFileTimes_t &files );
-	bool							IsStarted() const { return global != nullptr; }
+	static bool						HaveChanged( const shaderFiles_t &files );
 	bool							IsForD3D12() const { return d3d12; }
-	const char *					GetVersion() const { return global->getBuildTagString(); }
+	static std::string				GetVersion();
+									// how many shaders it had to compile since the program started
+	int								GetNumCompiled() const { return numCompiled; }
 
 private:
+									// loads the compiler, which is a library next to the program
+	bool							Start( std::string &error );
+									// what the engine puts around every model
+	static std::string				GetModelSource( const std::string &name );
+	bool							BuildModel( const char *name, shaderModel_t &model, std::string &error );
+	bool							ReadModelCache( const char *name, shaderModel_t &model ) const;
+	void							WriteModelCache( const shaderModel_t &model ) const;
 	bool							CreateSession( Slang::ComPtr<slang::ISession> &session, std::string &error );
 	bool							CompileEngineModules( std::string &error );
 	bool							GetCode( slang::ISession *session, slang::IModule *module, const char *entryPoint, const std::string &fileName,
@@ -132,8 +155,12 @@ private:
 
 	Slang::ComPtr<slang::IGlobalSession>	global;
 	Slang::ComPtr<slang::ISession>	session;				// for the engine's shaders
+	shaderFiles_t					files;
+	compiledShaders_t				shaders;				// by the names of the module and the entry point
+	bool							hasNewShaders = false;	// that aren't on the disk yet
 	std::map<std::string, Slang::ComPtr<slang::IBlob>>	compiledModules;	// what every material model imports
-	shaderFileTimes_t				files;
+	shaderFiles_t					moduleFiles;
+	int								numCompiled = 0;
 	bool							d3d12 = false;
 };
 

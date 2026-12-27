@@ -224,6 +224,11 @@ The game loads a shader again when its file is saved, so the change is visible r
 the console shows the file and line, and the surfaces keep their last working one. `r_autoReloadShaders 0` turns this
 off, and `reloadShaders` loads all shaders again.
 
+Compiled shaders are kept in `shadercache/` in the folder for saved games, so the next start is faster. The game notices
+when a shader or something it imports has changed, and compiles it again. The folder can be deleted at any time.
+`compileShaders` compiles everything at once, also passes that no material has needed yet. The launcher uses it when it
+exports a game.
+
 Surfaces whose model never worked are magenta.
 
 ## Materials with stages

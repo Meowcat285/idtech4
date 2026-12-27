@@ -109,6 +109,7 @@ bool RB_LoadShaders( std::string &error ) {
 	shaderProgram_t shaders[NUM_SHADERS];
 
 	shaderCompiler.ForgetFiles();
+	shaderCompiler.ReadCache();
 	for ( int i = 0; i < NUM_SHADERS; i++ ) {
 		nvrhi::ShaderHandle &vertexShader = loaded[shaderSources[i].vertexShader];
 		if ( !vertexShader ) {
@@ -126,6 +127,7 @@ bool RB_LoadShaders( std::string &error ) {
 			return false;
 		}
 	}
+	shaderCompiler.WriteCache();
 	for ( int i = 0; i < NUM_SHADERS; i++ ) {
 		rb->shaders[i] = shaders[i];
 	}
@@ -148,6 +150,89 @@ static void R_ReloadShaders_f( const idCmdArgs &args ) {
 	} else {
 		common->Warning( "%s", error.c_str() );
 	}
+}
+
+/*
+================
+CompileShaders
+
+All of them, for the graphics system of the compiler
+================
+*/
+static bool CompileShaders( idShaderCompiler &compiler, std::string &error ) {
+	std::vector<uint8_t> code;
+	std::set<std::string> vertexShaders;		// RB_LoadShaders only loads them from the first module
+
+	compiler.ReadCache();
+	for ( const auto &source : shaderSources ) {
+		if ( vertexShaders.insert( source.vertexShader ).second && !compiler.Compile( source.module, source.vertexShader, code, error ) ) {
+			return false;
+		}
+		if ( source.pixelShader != NULL && !compiler.Compile( source.module, source.pixelShader, code, error ) ) {
+			return false;
+		}
+	}
+	compiler.WriteCache();
+
+	bool works = true;
+	idFileList *files = fileSystem->ListFilesTree( "shaders/materials", ".slang" );
+	for ( int i = 0; i < files->GetNumFiles() && works; i++ ) {
+		// other files only have code that the models import
+		char *text = NULL;
+		fileSystem->ReadFile( files->GetFile( i ), (void **)&text );
+		const bool isModel = text != NULL && strstr( text, "IMaterialModel" ) != NULL;
+		if ( text != NULL ) {
+			fileSystem->FreeFile( text );
+		}
+		if ( !isModel ) {
+			continue;
+		}
+		idStr name = files->GetFile( i );
+		name.StripLeadingOnce( "shaders/materials/" );
+		name.StripFileExtension();
+
+		shaderModel_t model;
+		works = compiler.ReadModel( name, model, error );
+		for ( int j = 0; j < NUM_MODEL_PASSES && works; j++ ) {
+			works = compiler.CompileModel( model, (modelPass_t)j, code, error );
+		}
+	}
+	fileSystem->FreeFileList( files );
+	return works;
+}
+
+/*
+================
+idRenderBackend::CompileShaders
+
+The last file tells the launcher that everything has worked
+================
+*/
+void idRenderBackend::CompileShaders() {
+	static const char *RESULT_FILE = "shadercache/result.txt";
+	const int	start = Sys_Milliseconds();
+	int			numCompiled = 0;
+	std::string	error;
+
+	fileSystem->RemoveFile( RESULT_FILE );
+#ifdef _WIN32
+	const int numSystems = 2;
+#else
+	const int numSystems = 1;
+#endif
+	for ( int i = 0; i < numSystems && error.empty(); i++ ) {
+		idShaderCompiler compiler;
+		compiler.Init( i == 1 );
+		::CompileShaders( compiler, error );
+		numCompiled += compiler.GetNumCompiled();
+	}
+	if ( !error.empty() ) {
+		common->Warning( "%s", error.c_str() );
+	} else {
+		common->Printf( "Compiled %d shaders in %d ms, the others haven't changed\n", numCompiled, Sys_Milliseconds() - start );
+	}
+	const std::string result = error.empty() ? "ok" : error;
+	fileSystem->WriteFile( RESULT_FILE, result.c_str(), (int)result.size() );
 }
 
 /*
@@ -980,7 +1065,8 @@ static bool RB_CreateObjects( std::string &error ) {
 		rb->imageLayouts[i + 1] = rb->device->createBindingLayout( layoutDesc );
 	}
 
-	if ( !RB_StartCompiler( rb->d3d12, error ) || !RB_LoadShaders( error ) ) {
+	RB_StartCompiler( rb->d3d12 );
+	if ( !RB_LoadShaders( error ) ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
@@ -1159,7 +1245,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		return false;
 	}
 	Watchdog_SetReport( rb->graphics->GetReport() );
-	common->Printf( "%s%s", rb->graphics->GetReport().c_str(), va( "Shader compiler: Slang %s\n", shaderCompiler.GetVersion() ) );
+	common->Printf( "%s%s", rb->graphics->GetReport().c_str(), va( "Shader compiler: Slang %s, %d shaders were new or changed\n", shaderCompiler.GetVersion().c_str(), shaderCompiler.GetNumCompiled() ) );
 	return true;
 }
 
