@@ -201,7 +201,7 @@ drawGeometry_t RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoord
 RB_ViewViewport
 ================
 */
-static nvrhi::Viewport RB_ViewViewport() {
+nvrhi::Viewport RB_ViewViewport() {
 	const viewDef_t *viewDef = backEnd.viewDef;
 	const float left = (float)( tr.viewportOffset[0] + viewDef->viewport.x1 );
 	const float bottom = (float)( tr.viewportOffset[1] + viewDef->viewport.y1 );
@@ -216,7 +216,7 @@ static nvrhi::Viewport RB_ViewViewport() {
 RB_ViewScissor
 ================
 */
-static nvrhi::Rect RB_ViewScissor( const idScreenRect &rect ) {
+nvrhi::Rect RB_ViewScissor( const idScreenRect &rect ) {
 	const viewDef_t *viewDef = backEnd.viewDef;
 	if ( !r_useScissor.GetBool() ) {
 		return nvrhi::Rect( rb->picture->getDesc().width, rb->picture->getDesc().height );
@@ -232,7 +232,7 @@ RB_CullMode
 The engine's front sides are clockwise, which is the default of Vulkan and DirectX 12 here
 ================
 */
-static nvrhi::RasterCullMode RB_CullMode( cullType_t cullType ) {
+nvrhi::RasterCullMode RB_CullMode( cullType_t cullType ) {
 	if ( cullType == CT_TWO_SIDED ) {
 		return nvrhi::RasterCullMode::None;
 	}
@@ -246,12 +246,12 @@ RB_SetSpace
 Weapons and a few models are moved closer, so that they aren't inside of walls
 ================
 */
-static void RB_SetSpace( const viewEntity_t *space, float mvp[16], nvrhi::Viewport &viewport ) {
+static void RB_SetSpace( const viewEntity_t *space, float mvp[16], nvrhi::Viewport &viewport, bool useModelDepthHack = true ) {
 	float projection[16];
 	memcpy( projection, backEnd.viewDef->projectionMatrix, sizeof( projection ) );
 	viewport.minZ = 0.0f;
 	viewport.maxZ = 1.0f;
-	if ( space->modelDepthHack != 0.0f ) {
+	if ( space->modelDepthHack != 0.0f && useModelDepthHack ) {
 		projection[14] -= space->modelDepthHack;
 	} else if ( space->weaponDepthHack ) {
 		projection[14] *= 0.25f;
@@ -449,6 +449,7 @@ static void RB_FillDepthBuffer( const viewDef_t *viewDef ) {
 	drawCall_t draw;
 	draw.clearDepth = true;
 	rb->drawCalls.push_back( draw );
+	rb->depthCopied = false;
 
 	draw = drawCall_t();
 	draw.viewport = RB_ViewViewport();
@@ -464,6 +465,76 @@ static void RB_FillDepthBuffer( const viewDef_t *viewDef ) {
 		}
 	}
 	RB_SortDrawCalls( first );
+}
+
+/*
+================
+RB_SetDepthParms
+
+Shaders get 1 / distance as depth * parms.modelMatrix[0][0] + parms.modelMatrix[0][1]
+================
+*/
+void RB_SetDepthParms( drawParms_t &parms ) {
+	const float *projection = backEnd.viewDef->projectionMatrix;
+	parms.modelMatrix[0][0] = 2.0f / projection[14];
+	parms.modelMatrix[0][1] = ( projection[10] - 1.0f ) / projection[14];
+}
+
+/*
+================
+RB_CopyDepth
+================
+*/
+nvrhi::IBindingSet *RB_CopyDepth( backendImage_t *image ) {
+	if ( !rb->depthCopied ) {
+		drawCall_t copy;
+		copy.copyDepth = true;
+		rb->drawCalls.push_back( copy );
+		rb->depthCopied = true;
+	}
+	backendImage_t *images[2] = { image != NULL ? image : RB_FindImage( globalImages->whiteImage ), &rb->depthCopy };
+	return images[0] != NULL ? RB_GetImageSet( images, 2 ) : NULL;
+}
+
+/*
+================
+RB_SetSoftParticle
+
+Lets it fade out where it touches something, and close to the viewer. See RB_STD_T_RenderShaderPasses.
+Returns false if this stage can't do that
+================
+*/
+static bool RB_SetSoftParticle( const drawSurf_t *surf, const shaderStage_t *stage, drawCall_t &draw, drawParms_t &parms ) {
+	const int sourceBlend = stage->drawStateBits & GLS_SRCBLEND_BITS;
+	if ( ( surf->dsFlags & DSF_SOFT_PARTICLE ) == 0 || surf->particle_radius <= 0.0f || r_skipNewAmbient.GetBool()
+			|| ( sourceBlend != GLS_SRCBLEND_ONE && sourceBlend != GLS_SRCBLEND_SRC_ALPHA ) ) {
+		return false;
+	}
+	RB_UnbindImages();
+	RB_BindVariableStageImage( &stage->texture, surf->shaderRegisters );
+	backendImage_t *image = RB_FindBoundImage();
+	if ( image == NULL || image->isCube ) {
+		return false;
+	}
+	draw.shader = SHADER_SOFT_PARTICLE;
+	draw.images = RB_CopyDepth( image );
+	// the shader compares the depth
+	draw.stateBits = ( draw.stateBits & ~GLS_DEPTHFUNC_EQUAL ) | GLS_DEPTHFUNC_ALWAYS;
+
+	// Smoke fades over the whole particle, because it is half as thick with a wall in the middle of it. A light
+	// loses nothing when it has something to shine on
+	const bool isSmoke = sourceBlend == GLS_SRCBLEND_SRC_ALPHA;
+	parms.viewOrigin[0] = surf->particle_radius;
+	parms.viewOrigin[1] = 1.0f / ( isSmoke ? surf->particle_radius * 2.0f : surf->particle_radius );
+	parms.viewOrigin[2] = 1.0f / surf->particle_radius;
+	parms.viewOrigin[3] = isSmoke ? 1.0f : 0.0f;
+	RB_SetDepthParms( parms );
+	if ( stage->vertexColor != SVC_IGNORE ) {
+		// particles fade in and out with this
+		parms.vertexColor = VERTEXCOLOR_MODULATE;
+		parms.color[0] = parms.color[1] = parms.color[2] = parms.color[3] = 1.0f;
+	}
+	return true;
 }
 
 /*
@@ -496,7 +567,7 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 
 	drawParms_t parms;
 	RB_InitParms( parms );
-	RB_SetSpace( surf->space, parms.mvp, draw.viewport );
+	RB_SetSpace( surf->space, parms.mvp, draw.viewport, ( surf->dsFlags & DSF_SOFT_PARTICLE ) == 0 );
 
 	for ( int stage = 0; stage < shader->GetNumStages(); stage++ ) {
 		const shaderStage_t *pStage = shader->GetStage( stage );
@@ -512,6 +583,10 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 		}
 		// programs for OpenGL can't be used, and there are no Slang shaders for materials yet
 		if ( pStage->newStage ) {
+			static std::set<std::string> warned;
+			if ( warned.insert( shader->GetName() ).second ) {
+				common->Warning( "Material '%s' has a stage with OpenGL programs, which %s doesn't draw", shader->GetName(), renderBackend.GetApiName() );
+			}
 			continue;
 		}
 
@@ -551,6 +626,8 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 								: shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
 		draw.stateBits = pStage->drawStateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK
 									| GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL | GLS_DEPTHFUNC_ALWAYS );
+
+		RB_SetSoftParticle( surf, pStage, draw, parms );
 
 		const idVec3 *texCoords = NULL;
 		if ( ( pStage->texture.texgen == TG_SKYBOX_CUBE || pStage->texture.texgen == TG_WOBBLESKY_CUBE ) && surf->dynamicTexCoords != NULL ) {
@@ -733,6 +810,177 @@ static void RB_DrawLights( const viewDef_t *viewDef ) {
 
 /*
 ================
+RB_DrawLightVolume
+
+Draws the light's images over surfaces that are already there. The planes give the coordinates of the images,
+with S, T and Q for the first one, and S and T for the other one
+================
+*/
+static void RB_DrawLightVolume( const drawSurf_t *surfaces, drawCall_t &draw, const idPlane planes[5], const float color[4] ) {
+	for ( const drawSurf_t *surf = surfaces; surf != NULL; surf = surf->nextOnLight ) {
+		if ( !surf->geo->numIndexes || !surf->geo->ambientCache ) {
+			continue;
+		}
+		draw.scissor = RB_ViewScissor( surf->scissorRect );
+		if ( draw.scissor.minX >= draw.scissor.maxX || draw.scissor.minY >= draw.scissor.maxY ) {
+			continue;
+		}
+
+		drawParms_t parms;
+		RB_InitParms( parms );
+		RB_SetSpace( surf->space, parms.mvp, draw.viewport );
+		float *localPlanes[5] = { parms.texMatrixS, parms.texMatrixT, parms.modelMatrix[0], parms.modelMatrix[1], parms.modelMatrix[2] };
+		for ( int i = 0; i < 5; i++ ) {
+			idPlane local;
+			R_GlobalPlaneToLocal( surf->space->modelMatrix, planes[i], local );
+			memcpy( localPlanes[i], local.ToFloatPtr(), sizeof( parms.texMatrixS ) );
+		}
+		memcpy( parms.color, color, sizeof( parms.color ) );
+		draw.geometry = RB_AddGeometry( surf->geo, NULL );
+		RB_AddDrawCall( draw, parms );
+	}
+}
+
+/*
+================
+RB_DrawFog
+
+See RB_FogPass
+================
+*/
+static void RB_DrawFog( const viewLight_t *vLight, drawCall_t &draw ) {
+	const srfTriangles_t *frustumTris = vLight->frustumTris;
+	if ( !frustumTris->ambientCache ) {
+		return;
+	}
+	backendImage_t *images[2];
+	images[0] = RB_FindImage( globalImages->fogImage );
+	images[1] = RB_FindImage( globalImages->fogEnterImage );
+	if ( images[0] == NULL || images[1] == NULL ) {
+		return;
+	}
+	draw.images = RB_GetImageSet( images, 2 );
+
+	// the color and density. Fog lights only have a single stage
+	const shaderStage_t *stage = vLight->lightShader->GetStage( 0 );
+	const float *regs = vLight->shaderRegisters;
+	const float color[4] = { regs[stage->color.registers[0]], regs[stage->color.registers[1]], regs[stage->color.registers[2]], 1.0f };
+	const float alpha = regs[stage->color.registers[3]];
+	const float scale = -0.5f / ( alpha <= 1.0f ? DEFAULT_FOG_DISTANCE : alpha );
+
+	idPlane planes[5];
+	memset( (void *)planes, 0, sizeof( planes ) );
+	// how far away it is
+	const float *modelView = backEnd.viewDef->worldSpace.modelViewMatrix;
+	for ( int i = 0; i < 4; i++ ) {
+		planes[0][i] = scale * modelView[i * 4 + 2];
+	}
+	planes[0][3] += 0.5f;
+	planes[1][3] = 0.5f;
+	planes[2][3] = 1.0f;
+	// how far the viewer and the surface are above the top of the fog
+	for ( int i = 0; i < 4; i++ ) {
+		planes[4][i] = 0.001f * vLight->fogPlane[i];
+	}
+	planes[3][3] = FOG_ENTER + backEnd.viewDef->renderView.vieworg * planes[4].Normal() + planes[4][3];
+	planes[4][3] += FOG_ENTER;
+
+	draw.stateBits = GLS_DEPTHMASK | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHFUNC_EQUAL;
+	draw.cull = RB_CullMode( CT_FRONT_SIDED );
+	RB_DrawLightVolume( vLight->globalInteractions, draw, planes, color );
+	RB_DrawLightVolume( vLight->localInteractions, draw, planes, color );
+
+	// the sides of the light, which aren't in the depth buffer
+	drawSurf_t frustum;
+	memset( (void *)&frustum, 0, sizeof( frustum ) );
+	frustum.space = &backEnd.viewDef->worldSpace;
+	frustum.geo = frustumTris;
+	frustum.scissorRect = backEnd.viewDef->scissor;
+	draw.stateBits = GLS_DEPTHMASK | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	draw.cull = RB_CullMode( CT_BACK_SIDED );
+	RB_DrawLightVolume( &frustum, draw, planes, color );
+}
+
+/*
+================
+RB_DrawBlendLight
+
+Blends the light's images with the picture, without looking at the materials of the surfaces. See RB_BlendLight
+================
+*/
+static void RB_DrawBlendLight( const viewLight_t *vLight, drawCall_t &draw ) {
+	const idMaterial *lightShader = vLight->lightShader;
+	const float *regs = vLight->shaderRegisters;
+
+	if ( !vLight->globalInteractions || r_skipBlendLights.GetBool() ) {
+		return;
+	}
+	draw.cull = RB_CullMode( CT_FRONT_SIDED );
+	for ( int i = 0; i < lightShader->GetNumStages(); i++ ) {
+		const shaderStage_t *stage = lightShader->GetStage( i );
+		if ( regs[stage->conditionRegister] == 0.0f ) {
+			continue;
+		}
+		backendImage_t *images[2];
+		images[0] = RB_FindImage( stage->texture.image );
+		images[1] = RB_FindImage( vLight->falloffImage );
+		if ( images[0] == NULL || images[0]->isCube || images[1] == NULL || images[1]->isCube ) {
+			continue;
+		}
+		draw.images = RB_GetImageSet( images, 2 );
+		draw.stateBits = GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL | ( stage->drawStateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK ) );
+
+		idPlane planes[5];
+		memset( (void *)planes, 0, sizeof( planes ) );
+		for ( int j = 0; j < 3; j++ ) {
+			planes[j] = vLight->lightProject[j];
+		}
+		if ( stage->texture.hasMatrix ) {
+			float matrix[16];
+			RB_GetShaderTextureMatrix( regs, &stage->texture, matrix );
+			for ( int j = 0; j < 2; j++ ) {
+				for ( int k = 0; k < 4; k++ ) {
+					planes[j][k] = matrix[j] * vLight->lightProject[0][k] + matrix[4 + j] * vLight->lightProject[1][k] + matrix[12 + j] * vLight->lightProject[2][k];
+				}
+			}
+		}
+		planes[3] = vLight->lightProject[3];
+		planes[4][3] = 0.5f;
+
+		float color[4];
+		for ( int j = 0; j < 4; j++ ) {
+			color[j] = regs[stage->color.registers[j]];
+		}
+		RB_DrawLightVolume( vLight->globalInteractions, draw, planes, color );
+		RB_DrawLightVolume( vLight->localInteractions, draw, planes, color );
+	}
+}
+
+/*
+================
+RB_DrawFogAndBlendLights
+================
+*/
+static void RB_DrawFogAndBlendLights( const viewDef_t *viewDef ) {
+	if ( r_skipFogLights.GetBool() || r_showOverDraw.GetInteger() != 0 || viewDef->isXraySubview ) {
+		return;
+	}
+	for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+		drawCall_t draw;
+		draw.shader = SHADER_LIGHT_VOLUME;
+		draw.viewport = RB_ViewViewport();
+		draw.depthTest = true;
+		backEnd.vLight = vLight;
+		if ( vLight->lightShader->IsFogLight() ) {
+			RB_DrawFog( vLight, draw );
+		} else if ( vLight->lightShader->IsBlendLight() ) {
+			RB_DrawBlendLight( vLight, draw );
+		}
+	}
+}
+
+/*
+================
 RB_DrawView
 ================
 */
@@ -744,11 +992,16 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 	}
 
 	if ( viewDef->viewEntitys ) {
+		RB_ShowOverdraw();
 		RB_DetermineLightScale();
 		RB_DrawShadowMaps( viewDef );
 		RB_FillDepthBuffer( viewDef );
 		RB_DrawLights( viewDef );
 	}
 	const int numDrawn = RB_DrawSurfaces( viewDef, 0 );
+	if ( viewDef->viewEntitys ) {
+		RB_DrawFogAndBlendLights( viewDef );
+	}
 	RB_DrawSurfaces( viewDef, numDrawn );
+	RB_DrawDebugTools( viewDef );
 }

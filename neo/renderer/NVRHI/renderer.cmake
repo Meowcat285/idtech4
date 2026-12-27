@@ -2,6 +2,7 @@
 
 # NVRHI needs C++17, the rest of the engine is C++11
 set(renderer_sources
+	renderer/NVRHI/Debug_NVRHI.cpp
 	renderer/NVRHI/Draw_NVRHI.cpp
 	renderer/NVRHI/Image_NVRHI.cpp
 	renderer/NVRHI/RenderBackend.h
