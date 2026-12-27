@@ -449,6 +449,12 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	job.content = content;
 	job.contentTarget = root + "content";
 	job.compiler = programPath + "/" + COMPILER_FILE;
+#ifdef Q_OS_MACOS
+	if ( !QFileInfo( job.compiler ).isFile() ) {
+		// next to the app
+		job.compiler = QDir::cleanPath( programPath + "/../../../" + COMPILER_FILE );
+	}
+#endif
 	if ( !QFileInfo( job.compiler ).isFile() ) {
 		job.compiler.clear();
 	}
