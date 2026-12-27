@@ -37,21 +37,8 @@ If you have questions concerning this license or the applicable additional terms
 static WSADATA	winsockdata;
 static bool	winsockInitialized = false;
 
-idCVar net_ip( "net_ip", "localhost", CVAR_SYSTEM, "local IP address" );
-idCVar net_port( "net_port", "0", CVAR_SYSTEM | CVAR_INTEGER, "local IP port number" );
-idCVar net_forceLatency( "net_forceLatency", "0", CVAR_SYSTEM | CVAR_INTEGER, "milliseconds latency" );
-idCVar net_forceDrop( "net_forceDrop", "0", CVAR_SYSTEM | CVAR_INTEGER, "percentage packet loss" );
-
-static SOCKET	ip_socket;
-
-typedef struct {
-	unsigned long ip;
-	unsigned long mask;
-} net_interface;
-
-#define			MAX_INTERFACES	32
-int				num_interfaces = 0;
-net_interface	netint[MAX_INTERFACES];
+idCVar net_ip( "net_ip", "localhost", CVAR_SYSTEM | CVAR_NOCHEAT, "local IP address" );
+idCVar net_port( "net_port", "0", CVAR_SYSTEM | CVAR_NOCHEAT | CVAR_INTEGER, "local IP port number" );
 
 //=============================================================================
 
@@ -296,45 +283,6 @@ int NET_IPSocket( const char *net_interface, int port, netadr_t *bound_to ) {
 
 /*
 ==================
-Net_WaitForUDPPacket
-==================
-*/
-bool Net_WaitForUDPPacket( int netSocket, int timeout ) {
-	int					ret;
-	fd_set				set;
-	struct timeval		tv;
-
-	if ( !netSocket ) {
-		return false;
-	}
-
-	if ( timeout <= 0 ) {
-		return true;
-	}
-
-	FD_ZERO( &set );
-	FD_SET( netSocket, &set );
-
-	tv.tv_sec = 0;
-	tv.tv_usec = timeout * 1000;
-
-	ret = select( netSocket + 1, &set, NULL, NULL, &tv );
-
-	if ( ret == -1 ) {
-		common->DPrintf( "Net_WaitForUPDPacket select(): %s\n", strerror( errno ) );
-		return false;
-	}
-
-	// timeout with no data
-	if ( ret == 0 ) {
-		return false;
-	}
-
-	return true;
-}
-
-/*
-==================
 Net_GetUDPPacket
 ==================
 */
@@ -360,10 +308,6 @@ bool Net_GetUDPPacket( int netSocket, netadr_t &net_from, char *data, int &size,
 		sprintf( buf, "Net_GetUDPPacket: %s\n", NET_ErrorString() );
 		OutputDebugString( buf );
 		return false;
-	}
-
-	if ( netSocket == ip_socket ) {
-		memset( ((struct sockaddr_in *)&from)->sin_zero, 0, 8 );
 	}
 
 	Net_SockadrToNetadr( &from, &net_from );
@@ -436,10 +380,6 @@ void Sys_InitNetworking( void ) {
 	DWORD dwRetVal = 0;
 	PIP_ADDR_STRING pIPAddrString;
 	ULONG ulOutBufLen;
-	bool foundloopback;
-
-	num_interfaces = 0;
-	foundloopback = false;
 
 	pAdapterInfo = (IP_ADAPTER_INFO *)malloc( sizeof( IP_ADAPTER_INFO ) );
 	if( !pAdapterInfo ) {
@@ -466,38 +406,17 @@ void Sys_InitNetworking( void ) {
 			common->Printf( "Found interface: %s %s - ", pAdapter->AdapterName, pAdapter->Description );
 			pIPAddrString = &pAdapter->IpAddressList;
 			while( pIPAddrString ) {
-				unsigned long ip_a, ip_m;
-				if( !idStr::Icmp( "127.0.0.1", pIPAddrString->IpAddress.String ) ) {
-					foundloopback = true;
-				}
-				ip_a = ntohl( inet_addr( pIPAddrString->IpAddress.String ) );
-				ip_m = ntohl( inet_addr( pIPAddrString->IpMask.String ) );
 				//skip null netmasks
-				if( !ip_m ) {
+				if( !inet_addr( pIPAddrString->IpMask.String ) ) {
 					common->Printf( "%s NULL netmask - skipped\n", pIPAddrString->IpAddress.String );
 					pIPAddrString = pIPAddrString->Next;
 					continue;
 				}
 				common->Printf( "%s/%s\n", pIPAddrString->IpAddress.String, pIPAddrString->IpMask.String );
-				netint[num_interfaces].ip = ip_a;
-				netint[num_interfaces].mask = ip_m;
-				num_interfaces++;
-				if( num_interfaces >= MAX_INTERFACES ) {
-					common->Printf( "Sys_InitNetworking: MAX_INTERFACES(%d) hit.\n", MAX_INTERFACES );
-					free( pAdapterInfo );
-					return;
-				}
 				pIPAddrString = pIPAddrString->Next;
 			}
 			pAdapter = pAdapter->Next;
 		}
-	}
-	// for some retarded reason, win32 doesn't count loopback as an adapter...
-	if( !foundloopback && num_interfaces < MAX_INTERFACES ) {
-		common->Printf( "Sys_InitNetworking: adding loopback interface\n" );
-		netint[num_interfaces].ip = ntohl( inet_addr( "127.0.0.1" ) );
-		netint[num_interfaces].mask = ntohl( inet_addr( "255.0.0.0" ) );
-		num_interfaces++;
 	}
 	free( pAdapterInfo );
 }
@@ -559,102 +478,6 @@ const char *Sys_NetAdrToString( const netadr_t a ) {
 
 /*
 ==================
-Sys_IsLANAddress
-==================
-*/
-bool Sys_IsLANAddress( const netadr_t adr ) {
-#if ID_NOLANADDRESS
-	common->Printf( "Sys_IsLANAddress: ID_NOLANADDRESS\n" );
-	return false;
-#endif
-	if( adr.type == NA_LOOPBACK ) {
-		return true;
-	}
-
-	if( adr.type != NA_IP ) {
-		return false;
-	}
-
-	if( num_interfaces ) {
-		int i;
-		unsigned long *p_ip;
-		unsigned long ip;
-		p_ip = (unsigned long *)&adr.ip[0];
-		ip = ntohl( *p_ip );
-
-		for( i=0; i < num_interfaces; i++ ) {
-			if( ( netint[i].ip & netint[i].mask ) == ( ip & netint[i].mask ) ) {
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
-/*
-===================
-Sys_CompareNetAdrBase
-
-Compares without the port
-===================
-*/
-bool Sys_CompareNetAdrBase( const netadr_t a, const netadr_t b ) {
-	if ( a.type != b.type ) {
-		return false;
-	}
-
-	if ( a.type == NA_LOOPBACK ) {
-		return true;
-	}
-
-	if ( a.type == NA_IP ) {
-		if ( a.ip[0] == b.ip[0] && a.ip[1] == b.ip[1] && a.ip[2] == b.ip[2] && a.ip[3] == b.ip[3] ) {
-			return true;
-		}
-		return false;
-	}
-
-	common->Printf( "Sys_CompareNetAdrBase: bad address type\n" );
-	return false;
-}
-
-//=============================================================================
-
-
-#define MAX_UDP_MSG_SIZE	1400
-
-typedef struct udpMsg_s {
-	byte				data[MAX_UDP_MSG_SIZE];
-	netadr_t			address;
-	int					size;
-	unsigned int		time;
-	struct udpMsg_s *	next;
-} udpMsg_t;
-
-class idUDPLag {
-public:
-						idUDPLag( void );
-						~idUDPLag( void );
-
-	udpMsg_t *			sendFirst;
-	udpMsg_t *			sendLast;
-	udpMsg_t *			recieveFirst;
-	udpMsg_t *			recieveLast;
-	idBlockAlloc<udpMsg_t, 64> udpMsgAllocator;
-};
-
-idUDPLag::idUDPLag( void ) {
-	sendFirst = sendLast = recieveFirst = recieveLast = NULL;
-}
-
-idUDPLag::~idUDPLag( void ) {
-	udpMsgAllocator.Shutdown();
-}
-
-idUDPLag *udpPorts[65536];
-
-/*
-==================
 idPort::idPort
 ==================
 */
@@ -685,8 +508,6 @@ bool idPort::InitForPort( int portNumber ) {
 		return false;
 	}
 
-	udpPorts[ bound_to.port ] = new idUDPLag;
-
 	return true;
 }
 
@@ -697,10 +518,6 @@ idPort::Close
 */
 void idPort::Close() {
 	if ( netSocket ) {
-		if ( udpPorts[ bound_to.port ] ) {
-			delete udpPorts[ bound_to.port ];
-			udpPorts[ bound_to.port ] = NULL;
-		}
 		closesocket( netSocket );
 		netSocket = 0;
 		memset( &bound_to, 0, sizeof( bound_to ) );
@@ -713,80 +530,7 @@ idPort::GetPacket
 ==================
 */
 bool idPort::GetPacket( netadr_t &from, void *data, int &size, int maxSize ) {
-	udpMsg_t *msg;
-	bool ret;
-
-	while( 1 ) {
-
-		ret = Net_GetUDPPacket( netSocket, from, (char *)data, size, maxSize );
-		if ( !ret ) {
-			break;
-		}
-
-		if ( net_forceDrop.GetInteger() > 0 ) {
-			if ( rand() < net_forceDrop.GetInteger() * RAND_MAX / 100 ) {
-				continue;
-			}
-		}
-
-		packetsRead++;
-		bytesRead += size;
-
-		if ( net_forceLatency.GetInteger() > 0 ) {
-
-			assert( size <= MAX_UDP_MSG_SIZE );
-			msg = udpPorts[ bound_to.port ]->udpMsgAllocator.Alloc();
-			memcpy( msg->data, data, size );
-			msg->size = size;
-			msg->address = from;
-			msg->time = Sys_Milliseconds();
-			msg->next = NULL;
-			if ( udpPorts[ bound_to.port ]->recieveLast ) {
-				udpPorts[ bound_to.port ]->recieveLast->next = msg;
-			} else {
-				udpPorts[ bound_to.port ]->recieveFirst = msg;
-			}
-			udpPorts[ bound_to.port ]->recieveLast = msg;
-		} else {
-			break;
-		}
-	}
-
-	if ( net_forceLatency.GetInteger() > 0 || ( udpPorts[ bound_to.port] && udpPorts[ bound_to.port ]->recieveFirst ) ) {
-
-		msg = udpPorts[ bound_to.port ]->recieveFirst;
-		if ( msg && msg->time <= Sys_Milliseconds() - net_forceLatency.GetInteger() ) {
-			memcpy( data, msg->data, msg->size );
-			size = msg->size;
-			from = msg->address;
-			udpPorts[ bound_to.port ]->recieveFirst = udpPorts[ bound_to.port ]->recieveFirst->next;
-			if ( !udpPorts[ bound_to.port ]->recieveFirst ) {
-				udpPorts[ bound_to.port ]->recieveLast = NULL;
-			}
-			udpPorts[ bound_to.port ]->udpMsgAllocator.Free( msg );
-			return true;
-		}
-		return false;
-
-	} else {
-		return ret;
-	}
-}
-
-/*
-==================
-idPort::GetPacketBlocking
-==================
-*/
-bool idPort::GetPacketBlocking( netadr_t &from, void *data, int &size, int maxSize, int timeout ) {
-
-	Net_WaitForUDPPacket( netSocket, timeout );
-
-	if ( GetPacket( from, data, size, maxSize ) ) {
-		return true;
-	}
-
-	return false;
+	return Net_GetUDPPacket( netSocket, from, (char *)data, size, maxSize );
 }
 
 /*
@@ -795,185 +539,10 @@ idPort::SendPacket
 ==================
 */
 void idPort::SendPacket( const netadr_t to, const void *data, int size ) {
-	udpMsg_t *msg;
-
 	if ( to.type == NA_BAD ) {
 		common->Warning( "idPort::SendPacket: bad address type NA_BAD - ignored" );
 		return;
 	}
 
-	packetsWritten++;
-	bytesWritten += size;
-
-	if ( net_forceDrop.GetInteger() > 0 ) {
-		if ( rand() < net_forceDrop.GetInteger() * RAND_MAX / 100 ) {
-			return;
-		}
-	}
-
-	if ( net_forceLatency.GetInteger() > 0 || ( udpPorts[ bound_to.port ] && udpPorts[ bound_to.port ]->sendFirst ) ) {
-
-		assert( size <= MAX_UDP_MSG_SIZE );
-		msg = udpPorts[ bound_to.port ]->udpMsgAllocator.Alloc();
-		memcpy( msg->data, data, size );
-		msg->size = size;
-		msg->address = to;
-		msg->time = Sys_Milliseconds();
-		msg->next = NULL;
-		if ( udpPorts[ bound_to.port ]->sendLast ) {
-			udpPorts[ bound_to.port ]->sendLast->next = msg;
-		} else {
-			udpPorts[ bound_to.port ]->sendFirst = msg;
-		}
-		udpPorts[ bound_to.port ]->sendLast = msg;
-
-		for ( msg = udpPorts[ bound_to.port ]->sendFirst; msg && msg->time <= Sys_Milliseconds() - net_forceLatency.GetInteger(); msg = udpPorts[ bound_to.port ]->sendFirst ) {
-			Net_SendUDPPacket( netSocket, msg->size, msg->data, msg->address );
-			udpPorts[ bound_to.port ]->sendFirst = udpPorts[ bound_to.port ]->sendFirst->next;
-			if ( !udpPorts[ bound_to.port ]->sendFirst ) {
-				udpPorts[ bound_to.port ]->sendLast = NULL;
-			}
-			udpPorts[ bound_to.port ]->udpMsgAllocator.Free( msg );
-		}
-
-	} else {
-		Net_SendUDPPacket( netSocket, size, data, to );
-	}
-}
-
-
-//=============================================================================
-
-/*
-==================
-idTCP::idTCP
-==================
-*/
-idTCP::idTCP() {
-	fd = 0;
-	memset( &address, 0, sizeof( address ) );
-}
-
-/*
-==================
-idTCP::~idTCP
-==================
-*/
-idTCP::~idTCP() {
-	Close();
-}
-
-/*
-==================
-idTCP::Init
-==================
-*/
-bool idTCP::Init( const char *host, short port ) {
-	unsigned long	_true = 1;
-	struct sockaddr sadr;
-
-	if ( !Sys_StringToNetAdr( host, &address, true ) ) {
-		common->Printf( "Couldn't resolve server name \"%s\"\n", host );
-		return false;
-	}
-	address.type = NA_IP;
-	if ( !address.port ) {
-		address.port = port;
-	}
-	common->Printf( "\"%s\" resolved to %i.%i.%i.%i:%i\n", host,
-					address.ip[0], address.ip[1], address.ip[2], address.ip[3], address.port );
-	Net_NetadrToSockadr( &address, &sadr );
-
-	if ( fd ) {
-		common->Warning( "idTCP::Init: already initialized?" );
-	}
-
-	if ( ( fd = socket( AF_INET, SOCK_STREAM, 0 ) ) == INVALID_SOCKET ) {
-		fd = 0;
-		common->Printf( "ERROR: idTCP::Init: socket: %s\n", NET_ErrorString() );
-		return false;
-	}
-
-	if ( connect( fd, &sadr, sizeof(sadr)) == SOCKET_ERROR ) {
-		common->Printf( "ERROR: idTCP::Init: connect: %s\n", NET_ErrorString() );
-		closesocket( fd );
-		fd = 0;
-		return false;
-	}
-
-	// make it non-blocking
-	if( ioctlsocket( fd, FIONBIO, &_true ) == SOCKET_ERROR ) {
-		common->Printf( "ERROR: idTCP::Init: ioctl FIONBIO: %s\n", NET_ErrorString() );
-		closesocket( fd );
-		fd = 0;
-		return false;
-	}
-
-	common->DPrintf( "Opened TCP connection\n" );
-	return true;
-}
-
-/*
-==================
-idTCP::Close
-==================
-*/
-void idTCP::Close() {
-	if ( fd ) {
-		closesocket( fd );
-	}
-	fd = 0;
-}
-
-/*
-==================
-idTCP::Read
-==================
-*/
-int idTCP::Read( void *data, int size ) {
-	int nbytes;
-
-	if ( !fd ) {
-		common->Printf("idTCP::Read: not initialized\n");
-		return -1;
-	}
-
-	if ( ( nbytes = recv( fd, (char *)data, size, 0 ) ) == SOCKET_ERROR ) {
-		if ( WSAGetLastError() == WSAEWOULDBLOCK ) {
-			return 0;
-		}
-		common->Printf( "ERROR: idTCP::Read: %s\n", NET_ErrorString() );
-		Close();
-		return -1;
-	}
-
-	// a successful read of 0 bytes indicates remote has closed the connection
-	if ( nbytes == 0 ) {
-		common->DPrintf( "idTCP::Read: read 0 bytes - assume connection closed\n" );
-		return -1;
-	}
-
-	return nbytes;
-}
-
-/*
-==================
-idTCP::Write
-==================
-*/
-int idTCP::Write( void *data, int size ) {
-	int nbytes;
-
-	if ( !fd ) {
-		common->Printf("idTCP::Write: not initialized\n");
-		return -1;
-	}
-
-	if ( ( nbytes = send( fd, (char *)data, size, 0 ) ) == SOCKET_ERROR ) {
-		common->Printf( "ERROR: idTCP::Write: %s\n", NET_ErrorString() );
-		Close();
-		return -1;
-	}
-
-	return nbytes;
+	Net_SendUDPPacket( netSocket, size, data, to );
 }

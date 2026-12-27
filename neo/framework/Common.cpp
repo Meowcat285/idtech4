@@ -3081,11 +3081,9 @@ void idCommonLocal::InitGame( void ) {
 	idAsyncNetwork::Init();
 
 #ifdef	ID_DEDICATED
-	idAsyncNetwork::server.InitPort();
 	cvarSystem->SetCVarBool( "s_noSound", true );
 #else
 	if ( idAsyncNetwork::serverDedicated.GetInteger() == 1 ) {
-		idAsyncNetwork::server.InitPort();
 		cvarSystem->SetCVarBool( "s_noSound", true );
 	} else {
 		// init OpenGL, which will open a window and connect sound and input hardware

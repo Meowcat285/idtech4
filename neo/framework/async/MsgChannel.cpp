@@ -26,766 +26,590 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+// before the engine's headers, because those define macros with the names of standard functions
+#include <mutex>
+#include <string>
+#include <vector>
+#include <steam/steamnetworkingsockets.h>
+#include <steam/isteamnetworkingutils.h>
+
 #include "sys/platform.h"
 #include "idlib/BitMsg.h"
-#include "framework/Compressor.h"
+#include "idlib/containers/List.h"
+#include "framework/Common.h"
+#include "framework/CVarSystem.h"
 
 #include "framework/async/MsgChannel.h"
 
+static idCVar net_forceLatency( "net_forceLatency", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "for tests, delays all packets that are sent or received by this many milliseconds", 0, 5000 );
+static idCVar net_forceDrop( "net_forceDrop", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "for tests, loses this percentage of the packets that are sent, and of those that are received", 0, 100 );
+
+// a new connection is refused if this many are waiting for Accept()
+const int MAX_NEW_CONNECTIONS			= 64;
+
+// unreliable messages start with the number of reliable messages that were sent before them
+const int UNRELIABLE_HEADER_SIZE		= 4;
+
+// time for the library's thread to tell the other side about closed connections
+const int CLOSE_TIME					= 200;
+
+static bool								initialized = false;
+static int								lastCloseTime = 0;
+static bool								closedConnections = false;
+static idList<HSteamNetConnection>		newConnections;
+
+typedef struct {
+	bool			isError;
+	std::string		text;
+} libraryMessage_t;
+
+// written by the library's thread
+static std::mutex						libraryMessageLock;
+static std::vector<libraryMessage_t>	libraryMessages;
+
 /*
+==================
+Net_DebugOutput
 
-packet header
--------------
-2 bytes		id
-4 bytes		outgoing sequence. high bit will be set if this is a fragmented message.
-2 bytes		optional fragment start byte if fragment bit is set.
-2 bytes		optional fragment length if fragment bit is set. if < FRAGMENT_SIZE, this is the last fragment.
-
-If the id is -1, the packet should be handled as an out-of-band
-message instead of as part of the message channel.
-
-All fragments will have the same sequence numbers.
-
+Any thread can call this, but only the main thread can print
+==================
 */
-
-
-#define	MAX_PACKETLEN			1400		// max size of a network packet
-#define	FRAGMENT_SIZE			(MAX_PACKETLEN - 100)
-#define	FRAGMENT_BIT			(1<<31)
-
-idCVar net_channelShowPackets( "net_channelShowPackets", "0", CVAR_SYSTEM | CVAR_BOOL, "show all packets" );
-idCVar net_channelShowDrop( "net_channelShowDrop", "0", CVAR_SYSTEM | CVAR_BOOL, "show dropped packets" );
-
-/*
-===============
-idMsgQueue::idMsgQueue
-===============
-*/
-idMsgQueue::idMsgQueue( void ) {
-	Init( 0 );
+static void Net_DebugOutput( ESteamNetworkingSocketsDebugOutputType type, const char *text ) {
+	std::lock_guard<std::mutex> lock( libraryMessageLock );
+	if ( libraryMessages.size() < 256 ) {
+		libraryMessage_t message = { type <= k_ESteamNetworkingSocketsDebugOutputType_Error, text };
+		libraryMessages.push_back( message );
+	}
 }
 
 /*
-===============
-idMsgQueue::Init
-===============
+==================
+Net_ConnectionStatusChanged
+
+Only called by Net_RunFrame(). Everything but new connections is noticed through idMsgChannel::GetState()
+==================
 */
-void idMsgQueue::Init( int sequence ) {
-	first = last = sequence;
-	startIndex = endIndex = 0;
+static void Net_ConnectionStatusChanged( SteamNetConnectionStatusChangedCallback_t *status ) {
+	if ( status->m_info.m_hListenSocket == k_HSteamListenSocket_Invalid ||
+			status->m_info.m_eState != k_ESteamNetworkingConnectionState_Connecting ) {
+		return;
+	}
+	if ( newConnections.Num() >= MAX_NEW_CONNECTIONS ||
+			SteamNetworkingSockets()->AcceptConnection( status->m_hConn ) != k_EResultOK ) {
+		SteamNetworkingSockets()->CloseConnection( status->m_hConn, 0, NULL, false );
+		return;
+	}
+	newConnections.Append( status->m_hConn );
 }
 
 /*
-===============
-idMsgQueue::Add
-===============
+==================
+Net_Init
+==================
 */
-bool idMsgQueue::Add( const byte *data, const int size ) {
-	if ( GetSpaceLeft() < size + 8 ) {
+static bool Net_Init( void ) {
+	if ( initialized ) {
+		return true;
+	}
+
+	SteamDatagramErrMsg error;
+	if ( !GameNetworkingSockets_Init( NULL, error ) ) {
+		common->Warning( "couldn't initialize the network library: %s", error );
 		return false;
 	}
-	int sequence = last;
-	WriteShort( size );
-	WriteInt( sequence );
-	WriteData( data, size );
-	last++;
+	initialized = true;
+
+	ISteamNetworkingUtils *utils = SteamNetworkingUtils();
+	utils->SetDebugOutputFunction( k_ESteamNetworkingSocketsDebugOutputType_Warning, Net_DebugOutput );
+	utils->SetGlobalCallback_SteamNetConnectionStatusChanged( Net_ConnectionStatusChanged );
+	utils->SetGlobalConfigValueInt32( k_ESteamNetworkingConfig_RecvMaxMessageSize, MAX_MESSAGE_SIZE + UNRELIABLE_HEADER_SIZE );
+
+	net_forceLatency.SetModified();
+	net_forceDrop.SetModified();
 	return true;
 }
 
 /*
-===============
-idMsgQueue::Get
-===============
+==================
+Net_RunFrame
+==================
 */
-bool idMsgQueue::Get( byte *data, int &size ) {
-	if ( first == last ) {
-		size = 0;
-		return false;
+void Net_RunFrame( void ) {
+	if ( !initialized ) {
+		return;
 	}
-	int sequence id_attribute((unused));
-	size = ReadShort();
-	sequence = ReadInt();
-	ReadData( data, size );
-	assert( sequence == first );
-	first++;
-	return true;
-}
 
-/*
-===============
-idMsgQueue::GetTotalSize
-===============
-*/
-int idMsgQueue::GetTotalSize( void ) const {
-	if ( startIndex <= endIndex ) {
-		return ( endIndex - startIndex );
-	} else {
-		return ( sizeof( buffer ) - startIndex + endIndex );
+	ISteamNetworkingUtils *utils = SteamNetworkingUtils();
+	if ( net_forceLatency.IsModified() ) {
+		utils->SetGlobalConfigValueInt32( k_ESteamNetworkingConfig_FakePacketLag_Send, net_forceLatency.GetInteger() );
+		utils->SetGlobalConfigValueInt32( k_ESteamNetworkingConfig_FakePacketLag_Recv, net_forceLatency.GetInteger() );
+		net_forceLatency.ClearModified();
 	}
-}
-
-/*
-===============
-idMsgQueue::GetSpaceLeft
-===============
-*/
-int idMsgQueue::GetSpaceLeft( void ) const {
-	if ( startIndex <= endIndex ) {
-		return sizeof( buffer ) - ( endIndex - startIndex ) - 1;
-	} else {
-		return ( startIndex - endIndex ) - 1;
+	if ( net_forceDrop.IsModified() ) {
+		utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Send, net_forceDrop.GetInteger() );
+		utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Recv, net_forceDrop.GetInteger() );
+		net_forceDrop.ClearModified();
 	}
-}
 
-/*
-===============
-idMsgQueue::CopyToBuffer
-===============
-*/
-void idMsgQueue::CopyToBuffer( byte *buf ) const {
-	if ( startIndex <= endIndex ) {
-		memcpy( buf, buffer + startIndex, endIndex - startIndex );
-	} else {
-		memcpy( buf, buffer + startIndex, sizeof( buffer ) - startIndex );
-		memcpy( buf + sizeof( buffer ) - startIndex, buffer, endIndex );
+	SteamNetworkingSockets()->RunCallbacks();
+
+	std::vector<libraryMessage_t> messages;
+	{
+		std::lock_guard<std::mutex> lock( libraryMessageLock );
+		messages.swap( libraryMessages );
 	}
-}
-
-/*
-===============
-idMsgQueue::WriteByte
-===============
-*/
-void idMsgQueue::WriteByte( byte b ) {
-	buffer[endIndex] = b;
-	endIndex = ( endIndex + 1 ) & ( MAX_MSG_QUEUE_SIZE - 1 );
-}
-
-/*
-===============
-idMsgQueue::ReadByte
-===============
-*/
-byte idMsgQueue::ReadByte( void ) {
-	byte b = buffer[startIndex];
-	startIndex = ( startIndex + 1 ) & ( MAX_MSG_QUEUE_SIZE - 1 );
-	return b;
-}
-
-/*
-===============
-idMsgQueue::WriteShort
-===============
-*/
-void idMsgQueue::WriteShort( int s ) {
-	WriteByte( ( s >>  0 ) & 255 );
-	WriteByte( ( s >>  8 ) & 255 );
-}
-
-/*
-===============
-idMsgQueue::ReadShort
-===============
-*/
-int idMsgQueue::ReadShort( void ) {
-	return ReadByte() | ( ReadByte() << 8 );
-}
-
-/*
-===============
-idMsgQueue::WriteInt
-===============
-*/
-void idMsgQueue::WriteInt( int l ) {
-	WriteByte( ( l >>  0 ) & 255 );
-	WriteByte( ( l >>  8 ) & 255 );
-	WriteByte( ( l >> 16 ) & 255 );
-	WriteByte( ( l >> 24 ) & 255 );
-}
-
-/*
-===============
-idMsgQueue::ReadInt
-===============
-*/
-int idMsgQueue::ReadInt( void ) {
-	return ReadByte() | ( ReadByte() << 8 ) | ( ReadByte() << 16 ) | ( ReadByte() << 24 );
-}
-
-/*
-===============
-idMsgQueue::WriteData
-===============
-*/
-void idMsgQueue::WriteData( const byte *data, const int size ) {
-	for ( int i = 0; i < size; i++ ) {
-		WriteByte( data[i] );
-	}
-}
-
-/*
-===============
-idMsgQueue::ReadData
-===============
-*/
-void idMsgQueue::ReadData( byte *data, const int size ) {
-	if ( data ) {
-		for ( int i = 0; i < size; i++ ) {
-			data[i] = ReadByte();
-		}
-	} else {
-		for ( int i = 0; i < size; i++ ) {
-			ReadByte();
+	for ( size_t i = 0; i < messages.size(); i++ ) {
+		if ( messages[i].isError ) {
+			common->Printf( "network: %s\n", messages[i].text.c_str() );
+		} else {
+			common->DPrintf( "network: %s\n", messages[i].text.c_str() );
 		}
 	}
 }
 
+/*
+==================
+Net_Shutdown
+==================
+*/
+void Net_Shutdown( void ) {
+	if ( !initialized ) {
+		return;
+	}
+	if ( closedConnections && Sys_Milliseconds() - lastCloseTime < CLOSE_TIME ) {
+		Sys_Sleep( CLOSE_TIME );
+	}
+	GameNetworkingSockets_Kill();
+	newConnections.Clear();
+	initialized = false;
+}
 
 /*
-===============
+==================
+Net_NetadrToSteam
+==================
+*/
+static SteamNetworkingIPAddr Net_NetadrToSteam( const netadr_t &adr ) {
+	SteamNetworkingIPAddr result;
+	result.Clear();
+	result.SetIPv4( ( (unsigned int)adr.ip[0] << 24 ) | ( adr.ip[1] << 16 ) | ( adr.ip[2] << 8 ) | adr.ip[3], adr.port );
+	return result;
+}
+
+/*
+===============================================================================
+
+	idMsgChannel
+
+===============================================================================
+*/
+
+/*
+==================
 idMsgChannel::idMsgChannel
-===============
+==================
 */
-idMsgChannel::idMsgChannel() {
-	id = -1;
+idMsgChannel::idMsgChannel( void ) {
+	heldMessage = NULL;
+	Init( k_HSteamNetConnection_Invalid );
 }
 
 /*
-==============
+==================
 idMsgChannel::Init
-
-  Opens a channel to a remote system.
-==============
+==================
 */
-void idMsgChannel::Init( const netadr_t adr, const int id ) {
-	this->remoteAddress = adr;
-	this->id = id;
-	this->maxRate = 50000;
-	this->compressor = idCompressor::AllocRunLength_ZeroBased();
-
-	lastSendTime = 0;
-	lastDataBytes = 0;
-	outgoingRateTime = 0;
-	outgoingRateBytes = 0;
-	incomingRateTime = 0;
-	incomingRateBytes = 0;
-	incomingReceivedPackets = 0.0f;
-	incomingDroppedPackets = 0.0f;
-	incomingPacketLossTime = 0;
-	outgoingCompression = 0.0f;
-	incomingCompression = 0.0f;
-	outgoingSequence = 1;
-	incomingSequence = 0;
-	unsentFragments = false;
-	unsentFragmentStart = 0;
-	fragmentSequence = 0;
-	fragmentLength = 0;
-	reliableSend.Init( 1 );
-	reliableReceive.Init( 0 );
+void idMsgChannel::Init( unsigned int newConnection ) {
+	connection = newConnection;
+	maxRate = 0;
+	reliableSent = 0;
+	reliableReceived = 0;
+	lastUnreliable = 0;
+	FreeHeldMessage();
 }
 
 /*
-===============
+==================
+idMsgChannel::FreeHeldMessage
+==================
+*/
+void idMsgChannel::FreeHeldMessage( void ) {
+	if ( heldMessage != NULL ) {
+		heldMessage->Release();
+		heldMessage = NULL;
+	}
+}
+
+/*
+==================
+idMsgChannel::Connect
+==================
+*/
+bool idMsgChannel::Connect( const netadr_t adr ) {
+	Shutdown();
+	if ( !Net_Init() ) {
+		return false;
+	}
+	Init( SteamNetworkingSockets()->ConnectByIPAddress( Net_NetadrToSteam( adr ), 0, NULL ) );
+	return connection != k_HSteamNetConnection_Invalid;
+}
+
+/*
+==================
 idMsgChannel::Shutdown
-================
+==================
 */
 void idMsgChannel::Shutdown( void ) {
-	delete compressor;
-	compressor = NULL;
-}
-
-/*
-=================
-idMsgChannel::ResetRate
-=================
-*/
-void idMsgChannel::ResetRate( void ) {
-	lastSendTime = 0;
-	lastDataBytes = 0;
-	outgoingRateTime = 0;
-	outgoingRateBytes = 0;
-	incomingRateTime = 0;
-	incomingRateBytes = 0;
-}
-
-/*
-=================
-idMsgChannel::ReadyToSend
-=================
-*/
-bool idMsgChannel::ReadyToSend( const int time ) const {
-	int deltaTime;
-
-	if ( !maxRate ) {
-		return true;
+	if ( connection != k_HSteamNetConnection_Invalid && initialized ) {
+		SteamNetworkingSockets()->CloseConnection( connection, 0, NULL, true );
+		lastCloseTime = Sys_Milliseconds();
+		closedConnections = true;
 	}
-	deltaTime = time - lastSendTime;
-	if ( deltaTime > 1000 ) {
-		return true;
-	}
-	return ( ( lastDataBytes - ( deltaTime * maxRate ) / 1000 ) <= 0 );
+	Init( k_HSteamNetConnection_Invalid );
 }
 
 /*
-===============
-idMsgChannel::WriteMessageData
-================
+==================
+Net_GetStatus
+==================
 */
-void idMsgChannel::WriteMessageData( idBitMsg &out, const idBitMsg &msg ) {
-	idBitMsg tmp;
-	byte tmpBuf[MAX_MESSAGE_SIZE];
-
-	tmp.Init( tmpBuf, sizeof( tmpBuf ) );
-
-	// write acknowledgement of last received reliable message
-	tmp.WriteInt( reliableReceive.GetLast() );
-
-	// write reliable messages
-	reliableSend.CopyToBuffer( tmp.GetData() + tmp.GetSize() );
-	tmp.SetSize( tmp.GetSize() + reliableSend.GetTotalSize() );
-	tmp.WriteShort( 0 );
-
-	// write data
-	tmp.WriteData( msg.GetData(), msg.GetSize() );
-
-	// write message size
-	out.WriteShort( tmp.GetSize() );
-
-	// compress message
-	idFile_BitMsg file( out );
-	compressor->Init( &file, true, 3 );
-	compressor->Write( tmp.GetData(), tmp.GetSize() );
-	compressor->FinishCompress();
-	outgoingCompression = compressor->GetCompressionRatio();
+static bool Net_GetStatus( unsigned int connection, SteamNetConnectionRealTimeStatus_t &status ) {
+	return connection != k_HSteamNetConnection_Invalid && initialized &&
+			SteamNetworkingSockets()->GetConnectionRealTimeStatus( connection, &status, 0, NULL ) == k_EResultOK;
 }
 
 /*
-===============
-idMsgChannel::ReadMessageData
-================
+==================
+idMsgChannel::GetState
+==================
 */
-bool idMsgChannel::ReadMessageData( idBitMsg &out, const idBitMsg &msg ) {
-	int reliableAcknowledge, reliableMessageSize, reliableSequence;
+channelState_t idMsgChannel::GetState( void ) const {
+	SteamNetConnectionRealTimeStatus_t status;
 
-	// read message size
-	out.SetSize( msg.ReadShort() );
-
-	// decompress message
-	idFile_BitMsg file( msg );
-	compressor->Init( &file, false, 3 );
-	compressor->Read( out.GetData(), out.GetSize() );
-	incomingCompression = compressor->GetCompressionRatio();
-	out.BeginReading();
-
-	// read acknowledgement of sent reliable messages
-	reliableAcknowledge = out.ReadInt();
-
-	// remove acknowledged reliable messages
-	while( reliableSend.GetFirst() <= reliableAcknowledge ) {
-		if ( !reliableSend.Get( NULL, reliableMessageSize ) ) {
-			break;
-		}
+	if ( connection == k_HSteamNetConnection_Invalid ) {
+		return CHANNEL_CLOSED;
 	}
-
-	// read reliable messages
-	reliableMessageSize = out.ReadShort();
-	while( reliableMessageSize != 0 ) {
-		if ( reliableMessageSize <= 0 || reliableMessageSize > out.GetSize() - out.GetReadCount() ) {
-			common->Printf( "%s: bad reliable message\n", Sys_NetAdrToString( remoteAddress ) );
-			return false;
-		}
-		reliableSequence = out.ReadInt();
-		if ( reliableSequence == reliableReceive.GetLast() + 1 ) {
-			reliableReceive.Add( out.GetData() + out.GetReadCount(), reliableMessageSize );
-		}
-		out.ReadData( NULL, reliableMessageSize );
-		reliableMessageSize = out.ReadShort();
+	if ( !Net_GetStatus( connection, status ) ) {
+		return CHANNEL_LOST;
 	}
-
-	return true;
+	switch( status.m_eState ) {
+		case k_ESteamNetworkingConnectionState_Connecting:
+		case k_ESteamNetworkingConnectionState_FindingRoute:
+			return CHANNEL_CONNECTING;
+		case k_ESteamNetworkingConnectionState_Connected:
+			return CHANNEL_CONNECTED;
+		case k_ESteamNetworkingConnectionState_ClosedByPeer:
+			return CHANNEL_CLOSED_BY_PEER;
+		default:
+			return CHANNEL_LOST;
+	}
 }
 
 /*
-=================
-idMsgChannel::SendNextFragment
-
-  Sends one fragment of the current message.
-=================
+==================
+idMsgChannel::GetRemoteAddress
+==================
 */
-void idMsgChannel::SendNextFragment( idPort &port, const int time ) {
-	idBitMsg	msg;
-	byte		msgBuf[MAX_PACKETLEN];
-	int			fragLength;
+netadr_t idMsgChannel::GetRemoteAddress( void ) const {
+	SteamNetConnectionInfo_t info;
+	netadr_t adr;
 
-	if ( remoteAddress.type == NA_BAD ) {
+	memset( &adr, 0, sizeof( adr ) );
+	adr.type = NA_BAD;
+	if ( connection == k_HSteamNetConnection_Invalid || !initialized ||
+			!SteamNetworkingSockets()->GetConnectionInfo( connection, &info ) ) {
+		return adr;
+	}
+	const unsigned int ip = info.m_addrRemote.GetIPv4();
+	if ( ip == 0 ) {
+		return adr;
+	}
+	adr.type = ( ip == 0x7f000001 ) ? NA_LOOPBACK : NA_IP;
+	adr.ip[0] = ip >> 24;
+	adr.ip[1] = ( ip >> 16 ) & 255;
+	adr.ip[2] = ( ip >> 8 ) & 255;
+	adr.ip[3] = ip & 255;
+	adr.port = info.m_addrRemote.m_port;
+	return adr;
+}
+
+/*
+==================
+idMsgChannel::TakeOver
+==================
+*/
+void idMsgChannel::TakeOver( idMsgChannel &other ) {
+	Shutdown();
+	*this = other;
+	other.heldMessage = NULL;
+	other.Init( k_HSteamNetConnection_Invalid );
+}
+
+/*
+==================
+idMsgChannel::SetMaxOutgoingRate
+==================
+*/
+void idMsgChannel::SetMaxOutgoingRate( int rate ) {
+	maxRate = Max( 1024, rate );
+	if ( connection == k_HSteamNetConnection_Invalid || !initialized ) {
 		return;
 	}
+	// the library doesn't estimate the bandwidth yet, it needs the same value for both
+	SteamNetworkingUtils()->SetConnectionConfigValueInt32( connection, k_ESteamNetworkingConfig_SendRateMin, maxRate );
+	SteamNetworkingUtils()->SetConnectionConfigValueInt32( connection, k_ESteamNetworkingConfig_SendRateMax, maxRate );
+}
 
-	if ( !unsentFragments ) {
+/*
+==================
+idMsgChannel::SetTimeout
+==================
+*/
+void idMsgChannel::SetTimeout( int seconds ) {
+	if ( connection == k_HSteamNetConnection_Invalid || !initialized ) {
 		return;
 	}
-
-	// write the packet
-	msg.Init( msgBuf, sizeof( msgBuf ) );
-	msg.WriteShort( id );
-	msg.WriteInt( outgoingSequence | FRAGMENT_BIT );
-
-	fragLength = FRAGMENT_SIZE;
-	if ( unsentFragmentStart + fragLength > unsentMsg.GetSize() ) {
-		fragLength = unsentMsg.GetSize() - unsentFragmentStart;
-	}
-
-	msg.WriteShort( unsentFragmentStart );
-	msg.WriteShort( fragLength );
-	msg.WriteData( unsentMsg.GetData() + unsentFragmentStart, fragLength );
-
-	// send the packet
-	port.SendPacket( remoteAddress, msg.GetData(), msg.GetSize() );
-
-	// update rate control variables
-	UpdateOutgoingRate( time, msg.GetSize() );
-
-	if ( net_channelShowPackets.GetBool() ) {
-		common->Printf( "%d send %4i : s = %i fragment = %i,%i\n", id, msg.GetSize(), outgoingSequence - 1, unsentFragmentStart, fragLength );
-	}
-
-	unsentFragmentStart += fragLength;
-
-	// this exit condition is a little tricky, because a packet
-	// that is exactly the fragment length still needs to send
-	// a second packet of zero length so that the other side
-	// can tell there aren't more to follow
-	if ( unsentFragmentStart == unsentMsg.GetSize() && fragLength != FRAGMENT_SIZE ) {
-		outgoingSequence++;
-		unsentFragments = false;
-	}
+	SteamNetworkingUtils()->SetConnectionConfigValueInt32( connection, k_ESteamNetworkingConfig_TimeoutConnected, idMath::ClampInt( 1, 3600, seconds ) * 1000 );
 }
 
 /*
-===============
-idMsgChannel::SendMessage
-
-  Sends a message to a connection, fragmenting if necessary
-  A 0 length will still generate a packet.
-================
+==================
+idMsgChannel::GetPing
+==================
 */
-int idMsgChannel::SendMessage( idPort &port, const int time, const idBitMsg &msg ) {
-	int totalLength;
-
-	if ( remoteAddress.type == NA_BAD ) {
-		return -1;
-	}
-
-	if ( unsentFragments ) {
-		common->Error( "idMsgChannel::SendMessage: called with unsent fragments left" );
-		return -1;
-	}
-
-	totalLength = 4 + reliableSend.GetTotalSize() + 4 + msg.GetSize();
-
-	if ( totalLength > MAX_MESSAGE_SIZE ) {
-		common->Printf( "idMsgChannel::SendMessage: message too large, length = %i\n", totalLength );
-		return -1;
-	}
-
-	unsentMsg.Init( unsentBuffer, sizeof( unsentBuffer ) );
-	unsentMsg.BeginWriting();
-
-	// fragment large messages
-	if ( totalLength >= FRAGMENT_SIZE ) {
-		unsentFragments = true;
-		unsentFragmentStart = 0;
-
-		// write out the message data
-		WriteMessageData( unsentMsg, msg );
-
-		// send the first fragment now
-		SendNextFragment( port, time );
-
-		return outgoingSequence;
-	}
-
-	// write the header
-	unsentMsg.WriteShort( id );
-	unsentMsg.WriteInt( outgoingSequence );
-
-	// write out the message data
-	WriteMessageData( unsentMsg, msg );
-
-	// send the packet
-	port.SendPacket( remoteAddress, unsentMsg.GetData(), unsentMsg.GetSize() );
-
-	// update rate control variables
-	UpdateOutgoingRate( time, unsentMsg.GetSize() );
-
-	if ( net_channelShowPackets.GetBool() ) {
-		common->Printf( "%d send %4i : s = %i ack = %i\n", id, unsentMsg.GetSize(), outgoingSequence - 1, incomingSequence );
-	}
-
-	outgoingSequence++;
-
-	return ( outgoingSequence - 1 );
+int idMsgChannel::GetPing( void ) const {
+	SteamNetConnectionRealTimeStatus_t status;
+	return Net_GetStatus( connection, status ) ? Max( 0, status.m_nPing ) : 0;
 }
 
 /*
-=================
-idMsgChannel::Process
-
-  Returns false if the message should not be processed due to being out of order or a fragment.
-
-  msg must be large enough to hold MAX_MESSAGE_SIZE, because if this is the final
-  fragment of a multi-part message, the entire thing will be copied out.
-=================
+==================
+idMsgChannel::GetOutgoingRate
+==================
 */
-bool idMsgChannel::Process( const netadr_t from, int time, idBitMsg &msg, int &sequence ) {
-	int			fragStart, fragLength, dropped;
-	bool		fragmented;
-	idBitMsg	fragMsg;
-
-	// the IP port can't be used to differentiate them, because
-	// some address translating routers periodically change UDP
-	// port assignments
-	if ( remoteAddress.port != from.port ) {
-		common->Printf( "idMsgChannel::Process: fixing up a translated port\n" );
-		remoteAddress.port = from.port;
-	}
-
-	// update incoming rate
-	UpdateIncomingRate( time, msg.GetSize() );
-
-	// get sequence numbers
-	sequence = msg.ReadInt();
-
-	// check for fragment information
-	if ( sequence & FRAGMENT_BIT ) {
-		sequence &= ~FRAGMENT_BIT;
-		fragmented = true;
-	} else {
-		fragmented = false;
-	}
-
-	// read the fragment information
-	if ( fragmented ) {
-		fragStart = msg.ReadShort();
-		fragLength = msg.ReadShort();
-	} else {
-		fragStart = 0;		// stop warning message
-		fragLength = 0;
-	}
-
-	if ( net_channelShowPackets.GetBool() ) {
-		if ( fragmented ) {
-			common->Printf( "%d recv %4i : s = %i fragment = %i,%i\n", id, msg.GetSize(), sequence, fragStart, fragLength );
-		} else {
-			common->Printf( "%d recv %4i : s = %i\n", id, msg.GetSize(), sequence );
-		}
-	}
-
-	//
-	// discard out of order or duplicated packets
-	//
-	if ( sequence <= incomingSequence ) {
-		if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
-			common->Printf( "%s: out of order packet %i at %i\n", Sys_NetAdrToString( remoteAddress ),  sequence, incomingSequence );
-		}
-		return false;
-	}
-
-	//
-	// dropped packets don't keep this message from being used
-	//
-	dropped = sequence - (incomingSequence+1);
-	if ( dropped > 0 ) {
-		if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
-			common->Printf( "%s: dropped %i packets at %i\n", Sys_NetAdrToString( remoteAddress ), dropped, sequence );
-		}
-		UpdatePacketLoss( time, 0, dropped );
-	}
-
-	//
-	// if the message is fragmented
-	//
-	if ( fragmented ) {
-		// make sure we have the correct sequence number
-		if ( sequence != fragmentSequence ) {
-			fragmentSequence = sequence;
-			fragmentLength = 0;
-		}
-
-		// if we missed a fragment, dump the message
-		if ( fragStart != fragmentLength ) {
-			if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
-				common->Printf( "%s: dropped a message fragment at seq %d\n", Sys_NetAdrToString( remoteAddress ), sequence );
-			}
-			// we can still keep the part that we have so far,
-			// so we don't need to clear fragmentLength
-			UpdatePacketLoss( time, 0, 1 );
-			return false;
-		}
-
-		// copy the fragment to the fragment buffer
-		if ( fragLength < 0 || fragLength > msg.GetRemaingData() || fragmentLength + fragLength > sizeof( fragmentBuffer ) ) {
-			if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
-				common->Printf( "%s: illegal fragment length\n", Sys_NetAdrToString( remoteAddress ) );
-			}
-			UpdatePacketLoss( time, 0, 1 );
-			return false;
-		}
-
-		memcpy( fragmentBuffer + fragmentLength, msg.GetData() + msg.GetReadCount(), fragLength );
-
-		fragmentLength += fragLength;
-
-		UpdatePacketLoss( time, 1, 0 );
-
-		// if this wasn't the last fragment, don't process anything
-		if ( fragLength == FRAGMENT_SIZE ) {
-			return false;
-		}
-
-	} else {
-		memcpy( fragmentBuffer, msg.GetData() + msg.GetReadCount(), msg.GetRemaingData() );
-		fragmentLength = msg.GetRemaingData();
-		UpdatePacketLoss( time, 1, 0 );
-	}
-
-	fragMsg.Init( fragmentBuffer, fragmentLength );
-	fragMsg.SetSize( fragmentLength );
-	fragMsg.BeginReading();
-
-	incomingSequence = sequence;
-
-	// read the message data
-	if ( !ReadMessageData( msg, fragMsg ) ) {
-		return false;
-	}
-
-	return true;
+int idMsgChannel::GetOutgoingRate( void ) const {
+	SteamNetConnectionRealTimeStatus_t status;
+	return Net_GetStatus( connection, status ) ? idMath::Ftoi( status.m_flOutBytesPerSec ) : 0;
 }
 
 /*
-=================
-idMsgChannel::SendReliableMessage
-=================
+==================
+idMsgChannel::GetIncomingRate
+==================
 */
-bool idMsgChannel::SendReliableMessage( const idBitMsg &msg ) {
-	bool result;
-
-	assert( remoteAddress.type != NA_BAD );
-	if ( remoteAddress.type == NA_BAD ) {
-		return false;
-	}
-	result = reliableSend.Add( msg.GetData(), msg.GetSize() );
-	if ( !result ) {
-		common->Warning( "idMsgChannel::SendReliableMessage: overflowed" );
-		return false;
-	}
-	return result;
+int idMsgChannel::GetIncomingRate( void ) const {
+	SteamNetConnectionRealTimeStatus_t status;
+	return Net_GetStatus( connection, status ) ? idMath::Ftoi( status.m_flInBytesPerSec ) : 0;
 }
 
 /*
-=================
-idMsgChannel::GetReliableMessage
-=================
-*/
-bool idMsgChannel::GetReliableMessage( idBitMsg &msg ) {
-	int size;
-	bool result;
-
-	result = reliableReceive.Get( msg.GetData(), size );
-	msg.SetSize( size );
-	msg.BeginReading();
-	return result;
-}
-
-/*
-===============
-idMsgChannel::ClearReliableMessages
-================
-*/
-void idMsgChannel::ClearReliableMessages( void ) {
-	reliableSend.Init( 1 );
-	reliableReceive.Init( 0 );
-}
-
-/*
-=================
-idMsgChannel::UpdateOutgoingRate
-=================
-*/
-void idMsgChannel::UpdateOutgoingRate( const int time, const int size ) {
-	// update the outgoing rate control variables
-	int deltaTime = time - lastSendTime;
-	if ( deltaTime > 1000 ) {
-		lastDataBytes = 0;
-	} else {
-		lastDataBytes -= ( deltaTime * maxRate ) / 1000;
-		if ( lastDataBytes < 0 ) {
-			lastDataBytes = 0;
-		}
-	}
-	lastDataBytes += size;
-	lastSendTime = time;
-
-	// update outgoing rate variables
-	if ( time - outgoingRateTime > 1000 ) {
-		outgoingRateBytes -= outgoingRateBytes * ( time - outgoingRateTime - 1000 ) / 1000;
-		if ( outgoingRateBytes < 0 ) {
-			outgoingRateBytes = 0;
-		}
-	}
-	outgoingRateTime = time - 1000;
-	outgoingRateBytes += size;
-}
-
-/*
-=================
-idMsgChannel::UpdateIncomingRate
-=================
-*/
-void idMsgChannel::UpdateIncomingRate( const int time, const int size ) {
-	// update incoming rate variables
-	if ( time - incomingRateTime > 1000 ) {
-		incomingRateBytes -= incomingRateBytes * ( time - incomingRateTime - 1000 ) / 1000;
-		if ( incomingRateBytes < 0 ) {
-			incomingRateBytes = 0;
-		}
-	}
-	incomingRateTime = time - 1000;
-	incomingRateBytes += size;
-}
-
-/*
-=================
-idMsgChannel::UpdatePacketLoss
-=================
-*/
-void idMsgChannel::UpdatePacketLoss( const int time, const int numReceived, const int numDropped ) {
-	// update incoming packet loss variables
-	if ( time - incomingPacketLossTime > 5000 ) {
-		float scale = ( time - incomingPacketLossTime - 5000 ) * ( 1.0f / 5000.0f );
-		incomingReceivedPackets -= incomingReceivedPackets * scale;
-		if ( incomingReceivedPackets < 0.0f ) {
-			incomingReceivedPackets = 0.0f;
-		}
-		incomingDroppedPackets -= incomingDroppedPackets * scale;
-		if ( incomingDroppedPackets < 0.0f ) {
-			incomingDroppedPackets = 0.0f;
-		}
-	}
-	incomingPacketLossTime = time - 5000;
-	incomingReceivedPackets += numReceived;
-	incomingDroppedPackets += numDropped;
-}
-
-/*
-=================
+==================
 idMsgChannel::GetIncomingPacketLoss
-=================
+==================
 */
 float idMsgChannel::GetIncomingPacketLoss( void ) const {
-	if ( incomingReceivedPackets == 0.0f && incomingDroppedPackets == 0.0f ) {
+	SteamNetConnectionRealTimeStatus_t status;
+	// the quality is negative until there was enough data to measure it
+	if ( !Net_GetStatus( connection, status ) || status.m_flConnectionQualityLocal < 0.0f ) {
 		return 0.0f;
 	}
-	return incomingDroppedPackets * 100.0f / ( incomingReceivedPackets + incomingDroppedPackets );
+	return 100.0f * ( 1.0f - status.m_flConnectionQualityLocal );
+}
+
+/*
+==================
+idMsgChannel::ReadyToSend
+==================
+*/
+bool idMsgChannel::ReadyToSend( void ) const {
+	SteamNetConnectionRealTimeStatus_t status;
+	return Net_GetStatus( connection, status ) && status.m_cbPendingUnreliable == 0;
+}
+
+/*
+==================
+idMsgChannel::SendUnreliableMessage
+==================
+*/
+void idMsgChannel::SendUnreliableMessage( const idBitMsg &msg ) {
+	byte	buffer[UNRELIABLE_HEADER_SIZE + MAX_MESSAGE_SIZE];
+
+	if ( connection == k_HSteamNetConnection_Invalid || !initialized ) {
+		return;
+	}
+	assert( msg.GetSize() <= MAX_MESSAGE_SIZE );
+
+	const int header = LittleInt( reliableSent );
+	memcpy( buffer, &header, UNRELIABLE_HEADER_SIZE );
+	memcpy( buffer + UNRELIABLE_HEADER_SIZE, msg.GetData(), msg.GetSize() );
+	SteamNetworkingSockets()->SendMessageToConnection( connection, buffer, UNRELIABLE_HEADER_SIZE + msg.GetSize(), k_nSteamNetworkingSend_UnreliableNoNagle, NULL );
+}
+
+/*
+==================
+idMsgChannel::SendReliableMessage
+==================
+*/
+bool idMsgChannel::SendReliableMessage( const idBitMsg &msg ) {
+	if ( connection == k_HSteamNetConnection_Invalid || !initialized ) {
+		return true;
+	}
+	assert( msg.GetSize() <= MAX_MESSAGE_SIZE );
+
+	// other errors mean that the connection is gone, which is noticed through GetState()
+	if ( SteamNetworkingSockets()->SendMessageToConnection( connection, msg.GetData(), msg.GetSize(), k_nSteamNetworkingSend_Reliable, NULL ) == k_EResultLimitExceeded ) {
+		return false;
+	}
+	reliableSent++;
+	return true;
+}
+
+/*
+==================
+idMsgChannel::ReceiveMessage
+
+A message is copied before the caller sees it, because errors in the game code leave the caller with an exception
+==================
+*/
+bool idMsgChannel::ReceiveMessage( idBitMsg &msg, bool &reliable ) {
+	SteamNetworkingMessage_t *message;
+
+	while( connection != k_HSteamNetConnection_Invalid && initialized ) {
+
+		// hand out the unreliable message if all reliable messages before it were received
+		if ( heldMessage != NULL ) {
+			int numReliable;
+			memcpy( &numReliable, heldMessage->m_pData, UNRELIABLE_HEADER_SIZE );
+			if ( LittleInt( numReliable ) <= reliableReceived ) {
+				const int size = heldMessage->m_cbSize - UNRELIABLE_HEADER_SIZE;
+				const bool fits = ( size <= msg.GetMaxSize() );
+				if ( fits ) {
+					msg.BeginWriting();
+					msg.WriteData( (const byte *)heldMessage->m_pData + UNRELIABLE_HEADER_SIZE, size );
+					msg.BeginReading();
+				}
+				FreeHeldMessage();
+				if ( fits ) {
+					reliable = false;
+					return true;
+				}
+			}
+		}
+
+		if ( SteamNetworkingSockets()->ReceiveMessagesOnConnection( connection, &message, 1 ) < 1 ) {
+			return false;
+		}
+
+		if ( message->m_nFlags & k_nSteamNetworkingSend_Reliable ) {
+			reliableReceived++;
+			const bool fits = ( message->m_cbSize <= msg.GetMaxSize() );
+			if ( fits ) {
+				msg.BeginWriting();
+				msg.WriteData( message->m_pData, message->m_cbSize );
+				msg.BeginReading();
+			}
+			message->Release();
+			if ( fits ) {
+				reliable = true;
+				return true;
+			}
+			continue;
+		}
+
+		// they can arrive in another order, and a newer message replaces one that is still held
+		if ( message->m_cbSize < UNRELIABLE_HEADER_SIZE || message->m_nMessageNumber <= lastUnreliable ) {
+			message->Release();
+			continue;
+		}
+		lastUnreliable = message->m_nMessageNumber;
+		FreeHeldMessage();
+		heldMessage = message;
+	}
+	return false;
+}
+
+/*
+===============================================================================
+
+	idMsgListener
+
+===============================================================================
+*/
+
+/*
+==================
+idMsgListener::idMsgListener
+==================
+*/
+idMsgListener::idMsgListener( void ) {
+	listenSocket = k_HSteamListenSocket_Invalid;
+	port = 0;
+}
+
+/*
+==================
+idMsgListener::InitForPort
+==================
+*/
+bool idMsgListener::InitForPort( int portNumber ) {
+	netadr_t adr;
+
+	Close();
+	if ( !Net_Init() ) {
+		return false;
+	}
+
+	// all network interfaces, unless net_ip picks one
+	memset( &adr, 0, sizeof( adr ) );
+	const char *ip = cvarSystem->GetCVarString( "net_ip" );
+	if ( ip[0] != '\0' && idStr::Icmp( ip, "localhost" ) != 0 ) {
+		if ( !Sys_StringToNetAdr( ip, &adr, true ) ) {
+			common->Printf( "net_ip is not a valid address: %s\n", ip );
+			return false;
+		}
+	}
+	adr.port = portNumber;
+
+	listenSocket = SteamNetworkingSockets()->CreateListenSocketIP( Net_NetadrToSteam( adr ), 0, NULL );
+	if ( listenSocket == k_HSteamListenSocket_Invalid ) {
+		return false;
+	}
+	port = portNumber;
+	return true;
+}
+
+/*
+==================
+idMsgListener::Close
+==================
+*/
+void idMsgListener::Close( void ) {
+	if ( listenSocket == k_HSteamListenSocket_Invalid ) {
+		return;
+	}
+	if ( initialized ) {
+		// this doesn't tell anyone, so first let the library finish with the channels that were just closed
+		if ( closedConnections && Sys_Milliseconds() - lastCloseTime < CLOSE_TIME ) {
+			Sys_Sleep( CLOSE_TIME );
+		}
+		SteamNetworkingSockets()->CloseListenSocket( listenSocket );
+	}
+	newConnections.Clear();
+	listenSocket = k_HSteamListenSocket_Invalid;
+	port = 0;
+}
+
+/*
+==================
+idMsgListener::Accept
+==================
+*/
+bool idMsgListener::Accept( idMsgChannel &channel ) {
+	if ( newConnections.Num() == 0 ) {
+		return false;
+	}
+	channel.Shutdown();
+	channel.Init( newConnections[0] );
+	newConnections.RemoveIndex( 0 );
+	return true;
 }

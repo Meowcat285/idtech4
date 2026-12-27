@@ -27,7 +27,7 @@ add_library(engine_editor OBJECT
 )
 set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_EDITOR")
 # only their headers are used here, the libraries get linked below
-target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL)
+target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL GameNetworkingSockets::static)
 
 set(src_editor
 	tools/editor/AssetBrowser.cpp
@@ -65,6 +65,7 @@ target_link_libraries(editor PRIVATE
 	idlib
 	OpenAL::OpenAL
 	SDL3::SDL3
+	GameNetworkingSockets::static
 	${sys_libs}
 )
 if(APPLE)

@@ -22,8 +22,8 @@ case "$os" in
 		exe=
 		tool=
 		lib=.so
-		notes="Needs OpenAL Soft from your distribution, on Debian and Ubuntu:
-  sudo apt install libopenal1"
+		notes="Needs OpenAL Soft and OpenSSL 3 from your distribution, on Debian and Ubuntu:
+  sudo apt install libopenal1 libssl3"
 		;;
 	macos)
 		exe=.app
@@ -65,7 +65,7 @@ cp -R base samples "$pkg/"
 cp COPYING.txt "$pkg/"
 # licenses of the libraries that are a part of the executables or next to them
 mkdir "$pkg/licenses"
-for library in sdl3 openal nvrhi slang dxc; do
+for library in sdl3 openal gamenetworkingsockets protobuf sodium nvrhi slang dxc; do
 	if [ -d "$bin/_deps/$library-src" ]; then
 		cat "$bin/_deps/$library-src"/{LICENSE,LICENSE.txt,LICENSE-LLVM.txt,LICENCE-MIT.txt,LICENSE-MS.txt,COPYING} 2> /dev/null > "$pkg/licenses/$library.txt" || true
 		# fails if there was neither of these files
