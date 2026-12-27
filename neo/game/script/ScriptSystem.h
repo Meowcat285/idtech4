@@ -57,11 +57,11 @@ If you have questions concerning this license or the applicable additional terms
 class asIScriptContext;
 class asIScriptEngine;
 class asIScriptFunction;
+class asIScriptGeneric;
 class asIScriptModule;
 class asIScriptObject;
 class asITypeInfo;
 struct asSMessageInfo;
-struct scriptBool_s;
 
 class idDeclDamage;
 class idEntity;
@@ -90,7 +90,7 @@ typedef struct scriptMessage_s {
 
 //
 // Signals
-// make sure to change script/Constants.as if you add any, or change their order
+// ScriptSystem.cpp lists them for scripts
 //
 typedef enum {
 	SIG_TOUCH,				// object was touched
@@ -369,11 +369,8 @@ private:
 bool						Script_GetEventName( const idEventDef *ev, idStr &name );
 							// the function that a script class needs to have to replace an event
 idStr						Script_GetEventDeclaration( const idEventDef *ev );
-bool						Script_EventReturnsBool( const idEventDef *ev );
 void						Script_RegisterEvents( asIScriptEngine *engine );
 void						Script_GenerateClasses( idStr &source );
-							// the list ends with an entry without a name. Returns NULL for classes that have none
-const scriptBool_s *		Script_GetBools( const idTypeInfo *type );
 
 // ScriptApi.cpp
 
@@ -382,6 +379,10 @@ void						Script_ShutdownApi( void );
 void						Script_CheckResult( int result, const char *what );
 							// returns NULL for id 0, and raises a script error if the entity was removed
 idEntity *					Script_EntityForId( int id );
+							// the entity that a method was called for, which can't be null
+idEntity *					Script_NeedSelf( int id );
 int							Script_IdForEntity( const idEntity *ent );
+							// the function that was passed as a threadFunc_t
+asIScriptFunction *			Script_NeedThreadFunction( asIScriptGeneric *gen, int parm );
 
 #endif /* !__SCRIPTSYSTEM_H__ */
