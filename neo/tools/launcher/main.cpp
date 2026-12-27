@@ -255,6 +255,18 @@ static bool HasShaderCompiler( const QString &folder ) {
 
 /*
 ================
+HasCompiledShaders
+================
+*/
+static bool HasCompiledShaders( const exportJob_t &job ) {
+	const QDir shaders( job.target + "/" + job.content + "/shadercache/vulkan" );
+
+	printf( "%s", job.warnings.isEmpty() ? "" : qPrintable( job.warnings.join( '\n' ) + "\n" ) );
+	return shaders.exists( "engine.bin" ) && shaders.exists( "materials/pbr.bin" ) && shaders.exists( "materials/unlit.bin" );
+}
+
+/*
+================
 TestExport
 ================
 */
@@ -288,6 +300,7 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
 	Check( "export for shipping", ok && IsOldExport( job.target ) );
 	Check( "the exported game has a shader compiler", ok && HasShaderCompiler( job.target ) );
+	Check( "the exported game has compiled shaders", ok && HasCompiledShaders( job ) );
 	Check( "the exported game finds its project and hides a command", ok && StartsWithProject( job, "Space Game", true ) );
 	bool clean = true;
 	for ( const QPair<QString, QString> &entry : job.files ) {

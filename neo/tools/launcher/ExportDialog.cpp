@@ -162,7 +162,7 @@ idExportDialog::RunWithProgress
 Copies in another thread, so that the window keeps working
 ================
 */
-bool idExportDialog::RunWithProgress( const exportJob_t &job ) {
+bool idExportDialog::RunWithProgress( exportJob_t &job ) {
 	std::atomic<int>	filesDone( 0 );
 	std::atomic<bool>	cancel( false );
 	bool				ok = false;

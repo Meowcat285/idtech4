@@ -1629,6 +1629,15 @@ void R_InitCvars( void ) {
 
 /*
 =================
+R_CompileShaders_f
+=================
+*/
+static void R_CompileShaders_f( const idCmdArgs &args ) {
+	renderBackend.CompileShaders();
+}
+
+/*
+=================
 R_InitCommands
 =================
 */
@@ -1638,6 +1647,7 @@ void R_InitCommands( void ) {
 	cmdSystem->AddCommand( "reloadGuis", R_ReloadGuis_f, CMD_FL_RENDERER, "reloads guis" );
 	cmdSystem->AddCommand( "listGuis", R_ListGuis_f, CMD_FL_RENDERER, "lists guis" );
 	cmdSystem->AddCommand( "touchGui", R_TouchGui_f, CMD_FL_RENDERER, "touches a gui" );
+	cmdSystem->AddCommand( "compileShaders", R_CompileShaders_f, CMD_FL_RENDERER, "compiles all shaders that are new or have changed, so that the game doesn't have to do that later" );
 	cmdSystem->AddCommand( "listMaterialModels", R_ListMaterialModels_f, CMD_FL_RENDERER, "lists the material models and their settings. Can have the name of one" );
 	cmdSystem->AddCommand( "screenshot", R_ScreenShot_f, CMD_FL_RENDERER, "takes a screenshot" );
 	cmdSystem->AddCommand( "envshot", R_EnvShot_f, CMD_FL_RENDERER, "takes an environment shot" );
