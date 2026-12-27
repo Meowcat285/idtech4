@@ -471,7 +471,7 @@ def command_rendertest(args):
 	prepare(args)
 	directory = rendertest_directory(args)
 	options = ["-DCMAKE_BUILD_TYPE=" + ("Debug" if args.debug else "RelWithDebInfo")]
-	options += compiler_options() + qt_options(args)
+	options += tool_options() + qt_options(args)
 	if MACOS:
 		loader, driver = find_vulkan()
 		say(f"Using the Vulkan driver {driver}")
