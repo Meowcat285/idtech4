@@ -7,9 +7,13 @@ the project: def/relay_core.def uses this class as its spawnclass.
 
 ***********************************************************************/
 
-const float CORE_PICKUP_DISTANCE = 72;
-
 class RelayCore : idRotater {
+
+	[field "distance at which the player picks it up" min 0]
+	float		pickupDistance = 72;
+
+	[field "light that goes out when the core is picked up"]
+	idLight@	glow;
 
 	/*
 	=====================
@@ -17,7 +21,7 @@ class RelayCore : idRotater {
 	=====================
 	*/
 	void Main() {
-		while( DistanceTo( GetLocalPlayer() ) >= CORE_PICKUP_DISTANCE ) {
+		while( DistanceTo( GetLocalPlayer() ) >= pickupDistance ) {
 			Wait( 0.1 );
 		}
 		PickUp( GetLocalPlayer() );
@@ -29,7 +33,6 @@ class RelayCore : idRotater {
 	=====================
 	*/
 	void PickUp( idPlayer@ player ) {
-		idLight@ glow = cast<idLight>( GetEntityKey( "glow" ) );
 		if ( glow !is null ) {
 			glow.FadeOutLight( 0.5 );
 		}

@@ -1,0 +1,718 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include "sys/platform.h"
+#include <angelscript.h>
+
+#include "Game_local.h"
+#include "script/ScriptSystem.h"
+#include "script/ScriptFields.h"
+
+/*
+===============================================================================
+
+	idFieldReader
+
+	Reads one file with the tokenizer of AngelScript
+
+===============================================================================
+*/
+
+class idFieldReader {
+public:
+							idFieldReader( asIScriptEngine *engine, const char *fileName, char *text, int length );
+
+	bool					Read( idList<scriptField_t> &fields );
+
+private:
+	asIScriptEngine *		engine;
+	const char *			fileName;
+	char *					text;
+	int						length;
+
+	int						next;			// offset behind the token
+	int						start;			// offset of the token
+	idStr					token;			// strings don't have their quotes
+	asETokenClass			tokenClass;
+	bool					isString;
+	bool					failed;
+
+	bool					ReadToken( void );
+	void					Position( int offset, int &line, int &column ) const;
+	void					Error( const char *message );
+	bool					ReadNumber( float &value );
+	void					ReadField( const char *className, scriptField_t &field );
+	void					ReadMember( scriptField_t &field );
+};
+
+/*
+================
+idFieldReader::idFieldReader
+================
+*/
+idFieldReader::idFieldReader( asIScriptEngine *engine, const char *fileName, char *text, int length ) {
+	this->engine	= engine;
+	this->fileName	= fileName;
+	this->text		= text;
+	this->length	= length;
+	next			= 0;
+	start			= 0;
+	tokenClass		= asTC_UNKNOWN;
+	isString		= false;
+	failed			= false;
+}
+
+/*
+================
+idFieldReader::ReadToken
+
+Returns false at the end of the file
+================
+*/
+bool idFieldReader::ReadToken( void ) {
+	asUINT	size;
+
+	for( start = next; start < length; start = next ) {
+		tokenClass = engine->ParseToken( text + start, length - start, &size );
+		next = start + Max( (int)size, 1 );
+		if ( tokenClass != asTC_WHITESPACE && tokenClass != asTC_COMMENT ) {
+			isString = ( tokenClass == asTC_VALUE && ( text[ start ] == '"' || text[ start ] == '\'' ) );
+			if ( isString && next - start >= 2 ) {
+				token = idStr( text, start + 1, next - 1 );
+			} else {
+				token = idStr( text, start, next );
+			}
+			return true;
+		}
+	}
+	token = "";
+	isString = false;
+	return false;
+}
+
+/*
+================
+idFieldReader::Position
+================
+*/
+void idFieldReader::Position( int offset, int &line, int &column ) const {
+	int i;
+
+	line = 1;
+	column = 1;
+	for( i = 0; i < offset; i++ ) {
+		column++;
+		if ( text[ i ] == '\n' ) {
+			line++;
+			column = 1;
+		}
+	}
+}
+
+/*
+================
+idFieldReader::Error
+================
+*/
+void idFieldReader::Error( const char *message ) {
+	int line, column;
+
+	if ( !failed ) {
+		Position( start, line, column );
+		engine->WriteMessage( fileName, line, column, asMSGTYPE_ERROR, message );
+		failed = true;
+	}
+}
+
+/*
+================
+idFieldReader::ReadNumber
+================
+*/
+bool idFieldReader::ReadNumber( float &value ) {
+	float sign = 1.0f;
+
+	ReadToken();
+	if ( token == "-" ) {
+		sign = -1.0f;
+		ReadToken();
+	}
+	if ( tokenClass != asTC_VALUE || isString ) {
+		Error( "expected a number" );
+		return false;
+	}
+	value = sign * atof( token );
+	return true;
+}
+
+/*
+================
+idFieldReader::ReadField
+
+Reads what is between the brackets, and replaces it by spaces
+================
+*/
+void idFieldReader::ReadField( const char *className, scriptField_t &field ) {
+	static const struct {
+		const char *	name;
+		fieldType_t		type;
+		int				numOptions;		// -1 for any number of them
+	} types[] = {
+		{ "color",		FIELD_COLOR,	0 },
+		{ "choice",		FIELD_CHOICE,	-1 },
+		{ "entity",		FIELD_ENTITY,	0 },
+		{ "decl",		FIELD_DECL,		1 },
+		{ "model",		FIELD_MODEL,	0 },
+		{ "file",		FIELD_FILE,		-1 },
+		{ "function",	FIELD_FUNCTION,	0 }
+	};
+	const int	numTypes = sizeof( types ) / sizeof( types[ 0 ] );
+	const int	first = start;
+	int			i, last;
+	bool		hasMin = false, hasMax = false;
+
+	field.className = className;
+	field.fileName = fileName;
+	field.typeGiven = false;
+	field.field = idField();
+	field.field.source = className;
+	Position( start, field.line, field.column );
+
+	ReadToken();
+	if ( token != "field" ) {
+		Error( "expected 'field'" );
+	}
+	last = next;
+	if ( ReadToken() && isString ) {
+		field.field.description = token;
+		last = next;
+		ReadToken();
+	}
+
+	while( !failed && token != "]" ) {
+		if ( token == "" ) {
+			Error( "missing ']'" );
+		} else if ( token == "min" ) {
+			hasMin = ReadNumber( field.field.valueMin );
+			ReadToken();
+		} else if ( token == "max" ) {
+			hasMax = ReadNumber( field.field.valueMax );
+			ReadToken();
+		} else if ( token == "key" ) {
+			ReadToken();
+			if ( !isString ) {
+				Error( "expected the name of the key in quotes" );
+			}
+			field.field.name = token;
+			ReadToken();
+		} else {
+			for( i = 0; i < numTypes && token != types[ i ].name; i++ ) {
+			}
+			if ( i == numTypes ) {
+				Error( va( "unknown option '%s' of a field", token.c_str() ) );
+				break;
+			}
+			field.field.type = types[ i ].type;
+			field.typeGiven = true;
+			const int numOptions = types[ i ].numOptions;
+			while( ReadToken() && isString ) {
+				field.field.options.Append( token );
+			}
+			if ( numOptions >= 0 ? field.field.options.Num() != numOptions : field.field.options.Num() == 0 ) {
+				Error( va( numOptions == 0 ? "'%s' has no options" : "'%s' needs its options in quotes", types[ i ].name ) );
+			}
+		}
+	}
+	last = next;
+
+	if ( hasMin != hasMax ) {
+		// only one side is limited
+		if ( hasMin ) {
+			field.field.valueMax = idMath::INFINITY;
+		} else {
+			field.field.valueMin = -idMath::INFINITY;
+		}
+	} else if ( hasMin && !field.field.HasRange() ) {
+		Error( "max has to be greater than min" );
+	}
+
+	if ( !failed ) {
+		for( i = first; i < last; i++ ) {
+			if ( text[ i ] != '\n' && text[ i ] != '\r' && text[ i ] != '\t' ) {
+				text[ i ] = ' ';
+			}
+		}
+	}
+}
+
+/*
+================
+idFieldReader::ReadMember
+
+Reads the declaration up to the name of the variable, and leaves the rest
+================
+*/
+void idFieldReader::ReadMember( scriptField_t &field ) {
+	idStr name;
+
+	while( ReadToken() ) {
+		if ( token == "=" || token == ";" ) {
+			break;
+		}
+		if ( token == "," ) {
+			Error( "a field needs a declaration of its own" );
+			return;
+		}
+		if ( token == "(" || token == "{" || token == "}" || token == "[" ) {
+			break;
+		}
+		if ( tokenClass == asTC_IDENTIFIER ) {
+			name = token;
+		}
+	}
+	if ( ( token != "=" && token != ";" ) || !name.Length() ) {
+		Error( "expected a variable after the description of a field" );
+		return;
+	}
+
+	field.member = name;
+	if ( !field.field.name.Length() ) {
+		field.field.name = name;
+	}
+	next = start;
+}
+
+/*
+================
+idFieldReader::Read
+================
+*/
+bool idFieldReader::Read( idList<scriptField_t> &fields ) {
+	int		depth = 0;
+	int		classDepth = -1;		// depth of the members of the class
+	bool	inHeader = false;		// between the name of a class and its opening brace
+	bool	newStatement = false;
+	idStr	className;
+
+	while( !failed && ReadToken() ) {
+		if ( tokenClass == asTC_KEYWORD && token == "class" ) {
+			ReadToken();
+			className = token;
+			inHeader = true;
+			continue;
+		}
+		if ( token == "[" && !isString && newStatement && depth == classDepth ) {
+			scriptField_t field;
+			ReadField( className, field );
+			if ( !failed ) {
+				ReadMember( field );
+			}
+			if ( !failed ) {
+				fields.Append( field );
+			}
+			newStatement = false;
+			continue;
+		}
+
+		newStatement = false;
+		if ( isString ) {
+			continue;
+		}
+		if ( token == "{" ) {
+			depth++;
+			if ( inHeader ) {
+				classDepth = depth;
+				inHeader = false;
+			}
+			newStatement = true;
+		} else if ( token == "}" ) {
+			if ( depth == classDepth ) {
+				classDepth = -1;
+			}
+			depth--;
+			newStatement = true;
+		} else if ( token == ";" ) {
+			// 'class' without a body is only possible for shared classes
+			inHeader = false;
+			newStatement = true;
+		}
+	}
+	return !failed;
+}
+
+/*
+===============================================================================
+
+	idScriptFields
+
+===============================================================================
+*/
+
+/*
+================
+Fields_FindProperty
+
+Returns -1 if the class has no such variable
+================
+*/
+static int Fields_FindProperty( const asITypeInfo *type, const char *name ) {
+	asUINT			i;
+	const char *	propertyName;
+
+	for( i = 0; i < type->GetPropertyCount(); i++ ) {
+		type->GetProperty( i, &propertyName );
+		if ( idStr::Cmp( propertyName, name ) == 0 ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/*
+================
+Fields_EntityClass
+
+Returns NULL if it isn't a handle to an entity
+================
+*/
+static asITypeInfo *Fields_EntityClass( asIScriptEngine *engine, int typeId ) {
+	if ( !( typeId & asTYPEID_OBJHANDLE ) || !( typeId & asTYPEID_SCRIPTOBJECT ) ) {
+		return NULL;
+	}
+	asITypeInfo *type = engine->GetTypeInfoById( typeId );
+	for( const asITypeInfo *base = type; base; base = base->GetBaseType() ) {
+		if ( idStr::Cmp( base->GetName(), "idEntity" ) == 0 ) {
+			return type;
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+Fields_IsType
+================
+*/
+static bool Fields_IsType( asIScriptEngine *engine, int typeId, const char *name ) {
+	return typeId == engine->GetTypeIdByDecl( name );
+}
+
+/*
+================
+Fields_IsEnum
+================
+*/
+static bool Fields_IsEnum( const asITypeInfo *type ) {
+	return type && ( type->GetFlags() & asOBJ_ENUM );
+}
+
+/*
+================
+Fields_FindNative
+
+Finds the field with exactly this name in the C++ classes that a script class inherits from
+================
+*/
+static const idField *Fields_FindNative( const asITypeInfo *type, const char *name, idFieldList &list ) {
+	const idTypeInfo *nativeType = NULL;
+
+	for( ; type && !nativeType; type = type->GetBaseType() ) {
+		nativeType = idClass::GetClass( type->GetName() );
+	}
+	list.Clear();
+	for( ; nativeType; nativeType = nativeType->super ) {
+		list.AddTable( nativeType->classname );
+	}
+	const int index = list.Find( name );
+	return ( index >= 0 && list[ index ].name.Icmp( name ) == 0 ) ? &list[ index ] : NULL;
+}
+
+/*
+================
+Fields_GetText
+
+The value of a variable like it would be in an entityDef
+================
+*/
+static idStr Fields_GetText( asIScriptEngine *engine, const void *address, int typeId ) {
+	asUINT i;
+
+	if ( typeId == asTYPEID_BOOL ) {
+		return *static_cast<const bool *>( address ) ? "1" : "0";
+	}
+	if ( typeId == asTYPEID_INT32 ) {
+		return va( "%d", *static_cast<const int *>( address ) );
+	}
+	if ( typeId == asTYPEID_FLOAT ) {
+		return idStr( *static_cast<const float *>( address ) );
+	}
+	if ( Fields_IsType( engine, typeId, "idStr" ) ) {
+		return *static_cast<const idStr *>( address );
+	}
+	if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
+		return static_cast<const idVec3 *>( address )->ToString();
+	}
+	if ( Fields_IsType( engine, typeId, "idAngles" ) ) {
+		return static_cast<const idAngles *>( address )->ToString();
+	}
+
+	const asITypeInfo *type = engine->GetTypeInfoById( typeId );
+	if ( Fields_IsEnum( type ) ) {
+		for( i = 0; i < type->GetEnumValueCount(); i++ ) {
+			asINT64 value;
+			const char *name = type->GetEnumValueByIndex( i, &value );
+			if ( value == *static_cast<const int *>( address ) ) {
+				return name;
+			}
+		}
+	}
+	return "";
+}
+
+/*
+================
+idScriptFields::ReadFile
+================
+*/
+bool idScriptFields::ReadFile( asIScriptEngine *engine, const char *fileName, char *text, int length ) {
+	idFieldReader reader( engine, fileName, text, length );
+
+	return reader.Read( fields );
+}
+
+/*
+================
+idScriptFields::FindTypes
+================
+*/
+bool idScriptFields::FindTypes( asIScriptModule *module ) {
+	asIScriptEngine *engine = module->GetEngine();
+	idFieldList		nativeFields;
+	bool	ok = true;
+	int		i, j, typeId;
+	asUINT	k;
+
+	for( i = 0; i < fields.Num(); i++ ) {
+		scriptField_t &field = fields[ i ];
+		idStr error;
+
+		const asITypeInfo *type = module->GetTypeInfoByName( field.className );
+		const int property = type ? Fields_FindProperty( type, field.member ) : -1;
+		if ( property < 0 ) {
+			// it could only be in a namespace
+			error = va( "fields don't work in class '%s'", field.className.c_str() );
+		} else {
+			type->GetProperty( property, NULL, &typeId );
+			const asITypeInfo *valueType = engine->GetTypeInfoById( typeId );
+			const asITypeInfo *entityClass = Fields_EntityClass( engine, typeId );
+			fieldType_t fieldType = FIELD_STRING;
+			bool match = false;
+
+			if ( typeId == asTYPEID_BOOL ) {
+				fieldType = FIELD_BOOL;
+			} else if ( typeId == asTYPEID_INT32 ) {
+				fieldType = FIELD_INT;
+			} else if ( typeId == asTYPEID_FLOAT ) {
+				fieldType = FIELD_FLOAT;
+			} else if ( entityClass ) {
+				fieldType = FIELD_ENTITY;
+				field.field.options.Clear();
+				field.field.options.Append( entityClass->GetName() );
+				match = ( field.field.type == FIELD_ENTITY );
+			} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
+				match = ( field.field.type != FIELD_COLOR );
+			} else if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
+				fieldType = FIELD_VECTOR;
+				match = ( field.field.type == FIELD_COLOR );
+			} else if ( Fields_IsType( engine, typeId, "idAngles" ) ) {
+				fieldType = FIELD_ANGLES;
+			} else if ( Fields_IsEnum( valueType ) ) {
+				fieldType = FIELD_CHOICE;
+				for( k = 0; k < valueType->GetEnumValueCount(); k++ ) {
+					field.field.options.Append( valueType->GetEnumValueByIndex( k, NULL ) );
+				}
+			} else {
+				error = va( "'%s' can't be a field, because of its type %s", field.member.c_str(), engine->GetTypeDeclaration( typeId ) );
+			}
+
+			if ( !field.typeGiven ) {
+				field.field.type = fieldType;
+			} else if ( !match && !error.Length() ) {
+				error = va( "a variable of type %s can't be a field of type '%s'", engine->GetTypeDeclaration( typeId ), idField::TypeName( field.field.type ) );
+			}
+			if ( field.field.HasRange() && fieldType != FIELD_INT && fieldType != FIELD_FLOAT ) {
+				error = "only numbers can have min and max";
+			}
+
+			// the C++ code reads the same key
+			const idField *nativeField = Fields_FindNative( type, field.field.name, nativeFields );
+			if ( nativeField && nativeField->type != field.field.type && !error.Length() ) {
+				error = va( "the key '%s' is a %s in class '%s'", field.field.name.c_str(), idField::TypeName( nativeField->type ), nativeField->source.c_str() );
+			}
+			for( j = 0; j < i && !error.Length(); j++ ) {
+				if ( fields[ j ].className == field.className && fields[ j ].field.name.Icmp( field.field.name ) == 0 ) {
+					error = va( "class '%s' has two fields for the key '%s'", field.className.c_str(), field.field.name.c_str() );
+				}
+			}
+		}
+
+		if ( error.Length() ) {
+			engine->WriteMessage( field.fileName, field.line, field.column, asMSGTYPE_ERROR, error );
+			ok = false;
+		}
+	}
+	return ok;
+}
+
+/*
+================
+idScriptFields::GetFields
+================
+*/
+void idScriptFields::GetFields( const asITypeInfo *type, asIScriptObject *instance, idFieldList &list ) const {
+	int i;
+
+	for( i = 0; i < fields.Num(); i++ ) {
+		if ( fields[ i ].className != type->GetName() ) {
+			continue;
+		}
+		idField field = fields[ i ].field;
+		const int property = instance ? Fields_FindProperty( instance->GetObjectType(), fields[ i ].member ) : -1;
+		if ( property >= 0 ) {
+			field.defaultValue = Fields_GetText( instance->GetEngine(), instance->GetAddressOfProperty( property ), instance->GetPropertyTypeId( property ) );
+		}
+		list.Add( field );
+	}
+}
+
+/*
+================
+idScriptFields::SetValues
+================
+*/
+bool idScriptFields::SetValues( asIScriptObject *instance, const idDict &args, bool entities ) const {
+	int		i;
+	bool	left = false;
+
+	// this includes the variables of the classes that it inherits from
+	for( i = 0; i < (int)instance->GetPropertyCount(); i++ ) {
+		if ( SetValue( instance, instance->GetPropertyName( i ), args, entities ) ) {
+			left = true;
+		}
+	}
+	return left;
+}
+
+/*
+================
+idScriptFields::SetValue
+================
+*/
+bool idScriptFields::SetValue( asIScriptObject *instance, const char *member, const idDict &args, bool entities ) const {
+	int i;
+
+	for( const asITypeInfo *type = instance->GetObjectType(); type; type = type->GetBaseType() ) {
+		for( i = 0; i < fields.Num(); i++ ) {
+			if ( fields[ i ].member == member && fields[ i ].className == type->GetName() ) {
+				return SetFieldValue( instance, Fields_FindProperty( instance->GetObjectType(), member ), fields[ i ], args, entities );
+			}
+		}
+	}
+	return false;
+}
+
+/*
+================
+idScriptFields::SetFieldValue
+================
+*/
+bool idScriptFields::SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const {
+	const char *text;
+	asUINT		i;
+
+	const idKeyValue *kv = args.FindKey( field.field.name );
+	if ( !kv ) {
+		return false;
+	}
+	text = kv->GetValue();
+
+	asIScriptEngine *engine = instance->GetEngine();
+	void *address = instance->GetAddressOfProperty( property );
+	const int typeId = instance->GetPropertyTypeId( property );
+
+	asITypeInfo *entityClass = Fields_EntityClass( engine, typeId );
+	if ( entityClass ) {
+		if ( !entities ) {
+			return text[ 0 ] != '\0';
+		}
+		void **handle = static_cast<void **>( address );
+		if ( *handle || !text[ 0 ] ) {
+			// a script was faster
+			return false;
+		}
+		idEntity *ent = gameLocal.FindEntity( text );
+		asIScriptObject *target = ent ? gameLocal.scriptSystem.GetInstance( ent ) : NULL;
+		if ( target ) {
+			engine->RefCastObject( target, target->GetObjectType(), entityClass, handle );
+		}
+		if ( !*handle ) {
+			gameLocal.Warning( ent ? "key '%s' of entity '%s': '%s' is no %s" : "key '%s' of entity '%s': there is no entity '%s'",
+									field.field.name.c_str(), args.GetString( "name" ), text, entityClass->GetName() );
+		}
+		return false;
+	}
+	if ( entities ) {
+		return false;
+	}
+
+	if ( typeId == asTYPEID_BOOL ) {
+		*static_cast<bool *>( address ) = args.GetBool( field.field.name );
+	} else if ( typeId == asTYPEID_INT32 ) {
+		*static_cast<int *>( address ) = args.GetInt( field.field.name );
+	} else if ( typeId == asTYPEID_FLOAT ) {
+		*static_cast<float *>( address ) = args.GetFloat( field.field.name );
+	} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
+		*static_cast<idStr *>( address ) = text;
+	} else if ( Fields_IsType( engine, typeId, "idVec3" ) ) {
+		*static_cast<idVec3 *>( address ) = args.GetVector( field.field.name );
+	} else if ( Fields_IsType( engine, typeId, "idAngles" ) ) {
+		*static_cast<idAngles *>( address ) = args.GetAngles( field.field.name );
+	} else {
+		const asITypeInfo *type = engine->GetTypeInfoById( typeId );
+		for( i = 0; i < type->GetEnumValueCount(); i++ ) {
+			asINT64 value;
+			const char *name = type->GetEnumValueByIndex( i, &value );
+			if ( idStr::Icmp( name, text ) == 0 ) {
+				*static_cast<int *>( address ) = (int)value;
+				return false;
+			}
+		}
+		gameLocal.Warning( "key '%s' of entity '%s': '%s' is no %s", field.field.name.c_str(), args.GetString( "name" ), text, type->GetName() );
+	}
+	return false;
+}

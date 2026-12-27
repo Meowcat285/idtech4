@@ -51,6 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <exception>
 
 #include "script/ScriptConsole.h"
+#include "script/ScriptFields.h"
 
 class asIScriptContext;
 class asIScriptEngine;
@@ -148,6 +149,12 @@ public:
 	asIScriptFunction **	eventMap;			// functions that replace events, by event number
 };
 
+// field that holds another entity, which may not have spawned yet
+typedef struct scriptEntityField_s {
+	int						entityId;			// spawn id of the entity that has the field
+	idStr					member;				// empty for all of them
+} scriptEntityField_t;
+
 class idScriptSystem {
 public:
 							idScriptSystem( void );
@@ -172,6 +179,9 @@ public:
 	void					ThrowError( const char *text ) const;
 
 	const idScriptClass *	FindClass( const char *name ) const;
+							// adds the fields of a script class and of the ones that it inherits from. Returns the
+							// first C++ class of them, or NULL if there is no such script class
+	const idTypeInfo *		GetClassFields( const char *name, idFieldList &list );
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );
 	void					DetachEntity( idEntity *ent );
 							// starts again with a new script object, for players that respawn
@@ -226,6 +236,9 @@ public:
 
 	asIScriptEngine *		GetEngine( void ) const { return engine; }
 	idScriptConsole &		GetConsole( void ) { return console; }
+	const idScriptFields &	GetFields( void ) const { return fields; }
+							// sets a field that holds another entity before the next frame
+	void					AddEntityField( const idEntity *ent, const char *member );
 	const idList<scriptMessage_t> &GetMessages( void ) const { return messages; }
 
 	asIScriptContext *		AllocContext( void );
@@ -260,6 +273,10 @@ private:
 
 	idScriptConsole			console;
 
+	idScriptFields			fields;
+	idScriptFields			newFields;			// of the module that is being compiled
+	idList<scriptEntityField_t> entityFields;	// fields that wait for other entities
+
 	idList<asIScriptContext *> freeContexts;
 	int						callDepth;
 	int						lineCount;			// lines that were executed, to find infinite loops
@@ -283,6 +300,7 @@ private:
 	void					FindClasses( void );
 	asIScriptFunction *		FindFunction( const char *name, asIScriptObject **object ) const;
 	asIScriptObject *		CreateInstance( idEntity *ent, asITypeInfo *type );
+	void					SetEntityFields( void );
 	bool					CallFunction( asIScriptFunction *function, asIScriptObject *object );
 	void					FreeThreads( void );
 	void					FreeSignals( void );

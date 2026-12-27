@@ -110,6 +110,7 @@ typedef struct scriptStateObject_s {
 	idStr					functionType;		// class of the function, or empty
 	idStr					functionName;		// declaration
 	int						functionObject;		// or OBJECT_NULL
+	idStrList				newMembers;			// variables of the class that were not saved
 	bool					resolved;
 } scriptStateObject_t;
 

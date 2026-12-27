@@ -3,7 +3,6 @@ entityDef target_give {
 	"editor_mins"				"-8 -8 -8"
 	"editor_maxs"				"8 8 8"
 	"editor_usage"				"Gives items to the player. Every key inv_<item> is an item and how many of it."
-	"editor_var health"			"health to give"
 
 	"spawnclass"				"idTarget_Give"
 }

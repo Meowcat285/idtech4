@@ -3,7 +3,6 @@ entityDef target_callobjectfunction {
 	"editor_mins"				"-8 -8 -8"
 	"editor_maxs"				"8 8 8"
 	"editor_usage"				"Calls a script function on the entities that it targets."
-	"editor_var call"			"function of the script object"
 
 	"spawnclass"				"idTarget_CallObjectFunction"
 }
