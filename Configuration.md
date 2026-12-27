@@ -168,10 +168,8 @@ Configs and the `bind` command use these names:
   doesn't, `-1` does it if soft particles are on (default).
 - `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
   `"allow_nospecular" "1"` in their worldspawn (default).
-- `r_graphicsApi`: `vulkan` (default), or `d3d12` for DirectX 12 on Windows. It needs a `vid_restart`. If one of them can't
-  start on Windows, the engine prints why and tries the other one.
-- `r_graphicsValidation`: `1` checks how the engine uses Vulkan or DirectX 12 and prints mistakes. That needs the
-  Vulkan SDK, or the "Graphics Tools" of Windows.
+- `r_graphicsValidation`: `1` checks how the engine uses Vulkan and prints mistakes. That needs the
+  Vulkan SDK, and a `vid_restart`.
 - `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper
   shadows.
 - `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,

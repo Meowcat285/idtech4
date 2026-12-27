@@ -32,7 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <stdint.h>
 
 /*
-	Draws with Vulkan or DirectX 12.
+	Draws with Vulkan.
 
 	Shadows are shadow maps, see Shadow_NVRHI.cpp. The debug tools draw with the functions in DebugDraw.h.
 */
@@ -76,8 +76,9 @@ public:
 						// The next frames are shown there. Only between frames
 	void				UseWindow( int number );
 
-						// "Vulkan" or "DirectX 12"
-	const char *		GetApiName() const;
+						// for the player, if Init returned false or there was no window for it
+	void				SetStartError( const char *error );
+	const char *		GetStartError() const;
 						// the name of the graphics card, and the version of the graphics system
 	const char *		GetRenderer() const;
 
@@ -102,8 +103,8 @@ public:
 						// Between frames, for programs in which shaders can be edited: loads those again whose
 						// files have changed
 	void				ReloadChangedShaders();
-						// All shaders that the engine and the project have, for every graphics system that this
-						// operating system has. The results are in shadercache/. This also works before Init
+						// All shaders that the engine and the project have. The results are in
+						// shadercache/. This also works before Init
 	void				CompileShaders();
 
 						// an emptyCommand_t list
@@ -126,7 +127,8 @@ public:
 	void				RemoveWindow( int number ) {}
 	void				UseWindow( int number ) {}
 	bool				IsActive() const { return false; }
-	const char *		GetApiName() const { return ""; }
+	void				SetStartError( const char *error ) {}
+	const char *		GetStartError() const { return ""; }
 	const char *		GetRenderer() const { return ""; }
 	int					CreateImage() { return 0; }
 	void				DeleteImage( int image ) {}

@@ -405,7 +405,7 @@ QWidget *idViewportMainWindow::CreateSettings() {
 	sizeLabel = new QLabel;
 	form->AddProperty( "View size", sizeLabel );
 
-	QLabel *label = new QLabel( QString( "%1\n%2\nQt %3, %4" ).arg( viewportEngine->GetRenderer(), viewportEngine->GetApi(),
+	QLabel *label = new QLabel( QString( "%1\nQt %2, %3" ).arg( viewportEngine->GetRenderer(),
 										qVersion(), QGuiApplication::platformName() ) );
 	label->setWordWrap( true );
 	label->setTextInteractionFlags( Qt::TextSelectableByMouse );
@@ -731,19 +731,12 @@ int ViewportTest( int argc, char **argv ) {
 	QCommandLineOption selfTestOption( "selftest", "Check the viewports, save pictures to <directory> and quit.", "directory" );
 	parser.addHelpOption();
 	parser.addOption( selfTestOption );
-	QCommandLineOption apiOption( "api", "The graphics system: vulkan, or d3d12 on Windows.", "name", "vulkan" );
-	QCommandLineOption softwareOption( "software", "Use Microsoft's software renderer for DirectX 12." );
 	QCommandLineOption validationOption( "validation", "Report wrong use of the graphics system. Vulkan needs its validation layers for this." );
-	parser.addOption( apiOption );
-	parser.addOption( softwareOption );
 	parser.addOption( validationOption );
 	parser.addOption( QCommandLineOption( "viewport", "Show this test instead of the editor." ) );
 	parser.process( app );
 
-	const QByteArray	api = parser.value( apiOption ).toUtf8();
 	viewportGraphics_t	graphics = {};
-	graphics.api = api;
-	graphics.software = parser.isSet( softwareOption );
 	graphics.validation = parser.isSet( validationOption );
 #if defined( Q_OS_MACOS )
 	// macOS has no Vulkan driver, so the app has one

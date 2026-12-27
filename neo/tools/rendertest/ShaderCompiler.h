@@ -30,7 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __SHADERCOMPILER_H__
 
 /*
-	Compiles Slang shaders while the program runs, for Vulkan or for DirectX 12.
+	Compiles Slang shaders while the program runs, for Vulkan.
 
 	The engine's modules are compiled once. After that a material model only costs its own file.
 */
@@ -83,7 +83,7 @@ struct materialModel_t {
 class idShaderCompiler {
 public:
 									// loads and compiles the engine's modules
-	bool							Init( const std::string &engineDirectory, const std::string &projectDirectory, bool d3d12, std::string &error );
+	bool							Init( const std::string &engineDirectory, const std::string &projectDirectory, std::string &error );
 									// a shader that is completely in one of the engine's modules
 	bool							CompileEngineShader( const char *module, const char *entryPoint, shaderCode_t &code, std::string &error );
 									// the project's directory is searched first. The model isn't changed if there is an error
@@ -97,7 +97,6 @@ private:
 	std::map<std::string, Slang::ComPtr<slang::IBlob>>	compiledModules;
 	std::string									engineDirectory;
 	std::string									projectDirectory;
-	bool										d3d12 = false;
 	double										initMilliseconds = 0.0;
 
 	bool							CreateSession( Slang::ComPtr<slang::ISession> &session, std::string &error );

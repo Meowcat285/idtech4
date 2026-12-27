@@ -45,11 +45,11 @@ public struct shadowView_t {
 };
 
 [[vk::binding( 2, 0 )]]
-StructuredBuffer<shadowView_t>	shadowViews : register( t2, space0 );
+StructuredBuffer<shadowView_t>	shadowViews;
 [[vk::binding( 3, 0 )]]
-Texture2D<float>				shadowAtlas : register( t3, space0 );
+Texture2D<float>				shadowAtlas;
 [[vk::binding( 128, 0 )]]
-SamplerComparisonState			shadowSampler : register( s0, space0 );
+SamplerComparisonState			shadowSampler;
 
 static const uint NUM_CUBE_SIDES = 6;
 

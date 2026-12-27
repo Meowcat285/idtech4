@@ -62,7 +62,7 @@ bool GLimp_Init( glimpParms_t parms ) {
 	noWindow.numVulkanExtensions = hostGraphics.vulkanExtension != NULL ? 1 : 0;
 	if ( !renderBackend.Init( noWindow ) ) {
 		// there is nothing else to try, and this becomes an exception that the editor catches
-		common->FatalError( "Can't start %s. The output in the terminal says why.", renderBackend.GetApiName() );
+		common->FatalError( "Can't start Vulkan.\n%s", renderBackend.GetStartError() );
 	}
 
 	glConfig.isFullscreen = false;
