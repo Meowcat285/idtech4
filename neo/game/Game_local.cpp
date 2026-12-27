@@ -4041,7 +4041,7 @@ idEntity *idGameLocal::SelectInitialSpawnPoint( idPlayer *player ) {
 	bool alone = true;
 	for ( i = 0; i < spots.Num(); i++ ) {
 		const idVec3 &pos = spots[ i ].ent->GetPhysics()->GetOrigin();
-		spots[ i ].dist = 0x7fffffff;
+		spots[ i ].dist = idMath::INFINITY;
 		for ( j = 0; j < MAX_CLIENTS; j++ ) {
 			// the ones that haven't got a place yet don't count
 			if ( !entities[ j ] || !entities[ j ]->IsType( idPlayer::Type ) || entities[ j ] == player || entities[ j ]->IsHidden() ) {

@@ -28,14 +28,19 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtGui/QFontDatabase>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QStandardItemModel>
+#include <QtWidgets/QCompleter>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTabBar>
+#include <QtWidgets/QTreeView>
 #include <QtWidgets/QVBoxLayout>
 
+#include "tools/editor/CommandSearch.h"
 #include "tools/editor/ConsolePanel.h"
 #include "tools/style/EditorStyle.h"
 
@@ -93,18 +98,56 @@ idConsolePanel::idConsolePanel( idConsoleLog &consoleLog ) : log( consoleLog ), 
 	text->setFont( QFontDatabase::systemFont( QFontDatabase::FixedFont ) );
 	text->setAccessibleName( "Console" );
 	input = new QLineEdit;
-	input->setPlaceholderText( "Command" );
+	input->setPlaceholderText( "Command, Tab completes it" );
 	input->setAccessibleName( "Command" );
 	input->installEventFilter( this );
+	searchButton = new QPushButton( idEditorStyle::Icon( ICON_SEARCH ), "Search..." );
+	searchButton->setToolTip( "Search all commands and cvars" );
+	QHBoxLayout *line = new QHBoxLayout;
+	line->addWidget( input, 1 );
+	line->addWidget( searchButton );
+
+	matchModel = new QStandardItemModel( 0, 3, this );
+	matches = new QTreeView;
+	matches->setHeaderHidden( true );
+	matches->setRootIsDecorated( false );
+	matches->setUniformRowHeights( true );
+	matches->setEditTriggers( QAbstractItemView::NoEditTriggers );
+	matches->setSelectionBehavior( QAbstractItemView::SelectRows );
+	matches->setAccessibleName( "Matches" );
+	// the input doesn't know the completer, so that Tab and Enter work like in the console of the game
+	completer = new QCompleter( matchModel, this );
+	completer->setCompletionMode( QCompleter::UnfilteredPopupCompletion );
+	completer->setMaxVisibleItems( 12 );
+	completer->setPopup( matches );
+	completer->setWidget( input );
+	// after setPopup, so it gets the keys before the completer does
+	matches->installEventFilter( this );
+
+	search = new idCommandSearch( this );
+	search->onUse = [this]( const QString &name ) {
+		input->setText( name + ' ' );
+		// the dock can be a window of its own
+		input->activateWindow();
+		input->setFocus();
+	};
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
 	layout->addLayout( bar );
 	layout->addWidget( text, 1 );
-	layout->addWidget( input );
+	layout->addLayout( line );
 
 	connect( tabs, &QTabBar::currentChanged, this, [this]() { ShowAll(); } );
 	connect( clear, &QPushButton::clicked, this, [this]() { Clear(); } );
 	connect( input, &QLineEdit::returnPressed, this, [this]() { Execute(); } );
+	connect( input, &QLineEdit::textEdited, this, [this]() {
+		if ( matches->isVisible() ) {
+			FindMatches( input->text() );
+			ShowMatches();
+		}
+	} );
+	connect( completer, qOverload<const QString &>( &QCompleter::activated ), this, [this]( const QString &match ) { input->setText( match ); } );
+	connect( searchButton, &QPushButton::clicked, this, [this]() { search->Open(); } );
 	connect( &timer, &QTimer::timeout, this, [this]() { Flush(); } );
 	timer.start( 100 );
 	UpdateTabs();
@@ -117,6 +160,18 @@ idConsolePanel::SetFilter
 */
 void idConsolePanel::SetFilter( level_t level ) {
 	tabs->setCurrentIndex( level );
+}
+
+/*
+================
+idConsolePanel::DisableCommands
+================
+*/
+void idConsolePanel::DisableCommands() {
+	matches->hide();
+	search->hide();
+	input->setEnabled( false );
+	searchButton->setEnabled( false );
 }
 
 /*
@@ -260,13 +315,124 @@ void idConsolePanel::Execute() {
 	editorEngine->ExecuteCommand( command.toUtf8() );
 	Flush();
 	text->verticalScrollBar()->setValue( text->verticalScrollBar()->maximum() );
+	if ( search->isVisible() && !editorEngine->HasFailed() ) {
+		search->Refresh();
+	}
+}
+
+/*
+================
+idConsolePanel::FindMatches
+================
+*/
+void idConsolePanel::FindMatches( const QString &line ) {
+	class idCollector : public idArgumentVisitor {
+	public:
+		QStringList lines;
+
+		virtual void Argument( const char *line ) override { lines.append( QString::fromUtf8( line ) ); }
+	} collector;
+
+	matchModel->setRowCount( 0 );
+	if ( line.contains( ' ' ) ) {
+		editorEngine->ListArguments( line.toUtf8(), collector );
+		collector.lines.removeDuplicates();
+		for ( const QString &match : collector.lines ) {
+			if ( match.startsWith( line, Qt::CaseInsensitive ) ) {
+				matchModel->appendRow( new QStandardItem( match ) );
+			}
+		}
+	} else if ( !line.isEmpty() ) {
+		for ( const commandInfo_t &command : ListCommands() ) {
+			if ( command.name.startsWith( line, Qt::CaseInsensitive ) ) {
+				matchModel->appendRow( { new QStandardItem( command.name ), new QStandardItem( command.value ), new QStandardItem( command.description ) } );
+			}
+		}
+	}
+}
+
+/*
+================
+idConsolePanel::ShowMatches
+================
+*/
+void idConsolePanel::ShowMatches() {
+	if ( matchModel->rowCount() == 0 ) {
+		matches->hide();
+		return;
+	}
+	completer->complete();
+	matches->clearSelection();
+	matches->resizeColumnToContents( 0 );
+	matches->setColumnWidth( 1, 120 );
+	matches->scrollToTop();
+}
+
+/*
+================
+idConsolePanel::Complete
+
+Adds what all matches have in common, and shows them if there are several
+================
+*/
+void idConsolePanel::Complete() {
+	QString line = input->text();
+
+	// the engine puts one space between the command and its argument
+	while ( line.startsWith( ' ' ) ) {
+		line.remove( 0, 1 );
+	}
+	const int space = line.indexOf( ' ' );
+	while ( space >= 0 && line.mid( space + 1, 1 ) == " " ) {
+		line.remove( space + 1, 1 );
+	}
+
+	FindMatches( line );
+	if ( matchModel->rowCount() == 1 && space < 0 ) {
+		// goes on with the arguments
+		line = matchModel->item( 0 )->text() + ' ';
+		FindMatches( line );
+	}
+	if ( matchModel->rowCount() > 0 ) {
+		QString common = matchModel->item( 0 )->text();
+		for ( int i = 1; i < matchModel->rowCount(); i++ ) {
+			const QString match = matchModel->item( i )->text();
+			int same = 0;
+			while ( same < common.size() && same < match.size() && common[ same ].toCaseFolded() == match[ same ].toCaseFolded() ) {
+				same++;
+			}
+			common.truncate( same );
+		}
+		line = common;
+	}
+	input->setText( line );
+	if ( matchModel->rowCount() > 1 ) {
+		ShowMatches();
+	}
+}
+
+/*
+================
+idConsolePanel::SelectMatch
+================
+*/
+void idConsolePanel::SelectMatch( int step ) {
+	// the current one isn't enough: Qt also makes the first row current when a list gets the focus
+	const QModelIndexList	selected = matches->selectionModel()->selectedRows();
+	const int	num = matchModel->rowCount();
+	const int	row = selected.isEmpty() ? -1 : selected.first().row();
+	const int	next = ( row < 0 && step < 0 ) ? num - 1 : ( row + step + num ) % num;
+
+	matches->setCurrentIndex( matches->model()->index( next, 0 ) );
+	input->setText( matchModel->item( next )->text() );
 }
 
 /*
 ================
 idConsolePanel::eventFilter
 
-The arrow keys go through the commands that were used before
+The arrow keys go through the commands that were used before, or through the matches if they're shown.
+Tab completes the command. In an empty line it goes to the next control, like everywhere else
 ================
 */
 bool idConsolePanel::eventFilter( QObject *object, QEvent *event ) {
@@ -276,6 +442,29 @@ bool idConsolePanel::eventFilter( QObject *object, QEvent *event ) {
 			historyIndex = qBound( 0, historyIndex + ( key == Qt::Key_Up ? -1 : 1 ), (int)history.size() );
 			input->setText( historyIndex < history.size() ? history[ historyIndex ] : QString() );
 			return true;
+		}
+		if ( key == Qt::Key_Tab && !input->text().trimmed().isEmpty() ) {
+			Complete();
+			return true;
+		}
+	} else if ( object == matches && event->type() == QEvent::KeyPress ) {
+		switch( static_cast<QKeyEvent *>( event )->key() ) {
+			case Qt::Key_Tab:
+			case Qt::Key_Down:
+				SelectMatch( 1 );
+				return true;
+			case Qt::Key_Backtab:
+			case Qt::Key_Up:
+				SelectMatch( -1 );
+				return true;
+			case Qt::Key_Return:
+			case Qt::Key_Enter:
+				matches->hide();
+				Execute();
+				return true;
+			default:
+				// the completer passes it on to the input
+				break;
 		}
 	}
 	return QWidget::eventFilter( object, event );

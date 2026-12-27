@@ -270,6 +270,9 @@ public:
 
 							// Resets a variable, or removes it if no code has declared it yet.
 	virtual void			ResetCVar( const char *name ) = 0;
+
+							// Gets the value that a CVar has after resetting it.
+	virtual const char *	GetCVarDefault( const char *name ) const = 0;
 };
 
 extern idCVarSystem *		cvarSystem;

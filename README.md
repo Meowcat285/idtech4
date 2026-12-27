@@ -97,6 +97,7 @@ More options:
 - `--debug` builds without optimizations and with assertions
 - `--dedicated` also builds the dedicated server
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
+- `-D WARNINGS_AS_ERRORS=ON` stops the build at compiler warnings, like the checks on GitHub do
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
 - `./build.py clean` deletes the builds of the game, the editor and the renderer test, with `--debug` the ones for debugging
 - `./build.py --help` lists everything
@@ -127,7 +128,8 @@ cmake --build --preset release
 Visual Studio, CLion and VS Code can open the `neo` folder and use the same presets. On Windows, use a
 "Developer Command Prompt for VS" for the commands above. `cmake -LH ../build/release` lists the options.
 
-CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.cmake`:
+CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.cmake`. It keeps the downloaded files in
+`build/downloads/`, so that every kind of build can use them. `DOWNLOADS_DIR` changes that:
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.

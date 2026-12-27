@@ -62,6 +62,8 @@ public:
 	virtual const char *	GetProjectName() const { return projectName; }
 	virtual void			Reload( bool scripts );
 	virtual void			ExecuteCommand( const char *text );
+	virtual void			ListCommands( idCommandVisitor &visitor );
+	virtual void			ListArguments( const char *line, idArgumentVisitor &visitor );
 	virtual int				NumDeclTypes() const { return declManager->GetNumDeclTypes(); }
 	virtual const char *	GetDeclTypeName( int type ) const { return declManager->GetDeclNameFromType( (declType_t)type ); }
 	virtual int				NextDecl( int type, int index, editorDecl_t &decl );
@@ -90,13 +92,22 @@ private:
 	static idEditorHost *	host;
 	static idStr *			messages;			// collects the messages of a parser instead of showing them
 
+	// the command system calls plain functions
+	static idCommandVisitor *	commandVisitor;
+	static idArgumentVisitor *	argumentVisitor;
+
 	static void				Print( const char *text );
+	static void				VisitCommand( const char *name );
+	static void				VisitCVar( const char *name );
+	static void				VisitArgument( const char *line ) { argumentVisitor->Argument( line ); }
 	bool					ParseBlock( const char *text, idDeclBlock &block );
 	const idDeclEntityDef *	InheritedEntityDef( const idDeclBlock &block );
 };
 
 idEditorHost *				idEditorEngineLocal::host = NULL;
 idStr *						idEditorEngineLocal::messages = NULL;
+idCommandVisitor *			idEditorEngineLocal::commandVisitor = NULL;
+idArgumentVisitor *			idEditorEngineLocal::argumentVisitor = NULL;
 
 static_assert( (int)NUM_EDITFIELDS == (int)NUM_FIELD_TYPES, "editorFieldType_t has to be the same as fieldType_t" );
 
@@ -254,6 +265,80 @@ void idEditorEngineLocal::ExecuteCommand( const char *text ) {
 	catch( idException &e ) {
 		error = e.error;
 	}
+}
+
+/*
+================
+idEditorEngineLocal::VisitCommand
+================
+*/
+void idEditorEngineLocal::VisitCommand( const char *name ) {
+	editorCommand_t command;
+
+	memset( &command, 0, sizeof( command ) );
+	command.name			= name;
+	command.description		= cmdSystem->GetDescription( name );
+	command.value			= "";
+	command.defaultValue	= "";
+	command.options			= "";
+	commandVisitor->Command( command );
+}
+
+/*
+================
+idEditorEngineLocal::VisitCVar
+================
+*/
+void idEditorEngineLocal::VisitCVar( const char *name ) {
+	const idCVar *	cvar = cvarSystem->Find( name );
+	const char **	strings = cvar->GetValueStrings();
+	const bool		hasRange = cvar->GetMinValue() < cvar->GetMaxValue();
+	idStr			options;
+	editorCommand_t	command;
+
+	for ( int i = 0; strings && strings[ i ]; i++ ) {
+		options += i ? ";" : "";
+		options += strings[ i ];
+	}
+	command.name			= name;
+	command.description		= cvar->GetDescription();
+	command.isCVar			= true;
+	command.isReadOnly		= ( cvar->GetFlags() & ( CVAR_ROM | CVAR_INIT ) ) != 0;
+	command.value			= cvar->GetString();
+	command.defaultValue	= cvarSystem->GetCVarDefault( name );
+	command.options			= options;
+	command.valueMin		= hasRange ? cvar->GetMinValue() : 0.0f;
+	command.valueMax		= hasRange ? cvar->GetMaxValue() : 0.0f;
+	commandVisitor->Command( command );
+}
+
+/*
+================
+idEditorEngineLocal::ListCommands
+================
+*/
+void idEditorEngineLocal::ListCommands( idCommandVisitor &visitor ) {
+	commandVisitor = &visitor;
+	cmdSystem->CommandCompletion( VisitCommand );
+	cvarSystem->CommandCompletion( VisitCVar );
+	commandVisitor = NULL;
+}
+
+/*
+================
+idEditorEngineLocal::ListArguments
+================
+*/
+void idEditorEngineLocal::ListArguments( const char *line, idArgumentVisitor &visitor ) {
+	argumentVisitor = &visitor;
+	try {
+		cmdSystem->ArgCompletion( line, VisitArgument );
+		cvarSystem->ArgCompletion( line, VisitArgument );
+	}
+	catch( idException &e ) {
+		error = e.error;
+	}
+	argumentVisitor = NULL;
 }
 
 /*
