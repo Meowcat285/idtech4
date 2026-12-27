@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Makes the map of the physics test. The result is checked in, so this is only needed to change it:
+Makes the level of the physics test. The result is checked in, so this is only needed to change it:
 
 	python3 samples/physics/source/make_map.py
 
-Compile the map again afterwards, see the README of the sample.
+Compile the level again afterwards, see the README of the sample.
 """
 
+import hashlib
 import math
 import os
 
-MAP = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content", "maps", "physics.map" )
+MAPS = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content", "maps" )
 
 FLOOR	= "textures/dev/gray"
 WALL	= "textures/dev/dark"
@@ -35,7 +36,7 @@ class Entity:
 		lines = []
 		for normal, dist, material in planes:
 			dist -= sum( n * o for n, o in zip( normal, self.origin ) )
-			lines.append( "( %.7g %.7g %.7g %.7g ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) \"%s\" 0 0 0" % ( *normal, -dist, material ) )
+			lines.append( "%.7g %.7g %.7g %.7g 0.0078125 0 0 0 0.0078125 0 %s" % ( *normal, -dist, material ) )
 		self.brushes.append( lines )
 
 	def Box( self, mins, maxs, material, **faces ):
@@ -55,16 +56,29 @@ class Entity:
 			planes.append( ( normal, radius + normal[ 0 ] * center[ 0 ] + normal[ 1 ] * center[ 1 ], material ) )
 		self.Brush( planes )
 
-	def Write( self, f ):
-		f.write( "{\n" )
-		for key, value in self.keys.items():
-			f.write( "\"%s\" \"%s\"\n" % ( key, value ) )
+	def WriteBrushes( self, f, path, indent ):
 		for i, lines in enumerate( self.brushes ):
-			f.write( "// primitive %d\n{\n brushDef3\n {\n" % i )
+			f.write( indent + "brush {\n" )
+			f.write( indent + "\tid\t%s\n" % MakeId( path, "brush", i ) )
 			for line in lines:
-				f.write( "  %s\n" % line )
-			f.write( " }\n}\n" )
-		f.write( "}\n" )
+				f.write( indent + "\tside\t%s\n" % line )
+			f.write( indent + "}\n" )
+
+	def Write( self, f, path ):
+		name = self.keys[ "name" ]
+		f.write( "\tentity %s {\n" % name )
+		f.write( "\t\tid\t%s\n" % MakeId( path, name ) )
+		for key, value in self.keys.items():
+			if key != "name":
+				f.write( "\t\t%s\t%s\n" % ( key, value ) )
+		self.WriteBrushes( f, path + "/" + name, "\t\t" )
+		f.write( "\t}\n" )
+
+
+def MakeId( *names ):
+	"""the ids stay the same when the script runs again, and start with a letter so they are never read as a number"""
+	number = int( hashlib.md5( "/".join( str( name ) for name in names ).encode() ).hexdigest()[ :16 ], 16 )
+	return "%016x" % ( number | 0xa << 60 )
 
 
 entities = []
@@ -77,8 +91,7 @@ def Crate( name, center, size, **keys ):
 
 
 def MakeMap():
-	world = Entity( "worldspawn", spawnclass="PhysicsMap" )
-	entities.append( world )
+	world = Entity( "worldspawn" )
 
 	x0, y0, z0, x1, y1, z1, t = -768, -512, 0, 768, 512, 384, 16
 	world.Box( ( x0 - t, y0 - t, z0 - t ), ( x1 + t, y1 + t, z0 ), NODRAW, top=FLOOR )
@@ -144,11 +157,17 @@ def MakeMap():
 	for i in range( 4 ):
 		Crate( "crate_%d" % i, ( -200 + i * 50, -300, 12.25 + i * 4 ), ( 24 + i * 8, 24 + i * 8, 24 + i * 8 ), nodrop=1, mass=10 + i * 20 )
 
-	with open( MAP, "w" ) as f:
-		f.write( "Version 2\n" )
-		for i, entity in enumerate( entities ):
-			f.write( "// entity %d\n" % i )
-			entity.Write( f )
+	os.makedirs( os.path.join( MAPS, "physics" ), exist_ok=True )
+	with open( os.path.join( MAPS, "physics", "main.section" ), "w", newline="\n" ) as f:
+		f.write( "section main {\n\tversion\t1\n" )
+		world.WriteBrushes( f, "main", "\t" )
+		for entity in entities:
+			entity.Write( f, "main" )
+		f.write( "}\n" )
+
+	with open( os.path.join( MAPS, "physics.level" ), "w", newline="\n" ) as f:
+		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )
+		f.write( "\tsection main {\n\t\tid\t%s\n\t}\n}\n" % MakeId( "main" ) )
 
 
 MakeMap()
