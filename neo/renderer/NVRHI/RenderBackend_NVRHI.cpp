@@ -892,8 +892,10 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 					for ( int i = 0; i < NUM_SHADERS && started; i++ ) {
 						drawCall_t draw;
 						draw.shader = (shader_t)i;
-						const bool isShadow = i == SHADER_SHADOW || i == SHADER_SHADOW_TEST;
-						if ( RB_GetPipeline( draw, isShadow ? rb->shadowFramebuffer : rb->pictureFramebuffer ) == NULL ) {
+						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
+							RB_InitShadowDrawCall( draw, draw.shader );
+						}
+						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : rb->pictureFramebuffer ) == NULL ) {
 							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader != NULL ? shaderSources[i].pixelShader : shaderSources[i].vertexShader, shaderSources[i].module );
 							started = false;
 						}

@@ -303,6 +303,7 @@ void					RB_CheckStaticVertexes();
 // Shadow_NVRHI.cpp
 						// between frames, because it can create a new one
 void					RB_CreateShadowAtlas();
+void					RB_InitShadowDrawCall( drawCall_t &draw, shader_t shader );
 						// for all lights of the view
 void					RB_DrawShadowMaps( const viewDef_t *viewDef );
 						// localSurfaces: for surfaces that don't get shadows from others of their kind

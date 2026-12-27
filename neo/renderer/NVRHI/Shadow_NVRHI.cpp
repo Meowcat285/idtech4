@@ -554,15 +554,28 @@ static void RB_SetShadowView( const shadowMap_t &map, shadowView_t &view ) {
 
 /*
 ================
+RB_InitShadowDrawCall
+
+Everything that is drawn to the atlas has to use this, also when the engine starts. SHADER_SHADOW has no pixel
+shader, and for those, KosmicKrisp (Mesa 26.3 on macOS) takes any pipeline that it already has with the same vertex
+shader, even if that one doesn't write the depth. Then there are no shadows
+================
+*/
+void RB_InitShadowDrawCall( drawCall_t &draw, shader_t shader ) {
+	draw.toShadowAtlas = true;
+	draw.shader = shader;
+	draw.stateBits = GLS_DEPTHFUNC_LESS;
+	draw.depthTest = true;
+}
+
+/*
+================
 RB_DrawShadowMap
 ================
 */
 static void RB_DrawShadowMap( const shadowMap_t &map ) {
 	drawCall_t draw;
-	draw.toShadowAtlas = true;
-	draw.shader = SHADER_SHADOW;
-	draw.stateBits = GLS_DEPTHFUNC_LESS;
-	draw.depthTest = true;
+	RB_InitShadowDrawCall( draw, SHADER_SHADOW );
 	draw.viewport = nvrhi::Viewport( (float)map.x, (float)( map.x + map.size ), (float)map.y, (float)( map.y + map.size ), 0.0f, 1.0f );
 	draw.scissor = nvrhi::Rect( map.x, map.x + map.size, map.y, map.y + map.size );
 	const backendImage_t *image = RB_FindImage( globalImages->whiteImage );
