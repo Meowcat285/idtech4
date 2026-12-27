@@ -1087,6 +1087,17 @@ void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptCla
 		}
 	}
 
+	StartEntity( ent );
+}
+
+/*
+================
+idScriptSystem::StartEntity
+================
+*/
+void idScriptSystem::StartEntity( idEntity *ent ) {
+	const idScriptClass *scriptClass = ent->scriptClass;
+
 	if ( scriptClass->spawn ) {
 		CallFunction( scriptClass->spawn, ent->scriptInstance );
 	}
@@ -1104,15 +1115,11 @@ void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptCla
 
 /*
 ================
-idScriptSystem::DetachEntity
+idScriptSystem::EndEntityThreads
 ================
 */
-void idScriptSystem::DetachEntity( idEntity *ent ) {
+void idScriptSystem::EndEntityThreads( idEntity *ent ) {
 	int i;
-
-	if ( !ent->scriptInstance ) {
-		return;
-	}
 
 	const int id = *static_cast<int *>( ent->scriptInstance->GetAddressOfProperty( 0 ) );
 	for( i = 0; i < threads.Num(); i++ ) {
@@ -1120,6 +1127,19 @@ void idScriptSystem::DetachEntity( idEntity *ent ) {
 			threads[ i ]->End();
 		}
 	}
+}
+
+/*
+================
+idScriptSystem::DetachEntity
+================
+*/
+void idScriptSystem::DetachEntity( idEntity *ent ) {
+	if ( !ent->scriptInstance ) {
+		return;
+	}
+
+	EndEntityThreads( ent );
 	ent->scriptClass = NULL;
 	ent->scriptInstance->Release();
 	ent->scriptInstance = NULL;
@@ -1133,6 +1153,11 @@ idScriptSystem::ResetEntity
 void idScriptSystem::ResetEntity( idEntity *ent ) {
 	const idScriptClass *scriptClass = FindClass( ent->spawnArgs.GetString( "spawnclass" ) );
 
+	if ( scriptClass && ent->scriptClass == scriptClass ) {
+		EndEntityThreads( ent );
+		StartEntity( ent );
+		return;
+	}
 	DetachEntity( ent );
 	if ( scriptClass ) {
 		AttachEntity( ent, scriptClass );

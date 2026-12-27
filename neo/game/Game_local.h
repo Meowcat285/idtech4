@@ -150,7 +150,8 @@ typedef enum {
 
 typedef struct {
 	idEntity	*ent;
-	int			dist;
+	float		dist;
+	int			team;				// 0 if players of all teams can spawn there
 } spawnSpot_t;
 
 typedef enum {
@@ -224,6 +225,7 @@ public:
 	idDict					userInfo[MAX_CLIENTS];	// client specific settings
 	usercmd_t				usercmds[MAX_CLIENTS];	// client input commands
 	idDict					persistentPlayerInfo[MAX_CLIENTS];
+	bool					clientHasPlayed[MAX_CLIENTS];	// false until the first map of a client has begun
 	idEntity *				entities[MAX_GENTITIES];// index to entities
 	int						spawnIds[MAX_GENTITIES];// for use in idEntityPtr
 	int						firstFreeIndex;			// first free index in the entities array
@@ -516,7 +518,7 @@ private:
 	idEventQueue			eventQueue;
 	idEventQueue			savedEventQueue;
 
-	idStaticList<spawnSpot_t, MAX_GENTITIES> spawnSpots;
+	idList<spawnSpot_t>		spawnSpots;
 
 	idDict					newInfo;
 

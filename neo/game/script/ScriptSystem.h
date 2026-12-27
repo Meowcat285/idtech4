@@ -213,7 +213,7 @@ public:
 	void					DetachEntity( idEntity *ent );
 							// sets the fields that refer to other entities, after a group of entities was spawned
 	void					SetEntityFields( void );
-							// starts again with a new script object, for players that respawn
+							// ends the threads and starts again, for players that respawn. The variables keep their values
 	void					ResetEntity( idEntity *ent );
 	void					ThinkEntity( idEntity *ent );
 	bool					ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t *data );
@@ -340,6 +340,9 @@ private:
 	asIScriptFunction *		FindFunction( const char *name, asIScriptObject **object ) const;
 	asIScriptObject *		CreateInstance( idEntity *ent, asITypeInfo *type );
 	bool					CallFunction( asIScriptFunction *function, asIScriptObject *object );
+							// calls Spawn and starts Main and ClientMain
+	void					StartEntity( idEntity *ent );
+	void					EndEntityThreads( idEntity *ent );
 	void					FreeThreads( void );
 	void					FreeSignals( void );
 	void					ExecuteThread( idScriptThread *thread );

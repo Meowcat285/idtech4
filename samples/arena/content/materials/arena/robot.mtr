@@ -1,0 +1,17 @@
+// the script sets the color
+material arena/robot {
+	qer_editorimage	textures/dev/gray.tga
+	noselfShadow
+	{
+		blend	diffusemap
+		map		_white
+		colored
+	}
+	{
+		blend	add
+		map		_white
+		red		parm0 * 0.2
+		green	parm1 * 0.2
+		blue	parm2 * 0.2
+	}
+}

@@ -217,9 +217,11 @@ extern idCVar	aas_showPushIntoArea;
 extern idCVar	net_clientPredictGUI;
 
 extern idCVar	g_mapCycle;
+extern idCVar	g_password;
 
 extern idCVar	si_gameType;
 extern idCVar	si_map;
+extern idCVar	si_usePass;
 
 extern idCVar	net_clientSelfSmoothing;
 extern idCVar	net_clientLagOMeter;

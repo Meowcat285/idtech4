@@ -79,6 +79,7 @@ void idSpawnableEntity::Spawn() {
 const idEventDef EV_TeleportStage( "<TeleportStage>", "e" );
 
 FIELD_TABLE( idPlayerStart )
+	FIELD(			"team",				FIELD_INT,		"0",			"only players of this team spawn here in multiplayer games, 0 for all" )
 	FIELD(			"teleportDelay",	FIELD_FLOAT,	"0",			"seconds until a teleported player arrives" )
 	FIELD(			"push",				FIELD_FLOAT,	"300",			"speed of a teleported player" )
 	FIELD(			"visualFx",			FIELD_BOOL,		"0",			"shows an effect while a player is teleported" )
