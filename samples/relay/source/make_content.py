@@ -62,11 +62,11 @@ def Panels( size, columns, rows, gap ):
 	return np.clip( np.minimum( distX, distY ) / gap, 0.0, 1.0 )
 
 
-def SaveTexture( name, height, color, bumpiness, shine ):
-	"""writes the diffuse, normal and specular map of a height map"""
+def SaveTexture( name, height, color, bumpiness, roughness ):
+	"""writes the color, normal and roughness map of a height map. The gaps are always rough"""
 	size = height.shape[ 0 ]
-	diffuse = np.clip( color * 255.0, 0, 255 ).astype( np.uint8 )
-	Image.fromarray( diffuse, "RGB" ).save( Path( "textures/relay/%s.tga" % name ), compression="tga_rle" )
+	pixels = np.clip( color * 255.0, 0, 255 ).astype( np.uint8 )
+	Image.fromarray( pixels, "RGB" ).save( Path( "textures/relay/%s.tga" % name ), compression="tga_rle" )
 
 	dx = ( np.roll( height, 1, 1 ) - np.roll( height, -1, 1 ) ) * bumpiness
 	dy = ( np.roll( height, 1, 0 ) - np.roll( height, -1, 0 ) ) * bumpiness
@@ -74,8 +74,10 @@ def SaveTexture( name, height, color, bumpiness, shine ):
 	normal /= np.linalg.norm( normal, axis=2, keepdims=True )
 	Image.fromarray( ( normal * 127.0 + 128.0 ).astype( np.uint8 ), "RGB" ).save( Path( "textures/relay/%s_local.tga" % name ), compression="tga_rle" )
 
-	specular = np.clip( shine * height * 255.0, 0, 255 ).astype( np.uint8 )
-	Image.fromarray( specular, "L" ).convert( "RGB" ).save( Path( "textures/relay/%s_s.tga" % name ), compression="tga_rle" )
+	# like in glTF, roughness is in the green channel and metal in the blue one
+	rough = 1.0 + ( roughness - 1.0 ) * np.clip( height, 0.0, 1.0 )
+	pixels = np.dstack( ( np.ones( ( size, size ) ), rough, np.zeros( ( size, size ) ) ) )
+	Image.fromarray( ( pixels * 255.0 ).astype( np.uint8 ), "RGB" ).save( Path( "textures/relay/%s_rough.tga" % name ), compression="tga_rle" )
 
 
 def Colorize( base, shade ):
@@ -88,16 +90,16 @@ def MakeTextures():
 	coarse = TileNoise( size, 1.5, 2 )
 
 	height = Panels( size, 2, 2, 5.0 )
-	SaveTexture( "floor", height + fine * 0.15, Colorize( ( 0.36, 0.38, 0.42 ), ( 0.45 + 0.55 * height ) * ( 0.75 + 0.35 * coarse ) ), 2.0, 0.35 )
+	SaveTexture( "floor", height + fine * 0.15, Colorize( ( 0.36, 0.38, 0.42 ), ( 0.45 + 0.55 * height ) * ( 0.75 + 0.35 * coarse ) ), 2.0, 0.5 )
 
 	height = Panels( size, 1, 2, 6.0 )
-	SaveTexture( "wall", height + fine * 0.25, Colorize( ( 0.42, 0.44, 0.47 ), ( 0.4 + 0.6 * height ) * ( 0.75 + 0.3 * coarse ) ), 2.0, 0.15 )
+	SaveTexture( "wall", height + fine * 0.25, Colorize( ( 0.42, 0.44, 0.47 ), ( 0.4 + 0.6 * height ) * ( 0.75 + 0.3 * coarse ) ), 2.0, 0.7 )
 
 	height = Panels( size, 4, 4, 4.0 )
-	SaveTexture( "ceiling", height + fine * 0.2, Colorize( ( 0.26, 0.28, 0.32 ), 0.5 + 0.5 * height ), 2.0, 0.1 )
+	SaveTexture( "ceiling", height + fine * 0.2, Colorize( ( 0.26, 0.28, 0.32 ), 0.5 + 0.5 * height ), 2.0, 0.8 )
 
 	height = Panels( size, 2, 2, 8.0 )
-	SaveTexture( "metal", height + fine * 0.08, Colorize( ( 0.52, 0.34, 0.16 ), ( 0.5 + 0.5 * height ) * ( 0.8 + 0.25 * coarse ) ), 2.5, 0.6 )
+	SaveTexture( "metal", height + fine * 0.08, Colorize( ( 0.52, 0.34, 0.16 ), ( 0.5 + 0.5 * height ) * ( 0.8 + 0.25 * coarse ) ), 2.5, 0.4 )
 
 
 #

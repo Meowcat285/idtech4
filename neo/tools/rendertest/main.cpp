@@ -705,6 +705,7 @@ void idRenderTestWindow::Measure( std::function<void( const QString & )> done ) 
 		{ "more cubes", 2000 },
 		{ "most cubes", idTestScene::MAX_OBJECTS },
 		{ "most cubes, same constants for all", idTestScene::MAX_OBJECTS, false, DRAW_SAME_CONSTANTS },
+		{ "most cubes, same state for all", idTestScene::MAX_OBJECTS, false, DRAW_SAME_STATE },
 		{ "most cubes, instanced", idTestScene::MAX_OBJECTS, false, DRAW_INSTANCED },
 		{ "one frame at a time", 500, false, DRAW_SEPARATE, true },
 		{ "most cubes, one frame at a time", idTestScene::MAX_OBJECTS, false, DRAW_SEPARATE, true },

@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Image.h"
 
 struct ImDrawData;
+class idMaterialModel;
 
 // What the owner of the window knows about it, which is sys/glimp.cpp or the editor
 struct renderWindow_t {
@@ -94,6 +95,14 @@ public:
 						// from the last finished picture. RGB or RGBA
 	void				ReadPixels( int x, int y, int width, int height, int components, byte *pixels );
 
+						// Fills in everything but the name and the index from the model's shader. If there is an
+						// error, it prints a warning, returns false and leaves the model as it is. This also works
+						// before Init
+	bool				ReadMaterialModel( idMaterialModel &model );
+						// Between frames, for programs in which shaders can be edited: loads those again whose
+						// files have changed
+	void				ReloadChangedShaders();
+
 						// an emptyCommand_t list
 	void				ExecuteBackEndCommands( const void *cmds );
 						// on top of everything that was drawn so far in this frame
@@ -123,6 +132,8 @@ public:
 	void				CopyToImage( int image, int imageX, int imageY, int x, int y, int width, int height ) {}
 	void				BindImage( int image ) {}
 	void				ReadPixels( int x, int y, int width, int height, int components, byte *pixels ) {}
+	bool				ReadMaterialModel( idMaterialModel &model ) { return false; }
+	void				ReloadChangedShaders() {}
 	void				ExecuteBackEndCommands( const void *cmds ) {}
 	void				DrawImGui( const ImDrawData *drawData ) {}
 };

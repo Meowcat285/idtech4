@@ -1,6 +1,6 @@
 material textures/relay/floor {
-	qer_editorimage	textures/relay/floor.tga
-	bumpmap			textures/relay/floor_local.tga
-	diffusemap		textures/relay/floor.tga
-	specularmap		textures/relay/floor_s.tga
+	model					pbr
+	baseColorMap			textures/relay/floor.tga
+	normalMap				textures/relay/floor_local.tga
+	roughnessMetallicMap	textures/relay/floor_rough.tga
 }

@@ -1,8 +1,8 @@
 # Decls
 
 Decls are the definitions in the text files of a project: entity definitions, sounds, skins, particles, effects,
-models, articulated figures, tables, materials, and the types that a game adds in its scripts. All types except
-materials use the same format.
+models, articulated figures, tables, [materials](./Materials.md), and the types that a game adds in its scripts. They
+use the same format, except for materials without a `model`.
 
 Put each decl in a file of its own, with the same name. The engine also reads files with several decls.
 
