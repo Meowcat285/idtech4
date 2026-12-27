@@ -502,6 +502,64 @@ The entities are handles to `idEntity`, so they need a cast to `idPlayer` or the
 Without a `SelectSpawnPoint` of its own, a map chooses one of its `info_player_spawn` entities. Their key `team`
 reserves them for a team. Players without a team can use all of them.
 
+### Finding and joining servers
+
+The engine has no server browser. A game makes its own with these functions:
+
+| Function | |
+| --- | --- |
+| `SearchServers()` | forgets the servers found before and searches the local network |
+| `bool QueryServer( const idStr &in address )` | asks a single server, which is added to the list if it answers. False if the address can't be found. A name is looked up first, and the game waits for that |
+| `IsSearchingServers()` | true for two seconds after the last search or question |
+| `GetNumServers()` | how many have answered. The numbers below start at 0 |
+| `GetServerAddress( num )`, `GetServerPing( num )` | the address for `connect`, and the ping in milliseconds |
+| `idDict GetServerInfo( num )` | what the server tells about itself, such as `si_name`, `si_mapName`, `si_maxPlayers` and `si_usePass` |
+| `GetNumServerPlayers( num )` | how many players it has |
+| `GetServerPlayerName( num, player )`, `GetServerPlayerPing( num, player )` | one of them |
+
+```
+void ListServers() {
+	SearchServers();
+	while( IsSearchingServers() ) {
+		WaitFrame();
+	}
+	for( int i = 0; i < GetNumServers(); i++ ) {
+		idDict info = GetServerInfo( i );
+		Print( GetServerAddress( i ) + ": " + info.GetString( "si_name" ) + ", " + GetNumServerPlayers( i ) + " players" );
+	}
+}
+```
+
+A server also sends every cvar with the flag `CVAR_SERVERINFO`, so a game can add its own, like the kind of match. Servers
+can send any text, so don't trust it.
+
+The rest are commands: `ExecuteCommand( "connect " + address )` joins a server, `ExecuteCommand( "spawnServer" )` starts
+one with the map in `si_map`, and `ExecuteCommand( "disconnect" )` leaves. The cvar `password` holds the password that
+is sent.
+
+`GetConnectionError()` tells why the last connection failed or ended, and `GetConnectionErrorText()` has the text for
+the player. They keep the reason until the next connection or `ClearConnectionError()`:
+
+| Error | |
+| --- | --- |
+| `CONNECTION_OK` | nothing went wrong, or the player left |
+| `CONNECTION_BAD_ADDRESS` | the address can't be found. A game that is running goes on |
+| `CONNECTION_NO_ANSWER` | nothing answered for `net_clientConnectTimeout` seconds, which is 30 by default |
+| `CONNECTION_SERVER_FULL`, `CONNECTION_NOT_READY` | no room, or the server is loading a map. The engine keeps trying until the player leaves |
+| `CONNECTION_BAD_PASSWORD` | the password is wrong or missing |
+| `CONNECTION_REFUSED` | `AllowPlayer` refused the player. The text is what it returned |
+| `CONNECTION_BAD_VERSION` | the server has another version of the game or the engine |
+| `CONNECTION_KICKED` | the server removed the player |
+| `CONNECTION_CLOSED` | the server ended or dropped the player for another reason |
+| `CONNECTION_LOST` | the server stopped answering |
+
+The engine shows these errors in message boxes and asks for passwords. A game that does this itself turns them off
+with `net_showMessages 0`.
+
+Scripts only run while a map is loaded, and connecting to a server ends the current map. A browser therefore needs a
+map that serves as the main menu. With its name in `com_menuMap`, the engine loads that map again when a connection
+fails or ends, and its script can then show the error. Both cvars can be set in the project's `project.cfg`.
+
 ## Errors
 
 A script error stops the function that caused it and shows the file, the line and the functions that led there in the

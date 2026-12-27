@@ -1,29 +1,19 @@
 # Physics
 
-[Jolt Physics](https://github.com/jrouwe/JoltPhysics) finds out what collides, and moves crates, barrels and other
-`idMoveable` entities. Replacing the original code happens in steps:
+[Jolt Physics](https://github.com/jrouwe/JoltPhysics) finds out what collides, and moves most things:
 
 | | |
 | --- | --- |
-| Collision detection, for everything including players, AI and projectiles | Jolt |
-| Moveable entities, including exploding barrels | Jolt |
-| Debris and broken glass | Jolt |
-| Projectiles | the original code moves them, Jolt finds what they hit. It also stays like that, because they hit the detailed models of characters |
-| Ragdolls and chains | Jolt |
-| Players and AI | Jolt finds out how far they get, up steps and along walls. How fast they want to go, jumping, swimming and ladders are still decided by the original code |
-| Lifts, doors and other movers | they follow their path like before, Jolt finds what they push |
-| Vehicles, and other articulated figures with a suspension or a motor in their contacts | the original code moves them, Jolt finds what they hit |
-
-Until everything uses Jolt, `physics_jolt 0` in the console brings the original code back for comparing them. Load the map
-again after changing it, for example with `map start`.
+| Moveable entities, debris, broken glass | Jolt moves them |
+| Ragdolls, chains, vehicles | Jolt moves them |
+| Projectiles | they fly by themselves, and Jolt finds what they hit. They hit the detailed models of characters |
+| Players and AI | they decide how fast they want to go, and Jolt finds how far they get, up steps and along walls |
+| Lifts, doors and other movers | they follow their path, and Jolt finds what they push |
 
 ## Trying it
 
 `./build.py run samples/physics` starts [a level](../samples/physics/README.md) with stacks, ramps, dominoes and a lift. It
 prints where everything ended up to the console.
-
-`compareCollision` in the console runs thousands of random tests on the current map with both and counts the differences.
-A few differences are expected, mostly by rounding at edges.
 
 ## Moveable entities
 
@@ -44,8 +34,8 @@ The editor's list of fields shows all of them.
 
 ## Ragdolls
 
-An `articulatedFigure` declaration describes the bodies of a ragdoll and the joints between them, and nothing has changed
-in its format. `samples/physics/content/def/physics_ragdoll.def` is a complete example. Two things are easy to miss:
+An `articulatedFigure` declaration describes the bodies of a ragdoll and the joints between them.
+`samples/physics/content/def/physics_ragdoll.def` is a complete example. Two things are easy to miss:
 
 - The model needs an animation called `af_pose`. Any animation in which it stands still works.
 - The first body has to use the joint `origin`.
@@ -61,6 +51,41 @@ as soon as the figure turned.
 
 In multiplayer, the server doesn't send ragdolls in the map to the clients. That hasn't changed.
 
+**The fields `frictionDirection` and `contactMotorDirection` of a body are gone.** They were for vehicles, which have wheels
+for that now. A declaration that still has them gets a warning about an unknown key.
+
+`af_showBodies`, `af_showConstraints` and other cvars that start with `af_` show what a ragdoll is made of.
+
+## Vehicles
+
+An `idAFEntity_Vehicle` is an articulated figure on wheels, with any number of them. The declaration of the figure only
+describes the car itself. The wheels aren't bodies: each is a spring below its joint in the model, with a motor and brakes.
+`samples/physics/content/def/physics_car.def` is a complete example.
+
+| Key | Default | |
+| --- | --- | --- |
+| `wheelJoints` | | joints of the wheels in the model, separated by spaces |
+| `steeringJoints`, `rearSteeringJoints` | | those of the wheels that steer, and that steer the other way |
+| `drivenJoints` | all | those with a motor |
+| `steeringWheelJoint`, `eyesJoint` | | joint of the steering wheel, and where the driver sits |
+| `wheelRadius`, `wheelWidth` | `16`, `8` | size of every wheel |
+| `wheelFriction` | `1` | grip of the tires |
+| `suspensionUp`, `suspensionDown` | `8`, `10` | how far a wheel can move up and down from where it is in the model |
+| `suspensionDamping` | `0.5` | from `0`, where the car keeps swinging, to `1` |
+| `maxSpeed` | `600` | in units per second, where the motor stops pushing |
+| `acceleration`, `braking` | `300`, `800` | in units per second squared |
+| `maxSteerAngle`, `steerSpeed` | `30`, `120` | in degrees, and in degrees per second |
+| `smoke_vehicle_dust` | | particle for dust behind the wheels |
+
+A player who looks at a vehicle gets in with E (`_impulse40` in `default.cfg`) and gets out with it again. Forward, backward, left and right
+drive, and jump is the hand brake. Scripts drive with `vehicle.Drive( throttle, steering )`, both from `-1` to `1`, until
+they call it again, and read the speed with `vehicle.GetSpeed()`.
+
+**This replaces** `idAFEntity_VehicleSimple`, `idAFEntity_VehicleFourWheels` and `idAFEntity_VehicleSixWheels` with their
+separate keys for each wheel, and the cvars that started with `g_vehicle`. Every vehicle has its own settings now.
+
+In multiplayer, the server doesn't send vehicles to the clients, like ragdolls.
+
 ## Players and AI
 
 Walking, stairs, slopes, jumping, swimming and ladders work as before, with the same settings: `pm_stepsize`, `pm_jumpheight` and
@@ -69,7 +94,7 @@ the others for players, and the keys of the AI for monsters. Three things are di
 - Players push `idMoveable` entities with limited strength. Light ones move along, a crate of 150 kilograms is pushed a bit
   slower than before, and one of 1000 kilograms stays where it is. `PM_PUSHFORCE` in `Physics_Player.cpp` is the limit.
 - Monsters walk up ramps at the same speed at every update rate. At 250 updates per second, they ran up much faster before.
-- Players always notice when they are in water. The original code misses it in some places, depending on how the level was
+- Players always notice when they are in water. Before, they missed it in some places, depending on how the level was
   divided when it was compiled.
 
 In multiplayer, clients predict the movement of their player with the same code as the server.
@@ -81,13 +106,13 @@ a stack that stands at one rate also stands at the others. Things that bounce or
 end up in exactly the same place at different rates.
 
 Jolt is built with its option to give the same results on every kind of computer. That isn't a promise for the whole
-game yet, because the original code around it doesn't have such an option.
+game yet, because the engine's own code around it isn't built that way.
 
 ## C++
 
-- `gameLocal.clip` works like before, with either code behind it.
-- `idPhysics_RigidBody::SetSimulated( true )` and `idPhysics_AF::SetSimulated( true )` hand an object or a ragdoll to Jolt.
-  Without it they move on their own like before.
+- `gameLocal.clip` finds what is in the way of something, or what touches it.
+- `idPhysics_RigidBody` moves on its own, like a projectile, until `SetSimulated( true )` hands it to Jolt. `idPhysics_AF`
+  always moves with Jolt.
 - `gameLocal.characterMovement.Move` moves a character for one frame and returns what it hit, see
   `neo/game/physics/CharacterMovement.h`.
 - `idCollisionModelManager::AllocPhysicsWorld` makes a separate world, see `neo/cm/PhysicsWorld.h`.

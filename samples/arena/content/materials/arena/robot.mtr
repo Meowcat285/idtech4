@@ -1,17 +1,10 @@
 // the script sets the color
+
 material arena/robot {
-	qer_editorimage	textures/dev/gray.tga
-	noselfShadow
-	{
-		blend	diffusemap
-		map		_white
-		colored
-	}
-	{
-		blend	add
-		map		_white
-		red		parm0 * 0.2
-		green	parm1 * 0.2
-		blue	parm2 * 0.2
-	}
+	model			pbr
+	baseColor		parm0, parm1, parm2
+	roughness		0.6
+	emissiveColor	parm0 * 0.2, parm1 * 0.2, parm2 * 0.2
+	noSelfShadow	1
+	editorImage		textures/dev/gray.tga
 }

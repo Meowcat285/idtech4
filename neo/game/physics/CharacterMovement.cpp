@@ -170,17 +170,21 @@ void idCharacterMovement::RemoveUnused( void ) {
 idCharacterMovement::Move
 ================
 */
-bool idCharacterMovement::Move( characterMove_t &move, physicsCharacterMove_t &result ) {
+void idCharacterMovement::Move( characterMove_t &move, physicsCharacterMove_t &result ) {
 	int i, num;
 	idList<int> bodies;
 	physicsCharacter_t parms;
 	static idClipModel *clipModels[MAX_GENTITIES];
 
-	if ( !cvarSystem->GetCVarBool( "physics_jolt" ) || !move.clipModel->IsTraceModel() ) {
-		return false;
+	memset( &result, 0, sizeof( result ) );
+	result.origin = move.origin;
+
+	if ( !move.clipModel->IsTraceModel() ) {
+		gameLocal.Warning( "'%s' can't move, because its clip model isn't a trace model", move.self->name.c_str() );
+		return;
 	}
 	if ( world == NULL && !CreateWorld() ) {
-		return false;
+		return;
 	}
 	RemoveUnused();
 
@@ -228,7 +232,6 @@ bool idCharacterMovement::Move( characterMove_t &move, physicsCharacterMove_t &r
 		}
 	}
 	move.origin = result.origin;
-	return true;
 }
 
 /*

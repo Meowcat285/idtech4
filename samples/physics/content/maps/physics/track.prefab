@@ -1,0 +1,65 @@
+prefab track {
+	version	1
+	brush {
+		id	f1e78552d891557d
+		side	1 0 0 404 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	-1 0 0 -420 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 1 0 13 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 -1 0 -45 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 1 -5 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+	}
+	brush {
+		id	ba4aaf28407066ea
+		side	1 0 0 344 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	-1 0 0 -360 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 1 0 -45 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 -1 0 13 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 1 -5 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+	}
+	brush {
+		id	fbc4aba1f1b2bd87
+		side	1 0 0 284 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	-1 0 0 -300 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 1 0 13 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 -1 0 -45 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 1 -5 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+	}
+	brush {
+		id	b36aee6df7c8136c
+		side	1 0 0 224 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	-1 0 0 -240 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 1 0 -45 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 -1 0 13 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 1 -5 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+	}
+	brush {
+		id	f9a71117ce02b51d
+		side	1 0 0 -160 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -48 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-0.2425356 0 0.9701425 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+	}
+	brush {
+		id	f933b13997f7b3a0
+		side	1 0 0 -720 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 192 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-0.2425356 0 0.9701425 135.82 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+	}
+	entity car {
+		id	efcab8aed8e4511b
+		classname	physics_car
+		origin	-600 0 1
+	}
+	entity parked {
+		id	f4ef118f80cafc83
+		classname	physics_car
+		origin	650 -240 26
+	}
+}

@@ -1725,7 +1725,6 @@ void idPlayer::UseVehicle( void ) {
 	idEntity *ent;
 
 	if ( GetBindMaster() && GetBindMaster()->IsType( idAFEntity_Vehicle::Type ) ) {
-		Show();
 		static_cast<idAFEntity_Vehicle*>(GetBindMaster())->Use( this );
 	} else {
 		start = GetEyePosition();
@@ -1734,7 +1733,6 @@ void idPlayer::UseVehicle( void ) {
 		if ( trace.fraction < 1.0f ) {
 			ent = gameLocal.entities[ trace.c.entityNum ];
 			if ( ent && ent->IsType( idAFEntity_Vehicle::Type ) ) {
-				Hide();
 				static_cast<idAFEntity_Vehicle*>(ent)->Use( this );
 			}
 		}

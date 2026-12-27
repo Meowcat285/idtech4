@@ -3,8 +3,7 @@
 physics.as
 
 Drops, stacks, pushes and throws things, and prints where they are after
-a while. The numbers can be compared between Jolt and the original
-physics code, and between different frame rates.
+a while. The numbers can be compared between different frame rates.
 
 ***********************************************************************/
 
@@ -28,18 +27,22 @@ class PhysicsMap : idWorldspawn {
 
 	PhysicsWalker@		walker;
 
+	idAFEntity_Vehicle@	car;
+	float				carHighest = 0;
+	float				carFastest = 0;
+	idEntity@			parked;
+	idVec3				parkedStart;
+
 	/*
 	=====================
 	Main
 	=====================
 	*/
 	void Main() {
-		bool jolt = FindCVar( "physics_jolt" ).GetBool();
-
 		idPlayer@ player = GetLocalPlayer();
 		if ( player !is null ) {
-			player.SetHudParm( "title", jolt ? "Jolt" : "Original physics" );
-			player.SetHudParm( "help", "physics_jolt " + ( jolt ? "0" : "1" ) + " and then map physics shows the other one" );
+			player.SetHudParm( "title", "Physics" );
+			player.SetHudParm( "help", "Look at a car up close and press E to drive it" );
 		}
 
 		// the names of prefabs are in front of the names of what is in them
@@ -60,7 +63,11 @@ class PhysicsMap : idWorldspawn {
 
 		@walker = cast<PhysicsWalker>( FindEntity( "patrol/walker" ) );
 
+		@car = cast<idAFEntity_Vehicle>( FindEntity( "track/car" ) );
+		@parked = FindEntity( "track/parked" );
+
 		Wait( 1 );
+		parkedStart = parked.GetWorldOrigin();
 		walker.Patrol( { FindEntity( "patrol/goal_1" ), FindEntity( "patrol/goal_2" ), FindEntity( "patrol/goal_1" ), FindEntity( "patrol/goal_0" ) } );
 		for ( uint i = 0; i < things.length(); i++ ) {
 			things[i].Activate( this );
@@ -70,6 +77,7 @@ class PhysicsMap : idWorldspawn {
 		}
 		StartThread( threadFunc_t( this.RunLift ) );
 		StartThread( threadFunc_t( this.RunBomb ) );
+		StartThread( threadFunc_t( this.RunCar ) );
 
 		float start = GetTime();
 		while( GetTime() - start < TEST_SECONDS ) {
@@ -87,8 +95,10 @@ class PhysicsMap : idWorldspawn {
 				}
 			}
 			CheckRagdolls( GetTime() - start );
+			carHighest = Max( carHighest, car.GetWorldOrigin().z );
+			carFastest = Max( carFastest, Fabs( car.GetSpeed() ) );
 		}
-		Report( jolt );
+		Report();
 	}
 
 	/*
@@ -188,14 +198,42 @@ class PhysicsMap : idWorldspawn {
 
 	/*
 	=====================
+	RunCar
+
+	Drives over the ramp, turns around and comes back
+	=====================
+	*/
+	void RunCar() {
+		car.Drive( 1, 0 );
+		while ( car.GetWorldOrigin().x < 300 ) {
+			WaitFrame();
+		}
+		// slower in the curve
+		car.Drive( -1, 0 );
+		while ( car.GetSpeed() > 200 ) {
+			WaitFrame();
+		}
+		car.Drive( 0.4, 1 );
+		while ( Fabs( car.GetAngles().y ) < 170 ) {
+			WaitFrame();
+		}
+		car.Drive( 0.5, 0 );
+		while ( car.GetWorldOrigin().x > -300 ) {
+			WaitFrame();
+		}
+		car.Drive( 0, 0 );
+	}
+
+	/*
+	=====================
 	Report
 	=====================
 	*/
-	void Report( bool jolt ) {
+	void Report() {
 		int resting = 0;
 		int standing = 0;
 
-		Print( "physics test: " + ( jolt ? "Jolt" : "original" ) + ", " + GetCVarString( "com_engineHz" ) + " updates per second\n" );
+		Print( "physics test: " + GetCVarString( "com_engineHz" ) + " updates per second\n" );
 		for ( uint i = 0; i < things.length(); i++ ) {
 			idVec3 origin = things[i].GetWorldOrigin();
 			idVec3 moved = origin - starts[i];
@@ -218,6 +256,11 @@ class PhysicsMap : idWorldspawn {
 
 		idVec3 origin = walker.GetWorldOrigin();
 		Print( "walker at " + origin.x + " " + origin.y + " " + origin.z + " arrived " + walker.arrivals + " times, highest " + walker.highest + "\n" );
+
+		origin = car.GetWorldOrigin();
+		Print( "car at " + origin.x + " " + origin.y + " " + origin.z + " angles " + car.GetAngles().x + " " + car.GetAngles().y + " " + car.GetAngles().z
+			+ " speed " + car.GetSpeed() + " highest " + carHighest + " fastest " + carFastest + "\n" );
+		Print( "the parked car moved " + ( parked.GetWorldOrigin() - parkedStart ).Length() + "\n" );
 
 		idStr text = "After " + int( TEST_SECONDS ) + " seconds: " + resting + " of " + int( things.length() ) + " are at rest, "
 			+ standing + " of 8 in the tower are where they were";

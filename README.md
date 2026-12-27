@@ -30,13 +30,14 @@ tools for _Doom Eternal_.
 | --- | --- |
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
-| Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md). Players and ragdolls still move with the original code |
+| Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md) |
 | AI navigation with [Recast](https://github.com/recastnavigation/recastnavigation) | works, see [docs/Navigation.md](./docs/Navigation.md) |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
 | Editor | opens a project, shows its assets and edits its decls, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
+| Physically based materials, and a project's own shaders | works, see [docs/Materials.md](./docs/Materials.md). Reflections are planned |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
 | Asset browser | works: folders, search, types, pictures, a preview, renaming, deleting, and finding what uses an asset |
 | General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
@@ -52,6 +53,7 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Levels.md](./docs/Levels.md) describes the files of a level
 - [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
 - [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
+- [docs/Materials.md](./docs/Materials.md) describes materials, and how to write shaders for them
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/Physics.md](./docs/Physics.md) describes physics and objects that can be moved
@@ -152,7 +154,8 @@ has tried to attack it yet. Connections are encrypted, but nothing proves who th
 network between the two computers could still pretend to be the server.
 
 `spawnServer` in the console starts a server, `LANScan` and `listServers` find the ones in the local network, and
-`connect` takes an address or a number from that list. Everyone needs the same version of the game: the server refuses
+`connect` takes an address or a number from that list. A game can make its own
+[server browser](./docs/Scripting.md#finding-and-joining-servers) with scripts. Everyone needs the same version of the game: the server refuses
 players whose scripts, decls (such as entity definitions and materials) or maps are different. To find out which file it
 is, set `net_verbose 1` on both sides and compare the `content:` lines in the console.
 

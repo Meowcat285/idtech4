@@ -1,8 +1,7 @@
 // glows in the color that the script sets
+
 material arena/shot {
-	noshadows
-	{
-		map		_white
-		colored
-	}
+	model		unlit
+	color		parm0, parm1, parm2, parm3
+	noShadows	1
 }

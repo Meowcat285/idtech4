@@ -206,6 +206,7 @@ public:
 	bool			down;
 	int				repeats;		// if > 1, it is autorepeating
 	idStr			binding;
+	idStr			defaultBinding;	// of the engine and the project
 	int				usercmdAction;	// for testing by the asyncronous usercmd generation
 };
 
@@ -593,26 +594,76 @@ void Key_BindUnBindTwo_f( const idCmdArgs &args ) {
 
 /*
 ============
+idKeyInput::SaveDefaults
+
+The current bindings become the defaults of the engine and the project
+============
+*/
+void idKeyInput::SaveDefaults( void ) {
+	int		i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		keys[i].defaultBinding = keys[i].binding;
+	}
+}
+
+/*
+============
+Key_BindDefaults_f
+============
+*/
+void Key_BindDefaults_f( const idCmdArgs &args ) {
+	int		i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		idKeyInput::SetBinding( i, keys[i].defaultBinding );
+	}
+}
+
+/*
+============
+Key_BindMissingDefaults_f
+
+For config files from before bindDefaults. They list all bindings, so they don't tell if a default
+was removed or is newer than the file. It only comes back if nothing else does the same and the key is free
+============
+*/
+void Key_BindMissingDefaults_f( const idCmdArgs &args ) {
+	int		i;
+	bool	missing[MAX_KEYS];
+
+	// find them all first, because some commands have two keys
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		missing[i] = keys[i].defaultBinding.Length() && !keys[i].binding.Length() && idKeyInput::NumBinds( keys[i].defaultBinding ) == 0;
+	}
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( missing[i] ) {
+			idKeyInput::SetBinding( i, keys[i].defaultBinding );
+		}
+	}
+}
+
+/*
+============
 idKeyInput::WriteBindings
 
-Writes lines containing "bind key value"
+Writes only what differs from the defaults, so that keys which are added to those later still arrive
 ============
 */
 void idKeyInput::WriteBindings( idFile *f ) {
 	int		i;
 
-	f->Printf( "unbindall\n" );
+	f->Printf( "bindDefaults\n" );
 
 	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( keys[i].binding == keys[i].defaultBinding ) {
+			continue;
+		}
+		const char *name = KeyNumToString( i, false );
 		if ( keys[i].binding.Length() ) {
-			const char *name = KeyNumToString( i, false );
-
-			// handle the escape character nicely
-			if ( !strcmp( name, "\\" ) ) {
-				f->Printf( "bind \"\\\" \"%s\"\n", keys[i].binding.c_str() );
-			} else {
-				f->Printf( "bind \"%s\" \"%s\"\n", KeyNumToString( i, false ), keys[i].binding.c_str() );
-			}
+			f->Printf( "bind \"%s\" \"%s\"\n", name, keys[i].binding.c_str() );
+		} else {
+			f->Printf( "unbind \"%s\"\n", name );
 		}
 	}
 }
@@ -813,6 +864,8 @@ void idKeyInput::Init( void ) {
 	cmdSystem->AddCommand( "bindunbindtwo", Key_BindUnBindTwo_f, CMD_FL_SYSTEM, "binds a key but unbinds it first if there are more than two binds" );
 	cmdSystem->AddCommand( "unbind", Key_Unbind_f, CMD_FL_SYSTEM, "unbinds any command from a key", idKeyInput::ArgCompletion_KeyName );
 	cmdSystem->AddCommand( "unbindall", Key_Unbindall_f, CMD_FL_SYSTEM, "unbinds any commands from all keys" );
+	cmdSystem->AddCommand( "bindDefaults", Key_BindDefaults_f, CMD_FL_SYSTEM, "sets all keys to the defaults of the engine and the project" );
+	cmdSystem->AddCommand( "bindMissingDefaults", Key_BindMissingDefaults_f, CMD_FL_SYSTEM, "adds the default keys of commands that have no key" );
 	cmdSystem->AddCommand( "listBinds", Key_ListBinds_f, CMD_FL_SYSTEM, "lists key bindings" );
 }
 

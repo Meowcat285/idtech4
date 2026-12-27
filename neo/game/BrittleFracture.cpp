@@ -829,7 +829,7 @@ void idBrittleFracture::DropShard( shard_t *shard, const idVec3 &point, const id
 
 	// setup the physics
 	shard->physicsObj.SetSelf( this );
-	shard->physicsObj.SetSimulated( cvarSystem->GetCVarBool( "physics_jolt" ) );
+	shard->physicsObj.SetSimulated( true );
 	shard->physicsObj.SetClipModel( shard->clipModel, density );
 	shard->physicsObj.SetMass( shardMass );
 	shard->physicsObj.SetOrigin( origin );

@@ -2171,7 +2171,6 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "listDictValues", idDict::ListValues_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "lists all values used by dictionaries" );
 	cmdSystem->AddCommand( "testSIMD", idSIMD::Test_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "test SIMD code" );
 	cmdSystem->AddCommand( "testJobs", TestJobs_f, CMD_FL_SYSTEM, "test the parallel job lists, usage: testJobs [rounds]" );
-	cmdSystem->AddCommand( "compareCollision", CompareCollision_f, CMD_FL_SYSTEM, "compare collision detection with and without Jolt in the current map, usage: compareCollision [number of tests] [seed] [number of differences to print]" );
 
 	// localization
 	cmdSystem->AddCommand( "localizeGuis", Com_LocalizeGuis_f, CMD_FL_SYSTEM|CMD_FL_CHEAT, "localize guis" );
@@ -3002,6 +3001,7 @@ void idCommonLocal::InitGame( void ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec project.cfg\n" );
 	}
 	cmdSystem->ExecuteCommandBuffer();
+	idKeyInput::SaveDefaults();
 	if ( shipping ) {
 		cmdSystem->SetHidden( hidden );
 	}
@@ -3009,6 +3009,15 @@ void idCommonLocal::InitGame( void ) {
 	// skip the config file if "safe" is on the command line
 	if ( !SafeMode() ) {
 		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec " CONFIG_FILE "\n" );
+
+		// files from older versions don't start with the defaults, so they lack keys that are newer
+		char *config;
+		if ( fileSystem->ReadFile( CONFIG_FILE, (void **)&config, NULL ) >= 0 ) {
+			if ( strstr( config, "bindDefaults" ) == NULL ) {
+				cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "bindMissingDefaults\n" );
+			}
+			fileSystem->FreeFile( config );
+		}
 	}
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "exec autoexec.cfg\n" );
 

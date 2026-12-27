@@ -39,6 +39,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Session_local.h"
 
 
+static idCVar com_menuMap( "com_menuMap", "", CVAR_SYSTEM | CVAR_NOCHEAT, "map that starts after a connection has ended, for games whose main menu is a map" );
+
 idCVar	idSessionLocal::com_showAngles( "com_showAngles", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
 idCVar	idSessionLocal::com_minTics( "com_minTics", "1", CVAR_SYSTEM, "" );
 idCVar	idSessionLocal::com_showTics( "com_showTics", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
@@ -655,6 +657,10 @@ static void Session_Disconnect_f( const idCmdArgs &args ) {
 	sessLocal.StartMenu();
 	if ( soundSystem ) {
 		soundSystem->SetMute( false );
+	}
+	if ( com_menuMap.GetString()[0] && !idAsyncNetwork::serverDedicated.GetInteger() ) {
+		// not right now, because the map that runs this command may have to end first
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "map \"%s\"\n", com_menuMap.GetString() ) );
 	}
 }
 
@@ -2843,7 +2849,6 @@ void idSessionLocal::Init() {
 	guiMainMenu = uiManager->FindGui( mainMenu[0] ? mainMenu : "guis/mainmenu.gui", true, false, true );
 	guiMainMenu_MapList = uiManager->AllocListGUI();
 	guiMainMenu_MapList->Config( guiMainMenu, "mapList" );
-	idAsyncNetwork::client.serverList.GUIConfig( guiMainMenu, "serverList" );
 	guiMsg = uiManager->FindGui( "guis/msg.gui", true, false, true );
 
 	// these are up to the project

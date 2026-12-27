@@ -104,7 +104,7 @@ public:
 	void				SendReliableGameMessageExcluding( int clientNum, const idBitMsg &msg );
 	void				LocalClientSendReliableMessage( const idBitMsg &msg );
 
-	void				DropClient( int clientNum, const char *reason );
+	void				DropClient( int clientNum, const char *reason, connectionError_t error = CONNECTION_CLOSED );
 
 	void				PacifierUpdate( void );
 
