@@ -89,9 +89,9 @@ public struct interactionParms_t {
 };
 
 [[vk::binding( 0, 0 )]]
-public StructuredBuffer<drawParms_t>		draws : register( t0, space0 );
+public StructuredBuffer<drawParms_t>		draws;
 [[vk::binding( 1, 0 )]]
-public StructuredBuffer<interactionParms_t>	interactions : register( t1, space0 );
+public StructuredBuffer<interactionParms_t>	interactions;
 
 // idDrawVert
 public struct vertex_t {

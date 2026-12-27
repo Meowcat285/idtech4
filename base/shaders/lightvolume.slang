@@ -35,13 +35,13 @@ module lightvolume;
 import common;
 
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				projectedMap : register( t0, space1 );
+Texture2D<float4>				projectedMap;
 [[vk::binding( 1, 1 )]]
-Texture2D<float4>				falloffMap : register( t1, space1 );
+Texture2D<float4>				falloffMap;
 [[vk::binding( 128, 1 )]]
-SamplerState					projectedSampler : register( s0, space1 );
+SamplerState					projectedSampler;
 [[vk::binding( 129, 1 )]]
-SamplerState					falloffSampler : register( s1, space1 );
+SamplerState					falloffSampler;
 
 struct interpolated_t {
 	float4						position : SV_Position;

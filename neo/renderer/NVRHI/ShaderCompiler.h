@@ -30,7 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __SHADERCOMPILER_H__
 
 /*
-	Compiles Slang shaders while the game runs, for Vulkan or for DirectX 12. The results are kept on disk, see
+	Compiles Slang shaders while the game runs, for Vulkan. The results are kept on disk, see
 	ShaderCache.cpp, and the compiler only starts when a shader is new or has changed.
 
 	The files are in the "shaders" directory of the project, or of the engine if the project doesn't
@@ -104,7 +104,6 @@ struct shaderModel_t {
 	std::vector<shaderField_t>		fields;
 	int								constantBytes = 0;		// 0 if there are no constants
 	int								samplerSlot = 0;
-	bool							d3d12 = false;			// the slots are only for this graphics system
 	shaderFiles_t					files;					// also if there was an error
 	compiledShaders_t				shaders;				// those that were needed so far
 	std::vector<Slang::ComPtr<slang::IBlob>>	engineModules;	// that the session was made with
@@ -116,7 +115,6 @@ struct shaderModel_t {
 
 class idShaderCompiler {
 public:
-	void							Init( bool d3d12 );
 									// for example Compile( "surface", "SurfaceVertex", ... ) for shaders/surface.slang
 	bool							Compile( const char *module, const char *entryPoint, std::vector<uint8_t> &code, std::string &error );
 									// Reads shaders/materials/<name>.slang. Model has the files that were read even if it returns false
@@ -134,7 +132,6 @@ public:
 	static shaderFile_t				ReadShaderFile( const char *name, void **contents );
 									// true if one of them isn't what it was when it was read
 	static bool						HaveChanged( const shaderFiles_t &files );
-	bool							IsForD3D12() const { return d3d12; }
 	static std::string				GetVersion();
 									// how many shaders it had to compile since the program started
 	int								GetNumCompiled() const { return numCompiled; }
@@ -161,7 +158,6 @@ private:
 	std::map<std::string, Slang::ComPtr<slang::IBlob>>	compiledModules;	// what every material model imports
 	shaderFiles_t					moduleFiles;
 	int								numCompiled = 0;
-	bool							d3d12 = false;
 };
 
 #endif /* !__SHADERCOMPILER_H__ */

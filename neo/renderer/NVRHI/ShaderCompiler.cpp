@@ -106,17 +106,6 @@ static bool SetError( std::string &error, const std::string &what, slang::IBlob 
 
 /*
 ================
-idShaderCompiler::Init
-================
-*/
-void idShaderCompiler::Init( bool useD3D12 ) {
-	d3d12 = useD3D12;
-	ForgetFiles();
-	compiledModules.clear();
-}
-
-/*
-================
 idShaderCompiler::GetVersion
 ================
 */
@@ -176,8 +165,8 @@ bool idShaderCompiler::Start( std::string &error ) {
 	if ( SLANG_FAILED( createGlobalSession( &desc, global.writeRef() ) ) ) {
 		return SetError( error, "The shader compiler doesn't start", NULL );
 	}
-	// slang-glslang optimizes shaders for Vulkan, DXC makes the ones for DirectX 12
-	for ( const SlangPassThrough helper : { SLANG_PASS_THROUGH_GLSLANG, SLANG_PASS_THROUGH_SPIRV_OPT, SLANG_PASS_THROUGH_DXC } ) {
+	// slang-glslang optimizes the shaders
+	for ( const SlangPassThrough helper : { SLANG_PASS_THROUGH_GLSLANG, SLANG_PASS_THROUGH_SPIRV_OPT } ) {
 		global->setDownstreamCompilerPath( helper, libraryDirectory.c_str() );
 	}
 	return true;
@@ -290,8 +279,8 @@ bool idShaderCompiler::CreateSession( ComPtr<slang::ISession> &newSession, std::
 		return false;
 	}
 	slang::TargetDesc target;
-	target.format = d3d12 ? SLANG_DXIL : SLANG_SPIRV;
-	target.profile = global->findProfile( d3d12 ? "sm_6_2" : "spirv_1_5" );
+	target.format = SLANG_SPIRV;
+	target.profile = global->findProfile( "spirv_1_5" );
 
 	// otherwise every entry point is called "main" in Vulkan
 	slang::CompilerOptionEntry option;
@@ -512,7 +501,6 @@ bool idShaderCompiler::BuildModel( const char *name, shaderModel_t &model, std::
 
 	model = shaderModel_t();
 	model.name = name;
-	model.d3d12 = d3d12;
 
 	const bool hasModules = CompileEngineModules( error );
 	model.files = moduleFiles;
@@ -594,13 +582,12 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 	SlangReflectionVariableLayout *	sampler = reflection.spReflectionTypeLayout_GetFieldByIndex( parms, 1 );
 	SlangReflectionTypeLayout *		type = reflection.spReflectionVariableLayout_GetTypeLayout( own );
 	const auto GetOffset = reflection.spReflectionVariableLayout_GetOffset;
-	// DirectX counts textures and samplers separately, Vulkan counts everything together
-	const SlangParameterCategory textureSlots = d3d12 ? SLANG_PARAMETER_CATEGORY_SHADER_RESOURCE : SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT;
-	const SlangParameterCategory samplerSlots = d3d12 ? SLANG_PARAMETER_CATEGORY_SAMPLER_STATE : SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT;
+	// textures and samplers are counted together
+	const SlangParameterCategory slots = SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT;
 
 	model.isLit = reflection.spReflectionType_FindUserAttributeByName( reflection.spReflectionTypeLayout_GetType( type ), "Unlit" ) == NULL;
 	model.constantBytes = (int)( ( reflection.spReflectionTypeLayout_GetSize( parms, SLANG_PARAMETER_CATEGORY_UNIFORM ) + 15 ) & ~(size_t)15 );
-	model.samplerSlot = (int)( GetOffset( element, samplerSlots ) + GetOffset( sampler, samplerSlots ) );
+	model.samplerSlot = (int)( GetOffset( element, slots ) + GetOffset( sampler, slots ) );
 
 	std::string group;
 	for ( unsigned int i = 0; i < reflection.spReflectionTypeLayout_GetFieldCount( type ); i++ ) {
@@ -655,7 +642,7 @@ bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &
 				return SetError( error, field.name + " needs [ColorImage], [NormalImage] or [DataImage]", NULL );
 			}
 			field.type = SHADERFIELD_IMAGE;
-			field.slot = (int)( GetOffset( element, textureSlots ) + GetOffset( own, textureSlots ) + GetOffset( fieldLayout, textureSlots ) );
+			field.slot = (int)( GetOffset( element, slots ) + GetOffset( own, slots ) + GetOffset( fieldLayout, slots ) );
 			model.fields.push_back( field );
 			continue;
 		}

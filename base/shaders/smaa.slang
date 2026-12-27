@@ -38,13 +38,13 @@ import common;
 import surface;
 
 [[vk::binding( 0, 1 )]]
-Texture2D						image0 : register( t0, space1 );
+Texture2D						image0;
 [[vk::binding( 1, 1 )]]
-Texture2D						image1 : register( t1, space1 );
+Texture2D						image1;
 [[vk::binding( 2, 1 )]]
-Texture2D						image2 : register( t2, space1 );
+Texture2D						image2;
 [[vk::binding( 128, 1 )]]
-SamplerState					linearSampler : register( s0, space1 );
+SamplerState					linearSampler;
 
 // the size of a pixel, and the size of the image in pixels
 static float4					metrics;

@@ -42,8 +42,6 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 typedef struct viewportGraphics_s {
-	const char *			api;				// "vulkan" or "d3d12"
-	bool					software;			// Microsoft's software renderer for DirectX 12
 	bool					validation;			// report wrong use of the graphics system
 	const char *			vulkanLibrary;		// NULL for the system's
 	const char *			vulkanExtension;	// that the window system needs, or NULL
@@ -91,8 +89,6 @@ public:
 	virtual void			SetLight( float red, float green, float blue, float radius ) = 0;
 	virtual void			SetShadows( bool enable ) = 0;
 
-							// "Vulkan" or "DirectX 12"
-	virtual const char *	GetApi() const = 0;
 							// the graphics card
 	virtual const char *	GetRenderer() const = 0;
 };
