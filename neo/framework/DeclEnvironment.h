@@ -62,6 +62,8 @@ typedef struct environment_s {
 
 class idDeclEnvironment : public idDecl {
 public:
+	DECL_PROTOTYPE( "environment", "environments" )
+
 							idDeclEnvironment( void );
 
 	virtual size_t			Size( void ) const;

@@ -315,6 +315,8 @@ public:
 
 class idDeclModelDef : public idDecl {
 public:
+	DECL_PROTOTYPE( "model", "def" )
+
 								idDeclModelDef();
 								~idDeclModelDef();
 

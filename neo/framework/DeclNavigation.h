@@ -54,6 +54,8 @@ typedef struct navSettings_s {
 
 class idDeclNavigation : public idDecl {
 public:
+	DECL_PROTOTYPE( "navigation", "navigation" )
+
 							idDeclNavigation( void );
 
 	virtual size_t			Size( void ) const;

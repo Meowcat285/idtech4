@@ -100,8 +100,8 @@ void idUserInterfaceManagerLocal::EndLevelLoad() {
 
 			// use this to make sure no materials still reference this gui
 			bool remove = true;
-			for ( int j = 0; j < declManager->GetNumDecls( DECL_MATERIAL ); j++ ) {
-				const idMaterial *material = static_cast<const idMaterial *>(declManager->DeclByIndex( DECL_MATERIAL, j, false ));
+			for ( int j = 0; j < declManager->GetNumDecls( idMaterial::DeclType() ); j++ ) {
+				const idMaterial *material = static_cast<const idMaterial *>(declManager->DeclByIndex( idMaterial::DeclType(), j, false ));
 				if ( material->GlobalGui() == guis[i] ) {
 					remove = false;
 					break;

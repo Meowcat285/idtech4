@@ -67,30 +67,11 @@ class idFile;
 ===============================================================================
 */
 
-typedef enum {
-	DECL_TABLE				= 0,
-	DECL_MATERIAL,
-	DECL_SKIN,
-	DECL_SOUND,
-	DECL_ENTITYDEF,
-	DECL_MODELDEF,
-	DECL_FX,
-	DECL_PARTICLE,
-	DECL_AF,
-	DECL_MODELEXPORT,
-	DECL_MAPDEF,
-	DECL_NAVIGATION,
-	DECL_ENVIRONMENT,
-	DECL_DAMAGE,
+// The number of a decl type. The types get them in the order in which they are registered, which can be another one on
+// the next start or another computer. Files and network messages need the name of the type instead
+typedef int declType_t;
 
-	// new decl types can be added here
-
-	DECL_NUM_ENGINE_TYPES,
-
-	// the types that scripts declare come after these
-
-	DECL_MAX_TYPES			= 256
-} declType_t;
+const declType_t DECL_MAX_TYPES	= 256;		// also stands for no type
 
 typedef enum {
 	DS_UNPARSED,
@@ -295,9 +276,10 @@ public:
 	virtual void			BeginLevelLoad() = 0;
 	virtual void			EndLevelLoad() = 0;
 
-							// Registers a new decl type. The decls can be in .decl files in any folder. The editor
-							// suggests the given one for new files.
-	virtual void			RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" ) = 0;
+							// Registers a new decl type and returns its number, or DECL_MAX_TYPES if that isn't possible.
+							// Classes do that with DECL_DECLARATION. The decls can be in .decl files in any folder. The
+							// editor suggests the given one for new files.
+	virtual declType_t		RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls" ) = 0;
 
 							// Loads the decls that were skipped because their type is registered only now. After the
 							// last types of the game, allRegistered has to be true, so there are warnings about the others.
@@ -332,9 +314,6 @@ public:
 							// without causing it to parse the source and load media.
 	virtual const idDecl *	DeclByIndex( declType_t type, int index, bool forceParse = true ) = 0;
 
-							// List and print decls.
-	virtual void			ListType( const idCmdArgs &args, declType_t type ) = 0;
-	virtual void			PrintType( const idCmdArgs &args, declType_t type ) = 0;
 
 							// Creates a new default decl of the given type with the given name in
 							// the given file used by editors to create a new decls.
@@ -365,14 +344,71 @@ public:
 extern idDeclManager *		declManager;
 
 
-template< declType_t type >
-ID_INLINE void idListDecls_f( const idCmdArgs &args ) {
-	declManager->ListType( args, type );
+/*
+===============================================================================
+
+	A decl type is declared together with its class, and nowhere else.
+
+	DECL_PROTOTYPE goes into the definition of the class, with the name of the
+	type in the text of decls and the usual folder for new files. It adds
+	DeclType(), which returns the number of the type.
+
+	DECL_DECLARATION goes into the source file of the class and registers it.
+
+	Like with CVars, the engine and the game library each have their own list
+	of types, and idDeclTypeInfo::staticTypes has to be defined in both.
+
+===============================================================================
+*/
+
+class idDeclTypeInfo {
+public:
+							idDeclTypeInfo( const char *typeName, const char *folder, idDecl *(*allocator)( void ) );
+
+							// Registers all types of the engine or of the game library
+	static void				RegisterStaticTypes( void );
+
+private:
+	const char *			typeName;
+	const char *			folder;
+	idDecl *				(*allocator)( void );
+	idDeclTypeInfo *		next;
+
+	static idDeclTypeInfo *	staticTypes;
+};
+
+#define DECL_PROTOTYPE( typeName, folder )															\
+	static const char *		DeclTypeName( void ) { return typeName; }								\
+	static const char *		DeclFolder( void ) { return folder; }									\
+	static declType_t		DeclType( void ) {														\
+								static declType_t type = DECL_MAX_TYPES;							\
+								if ( type == DECL_MAX_TYPES ) {										\
+									type = declManager->GetDeclTypeFromName( typeName );			\
+								}																	\
+								return type;														\
+							}
+
+#define DECL_DECLARATION( nameofclass )																\
+	static idDeclTypeInfo nameofclass##_TypeInfo( nameofclass::DeclTypeName(), nameofclass::DeclFolder(), idDeclAllocator<nameofclass> )
+
+ID_INLINE idDeclTypeInfo::idDeclTypeInfo( const char *typeName, const char *folder, idDecl *(*allocator)( void ) ) {
+	idDeclTypeInfo **insert;
+
+	this->typeName = typeName;
+	this->folder = folder;
+	this->allocator = allocator;
+
+	// the order of the source files is up to the linker
+	for ( insert = &staticTypes; *insert && idStr::Icmp( ( *insert )->typeName, typeName ) < 0; insert = &( *insert )->next ) {
+	}
+	next = *insert;
+	*insert = this;
 }
 
-template< declType_t type >
-ID_INLINE void idPrintDecls_f( const idCmdArgs &args ) {
-	declManager->PrintType( args, type );
+ID_INLINE void idDeclTypeInfo::RegisterStaticTypes( void ) {
+	for ( const idDeclTypeInfo *info = staticTypes; info; info = info->next ) {
+		declManager->RegisterDeclType( info->typeName, info->allocator, info->folder );
+	}
 }
 
 #endif /* !__DECLMANAGER_H__ */

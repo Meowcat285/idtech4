@@ -1053,7 +1053,7 @@ void idAFEntity_Gibbable::InitSkeletonModel( void ) {
 
 	modelDef = NULL;
 	if ( modelName[0] != '\0' ) {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelName, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelName, false ) );
 		if ( modelDef ) {
 			skeletonModel = modelDef->ModelHandle();
 		} else {
@@ -1735,7 +1735,7 @@ void idAFEntity_Vehicle::Spawn( void ) {
 
 	const char *smokeName = spawnArgs.GetString( "smoke_vehicle_dust" );
 	if ( *smokeName != '\0' ) {
-		dustSmoke = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		dustSmoke = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 	}
 
 	AddSuspensions();
@@ -2196,7 +2196,7 @@ void idAFEntity_SteamPipe::InitSteamRenderEntity( void ) {
 	temp = spawnArgs.GetString ( "model_steam" );
 	if ( *temp != '\0' ) {
 		if ( !strstr( temp, "." ) ) {
-			modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, temp, false ) );
+			modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), temp, false ) );
 			if ( modelDef ) {
 				steamRenderEntity.hModel = modelDef->ModelHandle();
 			}
@@ -2388,7 +2388,7 @@ bool idGameEdit::AF_SpawnEntity( const char *fileName ) {
 		return false;
 	}
 
-	af = static_cast<const idDeclAF *>( declManager->FindType( DECL_AF, fileName ) );
+	af = static_cast<const idDeclAF *>( declManager->FindType( idDeclAF::DeclType(), fileName ) );
 	if ( !af ) {
 		return false;
 	}
@@ -2524,14 +2524,14 @@ idRenderModel *idGameEdit::AF_CreateMesh( const idDict &args, idVec3 &meshOrigin
 
 	// get the articulated figure
 	afName = GetArgString( args, defArgs, "articulatedFigure" );
-	af = static_cast<const idDeclAF *>( declManager->FindType( DECL_AF, afName ) );
+	af = static_cast<const idDeclAF *>( declManager->FindType( idDeclAF::DeclType(), afName ) );
 	if ( !af ) {
 		return NULL;
 	}
 
 	// get the md5 model
 	modelName = GetArgString( args, defArgs, "model" );
-	modelDef = static_cast< const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelName, false ) );
+	modelDef = static_cast< const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelName, false ) );
 	if ( !modelDef ) {
 		return NULL;
 	}

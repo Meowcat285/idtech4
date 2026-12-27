@@ -255,7 +255,7 @@ idNavMeshLocal::Init
 ================
 */
 bool idNavMeshLocal::Init( const idMapFile *mapFile, const char *_type, bool force ) {
-	const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->FindType( DECL_NAVIGATION, _type, false ) );
+	const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->FindType( idDeclNavigation::DeclType(), _type, false ) );
 	navMeshData_t data;
 
 	Shutdown();
@@ -883,8 +883,8 @@ bool idNavMeshManagerLocal::CompileLevel( const idMapFile *mapFile, bool force )
 	bool succeeded = true;
 	bool loaded = false;
 
-	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
-		const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->DeclByIndex( DECL_NAVIGATION, i ) );
+	for ( int i = 0; i < declManager->GetNumDecls( idDeclNavigation::DeclType() ); i++ ) {
+		const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->DeclByIndex( idDeclNavigation::DeclType(), i ) );
 		const char *type = decl->GetName();
 		const idStr fileName = GetFileName( mapFile, type );
 		const navSettings_t &settings = decl->GetSettings();

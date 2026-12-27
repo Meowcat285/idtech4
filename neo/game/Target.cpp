@@ -686,7 +686,7 @@ void idTarget_SetModel::Spawn( void ) {
 	const char *model;
 
 	model = spawnArgs.GetString( "newmodel" );
-	if ( declManager->FindType( DECL_MODELDEF, model, false ) == NULL ) {
+	if ( declManager->FindType( idDeclModelDef::DeclType(), model, false ) == NULL ) {
 		// precache the render model
 		renderModelManager->FindModel( model );
 		// precache .cm files only

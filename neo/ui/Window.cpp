@@ -2746,7 +2746,7 @@ intptr_t idWindow::ParseTerm( idParser *src,	idWinVar *var, intptr_t component )
 	}
 
 	// see if it is a table name
-	const idDeclTable *table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, token.c_str(), false ) );
+	const idDeclTable *table = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), token.c_str(), false ) );
 	if ( table ) {
 		a = table->Index();
 		// parse a table expression
@@ -2957,7 +2957,7 @@ void idWindow::EvaluateRegisters(float *registers) {
 			break;
 		case WOP_TYPE_TABLE:
 			{
-				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
+				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( idDeclTable::DeclType(), op->a ) );
 				registers[op->c] = table->TableLookup( registers[op->b] );
 			}
 			break;

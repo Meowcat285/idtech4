@@ -128,7 +128,7 @@ public:
 	static void			ArgCompletion_Integer( const idCmdArgs &args, void(*callback)( const char *s ) );
 	template<const char **strings>
 	static void			ArgCompletion_String( const idCmdArgs &args, void(*callback)( const char *s ) );
-	template<int type>
+	template<class type>
 	static void			ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) );
 	static void			ArgCompletion_FileName( const idCmdArgs &args, void(*callback)( const char *s ) );
 	static void			ArgCompletion_MapName( const idCmdArgs &args, void(*callback)( const char *s ) );
@@ -161,8 +161,8 @@ template<const char **strings> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::Ar
 	}
 }
 
-template<int type> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) ) {
-	cmdSystem->ArgCompletion_DeclName( args, callback, type );
+template<class type> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) ) {
+	cmdSystem->ArgCompletion_DeclName( args, callback, type::DeclType() );
 }
 
 ID_INLINE void idCmdSystem::ArgCompletion_FileName( const idCmdArgs &args, void(*callback)( const char *s ) ) {

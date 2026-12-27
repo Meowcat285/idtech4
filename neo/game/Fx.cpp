@@ -172,7 +172,7 @@ void idEntityFx::Setup( const char *fx ) {
 	systemName = fx;
 	started = 0;
 
-	fxEffect = static_cast<const idDeclFX *>( declManager->FindType( DECL_FX, systemName.c_str() ) );
+	fxEffect = static_cast<const idDeclFX *>( declManager->FindType( idDeclFX::DeclType(), systemName.c_str() ) );
 
 	if ( fxEffect ) {
 		idFXLocalAction localAction;
@@ -729,7 +729,7 @@ idEntityFx::WriteToSnapshot
 void idEntityFx::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	GetPhysics()->WriteToSnapshot( msg );
 	WriteBindToSnapshot( msg );
-	msg.WriteInt( ( fxEffect != NULL ) ? gameLocal.ServerRemapDecl( -1, DECL_FX, fxEffect->Index() ) : -1 );
+	msg.WriteInt( ( fxEffect != NULL ) ? gameLocal.ServerRemapDecl( -1, idDeclFX::DeclType(), fxEffect->Index() ) : -1 );
 	msg.WriteInt( started );
 }
 
@@ -743,7 +743,7 @@ void idEntityFx::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 	GetPhysics()->ReadFromSnapshot( msg );
 	ReadBindFromSnapshot( msg );
-	fx_index = gameLocal.ClientRemapDecl( DECL_FX, msg.ReadInt() );
+	fx_index = gameLocal.ClientRemapDecl( idDeclFX::DeclType(), msg.ReadInt() );
 	start_time = msg.ReadInt();
 
 	if ( fx_index != -1 && start_time > 0 && !fxEffect && started < 0 ) {
@@ -753,7 +753,7 @@ void idEntityFx::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 			started = 0;
 			return;
 		}
-		const idDeclFX *fx = static_cast<const idDeclFX *>( declManager->DeclByIndex( DECL_FX, fx_index ) );
+		const idDeclFX *fx = static_cast<const idDeclFX *>( declManager->DeclByIndex( idDeclFX::DeclType(), fx_index ) );
 		if ( !fx ) {
 			gameLocal.Error( "FX at index %d not found", fx_index );
 		}

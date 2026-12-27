@@ -33,11 +33,42 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
   and variables can be used in scripts too, see [below](#functions-types-and-values-for-scripts).
 - **Keys:** `FIELD_TABLE` describes the keys that the entity definition and the map can set, for editors and `listFields`.
 - **Commands and CVars:** a static `idCVar` works in any file.
+- **Decl types:** a class that inherits from `idDecl`, see [below](#decl-types).
 
 `Save` and `Restore` have to handle every variable that should survive in a savegame. Scripts don't need that.
 
 The files of the framework belong to the engine. If a project needs a change in one, inherit from the class or change the
 engine itself.
+
+## Decl types
+
+A [decl](./Decls.md) type is declared in its class, and no other file has to know about it:
+
+```
+// in the header
+class idDeclWeapon : public idDecl {
+public:
+	DECL_PROTOTYPE( "weapon", "decls/weapons" )
+
+	virtual size_t		Size( void ) const;
+	virtual const char *DefaultDefinition( void ) const;
+	virtual bool		Parse( const char *text, const int textLength );
+	virtual void		FreeData( void );
+};
+
+// in the source file
+DECL_DECLARATION( idDeclWeapon );
+```
+
+The first name is the type in the text of the decls, and the second one is the folder that the editor suggests for new
+files. `DeclType()` returns the number of the type:
+
+```
+const idDeclWeapon *weapon = static_cast<const idDeclWeapon *>( declManager->FindType( idDeclWeapon::DeclType(), "rocketlauncher" ) );
+```
+
+The numbers are given out when the engine starts, and can be different the next time or on another computer. Files and
+network messages need the name of the type instead, which `declManager->GetDeclNameFromType` returns.
 
 ## Functions, types and values for scripts
 

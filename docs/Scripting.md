@@ -516,7 +516,7 @@ votes to kick a player. The class of the map inherits from `MultiplayerMap` and 
 class ArenaMap : MultiplayerMap {
 	void PlayerKilled( idEntity@ player, idEntity@ attacker ) {
 		MultiplayerMap::PlayerKilled( player, attacker );
-		StartSound( "snd_killed", SND_CHANNEL_ANY, true );
+		StartSound( "snd_killed", SND_CHANNEL_ANY, 1 );
 	}
 	bool CanJoinTeam( idPlayer@ player, int team ) {
 		return team != player.GetTeam();

@@ -41,6 +41,8 @@ FIELD_TABLE( idDeclNavigation )
 	FIELD(			"tileSize",			FIELD_FLOAT,	"512",			"length of the square tiles that the mesh is made of" )
 END_FIELD_TABLE
 
+DECL_DECLARATION( idDeclNavigation );
+
 /*
 ================
 idDeclNavigation::idDeclNavigation

@@ -61,6 +61,8 @@ FIELD_TABLE( idSoundShader )
 	FIELD(			"mask_lfe",			FIELD_BOOL,		"0",	"play from the subwoofer" )
 END_FIELD_TABLE
 
+DECL_DECLARATION( idSoundShader );
+
 /*
 ===============
 idSoundShader::Init

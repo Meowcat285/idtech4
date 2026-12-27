@@ -3343,7 +3343,7 @@ void idPlayer::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	msg.WriteDeltaFloat( 0.0f, deltaViewAngles[2] );
 	msg.WriteShort( health );
 	msg.WriteShort( team );
-	msg.WriteBits( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, lastDamageDef ), gameLocal.damageBits );
+	msg.WriteBits( gameLocal.ServerRemapDecl( -1, idDeclDamage::DeclType(), lastDamageDef ), gameLocal.damageBits );
 	msg.WriteDir( lastDamageDir, 9 );
 	msg.WriteShort( lastDamageLocation );
 	msg.WriteBits( isLagged, 1 );
@@ -3370,7 +3370,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	deltaViewAngles[2] = msg.ReadDeltaFloat( 0.0f );
 	health = msg.ReadShort();
 	team = msg.ReadShort();
-	lastDamageDef = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadBits( gameLocal.damageBits ) );
+	lastDamageDef = gameLocal.ClientRemapDecl( idDeclDamage::DeclType(), msg.ReadBits( gameLocal.damageBits ) );
 	lastDamageDir = msg.ReadDir( 9 );
 	lastDamageLocation = msg.ReadShort();
 	isLagged = msg.ReadBits( 1 ) != 0;
@@ -3401,7 +3401,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		lastDmgTime = gameLocal.time;
 		if ( !stateHitch ) {
 			// damage feedback
-			const idDeclDamage *def = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, lastDamageDef ) );
+			const idDeclDamage *def = static_cast<const idDeclDamage *>( declManager->DeclByIndex( idDeclDamage::DeclType(), lastDamageDef ) );
 			if ( def ) {
 				playerView.DamageImpulse( lastDamageDir * viewAxis.Transpose(), def );
 				AI_PAIN = Pain( NULL, NULL, oldHealth - health, lastDamageDir, lastDamageLocation );

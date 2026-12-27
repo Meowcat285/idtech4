@@ -111,7 +111,7 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 	server.ping = Sys_Milliseconds() - searches[ i ].startTime;
 
 	const char *si_map = server.serverInfo.GetString( "si_map" );
-	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_MAPDEF, si_map, false ) );
+	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( declManager->FindType( idDeclMapDef::DeclType(), si_map, false ) );
 	server.serverInfo.Set( "si_mapName", mapDef ? common->GetLanguageDict()->GetString( mapDef->dict.GetString( "name", si_map ) ) : si_map );
 
 	for ( i = 0; i < Num(); i++ ) {
