@@ -90,6 +90,9 @@ public:
 
 	void						MakeDefaultModel();
 
+								// what the model can hide, NULL if that is nothing
+	const class idOccluderMesh *Occluders( void );
+
 	bool						LoadASE( const char *fileName );
 	bool						LoadGLTF( const char *fileName );
 	bool						LoadFLT( const char *fileName );
@@ -109,11 +112,15 @@ public:
 	int							overlaysAdded;
 
 protected:
+	void						FreeOccluders( void );
+
 	int							lastModifiedFrame;
 	int							lastArchivedFrame;
 
 	idStr						name;
 	srfTriangles_t *			shadowHull;
+	class idOccluderMesh *		occluders;
+	bool						occludersCreated;
 	bool						isStaticWorldModel;
 	bool						defaulted;
 	bool						purged;					// eventually we will have dynamic reloading

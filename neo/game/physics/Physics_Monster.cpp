@@ -70,6 +70,7 @@ void idPhysics_Monster::CheckGround( monsterPState_t &state ) {
 
 	const bool wasOnGround = state.onGround;
 	state.onGround = true;
+	groundNormal = groundTrace.c.normal;
 
 	// let the entity know about the collision
 	self->Collide( groundTrace, state.velocity );
@@ -88,6 +89,94 @@ void idPhysics_Monster::CheckGround( monsterPState_t &state ) {
 
 /*
 =====================
+idPhysics_Monster::JoltMove
+
+  returns false if the original code has to do it
+=====================
+*/
+bool idPhysics_Monster::JoltMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta, bool step, monsterMoveResult_t &result ) {
+	int i, j, numWalls;
+	bool actor;
+	characterMove_t parms;
+	physicsCharacterMove_t move;
+
+	if ( gravityNormal == vec3_zero ) {
+		step = false;
+	}
+
+	parms.self = self;
+	parms.clipModel = clipModel;
+	parms.clipMask = clipMask;
+	parms.origin = start;
+	parms.seconds = MS2SEC( gameLocal.msec );
+	parms.velocity = delta / parms.seconds;
+	if ( step && current.onGround ) {
+		// follow the slope, without getting slower
+		parms.velocity += ( ( parms.velocity * groundNormal ) / ( gravityNormal * groundNormal ) ) * -gravityNormal;
+	}
+	parms.gravityNormal = gravityNormal;
+	parms.stepUp = step ? maxStepHeight : 0.0f;
+	parms.stepDown = step ? maxStepHeight : 0.0f;
+	parms.minFloorCosine = minFloorCosine;
+	if ( !gameLocal.characterMovement.Move( parms, move ) ) {
+		return false;
+	}
+
+	actor = false;
+	for ( i = 0; i < move.numHits; i++ ) {
+		idEntity *ent = gameLocal.entities[ move.hits[i].entityNum ];
+		if ( ent && ent->IsType( idActor::Type ) && move.hits[i].normal * delta < 0.0f ) {
+			actor = true;
+		}
+	}
+	if ( actor && move.steppedUp ) {
+		// don't climb on others
+		parms.origin = start;
+		parms.stepUp = 0.0f;
+		gameLocal.characterMovement.Move( parms, move );
+	}
+
+	// what is in the way. while walking that's never the floor
+	blockingEntity = NULL;
+	numWalls = 0;
+	for ( i = j = 0; i < move.numHits; i++ ) {
+		const contactInfo_t hit = move.hits[i];
+		const bool floor = step && ( hit.normal * -gravityNormal ) >= minFloorCosine;
+
+		if ( move.steppedUp && !floor ) {
+			continue;			// the side of the step
+		}
+		if ( floor ) {
+			continue;			// velocities of walking monsters are horizontal, or they would take off on ramps
+		}
+		if ( hit.normal * delta < 0.0f ) {
+			idEntity *ent = gameLocal.entities[ hit.entityNum ];
+			if ( blockingEntity == NULL || !blockingEntity->IsType( idActor::Type ) ) {
+				blockingEntity = ent;
+			}
+			numWalls++;
+		}
+		move.hits[j++] = hit;
+	}
+	move.numHits = j;
+
+	if ( numWalls == 0 ) {
+		result = ( move.steppedUp || move.steppedDown ) ? MM_STEPPED : MM_OK;
+	} else if ( step && blockingEntity && blockingEntity->IsType( idActor::Type ) ) {
+		result = MM_BLOCKED;
+	} else if ( numWalls > 1 && ( parms.origin - start ).LengthSqr() < Square( 0.01f ) * delta.LengthSqr() ) {
+		result = MM_BLOCKED;	// in a corner
+	} else {
+		result = MM_SLIDING;
+	}
+
+	idCharacterMovement::ClipVelocity( velocity, move );
+	start = parms.origin;
+	return true;
+}
+
+/*
+=====================
 idPhysics_Monster::SlideMove
 =====================
 */
@@ -95,6 +184,11 @@ monsterMoveResult_t idPhysics_Monster::SlideMove( idVec3 &start, idVec3 &velocit
 	int i;
 	trace_t tr;
 	idVec3 move;
+	monsterMoveResult_t result;
+
+	if ( JoltMove( start, velocity, delta, false, result ) ) {
+		return result;
+	}
 
 	blockingEntity = NULL;
 	move = delta;
@@ -139,6 +233,10 @@ monsterMoveResult_t idPhysics_Monster::StepMove( idVec3 &start, idVec3 &velocity
 
 	if ( delta == vec3_origin ) {
 		return MM_OK;
+	}
+
+	if ( JoltMove( start, velocity, delta, true, result1 ) ) {
+		return result1;
 	}
 
 	// try to move without stepping up
@@ -289,6 +387,7 @@ idPhysics_Monster::idPhysics_Monster( void ) {
 	useVelocityMove = false;
 	noImpact = false;
 	blockingEntity = NULL;
+	groundNormal.Zero();
 }
 
 /*

@@ -114,6 +114,7 @@ void idMaterial::CommonInit() {
 	spectrum = 0;
 	polygonOffset = 0;
 	suppressInSubview = false;
+	hasConditions = false;
 	refCount = 0;
 	portalSky = false;
 
@@ -1328,6 +1329,7 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 
 		if ( !token.Icmp( "if" ) ) {
 			ss->conditionRegister = ParseExpression( src );
+			hasConditions = true;
 			continue;
 		}
 		common->Warning( "unknown token '%s' in material '%s'", token.c_str(), GetName() );

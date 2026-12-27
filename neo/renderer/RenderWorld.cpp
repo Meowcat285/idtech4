@@ -499,9 +499,7 @@ idRenderWorldLocal::ProjectDecalOntoWorld
 ================
 */
 void idRenderWorldLocal::ProjectDecalOntoWorld( const idFixedWinding &winding, const idVec3 &projectionOrigin, const bool parallel, const float fadeDepth, const idMaterial *material, const int startTime ) {
-	int i, areas[10], numAreas;
-	const areaReference_t *ref;
-	const portalArea_t *area;
+	idList<int> entities;
 	const idRenderModel *model;
 	idRenderEntityLocal *def;
 	decalProjectionInfo_t info, localInfo;
@@ -510,45 +508,37 @@ void idRenderWorldLocal::ProjectDecalOntoWorld( const idFixedWinding &winding, c
 		return;
 	}
 
-	// get the world areas touched by the projection volume
-	numAreas = BoundsInAreas( info.projectionBounds, areas, 10 );
+	// check all models that are touched by the projection volume
+	entityTree.FindInBounds( info.projectionBounds, entities );
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		def = entityDefs[ entities[i] ];
 
-	// check all areas for models
-	for ( i = 0; i < numAreas; i++ ) {
-
-		area = &portalAreas[ areas[i] ];
-
-		// check all models in this area
-		for ( ref = area->entityRefs.areaNext; ref != &area->entityRefs; ref = ref->areaNext ) {
-			def = ref->entity;
-
-			// completely ignore any dynamic or callback models
-			model = def->parms.hModel;
-			if ( model == NULL || model->IsDynamicModel() != DM_STATIC || def->parms.callback ) {
-				continue;
-			}
-
-			if ( def->parms.customShader != NULL && !def->parms.customShader->AllowOverlays() ) {
-				continue;
-			}
-
-			idBounds bounds;
-			bounds.FromTransformedBounds( model->Bounds( &def->parms ), def->parms.origin, def->parms.axis );
-
-			// if the model bounds do not overlap with the projection bounds
-			if ( !info.projectionBounds.IntersectsBounds( bounds ) ) {
-				continue;
-			}
-
-			// transform the bounding planes, fade planes and texture axis into local space
-			idRenderModelDecal::GlobalProjectionInfoToLocal( localInfo, info, def->parms.origin, def->parms.axis );
-			localInfo.force = ( def->parms.customShader != NULL );
-
-			if ( !def->decals ) {
-				def->decals = idRenderModelDecal::Alloc();
-			}
-			def->decals->CreateDecal( model, localInfo );
+		// completely ignore any dynamic or callback models
+		model = def->parms.hModel;
+		if ( model == NULL || model->IsDynamicModel() != DM_STATIC || def->parms.callback ) {
+			continue;
 		}
+
+		if ( def->parms.customShader != NULL && !def->parms.customShader->AllowOverlays() ) {
+			continue;
+		}
+
+		idBounds bounds;
+		bounds.FromTransformedBounds( model->Bounds( &def->parms ), def->parms.origin, def->parms.axis );
+
+		// if the model bounds do not overlap with the projection bounds
+		if ( !info.projectionBounds.IntersectsBounds( bounds ) ) {
+			continue;
+		}
+
+		// transform the bounding planes, fade planes and texture axis into local space
+		idRenderModelDecal::GlobalProjectionInfoToLocal( localInfo, info, def->parms.origin, def->parms.axis );
+		localInfo.force = ( def->parms.customShader != NULL );
+
+		if ( !def->decals ) {
+			def->decals = idRenderModelDecal::Alloc();
+		}
+		def->decals->CreateDecal( model, localInfo );
 	}
 }
 
@@ -1166,13 +1156,11 @@ idRenderWorldLocal::Trace
 ===================
 */
 bool idRenderWorldLocal::Trace( modelTrace_t &trace, const idVec3 &start, const idVec3 &end, const float radius, bool skipDynamic ) const {
-	areaReference_t * ref;
 	idRenderEntityLocal *def;
-	portalArea_t * area;
 	idRenderModel * model;
 	srfTriangles_t * tri;
 	localTrace_t localTrace;
-	int areas[128], numAreas, i, j;
+	idList<int> entities;
 	idBounds traceBounds, bounds;
 	float modelMatrix[16];
 	idVec3 localStart, localEnd;
@@ -1186,82 +1174,74 @@ bool idRenderWorldLocal::Trace( modelTrace_t &trace, const idVec3 &start, const 
 	traceBounds.AddPoint( start );
 	traceBounds.AddPoint( end );
 
-	// get the world areas the trace is in
-	numAreas = BoundsInAreas( traceBounds, areas, 128 );
+	// check all models near the trace
+	entityTree.FindInBounds( traceBounds, entities );
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		def = entityDefs[ entities[i] ];
 
-	// check all areas for models
-	for ( i = 0; i < numAreas; i++ ) {
+		model = def->parms.hModel;
+		if ( !model ) {
+			continue;
+		}
 
-		area = &portalAreas[ areas[i] ];
-
-		// check all models in this area
-		for ( ref = area->entityRefs.areaNext; ref != &area->entityRefs; ref = ref->areaNext ) {
-			def = ref->entity;
-
-			model = def->parms.hModel;
-			if ( !model ) {
+		if ( model->IsDynamicModel() != DM_STATIC ) {
+			if ( skipDynamic ) {
 				continue;
 			}
 
-			if ( model->IsDynamicModel() != DM_STATIC ) {
-				if ( skipDynamic ) {
-					continue;
-				}
 
+			model = R_EntityDefDynamicModel( def );
+			if ( !model ) {
+				continue;	// can happen with particle systems, which don't instantiate without a valid view
+			}
+		}
 
-				model = R_EntityDefDynamicModel( def );
-				if ( !model ) {
-					continue;	// can happen with particle systems, which don't instantiate without a valid view
-				}
+		bounds.FromTransformedBounds( model->Bounds( &def->parms ), def->parms.origin, def->parms.axis );
+
+		// if the model bounds do not overlap with the trace bounds
+		if ( !traceBounds.IntersectsBounds( bounds ) || !bounds.LineIntersection( start, trace.point ) ) {
+			continue;
+		}
+
+		// check all model surfaces
+		for ( int j = 0; j < model->NumSurfaces(); j++ ) {
+			const modelSurface_t *surf = model->Surface( j );
+
+			shader = R_RemapShaderBySkin( surf->shader, def->parms.customSkin, def->parms.customShader );
+
+			// if no geometry or no shader
+			if ( !surf->geometry || !shader ) {
+				continue;
 			}
 
-			bounds.FromTransformedBounds( model->Bounds( &def->parms ), def->parms.origin, def->parms.axis );
 
-			// if the model bounds do not overlap with the trace bounds
+			tri = surf->geometry;
+
+			bounds.FromTransformedBounds( tri->bounds, def->parms.origin, def->parms.axis );
+
+			// if triangle bounds do not overlap with the trace bounds
 			if ( !traceBounds.IntersectsBounds( bounds ) || !bounds.LineIntersection( start, trace.point ) ) {
 				continue;
 			}
 
-			// check all model surfaces
-			for ( j = 0; j < model->NumSurfaces(); j++ ) {
-				const modelSurface_t *surf = model->Surface( j );
+			// transform the points into local space
+			R_AxisToModelMatrix( def->parms.axis, def->parms.origin, modelMatrix );
+			R_GlobalPointToLocal( modelMatrix, start, localStart );
+			R_GlobalPointToLocal( modelMatrix, end, localEnd );
 
-				shader = R_RemapShaderBySkin( surf->shader, def->parms.customSkin, def->parms.customShader );
+			localTrace = R_LocalTrace( localStart, localEnd, radius, surf->geometry );
 
-				// if no geometry or no shader
-				if ( !surf->geometry || !shader ) {
-					continue;
-				}
+			if ( localTrace.fraction < trace.fraction ) {
+				trace.fraction = localTrace.fraction;
+				R_LocalPointToGlobal( modelMatrix, localTrace.point, trace.point );
+				trace.normal = localTrace.normal * def->parms.axis;
+				trace.material = shader;
+				trace.entity = &def->parms;
+				trace.jointNumber = model->NearestJoint( j, localTrace.indexes[0], localTrace.indexes[1], localTrace.indexes[2] );
 
-
-				tri = surf->geometry;
-
-				bounds.FromTransformedBounds( tri->bounds, def->parms.origin, def->parms.axis );
-
-				// if triangle bounds do not overlap with the trace bounds
-				if ( !traceBounds.IntersectsBounds( bounds ) || !bounds.LineIntersection( start, trace.point ) ) {
-					continue;
-				}
-
-				// transform the points into local space
-				R_AxisToModelMatrix( def->parms.axis, def->parms.origin, modelMatrix );
-				R_GlobalPointToLocal( modelMatrix, start, localStart );
-				R_GlobalPointToLocal( modelMatrix, end, localEnd );
-
-				localTrace = R_LocalTrace( localStart, localEnd, radius, surf->geometry );
-
-				if ( localTrace.fraction < trace.fraction ) {
-					trace.fraction = localTrace.fraction;
-					R_LocalPointToGlobal( modelMatrix, localTrace.point, trace.point );
-					trace.normal = localTrace.normal * def->parms.axis;
-					trace.material = shader;
-					trace.entity = &def->parms;
-					trace.jointNumber = model->NearestJoint( j, localTrace.indexes[0], localTrace.indexes[1], localTrace.indexes[2] );
-
-					traceBounds.Clear();
-					traceBounds.AddPoint( start );
-					traceBounds.AddPoint( start + trace.fraction * (end - start) );
-				}
+				traceBounds.Clear();
+				traceBounds.AddPoint( start );
+				traceBounds.AddPoint( start + trace.fraction * (end - start) );
 			}
 		}
 	}

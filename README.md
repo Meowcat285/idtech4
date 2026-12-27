@@ -97,6 +97,7 @@ More options:
 - `--debug` builds without optimizations and with assertions
 - `--dedicated` also builds the dedicated server
 - `-D OPTION=VALUE` sets an option of CMake, for example `-D HARDLINK_GAME=ON`
+- `-D WARNINGS_AS_ERRORS=ON` stops the build at compiler warnings, like the checks on GitHub do
 - arguments after `--` go to the engine: `./build.py run samples/relay -- +set r_fullscreen 0`
 - `./build.py clean` deletes the builds of the game, the editor and the renderer test, with `--debug` the ones for debugging
 - `./build.py --help` lists everything

@@ -47,6 +47,7 @@ idRenderEntityLocal::idRenderEntityLocal() {
 	visibleCount			= 0;
 	decals					= NULL;
 	overlay					= NULL;
+	treeHandle				= -1;
 	entityRefs				= NULL;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
@@ -97,6 +98,7 @@ idRenderLightLocal::idRenderLightLocal() {
 	numShadowFrustums		= 0;
 	viewCount				= 0;
 	viewLight				= NULL;
+	treeHandle				= -1;
 	references				= NULL;
 	foggedPortals			= NULL;
 	firstInteraction		= NULL;

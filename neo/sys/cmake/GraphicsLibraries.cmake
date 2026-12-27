@@ -9,6 +9,7 @@
 # tools/rendertest uses it, too.
 
 include("${CMAKE_CURRENT_LIST_DIR}/Downloads.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/WarningsAsErrors.cmake")
 
 # Vulkan, only the headers: the program loads the library when it starts.
 # Before Qt, which would otherwise look for other ones
@@ -113,3 +114,4 @@ if(MSVC)
 else()
 	target_compile_options(graphicsdevice PRIVATE -Wall)
 endif()
+target_compile_options(graphicsdevice PRIVATE ${warnings_as_errors})

@@ -836,6 +836,23 @@ int Jolt_Contacts( contactInfo_t *contacts, const int maxContacts, const idVec3 
 		used.push_back( towards <= PARALLEL_EPSILON || p.separation > CM_CLIP_EPSILON + STOP_EPSILON + depth * towards );
 	}
 
+	// The edges between the triangles of a flat surface are sometimes found with a normal that points to the side.
+	// That would push things away from edges which nobody can see
+	for ( i = 0; i < collector.points.size(); i++ ) {
+		const nearPoint_t &edge = collector.points[i];
+		if ( used[i] || edge.normal * edge.surface.normal > 0.999f ) {
+			continue;
+		}
+		for ( j = 0; j < collector.points.size(); j++ ) {
+			const nearPoint_t &flat = collector.points[j];
+			if ( !used[j] && flat.normal * flat.surface.normal > 0.999f && flat.normal * edge.surface.normal > 0.999f &&
+					idMath::Fabs( ( edge.point - flat.point ) * flat.normal ) < 0.1f ) {
+				used[i] = true;
+				break;
+			}
+		}
+	}
+
 	for ( i = 0; i < collector.points.size() && num < maxContacts; i++ ) {
 		if ( used[i] ) {
 			continue;
