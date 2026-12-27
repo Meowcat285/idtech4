@@ -37,6 +37,7 @@
 	"#str_06734"	"The address %s couldn't be found."
 	"#str_06735"	"Can't connect"
 	"#str_06749"	"Connecting to %s"
+	"#str_06750"	"The server doesn't answer."
 	"#str_07018"	"Tab"
 	"#str_07019"	"Enter"
 	"#str_07020"	"Escape"

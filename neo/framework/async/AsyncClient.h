@@ -31,9 +31,11 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/async/MsgChannel.h"
 #include "framework/async/ServerScan.h"
+#include "framework/async/NetworkSystem.h"
 #include "framework/UsercmdGen.h"
 #include "framework/FileSystem.h"
 #include "framework/Session.h"
+#include "ui/UserInterface.h"
 
 /*
 ===============================================================================
@@ -68,6 +70,10 @@ public:
 	void				ClearServers( void );
 
 	bool				IsActive( void ) const { return active; }
+	bool				IsConnecting( void ) const { return clientState == CS_CONNECTING; }
+	connectionError_t	GetConnectionError( void ) const { return connectionError; }
+	const char *		GetConnectionErrorText( void ) const { return connectionErrorText; }
+	void				SetConnectionError( connectionError_t error, const char *text );
 	int					GetLocalClientNum( void ) const { return clientNum; }
 	int					GetPrediction( void ) const;
 	int					GetTimeSinceLastPacket( void ) const;
@@ -98,6 +104,9 @@ private:
 
 	idMsgChannel		channel;					// message channel to server
 	int					lastConnectTime;			// last time it tried to connect
+	int					lastAnswerTime;				// last time the server refused a connection, or when the first one started
+	connectionError_t	connectionError;			// stays after the connection has ended
+	idStr				connectionErrorText;
 	bool				connectSent;				// CLIENT_RELIABLE_MESSAGE_CONNECT was sent
 	int					lastPacketTime;				// last time a packet was received from the server
 	int					lastSnapshotTime;			// last time a snapshot was received
@@ -132,7 +141,7 @@ private:
 	void				ProcessInfoMessages( void );
 	void				ProcessInfoResponseMessage( const netadr_t from, const idBitMsg &msg );
 	void				SetupConnection( void );
-	void				ConnectionLost( const char *reason );
+	void				ConnectionFailed( connectionError_t error, const char *text, const char *title );
 	static const char*	HandleGuiCommand( const char *cmd );
 	const char*			HandleGuiCommandInternal( const char *cmd );
 	int					UpdateTime( int clamp );
