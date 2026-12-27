@@ -64,6 +64,7 @@ typedef enum {
 	FIELD_ANGLES,
 	FIELD_COLOR,			// three numbers from 0 to 1
 	FIELD_CHOICE,			// one of the options
+	FIELD_FLAGS,			// any of the options, separated by spaces, or none
 	FIELD_ENTITY,			// name of an entity of the map, the option is the class that it needs to have
 	FIELD_DECL,				// name of a decl, the option is the decl type
 	FIELD_MODEL,			// a model file, or the entity's own brushes

@@ -80,6 +80,7 @@ description, key, type, default and range. The line at the bottom shows the key 
   list to fold it.
 - Clicking *Class* (`spawnclass`) opens a list of all classes that an entity can have, from the engine, the C++ code of the
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
+- Flags have a list with a checkbox for each one, and *Check all* and *Uncheck all*. It stays open until you click somewhere else.
 - Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
   it show the current asset in the main browser and clear the field (the eraser). An asset can also be dragged from the browser to a field
   that it fits.

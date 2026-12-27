@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QListWidget>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QToolButton>
@@ -57,6 +58,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
+#include "tools/editor/FlagsBox.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
 
@@ -480,6 +482,62 @@ static void TestText( idEditorWindow &window, const QString &content ) {
 	answer = QMessageBox::Discard;
 	Check( "close without saving", window.decls->Close( editor ) && window.decls->NumOpen() == 0 && ReadFile( rifle ).contains( "damage 2" ) );
 	window.decls->ask = oldAsk;
+}
+
+/*
+================
+PressKey
+================
+*/
+static void PressKey( QWidget *widget, int key ) {
+	QKeyEvent press( QEvent::KeyPress, key, Qt::NoModifier );
+	QApplication::sendEvent( widget, &press );
+}
+
+/*
+================
+TestFlags
+================
+*/
+static void TestFlags( idEditorWindow &window, const QDir &pictures ) {
+	QString error;
+
+	Check( "a decl with flags", window.decls->Create( "articulatedFigure", "test_flags", "af/test_flags.af", "articulatedFigure test_flags {\n\tcontents \"Corpse, extra\"\n}\n", error ) );
+	idDeclEditor *	editor = window.decls->Current();
+	idDeclForm &	form = *editor->form;
+	if ( !form.FindEdit( "contents" ) || !form.FindEdit( "contents" )->FlagsBox() ) {
+		Check( "contents are flags", false );
+		return;
+	}
+	const auto value = [&form]( const QString &key ) { return form.FindEdit( key )->Value(); };
+	const auto box = [&form]( const QString &key ) { return form.FindEdit( key )->FlagsBox(); };
+
+	Check( "the closed field shows the flags", box( "contents" )->currentText() == "Corpse, extra" && box( "clipMask" )->currentText() == "solid, corpse" && !form.IsSet( "clipMask" ) );
+	box( "contents" )->showPopup();
+	QPointer<QListWidget> list = box( "contents" )->list;
+	Check( "every flag has a checkbox, also an unknown one", list->count() == 6 && list->item( 2 )->checkState() == Qt::Checked && list->item( 0 )->checkState() == Qt::Unchecked && list->item( 5 )->text() == "extra" );
+	box( "contents" )->Toggle( list->item( 0 ) );
+	Check( "the list stays open", list && list->isVisible() && list->item( 0 )->checkState() == Qt::Checked );
+	Check( "a flag is added in the order of the options", value( "contents" ) == "solid corpse extra" );
+	Wait( 100 );
+	box( "contents" )->popup->grab().save( pictures.filePath( "flags.png" ) );
+	box( "contents" )->Toggle( list->item( 2 ) );
+	box( "contents" )->Toggle( list->item( 5 ) );
+	Check( "flags are removed", value( "contents" ) == "solid" );
+	PressKey( list, Qt::Key_Space );
+	Check( "the last one leaves none", value( "contents" ) == "none" && editor->document.Text().contains( "none" ) );
+	PressKey( list, Qt::Key_Return );
+	Check( "Enter closes the list", !box( "contents" )->popup || !box( "contents" )->popup->isVisible() );
+
+	box( "clipMask" )->CheckAll( true );
+	Check( "check all", value( "clipMask" ) == "solid body corpse playerclip monsterclip" && form.IsSet( "clipMask" ) );
+	box( "clipMask" )->CheckAll( false );
+	Check( "uncheck all", value( "clipMask" ) == "none" && box( "clipMask" )->currentText() == "none" );
+	window.undoAction->trigger();
+	window.undoAction->trigger();
+	Check( "undo gives the default back", value( "clipMask" ) == "solid corpse" && !form.IsSet( "clipMask" ) );
+	Check( "the engine reads it", window.decls->Save( editor ) );
+	window.decls->Close( editor );
 }
 
 /*
@@ -935,6 +993,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	window.Refresh();
 	TestBrowser( window, pictures );
 	TestNewDecls( window, content, pictures );
+	TestFlags( window, pictures );
 	TestReferences( window, content, pictures );
 
 	TestConsole( window, pictures );
