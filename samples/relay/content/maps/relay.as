@@ -92,5 +92,10 @@ class RelayMap : idWorldspawn {
 		player.StartSoundShader( "relay_powered", SND_CHANNEL_ITEM );
 		player.SetHudParm( "objective", "The relay is running" );
 		player.HudEvent( "finished" );
+
+		// the ambient light and the reflections are still those of the dark rooms
+		Wait( 1.1 );
+		FindEntity( "relay/relay_probe" ).Activate( player );
+		FindEntity( "hall/hall_probe" ).Activate( player );
 	}
 }

@@ -284,12 +284,12 @@ level {
 		light_radius	520 520 420
 		_color	0.56 0.6 0.68
 	}
-	entity ambient {
-		id	f77689d97b180c2a
-		classname	light
+	entity probe {
+		id	fa4150cb3982c472
+		classname	env_probe
 		origin	0 0 144
-		light_radius	900 900 500
-		_color	0.2 0.2 0.24
-		texture	lights/ambient
+		probe_radius	640 640 144
+		probe_center	0 0 20
+		probe_strength	2
 	}
 }

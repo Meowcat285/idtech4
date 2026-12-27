@@ -337,6 +337,7 @@ public:
 	virtual void		FreeData( void );
 	virtual void		Print( void ) const;
 	virtual bool		GetBlockFields( const char *blockType, idFieldList &fields ) const;
+	virtual bool		IsOutdated( void ) const;
 
 	//BSM Nerve: Added for material editor
 	bool				Save( const char *fileName = NULL );
@@ -607,6 +608,7 @@ private:
 	void				ClearStage( shaderStage_t *ss );
 	int					NameToSrcBlendMode( const idStr &name );
 	int					NameToDstBlendMode( const idStr &name );
+	int					AddInherited( idDeclBlock &block, bool warn ) const;
 	void				ParseModelMaterial( const char *text, int textLength );
 	void				ParseModelNumbers( const idDeclBlock &block, const char *key, int count, bool isColor, int *registers );
 	void				ScrollTexture( textureStage_t *ts, int s, int t );
@@ -675,6 +677,7 @@ private:
 	const idMaterialModel *model;
 	idList<int>			modelRegisters;
 	idList<idImage *>	modelImages;
+	int					inheritedChecksum;	// of the materials that this one gets settings from, 0 if there are none
 
 	struct mtrParsingData_s	*pd;			// only used during parsing
 

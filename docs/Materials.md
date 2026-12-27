@@ -33,11 +33,13 @@ Two console commands list all settings with their defaults: `listMaterialModels 
 | `roughnessMetallicMap` | white | roughness in the green channel and metal in the blue one, as in glTF |
 | `roughness` | 1 | from 0, smooth as a mirror, to 1, without highlights |
 | `metallic` | 0 | 1 for metal, 0 for everything else |
+| `occlusionMap` | white | darker in cracks and corners, where less ambient light gets in. Only the red channel, as in glTF |
 | `emissiveMap`, `emissiveColor`, `emissiveStrength` | white, black, 1 | light that comes from the surface. It doesn't light other surfaces |
 
 The images are multiplied with the numbers. An image with metal in its blue channel therefore also needs `metallic 1`.
 
-There are no reflections of the surroundings yet, so metal looks almost black where no light shines on it.
+Metal mostly shows what it reflects. In a level without [probes](#ambient-light-and-reflections), it is almost black
+where no light shines on it.
 
 `unlit` has `colorMap`, `color` and `brightness`.
 
@@ -58,6 +60,20 @@ There are no reflections of the surroundings yet, so metal looks almost black wh
 | `solid`, `water`, `ladder`, `playerclip`, ... | what the surface does in the game |
 
 `blend multiply` only works with models that don't need lights.
+
+## Materials that share settings
+
+A material can inherit from another one. It then has all the settings of that one, and lists only what is different:
+
+```
+material textures/base/crate_red {
+	inherit		textures/base/crate
+	baseColor	0.8 0.1 0.1
+}
+```
+
+The other material can inherit from a third one. When a material changes, those that inherit from it change too.
+`description` and `editorImage` aren't inherited, and neither are the settings of materials with stages.
 
 ## Numbers that change
 
@@ -83,6 +99,35 @@ material guis/button {
 	color		parm0, parm1, parm2, parm3
 }
 ```
+
+## Ambient light and reflections
+
+Light that bounces off walls and reflections of the room both come from probes. A probe is an entity in the level,
+`env_probe`, that captures what is around it when the level starts:
+
+```
+	entity hall_probe {
+		id	e13011bf299d65bd
+		classname	env_probe
+		origin	0 608 144
+		probe_radius	384 320 144
+	}
+```
+
+| Key | Default | |
+| --- | --- | --- |
+| `probe_radius` | 0 0 0 | half the size of the room, so that reflections line up with its walls. With `0 0 0`, the probe is for every place that no other one has |
+| `probe_center` | 0 0 0 | where in the box the room is captured, if something is in the way in the middle |
+| `probe_fade` | 8 | how far the probe still has an effect outside of its box. The one of the next room takes over there |
+| `probe_strength` | 1 | how bright its light and its reflections are |
+
+One probe for each room is a good start. Where boxes overlap, the smaller one is used.
+
+A probe doesn't notice changes. Trigger it when a room looks different, for example after a script has turned on the
+lights. Players, monsters and other animated models are never captured. The console command `captureProbes` captures
+all probes again, and `r_showProbes 1` shows their boxes.
+
+Only materials with a model get ambient light and reflections. `unlit` doesn't need any.
 
 ## Your own models
 
@@ -132,7 +177,11 @@ material textures/base/barrier {
 
 - The struct has to be called `Model`. Its public fields are the settings of the materials, with their defaults.
   They can be `float`, `float2`, `float3`, `float4`, `int`, `bool` and `Texture2D<float4>`.
-- `[Help]` and `[Range]` are for lists and editors. `[Color]` is for colors, which the shader then gets as linear ones.
+- `[Help]`, `[Range]`, `[Group]` and `[Label]` are for lists and editors. `[Group( "Dirt" )]` is a heading for the
+  setting and all that follow it, and `[Label( "Dirt on top" )]` replaces the name that people see.
+- `[Choices( "dots;stripes" )]` gives names to the values of an `int` or an `enum`, starting with 0. A material then has
+  one of the names, like `pattern stripes`.
+- `[Color]` is for colors, which the shader then gets as linear ones.
 - An image needs `[ColorImage]`, `[NormalImage]` or `[DataImage]`, with the image that is used without the setting:
   `_white`, `_black` or `_flat`.
 - `GetSurface` says what the surface is like at a pixel. The engine does the rest: light, shadows, fog, animated models
@@ -157,6 +206,15 @@ A model can also have its own way to reflect light, for example for cartoons. Th
 
 The word `override` is needed. The engine calls the function for each light, and multiplies the result with the color
 and the shadow of the light.
+
+`GetAmbient` does the same for the light and the reflections of [probes](#ambient-light-and-reflections). This one leaves
+out the reflections:
+
+```
+	public override float3 GetAmbient( surface_t surface, surroundings_t surroundings, float3 toViewer ) {
+		return surface.baseColor * surroundings.GetLight( surface.normal ) * surface.occlusion;
+	}
+```
 
 ### Changes while the game runs
 

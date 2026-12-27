@@ -1,5 +1,5 @@
 material textures/dev/dark {
-	qer_editorimage	textures/dev/dark.tga
-	bumpmap		_flat
-	diffusemap	textures/dev/dark.tga
+	model			pbr
+	baseColorMap	textures/dev/dark.tga
+	roughness		0.8
 }

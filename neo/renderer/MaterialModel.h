@@ -48,6 +48,7 @@ typedef enum {
 	MMV_FLOAT,				// one to four of them
 	MMV_INT,
 	MMV_BOOL,
+	MMV_CHOICE,				// an integer that materials have a name for, which is one of the options of the field
 	MMV_IMAGE				// a name or an image program
 } materialModelValueType_t;
 

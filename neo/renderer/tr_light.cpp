@@ -789,8 +789,9 @@ void R_AddLightSurfaces( void ) {
 				light->viewCount = -1;
 				continue;
 			}
-			if ( light->parms.allowLightInViewID
-			&& light->parms.allowLightInViewID != tr.viewDef->renderView.viewID ) {
+			if ( ( light->parms.allowLightInViewID
+			&& light->parms.allowLightInViewID != tr.viewDef->renderView.viewID )
+			|| ( light->parms.suppressLightInViewID && tr.viewDef->isProbe ) ) {		// it's the light of a player's weapon
 				*ptr = vLight->next;
 				light->viewCount = -1;
 				continue;
