@@ -62,12 +62,14 @@ else
 
 // DG: functions used for improved frame timing - I put them here so they don't end up in the SDK
 extern void Com_UpdateFrameTime();
+extern void Com_UpdateEngineHz( void );
 extern void Com_WaitForNextTicStart();
 
 
 typedef struct {
 	usercmd_t	cmd;
 	int			consistencyHash;
+	int			engineHz;			// the length of the game frame depends on it
 } logCmd_t;
 
 struct fileTIME_T {
@@ -93,7 +95,7 @@ typedef enum {
 
 const int USERCMD_PER_DEMO_FRAME	= 2;
 const int CONNECT_TRANSMIT_TIME		= 1000;
-const int MAX_LOGGED_USERCMDS		= 60*60*60;	// one hour of single player, 15 minutes of four player
+const int MAX_LOGGED_USERCMDS		= 60*60*60;	// one hour of single player at 60 updates per second, 15 minutes of four player
 
 class idSessionLocal : public idSession {
 public:
@@ -137,6 +139,9 @@ public:
 	//=====================================
 
 	int					GetLocalClientNum();
+
+						// Returns the rate a demo has to run at, or 0 if it doesn't matter.
+	int					GetDemoHz( void ) const;
 
 	void				MoveToNewMap( const char *mapName );
 
@@ -210,6 +215,8 @@ public:
 	logCmd_t			loggedUsercmds[MAX_LOGGED_USERCMDS];
 	int					lastSaveIndex;
 	// each game tic, numClients usercmds will be added, until full
+
+	int					cmdDemoHz;				// rate the last command from cmdDemoFile was recorded at
 
 	bool				insideUpdateScreen;	// true while inside ::UpdateScreen()
 

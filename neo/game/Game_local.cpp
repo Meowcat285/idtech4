@@ -93,8 +93,6 @@ idAnimManager				animationLib;
 idGameLocal					gameLocal;
 idGame *					game = &gameLocal;	// statically pointed at an idGameLocal
 
-const float idGameLocal::msecPrecise = 1000.0f/60.0f;
-
 const char *idGameLocal::sufaceTypeNames[ MAX_SURFACE_TYPES ] = {
 	"none",	"metal", "stone", "flesh", "wood", "cardboard", "liquid", "glass", "plastic",
 	"ricochet", "surftype10", "surftype11", "surftype12", "surftype13", "surftype14", "surftype15"
@@ -217,7 +215,9 @@ void idGameLocal::Clear( void ) {
 	framenum = 0;
 	previousTime = 0;
 	time = 0;
+	gameHz = USERCMD_HZ;
 	msec = USERCMD_MSEC;
+	msecPrecise = 1000.0f / USERCMD_HZ;
 	vacuumAreaNum = 0;
 	mapFileName.Clear();
 	mapFile = NULL;
@@ -891,6 +891,7 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	previousTime	= 0;
 	time			= 0;
 	framenum		= 0;
+	UpdateFrameLength();
 	sessionCommand = "";
 	nextGibTime		= 0;
 
@@ -1321,6 +1322,7 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	savegame.ReadInt( framenum );
 	savegame.ReadInt( previousTime );
 	savegame.ReadInt( time );
+	UpdateFrameLength();
 
 	savegame.ReadInt( vacuumAreaNum );
 
@@ -2077,9 +2079,48 @@ void idGameLocal::SortActiveEntityList( void ) {
 //   This prevents animations or videos from running slightly to slow or running out of sync
 //   with audio in cutscenes (those only worked right at 62.5fps with exactly 16ms frames,
 //   but now even without vsync we're enforcing 16.666ms frames for proper 60fps)
-static int CalcMSec( long long framenum ) {
-	long long divisor = 100LL * USERCMD_HZ;
-	return int( (framenum * 100000LL) / divisor - ((framenum-1) * 100000LL) / divisor );
+static int CalcMSec( long long framenum, int gameHz ) {
+	return int( ( framenum * 1000LL ) / gameHz - ( ( framenum - 1 ) * 1000LL ) / gameHz );
+}
+
+/*
+================
+idGameLocal::UpdateFrameLength
+
+  Has to be called whenever framenum changes.
+================
+*/
+void idGameLocal::UpdateFrameLength( void ) {
+	if ( isMultiplayer ) {
+		// the network code counts in frames of exactly USERCMD_MSEC
+		gameHz = USERCMD_HZ;
+		msec = USERCMD_MSEC;
+	} else {
+		gameHz = common->GetEngineHz();
+		msec = CalcMSec( framenum, gameHz ); // dezo2/DG: recalculate each frame, see comment at CalcMSec()
+	}
+	msecPrecise = 1000.0f / gameHz;
+}
+
+/*
+================
+idGameLocal::ScaleDamping
+================
+*/
+float idGameLocal::ScaleDamping( float keep ) const {
+	if ( gameHz == USERCMD_HZ || keep <= 0.0f ) {
+		return keep;
+	}
+	return idMath::Pow( keep, GetFrameScale() );
+}
+
+/*
+================
+idGameLocal::GetReferenceTic
+================
+*/
+int idGameLocal::GetReferenceTic( int atTime ) const {
+	return (int)floor( atTime * ( USERCMD_HZ / 1000.0 ) + 0.5 );
 }
 
 /*
@@ -2118,7 +2159,7 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		// update the game time
 		framenum++;
 		previousTime = time;
-		msec = CalcMSec( framenum ); // dezo2/DG: recalculate each frame, see comment at CalcMSec()
+		UpdateFrameLength();
 		time += msec;
 		realClientTime = time;
 

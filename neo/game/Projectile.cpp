@@ -1408,12 +1408,13 @@ void idGuidedProjectile::Think( void ) {
 		diff = dirAng - angles + rndAng * frac;
 
 		// clamp the to the max turn rate
+		const float maxTurn = turn_max * gameLocal.GetFrameScale();
 		diff.Normalize180();
 		for( i = 0; i < 3; i++ ) {
-			if ( diff[ i ] > turn_max ) {
-				diff[ i ] = turn_max;
-			} else if ( diff[ i ] < -turn_max ) {
-				diff[ i ] = -turn_max;
+			if ( diff[ i ] > maxTurn ) {
+				diff[ i ] = maxTurn;
+			} else if ( diff[ i ] < -maxTurn ) {
+				diff[ i ] = -maxTurn;
 			}
 		}
 		angles += diff;

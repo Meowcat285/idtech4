@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "physics/Physics.h"
 
+#include "Game_local.h"
 #include "physics/Force_Drag.h"
 
 CLASS_DECLARATION( idForce, idForce_Drag )
@@ -138,10 +139,14 @@ void idForce_Drag::Evaluate( int time ) {
 	l1 = dir1.Normalize();
 	l2 = dir2.Normalize();
 
-	rotation.Set( centerOfMass, dir2.Cross( dir1 ), RAD2DEG( idMath::ACos( dir1 * dir2 ) ) );
-	physics->SetAngularVelocity( rotation.ToAngularVelocity() / MS2SEC( USERCMD_MSEC ), id );
+	// move there within 1/60 second, or within this frame if it's longer
+	const float moveTime = MS2SEC( Max( USERCMD_MSEC, gameLocal.msec ) );
+	const float keep = gameLocal.ScaleDamping( damping );
 
-	velocity = physics->GetLinearVelocity( id ) * damping + dir1 * ( ( l1 - l2 ) * ( 1.0f - damping ) / MS2SEC( USERCMD_MSEC ) );
+	rotation.Set( centerOfMass, dir2.Cross( dir1 ), RAD2DEG( idMath::ACos( dir1 * dir2 ) ) );
+	physics->SetAngularVelocity( rotation.ToAngularVelocity() / moveTime, id );
+
+	velocity = physics->GetLinearVelocity( id ) * keep + dir1 * ( ( l1 - l2 ) * ( 1.0f - keep ) / moveTime );
 	physics->SetLinearVelocity( velocity, id );
 }
 

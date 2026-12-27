@@ -74,7 +74,7 @@ idPhysics::SnapTimeToPhysicsFrame
 ================
 */
 int idPhysics::SnapTimeToPhysicsFrame( int t ) {
-	int s;
-	s = t + USERCMD_MSEC - 1;
-	return ( s - s % USERCMD_MSEC );
+	// frames don't all have the same number of milliseconds
+	const int frames = ( t * (long long)gameLocal.gameHz + 999 ) / 1000;
+	return frames * 1000LL / gameLocal.gameHz;
 }

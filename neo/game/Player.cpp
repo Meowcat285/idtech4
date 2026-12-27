@@ -195,6 +195,7 @@ idPlayer::idPlayer() {
 	bobFrac					= 0.0f;
 	bobfracsin				= 0.0f;
 	bobCycle				= 0;
+	bobCycleFraction		= 0.0f;
 	xyspeed					= 0.0f;
 	stepUpTime				= 0;
 	stepUpDelta				= 0.0f;
@@ -299,6 +300,7 @@ void idPlayer::Init( void ) {
 	lastDmgTime				= 0;
 
 	bobCycle				= 0;
+	bobCycleFraction		= 0.0f;
 	bobFrac					= 0.0f;
 	landChange				= 0;
 	landTime				= 0;
@@ -1469,8 +1471,11 @@ void idPlayer::BobCycle( const idVec3 &pushVelocity ) {
 		}
 
 		// check for footstep / splash sounds
+		// the steps have always been whole numbers per 1/60 second
+		bobCycleFraction += (int)( bobmove * ( 1000.0f / USERCMD_HZ ) ) * gameLocal.GetFrameScale();
 		old = bobCycle;
-		bobCycle = (int)( old + bobmove * gameLocal.msecPrecise ) & 255;
+		bobCycle = ( old + (int)bobCycleFraction ) & 255;
+		bobCycleFraction -= (int)bobCycleFraction;
 		bobFoot = ( bobCycle & 128 ) >> 7;
 		bobfracsin = idMath::Fabs( sin( ( bobCycle & 127 ) / 127.0 * idMath::PI ) );
 	}
@@ -1874,7 +1879,8 @@ void idPlayer::AdjustBodyAngles( void ) {
 	}
 
 	if ( blend ) {
-		legsYaw = legsYaw * 0.9f + idealLegsYaw * 0.1f;
+		const float keep = gameLocal.ScaleDamping( 0.9f );
+		legsYaw = legsYaw * keep + idealLegsYaw * ( 1.0f - keep );
 	}
 	legsAxis = idAngles( 0.0f, legsYaw, 0.0f ).ToMat3();
 	if ( hipJoint != INVALID_JOINT ) {
@@ -2055,7 +2061,8 @@ void idPlayer::Move( void ) {
 
 	if ( EyeHeight() != newEyeOffset ) {
 		// smooth out duck height changes
-		SetEyeHeight( EyeHeight() * pm_crouchrate.GetFloat() + newEyeOffset * ( 1.0f - pm_crouchrate.GetFloat() ) );
+		const float keep = gameLocal.ScaleDamping( pm_crouchrate.GetFloat() );
+		SetEyeHeight( EyeHeight() * keep + newEyeOffset * ( 1.0f - keep ) );
 	}
 
 	if ( noclip || gameLocal.inCinematic ) {
@@ -2079,7 +2086,7 @@ void idPlayer::Move( void ) {
 				vel.ToVec2() *= pm_walkspeed.GetFloat();
 			} else {
 				// give em a push in the direction they're going
-				vel *= 1.1f;
+				vel *= gameLocal.ScaleDamping( 1.1f );
 			}
 			physicsObj.SetLinearVelocity( vel );
 		}

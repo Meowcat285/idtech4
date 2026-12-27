@@ -143,6 +143,9 @@ The job system comes from [_Doom 3 BFG Edition_](https://github.com/id-Software/
 [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG), which Robert Beckebans and its contributors developed
 from it. The map compiler, `mapcompiler`, is modeled on the one in RBDOOM-3-BFG.
 
+The variable frame rate is modeled on the one in _Doom 3 BFG Edition_. Many of the places in the game code that needed
+changes for it were found by the work on high frame rates in dhewm3 and [The Dark Mod](https://www.thedarkmod.com).
+
 None of them are involved in this project.
 
 Please don't send code from this repository to dhewm3. Parts of it were developed with the help of AI, and dhewm3 only
