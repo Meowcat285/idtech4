@@ -604,7 +604,8 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 
 	for( i = 0; i < fields.Num(); i++ ) {
 		const idField &field = fields[ i ];
-		type = idField::TypeName( field.type );
+		type = field.isList ? "list of " : "";
+		type += idField::TypeName( field.type );
 		for( j = 0; j < field.options.Num(); j++ ) {
 			type += j ? "|" : " ";
 			type += field.options[ j ];
