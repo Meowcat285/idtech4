@@ -9,7 +9,7 @@ on:
       - 'build.py'
       - '.github/workflows/rendertest.yml'
 concurrency:
-  group: ${{github.workflow}}-${{github.head_ref || github.sha}}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read

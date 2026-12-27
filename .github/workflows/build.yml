@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # a new push to a pull request cancels its older build, other builds always finish
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
+  # a new push to a branch or pull request cancels its older build, releases always finish
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: read
@@ -50,11 +50,12 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Set version
+    - name: Set version and start time
       # the tag without the v for releases, otherwise the short commit hash
       env:
         COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         if [ "$GITHUB_REF_TYPE" = tag ]; then
           echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
         else
@@ -66,8 +67,6 @@ jobs:
       with:
         key: ${{ matrix.os }}-${{ matrix.arch }}
         max-size: 300M
-        # only keep what this build used
-        evict-old-files: job
         # other branches can't read the caches of a tag
         save: ${{ github.ref_type != 'tag' }}
 
@@ -208,6 +207,11 @@ jobs:
         cat "$log"
         # the class only exists in the project's library
         grep "(ExampleEntity)" "$log"
+
+    - name: Remove old files from the compiler cache
+      # Only keeps what this build used. Cancelled builds save their cache too, but skip this step,
+      # because they would remove everything that they didn't get to
+      run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
 
     - name: Upload package
       uses: actions/upload-artifact@v7
