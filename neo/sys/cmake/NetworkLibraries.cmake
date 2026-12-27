@@ -9,6 +9,7 @@
 FetchContent_Declare(protobuf
 	URL https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protobuf-cpp-3.21.12.tar.gz
 	URL_HASH SHA256=4eab9b524aa5913c6fffb20b2a8abf5ef7f95a80bc0701f3a6dbb4c607f73460
+	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchProtobuf.cmake"
 )
 
 # SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_sodium()
@@ -76,7 +77,6 @@ endfunction()
 function(build_gamenetworkingsockets)
 	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-	set(CMAKE_WARN_DEPRECATED OFF)
 	# their projects are for older CMake versions, which ignore the variables below by default
 	set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 	set(CMAKE_POLICY_DEFAULT_CMP0126 NEW)

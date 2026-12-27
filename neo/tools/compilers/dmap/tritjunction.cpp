@@ -97,7 +97,6 @@ typedef struct hashVert_s {
 static idBounds	hashBounds;
 static idVec3	hashScale;
 static hashVert_t	*hashVerts[HASH_BINS][HASH_BINS][HASH_BINS];
-static int		numHashVerts, numTotalVerts;
 static int		hashIntMins[3], hashIntScale[3];
 
 /*
@@ -112,8 +111,6 @@ struct hashVert_s	*GetHashVert( idVec3 &v ) {
 	int		block[3];
 	int		i;
 	hashVert_t	*hv;
-
-	numTotalVerts++;
 
 	// snap the vert to integral values
 	for ( i = 0 ; i < 3 ; i++ ) {
@@ -164,8 +161,6 @@ struct hashVert_s	*GetHashVert( idVec3 &v ) {
 	hv->v[2] = (float)iv[2] / SNAP_FRACTIONS;
 
 	VectorCopy( hv->v, v );
-
-	numHashVerts++;
 
 	return hv;
 }
@@ -222,9 +217,6 @@ void HashTriangles( optimizeGroup_t *groupList ) {
 
 	// clear the hash tables
 	memset( hashVerts, 0, sizeof( hashVerts ) );
-
-	numHashVerts = 0;
-	numTotalVerts = 0;
 
 	// bound all the triangles to determine the bucket size
 	hashBounds.Clear();
@@ -541,9 +533,6 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 
 	// clear the hash tables
 	memset( hashVerts, 0, sizeof( hashVerts ) );
-
-	numHashVerts = 0;
-	numTotalVerts = 0;
 
 	// bound all the triangles to determine the bucket size
 	hashBounds.Clear();

@@ -50,7 +50,7 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 	layout->setContentsMargins( 0, 0, 0, 0 );
 	layout->setSpacing( 3 );
 
-	const auto button = [this, layout]( editorIcon_t icon, const QString &tip ) {
+	const auto button = [layout]( editorIcon_t icon, const QString &tip ) {
 		QToolButton *b = new QToolButton;
 		b->setIcon( idEditorStyle::Icon( icon ) );
 		b->setToolTip( tip );

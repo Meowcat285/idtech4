@@ -18,4 +18,14 @@ set_target_properties(editor_style PROPERTIES
 target_compile_definitions(editor_style PRIVATE QT_NO_KEYWORDS)
 target_link_libraries(editor_style PUBLIC Qt6::Widgets)
 
+if(APPLE)
+	# Homebrew's Qt is for a newer macOS than the engine, and the linker warns about that. The editor and the
+	# launcher can't run on older versions than their Qt anyway, so they are linked for the version it's for
+	get_target_property(qt_core Qt6::Core LOCATION)
+	execute_process(COMMAND otool -l "${qt_core}" OUTPUT_VARIABLE qt_core_info ERROR_QUIET)
+	if(qt_core_info MATCHES "minos ([0-9.]+)" AND CMAKE_MATCH_1 VERSION_GREATER CMAKE_OSX_DEPLOYMENT_TARGET)
+		target_link_options(editor_style INTERFACE "-mmacosx-version-min=${CMAKE_MATCH_1}")
+	endif()
+endif()
+
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_editor_style})

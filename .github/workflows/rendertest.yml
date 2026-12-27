@@ -37,7 +37,8 @@ jobs:
         path: selftest
 
   macos:
-    runs-on: macos-26
+    # GitHub names the image of macOS 27 after Xcode
+    runs-on: xcode-27
     steps:
     - uses: actions/checkout@v6
     - name: Build

@@ -35,7 +35,8 @@ jobs:
         path: selftest-launcher
 
   macos:
-    runs-on: macos-15
+    # GitHub names the image of macOS 27 after Xcode
+    runs-on: xcode-27
     steps:
     - uses: actions/checkout@v6
     - name: Build

@@ -41,9 +41,6 @@ static const char *skinnedSnapshotName = "_skinned_Snapshot_";
 
 ***********************************************************************/
 
-static int c_numVerts = 0;
-static int c_numWeights = 0;
-static int c_numWeightJoints = 0;
 
 /*
 ====================
@@ -98,14 +95,6 @@ void idSkinnedMesh::InitFromGLTF( const idGLTFSkinnedMesh &mesh, const idJointMa
 			weightIndex[j * 2 + 0] = mesh.weights[j].joint * sizeof( idJointMat );
 		}
 		weightIndex[j * 2 - 1] = 1;
-	}
-
-	// update counters
-	c_numVerts += texCoords.Num();
-	c_numWeights += numWeights;
-	c_numWeightJoints++;
-	for ( i = 0; i < numWeights; i++ ) {
-		c_numWeightJoints += weightIndex[i*2+1];
 	}
 
 	//
