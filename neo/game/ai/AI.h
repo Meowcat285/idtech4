@@ -56,7 +56,7 @@ const int	DEFAULT_FLY_OFFSET			= 68;
 #define ATTACK_ON_ACTIVATE		2
 #define ATTACK_ON_SIGHT			4
 
-// the script constants are in script/Constants.as.  please keep them up to date.
+// AI.cpp lists them for scripts
 typedef enum {
 	MOVETYPE_DEAD,
 	MOVETYPE_ANIM,
@@ -97,7 +97,7 @@ typedef enum {
 
 //
 // status results from move commands
-// make sure to change script/Constants.as if you add any, or change their order
+// AI.cpp lists them for scripts
 //
 typedef enum {
 	MOVE_STATUS_DONE,
@@ -246,9 +246,8 @@ private:
 
 class idAI : public idActor {
 public:
-	static const scriptBool_t scriptBools[];		// bools that the script class can use
-
 	CLASS_PROTOTYPE( idAI );
+	SCRIPT_VARS_PROTOTYPE( idAI );
 
 							idAI();
 							~idAI();

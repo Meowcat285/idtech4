@@ -222,7 +222,7 @@ bool idGraphicsDevice_VK::CreateInstance( const graphicsDeviceParms_t &parms, st
 	try {
 		loader.reset( new vk::detail::DynamicLoader( parms.vulkanLibrary ) );
 	} catch ( const std::exception & ) {
-		error = "Vulkan isn't installed on this computer. It usually comes with the driver of the graphics card.";
+		error = "Vulkan isn't installed on this computer. It usually comes with the driver of the graphics card, so a newer driver can help.";
 		return false;
 	}
 	VULKAN_HPP_DEFAULT_DISPATCHER.init( loader->getProcAddress<PFN_vkGetInstanceProcAddr>( "vkGetInstanceProcAddr" ) );
@@ -287,7 +287,7 @@ idGraphicsDevice_VK::ChooseDevice
 bool idGraphicsDevice_VK::ChooseDevice( std::string &error ) {
 	int bestScore = 0;
 
-	error = "No graphics card with Vulkan 1.3 was found.";
+	error = "This needs a graphics card and a driver with Vulkan 1.3. A newer driver can help.";
 	for ( const vk::PhysicalDevice &candidate : instance.enumeratePhysicalDevices() ) {
 		const vk::PhysicalDeviceProperties properties = candidate.getProperties();
 		if ( properties.apiVersion < VK_API_VERSION_1_3 ) {

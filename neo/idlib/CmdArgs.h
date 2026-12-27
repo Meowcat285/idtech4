@@ -41,6 +41,8 @@ class idCmdArgs {
 public:
 							idCmdArgs( void ) { argc = 0; }
 							idCmdArgs( const char *text, bool keepAsStrings ) { TokenizeString( text, keepAsStrings ); }
+							// argv points into the object
+							idCmdArgs( const idCmdArgs &args ) { *this = args; }
 
 	void					operator=( const idCmdArgs &args );
 

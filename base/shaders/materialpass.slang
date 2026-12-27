@@ -38,13 +38,13 @@ import shadow;
 
 // only for lights
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				lightFalloff : register( t0, space1 );
+Texture2D<float4>				lightFalloff;
 [[vk::binding( 1, 1 )]]
-Texture2D<float4>				lightProjection : register( t1, space1 );
+Texture2D<float4>				lightProjection;
 [[vk::binding( 128, 1 )]]
-SamplerState					falloffSampler : register( s0, space1 );
+SamplerState					falloffSampler;
 [[vk::binding( 129, 1 )]]
-SamplerState					projectionSampler : register( s1, space1 );
+SamplerState					projectionSampler;
 
 public struct materialParms_t<Model : IMaterialModel> {
 	public Model				model;

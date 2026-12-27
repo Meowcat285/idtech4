@@ -35,6 +35,13 @@ If you have questions concerning this license or the applicable additional terms
 #include "DeclDamage.h"
 
 #include "ai/AI.h"
+#include "script/ScriptTypes.h"
+
+SCRIPT_CONSTANTS( MOVETYPE_DEAD, MOVETYPE_ANIM, MOVETYPE_SLIDE, MOVETYPE_FLY, MOVETYPE_STATIC )
+
+SCRIPT_CONSTANTS( MOVE_STATUS_DONE, MOVE_STATUS_MOVING, MOVE_STATUS_WAITING, MOVE_STATUS_DEST_NOT_FOUND,
+	MOVE_STATUS_DEST_UNREACHABLE, MOVE_STATUS_BLOCKED_BY_WALL, MOVE_STATUS_BLOCKED_BY_OBJECT,
+	MOVE_STATUS_BLOCKED_BY_ENEMY, MOVE_STATUS_BLOCKED_BY_MONSTER )
 
 static const char *moveCommandString[ NUM_MOVE_COMMANDS ] = {
 	"MOVE_NONE",
@@ -281,27 +288,28 @@ bool idNavFindAttackPosition::TestArea( const idNavMesh *navMesh, int areaNum ) 
 	return self->GetAimDir( fromPos, target, self, dir );
 }
 
-const scriptBool_t idAI::scriptBools[] = {
-	{ "AI_TALK",			static_cast<bool idEntity::*>( &idAI::AI_TALK ) },
-	{ "AI_DAMAGE",			static_cast<bool idEntity::*>( &idAI::AI_DAMAGE ) },
-	{ "AI_PAIN",			static_cast<bool idEntity::*>( &idAI::AI_PAIN ) },
-	{ "AI_DEAD",			static_cast<bool idEntity::*>( &idAI::AI_DEAD ) },
-	{ "AI_ENEMY_VISIBLE",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_VISIBLE ) },
-	{ "AI_ENEMY_IN_FOV",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_IN_FOV ) },
-	{ "AI_ENEMY_DEAD",		static_cast<bool idEntity::*>( &idAI::AI_ENEMY_DEAD ) },
-	{ "AI_MOVE_DONE",		static_cast<bool idEntity::*>( &idAI::AI_MOVE_DONE ) },
-	{ "AI_ONGROUND",		static_cast<bool idEntity::*>( &idAI::AI_ONGROUND ) },
-	{ "AI_ACTIVATED",		static_cast<bool idEntity::*>( &idAI::AI_ACTIVATED ) },
-	{ "AI_FORWARD",			static_cast<bool idEntity::*>( &idAI::AI_FORWARD ) },
-	{ "AI_JUMP",			static_cast<bool idEntity::*>( &idAI::AI_JUMP ) },
-	{ "AI_ENEMY_REACHABLE",	static_cast<bool idEntity::*>( &idAI::AI_ENEMY_REACHABLE ) },
-	{ "AI_BLOCKED",			static_cast<bool idEntity::*>( &idAI::AI_BLOCKED ) },
-	{ "AI_OBSTACLE_IN_PATH",	static_cast<bool idEntity::*>( &idAI::AI_OBSTACLE_IN_PATH ) },
-	{ "AI_DEST_UNREACHABLE",	static_cast<bool idEntity::*>( &idAI::AI_DEST_UNREACHABLE ) },
-	{ "AI_HIT_ENEMY",		static_cast<bool idEntity::*>( &idAI::AI_HIT_ENEMY ) },
-	{ "AI_PUSHED",			static_cast<bool idEntity::*>( &idAI::AI_PUSHED ) },
-	{ NULL, NULL }
-};
+SCRIPT_VARS( idAI )
+	SCRIPT_VAR( AI_TALK )
+	SCRIPT_VAR( AI_DAMAGE )
+	SCRIPT_VAR( AI_PAIN )
+	SCRIPT_VAR( AI_DEAD )
+	SCRIPT_VAR( AI_ENEMY_VISIBLE )
+	SCRIPT_VAR( AI_ENEMY_IN_FOV )
+	SCRIPT_VAR( AI_ENEMY_DEAD )
+	SCRIPT_VAR( AI_MOVE_DONE )
+	SCRIPT_VAR( AI_ONGROUND )
+	SCRIPT_VAR( AI_ACTIVATED )
+	SCRIPT_VAR( AI_FORWARD )
+	SCRIPT_VAR( AI_JUMP )
+	SCRIPT_VAR( AI_ENEMY_REACHABLE )
+	SCRIPT_VAR( AI_BLOCKED )
+	SCRIPT_VAR( AI_OBSTACLE_IN_PATH )
+	SCRIPT_VAR( AI_DEST_UNREACHABLE )
+	SCRIPT_VAR( AI_HIT_ENEMY )
+	SCRIPT_VAR( AI_PUSHED )
+END_SCRIPT_VARS( idAI )
+
+SCRIPT_MIXIN( idAI )
 
 /*
 =====================
@@ -309,11 +317,7 @@ idAI::idAI
 =====================
 */
 idAI::idAI() {
-	int i;
-
-	for( i = 0; scriptBools[ i ].name; i++ ) {
-		this->*scriptBools[ i ].member = false;
-	}
+	idScriptVarTable::Clear( scriptVars, this );
 	AI_SPECIAL_DAMAGE	= 0;
 
 	navMesh					= NULL;
@@ -540,9 +544,7 @@ void idAI::Save( idSaveGame *savefile ) const {
 	savefile->WriteVec3( lastReachableEnemyPos );
 	savefile->WriteBool( wakeOnFlashlight );
 
-	for( i = 0; scriptBools[ i ].name; i++ ) {
-		savefile->WriteBool( this->*scriptBools[ i ].member );
-	}
+	idScriptVarTable::Save( scriptVars, this, savefile );
 	savefile->WriteInt( AI_SPECIAL_DAMAGE );
 
 	savefile->WriteAngles( eyeMin );
@@ -692,9 +694,7 @@ void idAI::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadBool( wakeOnFlashlight );
 
-	for( i = 0; scriptBools[ i ].name; i++ ) {
-		savefile->ReadBool( this->*scriptBools[ i ].member );
-	}
+	idScriptVarTable::Restore( scriptVars, this, savefile );
 	savefile->ReadInt( AI_SPECIAL_DAMAGE );
 
 	savefile->ReadAngles( eyeMin );

@@ -1,3 +1,11 @@
 table pulseTable {
-	values	0 0.146 0.5 0.854 1 0.854 0.5 0.146
+	point	0 0
+	point	0.125 0.146
+	point	0.25 0.5
+	point	0.375 0.854
+	point	0.5 1
+	point	0.625 0.854
+	point	0.75 0.5
+	point	0.875 0.146
+	point	1 0
 }
