@@ -661,8 +661,8 @@ ID_INLINE int idEntityPtr<type>::GetEntityNum( void ) const {
 
 //
 // these defines work for all startsounds from all entity types
-// Game_local.cpp lists them for scripts
 //
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	SND_CHANNEL_ANY = SCHANNEL_ANY,
 	SND_CHANNEL_VOICE = SCHANNEL_ONE,
@@ -676,8 +676,8 @@ typedef enum {
 	SND_CHANNEL_MUSIC,
 
 	// internal use only.  not exposed to script or framecommands.
-	SND_CHANNEL_AMBIENT,
-	SND_CHANNEL_DAMAGE
+	NOT_IN_SCRIPTS SND_CHANNEL_AMBIENT,
+	NOT_IN_SCRIPTS SND_CHANNEL_DAMAGE
 } gameSoundChannel_t;
 
 extern const float	DEFAULT_GRAVITY;

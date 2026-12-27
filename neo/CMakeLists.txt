@@ -399,6 +399,7 @@ else()
 endif()
 
 include(WarningsAsErrors)
+include(Reflection)
 add_compile_options(${warnings_as_errors})
 
 # The sources of libraries that are in this repository are built with the engine's flags. Their warnings don't
@@ -702,6 +703,7 @@ set(src_idlib
 	idlib/Dict.cpp
 	idlib/Str.cpp
 	idlib/Parser.cpp
+	idlib/Reflection.cpp
 	idlib/MapFile.cpp
 	idlib/MapMesh.cpp
 	idlib/CmdArgs.cpp
@@ -815,6 +817,12 @@ set(src_game
 )
 
 add_globbed_headers(src_game "game")
+
+# the types that the game library describes at runtime
+file(GLOB_RECURSE reflection_headers CONFIGURE_DEPENDS
+	game/*.h idlib/*.h cm/*.h framework/*.h renderer/*.h sound/*.h sys/*.h ui/*.h
+)
+add_reflection(game game_reflection_source ${reflection_headers} ${src_game})
 
 set(src_core
 	${src_renderer}
@@ -931,7 +939,7 @@ add_custom_command(
 )
 add_custom_target(game_api_version DEPENDS "${game_api_version_stamp}")
 # everything that needs the header links to idlib, and is built after this because of that
-add_dependencies(idlib game_api_version)
+add_dependencies(idlib game_api_version reflection_game)
 
 # Everything that includes Jolt's headers is in a library of its own, because Jolt uses infinity and
 # the rest of the engine is built without it
@@ -952,6 +960,7 @@ include(tools/compilers/mapcompiler.cmake)
 
 if(HARDLINK_GAME)
 	if(GAME)
+		set(src_core_generated "${game_reflection_source}")
 		set(src_core ${src_core} ${src_game})
 		set(sys_libs ${sys_libs} angelscript)
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")
@@ -965,6 +974,7 @@ endif()
 if(CORE)
 	add_executable(${DHEWM3BINARY} WIN32 MACOSX_BUNDLE
 		${src_core}
+		${src_core_generated}
 		${src_sys_base}
 		${src_sys_core}
 		${src_imgui}
@@ -1009,6 +1019,7 @@ endif()
 if(DEDICATED)
 	add_executable(${DHEWM3BINARY}ded WIN32 MACOSX_BUNDLE
 		${src_core}
+		${src_core_generated}
 		${src_stub_openal}
 		${src_stub_glimp}
 		${src_sys_base}
@@ -1053,7 +1064,7 @@ if(GAME AND NOT HARDLINK_GAME)
 	# The framework is compiled once, for the engine's own game library and for the one of a
 	# project with C++ code. These aren't a static library, because nothing refers to most entity
 	# classes by name and the linker would leave them out
-	add_library(framework OBJECT ${src_game})
+	add_library(framework OBJECT ${src_game} "${game_reflection_source}")
 
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
 
@@ -1082,7 +1093,9 @@ if(GAME AND NOT HARDLINK_GAME)
 			message(FATAL_ERROR "PROJECT_DIR also needs PROJECT_LIBRARY")
 		endif()
 		file(GLOB_RECURSE src_project CONFIGURE_DEPENDS "${PROJECT_DIR}/source/*.cpp" "${PROJECT_DIR}/source/*.h")
-		add_game_library(project_game ${src_project})
+		add_reflection(project project_reflection_source ${src_project})
+		add_game_library(project_game ${src_project} "${project_reflection_source}")
+		add_dependencies(project_game reflection_project)
 		source_group(TREE "${PROJECT_DIR}/source" PREFIX project FILES ${src_project})
 
 		target_compile_definitions(project_game PRIVATE GAME_DLL)

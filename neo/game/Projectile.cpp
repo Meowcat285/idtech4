@@ -36,7 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "SmokeParticles.h"
 
 #include "Projectile.h"
-#include "script/ScriptTypes.h"
 
 /*
 ===============================================================================
@@ -49,8 +48,6 @@ If you have questions concerning this license or the applicable additional terms
 
 static const float BOUNCE_SOUND_MIN_VELOCITY	= 200.0f;
 static const float BOUNCE_SOUND_MAX_VELOCITY	= 400.0f;
-
-SCRIPT_CONSTANTS( PROJECTILE_SPAWNED, PROJECTILE_CREATED, PROJECTILE_LAUNCHED, PROJECTILE_FIZZLED, PROJECTILE_EXPLODED )
 
 const idEventDef EV_Explode( "<explode>", NULL );
 const idEventDef EV_Fizzle( "<fizzle>", NULL );

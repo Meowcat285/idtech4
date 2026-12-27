@@ -43,7 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 
 extern const idEventDef EV_Explode;
 
-// Projectile.cpp lists them for scripts
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	PROJECTILE_SPAWNED,
 	PROJECTILE_CREATED,

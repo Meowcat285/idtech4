@@ -112,7 +112,7 @@ public:
 
 	idList< idEntityPtr<idEntity> >	targets;		// when this entity is activated these entities entity are activated
 
-	int						health;					// FIXME: do all objects really need health?
+	SCRIPT_VAR int			health;					// FIXME: do all objects really need health?
 
 	struct entityFlags_s {
 		bool				notarget			:1;	// if true never attack or target this entity
@@ -131,7 +131,6 @@ public:
 
 public:
 	ABSTRACT_PROTOTYPE( idEntity );
-	SCRIPT_VARS_PROTOTYPE( idEntity );
 
 							idEntity();
 							~idEntity();

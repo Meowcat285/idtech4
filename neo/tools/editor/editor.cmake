@@ -13,6 +13,7 @@ endif()
 # A library of its own, because Qt's headers can't be used together with the engine's
 add_library(engine_editor OBJECT
 	${src_core}
+	${src_core_generated}
 	${src_mapcompiler}
 	${src_sys_base}
 	${src_editor_sys}

@@ -121,10 +121,6 @@ const idEventDef EV_DistanceToPoint( "distanceToPoint", "v", 'f' );
 const idEventDef EV_StartFx( "startFx", "s" );
 const idEventDef EV_SetNeverDormant( "setNeverDormant", "d" );
 
-SCRIPT_VARS( idEntity )
-	SCRIPT_VAR( health )
-END_SCRIPT_VARS( idEntity )
-
 SCRIPT_MIXIN( idEntity )
 
 FIELD_TABLE( idEntity )

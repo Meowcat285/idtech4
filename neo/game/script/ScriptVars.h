@@ -29,26 +29,15 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SCRIPTVARS_H__
 #define __SCRIPTVARS_H__
 
+#include "idlib/Reflection.h"
+
 /*
 ===============================================================================
 
 	Variables of C++ entity classes that scripts can use like their own
 
-	The class lists them once, and the script class gets a property for each:
-
-		class idBobber : public idEntity {
-		public:
-			CLASS_PROTOTYPE( idBobber );
-			SCRIPT_VARS_PROTOTYPE( idBobber );
-			...
-
-		SCRIPT_VARS( idBobber )
-			SCRIPT_VAR( height )
-			SCRIPT_VAR( isMoving )
-		END_SCRIPT_VARS( idBobber )
-
-	They can be of the type bool, int, float, idStr, idVec3 or idAngles. The classes
-	that inherit from the class have them too.
+	They are marked with SCRIPT_VAR in the class, see idlib/ReflectionMarks.h, and the
+	script class gets a property for each.
 
 	SCRIPT_MIXIN( idBobber ) adds what the script code "mixin class idBobber_Script"
 	contains to the script class, for functions that are easier to write as a script.
@@ -61,59 +50,16 @@ class idEntity;
 class idRestoreGame;
 class idSaveGame;
 
-typedef enum {
-	SCRIPT_VAR_BOOL,
-	SCRIPT_VAR_INT,
-	SCRIPT_VAR_FLOAT,
-	SCRIPT_VAR_STRING,
-	SCRIPT_VAR_VECTOR,
-	SCRIPT_VAR_ANGLES
-} scriptVarType_t;
+// These handle the variables that are marked in this class, but not those of the classes that it inherits from
+void						Script_ClearVars( const char *className, idEntity *ent );
+void						Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *savefile );
+void						Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *savefile );
 
-// has no value for types that scripts can't use
-template< class type > struct idScriptVarType;
-template<> struct idScriptVarType< bool > { static const scriptVarType_t TYPE = SCRIPT_VAR_BOOL; };
-template<> struct idScriptVarType< int > { static const scriptVarType_t TYPE = SCRIPT_VAR_INT; };
-template<> struct idScriptVarType< float > { static const scriptVarType_t TYPE = SCRIPT_VAR_FLOAT; };
-template<> struct idScriptVarType< idStr > { static const scriptVarType_t TYPE = SCRIPT_VAR_STRING; };
-template<> struct idScriptVarType< idVec3 > { static const scriptVarType_t TYPE = SCRIPT_VAR_VECTOR; };
-template<> struct idScriptVarType< idAngles > { static const scriptVarType_t TYPE = SCRIPT_VAR_ANGLES; };
-
-typedef struct scriptVar_s {
-	const char *			name;
-	scriptVarType_t			type;
-	void *					( *address )( idEntity *ent );
-} scriptVar_t;
-
-// finds the variable in an entity. The entity has to be of the class
-template< class type, class memberType, memberType member >
-struct idScriptVarAddress {
-	static void *Get( idEntity *ent ) { return &( static_cast<type *>( ent )->*member ); }
-};
-
-// registers the variables of a class while the program starts
-class idScriptVarTable {
-public:
-							idScriptVarTable( const char *className, const scriptVar_t *vars );
-
-							// the list ends with an entry without a name. Returns NULL for classes that have none
-	static const scriptVar_t *Find( const char *className );
-
-	static void				Clear( const scriptVar_t *vars, idEntity *ent );
-	static void				Save( const scriptVar_t *vars, const idEntity *ent, idSaveGame *savefile );
-	static void				Restore( const scriptVar_t *vars, idEntity *ent, idRestoreGame *savefile );
-
-	static void				Register( asIScriptEngine *engine );
+void						Script_RegisterVars( asIScriptEngine *engine );
 							// adds the properties to the source of the script class
-	static void				Generate( const char *className, idStr &source );
+void						Script_GenerateVars( const char *className, idStr &source );
 
-private:
-	const char *			className;
-	const scriptVar_t *		vars;
-	const idScriptVarTable *next;
-
-	static const idScriptVarTable *tables;
-};
+const char *				Script_VarTypeName( memberType_t type );
 
 // registers that a class has a mixin while the program starts
 class idScriptMixin {
@@ -128,24 +74,6 @@ private:
 
 	static const idScriptMixin *mixins;
 };
-
-const char *				Script_VarTypeName( scriptVarType_t type );
-
-#define SCRIPT_VARS_PROTOTYPE( nameofclass )										\
-	typedef nameofclass scriptVarClass_t;											\
-	static const scriptVar_t scriptVars[]
-
-#define SCRIPT_VARS( nameofclass )													\
-	const scriptVar_t nameofclass::scriptVars[] = {
-
-#define SCRIPT_VAR( name )															\
-		{ #name, idScriptVarType< decltype( scriptVarClass_t::name ) >::TYPE,		\
-			idScriptVarAddress< scriptVarClass_t, decltype( &scriptVarClass_t::name ), &scriptVarClass_t::name >::Get },
-
-#define END_SCRIPT_VARS( nameofclass )												\
-		{ NULL, SCRIPT_VAR_BOOL, NULL }												\
-	};																				\
-	static idScriptVarTable nameofclass##_scriptVars( #nameofclass, nameofclass::scriptVars );
 
 #define SCRIPT_MIXIN( nameofclass )													\
 	static idScriptMixin nameofclass##_scriptMixin( #nameofclass );

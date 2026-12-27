@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __MATH_ANGLES_H__
 
 #include "idlib/math/Vector.h"
+#include "idlib/ReflectionMarks.h"
 
 /*
 ===============================================================================
@@ -50,11 +51,12 @@ class idRotation;
 class idMat3;
 class idMat4;
 
+SCRIPT_TYPE
 class idAngles {
 public:
-	float			pitch;
-	float			yaw;
-	float			roll;
+	SCRIPT_VAR float	pitch;
+	SCRIPT_VAR float	yaw;
+	SCRIPT_VAR float	roll;
 
 					idAngles( void );
 					idAngles( float pitch, float yaw, float roll );

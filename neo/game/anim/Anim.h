@@ -86,8 +86,9 @@ typedef struct {
 } jointInfo_t;
 
 //
-// joint modifier modes.  Anim.cpp lists them for scripts
+// joint modifier modes
 //
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	JOINTMOD_NONE,				// no modification
 	JOINTMOD_LOCAL,				// modifies the joint's position or orientation in joint local space

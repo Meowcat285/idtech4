@@ -99,39 +99,34 @@ A script calls them with `FindHighest( GetWorldOrigin() )` and `example.MoveTo( 
 The first parameter of a method is the object. If it's `const`, the method is `const` in scripts as well. An error in a
 function is reported with `throw idScriptException( "text" )`, and the console shows the line of the script.
 
-Scripts can read and change the variables that a class lists. The type comes from the variable, which can be a `bool`,
-`int`, `float`, `idStr`, `idVec3` or `idAngles`:
+Scripts can read and change the variables that are marked with `SCRIPT_VAR` in the class, also private ones. They can be
+of the type `bool`, `int`, `float`, `idStr`, `idVec3` or `idAngles`:
 
 ```
 class ExampleEntity : public idEntity {
 public:
 	CLASS_PROTOTYPE( ExampleEntity );
-	SCRIPT_VARS_PROTOTYPE( ExampleEntity );
 	...
 
-SCRIPT_VARS( ExampleEntity )
-	SCRIPT_VAR( height )
-	SCRIPT_VAR( cycleTime )
-END_SCRIPT_VARS( ExampleEntity )
+private:
+	idVec3					startOrigin;		// scripts can't use this one
+	SCRIPT_VAR float		height;
+	SCRIPT_VAR float		cycleTime;
 ```
 
 Some functions are easier to write as a script. With `SCRIPT_MIXIN( ExampleEntity )` in the C++ code, everything in the
 script code `mixin class ExampleEntity_Script` becomes a part of the class. `base/script/EngineClasses.as` does this for
 `idEntity` and `idAI`.
 
-A class or struct that isn't an entity is listed with the variables that scripts can use. The default constructor, the
-copy constructor, the assignment and the destructor come from C++, and other constructors are written like functions:
+A class or struct that isn't an entity needs the mark `SCRIPT_TYPE`. The default constructor, the copy constructor, the
+assignment and the destructor come from C++, and other constructors are written like functions:
 
 ```
+SCRIPT_TYPE
 typedef struct {
-	idStr		label;
-	idVec3		origin;
+	SCRIPT_VAR idStr		label;
+	SCRIPT_VAR idVec3		origin;
 } waypoint_t;
-
-SCRIPT_TYPE( waypoint_t )
-	SCRIPT_MEMBER( label, label )
-	SCRIPT_MEMBER( origin, origin )
-END_SCRIPT_TYPE( waypoint_t )
 
 SCRIPT_CONSTRUCTOR( waypoint_t, ( const idStr &label, const idVec3 &origin ) ) {
 	waypoint_t result;
@@ -141,19 +136,31 @@ SCRIPT_CONSTRUCTOR( waypoint_t, ( const idStr &label, const idVec3 &origin ) ) {
 }
 ```
 
-Functions can then have the type `const waypoint_t &` as a parameter and return a `waypoint_t`. Enums and constants are
-listed by name, and scripts get the values that they have in C++:
+Functions can then have the type `const waypoint_t &` as a parameter and return a `waypoint_t`. An enum only needs a mark
+as well, and scripts get all its values:
 
 ```
-SCRIPT_ENUM( mood_t, MOOD_CALM, MOOD_ANGRY )
+SCRIPT_ENUM
+typedef enum {
+	MOOD_CALM,
+	MOOD_ANGRY,
+	NOT_IN_SCRIPTS MOOD_INTERNAL,
+	NUM_MOODS							// names that start with NUM_ are left out too
+} mood_t;
+```
+
+`mood_t` is a type of its own in scripts. With `SCRIPT_ENUM_CONSTANTS` instead, scripts only get the values, as `int`.
+Constants that aren't in an enum are listed in a `.cpp` file. `SCRIPT_CONSTANT` gives a value another name:
+
+```
 SCRIPT_CONSTANTS( WAYPOINT_RADIUS, WAYPOINT_HEIGHT )
 SCRIPT_CONSTANT( WAYPOINT_LIMIT, MAX_WAYPOINTS_PER_LEVEL )
 ```
 
-`mood_t` is a type of its own in scripts, while constants are of the type `int`. `SCRIPT_CONSTANT` gives a value another
-name. A value that isn't listed can't be used in scripts, and the compiler reports a listed one that no longer exists.
-The comments in `script/ScriptTypes.h` and `script/ScriptWrapper.h` explain the rest, like objects that scripts only get
-pointers to.
+The marks only work in headers. While the project is built, a Python script reads them and writes C++ code that describes
+the marked types to the engine. It stops the build with the file and line if it can't read something, for example a bit
+field or an `#if` in a class with marks. The comments in `idlib/ReflectionMarks.h` and `game/script/ScriptWrapper.h`
+explain the rest, like objects that scripts only get pointers to.
 
 Events that return a bool have the return type `'b'`, as in `idEventDef EV_IsHigh( "isHigh", NULL, 'b' )`.
 
