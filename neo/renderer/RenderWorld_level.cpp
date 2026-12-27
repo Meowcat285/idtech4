@@ -284,7 +284,7 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 		idLevelModel levelModel( i == 0 );
 
 		// there is always a world, even if it's empty
-		if ( i > 0 && mapEnt->GetNumPrimitives() == 0 ) {
+		if ( i > 0 && ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) ) {
 			continue;
 		}
 		for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {

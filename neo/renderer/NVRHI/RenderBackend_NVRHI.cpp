@@ -71,6 +71,9 @@ static const struct {
 	{ "materialpass", "MaterialVertex", NULL, 1 },
 	{ "materialpass", "MaterialLightVertex", NULL, 2 },
 	{ "surface", "SurfaceVertex", "ShowDepthPixel", 2 },
+	{ "probefilter", "SurfaceVertex", "ProbeSmallerPixel", 1 },
+	{ "probefilter", "SurfaceVertex", "ProbeReflectionPixel", 1 },
+	{ "probefilter", "SurfaceVertex", "ProbeLightPixel", 1 },
 	{ "tonemap", "SurfaceVertex", "ToneMapPixel", 1 },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
 };
@@ -350,11 +353,9 @@ static void RB_CreatePicture() {
 /*
 ================
 RB_CopyRectangle
-
-Draws a part of an image, from the top at t1 to the bottom at t2, over the whole viewport
 ================
 */
-static void RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, float t1, float s2, float t2 ) {
+void RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, float t1, float s2, float t2 ) {
 	const float corners[4][4] = {
 		{ -1.0f, 1.0f, s1, t1 },
 		{ 1.0f, 1.0f, s2, t1 },
@@ -496,7 +497,7 @@ True if only the geometry and the parameters are different
 ================
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas
+	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
 			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;
@@ -565,6 +566,7 @@ static void RB_RecordDrawCalls() {
 		bool changed = RB_UploadBuffer( rb->parmsBuffer, rb->parms, nvrhi::BufferDesc().setStructStride( sizeof( drawParms_t ) ).setDebugName( "Draw parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->interactionParmsBuffer, rb->interactionParms, nvrhi::BufferDesc().setStructStride( sizeof( interactionParms_t ) ).setDebugName( "Interaction parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		if ( changed || !rb->parmsBindings ) {
 			nvrhi::BindingSetDesc desc;
 			desc.bindings = {
@@ -573,9 +575,15 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 2, rb->shadowViewsBuffer ),
 				nvrhi::BindingSetItem::Texture_SRV( 3, rb->shadowAtlas ),
 				nvrhi::BindingSetItem::Sampler( 0, rb->shadowSampler ),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV( 4, rb->probeParmsBuffer ),
+				nvrhi::BindingSetItem::Texture_SRV( 5, rb->probeReflections ),
+				nvrhi::BindingSetItem::Texture_SRV( 6, rb->probeLight ),
+				nvrhi::BindingSetItem::Sampler( 1, rb->probeSampler ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
+			desc.bindings[6] = nvrhi::BindingSetItem::Texture_SRV( 5, rb->noProbes );
+			desc.bindings[7] = nvrhi::BindingSetItem::Texture_SRV( 6, rb->noProbes );
 			rb->shadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 		}
 	}
@@ -623,7 +631,7 @@ static void RB_RecordDrawCalls() {
 			}
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
-			state.bindings = { draw.toShadowAtlas ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
+			state.bindings = { draw.toShadowAtlas || draw.toProbe ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
 			if ( draw.material ) {
 				state.bindings.push_back( draw.material );
 			}
@@ -650,6 +658,8 @@ static void RB_RecordDrawCalls() {
 	rb->parms.clear();
 	rb->interactionParms.clear();
 	rb->shadowViews.clear();
+	rb->probeParms.clear();
+	RB_StartProbes();
 	rb->drawCalls.clear();
 	rb->frameNum++;
 	rb->materialsInFrame.clear();
@@ -867,6 +877,7 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 	if ( !rb->pictureStarted && rb->drawCalls.empty() ) {
 		RB_CreatePicture();
 		RB_CreateShadowAtlas();
+		RB_CreateProbes();
 	}
 	// the memory can have been used for something else since then
 	rb->vertexesInFrame.clear();
@@ -894,6 +905,11 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 				D3::ImGuiHooks::EndFrame();
 				RB_ShowPicture();
 				break;
+			case RC_CAPTURE_PROBE: {
+				const captureProbeCommand_t *capture = (const captureProbeCommand_t *)cmd;
+				RB_CaptureProbe( capture->slot, capture->side, capture->size );
+				break;
+			}
 			case RC_COPY_RENDER: {
 				const copyRenderCommand_t *copy = (const copyRenderCommand_t *)cmd;
 				if ( copy->image != NULL && !r_skipCopyTexture.GetBool() ) {
@@ -950,7 +966,9 @@ static bool RB_CreateObjects( std::string &error ) {
 	layoutDesc.visibility = nvrhi::ShaderType::AllGraphics;
 	layoutDesc.registerSpaceIsDescriptorSet = true;
 	layoutDesc.bindings = { nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 0 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 1 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1104,6 +1122,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 				if ( ( !hasWindow || RB_CreateViewport( *rb->target, window, error ) ) && RB_CreateObjects( error ) ) {
 					RB_CreatePicture();
 					RB_CreateShadowAtlas();
+					RB_CreateProbes();
 					// some drivers only read the shaders now
 					started = true;
 					for ( int i = 0; i < NUM_SHADERS && started; i++ ) {
@@ -1153,6 +1172,7 @@ void idRenderBackend::Shutdown() {
 		return;
 	}
 	RB_ShutdownShadowMaps();
+	RB_ShutdownProbes();
 	// nothing can be freed safely after the graphics system has stopped working
 	if ( !rb->graphics || ( !rb->graphics->HasFailed() && rb->graphics->WaitForIdle() ) ) {
 		delete state;

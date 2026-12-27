@@ -62,11 +62,9 @@ void		idRenderWorldLocal::StartWritingDemo( idDemoFile *demo ) {
 
 	WriteLoadMap();
 
-	// write the door portal state
-	for ( i = 0 ; i < numInterAreaPortals ; i++ ) {
-		if ( doublePortals[i].blockingBits ) {
-			SetPortalState( i+1, doublePortals[i].blockingBits );
-		}
+	// write the state of the doorways
+	for ( i = 1 ; i <= rooms.NumDoorways() ; i++ ) {
+		SetDoorwayState( i, rooms.GetDoorwayState( i ) );
 	}
 
 	// clear the archive counter on all defs
@@ -252,14 +250,14 @@ bool		idRenderWorldLocal::ProcessDemoCommand( idDemoFile *readDemo, renderView_t
 		}
 		break;
 		}
-	case DC_SET_PORTAL_STATE:
+	case DC_SET_DOORWAY_STATE:
 		{
 			int		data[2];
 			readDemo->ReadInt( data[0] );
 			readDemo->ReadInt( data[1] );
-			SetPortalState( data[0], data[1] );
+			SetDoorwayState( data[0], data[1] );
 			if ( r_showDemo.GetBool() ) {
-				common->Printf( "DC_SET_PORTAL_STATE: %i %i\n", data[0], data[1] );
+				common->Printf( "DC_SET_DOORWAY_STATE: %i %i\n", data[0], data[1] );
 			}
 		}
 

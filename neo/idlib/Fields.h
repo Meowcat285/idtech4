@@ -99,6 +99,8 @@ public:
 	float					valueMax;
 	bool					isList;			// the key can be there more than once, only in decls
 	idStr					source;			// name of the class that declared it
+	idStr					label;			// what editors show, empty for a readable form of the name
+	idStr					group;			// heading in editors, can be empty
 
 							idField( void );
 							idField( const fieldDef_t &def, const char *source );

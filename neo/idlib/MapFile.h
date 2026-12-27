@@ -210,6 +210,8 @@ public:
 							// turns it around the origin of the map
 	void					Rotate( const idMat3 &rotation );
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
+							// false for rooms and doorways, whose brushes only mark a place
+	bool					HasGeometry( void ) const;
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }
 	unsigned int			GetGeometryCRC( void ) const;

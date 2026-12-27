@@ -77,8 +77,6 @@ FIELD_TABLE( idDeclAF_Body )
 	FIELD_OPTIONS(	"contents",					FIELD_FLAGS,	"",					"what the body is, normally the same as the figure", "solid;body;corpse;playerclip;monsterclip" )
 	FIELD_OPTIONS(	"clipMask",					FIELD_FLAGS,	"",					"what the body collides with, normally the same as the figure", "solid;body;corpse;playerclip;monsterclip" )
 	FIELD(			"selfCollision",			FIELD_BOOL,		"1",				"collides with the other bodies" )
-	FIELD(			"frictionDirection",		FIELD_STRING,	"0 0 0",			"the only direction with friction: three numbers, joint <name>, bonecenter <name> <name> or bonedir <name> <name>" )
-	FIELD(			"contactMotorDirection",	FIELD_STRING,	"0 0 0",			"direction in which contacts push it: three numbers, joint <name>, bonecenter <name> <name> or bonedir <name> <name>" )
 END_FIELD_TABLE
 
 FIELD_TABLE( idDeclAF_Constraint )
@@ -283,8 +281,6 @@ void idDeclAF_Body::SetDefault( const idDeclAF *file ) {
 	contents = file->contents;
 	clipMask = file->clipMask;
 	selfCollision = file->selfCollision;
-	frictionDirection.ToVec3().Zero();
-	contactMotorDirection.ToVec3().Zero();
 	jointName = "origin";
 	jointMod = DECLAF_JOINTMOD_AXIS;
 	containedJoints = "*origin";
@@ -490,9 +486,7 @@ bool idDeclAF::ParseBody( const idDeclBlock &block ) {
 	body->modelType = shapes[i].type;
 
 	if ( !ParseVector( block, "point1", body->v1 ) || !ParseVector( block, "point2", body->v2 ) ||
-			!ParseVector( block, "origin", body->origin ) ||
-			!ParseVector( block, "frictionDirection", body->frictionDirection ) ||
-			!ParseVector( block, "contactMotorDirection", body->contactMotorDirection ) ) {
+			!ParseVector( block, "origin", body->origin ) ) {
 		return false;
 	}
 	body->numSides = block.GetInt( "sides", body->numSides );
@@ -741,8 +735,6 @@ void idDeclAF::Finish( const getJointTransform_t GetJointTransform, const idJoin
 		body->v1.Finish( name, GetJointTransform, frame, model );
 		body->v2.Finish( name, GetJointTransform, frame, model );
 		body->origin.Finish( name, GetJointTransform, frame, model );
-		body->frictionDirection.Finish( name, GetJointTransform, frame, model );
-		body->contactMotorDirection.Finish( name, GetJointTransform, frame, model );
 	}
 	for ( i = 0; i < constraints.Num(); i++ ) {
 		idDeclAF_Constraint *constraint = constraints[i];

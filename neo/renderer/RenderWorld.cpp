@@ -689,6 +689,8 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 
 	int startTime = Sys_Milliseconds();
 
+	CaptureProbes( *renderView );
+
 	// setup view parms for the initial view
 	//
 	viewDef_t		*parms = (viewDef_t *)R_ClearedFrameAlloc( sizeof( *parms ) );
@@ -756,6 +758,9 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 	}
 
 
+	AddViewProbes( parms );
+	ShowProbes();
+
 	// save this world for use by some console commands
 	tr.primaryWorld = this;
 	tr.primaryRenderView = *renderView;
@@ -794,72 +799,6 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 	// prepare for any 2D drawing after this
 	tr.guiModel->Clear();
 #endif
-}
-
-/*
-===================
-NumAreas
-===================
-*/
-int idRenderWorldLocal::NumAreas( void ) const {
-	return numPortalAreas;
-}
-
-/*
-===================
-NumPortalsInArea
-===================
-*/
-int idRenderWorldLocal::NumPortalsInArea( int areaNum ) {
-	portalArea_t	*area;
-	int				count;
-	portal_t		*portal;
-
-	if ( areaNum >= numPortalAreas || areaNum < 0 ) {
-		common->Error( "idRenderWorld::NumPortalsInArea: bad areanum %i", areaNum );
-	}
-	area = &portalAreas[areaNum];
-
-	count = 0;
-	for ( portal = area->portals ; portal ; portal = portal->next ) {
-		count++;
-	}
-	return count;
-}
-
-/*
-===================
-GetPortal
-===================
-*/
-exitPortal_t idRenderWorldLocal::GetPortal( int areaNum, int portalNum ) {
-	portalArea_t	*area;
-	int				count;
-	portal_t		*portal;
-	exitPortal_t	ret;
-
-	if ( areaNum > numPortalAreas ) {
-		common->Error( "idRenderWorld::GetPortal: areaNum > numAreas" );
-	}
-	area = &portalAreas[areaNum];
-
-	count = 0;
-	for ( portal = area->portals ; portal ; portal = portal->next ) {
-		if ( count == portalNum ) {
-			ret.areas[0] = areaNum;
-			ret.areas[1] = portal->intoArea;
-			ret.w = portal->w;
-			ret.blockingBits = portal->doublePortal->blockingBits;
-			ret.portalHandle = portal->doublePortal - doublePortals + 1;
-			return ret;
-		}
-		count++;
-	}
-
-	common->Error( "idRenderWorld::GetPortal: portalNum > numPortals" );
-
-	memset( &ret, 0, sizeof( ret ) );
-	return ret;
 }
 
 /*

@@ -2108,182 +2108,6 @@ void idTextEntity::Think( void ) {
 /*
 ===============================================================================
 
-	idVacuumSeperatorEntity
-
-	Can be triggered to let vacuum through a portal (blown out window)
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idEntity, idVacuumSeparatorEntity )
-	EVENT( EV_Activate,		idVacuumSeparatorEntity::Event_Activate )
-END_CLASS
-
-
-/*
-================
-idVacuumSeparatorEntity::idVacuumSeparatorEntity
-================
-*/
-idVacuumSeparatorEntity::idVacuumSeparatorEntity( void ) {
-	portal = 0;
-}
-
-/*
-================
-idVacuumSeparatorEntity::Save
-================
-*/
-void idVacuumSeparatorEntity::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( (int)portal );
-	savefile->WriteInt( gameRenderWorld->GetPortalState( portal ) );
-}
-
-/*
-================
-idVacuumSeparatorEntity::Restore
-================
-*/
-void idVacuumSeparatorEntity::Restore( idRestoreGame *savefile ) {
-	int state;
-
-	savefile->ReadInt( (int &)portal );
-	savefile->ReadInt( state );
-
-	gameLocal.SetPortalState( portal, state );
-}
-
-/*
-================
-idVacuumSeparatorEntity::Spawn
-================
-*/
-void idVacuumSeparatorEntity::Spawn() {
-	idBounds b;
-
-	b = idBounds( spawnArgs.GetVector( "origin" ) ).Expand( 16 );
-	portal = gameRenderWorld->FindPortal( b );
-	if ( !portal ) {
-		gameLocal.Warning( "VacuumSeparator '%s' didn't contact a portal", spawnArgs.GetString( "name" ) );
-		return;
-	}
-	gameLocal.SetPortalState( portal, PS_BLOCK_AIR | PS_BLOCK_LOCATION );
-}
-
-/*
-================
-idVacuumSeparatorEntity::Event_Activate
-================
-*/
-void idVacuumSeparatorEntity::Event_Activate( idEntity *activator ) {
-	if ( !portal ) {
-		return;
-	}
-	gameLocal.SetPortalState( portal, PS_BLOCK_NONE );
-}
-
-
-/*
-===============================================================================
-
-idLocationSeparatorEntity
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idEntity, idLocationSeparatorEntity )
-END_CLASS
-
-/*
-================
-idLocationSeparatorEntity::Spawn
-================
-*/
-void idLocationSeparatorEntity::Spawn() {
-	idBounds b;
-
-	b = idBounds( spawnArgs.GetVector( "origin" ) ).Expand( 16 );
-	qhandle_t portal = gameRenderWorld->FindPortal( b );
-	if ( !portal ) {
-		gameLocal.Warning( "LocationSeparator '%s' didn't contact a portal", spawnArgs.GetString( "name" ) );
-	}
-	gameLocal.SetPortalState( portal, PS_BLOCK_LOCATION );
-}
-
-
-/*
-===============================================================================
-
-	idVacuumEntity
-
-	Levels should only have a single vacuum entity.
-
-===============================================================================
-*/
-
-CLASS_DECLARATION( idEntity, idVacuumEntity )
-END_CLASS
-
-/*
-================
-idVacuumEntity::Spawn
-================
-*/
-void idVacuumEntity::Spawn() {
-	if ( gameLocal.vacuumAreaNum != -1 ) {
-		gameLocal.Warning( "idVacuumEntity::Spawn: multiple idVacuumEntity in level" );
-		return;
-	}
-
-	idVec3 org = spawnArgs.GetVector( "origin" );
-
-	gameLocal.vacuumAreaNum = gameRenderWorld->PointInArea( org );
-}
-
-
-/*
-===============================================================================
-
-idLocationEntity
-
-===============================================================================
-*/
-
-FIELD_TABLE( idLocationEntity )
-	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
-END_FIELD_TABLE
-
-CLASS_DECLARATION( idEntity, idLocationEntity )
-END_CLASS
-
-/*
-======================
-idLocationEntity::Spawn
-======================
-*/
-void idLocationEntity::Spawn() {
-	idStr realName;
-
-	// this just holds dict information
-
-	// if "location" not already set, use the entity name.
-	if ( !spawnArgs.GetString( "location", "", realName ) ) {
-		spawnArgs.Set( "location", name );
-	}
-}
-
-/*
-======================
-idLocationEntity::GetLocation
-======================
-*/
-const char *idLocationEntity::GetLocation( void ) const {
-	return spawnArgs.GetString( "location" );
-}
-
-/*
-===============================================================================
-
 	idBeam
 
 ===============================================================================
@@ -2824,72 +2648,189 @@ void idEarthQuake::Think( void ) {
 /*
 ===============================================================================
 
-	idFuncPortal
+	idRoom
 
 ===============================================================================
 */
 
-FIELD_TABLE( idFuncPortal )
-	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts closed" )
+FIELD_TABLE( idRoom )
+	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
+	FIELD(			"open",		FIELD_BOOL,		"0",			"only gives the place a name, even next to a doorway" )
 END_FIELD_TABLE
 
-CLASS_DECLARATION( idEntity, idFuncPortal )
-	EVENT( EV_Activate,				idFuncPortal::Event_Activate )
+CLASS_DECLARATION( idEntity, idRoom )
+END_CLASS
+
+/*
+===============================================================================
+
+	idDoorway
+
+===============================================================================
+*/
+
+FIELD_TABLE( idDoorway )
+	FIELD(			"closed",	FIELD_BOOL,		"0",			"nothing is seen or heard through it until it's triggered" )
+	FIELD(			"window",	FIELD_BOOL,		"0",			"muffles sound until it's triggered" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idEntity, idDoorway )
+	EVENT( EV_Activate,				idDoorway::Event_Activate )
 END_CLASS
 
 /*
 ===============
-idFuncPortal::idFuncPortal
+idDoorway::idDoorway
 ===============
 */
-idFuncPortal::idFuncPortal() {
-	portal = 0;
-	state = false;
+idDoorway::idDoorway() {
+	doorway = 0;
 }
 
 /*
 ===============
-idFuncPortal::Save
+idDoorway::Save
 ===============
 */
-void idFuncPortal::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( (int)portal );
-	savefile->WriteBool( state );
+void idDoorway::Save( idSaveGame *savefile ) const {
+	savefile->WriteInt( doorway );
+	savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
 }
 
 /*
 ===============
-idFuncPortal::Restore
+idDoorway::Restore
 ===============
 */
-void idFuncPortal::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( (int &)portal );
-	savefile->ReadBool( state );
-	gameLocal.SetPortalState( portal, state ? PS_BLOCK_ALL : PS_BLOCK_NONE );
+void idDoorway::Restore( idRestoreGame *savefile ) {
+	int state;
+
+	savefile->ReadInt( doorway );
+	savefile->ReadInt( state );
+	gameLocal.SetDoorwayState( doorway, state );
 }
 
 /*
 ===============
-idFuncPortal::Spawn
+idDoorway::Spawn
+
+The level already gave the doorway its state.
 ===============
 */
-void idFuncPortal::Spawn( void ) {
-	portal = gameRenderWorld->FindPortal( GetPhysics()->GetAbsBounds().Expand( 32.0f ) );
-	if ( portal > 0 ) {
-		state = spawnArgs.GetBool( "start_on" );
-		gameLocal.SetPortalState( portal, state ? PS_BLOCK_ALL : PS_BLOCK_NONE );
+void idDoorway::Spawn( void ) {
+	doorway = gameRenderWorld->Rooms().FindDoorway( name.c_str() );
+}
+
+/*
+================
+idDoorway::Event_Activate
+================
+*/
+void idDoorway::Event_Activate( idEntity *activator ) {
+	if ( gameRenderWorld->Rooms().GetDoorwayState( doorway ) != DOORWAY_BLOCK_NONE ) {
+		gameLocal.SetDoorwayState( doorway, DOORWAY_BLOCK_NONE );
+	} else {
+		gameLocal.SetDoorwayState( doorway, spawnArgs.GetBool( "window" ) ? DOORWAY_BLOCK_SOUND : DOORWAY_BLOCK_ALL );
 	}
 }
 
 /*
+===============================================================================
+
+	idEnvironmentProbe
+
+	Captures its surroundings for ambient light and reflections, see docs/Materials.md
+
+===============================================================================
+*/
+
+FIELD_TABLE( idEnvironmentProbe )
+	FIELD(			"probe_radius",		FIELD_VECTOR,	"0 0 0",		"half the size of the room in each direction, or 0 0 0 for every place that no other probe has" )
+	FIELD(			"probe_center",		FIELD_VECTOR,	"0 0 0",		"where in the box the surroundings are captured" )
+	FIELD(			"probe_fade",		FIELD_FLOAT,	"8",			"how far the probe still has an effect outside of its box" )
+	FIELD(			"probe_strength",	FIELD_FLOAT,	"1",			"how bright its light and its reflections are" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idEntity, idEnvironmentProbe )
+	EVENT( EV_Activate,				idEnvironmentProbe::Event_Activate )
+END_CLASS
+
+/*
+===============
+idEnvironmentProbe::idEnvironmentProbe
+===============
+*/
+idEnvironmentProbe::idEnvironmentProbe() {
+	memset( &renderProbe, 0, sizeof( renderProbe ) );
+	probeDefHandle = -1;
+}
+
+/*
+===============
+idEnvironmentProbe::~idEnvironmentProbe
+===============
+*/
+idEnvironmentProbe::~idEnvironmentProbe() {
+	if ( probeDefHandle != -1 ) {
+		gameRenderWorld->FreeProbeDef( probeDefHandle );
+	}
+}
+
+/*
+===============
+idEnvironmentProbe::Save
+===============
+*/
+void idEnvironmentProbe::Save( idSaveGame *savefile ) const {
+	savefile->WriteVec3( renderProbe.origin );
+	savefile->WriteMat3( renderProbe.axis );
+	savefile->WriteVec3( renderProbe.radius );
+	savefile->WriteVec3( renderProbe.center );
+	savefile->WriteFloat( renderProbe.fadeDistance );
+	savefile->WriteFloat( renderProbe.strength );
+}
+
+/*
+===============
+idEnvironmentProbe::Restore
+===============
+*/
+void idEnvironmentProbe::Restore( idRestoreGame *savefile ) {
+	savefile->ReadVec3( renderProbe.origin );
+	savefile->ReadMat3( renderProbe.axis );
+	savefile->ReadVec3( renderProbe.radius );
+	savefile->ReadVec3( renderProbe.center );
+	savefile->ReadFloat( renderProbe.fadeDistance );
+	savefile->ReadFloat( renderProbe.strength );
+	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
+}
+
+/*
+===============
+idEnvironmentProbe::Spawn
+===============
+*/
+void idEnvironmentProbe::Spawn( void ) {
+	renderProbe.origin = GetPhysics()->GetOrigin();
+	renderProbe.axis = GetPhysics()->GetAxis();
+	renderProbe.radius = spawnArgs.GetVector( "probe_radius", "0 0 0" );
+	renderProbe.center = spawnArgs.GetVector( "probe_center", "0 0 0" );
+	renderProbe.fadeDistance = spawnArgs.GetFloat( "probe_fade", "8" );
+	renderProbe.strength = spawnArgs.GetFloat( "probe_strength", "1" );
+	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
+}
+
+/*
 ================
-idFuncPortal::Event_Activate
+idEnvironmentProbe::Event_Activate
+
+The surroundings look different now
 ================
 */
-void idFuncPortal::Event_Activate( idEntity *activator ) {
-	if ( portal > 0 ) {
-		state = !state;
-		gameLocal.SetPortalState( portal, state ? PS_BLOCK_ALL : PS_BLOCK_NONE );
+void idEnvironmentProbe::Event_Activate( idEntity *activator ) {
+	if ( probeDefHandle != -1 ) {
+		renderProbe.captureNum++;
+		gameRenderWorld->UpdateProbeDef( probeDefHandle, &renderProbe );
 	}
 }
 

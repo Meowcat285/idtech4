@@ -6,6 +6,7 @@ set(renderer_sources
 	renderer/NVRHI/Draw_NVRHI.cpp
 	renderer/NVRHI/Image_NVRHI.cpp
 	renderer/NVRHI/Material_NVRHI.cpp
+	renderer/NVRHI/Probe_NVRHI.cpp
 	renderer/NVRHI/RenderBackend.h
 	renderer/NVRHI/RenderBackend_local.h
 	renderer/NVRHI/RenderBackend_NVRHI.cpp

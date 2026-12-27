@@ -180,7 +180,7 @@ void idRenderWorldLocal::FloodViewThroughArea_r( const idVec3 origin, int areaNu
 	// go through all the portals
 	for ( p = area->portals; p; p = p->next ) {
 		// an enclosing door may have sealed the portal off
-		if ( p->doublePortal->blockingBits & PS_BLOCK_VIEW ) {
+		if ( p->doublePortal->blocked ) {
 			continue;
 		}
 
@@ -564,6 +564,9 @@ R_IsEntitySuppressed
 ================
 */
 static bool R_IsEntitySuppressed( const idRenderEntityLocal *entity ) {
+	if ( tr.viewDef->isProbe && ( entity->parms.hModel->IsDynamicModel() != DM_STATIC || entity->parms.suppressSurfaceInViewID ) ) {
+		return true;		// it will be somewhere else soon
+	}
 	if ( r_skipSuppress.GetBool() ) {
 		return false;
 	}
@@ -898,7 +901,7 @@ void idRenderWorldLocal::BuildConnectedAreas_r( int areaNum ) {
 	// flood through all non-blocked portals
 	area = &portalAreas[ areaNum ];
 	for ( portal = area->portals ; portal ; portal = portal->next ) {
-		if ( !(portal->doublePortal->blockingBits & PS_BLOCK_VIEW) ) {
+		if ( !portal->doublePortal->blocked ) {
 			BuildConnectedAreas_r( portal->intoArea );
 		}
 	}
@@ -1003,18 +1006,8 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 
 /*
 ==============
-NumPortals
-==============
-*/
-int idRenderWorldLocal::NumPortals( void ) const {
-	return numInterAreaPortals;
-}
-
-/*
-==============
 FindPortal
 
-Game code uses this to identify which portals are inside doors.
 Returns 0 if no portal contacts the bounds
 ==============
 */
@@ -1041,106 +1034,45 @@ qhandle_t idRenderWorldLocal::FindPortal( const idBounds &b ) const {
 }
 
 /*
-=============
-FloodConnectedAreas
-=============
-*/
-void	idRenderWorldLocal::FloodConnectedAreas( portalArea_t *area, int portalAttributeIndex ) {
-	if ( area->connectedAreaNum[portalAttributeIndex] == connectedAreaNum ) {
-		return;
-	}
-	area->connectedAreaNum[portalAttributeIndex] = connectedAreaNum;
-
-	for ( portal_t *p = area->portals ; p ; p = p->next ) {
-		if ( !(p->doublePortal->blockingBits & (1<<portalAttributeIndex) ) ) {
-			FloodConnectedAreas( &portalAreas[p->intoArea], portalAttributeIndex );
-		}
-	}
-}
-
-/*
 ==============
-AreasAreConnected
-
+idRenderWorldLocal::SetDoorwayState
 ==============
 */
-bool	idRenderWorldLocal::AreasAreConnected( int areaNum1, int areaNum2, portalConnection_t connection ) {
-	if ( areaNum1 == -1 || areaNum2 == -1 ) {
-		return false;
-	}
-	if ( areaNum1 > numPortalAreas || areaNum2 > numPortalAreas || areaNum1 < 0 || areaNum2 < 0 ) {
-		common->Error( "idRenderWorldLocal::AreAreasConnected: bad parms: %i, %i", areaNum1, areaNum2 );
-	}
-
-	int	attribute = 0;
-
-	int	intConnection = (int)connection;
-
-	while ( intConnection > 1 ) {
-		attribute++;
-		intConnection >>= 1;
-	}
-	if ( attribute >= NUM_PORTAL_ATTRIBUTES || ( 1 << attribute ) != (int)connection ) {
-		common->Error( "idRenderWorldLocal::AreasAreConnected: bad connection number: %i\n", (int)connection );
-	}
-
-	return portalAreas[areaNum1].connectedAreaNum[attribute] == portalAreas[areaNum2].connectedAreaNum[attribute];
-}
-
-
-/*
-==============
-SetPortalState
-
-doors explicitly close off portals when shut
-==============
-*/
-void		idRenderWorldLocal::SetPortalState( qhandle_t portal, int blockTypes ) {
-	if ( portal == 0 ) {
+void idRenderWorldLocal::SetDoorwayState( int doorway, int blockingBits ) {
+	if ( doorway < 1 || doorway > rooms.NumDoorways() ) {
 		return;
 	}
+	rooms.SetDoorwayState( doorway, blockingBits );
 
-	if ( portal < 1 || portal > numInterAreaPortals ) {
-		common->Error( "SetPortalState: bad portal number %i", portal );
-	}
-	int	old = doublePortals[portal-1].blockingBits;
-	if ( old == blockTypes ) {
-		return;
-	}
-	doublePortals[portal-1].blockingBits = blockTypes;
-
-	// leave the connectedAreaGroup the same on one side,
-	// then flood fill from the other side with a new number for each changed attribute
-	for ( int i = 0 ; i < NUM_PORTAL_ATTRIBUTES ; i++ ) {
-		if ( ( old ^ blockTypes ) & ( 1 << i ) ) {
-			connectedAreaNum++;
-			FloodConnectedAreas( &portalAreas[doublePortals[portal-1].portals[1]->intoArea], i );
-		}
+	const qhandle_t portal = FindPortal( rooms.GetDoorwayBounds( doorway ) );
+	if ( portal ) {
+		doublePortals[portal - 1].blocked = ( blockingBits & DOORWAY_BLOCK_VIEW ) != 0;
 	}
 
 	if ( session->writeDemo ) {
 		session->writeDemo->WriteInt( DS_RENDER );
-		session->writeDemo->WriteInt( DC_SET_PORTAL_STATE );
-		session->writeDemo->WriteInt( portal );
-		session->writeDemo->WriteInt( blockTypes );
+		session->writeDemo->WriteInt( DC_SET_DOORWAY_STATE );
+		session->writeDemo->WriteInt( doorway );
+		session->writeDemo->WriteInt( blockingBits );
 	}
 }
 
 /*
 ==============
-GetPortalState
+idRenderWorldLocal::DebugRoom
 ==============
 */
-int		idRenderWorldLocal::GetPortalState( qhandle_t portal ) {
-	if ( portal == 0 ) {
-		return 0;
-	}
+void idRenderWorldLocal::DebugRoom( int room, const idVec4 &color ) {
+	idList<idWinding> faces;
 
-	if ( portal < 1 || portal > numInterAreaPortals ) {
-		common->Error( "GetPortalState: bad portal number %i", portal );
+	rooms.GetFaces( room, faces );
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		DebugWinding( color, faces[i], vec3_origin, mat3_identity );
 	}
-
-	return doublePortals[portal-1].blockingBits;
+	for ( int i = 0; i < rooms.NumExits( room ); i++ ) {
+		const roomExit_t exit = rooms.GetExit( room, i );
+		DebugWinding( exit.blockingBits ? colorOrange : colorGreen, *exit.winding, vec3_origin, mat3_identity );
+	}
 }
 
 /*

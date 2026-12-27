@@ -85,6 +85,9 @@ enum shader_t {
 	SHADER_MATERIAL_GLOW,
 	SHADER_MATERIAL_LIGHT,
 	SHADER_SHOW_DEPTH,			// for r_showDepth
+	SHADER_PROBE_SMALLER,		// these three are for what a probe has captured, see probefilter.slang
+	SHADER_PROBE_REFLECTION,
+	SHADER_PROBE_LIGHT,
 	SHADER_TONE_MAP,			// from the scene to the picture
 	SHADER_PICTURE,				// copies the finished picture to the window
 	NUM_SHADERS
@@ -112,6 +115,9 @@ struct drawParms_t {
 	float						gammaExponent;
 	float						brightness;
 	unsigned int				linearColor;
+	unsigned int				firstProbe;
+	unsigned int				numProbes;
+	unsigned int				unused[2];
 };
 
 // the same as in common.slang
@@ -150,6 +156,17 @@ struct shadowViews_t {
 	int							num = 0;
 };
 
+// the same as in probe.slang
+struct probeParms_t {
+	float						toBox[3][4];
+	idVec4						radius;
+	idVec4						origin;
+	float						strength;
+	unsigned int				slot;
+	unsigned int				hasBox;
+	unsigned int				unused;
+};
+
 // where the vertexes and indexes of a draw call are
 struct drawGeometry_t {
 	bool						isStatic;				// the vertexes are in staticVertexBuffer
@@ -163,6 +180,7 @@ struct drawCall_t {
 	bool						copyDepth = false;		// to depthCopy, and nothing else
 	bool						clearScene = false;		// and nothing else
 	bool						toShadowAtlas = false;	// instead of the framebuffer
+	bool						toProbe = false;		// framebuffer is a part of a probe's images
 	bool						toScene = false;		// see renderBackendState_t::drawingScene
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the scene or the frame's own picture
 	shader_t					shader = SHADER_IMAGE;
@@ -304,6 +322,7 @@ struct renderBackendState_t {
 	std::vector<drawParms_t>			parms;
 	std::vector<interactionParms_t>		interactionParms;
 	std::vector<shadowView_t>			shadowViews;
+	std::vector<probeParms_t>			probeParms;
 	std::vector<drawCall_t>				drawCalls;
 
 	// where vertexes and indexes of this frame already are, by their address
@@ -317,12 +336,19 @@ struct renderBackendState_t {
 	nvrhi::BufferHandle					interactionParmsBuffer;
 	nvrhi::BufferHandle					shadowViewsBuffer;
 	nvrhi::BindingSetHandle				parmsBindings;
-	nvrhi::BindingSetHandle				shadowParmsBindings;	// for drawing the shadow maps, without the atlas
+	nvrhi::BufferHandle					probeParmsBuffer;
+	nvrhi::BindingSetHandle				shadowParmsBindings;	// for drawing to shadow maps and probes, without their images
 
 	nvrhi::TextureHandle				shadowAtlas;		// all shadow maps of a view
 	nvrhi::FramebufferHandle			shadowFramebuffer;
 	nvrhi::TextureHandle				noShadowAtlas;
 	nvrhi::SamplerHandle				shadowSampler;
+
+	int									probeCapacity = 0;		// of the next two
+	nvrhi::TextureHandle				probeReflections;	// cube maps, see probe.slang
+	nvrhi::TextureHandle				probeLight;
+	nvrhi::TextureHandle				noProbes;
+	nvrhi::SamplerHandle				probeSampler;
 
 	// vertexes that don't change stay in this buffer until it's full. Then it starts again
 	nvrhi::BufferHandle					staticVertexBuffer;
@@ -337,6 +363,8 @@ struct renderBackendState_t {
 extern renderBackendState_t *	rb;
 
 // RenderBackend_NVRHI.cpp
+						// draws a part of an image, from the top at t1 to the bottom at t2, over the whole viewport
+void					RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, float t1, float s2, float t2 );
 void					RB_ToneMap();
 						// Keeps the old ones if there is an error
 bool					RB_LoadShaders( std::string &error );
@@ -397,6 +425,16 @@ void					RB_DrawShadowMaps( const viewDef_t *viewDef );
 						// localSurfaces: for surfaces that don't get shadows from others of their kind
 shadowViews_t			RB_FindShadowViews( const viewLight_t *vLight, bool localSurfaces );
 void					RB_ShutdownShadowMaps();
+
+// Probe_NVRHI.cpp
+						// between frames, because it can create new ones
+void					RB_CreateProbes();
+void					RB_CaptureProbe( int slot, int side, int size );
+						// before the first surface of a view
+void					RB_StartProbes();
+						// those that have an effect on a surface
+void					RB_SetProbes( const drawSurf_t *surf, drawParms_t &parms );
+void					RB_ShutdownProbes();
 
 // Debug_NVRHI.cpp
 void					RB_DrawDebugTools( const viewDef_t *viewDef );

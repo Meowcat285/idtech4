@@ -217,6 +217,8 @@ def main():
 			( "monsterclip", "monster\nclip", ( 180, 60, 60 ) ),
 			( "trigger", "trigger", ( 190, 120, 20 ) ),
 			( "visportal", "portal", ( 30, 140, 140 ) ),
+			( "room", "room", ( 40, 110, 190 ) ),
+			( "doorway", "doorway", ( 40, 160, 100 ) ),
 			( "aasobstacle", "aas\nobstacle", ( 120, 130, 30 ) ) ):
 		MakeLabel( name, text, color, sans )
 

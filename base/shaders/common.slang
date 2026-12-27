@@ -48,6 +48,10 @@ public struct drawParms_t {
 	public float				gammaExponent;		// for the whole picture
 	public float				brightness;
 	public uint					linearColor;		// color and the vertexes' colors are for a picture with linear colors
+	public uint					firstProbe;			// see probe.slang
+	public uint					numProbes;
+	public uint					unused1;
+	public uint					unused2;
 };
 
 public static const uint VERTEXCOLOR_IGNORE = 0;

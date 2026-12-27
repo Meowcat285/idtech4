@@ -259,7 +259,6 @@ idRenderWorldLocal::SetupAreaRefs
 void idRenderWorldLocal::SetupAreaRefs() {
 	int		i;
 
-	connectedAreaNum = 0;
 	for ( i = 0 ; i < numPortalAreas ; i++ ) {
 		portalAreas[i].areaNum = i;
 		portalAreas[i].lightRefs.areaNext =
@@ -463,6 +462,12 @@ void idRenderWorldLocal::FreeDefs() {
 		}
 	}
 
+	for ( i = 0; i < probeDefs.Num(); i++ ) {
+		if ( probeDefs[i] != NULL ) {
+			FreeProbeDef( i );
+		}
+	}
+
 	// free all entityDefs
 	for ( i = 0 ; i < entityDefs.Num() ; i++ ) {
 		idRenderEntityLocal	*mod;
@@ -583,6 +588,7 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 		FreeWorld();
 		mapName.Clear();
 		ClearWorld();
+		rooms.Clear();
 		return true;
 	}
 
@@ -602,8 +608,11 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 			return false;
 		}
 		LevelBuild_GetChecksums( mapFile, level );
+		// these aren't compiled
+		rooms.Init( mapFile );
 	} else {
 		level.geometry = level.lights = 0;
+		rooms.Clear();
 	}
 
 	// if we are reloading the same map, check if anything changed
@@ -675,18 +684,16 @@ idRenderWorldLocal::ClearPortalStates
 =====================
 */
 void idRenderWorldLocal::ClearPortalStates() {
-	int		i, j;
-
-	// all portals start off open
-	for ( i = 0 ; i < numInterAreaPortals ; i++ ) {
-		doublePortals[i].blockingBits = PS_BLOCK_NONE;
+	// all portals start off open, except those that the level closes
+	for ( int i = 0 ; i < numInterAreaPortals ; i++ ) {
+		doublePortals[i].blocked = false;
 	}
 
-	// flood fill all area connections
-	for ( i = 0 ; i < numPortalAreas ; i++ ) {
-		for ( j = 0 ; j < NUM_PORTAL_ATTRIBUTES ; j++ ) {
-			connectedAreaNum++;
-			FloodConnectedAreas( &portalAreas[i], j );
+	rooms.ResetDoorways();
+	for ( int i = 1 ; i <= rooms.NumDoorways() ; i++ ) {
+		const qhandle_t portal = FindPortal( rooms.GetDoorwayBounds( i ) );
+		if ( portal ) {
+			doublePortals[portal - 1].blocked = ( rooms.GetDoorwayState( i ) & DOORWAY_BLOCK_VIEW ) != 0;
 		}
 	}
 }

@@ -57,8 +57,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "cm/CollisionModel_jolt.h"
 #include "cm/PhysicsWorld.h"
 
-idCVar physics_jolt( "physics_jolt", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "use Jolt Physics for collision detection and rigid bodies instead of the original code. Load the map again after changing it" );
-
 idCollisionModelManagerLocal	collisionModelManagerLocal;
 idCollisionModelManager *		collisionModelManager = &collisionModelManagerLocal;
 
@@ -200,10 +198,6 @@ void idCollisionModelManagerLocal::Clear( void ) {
 	trmMaterial = NULL;
 	numProcNodes = 0;
 	procNodes = NULL;
-	getContacts = false;
-	contacts = NULL;
-	maxContacts = 0;
-	numContacts = 0;
 }
 
 /*
@@ -836,7 +830,6 @@ cmHandle_t idCollisionModelManagerLocal::SetupTrmModel( const idTraceModel &trm,
 	trmVert = trm.verts;
 	for ( i = 0; i < trm.numVerts; i++, vertex++, trmVert++ ) {
 		vertex->p = *trmVert;
-		vertex->sideSet = 0;
 	}
 	// edges
 	model->numEdges = trm.numEdges;
@@ -847,7 +840,6 @@ cmHandle_t idCollisionModelManagerLocal::SetupTrmModel( const idTraceModel &trm,
 		edge->vertexNum[1] = trmEdge->v[1];
 		edge->normal = trmEdge->normal;
 		edge->internal = false;
-		edge->sideSet = 0;
 	}
 	// polygons
 	model->numPolygons = trm.numPolys;
@@ -888,13 +880,14 @@ cmHandle_t idCollisionModelManagerLocal::SetupTrmModel( const idTraceModel &trm,
 
 /*
 ================
-idCollisionModelManagerLocal::SetupJoltTarget
+idCollisionModelManagerLocal::SetupTarget
 
-  Returns false if the query should use the original code
+  Returns false if there is no such model
 ================
 */
-bool idCollisionModelManagerLocal::SetupJoltTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, joltTarget_t &target ) {
-	if ( !physics_jolt.GetBool() || models == NULL || model < 0 || model > MAX_SUBMODELS || model > maxModels || models[model] == NULL ) {
+bool idCollisionModelManagerLocal::SetupTarget( cmHandle_t model, const idVec3 &origin, const idMat3 &axis, joltTarget_t &target ) {
+	if ( models == NULL || model < 0 || model > MAX_SUBMODELS || model > maxModels || models[model] == NULL ) {
+		common->Printf( "idCollisionModelManagerLocal: invalid model handle %d\n", model );
 		return false;
 	}
 
@@ -923,7 +916,7 @@ idCollisionModelManagerLocal::GetPhysicsModel
 const struct joltModel_s *idCollisionModelManagerLocal::GetPhysicsModel( cmHandle_t model ) {
 	joltTarget_t target;
 
-	if ( !SetupJoltTarget( model, vec3_origin, mat3_identity, target ) ) {
+	if ( !SetupTarget( model, vec3_origin, mat3_identity, target ) ) {
 		return NULL;
 	}
 	return target.model;
@@ -3268,7 +3261,7 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 	int i, brushCount;
 
 	// if the entity has no primitives
-	if ( mapEnt->GetNumPrimitives() < 1 ) {
+	if ( mapEnt->GetNumPrimitives() < 1 || !mapEnt->HasGeometry() ) {
 		return NULL;
 	}
 
