@@ -151,8 +151,7 @@ own.
   with `idViewportEngine::AddWindow` and removes it before Qt destroys it, which also happens when a dock moves.
 - Each viewport is a native child window (`QWindow` with `QWidget::createWindowContainer`). The engine draws a picture of
   the same size and copies it there.
-- It uses Vulkan. `--api d3d12` chooses DirectX 12 on Windows, `--software` Microsoft's software renderer for it, and
-  `--validation` reports wrong use of the graphics system.
+- It uses Vulkan. `--validation` reports wrong use of it.
 - On macOS, views are only drawn by a timer and never in the expose event. That one comes in the middle of a Core
   Animation transaction, where a driver that waits for an image stops the whole program.
 - SDL is only used for threads and timers. Its video part is never started.
@@ -162,7 +161,7 @@ own.
 | System | Graphics | How |
 |---|---|---|
 | Ubuntu 24.04, x86-64 | Vulkan with Mesa's llvmpipe (software) | self test on a cloud machine and on GitHub's |
-| Windows Server 2025, x86-64 | DirectX 12 with WARP and Vulkan with SwiftShader (both software) | self test on GitHub's build machine |
+| Windows Server 2025, x86-64 | Vulkan with SwiftShader (software) | self test on GitHub's build machine |
 
 It hasn't run on a real graphics card or on a Mac yet. GitHub's Macs have no Vulkan, so there the self test only checks
 that the viewport ends with an error.

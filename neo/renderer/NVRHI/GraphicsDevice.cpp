@@ -157,15 +157,7 @@ idGraphicsDevice::Create
 ================
 */
 idGraphicsDevice *idGraphicsDevice::Create( const graphicsDeviceParms_t &parms, std::string &error ) {
-	if ( !parms.d3d12 ) {
-		return CreateGraphicsDevice_VK( parms, error );
-	}
-#ifdef _WIN32
-	return CreateGraphicsDevice_DX12( parms, error );
-#else
-	error = "DirectX 12 only exists on Windows.";
-	return NULL;
-#endif
+	return CreateGraphicsDevice_VK( parms, error );
 }
 
 /*

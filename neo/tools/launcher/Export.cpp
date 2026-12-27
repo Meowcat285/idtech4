@@ -241,7 +241,7 @@ static void AddRendererLibraries( exportJob_t &job, const QDir &libraries, const
 	}
 #else
 #ifdef Q_OS_WIN
-	const QStringList names = { "slang-compiler.dll", "slang-glslang.dll", "dxcompiler.dll", "dxil.dll" };
+	const QStringList names = { "slang-compiler.dll", "slang-glslang.dll" };
 #else
 	const QStringList names = { "libslang-compiler.so", "libslang-glslang-*.so" };
 #endif
@@ -273,7 +273,7 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 
 	// the engine as a download has them in a folder, in a build they are where CMake put the source of the libraries
 	AddFolder( job, enginePath + "/licenses", "licenses" );
-	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt", "recast", "nvrhi", "slang", "dxc" } ) {
+	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt", "recast", "nvrhi", "slang" } ) {
 		QByteArray text;
 		// the filters ignore case, because one library calls it License.txt
 		const QDir folder( QString( "%1/_deps/%2-src" ).arg( programPath, library ) );
