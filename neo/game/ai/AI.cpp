@@ -2925,8 +2925,9 @@ void idAI::AdjustFlyingAngles( void ) {
 		}
 	}
 
-	fly_roll = fly_roll * 0.95f + roll * 0.05f;
-	fly_pitch = fly_pitch * 0.95f + pitch * 0.05f;
+	const float keep = gameLocal.ScaleDamping( 0.95f );
+	fly_roll = fly_roll * keep + roll * ( 1.0f - keep );
+	fly_pitch = fly_pitch * keep + pitch * ( 1.0f - keep );
 
 	if ( flyTiltJoint != INVALID_JOINT ) {
 		animator.SetJointAxis( flyTiltJoint, JOINTMOD_WORLD, idAngles( fly_pitch, 0.0f, fly_roll ).ToMat3() );
@@ -4783,7 +4784,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 		focusPos = focusEnt->GetPhysics()->GetOrigin();
 	}
 
-	currentFocusPos = currentFocusPos + ( focusPos - currentFocusPos ) * eyeFocusRate;
+	currentFocusPos = currentFocusPos + ( focusPos - currentFocusPos ) * gameLocal.ScaleBlend( eyeFocusRate );
 
 	// determine yaw from origin instead of from focus joint since joint may be offset, which can cause us to bounce between two angles
 	dir = focusPos - orientationJointPos;
@@ -4840,7 +4841,7 @@ bool idAI::UpdateAnimationControllers( void ) {
 			diff.yaw += 360.0f;
 		}
 	}
-	lookAng = lookAng + diff * headFocusRate;
+	lookAng = lookAng + diff * gameLocal.ScaleBlend( headFocusRate );
 	lookAng.Normalize180();
 
 	jointAng.roll = 0.0f;

@@ -686,7 +686,7 @@ void idAFConstraint_BallAndSocketJoint::ApplyFriction( float invTimeStep ) {
 			invMass += body2->GetInverseMass();
 		}
 
-		angular *= currentFriction / invMass;
+		angular *= gameLocal.GetFrameScale() * currentFriction / invMass;
 
 		body1->SetAngularVelocity( body1->GetAngularVelocity() - angular * body1->GetInverseMass() );
 		if ( body2 ) {
@@ -1220,7 +1220,7 @@ void idAFConstraint_UniversalJoint::ApplyFriction( float invTimeStep ) {
 			invMass += body2->GetInverseMass();
 		}
 
-		angular *= currentFriction / invMass;
+		angular *= gameLocal.GetFrameScale() * currentFriction / invMass;
 
 		body1->SetAngularVelocity( body1->GetAngularVelocity() - angular * body1->GetInverseMass() );
 		if ( body2 ) {
@@ -1863,7 +1863,7 @@ void idAFConstraint_Hinge::ApplyFriction( float invTimeStep ) {
 			invMass += body2->GetInverseMass();
 		}
 
-		angular *= currentFriction / invMass;
+		angular *= gameLocal.GetFrameScale() * currentFriction / invMass;
 
 		body1->SetAngularVelocity( body1->GetAngularVelocity() - angular * body1->GetInverseMass() );
 		if ( body2 ) {
@@ -2234,11 +2234,13 @@ bool idAFConstraint_HingeSteering::Add( idPhysics_AF *phys, float invTimeStep ) 
 
 	speed = steerAngle - angle;
 	if ( steerSpeed != 0.0f ) {
-		if ( speed > steerSpeed ) {
-			speed = steerSpeed;
+		const float maxSpeed = steerSpeed * gameLocal.GetFrameScale();
+
+		if ( speed > maxSpeed ) {
+			speed = maxSpeed;
 		}
-		else if ( speed < -steerSpeed ) {
-			speed = -steerSpeed;
+		else if ( speed < -maxSpeed ) {
+			speed = -maxSpeed;
 		}
 	}
 
@@ -3089,7 +3091,7 @@ void idAFConstraint_Contact::ApplyFriction( float invTimeStep ) {
 		normal = -velocity;
 		magnitude = normal.Normalize();
 
-		forceNumerator = friction * magnitude;
+		forceNumerator = gameLocal.ScaleBlend( friction ) * magnitude;
 		forceDenominator = body1->GetInverseMass() + ( ( body1->GetInverseWorldInertia() * r.Cross( normal ) ).Cross( r ) * normal );
 		impulse.SubVec3(0) = (forceNumerator / forceDenominator) * normal;
 		impulse.SubVec3(1) = r.Cross( impulse.SubVec3(0) );
@@ -5390,8 +5392,8 @@ void idPhysics_AF::Evolve( float timeStep ) {
 		body->next->worldAxis.OrthoNormalizeSelf();
 
 		// linear and angular friction
-		body->next->spatialVelocity.SubVec3(0) -= body->linearFriction * body->next->spatialVelocity.SubVec3(0);
-		body->next->spatialVelocity.SubVec3(1) -= body->angularFriction * body->next->spatialVelocity.SubVec3(1);
+		body->next->spatialVelocity.SubVec3(0) *= gameLocal.ScaleDamping( 1.0f - body->linearFriction );
+		body->next->spatialVelocity.SubVec3(1) *= gameLocal.ScaleDamping( 1.0f - body->angularFriction );
 	}
 }
 

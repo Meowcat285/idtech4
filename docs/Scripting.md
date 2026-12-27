@@ -52,7 +52,7 @@ The engine calls these functions if a class has them:
 | --- | --- |
 | `void Spawn()` | when the entity spawns. Other entities of the map may not exist yet, and it can't wait |
 | `void Main()` | in a thread of its own, which starts when the whole map has spawned. It can wait |
-| `void Think()` | every frame, after the C++ code of the entity. It can't wait |
+| `void Think()` | every frame, after the C++ code of the entity. It can't wait. See [frame rate](#frame-rate) |
 
 ### Fields
 
@@ -249,6 +249,20 @@ started with `StartThread` are threads.
 | `WaitFor( entity )` | waits until a mover has stopped, or the entity was removed |
 | `int StartThread( function )` | returns the number of the thread |
 | `WaitForThread( thread )`, `KillThread( thread )` | |
+
+### Frame rate
+
+The number of frames per second depends on the display and on `com_engineHz`, and it can change while the game runs.
+`Think` runs once per frame, and so does a loop with `WaitFrame`. To move or change something at the same speed
+everywhere, multiply by `GetFrameTime()`, which is the length of the frame in seconds:
+
+```
+void Think() {
+	heat = Max( 0, heat - 20 * GetFrameTime() );	// cools down by 20 per second
+}
+```
+
+`Wait( seconds )` takes the same time at any rate.
 
 A thread that runs a function of an entity ends when the entity is removed.
 

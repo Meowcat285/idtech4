@@ -152,6 +152,7 @@ private:
 	idEntityPtr<idEntity>	splineEnt;
 	moverCommand_t			lastCommand;
 	float					damage;
+	int						lastCrushTic;		// see CrushEntity
 
 	qhandle_t				areaPortal;		// 0 = no portal
 
@@ -331,6 +332,7 @@ protected:
 	int						soundLoop;
 	float					wait;
 	float					damage;
+	int						lastCrushTic;		// see CrushEntity
 	int						duration;
 	int						accelTime;
 	int						decelTime;
@@ -492,6 +494,7 @@ public:
 protected:
 	idPhysics_Parametric	physicsObj;
 	float					damage;
+	int						lastCrushTic;		// see CrushEntity
 
 	void					Event_TeamBlocked( idEntity *blockedEntity, idEntity *blockingEntity );
 	void					Event_PartBlocked( idEntity *blockingEntity );

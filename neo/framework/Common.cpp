@@ -57,6 +57,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/Common.h"
 #include "framework/ParallelJobList.h"
+#include "framework/Session_local.h"
+#include "framework/UsercmdGen.h"
 #include "framework/Project.h"
 
 #include "GameCallbacks_local.h"
@@ -108,11 +110,16 @@ idCVar com_updateLoadSize( "com_updateLoadSize", "0", CVAR_BOOL | CVAR_SYSTEM | 
 
 idCVar com_product_lang_ext( "com_product_lang_ext", "1", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE, "Extension to use when creating language files." );
 
-// in the high-fps branch, the next three values will be set based on com_gameHz
-// here (in the old 60fps-only code) they're const and just to reduce difference to the other branch
-//const int    com_gameHzVal = 60;
-//const int    com_gameFrameLengthMS = 16; // length of one frame in msec, 1000 / com_gameHz
-const double  com_preciseFrameLengthMS = 1000.0 / 60.0;
+idCVar com_engineHz( "com_engineHz", "0", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_NOCHEAT, "game updates and frames per second, 30 to 250. 0 = as many as the display shows, but at least 60" );
+
+const int		MIN_ENGINE_HZ = 30;
+const int		MAX_ENGINE_HZ = 250;
+
+static int		com_currentEngineHz = USERCMD_HZ;		// what com_engineHz comes down to right now
+static double	com_preciseFrameLengthMS = 1000.0 / USERCMD_HZ;	// length of a tic in milliseconds
+
+// the background thread for sound always runs at the same rate
+const double	ASYNC_FRAME_LENGTH_MS = 1000.0 / 60.0;
 
 double com_preciseFrameTimeMS = 0; // like com_frameTime but as double: time (since start) for the current frame in milliseconds
 
@@ -124,7 +131,7 @@ int				time_backend;			// renderSystem backend time
 
 int				com_frameTime;			// time (since start) for the current frame in milliseconds
 int				com_frameNumber;		// variable frame number
-volatile int	com_ticNumber;			// 60 hz tics
+volatile int	com_ticNumber;			// com_engineHz tics
 int				com_editors;			// currently opened editor(s)
 bool			com_editorActive;		//  true if an editor has focus
 
@@ -181,6 +188,8 @@ public:
 	// so you usually don't have to worry about that; but you can call this with cb = NULL
 	// and userArg = NULL to remove a callback manually (e.g. if userArg refers to an object you deleted)
 	virtual bool				SetCallback(idCommon::CallbackType cbt, idCommon::FunctionPointer cb, void* userArg);
+
+	virtual int					GetEngineHz( void ) const;
 
 	// returns true if that function is available in this version of dhewm3
 	// *out_fnptr will be the function (you'll have to cast it probably)
@@ -261,12 +270,8 @@ void Com_UpdateTicNumber() {
 			nextTicTime = now + com_preciseFrameLengthMS;
 			com_ticNumber = 1;
 		} else {
-			// usually numTics should be 1, except if timeDiff > 16.6667 (skipped a frame?)
-			// should be `1 + timediff / com_preciseFrameLengthMS`
-			// <=> 1 + timediff / (1000.0 / USERCMD_HZ) // 1000ms in one second
-			// <=> 1 + timediff * (USERCMD_HZ / 1000.0) // USERCMD_HZ = 60;
-			// <=> 1 + timediff * 0.06;
-			int numTics = 1 + timeDiff * 0.06;
+			// usually numTics should be 1, except if timeDiff > com_preciseFrameLengthMS (skipped a frame?)
+			int numTics = 1 + timeDiff / com_preciseFrameLengthMS;
 			com_ticNumber += numTics;
 
 			// the number of msec per tic can be varied with the timescale cvar
@@ -294,6 +299,51 @@ void Com_UpdateFrameTime() {
 	com_frameTime = idMath::Rint( com_preciseFrameTimeMS );
 
 	lastTicNum = ticNum;
+}
+
+/*
+==================
+Com_UpdateEngineHz
+
+Finds out how many tics per second there should be, and changes the length of a tic
+==================
+*/
+void Com_UpdateEngineHz( void ) {
+	int hz = com_engineHz.GetInteger();
+
+	if ( hz <= 0 ) {
+		static int displayHz;
+		static int nextDisplayCheck;
+
+		// the window can move to another display, but there's no need to ask about that every frame
+		const int now = Sys_Milliseconds();
+		if ( now >= nextDisplayCheck ) {
+			displayHz = idMath::Ftoi( GLimp_GetDisplayRefresh() + 0.5f );
+			nextDisplayCheck = now + 1000;
+		}
+		// a display that doesn't tell its refresh rate returns 0 or less
+		hz = Max( USERCMD_HZ, displayHz );
+	}
+	hz = idMath::ClampInt( MIN_ENGINE_HZ, MAX_ENGINE_HZ, hz );
+
+	if ( idAsyncNetwork::IsActive() ) {
+		// the server and all clients have to use the same rate
+		hz = USERCMD_HZ;
+	} else if ( sessLocal.GetDemoHz() != 0 ) {
+		hz = sessLocal.GetDemoHz();
+	}
+
+	if ( hz == com_currentEngineHz ) {
+		return;
+	}
+
+	// count the time until now with the old length
+	Com_UpdateFrameTime();
+
+	com_currentEngineHz = hz;
+	com_preciseFrameLengthMS = 1000.0 / hz;
+
+	common->DPrintf( "running at %d updates per second\n", hz );
 }
 
 // DG: waits until com_ticNumber should be increased and then calls Com_UpdateFrameTime() to make that happen
@@ -2278,6 +2328,8 @@ void idCommonLocal::Frame( void ) {
 
 		eventLoop->RunEventLoop();
 
+		Com_UpdateEngineHz();
+
 		// DG: prepare new ImGui frame - I guess this is a good place, as all new events should be available?
 		D3::ImGuiHooks::NewFrame();
 
@@ -2314,10 +2366,18 @@ void idCommonLocal::Frame( void ) {
 		idLib::frameNumber = com_frameNumber;
 
 		if ( com_timescale.GetFloat() == 1.0f && GLimp_GetSwapInterval() != 0
-			&& fabsf(60.0f - GLimp_GetDisplayRefresh()) < 1.0f ) {
-			// if we're using vsync and the display is running at about 60Hz, start next tic
+			&& fabsf( com_currentEngineHz - GLimp_GetDisplayRefresh() ) < 1.0f ) {
+			// if we're using vsync and the display is running at about com_engineHz, start next tic
 			// immediately so our internal tic time and vsync don't drift apart
 			double now = Sys_MillisecondsPrecise();
+
+			// drivers don't always wait for vsync, for example if the window is hidden, and
+			// the game must not run too fast then
+			const double earliestTicTime = nextTicTime - com_preciseFrameLengthMS * 0.1;
+			if ( now < earliestTicTime ) {
+				Sys_SleepUntilPrecise( earliestTicTime );
+				now = earliestTicTime;
+			}
 			if ( nextTicTime > now ) {
 				nextTicTime = now;
 			} // else a new tic is started anyway (which often means that this frame was too long)
@@ -2349,6 +2409,15 @@ void idCommonLocal::GUIFrame( bool execCmd, bool network ) {
 	}
 	session->Frame();
 	session->UpdateScreen( false );
+}
+
+/*
+=================
+idCommonLocal::GetEngineHz
+=================
+*/
+int idCommonLocal::GetEngineHz( void ) const {
+	return com_currentEngineHz;
 }
 
 /*
@@ -2598,7 +2667,7 @@ int idCommonLocal::AsyncThread(void* arg)
 		// TODO: Should this be synchronized with the main thread somehow?
 		//       Might make sense to run this when game tics are done, while main thread is rendering?
 		//       For now I'll assume that just doing this 60 times per second works well enough...
-		nextTicTargetMsec += com_preciseFrameLengthMS;
+		nextTicTargetMsec += ASYNC_FRAME_LENGTH_MS;
 		Sys_SleepUntilPrecise( nextTicTargetMsec );
 	}
 	return 0;
