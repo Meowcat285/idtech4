@@ -493,6 +493,7 @@ set(src_renderer
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_portals.cpp
+	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
 	renderer/tr_backend.cpp
 	renderer/tr_deform.cpp
@@ -701,6 +702,7 @@ set(src_idlib
 	idlib/bv/Frustum.cpp
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
+	idlib/geometry/BoundsTree.cpp
 	idlib/geometry/DrawVert.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp
@@ -937,6 +939,11 @@ endif()
 
 include_directories(${CMAKE_BINARY_DIR})
 include_directories(${CMAKE_SOURCE_DIR})
+
+if(D3_COMPILER_IS_GCC_OR_CLANG AND CMAKE_BUILD_TYPE MATCHES "Rel")
+	# its loops over pixels are several times faster with vector instructions
+	set_source_files_properties(renderer/Occlusion.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+endif()
 
 add_library(idlib STATIC ${src_idlib})
 target_link_libraries(idlib SDL3::Headers) # so it can use SDL_Endian.h

@@ -174,8 +174,9 @@ jobs:
           # the compiled files in the repository have to fit their levels, on every platform
           ./mapcompiler samples/relay relay | tee compiled.txt
           ./mapcompiler samples/physics physics | tee -a compiled.txt
+          ./mapcompiler samples/arena arena | tee -a compiled.txt
           ./mapcompiler ../../../templates/basic start | tee -a compiled.txt
-          test "$(grep -c 'proc is up to date' compiled.txt)" = 3
+          test "$(grep -c 'proc is up to date' compiled.txt)" = 4
           ./mapcompiler -force samples/relay relay
           if ./mapcompiler samples/relay missing; then
             echo "a missing map has to be an error"
