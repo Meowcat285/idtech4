@@ -189,6 +189,8 @@ typedef struct bodyRecord_s {
 	JPH::Array<int>			joints;			// that hold this body or are held by it
 	int						wheels;			// -1 if it has none
 	int						characterMove;	// number of the last MoveCharacter that it was meant for
+	bool					wasActive;		// at the start of the current step
+	JPH::Mat44				stepStart;		// where its center of mass was then
 } bodyRecord_t;
 
 typedef struct jointRecord_s {
@@ -263,7 +265,7 @@ private:
 
 	friend class idCharacterFilter;
 	friend class idCharacterHits;
-	friend class idWheelFilter;
+	friend class idBodyFilter;
 	friend class idWheelTester;
 
 	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
@@ -272,6 +274,7 @@ private:
 	bool					JointPreventsCollision( int body1, int body2 ) const;
 	void					UpdateJointFriction( float seconds );
 	void					UpdateWheels( void );
+	void					KeepInLevel( bodyRecord_t &record );
 	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
 	void					SetContact( contactInfo_t &c, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point ) const;
 	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
@@ -469,6 +472,7 @@ int idPhysicsWorldLocal::AllocRecord( const physicsBody_t &parms ) {
 	record.joints.clear();
 	record.wheels = -1;
 	record.characterMove = 0;
+	record.wasActive = false;
 	return index;
 }
 
@@ -641,7 +645,8 @@ void idPhysicsWorldLocal::Step( float seconds, const idVec3 &gravity ) {
 	for ( i = 0; i < steps; i++ ) {
 		// Jolt forgets forces after each update
 		for ( bodyRecord_t &record : records ) {
-			if ( record.body == NULL || !record.body->IsActive() || !record.body->IsDynamic() ) {
+			record.wasActive = ( record.body != NULL && record.body->IsActive() && record.body->IsDynamic() );
+			if ( !record.wasActive ) {
 				continue;
 			}
 			const float scale = Square( record.timeScale );
@@ -654,12 +659,19 @@ void idPhysicsWorldLocal::Step( float seconds, const idVec3 &gravity ) {
 			}
 			record.body->AddForce( force );
 			record.body->AddTorque( record.torque * scale );
+			record.stepStart = record.body->GetCenterOfMassTransform();
 		}
 		JPH::EPhysicsUpdateError error = physicsSystem->Update( seconds / steps, 1, tempAllocator, jobSystem );
 		if ( error != JPH::EPhysicsUpdateError::None ) {
 			idLib::common->DWarning( "too many colliding bodies" );
 		}
 		UpdateJointFriction( seconds / steps );
+		for ( bodyRecord_t &record : records ) {
+			// bodies that just woke up were in their place already
+			if ( record.body != NULL && record.wasActive ) {
+				KeepInLevel( record );
+			}
+		}
 	}
 
 	for ( bodyRecord_t &record : records ) {
@@ -1132,29 +1144,29 @@ bool idWheelController::SolveLongitudinalAndLateralConstraints( float seconds ) 
 	return impulse;
 }
 
-// A wheel touches the same things as its body, but no other body of the same entity
-class idWheelFilter final : public JPH::BodyFilter, public JPH::ShapeFilter {
+// for a wheel or something else that touches the same things as its body, but no other body of the same entity
+class idBodyFilter final : public JPH::BodyFilter, public JPH::ShapeFilter {
 public:
-							idWheelFilter( const idPhysicsWorldLocal &world, const JPH::Body &vehicle ) : world( world ), vehicle( vehicle ) {}
+							idBodyFilter( const idPhysicsWorldLocal &world, const JPH::Body &moving ) : world( world ), moving( moving ) {}
 
 	// JPH::BodyFilter
-	virtual bool			ShouldCollide( const JPH::BodyID &id ) const override { return id != vehicle.GetID(); }
+	virtual bool			ShouldCollide( const JPH::BodyID &id ) const override { return id != moving.GetID(); }
 	virtual bool			ShouldCollideLocked( const JPH::Body &body ) const override {
-								return world.Record( body ).parms.entityNum != world.Record( vehicle ).parms.entityNum &&
-										world.CanCollide( vehicle.GetCollisionGroup(), body.GetCollisionGroup() );
+								return world.Record( body ).parms.entityNum != world.Record( moving ).parms.entityNum &&
+										world.CanCollide( moving.GetCollisionGroup(), body.GetCollisionGroup() );
 							}
 
 	// JPH::ShapeFilter
 	virtual bool			ShouldCollide( const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
-	virtual bool			ShouldCollide( const JPH::Shape *wheel, const JPH::SubShapeID &wheelId,
+	virtual bool			ShouldCollide( const JPH::Shape *part, const JPH::SubShapeID &partId,
 										const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
 
 private:
 	const idPhysicsWorldLocal &world;
-	const JPH::Body &		vehicle;
+	const JPH::Body &		moving;
 
 	bool					HasContents( const JPH::Shape *shape ) const {
-								return shape->GetType() != JPH::EShapeType::Mesh || ( (int)shape->GetUserData() & world.Record( vehicle ).parms.clipMask ) != 0;
+								return shape->GetType() != JPH::EShapeType::Mesh || ( (int)shape->GetUserData() & world.Record( moving ).parms.clipMask ) != 0;
 							}
 };
 
@@ -1178,6 +1190,51 @@ public:
 
 /*
 ================
+idPhysicsWorldLocal::KeepInLevel
+
+  Something thin, like a piece of glass, can turn around an edge that touches the floor so fast that most of it is
+  below the floor after a single step. Polygons only stop what is in front of them, so it would fall out of the level
+================
+*/
+void idPhysicsWorldLocal::KeepInLevel( bodyRecord_t &record ) {
+	const float DISTANCE = 0.25f * UNITS_TO_METERS;
+	JPH::Body &body = *record.body;
+	const JPH::Shape *shape = body.GetShape();
+	const JPH::CompoundShape *compound = ( shape->GetType() == JPH::EShapeType::Compound ) ? static_cast<const JPH::CompoundShape *>( shape ) : NULL;
+	const JPH::uint numPieces = ( compound != NULL ) ? compound->GetNumSubShapes() : 1;
+
+	for ( JPH::uint i = 0; i < numPieces; i++ ) {
+		// the center of a convex piece is always inside of it, so nothing can get from one side of it to the other
+		const JPH::Vec3 center = ( compound != NULL ) ? compound->GetSubShape( i ).GetPositionCOM() : JPH::Vec3::sZero();
+		const JPH::Vec3 start = record.stepStart * center;
+		const JPH::Vec3 end = JPH::Mat44( body.GetCenterOfMassTransform() ) * center;
+		if ( ( end - start ).LengthSq() < 1e-8f ) {
+			continue;
+		}
+
+		const JPH::RRayCast ray( JPH::RVec3( start ), end - start );
+		JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+		idBodyFilter filter( *this, body );
+		physicsSystem->GetNarrowPhaseQueryNoLock().CastRay( ray, JPH::RayCastSettings(), collector, JPH::BroadPhaseLayerFilter(),
+															JPH::SpecifiedObjectLayerFilter( LAYER_WORLD ), filter, filter );
+		if ( !collector.HadHit() ) {
+			continue;
+		}
+
+		const JPH::Body *level = physicsSystem->GetBodyLockInterfaceNoLock().TryGetBody( collector.mHit.mBodyID );
+		const JPH::RVec3 point = ray.GetPointOnRay( collector.mHit.mFraction );
+		const JPH::Vec3 normal = level->GetWorldSpaceSurfaceNormal( collector.mHit.mSubShapeID2, point );
+		const float depth = JPH::Vec3( point - JPH::RVec3( end ) ).Dot( normal );
+		physicsSystem->GetBodyInterfaceNoLock().SetPosition( body.GetID(), body.GetPosition() + ( depth + DISTANCE ) * normal, JPH::EActivation::DontActivate );
+		const float speed = body.GetLinearVelocity().Dot( normal );
+		if ( speed < 0.0f ) {
+			body.SetLinearVelocity( body.GetLinearVelocity() - speed * normal );
+		}
+	}
+}
+
+/*
+================
 idWheelTester::Collide
 ================
 */
@@ -1198,7 +1255,7 @@ bool idWheelTester::Collide( JPH::PhysicsSystem &physicsSystem, const JPH::Vehic
 	settings.mUseShrunkenShapeAndConvexRadius = true;
 	settings.mReturnDeepestPoint = true;
 
-	idWheelFilter filter( world, *vehicle.GetVehicleBody() );
+	idBodyFilter filter( world, *vehicle.GetVehicleBody() );
 	idWheelCollector collector( direction );
 	const JPH::RShapeCast cast( &cylinder, JPH::Vec3::sOne(), start, direction * wheel->mSuspensionMaxLength );
 	physicsSystem.GetNarrowPhaseQueryNoLock().CastShape( cast, settings, origin, collector, JPH::BroadPhaseLayerFilter(), JPH::ObjectLayerFilter(), filter, filter );
