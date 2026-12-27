@@ -49,7 +49,7 @@ idValueEdit::idValueEdit
 ================
 */
 idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ),
-							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), colorButton( NULL ), browseButton( NULL ), pickButton( NULL ), showButton( NULL ) {
+							text( NULL ), numbers{ NULL, NULL, NULL }, axes{ NULL, NULL, NULL }, modified( false ), colorButton( NULL ), clearButton( NULL ), showButton( NULL ), editButton( NULL ) {
 	QHBoxLayout *layout = new QHBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
 	layout->setSpacing( 3 );
@@ -71,6 +71,7 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 		case EDITFIELD_BOOL:
 			check = new QCheckBox;
 			check->setAccessibleName( field.name );
+			check->installEventFilter( this );
 			connect( check, &QCheckBox::clicked, this, [this]( bool checked ) { Edit( checked ? "1" : "0" ); } );
 			layout->addWidget( check );
 			layout->addStretch( 1 );
@@ -118,13 +119,33 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 		colorButton = button( ICON_SETTINGS, "Choose a color" );
 		connect( colorButton, &QToolButton::clicked, this, [this]() { ChooseColor(); } );
 	} else if ( IsAsset() ) {
-		browseButton = button( NUM_EDITORICONS, "Choose in the asset browser, which shows everything that fits" );
-		browseButton->setText( "..." );
-		connect( browseButton, &QToolButton::clicked, this, [this]() { picker->BrowseAssets( field, value ); } );
-		showButton = button( ICON_BROWSER, "Show in Asset Browser" );
-		connect( showButton, &QToolButton::clicked, this, [this]() { picker->ShowAsset( field, value ); } );
-		pickButton = button( ICON_BACK, "Apply from Asset Browser, which takes the selected asset" );
-		connect( pickButton, &QToolButton::clicked, this, [this]() { ApplyFromBrowser(); } );
+		text->setPlaceholderText( "NULL" );
+		const auto choose = [this, button]() {
+			QToolButton *b = button( NUM_EDITORICONS, "Choose an asset" );
+			b->setText( "..." );
+			connect( b, &QToolButton::clicked, this, [this]() {
+				const QString chosen = picker->ChooseAsset( field, value );
+				if ( !chosen.isEmpty() ) {
+					Edit( chosen );
+				}
+			} );
+		};
+		const bool parent = field.name == "inherit";
+		if ( !parent ) {
+			choose();
+			showButton = button( ICON_BROWSER, "Show in Asset Browser" );
+			connect( showButton, &QToolButton::clicked, this, [this]() { picker->ShowAsset( field, value ); } );
+		}
+		clearButton = button( ICON_CLOSE, parent ? "Clear parent decl" : "Clear" );
+		connect( clearButton, &QToolButton::clicked, this, [this]() { Edit( QString() ); } );
+		if ( parent ) {
+			choose();
+			editButton = button( ICON_EDIT, "Edit parent decl" );
+			connect( editButton, &QToolButton::clicked, this, [this]() { picker->EditAsset( field, value ); } );
+		}
+		for ( QToolButton *b : findChildren<QToolButton *>() ) {
+			b->setAutoRaise( false );
+		}
 	}
 }
 
@@ -138,6 +159,28 @@ void idValueEdit::ApplyFromBrowser() {
 
 	if ( !picked.isEmpty() ) {
 		Edit( picked );
+	}
+}
+
+/*
+================
+idValueEdit::TypeName
+================
+*/
+QString idValueEdit::TypeName( const fieldInfo_t &field ) {
+	switch ( field.type ) {
+		case EDITFIELD_BOOL:	return "bool";
+		case EDITFIELD_INT:		return "int";
+		case EDITFIELD_FLOAT:	return "float";
+		case EDITFIELD_VECTOR:	return "vector";
+		case EDITFIELD_ANGLES:	return "angles";
+		case EDITFIELD_COLOR:	return "color";
+		case EDITFIELD_CHOICE:	return "choice";
+		case EDITFIELD_CLASS:	return "class";
+		case EDITFIELD_MODEL:	return "model";
+		case EDITFIELD_FILE:	return field.options.isEmpty() ? QString( "file" ) : field.options.join( " or " ) + " file";
+		case EDITFIELD_DECL:	return field.options.isEmpty() ? QString( "decl" ) : field.options.join( " or " );
+		default:				return "string";
 	}
 }
 
@@ -290,8 +333,10 @@ void idValueEdit::SetValue( const QString &newValue ) {
 				numbers[ 0 ]->setFocus();
 			}
 		}
-		if ( showButton ) {
-			showButton->setEnabled( !value.isEmpty() );
+		for ( QToolButton *b : { showButton, clearButton, editButton } ) {
+			if ( b ) {
+				b->setEnabled( !value.isEmpty() );
+			}
 		}
 		UpdateColor();
 		UpdateValid();
@@ -395,6 +440,12 @@ idValueEdit::eventFilter
 ================
 */
 bool idValueEdit::eventFilter( QObject *object, QEvent *event ) {
+	if ( event->type() == QEvent::FocusIn && onFocus ) {
+		onFocus();
+	}
+	if ( object == check || object == classBox ) {
+		return false;
+	}
 	if ( object == combo ) {
 		if ( event->type() == QEvent::Wheel && !combo->hasFocus() ) {
 			// scrolls the form instead of changing the value
@@ -422,7 +473,7 @@ bool idValueEdit::eventFilter( QObject *object, QEvent *event ) {
 		onMenu( *menu );
 		menu->popup( static_cast<QContextMenuEvent *>( event )->globalPos() );
 		return true;
-	} else if ( event->type() == QEvent::FocusIn && edit == text && pickButton ) {
+	} else if ( event->type() == QEvent::FocusIn && edit == text && clearButton ) {
 		CreateCompleter();
 	}
 	return false;

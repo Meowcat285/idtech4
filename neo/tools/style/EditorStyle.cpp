@@ -328,6 +328,10 @@ void idEditorIconEngine::AddLines( QPainterPath &path ) const {
 				line( { { 2.5, (qreal)y }, { 13.5, (qreal)y } } );
 			}
 			break;
+		case ICON_EDIT:
+			line( { { 3, 13 }, { 3.8, 9.8 }, { 11, 2.6 }, { 13.4, 5 }, { 6.2, 12.2 }, { 3, 13 } } );
+			line( { { 9.2, 4.4 }, { 11.6, 6.8 } } );
+			break;
 		case ICON_FAVORITE:
 			path.moveTo( 8, 13.5 );
 			path.cubicTo( 1, 8.5, 1.5, 3, 5, 3 );
@@ -974,7 +978,7 @@ QIcon idEditorStyle::standardIcon( StandardPixmap standardIcon, const QStyleOpti
 idPropertyLabel::idPropertyLabel
 ================
 */
-idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ), dotted( true ), favorite( false ), arrow( false ), expanded( true ) {
+idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ), dotted( true ), favorite( false ), arrow( false ), expanded( true ), modified( false ), selected( false ) {
 	setTextFormat( Qt::PlainText );
 }
 
@@ -983,11 +987,45 @@ idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabe
 idPropertyLabel::SetModified
 ================
 */
-void idPropertyLabel::SetModified( bool modified ) {
+void idPropertyLabel::SetModified( bool newModified ) {
+	modified = newModified;
+	UpdateColor();
+}
+
+/*
+================
+idPropertyLabel::SetSelected
+================
+*/
+void idPropertyLabel::SetSelected( bool newSelected ) {
+	selected = newSelected;
+	UpdateColor();
+}
+
+/*
+================
+idPropertyLabel::SetFound
+================
+*/
+void idPropertyLabel::SetFound( const QStringList &words ) {
+	if ( words != found ) {
+		found = words;
+		update();
+	}
+}
+
+/*
+================
+idPropertyLabel::UpdateColor
+================
+*/
+void idPropertyLabel::UpdateColor() {
 	QPalette changed;
-	if ( modified ) {
-		changed.setColor( QPalette::Active, QPalette::WindowText, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
-		changed.setColor( QPalette::Inactive, QPalette::WindowText, idEditorStyle::Color( COLOR_ACCENT_BRIGHT ) );
+
+	if ( modified || selected ) {
+		const QColor color = selected ? QColor( Qt::white ) : idEditorStyle::Color( COLOR_ACCENT_BRIGHT );
+		changed.setColor( QPalette::Active, QPalette::WindowText, color );
+		changed.setColor( QPalette::Inactive, QPalette::WindowText, color );
 	}
 	setPalette( changed );
 }
@@ -1069,6 +1107,20 @@ idPropertyLabel::paintEvent
 ================
 */
 void idPropertyLabel::paintEvent( QPaintEvent *event ) {
+	if ( !found.isEmpty() && layoutDirection() == Qt::LeftToRight ) {
+		QPainter painter( this );
+		painter.setRenderHint( QPainter::Antialiasing );
+		painter.setPen( Qt::NoPen );
+		// has to stand out from the color of what is selected
+		painter.setBrush( idEditorStyle::Color( selected ? COLOR_VIEW : COLOR_ACCENT ) );
+		for ( const QString &word : found ) {
+			for ( int at = text().indexOf( word, 0, Qt::CaseInsensitive ); at >= 0 && !word.isEmpty(); at = text().indexOf( word, at + word.size(), Qt::CaseInsensitive ) ) {
+				const int left = contentsMargins().left() + fontMetrics().horizontalAdvance( text().left( at ) );
+				const int width = fontMetrics().horizontalAdvance( text().mid( at, word.size() ) );
+				painter.drawRoundedRect( QRect( left, ( height() - fontMetrics().height() ) / 2, width, fontMetrics().height() ), 2, 2 );
+			}
+		}
+	}
 	QLabel::paintEvent( event );
 
 	const bool	rightToLeft = layoutDirection() == Qt::RightToLeft;
@@ -1097,7 +1149,7 @@ void idPropertyLabel::paintEvent( QPaintEvent *event ) {
 		const int size = 13;
 		idEditorStyle::Icon( ICON_FAVORITE ).paint( &painter, rightToLeft ? width() - size - 1 : 1, ( height() - size ) / 2, size, size );
 	}
-	if ( !dotted ) {
+	if ( !dotted || selected ) {
 		return;
 	}
 	color.setAlphaF( 0.75f );

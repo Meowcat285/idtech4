@@ -60,32 +60,36 @@ running map don't exist or do nothing here.
 
 Double-click a decl in the browser. Every open decl has a tab, and a `*` if it isn't saved.
 
-The toolbar opens a decl from a list, saves, shows the decl in the asset browser, and undoes and redoes. The small arrows
+The toolbar opens a decl from a list or one of the last ones, saves, shows the decl in the asset browser, and undoes and redoes. The small arrows
 beside undo and redo list all steps. While the lock is closed, every decl opens in a new tab. Click it, and the next decl takes
 the place of the one in front.
 
 The form has all keys that the type can have, for types of the engine, of C++ code and of scripts. Point at a name for its
-key, description, default and range.
+description, key, type, default and range. The line at the bottom shows the key and the path of the selected property.
 
 - What the decl sets itself is orange. *Revert to Default* in the menu of a property (right-click) removes the key, so the
   default or the inherited value is back.
 - The same menu applies the asset that is selected in the browser, shows the current one there or in the file manager, copies,
   and adds the property to the favorites. Favorites have a heart and are at the top for every decl of that type.
-- The button beside the search can hide everything that isn't set in the decl, sort by name, and show the names as they are in
-  the text, `light_radius` instead of *Light Radius*. The search finds both. *Entity Setup Parameters* shows the `editor_` keys,
-  which are for the editor and not for the game.
+- The search finds properties that have all of its words in their name, key or description.
+- The button beside it sorts by name, only shows favorites or what is set in the decl, changes the size of the text, and folds
+  or unfolds everything. *Programmer-Friendly Names* shows `light_radius` instead of *Light Radius*. *Entity Setup Parameters*
+  shows the `editor_` keys, which are for the editor and not for the game. *Automatically Expand to Show Changes* unfolds
+  what a decl sets itself when it's opened.
 - An `entityDef` shows what it inherits. Its keys depend on the class and are grouped by it. Click the name of a group or of a
   list to fold it.
 - Clicking *Class* (`spawnclass`) opens a list of all classes that an entity can have, from the engine, the C++ code of the
   project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
-- Fields for decls, models and files complete what you type. *...* shows everything that fits in the asset browser. Select one
-  there and click the arrow to use it. The button between them shows the current asset.
+- Fields for decls, models and files complete what you type. *...* opens an asset browser with only what fits. The buttons after
+  it show the current asset in the main browser and clear the field. *Inherit* has a pencil that opens the parent.
+- The cross beside an item of a list removes it.
 - Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove
   them.
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
-`Ctrl + N` makes a new decl in a file of its own, and *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
+`Ctrl + N`, or a right-click beside the assets in the browser, makes a new decl in a file of its own. It asks for the type, and
+suggests a file in the open folder if the engine looks for that type there. If not, it says which folder is used instead. *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
 `Ctrl + Shift + S` saves all, and *Play* saves all first. Undo works across the form and the text, also after saving.
 
 A change only replaces that part of the text. Comments, the order of the keys and other decls in the same file stay.
@@ -111,6 +115,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `EditorWindow` | the main window with its docks and menus |
 | `AssetList` | finds all assets, and what changed since the last time |
 | `AssetBrowser`, `Thumbnails`, `AssetPreview` | show them |
+| `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
 | `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form for a block and the control for one value |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |

@@ -75,8 +75,10 @@ public:
 							// the value for the asset that is selected in the browser, or an empty text if it doesn't fit
 	virtual QString			PickAsset( const fieldInfo_t &field ) = 0;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) = 0;
-							// the browser shows everything that fits
-	virtual void			BrowseAssets( const fieldInfo_t &field, const QString &value ) = 0;
+							// the user chooses one of all that fit. Returns an empty text if they don't
+	virtual QString			ChooseAsset( const fieldInfo_t &field, const QString &value ) = 0;
+							// opens it in the decl editor
+	virtual void			EditAsset( const fieldInfo_t &field, const QString &value ) = 0;
 	virtual void			ShowAssetFile( const fieldInfo_t &field, const QString &value ) = 0;
 							// names of all values that fit, for completing what is typed
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) = 0;
@@ -94,11 +96,15 @@ public:
 	bool					IsAsset() const { return picker && ( field.type == EDITFIELD_DECL || field.type == EDITFIELD_MODEL || field.type == EDITFIELD_FILE ); }
 	void					ApplyFromBrowser();
 	void					Toggle();
+							// for the tooltip
+	static QString			TypeName( const fieldInfo_t &field );
 
 							// the user has changed the value
 	std::function<void( const QString &value )>	onEdited;
 							// adds entries for the property to the menu of a text field
 	std::function<void( QMenu &menu )>	onMenu;
+							// one of its controls has the focus now
+	std::function<void()>	onFocus;
 
 	// for the self test: types a value and leaves the field
 	void					Enter( const QString &newValue );
@@ -119,9 +125,9 @@ private:
 	QLabel *				axes[3];
 	bool					modified;
 	QToolButton *			colorButton;
-	QToolButton *			browseButton;
-	QToolButton *			pickButton;
+	QToolButton *			clearButton;
 	QToolButton *			showButton;
+	QToolButton *			editButton;
 
 	QLineEdit *				CreateLineEdit();
 	void					Edit( const QString &newValue );

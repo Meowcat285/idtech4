@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLFORM_H__
 #define __DECLFORM_H__
 
+#include <QtCore/QPointer>
 #include <QtCore/QSet>
 #include <QtWidgets/QWidget>
 
@@ -67,6 +68,8 @@ typedef struct declFormOptions_s {
 	bool					sortByName;
 	bool					showKeys;			// the names as they are in the text
 	bool					showSetup;			// keys for the editor, like the size of the box that stands for an entity
+	bool					expandChanges;		// unfolds what a decl sets itself when it's opened
+	int						fontSize;			// in percent
 	QStringList				favorites;			// "type key"
 } declFormOptions_t;
 
@@ -80,6 +83,8 @@ public:
 	static void				SaveOptions();
 							// the options were changed here, so all forms have to be made again
 	std::function<void()>	onOptions;
+							// another property was selected. The key is empty if it's none
+	std::function<void( const QString &key, const QString &path )>	onSelect;
 	void					Rebuild();
 
 							// the name of a property for the user: light_radius is Light Radius
@@ -103,11 +108,15 @@ public:
 	bool					ClickMenu( const QString &key, const QString &entry );
 							// all properties from the top to the bottom, without the ones that are hidden
 	QStringList				VisibleKeys() const;
+	void					Select( const QString &key );
 	void					Fold( const QString &name );
 	QLineEdit *				search;
 	QToolButton *			menuButton;
 	QAction *				changedAction;
+	QAction *				favoritesAction;
+	QAction *				declarationAction;
 	QAction *				sortAction;
+	QAction *				expandAction;
 	QAction *				keysAction;
 	QAction *				setupAction;
 
@@ -157,6 +166,11 @@ private:
 	bool					headerVisible;
 	bool					rebuild;
 	QSet<QString>			folded;				// groups and lists
+	static QSet<QString>	lastFolded;			// the same in the next decl
+	int						selected;			// a row, or -1
+	int						hovered;			// the row under the mouse, or -1
+	QPointer<QWidget>		marker;				// the color behind the row under the mouse, or the selected one
+	QPointer<QToolButton>	removeButton;		// beside the marker, for items of a list
 
 	void					FindRows( QList<row_t> &newRows, QList<group_t> &newGroups );
 	void					CreateControls();
@@ -169,6 +183,11 @@ private:
 	void					FillMenu( int rowIndex, QMenu &menu );
 	void					SetFolded( const QString &name, bool fold );
 	void					ChangeOptions();
+	void					ExpandChanges();
+	void					FoldAll( bool fold );
+	void					SelectRow( int rowIndex );
+	void					UpdateMarker();
+	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
 	QString					FavoriteId( const row_t &row ) const { return document.Asset().type + ' ' + row.key; }
 	bool					IsHeader( const row_t &row ) const { return groups[ row.group ].name == HEADER_GROUP; }
 	void					AddKey( const QString &key );
