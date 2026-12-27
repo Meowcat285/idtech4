@@ -60,7 +60,7 @@ jobs:
             neo/renderer neo/sys neo/CMakeLists.txt build.py build.bat \
             .github/workflows/build.yml .github/workflows/editor.yml)"
           echo "rendertest=$(changed \
-            neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake build.py \
+            neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake neo/sys/cmake/Downloads.cmake build.py \
             .github/workflows/build.yml .github/workflows/rendertest.yml)"
         } | tee -a "$GITHUB_OUTPUT"
 

@@ -128,7 +128,8 @@ cmake --build --preset release
 Visual Studio, CLion and VS Code can open the `neo` folder and use the same presets. On Windows, use a
 "Developer Command Prompt for VS" for the commands above. `cmake -LH ../build/release` lists the options.
 
-CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.cmake`:
+CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.cmake`. It keeps the downloaded files in
+`build/downloads/`, so that every kind of build can use them. `DOWNLOADS_DIR` changes that:
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
