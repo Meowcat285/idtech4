@@ -44,7 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "physics/RigidBodySimulation.h"
 #include "physics/CharacterMovement.h"
 #include "script/ScriptSystem.h"
-#include "ai/AAS.h"
+#include "navigation/NavMesh.h"
 #include "anim/Anim.h"
 #include "Pvs.h"
 
@@ -366,13 +366,14 @@ public:
 	idMapFile *				GetLevelMap( void );
 	const char *			GetMapName( void ) const;
 
-	int						NumAAS( void ) const;
-	idAAS *					GetAAS( int num ) const;
-	idAAS *					GetAAS( const char *name ) const;
-	void					SetAASAreaState( const idBounds &bounds, const int areaContents, bool closed );
-	aasHandle_t				AddAASObstacle( const idBounds &bounds );
-	void					RemoveAASObstacle( const aasHandle_t handle );
-	void					RemoveAllAASObstacles( void );
+	int						NumNavMeshes( void ) const;
+							// Returns NULL if the level has no mesh of this type.
+	idNavMesh *				GetNavMesh( int num ) const;
+	idNavMesh *				FindLoadedNavMesh( const char *type ) const;	// returns NULL if the level has none
+							// Builds the mesh if the level has none of this type.
+	idNavMesh *				FindNavMesh( const char *type );
+							// Closes the areas in the bounds for AI, or opens them again.
+	void					SetNavAreasClosed( const idBounds &bounds, bool closed );
 
 	bool					CheatsOk( bool requirePlayer = true );
 	void					SetSkill( int value );
@@ -491,8 +492,9 @@ private:
 	idCamera *				camera;
 	const idMaterial *		globalMaterial;			// for overriding everything
 
-	idList<idAAS *>			aasList;				// area system
-	idStrList				aasNames;
+	idList<idNavMesh *>		navMeshes;				// one for each type
+	idStrList				navTypes;
+	idList<idBounds>		closedNavBounds;
 
 	idEntityPtr<idActor>	lastAIAlertEntity;
 	int						lastAIAlertTime;
@@ -541,6 +543,7 @@ private:
 	void					SortActiveEntityList( void );
 	void					ShowTargets( void );
 	void					RunDebugInfo( void );
+	void					DrawNavigation( const idVec3 &origin ) const;
 
 
 	void					InitConsoleCommands( void );

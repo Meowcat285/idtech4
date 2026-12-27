@@ -51,7 +51,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 
 #ifndef GAME_DLL
-#include "aas/AASFileManager.h"
+#include "navigation/NavMesh.h"
 #endif
 
 
@@ -72,7 +72,7 @@ idSoundSystem *				soundSystem = NULL;
 idRenderModelManager *		renderModelManager = NULL;
 idUserInterfaceManager *	uiManager = NULL;
 idDeclManager *				declManager = NULL;
-idAASFileManager *			AASFileManager = NULL;
+idNavMeshManager *			navMeshManager = NULL;
 idCollisionModelManager *	collisionModelManager = NULL;
 idCVar *					idCVar::staticVars = NULL;
 
@@ -117,7 +117,7 @@ extern "C" ID_GAME_API gameExport_t *GetGameAPI( gameImport_t *import ) {
 		renderModelManager			= import->renderModelManager;
 		uiManager					= import->uiManager;
 		declManager					= import->declManager;
-		AASFileManager				= import->AASFileManager;
+		navMeshManager				= import->navMeshManager;
 		collisionModelManager		= import->collisionModelManager;
 	}
 
@@ -155,7 +155,7 @@ void TestGameAPI( void ) {
 	testImport.renderModelManager		= ::renderModelManager;
 	testImport.uiManager				= ::uiManager;
 	testImport.declManager				= ::declManager;
-	testImport.AASFileManager			= ::AASFileManager;
+	testImport.navMeshManager			= ::navMeshManager;
 	testImport.collisionModelManager	= ::collisionModelManager;
 
 	testExport = *GetGameAPI( &testImport );
@@ -223,8 +223,8 @@ void idGameLocal::Clear( void ) {
 	spawnCount = INITIAL_SPAWN_COUNT;
 	mapSpawnCount = 0;
 	camera = NULL;
-	aasList.Clear();
-	aasNames.Clear();
+	navMeshes.Clear();
+	navTypes.Clear();
 	lastAIAlertEntity = NULL;
 	lastAIAlertTime = 0;
 	spawnArgs.Clear();
@@ -268,8 +268,6 @@ idGameLocal::Init
 ============
 */
 void idGameLocal::Init( void ) {
-	const idDict *dict;
-	idAAS *aas;
 
 #ifndef GAME_DLL
 
@@ -317,24 +315,15 @@ void idGameLocal::Init( void ) {
 
 	smokeParticles = new idSmokeParticles;
 
-	// set up the aas
-	dict = FindEntityDefDict( "aas_types" );
-	if ( !dict ) {
-		Error( "Unable to find entityDef for 'aas_types'" );
-	}
-
-	// allocate space for the aas
-	const idKeyValue *kv = dict->MatchPrefix( "type" );
-	while( kv != NULL ) {
-		aas = idAAS::Alloc();
-		aasList.Append( aas );
-		aasNames.Append( kv->GetValue() );
-		kv = dict->MatchPrefix( "type", kv );
+	// one navigation mesh for each size of characters
+	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
+		navMeshes.Append( navMeshManager->AllocNavMesh() );
+		navTypes.Append( declManager->DeclByIndex( DECL_NAVIGATION, i, false )->GetName() );
 	}
 
 	gamestate = GAMESTATE_NOMAP;
 
-	Printf( "...%d aas types\n", aasList.Num() );
+	Printf( "...%d navigation types\n", navMeshes.Num() );
 
 
 }
@@ -356,8 +345,12 @@ void idGameLocal::Shutdown( void ) {
 
 	MapShutdown();
 
-	aasList.DeleteContents( true );
-	aasNames.Clear();
+	for ( int i = 0; i < navMeshes.Num(); i++ ) {
+		navMeshManager->FreeNavMesh( navMeshes[ i ] );
+	}
+	navMeshes.Clear();
+	closedNavBounds.Clear();
+	navTypes.Clear();
 
 	idAI::FreeObstacleAvoidanceNodes();
 
@@ -904,9 +897,10 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	playerPVS.i = -1;
 	playerConnectedAreas.i = -1;
 
-	// load navigation system for all the different monster sizes
-	for( i = 0; i < aasNames.Num(); i++ ) {
-		aasList[ i ]->Init( idStr( mapFileName ).SetFileExtension( aasNames[ i ] ).c_str(), mapFile->GetGeometryCRC() );
+	// load the navigation meshes of all character sizes that are in the level
+	closedNavBounds.Clear();
+	for( i = 0; i < navTypes.Num(); i++ ) {
+		navMeshes[ i ]->Init( mapFile, navTypes[ i ], false );
 	}
 
 	// clear the smoke particle free list
@@ -2710,30 +2704,28 @@ void idGameLocal::RunDebugInfo( void ) {
 		pvs.DrawPVS( player->GetEyePosition(), ( g_showRooms.GetInteger() == 2 ) ? PVS_ALL_PORTALS_OPEN : PVS_NORMAL );
 	}
 
-	if ( aas_test.GetInteger() >= 0 ) {
-		idAAS *aas = GetAAS( aas_test.GetInteger() );
-		if ( aas ) {
-			aas->Test( origin );
-			if ( ai_testPredictPath.GetBool() ) {
-				idVec3 velocity;
-				predictedPath_t path;
+	if ( nav_show.GetInteger() ) {
+		DrawNavigation( origin );
+	}
 
-				velocity.x = cos( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
-				velocity.y = sin( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
-				velocity.z = 0.0f;
-				idAI::PredictPath( player, aas, origin, velocity, 1000, 100, SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA, path );
-			}
-		}
+	if ( ai_testPredictPath.GetBool() ) {
+		idVec3 velocity;
+		predictedPath_t path;
+
+		velocity.x = cos( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
+		velocity.y = sin( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
+		velocity.z = 0.0f;
+		idAI::PredictPath( player, FindLoadedNavMesh( nav_type.GetString() ), origin, velocity, 1000, 100, SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA, path );
 	}
 
 	if ( ai_showObstacleAvoidance.GetInteger() == 2 ) {
-		idAAS *aas = GetAAS( 0 );
-		if ( aas ) {
+		idNavMesh *navMesh = FindLoadedNavMesh( nav_type.GetString() );
+		if ( navMesh ) {
 			idVec3 seekPos;
 			obstaclePath_t path;
 
 			seekPos = player->GetPhysics()->GetOrigin() + player->viewAxis[0] * 200.0f;
-			idAI::FindPathAroundObstacles( player->GetPhysics(), aas, NULL, player->GetPhysics()->GetOrigin(), seekPos, path );
+			idAI::FindPathAroundObstacles( player->GetPhysics(), navMesh, NULL, player->GetPhysics()->GetOrigin(), seekPos, path );
 		}
 	}
 
@@ -2743,22 +2735,22 @@ void idGameLocal::RunDebugInfo( void ) {
 
 /*
 ==================
-idGameLocal::NumAAS
+idGameLocal::NumNavMeshes
 ==================
 */
-int	idGameLocal::NumAAS( void ) const {
-	return aasList.Num();
+int	idGameLocal::NumNavMeshes( void ) const {
+	return navMeshes.Num();
 }
 
 /*
 ==================
-idGameLocal::GetAAS
+idGameLocal::GetNavMesh
 ==================
 */
-idAAS *idGameLocal::GetAAS( int num ) const {
-	if ( ( num >= 0 ) && ( num < aasList.Num() ) ) {
-		if ( aasList[ num ] && aasList[ num ]->GetSettings() ) {
-			return aasList[ num ];
+idNavMesh *idGameLocal::GetNavMesh( int num ) const {
+	if ( ( num >= 0 ) && ( num < navMeshes.Num() ) ) {
+		if ( navMeshes[ num ] && navMeshes[ num ]->GetSettings() ) {
+			return navMeshes[ num ];
 		}
 	}
 	return NULL;
@@ -2766,83 +2758,95 @@ idAAS *idGameLocal::GetAAS( int num ) const {
 
 /*
 ==================
-idGameLocal::GetAAS
+idGameLocal::FindLoadedNavMesh
 ==================
 */
-idAAS *idGameLocal::GetAAS( const char *name ) const {
-	int i;
+idNavMesh *idGameLocal::FindLoadedNavMesh( const char *type ) const {
+	return GetNavMesh( navTypes.FindIndex( type ) );
+}
 
-	for ( i = 0; i < aasNames.Num(); i++ ) {
-		if ( aasNames[ i ] == name ) {
-			if ( !aasList[ i ]->GetSettings() ) {
+/*
+==================
+idGameLocal::FindNavMesh
+==================
+*/
+idNavMesh *idGameLocal::FindNavMesh( const char *type ) {
+	for ( int i = 0; i < navTypes.Num(); i++ ) {
+		if ( navTypes[ i ].Icmp( type ) != 0 ) {
+			continue;
+		}
+		if ( !navMeshes[ i ]->GetSettings() ) {
+			// the level has no characters of this type, but a script made one
+			if ( !navMeshes[ i ]->Init( mapFile, navTypes[ i ], true ) ) {
 				return NULL;
-			} else {
-				return aasList[ i ];
+			}
+			for ( int j = 0; j < closedNavBounds.Num(); j++ ) {
+				navMeshes[ i ]->SetAreasClosed( closedNavBounds[ j ], true );
 			}
 		}
+		return navMeshes[ i ];
 	}
 	return NULL;
 }
 
 /*
 ==================
-idGameLocal::SetAASAreaState
+idGameLocal::DrawNavigation
 ==================
 */
-void idGameLocal::SetAASAreaState( const idBounds &bounds, const int areaContents, bool closed ) {
-	int i;
+void idGameLocal::DrawNavigation( const idVec3 &origin ) const {
+	const idNavMesh *navMesh = FindLoadedNavMesh( nav_type.GetString() );
+	const idBounds bounds = idBounds( origin ).Expand( g_maxShowDistance.GetFloat() * 4.0f );
+	int areaNums[ 1024 ];
 
-	for( i = 0; i < aasList.Num(); i++ ) {
-		aasList[ i ]->SetAreaState( bounds, areaContents, closed );
+	if ( !navMesh ) {
+		return;
+	}
+
+	const int numAreas = navMesh->GetAreas( bounds, areaNums, sizeof( areaNums ) / sizeof( areaNums[0] ) );
+	for ( int i = 0; i < numAreas; i++ ) {
+		idVec3 verts[ MAX_NAV_AREA_VERTS ];
+		const int numVerts = navMesh->GetAreaVertices( areaNums[ i ], verts );
+		const idVec4 &color = navMesh->IsAreaClosed( areaNums[ i ] ) ? colorRed : colorCyan;
+
+		for ( int j = 0; j < numVerts; j++ ) {
+			const idVec3 up( 0.0f, 0.0f, 1.0f );
+			gameRenderWorld->DebugLine( color, verts[ j ] + up, verts[ ( j + 1 ) % numVerts ] + up );
+		}
+	}
+
+	if ( nav_show.GetInteger() == 2 ) {
+		navEdge_t edges[ 256 ];
+		const int areaNum = navMesh->FindArea( origin, navMesh->GetSearchBounds() );
+		const int numEdges = navMesh->GetWallEdges( areaNum, bounds, edges, sizeof( edges ) / sizeof( edges[0] ) );
+
+		for ( int i = 0; i < numEdges; i++ ) {
+			const idVec3 up( 0.0f, 0.0f, 2.0f );
+			gameRenderWorld->DebugArrow( colorOrange, edges[ i ].start + up, edges[ i ].end + up, 2 );
+		}
 	}
 }
 
 /*
 ==================
-idGameLocal::AddAASObstacle
+idGameLocal::SetNavAreasClosed
 ==================
 */
-aasHandle_t idGameLocal::AddAASObstacle( const idBounds &bounds ) {
-	int i;
-	aasHandle_t obstacle;
-	aasHandle_t check id_attribute((unused));
-
-	if ( !aasList.Num() ) {
-		return -1;
+void idGameLocal::SetNavAreasClosed( const idBounds &bounds, bool closed ) {
+	for ( int i = 0; i < navMeshes.Num(); i++ ) {
+		navMeshes[ i ]->SetAreasClosed( bounds, closed );
 	}
 
-	obstacle = aasList[ 0 ]->AddObstacle( bounds );
-	for( i = 1; i < aasList.Num(); i++ ) {
-		check = aasList[ i ]->AddObstacle( bounds );
-		assert( check == obstacle );
-	}
-
-	return obstacle;
-}
-
-/*
-==================
-idGameLocal::RemoveAASObstacle
-==================
-*/
-void idGameLocal::RemoveAASObstacle( const aasHandle_t handle ) {
-	int i;
-
-	for( i = 0; i < aasList.Num(); i++ ) {
-		aasList[ i ]->RemoveObstacle( handle );
-	}
-}
-
-/*
-==================
-idGameLocal::RemoveAllAASObstacles
-==================
-*/
-void idGameLocal::RemoveAllAASObstacles( void ) {
-	int i;
-
-	for( i = 0; i < aasList.Num(); i++ ) {
-		aasList[ i ]->RemoveAllObstacles();
+	// for the ones that aren't there yet
+	if ( closed ) {
+		closedNavBounds.Append( bounds );
+	} else {
+		for ( int i = 0; i < closedNavBounds.Num(); i++ ) {
+			if ( closedNavBounds[ i ] == bounds ) {
+				closedNavBounds.RemoveIndex( i );
+				break;
+			}
+		}
 	}
 }
 

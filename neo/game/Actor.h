@@ -192,7 +192,7 @@ public:
 
 	virtual bool			OnLadder( void ) const;
 
-	virtual void			GetAASLocation( idAAS *aas, idVec3 &pos, int &areaNum ) const;
+	virtual void			GetNavLocation( idNavMesh *navMesh, idVec3 &pos, int &areaNum ) const;
 
 	void					Attach( idEntity *ent );
 

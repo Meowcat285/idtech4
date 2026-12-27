@@ -273,10 +273,12 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 
 	// the engine as a download has them in a folder, in a build they are where CMake put the source of the libraries
 	AddFolder( job, enginePath + "/licenses", "licenses" );
-	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt", "nvrhi", "slang", "dxc" } ) {
+	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt", "recast", "nvrhi", "slang", "dxc" } ) {
 		QByteArray text;
-		for ( const char *name : { "LICENSE", "LICENSE.txt", "LICENSE-LLVM.txt", "LICENCE-MIT.txt", "LICENSE-MS.txt", "COPYING" } ) {
-			QFile file( QString( "%1/_deps/%2-src/%3" ).arg( programPath, library, name ) );
+		// the filters ignore case, because one library calls it License.txt
+		const QDir folder( QString( "%1/_deps/%2-src" ).arg( programPath, library ) );
+		for ( const QString &name : folder.entryList( { "LICENSE", "LICENSE.txt", "LICENSE-LLVM.txt", "LICENCE-MIT.txt", "LICENSE-MS.txt", "COPYING" }, QDir::Files, QDir::Name ) ) {
+			QFile file( folder.filePath( name ) );
 			if ( file.open( QIODevice::ReadOnly ) ) {
 				text += file.readAll();
 			}

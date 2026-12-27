@@ -100,6 +100,27 @@ endfunction()
 
 # The physics. Everything that uses its headers has to link it, because it passes on the
 # definitions and instruction sets that it was built with
+# only Recast, which builds navigation meshes, and Detour, which finds paths on them
+function(build_recast)
+	declare_download(recast
+		URL https://github.com/recastnavigation/recastnavigation/archive/refs/tags/v1.6.0.tar.gz
+		URL_HASH SHA256=d48ca0121962fa0639502c0f56c4e3ae72f98e55d88727225444f500775c0074
+		DOWNLOAD_NAME recastnavigation-1.6.0.tar.gz
+		SOURCE_SUBDIR only-download
+	)
+	FetchContent_MakeAvailable(recast)
+	FetchContent_GetProperties(recast SOURCE_DIR sdk)
+	file(GLOB sources "${sdk}/Recast/Source/*.cpp" "${sdk}/Detour/Source/*.cpp")
+	add_library(recast STATIC ${sources})
+	set_target_properties(recast PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 11)
+	if(D3_COMPILER_IS_GCC_OR_CLANG)
+		# the same navigation meshes on all platforms
+		target_compile_options(recast PRIVATE -ffp-contract=off)
+	endif()
+	target_include_directories(recast SYSTEM PUBLIC "${sdk}/Recast/Include" "${sdk}/Detour/Include")
+	hide_warnings(recast)
+endfunction()
+
 function(build_jolt)
 	declare_download(jolt
 		URL https://github.com/jrouwe/JoltPhysics/archive/v5.7.0.tar.gz
@@ -178,6 +199,9 @@ build_angelscript()
 
 # Jolt, always built from source for the same reason, and because its settings change the results
 build_jolt()
+
+# Recast and Detour, also because everyone has to build the same navigation meshes
+build_recast()
 
 # GameNetworkingSockets, distributions don't have it either
 include(NetworkLibraries)

@@ -26,43 +26,48 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#ifndef __AASREACH_H__
-#define __AASREACH_H__
+#ifndef __DECLNAVIGATION_H__
+#define __DECLNAVIGATION_H__
 
-#include "idlib/MapFile.h"
-#include "aas/AASFile_local.h"
+#include "idlib/bv/Bounds.h"
+#include "framework/DeclManager.h"
 
 /*
 ===============================================================================
 
-	Reachabilities
+	idDeclNavigation
+
+	The size of characters that share a navigation mesh, and how it is made.
+	Each level gets a mesh for every one of these decls that its characters use.
 
 ===============================================================================
 */
 
-class idAASReach {
+typedef struct navSettings_s {
+	idBounds				bounds;			// of the largest character
+	float					maxStepHeight;
+	float					minFloorCos;	// of the steepest slope
+	float					ledgeDistance;	// how close the middle of a character may get to a drop
+	float					cellSize;		// details that are smaller than this can get lost
+	float					tileSize;		// the mesh consists of squares with this size, no area is larger
+} navSettings_t;
 
+class idDeclNavigation : public idDecl {
 public:
-	bool					Build( const idMapFile *mapFile, idAASFileLocal *file );
+							idDeclNavigation( void );
+
+	virtual size_t			Size( void ) const;
+	virtual const char *	DefaultDefinition( void ) const;
+	virtual bool			Parse( const char *text, const int textLength );
+	virtual bool			GetBlockFields( const char *blockType, idFieldList &fields ) const;
+	virtual void			FreeData( void );
+
+	const navSettings_t &	GetSettings( void ) const { return settings; }
 
 private:
-	const idMapFile *		mapFile;
-	idAASFileLocal *		file;
-	int						numReachabilities;
+	navSettings_t			settings;
 
-private:	// reachability
-	void					FlagReachableAreas( idAASFileLocal *file );
-	bool					ReachabilityExists( int fromAreaNum, int toAreaNum );
-	bool					CanSwimInArea( int areaNum );
-	bool					AreaHasFloor( int areaNum );
-	bool					AreaIsClusterPortal( int areaNum );
-	void					AddReachabilityToArea( idReachability *reach, int areaNum );
-	void					Reachability_Fly( int areaNum );
-	void					Reachability_Swim( int areaNum );
-	void					Reachability_EqualFloorHeight( int areaNum );
-	bool					Reachability_Step_Barrier_WaterJump_WalkOffLedge( int fromAreaNum, int toAreaNum );
-	void					Reachability_WalkOffLedge( int areaNum );
-
+	void					SetDefaults( void );
 };
 
-#endif /* !__AASREACH_H__ */
+#endif /* !__DECLNAVIGATION_H__ */

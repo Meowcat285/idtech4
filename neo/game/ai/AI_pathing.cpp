@@ -45,7 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 
 	- assumes the AI lives inside a bounding box aligned with the gravity direction
 	- obstacles in proximity of the AI are gathered
-	- if obstacles are found the AAS walls are also considered as obstacles
+	- if obstacles are found the borders of the navigation mesh are also considered as obstacles
 	- every obstacle is represented by an oriented bounding box (OBB)
 	- an OBB is projected onto a 2D plane orthogonal to AI's gravity direction
 	- the 2D windings of the projections are expanded for the AI bbox
@@ -59,7 +59,7 @@ If you have questions concerning this license or the applicable additional terms
 const float MAX_OBSTACLE_RADIUS			= 256.0f;
 const float PUSH_OUTSIDE_OBSTACLES		= 0.5f;
 const float CLIP_BOUNDS_EPSILON			= 10.0f;
-const int	MAX_AAS_WALL_EDGES			= 256;
+const int	MAX_NAV_WALL_EDGES			= 256;
 const int	MAX_OBSTACLES				= 256;
 const int	MAX_PATH_NODES				= 256;
 const int	MAX_OBSTACLE_PATH			= 64;
@@ -316,12 +316,14 @@ bool GetFirstBlockingObstacle( const obstacle_t *obstacles, int numObstacles, in
 GetObstacles
 ============
 */
-int GetObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ignore, int areaNum, const idVec3 &startPos, const idVec3 &seekPos, obstacle_t *obstacles, int maxObstacles, idBounds &clipBounds ) {
+int GetObstacles( const idPhysics *physics, const idNavMesh *navMesh, const idEntity *ignore, int areaNum, const idVec3 &startPos, const idVec3 &seekPos, obstacle_t *obstacles, int maxObstacles, idBounds &clipBounds ) {
 	int i, j, numListedClipModels, numObstacles, numVerts, clipMask, blockingObstacle, blockingEdgeNum;
-	int wallEdges[MAX_AAS_WALL_EDGES], numWallEdges, verts[2], lastVerts[2], nextVerts[2];
+	int numWallEdges;
+	navEdge_t wallEdges[MAX_NAV_WALL_EDGES];
 	float stepHeight, headHeight, blockingScale, min, max;
-	idVec3 seekDelta, silVerts[32], start, end, nextStart, nextEnd;
+	idVec3 seekDelta, silVerts[32];
 	idVec2 expBounds[2], edgeDir, edgeNormal, nextEdgeDir, nextEdgeNormal, lastEdgeNormal;
+	bool connected, nextConnected;
 	idVec2 obDelta;
 	idPhysics *obPhys;
 	idBox box;
@@ -336,7 +338,7 @@ int GetObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ig
 	expBounds[1] = physics->GetBounds()[1].ToVec2() + idVec2( CM_BOX_EPSILON, CM_BOX_EPSILON );
 
 	physics->GetAbsBounds().AxisProjection( -physics->GetGravityNormal(), stepHeight, headHeight );
-	stepHeight += aas->GetSettings()->maxStepHeight;
+	stepHeight += navMesh->GetSettings()->maxStepHeight;
 
 	// clip bounds for the obstacle search space
 	clipBounds[0] = clipBounds[1] = startPos;
@@ -412,40 +414,39 @@ int GetObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ig
 		obstacle.entity = obEnt;
 	}
 
-	// if there are no dynamic obstacles the path should be through valid AAS space
+	// if there are no dynamic obstacles the path should stay on the navigation mesh
 	if ( numObstacles == 0 ) {
 		return 0;
 	}
 
-	// if the current path doesn't intersect any dynamic obstacles the path should be through valid AAS space
+	// if the current path doesn't intersect any dynamic obstacles the path should stay on the navigation mesh
 	if ( PointInsideObstacle( obstacles, numObstacles, startPos.ToVec2() ) == -1 ) {
 		if ( !GetFirstBlockingObstacle( obstacles, numObstacles, -1, startPos.ToVec2(), seekDelta.ToVec2(), blockingScale, blockingObstacle, blockingEdgeNum ) ) {
 			return 0;
 		}
 	}
 
-	// create obstacles for AAS walls
-	if ( aas ) {
+	// create obstacles for the borders of the navigation mesh
+	if ( navMesh ) {
 		float halfBoundsSize = ( expBounds[ 1 ].x - expBounds[ 0 ].x ) * 0.5f;
 
-		numWallEdges = aas->GetWallEdges( areaNum, clipBounds, TFL_WALK, wallEdges, MAX_AAS_WALL_EDGES );
-		aas->SortWallEdges( wallEdges, numWallEdges );
+		numWallEdges = navMesh->GetWallEdges( areaNum, clipBounds, wallEdges, MAX_NAV_WALL_EDGES );
 
-		lastVerts[0] = lastVerts[1] = 0;
+		connected = false;
 		lastEdgeNormal.Zero();
 		nextEdgeNormal.Zero();
-		nextVerts[0] = nextVerts[1] = 0;
 		for ( i = 0; i < numWallEdges && numObstacles < MAX_OBSTACLES; i++ ) {
-			aas->GetEdge( wallEdges[i], start, end );
-			aas->GetEdgeVertexNumbers( wallEdges[i], verts );
+			const idVec3 &start = wallEdges[i].start;
+			const idVec3 &end = wallEdges[i].end;
+
 			edgeDir = end.ToVec2() - start.ToVec2();
 			edgeDir.Normalize();
 			edgeNormal.x = edgeDir.y;
 			edgeNormal.y = -edgeDir.x;
+			nextConnected = false;
 			if ( i < numWallEdges-1 ) {
-				aas->GetEdge( wallEdges[i+1], nextStart, nextEnd );
-				aas->GetEdgeVertexNumbers( wallEdges[i+1], nextVerts );
-				nextEdgeDir = nextEnd.ToVec2() - nextStart.ToVec2();
+				nextConnected = end.Compare( wallEdges[i+1].start, 0.1f );
+				nextEdgeDir = wallEdges[i+1].end.ToVec2() - wallEdges[i+1].start.ToVec2();
 				nextEdgeDir.Normalize();
 				nextEdgeNormal.x = nextEdgeDir.y;
 				nextEdgeNormal.y = -nextEdgeDir.x;
@@ -457,12 +458,12 @@ int GetObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ig
 			obstacle.winding.AddPoint( start.ToVec2() );
 			obstacle.winding.AddPoint( start.ToVec2() - edgeDir - edgeNormal * halfBoundsSize );
 			obstacle.winding.AddPoint( end.ToVec2() + edgeDir - edgeNormal * halfBoundsSize );
-			if ( lastVerts[1] == verts[0] ) {
+			if ( connected ) {
 				obstacle.winding[2] -= lastEdgeNormal * halfBoundsSize;
 			} else {
 				obstacle.winding[1] -= edgeDir;
 			}
-			if ( verts[1] == nextVerts[0] ) {
+			if ( nextConnected ) {
 				obstacle.winding[3] -= nextEdgeNormal * halfBoundsSize;
 			} else {
 				obstacle.winding[0] += edgeDir;
@@ -470,7 +471,7 @@ int GetObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ig
 			obstacle.winding.GetBounds( obstacle.bounds );
 			obstacle.entity = NULL;
 
-			memcpy( lastVerts, verts, sizeof( lastVerts ) );
+			connected = nextConnected;
 			lastEdgeNormal = edgeNormal;
 		}
 	}
@@ -938,11 +939,10 @@ idAI::FindPathAroundObstacles
   Finds a path around dynamic obstacles using a path tree with clockwise and counter clockwise edge walks.
 ============
 */
-bool idAI::FindPathAroundObstacles( const idPhysics *physics, const idAAS *aas, const idEntity *ignore, const idVec3 &startPos, const idVec3 &seekPos, obstaclePath_t &path ) {
+bool idAI::FindPathAroundObstacles( const idPhysics *physics, const idNavMesh *navMesh, const idEntity *ignore, const idVec3 &startPos, const idVec3 &seekPos, obstaclePath_t &path ) {
 	int numObstacles, areaNum, insideObstacle;
 	obstacle_t obstacles[MAX_OBSTACLES];
 	idBounds clipBounds;
-	idBounds bounds;
 	pathNode_t *root;
 	bool pathToGoalExists;
 
@@ -953,20 +953,16 @@ bool idAI::FindPathAroundObstacles( const idPhysics *physics, const idAAS *aas, 
 	path.seekPosOutsideObstacles = seekPos;
 	path.seekPosObstacle = NULL;
 
-	if ( !aas ) {
+	if ( !navMesh ) {
 		return true;
 	}
 
-	bounds[1] = aas->GetSettings()->boundingBoxes[0][1];
-	bounds[0] = -bounds[1];
-	bounds[1].z = 32.0f;
-
-	// get the AAS area number and a valid point inside that area
-	areaNum = aas->PointReachableAreaNum( path.startPosOutsideObstacles, bounds, (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) );
-	aas->PushPointIntoAreaNum( areaNum, path.startPosOutsideObstacles );
+	// get the area number and a valid point inside that area
+	areaNum = navMesh->FindArea( path.startPosOutsideObstacles, navMesh->GetSearchBounds() );
+	navMesh->PushPointIntoArea( areaNum, path.startPosOutsideObstacles );
 
 	// get all the nearby obstacles
-	numObstacles = GetObstacles( physics, aas, ignore, areaNum, path.startPosOutsideObstacles, path.seekPosOutsideObstacles, obstacles, MAX_OBSTACLES, clipBounds );
+	numObstacles = GetObstacles( physics, navMesh, ignore, areaNum, path.startPosOutsideObstacles, path.seekPosOutsideObstacles, obstacles, MAX_OBSTACLES, clipBounds );
 
 	// get a source position outside the obstacles
 	GetPointOutsideObstacles( obstacles, numObstacles, path.startPosOutsideObstacles.ToVec2(), &insideObstacle, NULL );
@@ -1022,14 +1018,16 @@ void idAI::FreeObstacleAvoidanceNodes( void ) {
 
 	Path Prediction
 
-	Uses the AAS to quickly and accurately predict a path for a certain
-	period of time based on an initial position and velocity.
+	Moves the collision model of a character for a certain period of time
+	from an initial position with an initial velocity. Ledges and closed areas
+	of the navigation mesh can end the path early.
 
 ===============================================================================
 */
 
 const float OVERCLIP			= 1.001f;
 const int MAX_FRAME_SLIDE		= 5;
+const float FLOOR_TEST_DIST		= 8.0f;
 
 typedef struct pathTrace_s {
 	float					fraction;
@@ -1040,87 +1038,113 @@ typedef struct pathTrace_s {
 
 /*
 ============
+FindFloor
+
+  Checks if there is a floor at a height that one can step to, and changes the height to that of the floor.
+============
+*/
+static bool FindFloor( const idEntity *ent, idVec3 &point, float maxStepHeight ) {
+	const idVec3 step( 0.0f, 0.0f, maxStepHeight + 1.0f );
+	trace_t trace;
+
+	gameLocal.clip.TracePoint( trace, point + step, point - step, MASK_MONSTERSOLID, ent );
+	if ( trace.fraction >= 1.0f ) {
+		return false;
+	}
+	if ( trace.fraction > 0.0f ) {
+		point.z = trace.endpos.z;
+	}
+	return true;
+}
+
+/*
+============
+FindStopEvent
+
+  Follows the floor below a movement. Returns the event that happens first and how far one gets until then.
+============
+*/
+static int FindStopEvent( const idEntity *ent, const idNavMesh *navMesh, const idVec3 &start, const idVec3 &end, float maxStepHeight, int stopEvent, float &fraction ) {
+	const float ledgeDist = navMesh ? navMesh->GetSettings()->ledgeDistance : FLOOR_TEST_DIST;
+	const idBounds searchBounds( idVec3( -1.0f, -1.0f, -maxStepHeight ), idVec3( 1.0f, 1.0f, maxStepHeight ) );
+	idVec3 dir = end - start;
+	idVec3 floor = start;
+	bool inClosedArea = true;
+
+	dir.z = 0.0f;
+	const float dist = dir.Normalize();
+	if ( dist < 0.1f ) {
+		return 0;
+	}
+
+	// nothing to do for someone in the air
+	floor.z -= maxStepHeight;
+	if ( !FindFloor( ent, floor, maxStepHeight ) ) {
+		return 0;
+	}
+	if ( navMesh ) {
+		inClosedArea = navMesh->IsAreaClosed( navMesh->FindArea( floor, searchBounds, true ) );
+	}
+
+	const int numSteps = idMath::FtoiFast( idMath::Ceil( dist / FLOOR_TEST_DIST ) );
+	for ( int i = 1; i <= numSteps; i++ ) {
+		const float moved = Min( i * FLOOR_TEST_DIST, dist );
+
+		fraction = ( i - 1 ) * FLOOR_TEST_DIST / dist;
+		floor.x = start.x + dir.x * moved;
+		floor.y = start.y + dir.y * moved;
+
+		if ( !FindFloor( ent, floor, maxStepHeight ) ) {
+			return ( stopEvent & SE_ENTER_LEDGE_AREA );
+		}
+		if ( stopEvent & SE_ENTER_LEDGE_AREA ) {
+			idVec3 ahead = floor + dir * ledgeDist;
+			if ( !FindFloor( ent, ahead, maxStepHeight ) ) {
+				return SE_ENTER_LEDGE_AREA;
+			}
+		}
+		if ( ( stopEvent & SE_ENTER_OBSTACLE ) && !inClosedArea && navMesh->IsAreaClosed( navMesh->FindArea( floor, searchBounds, true ) ) ) {
+			return SE_ENTER_OBSTACLE;
+		}
+	}
+	return 0;
+}
+
+/*
+============
 PathTrace
 
   Returns true if a stop event was triggered.
 ============
 */
-bool PathTrace( const idEntity *ent, const idAAS *aas, const idVec3 &start, const idVec3 &end, int stopEvent, struct pathTrace_s &trace, predictedPath_t &path ) {
+static bool PathTrace( const idEntity *ent, const idNavMesh *navMesh, const idVec3 &start, const idVec3 &end, float maxStepHeight, int stopEvent, struct pathTrace_s &trace, predictedPath_t &path ) {
 	trace_t clipTrace;
-	aasTrace_t aasTrace;
 
 	memset( &trace, 0, sizeof( trace ) );
 
-	if ( !aas || !aas->GetSettings() ) {
+	gameLocal.clip.Translation( clipTrace, start, end, ent->GetPhysics()->GetClipModel(),
+								ent->GetPhysics()->GetClipModel()->GetAxis(), MASK_MONSTERSOLID, ent );
 
-		gameLocal.clip.Translation( clipTrace, start, end, ent->GetPhysics()->GetClipModel(),
-									ent->GetPhysics()->GetClipModel()->GetAxis(), MASK_MONSTERSOLID, ent );
+	trace.fraction = clipTrace.fraction;
+	trace.endPos = clipTrace.endpos;
+	trace.normal = clipTrace.c.normal;
+	trace.blockingEntity = ( clipTrace.fraction < 1.0f ) ? gameLocal.entities[ clipTrace.c.entityNum ] : NULL;
 
-		// NOTE: could do (expensive) ledge detection here for when there is no AAS file
+	if ( stopEvent & ( SE_ENTER_LEDGE_AREA | SE_ENTER_OBSTACLE ) ) {
+		float fraction = 0.0f;
+		const int event = FindStopEvent( ent, navMesh, start, trace.endPos, maxStepHeight, stopEvent, fraction );
 
-		trace.fraction = clipTrace.fraction;
-		trace.endPos = clipTrace.endpos;
-		trace.normal = clipTrace.c.normal;
-		trace.blockingEntity = gameLocal.entities[ clipTrace.c.entityNum ];
-	} else {
-		aasTrace.getOutOfSolid = true;
-		if ( stopEvent & SE_ENTER_LEDGE_AREA ) {
-			aasTrace.flags |= AREA_LEDGE;
-		}
-		if ( stopEvent & SE_ENTER_OBSTACLE ) {
-			aasTrace.travelFlags |= TFL_INVALID;
-		}
+		if ( event ) {
+			path.endPos = start + ( trace.endPos - start ) * fraction;
+			path.endNormal = trace.normal;
+			path.endEvent = event;
+			path.blockingEntity = gameLocal.world;
 
-		aas->Trace( aasTrace, start, end );
-
-		gameLocal.clip.TranslationEntities( clipTrace, start, aasTrace.endpos, ent->GetPhysics()->GetClipModel(),
-											ent->GetPhysics()->GetClipModel()->GetAxis(), MASK_MONSTERSOLID, ent );
-
-		if ( clipTrace.fraction >= 1.0f ) {
-
-			trace.fraction = aasTrace.fraction;
-			trace.endPos = aasTrace.endpos;
-			trace.normal = aas->GetPlane( aasTrace.planeNum ).Normal();
-			trace.blockingEntity = gameLocal.world;
-
-			if ( aasTrace.fraction < 1.0f ) {
-				if ( stopEvent & SE_ENTER_LEDGE_AREA ) {
-					if ( aas->AreaFlags( aasTrace.blockingAreaNum ) & AREA_LEDGE ) {
-						path.endPos = trace.endPos;
-						path.endNormal = trace.normal;
-						path.endEvent = SE_ENTER_LEDGE_AREA;
-						path.blockingEntity = trace.blockingEntity;
-
-						if ( ai_debugMove.GetBool() ) {
-							gameRenderWorld->DebugLine( colorRed, start, aasTrace.endpos );
-						}
-						return true;
-					}
-				}
-				if ( stopEvent & SE_ENTER_OBSTACLE ) {
-					if ( aas->AreaTravelFlags( aasTrace.blockingAreaNum ) & TFL_INVALID ) {
-						path.endPos = trace.endPos;
-						path.endNormal = trace.normal;
-						path.endEvent = SE_ENTER_OBSTACLE;
-						path.blockingEntity = trace.blockingEntity;
-
-						if ( ai_debugMove.GetBool() ) {
-							gameRenderWorld->DebugLine( colorRed, start, aasTrace.endpos );
-						}
-						return true;
-					}
-				}
+			if ( ai_debugMove.GetBool() ) {
+				gameRenderWorld->DebugLine( colorRed, start, path.endPos );
 			}
-		} else {
-			trace.fraction = clipTrace.fraction;
-			trace.endPos = clipTrace.endpos;
-			trace.normal = clipTrace.c.normal;
-			trace.blockingEntity = gameLocal.entities[ clipTrace.c.entityNum ];
+			return true;
 		}
-	}
-
-	if ( trace.fraction >= 1.0f ) {
-		trace.blockingEntity = NULL;
 	}
 
 	return false;
@@ -1130,10 +1154,10 @@ bool PathTrace( const idEntity *ent, const idAAS *aas, const idVec3 &start, cons
 ============
 idAI::PredictPath
 
-  Can also be used when there is no AAS file available however ledges are not detected.
+  Can also be used without a navigation mesh.
 ============
 */
-bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &start, const idVec3 &velocity, int totalTime, int frameTime, int stopEvent, predictedPath_t &path ) {
+bool idAI::PredictPath( const idEntity *ent, const idNavMesh *navMesh, const idVec3 &start, const idVec3 &velocity, int totalTime, int frameTime, int stopEvent, predictedPath_t &path ) {
 	int i, j, step, numFrames, curFrameTime;
 	idVec3 delta, curStart, curEnd, curVelocity, lastEnd, tmpStart;
 	idVec3 stepUp(0,0,0); // DG: init this to get rid of compiler warning
@@ -1141,16 +1165,13 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 	float maxStepHeight, minFloorCos;
 	pathTrace_t trace;
 
-	if ( aas && aas->GetSettings() ) {
-		gravity = aas->GetSettings()->gravity;
-		gravityDir = aas->GetSettings()->gravityDir;
-		invGravityDir = aas->GetSettings()->invGravityDir;
-		maxStepHeight = aas->GetSettings()->maxStepHeight;
-		minFloorCos = aas->GetSettings()->minFloorCos;
+	gravity = DEFAULT_GRAVITY_VEC3;
+	gravityDir = idVec3( 0, 0, -1 );
+	invGravityDir = idVec3( 0, 0, 1 );
+	if ( navMesh ) {
+		maxStepHeight = navMesh->GetSettings()->maxStepHeight;
+		minFloorCos = navMesh->GetSettings()->minFloorCos;
 	} else {
-		gravity = DEFAULT_GRAVITY_VEC3;
-		gravityDir = idVec3( 0, 0, -1 );
-		invGravityDir = idVec3( 0, 0, 1 );
 		maxStepHeight = 14.0f;
 		minFloorCos = 0.7f;
 	}
@@ -1187,7 +1208,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 			for ( step = 0; step < 3; step++ ) {
 
 				curEnd = curStart + delta;
-				if ( PathTrace( ent, aas, curStart, curEnd, stopEvent, trace, path ) ) {
+				if ( PathTrace( ent, navMesh, curStart, curEnd, maxStepHeight, stopEvent, trace, path ) ) {
 					return true;
 				}
 
@@ -1196,7 +1217,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 					// step down at end point
 					tmpStart = trace.endPos;
 					curEnd = tmpStart - stepUp;
-					if ( PathTrace( ent, aas, tmpStart, curEnd, stopEvent, trace, path ) ) {
+					if ( PathTrace( ent, navMesh, tmpStart, curEnd, maxStepHeight, stopEvent, trace, path ) ) {
 						return true;
 					}
 
@@ -1233,7 +1254,7 @@ bool idAI::PredictPath( const idEntity *ent, const idAAS *aas, const idVec3 &sta
 
 				// step up
 				stepUp = invGravityDir * maxStepHeight;
-				if ( PathTrace( ent, aas, curStart, curStart + stepUp, stopEvent, trace, path ) ) {
+				if ( PathTrace( ent, navMesh, curStart, curStart + stepUp, maxStepHeight, stopEvent, trace, path ) ) {
 					return true;
 				}
 				stepUp *= trace.fraction;

@@ -37,7 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 #include "sound/sound.h"
 
-class idAASFileManager;
+class idNavMeshManager;
 class idCollisionModelManager;
 class idRenderSystem;
 class idRenderModelManager;
@@ -348,7 +348,7 @@ typedef struct {
 	idRenderModelManager *		renderModelManager;		// render model manager
 	idUserInterfaceManager *	uiManager;				// user interface manager
 	idDeclManager *				declManager;			// declaration manager
-	idAASFileManager *			AASFileManager;			// AAS file manager
+	idNavMeshManager *			navMeshManager;			// navigation mesh manager
 	idCollisionModelManager *	collisionModelManager;	// collision model manager
 
 } gameImport_t;

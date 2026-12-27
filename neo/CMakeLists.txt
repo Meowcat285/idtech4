@@ -544,6 +544,7 @@ set(src_framework
 	framework/DeclFX.cpp
 	framework/DeclManager.cpp
 	framework/DeclParticle.cpp
+	framework/DeclNavigation.cpp
 	framework/DeclSkin.cpp
 	framework/DeclTable.cpp
 	framework/Dhewm3SettingsMenu.cpp
@@ -610,35 +611,17 @@ set(src_dmap
 
 add_globbed_headers(src_dmap "tools/compilers/dmap")
 
-# loading and using AAS files
-set(src_aasfile
-	aas/AASFile.cpp
-	aas/AASFile_sample.cpp
-	aas/AASFileManager.cpp
+# building and using navigation meshes, see the target navigation below
+set(src_navigation
+	navigation/NavMesh.cpp
+	navigation/NavMesh_build.cpp
 )
 
-add_globbed_headers(src_aasfile "aas")
-
-# compiling them
-set(src_aas
-	tools/compilers/aas/AASBuild.cpp
-	tools/compilers/aas/AASBuild_file.cpp
-	tools/compilers/aas/AASBuild_gravity.cpp
-	tools/compilers/aas/AASBuild_ledge.cpp
-	tools/compilers/aas/AASBuild_merge.cpp
-	tools/compilers/aas/AASCluster.cpp
-	tools/compilers/aas/AASFile_optimize.cpp
-	tools/compilers/aas/AASReach.cpp
-	tools/compilers/aas/Brush.cpp
-	tools/compilers/aas/BrushBSP.cpp
-)
-
-add_globbed_headers(src_aas "tools/compilers/aas")
+add_globbed_headers(src_navigation "navigation")
 
 # The map compilers aren't a part of the game, only of the editor and mapcompiler
 set(src_mapcompiler
 	${src_dmap}
-	${src_aas}
 	tools/compilers/compiler_public.h
 	tools/compilers/MapCompilerInit.cpp
 	renderer/RenderLightArgs.cpp
@@ -803,10 +786,6 @@ set(src_game
 	game/Target.cpp
 	game/Trigger.cpp
 	game/WorldSpawn.cpp
-	game/ai/AAS.cpp
-	game/ai/AAS_debug.cpp
-	game/ai/AAS_pathing.cpp
-	game/ai/AAS_routing.cpp
 	game/ai/AI.cpp
 	game/ai/AI_events.cpp
 	game/ai/AI_pathing.cpp
@@ -859,7 +838,6 @@ set(src_core
 	${src_renderer}
 	${src_framework}
 	${src_cm}
-	${src_aasfile}
 	${src_roq}
 	${src_renderbump}
 	${src_snd}
@@ -964,6 +942,11 @@ if(D3_COMPILER_IS_GCC_OR_CLANG)
 endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_physics})
 
+# only this uses Recast and Detour
+add_library(navigation STATIC ${src_navigation})
+target_link_libraries(navigation idlib recast)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_navigation})
+
 # before the game is added to src_core
 include(tools/compilers/mapcompiler.cmake)
 
@@ -1004,6 +987,7 @@ endif()
 
 	target_link_libraries(${DHEWM3BINARY} PRIVATE
 		physics
+		navigation
 		idlib
 		OpenAL::OpenAL
 		SDL3::SDL3
@@ -1043,6 +1027,7 @@ endif()
 	target_include_directories(${DHEWM3BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
 	target_link_libraries(${DHEWM3BINARY}ded
 		physics
+		navigation
 		idlib
 		SDL3::SDL3
 		GameNetworkingSockets::static

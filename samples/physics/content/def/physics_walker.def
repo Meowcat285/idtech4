@@ -23,7 +23,7 @@ entityDef physics_walker {
 	"spawnclass"				"PhysicsWalker"
 	"model"						"physics_walker"
 	"ragdoll"					"physics_ragdoll"
-	"use_aas"					"aas_humanoid"
+	"navigation"				"humanoid"
 	"mins"						"-16 -16 0"
 	"maxs"						"16 16 72"
 	"health"					"100"

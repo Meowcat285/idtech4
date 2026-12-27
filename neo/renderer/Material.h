@@ -269,8 +269,8 @@ typedef enum {
 	CONTENTS_CORPSE				= BIT(10),	// used for dead bodies
 	CONTENTS_RENDERMODEL		= BIT(11),	// used for render models for collision detection
 	CONTENTS_TRIGGER			= BIT(12),	// used for triggers
-	CONTENTS_AAS_SOLID			= BIT(13),	// solid for AAS
-	CONTENTS_AAS_OBSTACLE		= BIT(14),	// used to compile an obstacle into AAS that can be enabled/disabled
+	CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
+	CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
 	CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
 
 	// contents used by utils
