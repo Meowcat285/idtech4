@@ -73,12 +73,46 @@ nvrhi::ISampler *RB_GetSampler( const backendImage_t &image ) {
 
 /*
 ================
+LinearFormat
+
+Lets the graphics card turn the colors of an image into linear ones, before it filters them.
+UNKNOWN if they already are linear
+================
+*/
+static nvrhi::Format LinearFormat( nvrhi::Format format ) {
+	switch ( format ) {
+		case nvrhi::Format::RGBA8_UNORM:	return nvrhi::Format::SRGBA8_UNORM;
+		case nvrhi::Format::BC1_UNORM:		return nvrhi::Format::BC1_UNORM_SRGB;
+		case nvrhi::Format::BC2_UNORM:		return nvrhi::Format::BC2_UNORM_SRGB;
+		case nvrhi::Format::BC3_UNORM:		return nvrhi::Format::BC3_UNORM_SRGB;
+		case nvrhi::Format::BC7_UNORM:		return nvrhi::Format::BC7_UNORM_SRGB;
+		default:							return nvrhi::Format::UNKNOWN;
+	}
+}
+
+/*
+================
 RB_TextureItem
 ================
 */
-static nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &image ) {
-	return nvrhi::BindingSetItem::Texture_SRV( slot, image.texture, nvrhi::Format::UNKNOWN,
+static nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &image, bool linearColors ) {
+	return nvrhi::BindingSetItem::Texture_SRV( slot, image.texture, linearColors ? LinearFormat( image.format ) : nvrhi::Format::UNKNOWN,
 		nvrhi::TextureSubresourceSet( 0, image.sampler.mipmaps ? image.texture->getDesc().mipLevels : 1, 0, image.NumSides() ) );
+}
+
+/*
+================
+RB_GetImageBindings
+================
+*/
+nvrhi::IBindingSet *RB_GetImageBindings( backendImage_t &image ) {
+	nvrhi::BindingSetHandle &bindings = rb->drawingScene ? image.linearBindings : image.bindings;
+	if ( !bindings ) {
+		nvrhi::BindingSetDesc desc;
+		desc.bindings = { RB_TextureItem( 0, image, rb->drawingScene ), nvrhi::BindingSetItem::Sampler( 0, RB_GetSampler( image ) ) };
+		bindings = rb->device->createBindingSet( desc, rb->imageLayouts[1] );
+	}
+	return bindings;
 }
 
 /*
@@ -86,19 +120,23 @@ static nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &ima
 RB_GetImageSet
 ================
 */
-nvrhi::IBindingSet *RB_GetImageSet( backendImage_t * const *images, int numImages ) {
+nvrhi::IBindingSet *RB_GetImageSet( backendImage_t * const *images, int numImages, int colorImages ) {
+	if ( !rb->drawingScene ) {
+		colorImages = 0;
+	}
 	imageSetKey_t key = {};
 	for ( int i = 0; i < numImages; i++ ) {
-		key[i * 2] = images[i]->texture;
-		key[i * 2 + 1] = RB_GetSampler( *images[i] );
+		key.first[i * 2] = images[i]->texture;
+		key.first[i * 2 + 1] = RB_GetSampler( *images[i] );
 	}
+	key.second = colorImages;
 
 	imageSet_t &set = rb->imageSets[key];
 	set.frameUsed = rb->frameNum;
 	if ( !set.bindings ) {
 		nvrhi::BindingSetDesc desc;
 		for ( int i = 0; i < numImages; i++ ) {
-			desc.bindings.push_back( RB_TextureItem( i, *images[i] ) );
+			desc.bindings.push_back( RB_TextureItem( i, *images[i], ( colorImages & ( 1 << i ) ) != 0 ) );
 			desc.bindings.push_back( nvrhi::BindingSetItem::Sampler( i, RB_GetSampler( *images[i] ) ) );
 		}
 		set.bindings = rb->device->createBindingSet( desc, rb->imageLayouts[numImages] );
@@ -141,10 +179,10 @@ bool RB_UseImage( backendImage_t &image ) {
 		return false;
 	}
 
-	if ( image.isTarget && !image.framebuffer && image.levels.empty() ) {
-		// it wasn't a target before, so it needs another texture, which has to have some content
+	if ( image.isTarget && image.levels.empty() && ( !image.framebuffer || image.texture->getDesc().format != image.format ) ) {
+		// it wasn't a target for such colors before, so it needs another texture, which has to have some content
 		image.levels.resize( 1 );
-		image.levels[0].resize( image.width * image.height * 4 );
+		image.levels[0].resize( image.width * image.height * nvrhi::getFormatInfo( image.format ).bytesPerBlock );
 	}
 
 	if ( !image.levels.empty() ) {
@@ -166,12 +204,14 @@ bool RB_UseImage( backendImage_t &image ) {
 			}
 			desc.format = image.format;
 			desc.isRenderTarget = image.isTarget;
+			desc.isTypeless = LinearFormat( image.format ) != nvrhi::Format::UNKNOWN;
 			desc.initialState = nvrhi::ResourceStates::ShaderResource;
 			desc.keepInitialState = true;
 			desc.debugName = "Image";
 			image.texture = rb->device->createTexture( desc );
 			image.framebuffer = nullptr;
 			image.bindings = nullptr;
+			image.linearBindings = nullptr;
 			if ( image.texture && image.isTarget ) {
 				image.framebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( image.texture ) );
 			}
@@ -187,11 +227,6 @@ bool RB_UseImage( backendImage_t &image ) {
 		return false;
 	}
 
-	if ( !image.bindings ) {
-		nvrhi::BindingSetDesc desc;
-		desc.bindings = { RB_TextureItem( 0, image ), nvrhi::BindingSetItem::Sampler( 0, RB_GetSampler( image ) ) };
-		image.bindings = rb->device->createBindingSet( desc, rb->imageLayouts[1] );
-	}
 	image.frameUsed = rb->frameNum;
 	return true;
 }
@@ -373,6 +408,7 @@ void idRenderBackend::SetImageSampler( int number, const imageSampler_t &sampler
 	if ( image != NULL ) {
 		image->sampler = sampler;
 		image->bindings = nullptr;
+		image->linearBindings = nullptr;
 	}
 }
 

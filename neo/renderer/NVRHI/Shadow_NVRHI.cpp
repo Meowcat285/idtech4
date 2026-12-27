@@ -578,11 +578,11 @@ static void RB_DrawShadowMap( const shadowMap_t &map ) {
 	RB_InitShadowDrawCall( draw, SHADER_SHADOW );
 	draw.viewport = nvrhi::Viewport( (float)map.x, (float)( map.x + map.size ), (float)map.y, (float)( map.y + map.size ), 0.0f, 1.0f );
 	draw.scissor = nvrhi::Rect( map.x, map.x + map.size, map.y, map.y + map.size );
-	const backendImage_t *image = RB_FindImage( globalImages->whiteImage );
+	backendImage_t *image = RB_FindImage( globalImages->whiteImage );
 	if ( image == NULL ) {
 		return;
 	}
-	draw.images = image->bindings;
+	draw.images = RB_GetImageBindings( *image );
 
 	const size_t first = rb->drawCalls.size();
 	for ( const shadowCaster_t &caster : map.casters ) {

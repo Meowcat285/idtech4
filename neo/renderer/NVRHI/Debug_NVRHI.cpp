@@ -210,7 +210,7 @@ static void RB_AddDebugGeometry( const std::vector<idDrawVert> &points, const st
 			return;
 		}
 	}
-	draw.images = image->bindings;
+	draw.images = RB_GetImageBindings( *image );
 
 	const nvrhi::RasterCullMode cull = backEnd.viewDef != NULL ? RB_CullMode( dd.cullType ) : nvrhi::RasterCullMode::None;
 	const bool outlines = !lines && ( stateBits & GLS_POLYMODE_LINE ) != 0;

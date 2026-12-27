@@ -51,6 +51,7 @@ void RB_InitParms( drawParms_t &parms ) {
 	parms.texMatrixS[0] = parms.texMatrixT[1] = 1.0f;
 	parms.color[0] = parms.color[1] = parms.color[2] = parms.color[3] = 1.0f;
 	parms.gammaExponent = parms.brightness = 1.0f;
+	parms.linearColor = rb->drawingScene ? 1 : 0;
 }
 
 /*
@@ -61,7 +62,11 @@ RB_AddDrawCall
 void RB_AddDrawCall( drawCall_t &draw, const drawParms_t &parms ) {
 	draw.parms = (int)rb->parms.size();
 	rb->parms.push_back( parms );
+	draw.toScene = rb->drawingScene;
 	rb->drawCalls.push_back( draw );
+	if ( !draw.toScene && !draw.framebuffer ) {
+		rb->pictureUsed = true;
+	}
 }
 
 /*
@@ -308,7 +313,7 @@ static bool RB_SetStageImage( const drawSurf_t *surf, const shaderStage_t *stage
 	if ( images[0] == NULL ) {
 		return false;
 	}
-	draw.images = images[0]->bindings;
+	draw.images = RB_GetImageBindings( *images[0] );
 	if ( stage->texture.texgen != TG_REFLECT_CUBE ) {
 		draw.shader = images[0]->isCube ? SHADER_CUBE : SHADER_IMAGE;
 		return true;
@@ -332,7 +337,7 @@ static bool RB_SetStageImage( const drawSurf_t *surf, const shaderStage_t *stage
 		images[1] = RB_FindImage( bumpStage->texture.image );
 		if ( images[1] != NULL && !images[1]->isCube ) {
 			draw.shader = SHADER_BUMPY_REFLECT;
-			draw.images = RB_GetImageSet( images, 2 );
+			draw.images = RB_GetImageSet( images, 2, 1 );
 		}
 	}
 	return true;
@@ -369,7 +374,7 @@ bool RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, drawParm
 		}
 		drawCall_t stageDraw = draw;
 		stageDraw.shader = shader;
-		stageDraw.images = image->bindings;
+		stageDraw.images = RB_GetImageBindings( *image );
 		if ( pStage->privatePolygonOffset != 0.0f && !draw.toShadowAtlas ) {
 			stageDraw.polygonOffset = pStage->privatePolygonOffset;
 		}
@@ -425,16 +430,16 @@ static void RB_DrawSurfaceDepth( const drawSurf_t *surf, drawCall_t &draw ) {
 	if ( shader->GetSort() == SS_SUBVIEW ) {
 		// what is seen through it has already been drawn
 		draw.stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
-		parms.color[0] = parms.color[1] = parms.color[2] = 1.0f / backEnd.overBright;
+		parms.color[0] = parms.color[1] = parms.color[2] = 1.0f;
 	} else {
 		parms.color[0] = parms.color[1] = parms.color[2] = 0.0f;
 	}
 
 	if ( !RB_DrawPerforated( surf, draw, parms, SHADER_DEPTH_TEST ) ) {
 		draw.shader = hasClipPlane ? SHADER_DEPTH_TEST : SHADER_DEPTH;
-		const backendImage_t *image = RB_FindImage( globalImages->whiteImage );
+		backendImage_t *image = RB_FindImage( globalImages->whiteImage );
 		if ( image != NULL ) {
-			draw.images = image->bindings;
+			draw.images = RB_GetImageBindings( *image );
 			RB_AddDrawCall( draw, parms );
 		}
 	}
@@ -493,7 +498,7 @@ nvrhi::IBindingSet *RB_CopyDepth( backendImage_t *image ) {
 		rb->depthCopied = true;
 	}
 	backendImage_t *images[2] = { image != NULL ? image : RB_FindImage( globalImages->whiteImage ), &rb->target->depthCopy };
-	return images[0] != NULL ? RB_GetImageSet( images, 2 ) : NULL;
+	return images[0] != NULL ? RB_GetImageSet( images, 2, 1 ) : NULL;
 }
 
 /*
@@ -700,7 +705,7 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 				return;
 			}
 		}
-		lightDraw.images = RB_GetImageSet( used, MAX_SHADER_IMAGES );
+		lightDraw.images = RB_GetImageSet( used, MAX_SHADER_IMAGES, ~1 );
 		memcpy( lightImages, images, sizeof( images ) );
 	}
 
@@ -743,6 +748,7 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	const idMaterial *shader = din->surf->material;
 	lightDraw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
 	lightDraw.geometry = RB_AddGeometry( din->surf->geo, NULL );
+	lightDraw.toScene = rb->drawingScene;
 	lightDraw.parms = (int)rb->interactionParms.size();
 	rb->interactionParms.push_back( parms );
 	rb->drawCalls.push_back( lightDraw );
@@ -849,7 +855,7 @@ static void RB_DrawFog( const viewLight_t *vLight, drawCall_t &draw ) {
 	if ( images[0] == NULL || images[1] == NULL ) {
 		return;
 	}
-	draw.images = RB_GetImageSet( images, 2 );
+	draw.images = RB_GetImageSet( images, 2, 3 );
 
 	// the color and density. Fog lights only have a single stage
 	const shaderStage_t *stage = vLight->lightShader->GetStage( 0 );
@@ -917,7 +923,7 @@ static void RB_DrawBlendLight( const viewLight_t *vLight, drawCall_t &draw ) {
 		if ( images[0] == NULL || images[0]->isCube || images[1] == NULL || images[1]->isCube ) {
 			continue;
 		}
-		draw.images = RB_GetImageSet( images, 2 );
+		draw.images = RB_GetImageSet( images, 2, 3 );
 		draw.stateBits = GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL | ( stage->drawStateBits & ( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_COLORMASK | GLS_ALPHAMASK ) );
 
 		idPlane planes[5];
@@ -981,9 +987,15 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		return;
 	}
 
+	rb->drawingScene = viewDef->viewEntitys != NULL;
 	if ( viewDef->viewEntitys ) {
+		if ( !rb->sceneStarted ) {
+			drawCall_t draw;
+			draw.clearScene = true;
+			rb->drawCalls.push_back( draw );
+			rb->sceneStarted = true;
+		}
 		RB_ShowOverdraw();
-		RB_DetermineLightScale();
 		RB_DrawShadowMaps( viewDef );
 		RB_FillDepthBuffer( viewDef );
 		RB_DrawLights( viewDef );
@@ -993,5 +1005,10 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		RB_DrawFogAndBlendLights( viewDef );
 	}
 	RB_DrawSurfaces( viewDef, numDrawn );
+	if ( viewDef->viewEntitys && !viewDef->isSubview ) {
+		RB_ToneMap();
+		rb->drawingScene = false;
+		rb->sceneStarted = false;
+	}
 	RB_DrawDebugTools( viewDef );
 }
