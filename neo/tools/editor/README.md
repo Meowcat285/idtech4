@@ -92,8 +92,9 @@ description, key, type, default and range. The line at the bottom shows the key 
 - A list shows how many items it has, and `+` adds one. Click the name of an item to select it, and
   drag it by its name to move it. The cross beside the selected one, or beside the one under the mouse, removes it, and its menu inserts and duplicates. `Shift` and `Ctrl` select several items, which are moved, duplicated and removed together.
   `Ctrl` and a click on the number of items change it.
-- Blocks, like the stages of a particle, are items of a list too, and can have a name. Click the number of one to see its
-  properties. The search also looks into closed ones.
+- Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove them.
+  The form shows the properties of the selected block. Drag blocks to move them. `Ctrl` and `Shift` select several, and the
+  menu (right-click) also copies and pastes them. The search only looks into the selected block.
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
@@ -126,7 +127,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetBrowser`, `Thumbnails`, `AssetPreview` | show them |
 | `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
-| `DeclEditor`, `DeclForm`, `ValueEdit` | the tabs, the form with everything in a decl, and the control for one value |
+| `DeclEditor`, `BlockTree`, `DeclForm`, `ValueEdit` | the tabs, the tree of blocks, the form for one of them, and the control for one value |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |
