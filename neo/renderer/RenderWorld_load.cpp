@@ -749,8 +749,20 @@ void idRenderWorldLocal::AddWorldModelEntities() {
 		def->parms.shaderParms[2] =
 		def->parms.shaderParms[3] = 1;
 
-		AddEntityRefToArea( def, &portalAreas[i] );
+		AddWorldModelRefs( def, i );
 	}
+}
+
+/*
+=====================
+idRenderWorldLocal::AddWorldModelRefs
+=====================
+*/
+void idRenderWorldLocal::AddWorldModelRefs( idRenderEntityLocal *def, int areaNum ) {
+	if ( !def->referenceBounds.IsCleared() ) {
+		def->treeHandle = entityTree.Add( def->referenceBounds, def->index );
+	}
+	AddEntityRefToArea( def, &portalAreas[areaNum] );
 }
 
 /*

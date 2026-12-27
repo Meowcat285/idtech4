@@ -32,6 +32,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld_local.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/Model_local.h"
+#include "renderer/Occlusion.h"
 #include "renderer/NVRHI/DebugDraw.h"
 
 /*
@@ -558,6 +560,37 @@ R_FindViewLightsAndEntities
 
 /*
 ================
+R_IsEntitySuppressed
+================
+*/
+static bool R_IsEntitySuppressed( const idRenderEntityLocal *entity ) {
+	if ( r_skipSuppress.GetBool() ) {
+		return false;
+	}
+	if ( entity->parms.suppressSurfaceInViewID
+			&& entity->parms.suppressSurfaceInViewID == tr.viewDef->renderView.viewID ) {
+		return true;
+	}
+	return ( entity->parms.allowSurfaceInViewID
+			&& entity->parms.allowSurfaceInViewID != tr.viewDef->renderView.viewID );
+}
+
+/*
+================
+R_CanEntityOcclude
+
+Only what is drawn with all of its surfaces and their own materials can hide something
+================
+*/
+static bool R_CanEntityOcclude( const idRenderEntityLocal *entity ) {
+	const renderEntity_t &parms = entity->parms;
+
+	return parms.hModel->IsDynamicModel() == DM_STATIC && !parms.callback && !parms.customShader && !parms.customSkin
+			&& !parms.weaponDepthHack && parms.modelDepthHack == 0.0f && !parms.xrayIndex && !R_IsEntitySuppressed( entity );
+}
+
+/*
+================
 CullEntityByPortals
 
 Return true if the entity reference bounds do not intersect the current portal chain.
@@ -584,55 +617,51 @@ bool idRenderWorldLocal::CullEntityByPortals( const idRenderEntityLocal *entity,
 
 /*
 ===================
-AddAreaEntityRefs
+AddViewEntity
 
 Any models that are visible through the current portalStack will
 have their scissor
 ===================
 */
-void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps ) {
-	areaReference_t		*ref;
-	idRenderEntityLocal	*entity;
-	portalArea_t		*area;
+void idRenderWorldLocal::AddViewEntity( idRenderEntityLocal *entity, const portalStack_t *ps ) {
 	viewEntity_t		*vEnt;
-	idBounds			b;
 
-	area = &portalAreas[ areaNum ];
+	// debug tool to allow viewing of only one entity at a time
+	if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != entity->index ) {
+		return;
+	}
 
-	for ( ref = area->entityRefs.areaNext ; ref != &area->entityRefs ; ref = ref->areaNext ) {
-		entity = ref->entity;
+	// remove decals that are completely faded away
+	R_FreeEntityDefFadedDecals( entity, tr.viewDef->renderView.time );
 
-		// debug tool to allow viewing of only one entity at a time
-		if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != entity->index ) {
-			continue;
-		}
+	// check for completely suppressing the model
+	if ( R_IsEntitySuppressed( entity ) ) {
+		return;
+	}
 
-		// remove decals that are completely faded away
-		R_FreeEntityDefFadedDecals( entity, tr.viewDef->renderView.time );
+	// cull reference bounds
+	if ( CullEntityByPortals( entity, ps ) ) {
+		// we are culled out through this portal chain, but it might
+		// still be visible through others
+		return;
+	}
 
-		// check for completely suppressing the model
-		if ( !r_skipSuppress.GetBool() ) {
-			if ( entity->parms.suppressSurfaceInViewID
-					&& entity->parms.suppressSurfaceInViewID == tr.viewDef->renderView.viewID ) {
-				continue;
-			}
-			if ( entity->parms.allowSurfaceInViewID
-					&& entity->parms.allowSurfaceInViewID != tr.viewDef->renderView.viewID ) {
-				continue;
-			}
-		}
+	vEnt = R_SetEntityDefViewEntity( entity );
 
-		// cull reference bounds
-		if ( CullEntityByPortals( entity, ps ) ) {
-			// we are culled out through this portal chain, but it might
-			// still be visible through others
-			continue;
-		}
+	// possibly expand the scissor rect
+	vEnt->scissorRect.Union( ps->rect );
+}
 
-		vEnt = R_SetEntityDefViewEntity( entity );
+/*
+===================
+AddAreaEntityRefs
+===================
+*/
+void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps ) {
+	portalArea_t *area = &portalAreas[ areaNum ];
 
-		// possibly expand the scissor rect
-		vEnt->scissorRect.Union( ps->rect );
+	for ( areaReference_t *ref = area->entityRefs.areaNext ; ref != &area->entityRefs ; ref = ref->areaNext ) {
+		AddViewEntity( ref->entity, ps );
 	}
 }
 
@@ -717,46 +746,119 @@ bool idRenderWorldLocal::CullLightByPortals( const idRenderLightLocal *light, co
 
 /*
 ===================
-AddAreaLightRefs
+AddViewLight
 
 This is the only point where lights get added to the viewLights list
 ===================
 */
-void idRenderWorldLocal::AddAreaLightRefs( int areaNum, const portalStack_t *ps ) {
-	areaReference_t		*lref;
-	portalArea_t		*area;
-	idRenderLightLocal			*light;
+void idRenderWorldLocal::AddViewLight( idRenderLightLocal *light, const portalStack_t *ps ) {
 	viewLight_t			*vLight;
 
-	area = &portalAreas[ areaNum ];
+	// debug tool to allow viewing of only one light at a time
+	if ( r_singleLight.GetInteger() >= 0 && r_singleLight.GetInteger() != light->index ) {
+		return;
+	}
 
-	for ( lref = area->lightRefs.areaNext ; lref != &area->lightRefs ; lref = lref->areaNext ) {
-		light = lref->light;
+	// check for being closed off behind a door
+	// a light that doesn't cast shadows will still light even if it is behind a door
+	if ( r_useLightCulling.GetInteger() >= 3 &&
+			!light->parms.noShadows && light->lightShader->LightCastsShadows()
+				&& light->areaNum != -1 && !tr.viewDef->connectedAreas[ light->areaNum ] ) {
+		return;
+	}
 
-		// debug tool to allow viewing of only one light at a time
-		if ( r_singleLight.GetInteger() >= 0 && r_singleLight.GetInteger() != light->index ) {
+	// cull frustum
+	if ( CullLightByPortals( light, ps ) ) {
+		// we are culled out through this portal chain, but it might
+		// still be visible through others
+		return;
+	}
+
+	vLight = R_SetLightDefViewLight( light );
+
+	// expand the scissor rect
+	vLight->scissorRect.Union( ps->rect );
+}
+
+/*
+===================
+AddAreaLightRefs
+===================
+*/
+void idRenderWorldLocal::AddAreaLightRefs( int areaNum, const portalStack_t *ps ) {
+	portalArea_t *area = &portalAreas[ areaNum ];
+
+	for ( areaReference_t *lref = area->lightRefs.areaNext ; lref != &area->lightRefs ; lref = lref->areaNext ) {
+		AddViewLight( lref->light, ps );
+	}
+}
+
+/*
+===================
+FindViewInTrees
+
+Finds viewLights and viewEntities by their bounds instead of the areas of the level, and skips what
+is hidden behind something else
+===================
+*/
+void idRenderWorldLocal::FindViewInTrees( int numPlanes, const idPlane *planes ) {
+	static idList<int>	entities, lights;
+	portalStack_t		ps;
+
+	ps.next = NULL;
+	ps.p = NULL;
+	ps.rect = tr.viewDef->scissor;
+	ps.numPortalPlanes = numPlanes;
+	for ( int i = 0; i < numPlanes; i++ ) {
+		ps.portalPlanes[i] = planes[i];
+	}
+
+	entities.SetNum( 0, false );
+	lights.SetNum( 0, false );
+	entityTree.FindInPlanes( planes, numPlanes, entities );
+	lightTree.FindInPlanes( planes, numPlanes - 1, lights );	// lights aren't near clipped
+
+	occlusionBuffer.Begin( tr.viewDef );
+	if ( r_useOcclusionCulling.GetBool() ) {
+		for ( int i = 0; i < entities.Num(); i++ ) {
+			const idRenderEntityLocal *entity = entityDefs[ entities[i] ];
+			if ( !R_CanEntityOcclude( entity ) ) {
+				continue;
+			}
+			const idOccluderMesh *mesh = static_cast<idRenderModelStatic *>( entity->parms.hModel )->Occluders();
+			if ( mesh ) {
+				occlusionBuffer.AddOccluder( mesh, entity->modelMatrix );
+			}
+		}
+		occlusionBuffer.DrawOccluders( r_occlusionTriangles.GetInteger() );
+		tr.pc.c_occluderTriangles += occlusionBuffer.NumDrawnTriangles();
+	}
+
+	for ( int i = 0; i < entities.Num(); i++ ) {
+		idRenderEntityLocal *entity = entityDefs[ entities[i] ];
+
+		// things that are drawn in front of the walls they are in can't be hidden by them
+		if ( !entity->parms.weaponDepthHack && entity->parms.modelDepthHack == 0.0f
+				&& occlusionBuffer.IsHidden( entity->referenceBounds, entity->modelMatrix ) ) {
+			tr.pc.c_hiddenEntities++;
 			continue;
 		}
+		AddViewEntity( entity, &ps );
+	}
 
-		// check for being closed off behind a door
-		// a light that doesn't cast shadows will still light even if it is behind a door
-		if ( r_useLightCulling.GetInteger() >= 3 &&
-				!light->parms.noShadows && light->lightShader->LightCastsShadows()
-					&& light->areaNum != -1 && !tr.viewDef->connectedAreas[ light->areaNum ] ) {
+	for ( int i = 0; i < lights.Num(); i++ ) {
+		idRenderLightLocal *light = lightDefs[ lights[i] ];
+		const srfTriangles_t *tri = light->frustumTris;
+		idVec3 points[MAX_LIGHT_VERTS];
+
+		for ( int j = 0; j < tri->numVerts; j++ ) {
+			points[j] = tri->verts[j].xyz;
+		}
+		if ( occlusionBuffer.IsHidden( points, tri->numVerts ) ) {
+			tr.pc.c_hiddenLights++;
 			continue;
 		}
-
-		// cull frustum
-		if ( CullLightByPortals( light, ps ) ) {
-			// we are culled out through this portal chain, but it might
-			// still be visible through others
-			continue;
-		}
-
-		vLight = R_SetLightDefViewLight( light );
-
-		// expand the scissor rect
-		vLight->scissorRect.Union( ps->rect );
+		AddViewLight( light, &ps );
 	}
 }
 
@@ -844,9 +946,12 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 	tr.viewDef->viewLights = NULL;
 	tr.viewDef->viewEntitys = NULL;
 
+	const uint64_t start = r_showOcclusion.GetBool() ? Sys_Microseconds() : 0;
+
+	occlusionBuffer.Clear();
+
 	// find the area to start the portal flooding in
-	if ( !r_usePortals.GetBool() ) {
-		// debug tool to force no portal culling
+	if ( !r_usePortals.GetBool() && !r_singleArea.GetBool() ) {
 		tr.viewDef->areaNum = -1;
 	} else {
 		tr.viewDef->areaNum = PointInArea( tr.viewDef->initialViewAreaOrigin );
@@ -882,11 +987,17 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 
 			AddAreaRefs( tr.viewDef->areaNum, &ps );
 		}
+	} else if ( !r_usePortals.GetBool() ) {
+		FindViewInTrees( 5, tr.viewDef->frustum );
 	} else {
 		// note that the center of projection for flowing through portals may
 		// be a different point than initialViewAreaOrigin for subviews that
 		// may have the viewOrigin in a solid/invalid area
 		FlowViewThroughPortals( tr.viewDef->renderView.vieworg, 5, tr.viewDef->frustum );
+	}
+
+	if ( r_showOcclusion.GetBool() ) {
+		tr.pc.c_findVisibleMicroSec += (int)( Sys_Microseconds() - start );
 	}
 }
 

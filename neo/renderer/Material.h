@@ -372,6 +372,9 @@ public:
 						// a mirror or dynamic rendered image
 	bool				HasSubview( void ) const { return hasSubview; }
 
+						// returns true if stages can be off, so that nothing may be drawn
+	bool				HasConditions( void ) const { return hasConditions; }
+
 						// returns true if the material will generate shadows, not making a
 						// distinction between global and no-self shadows
 	bool				SurfaceCastsShadow( void ) const { return TestMaterialFlag( MF_FORCESHADOWS ) || !TestMaterialFlag( MF_NOSHADOWS ); }
@@ -638,6 +641,7 @@ private:
 	bool				ambientLight;
 	bool				unsmoothedTangents;
 	bool				hasSubview;			// mirror, remote render, etc
+	bool				hasConditions;		// a stage has an "if"
 	bool				allowOverlays;
 
 	int					numOps;
