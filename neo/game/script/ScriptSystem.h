@@ -90,7 +90,7 @@ typedef struct scriptMessage_s {
 
 //
 // Signals
-// make sure to change script/Constants.as if you add any, or change their order
+// ScriptSystem.cpp lists them for scripts
 //
 typedef enum {
 	SIG_TOUCH,				// object was touched

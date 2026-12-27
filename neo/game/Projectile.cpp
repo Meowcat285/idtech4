@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "SmokeParticles.h"
 
 #include "Projectile.h"
+#include "script/ScriptTypes.h"
 
 /*
 ===============================================================================
@@ -48,6 +49,8 @@ If you have questions concerning this license or the applicable additional terms
 
 static const float BOUNCE_SOUND_MIN_VELOCITY	= 200.0f;
 static const float BOUNCE_SOUND_MAX_VELOCITY	= 400.0f;
+
+SCRIPT_CONSTANTS( PROJECTILE_SPAWNED, PROJECTILE_CREATED, PROJECTILE_LAUNCHED, PROJECTILE_FIZZLED, PROJECTILE_EXPLODED )
 
 const idEventDef EV_Explode( "<explode>", NULL );
 const idEventDef EV_Fizzle( "<fizzle>", NULL );
@@ -117,12 +120,12 @@ idProjectile::idProjectile( void ) {
 	thrust_end			= 0;
 	smokeFly			= NULL;
 	smokeFlyTime		= 0;
-	state				= SPAWNED;
+	state				= PROJECTILE_SPAWNED;
 	lightOffset			= vec3_zero;
 	lightStartTime		= 0;
 	lightEndTime		= 0;
 	lightColor			= vec3_zero;
-	state				= SPAWNED;
+	state				= PROJECTILE_SPAWNED;
 	damagePower			= 1.0f;
 	memset( &projectileFlags, 0, sizeof( projectileFlags ) );
 	memset( &renderLight, 0, sizeof( renderLight ) );
@@ -291,7 +294,7 @@ void idProjectile::Create( idEntity *owner, const idVec3 &start, const idVec3 &d
 
 	UpdateVisuals();
 
-	state = CREATED;
+	state = PROJECTILE_CREATED;
 
 	if ( spawnArgs.GetBool( "net_fullphysics" ) ) {
 		netSyncPhysics = true;
@@ -472,7 +475,7 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 
 	UpdateVisuals();
 
-	state = LAUNCHED;
+	state = PROJECTILE_LAUNCHED;
 }
 
 /*
@@ -539,7 +542,7 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	float		push;
 	float		damageScale;
 
-	if ( state == EXPLODED || state == FIZZLED ) {
+	if ( state == PROJECTILE_EXPLODED || state == PROJECTILE_FIZZLED ) {
 		return true;
 	}
 
@@ -740,7 +743,7 @@ idProjectile::Fizzle
 */
 void idProjectile::Fizzle( void ) {
 
-	if ( state == EXPLODED || state == FIZZLED ) {
+	if ( state == PROJECTILE_EXPLODED || state == PROJECTILE_FIZZLED ) {
 		return;
 	}
 
@@ -767,7 +770,7 @@ void idProjectile::Fizzle( void ) {
 	Hide();
 	FreeLightDef();
 
-	state = FIZZLED;
+	state = PROJECTILE_FIZZLED;
 
 	if ( gameLocal.isClient ) {
 		return;
@@ -809,7 +812,7 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	idVec3		normal;
 	int			removeTime;
 
-	if ( state == EXPLODED || state == FIZZLED ) {
+	if ( state == PROJECTILE_EXPLODED || state == PROJECTILE_FIZZLED ) {
 		return;
 	}
 
@@ -897,7 +900,7 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	physicsObj.SetContents( 0 );
 	physicsObj.PutToRest();
 
-	state = EXPLODED;
+	state = PROJECTILE_EXPLODED;
 
 	if ( gameLocal.isClient ) {
 		return;
@@ -1151,17 +1154,17 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 	while( state != newState ) {
 		switch( state ) {
-			case SPAWNED: {
+			case PROJECTILE_SPAWNED: {
 				Create( owner.GetEntity(), vec3_origin, idVec3( 1, 0, 0 ) );
 				break;
 			}
-			case CREATED: {
+			case PROJECTILE_CREATED: {
 				// the right origin and direction are required if you want bullet traces
 				Launch( vec3_origin, idVec3( 1, 0, 0 ), vec3_origin );
 				break;
 			}
-			case LAUNCHED: {
-				if ( newState == FIZZLED ) {
+			case PROJECTILE_LAUNCHED: {
+				if ( newState == PROJECTILE_FIZZLED ) {
 					Fizzle();
 				} else {
 					trace_t collision;
@@ -1174,11 +1177,11 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 				}
 				break;
 			}
-			case FIZZLED:
-			case EXPLODED: {
+			case PROJECTILE_FIZZLED:
+			case PROJECTILE_EXPLODED: {
 				StopSound( SND_CHANNEL_BODY2, false );
 				gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &renderEntity );
-				state = SPAWNED;
+				state = PROJECTILE_SPAWNED;
 				break;
 			}
 		}
@@ -1382,7 +1385,7 @@ void idGuidedProjectile::Think( void ) {
 	float		frac;
 	int			i;
 
-	if ( state == LAUNCHED && !unGuided ) {
+	if ( state == PROJECTILE_LAUNCHED && !unGuided ) {
 
 		GetSeekPos( seekPos );
 

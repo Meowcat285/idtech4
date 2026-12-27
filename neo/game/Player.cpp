@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "WorldSpawn.h"
 #include "DeclDamage.h"
 #include "Player.h"
+#include "script/ScriptTypes.h"
 #include "Camera.h"
 #include "Fx.h"
 #include "Misc.h"
@@ -63,6 +64,8 @@ const int STEPUP_TIME = 200;
 
 // prefix of the inventory keys in the persistent player info
 static const char *PERSISTENT_ITEM_PREFIX = "inventory_";
+
+SCRIPT_CONSTANTS( BUTTON_ATTACK, BUTTON_RUN, BUTTON_ZOOM, BUTTON_SCORES )
 
 const idEventDef EV_Player_GetButtons( "getButtons", NULL, 'd' );
 const idEventDef EV_Player_GetMove( "getMove", NULL, 'v' );

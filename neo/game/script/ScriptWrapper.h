@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Entity.h"
 #include "Game_local.h"
 #include "script/ScriptSystem.h"
+#include "script/ScriptTypes.h"
 
 /*
 ===============================================================================
@@ -49,16 +50,29 @@ If you have questions concerning this license or the applicable additional terms
 		}
 
 	A method names the class, and the first parameter is the object. It can be one
-	of the types in ScriptApi.cpp or an entity class:
+	of the types from SCRIPT_TYPE or an entity class:
 
 		SCRIPT_METHOD( float, idBobber, GetHeight, ( const idBobber &self ) ) {
 			...
 		}
 
+	A constructor returns the new object. SCRIPT_CONVERSION is a constructor that scripts
+	have to write out, so that a number doesn't become a text by accident. A factory is
+	the constructor of a reference type and returns a pointer:
+
+		SCRIPT_CONSTRUCTOR( idVec3, ( float x, float y, float z ) ) { return idVec3( x, y, z ); }
+		SCRIPT_CONVERSION( idStr, ( int value ) ) { return idStr( value ); }
+		SCRIPT_FACTORY( idScriptCVar, ( const idStr &name ) ) { ... }
+
+	SCRIPT_FUNCDEF( void, cmdFunction_t, ( const idCmdArgs &args ) ) is the type of a
+	function in a script that C++ can call. A parameter for one is written like
+	SCRIPT_CALLBACK( cmdFunction_t ) *function.
+
 	const type &	an object that is only read, like const idStr &
 	class &			an entity. The script gets an error if it is null
 	class *			an entity that can be null
 	threadFunc_t *	a function that can be started as a thread
+	SCRIPT_ARRAY( type )	an array<type>, used like const SCRIPT_ARRAY( idStr ) &
 	DEFAULT( x )	the value that scripts can leave out, written like in a script
 
 	Functions can return the same types, objects by value and entities as pointers.
@@ -72,24 +86,50 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #define DEFAULT( value )
-
-#define SCRIPT_UNIQUE_NAME2( name, line )	name##line
-#define SCRIPT_UNIQUE_NAME( name, line )	SCRIPT_UNIQUE_NAME2( name, line )
+#define SCRIPT_ARRAY( type )				CScriptArray
+#define SCRIPT_CALLBACK( name )				asIScriptFunction
 
 #define SCRIPT_FUNCTION( returnType, name, parms )												\
 	static returnType Api_##name parms;															\
-	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( NULL, #returnType, #name, #parms,	\
+	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( SCRIPT_DEF_FUNCTION, NULL, #returnType, #name, #parms,	\
 		idScriptWrapper< returnType ( * )parms, &Api_##name >::Function );						\
 	static returnType Api_##name parms
 
 #define SCRIPT_METHOD( returnType, nameofclass, name, parms )									\
 	static returnType nameofclass##_##name parms;												\
-	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( #nameofclass, #returnType, #name, #parms,	\
+	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( SCRIPT_DEF_FUNCTION, #nameofclass, #returnType, #name, #parms,	\
 		idScriptMethodWrapper< returnType ( * )parms, &nameofclass##_##name >::Function );		\
 	static returnType nameofclass##_##name parms
 
+// parmText is made from parms before DEFAULT and the others are gone
+#define SCRIPT_CONSTRUCTOR_DEF( kind, nameofclass, parms, parmText )							\
+	static nameofclass nameofclass##_Construct parms;											\
+	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( kind, #nameofclass, "void", "", parmText,	\
+		idScriptConstructorWrapper< nameofclass ( * )parms, &nameofclass##_Construct >::Function );	\
+	static nameofclass nameofclass##_Construct parms
+
+#define SCRIPT_CONSTRUCTOR( nameofclass, parms )	SCRIPT_CONSTRUCTOR_DEF( SCRIPT_DEF_CONSTRUCTOR, nameofclass, parms, #parms )
+#define SCRIPT_CONVERSION( nameofclass, parms )		SCRIPT_CONSTRUCTOR_DEF( SCRIPT_DEF_CONVERSION, nameofclass, parms, #parms )
+
+#define SCRIPT_FACTORY( nameofclass, parms )													\
+	static nameofclass *nameofclass##_Create parms;												\
+	static idScriptFunctionDef SCRIPT_UNIQUE_NAME( scriptFunction_, __LINE__ )( SCRIPT_DEF_FACTORY, #nameofclass, #nameofclass " *", "", #parms,	\
+		idScriptWrapper< nameofclass *( * )parms, &nameofclass##_Create >::Function );			\
+	static nameofclass *nameofclass##_Create parms
+
+#define SCRIPT_FUNCDEF( returnType, name, parms )												\
+	static idScriptFunctionDef name##_scriptFuncdef( SCRIPT_DEF_FUNCDEF, NULL, #returnType, #name, #parms, NULL );
+
 typedef asIScriptFunction	threadFunc_t;
 typedef asIScriptObject		scriptDecl_t;		// a function that returns a pointer to one returns an idDecl to the script
+
+typedef enum {
+	SCRIPT_DEF_FUNCTION,						// or a method, if there is a class
+	SCRIPT_DEF_CONSTRUCTOR,
+	SCRIPT_DEF_CONVERSION,						// a constructor that scripts have to write out
+	SCRIPT_DEF_FACTORY,
+	SCRIPT_DEF_FUNCDEF
+} scriptDefKind_t;
 
 typedef struct {
 	idStr					type;				// name of the type in scripts
@@ -104,14 +144,17 @@ typedef struct {
 // registers a function while the program starts
 class idScriptFunctionDef {
 public:
-							idScriptFunctionDef( const char *className, const char *returnType, const char *name, const char *parms, void ( *function )( asIScriptGeneric *gen ) );
+							idScriptFunctionDef( scriptDefKind_t kind, const char *className, const char *returnType, const char *name, const char *parms, void ( *function )( asIScriptGeneric *gen ) );
 
+	static void				RegisterFuncdefs( asIScriptEngine *engine );
 	static void				Register( asIScriptEngine *engine );
+	static bool				HasDefaultConstructor( const char *className );
 							// adds the functions that need to convert entities or decls to the source of the script classes
 	static void				GenerateFunctions( idStr &source );
 	static void				GenerateMethods( const char *className, idStr &source );
 
 private:
+	scriptDefKind_t			kind;
 	const char *			className;			// NULL for a function
 	const char *			returnType;
 	const char *			name;
@@ -128,6 +171,7 @@ private:
 							// true if scripts can't call it directly
 	bool					IsNative( const idList<scriptParm_t> &list, const scriptParm_t &result ) const;
 	idStr					GetNativeName( void ) const;
+	idStr					GetDecl( void ) const;
 	void					Generate( idStr &source ) const;
 };
 
@@ -137,8 +181,6 @@ private:
 	Makes AngelScript's generic functions from C++ functions
 
 	SCRIPT_WRAP( function )				for a global function
-	SCRIPT_CONSTRUCTOR( type, ... )		with the types of the parameters
-	SCRIPT_DESTRUCTOR( type )
 
 ===============================================================================
 */
@@ -307,26 +349,20 @@ struct idScriptMethodWrapper< void ( * )( self &, args... ), function > {
 	}
 };
 
-template< class type, class... args >
-struct idScriptConstructor {
+template< class functionType, functionType function >
+struct idScriptConstructorWrapper;
+
+template< class type, class... args, type ( *function )( args... ) >
+struct idScriptConstructorWrapper< type ( * )( args... ), function > {
 	template< int... i >
 	static void Call( asIScriptGeneric *gen, idScriptIndices< i... > ) {
-		new( gen->GetObject() ) type( idScriptArg< args >::Get( gen, i )... );
+		new( gen->GetObject() ) type( function( idScriptArg< args >::Get( gen, i )... ) );
 	}
 	static void Function( asIScriptGeneric *gen ) {
 		Call( gen, typename idScriptMakeIndices< sizeof...( args ) >::type() );
 	}
 };
 
-template< class type >
-struct idScriptDestructor {
-	static void Function( asIScriptGeneric *gen ) {
-		static_cast<type *>( gen->GetObject() )->~type();
-	}
-};
-
 #define SCRIPT_WRAP( function )			asFUNCTION( ( idScriptWrapper< decltype( &function ), &function >::Function ) )
-#define SCRIPT_CONSTRUCTOR( ... )		asFUNCTION( ( idScriptConstructor< __VA_ARGS__ >::Function ) )
-#define SCRIPT_DESTRUCTOR( type )		asFUNCTION( ( idScriptDestructor< type >::Function ) )
 
 #endif /* !__SCRIPTWRAPPER_H__ */

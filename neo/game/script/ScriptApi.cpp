@@ -50,7 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 	Types and functions that scripts can use, apart from the entity classes
 
 	Most of these are the classes of the engine with the names that they have in
-	C++. SCRIPT_FUNCTION and SCRIPT_METHOD in ScriptWrapper.h make them available.
+	C++. The macros in ScriptTypes.h and ScriptWrapper.h make them available.
 
 ===============================================================================
 */
@@ -158,7 +158,11 @@ private:
 
 static idScriptStrings scriptStrings;
 
-SCRIPT_METHOD( idStr &, idStr, opAssign, ( idStr &self, const idStr &text ) ) { self = text; return self; }
+SCRIPT_TYPE( idStr )
+END_SCRIPT_TYPE( idStr )
+
+SCRIPT_CONVERSION( idStr, ( int value ) ) { return idStr( value ); }
+SCRIPT_CONVERSION( idStr, ( float value ) ) { return idStr( value ); }
 SCRIPT_METHOD( idStr &, idStr, opAddAssign, ( idStr &self, const idStr &text ) ) { self += text; return self; }
 SCRIPT_METHOD( idStr, idStr, opAdd, ( const idStr &self, const idStr &text ) ) { return self + text; }
 SCRIPT_METHOD( idStr, idStr, opAdd, ( const idStr &self, int value ) ) { return self + value; }
@@ -192,35 +196,6 @@ SCRIPT_METHOD( idStr, idStr, Replace, ( const idStr &self, const idStr &from, co
 SCRIPT_METHOD( int, idStr, ToInt, ( const idStr &self ) ) { return atoi( self ); }
 SCRIPT_METHOD( float, idStr, ToFloat, ( const idStr &self ) ) { return atof( self ); }
 
-#define TYPE( name, flags )				Script_CheckResult( engine->RegisterObjectType( #name, sizeof( name ), asOBJ_VALUE | asGetTypeTraits<name>() | ( flags ) ), #name )
-#define MEMBER( type, name, member )	RegisterMember( engine, #type, Script_VarTypeName( idScriptVarType< decltype( static_cast<type *>( NULL )->member ) >::TYPE ), #name, asOFFSET( type, member ) )
-#define CONSTRUCTOR( type, decl, ... )	Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_CONSTRUCT, decl, SCRIPT_CONSTRUCTOR( type, __VA_ARGS__ ), asCALL_GENERIC ), decl )
-#define DEFAULT_CONSTRUCTOR( type )		Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_CONSTRUCT, "void f()", SCRIPT_CONSTRUCTOR( type ), asCALL_GENERIC ), #type )
-#define DESTRUCTOR( type )				Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_DESTRUCT, "void f()", SCRIPT_DESTRUCTOR( type ), asCALL_GENERIC ), #type )
-
-/*
-================
-RegisterMember
-================
-*/
-static void RegisterMember( asIScriptEngine *engine, const char *className, const char *type, const char *name, int offset ) {
-	const idStr decl = va( "%s %s", type, name );
-	Script_CheckResult( engine->RegisterObjectProperty( className, decl, offset ), decl );
-}
-
-/*
-================
-RegisterStr
-================
-*/
-static void RegisterStr( asIScriptEngine *engine ) {
-	DEFAULT_CONSTRUCTOR( idStr );
-	CONSTRUCTOR( idStr, "void f( const idStr &in )", const idStr & );
-	CONSTRUCTOR( idStr, "void f( int ) explicit", int );
-	CONSTRUCTOR( idStr, "void f( float ) explicit", float );
-	DESTRUCTOR( idStr );
-}
-
 /*
 ===============================================================================
 
@@ -229,8 +204,15 @@ static void RegisterStr( asIScriptEngine *engine ) {
 ===============================================================================
 */
 
+SCRIPT_TYPE( idVec3 )
+	SCRIPT_MEMBER( x, x )
+	SCRIPT_MEMBER( y, y )
+	SCRIPT_MEMBER( z, z )
+END_SCRIPT_TYPE( idVec3 )
+
 // C++ leaves vectors uninitialized, but scripts always start with zero
-static void		Vec3_Construct( asIScriptGeneric *gen ) { new( gen->GetObject() ) idVec3( 0.0f, 0.0f, 0.0f ); }
+SCRIPT_CONSTRUCTOR( idVec3, ( void ) ) { return idVec3( 0.0f, 0.0f, 0.0f ); }
+SCRIPT_CONSTRUCTOR( idVec3, ( float x, float y, float z ) ) { return idVec3( x, y, z ); }
 SCRIPT_METHOD( idVec3, idVec3, opAdd, ( const idVec3 &a, const idVec3 &b ) ) { return a + b; }
 SCRIPT_METHOD( idVec3, idVec3, opSub, ( const idVec3 &a, const idVec3 &b ) ) { return a - b; }
 SCRIPT_METHOD( idVec3, idVec3, opMul, ( const idVec3 &a, float b ) ) { return a * b; }
@@ -251,7 +233,16 @@ SCRIPT_METHOD( float, idVec3, ToPitch, ( const idVec3 &a ) ) { return a.ToPitch(
 SCRIPT_METHOD( idAngles, idVec3, ToAngles, ( const idVec3 &a ) ) { return a.ToAngles(); }
 SCRIPT_METHOD( idStr, idVec3, ToString, ( const idVec3 &a ) ) { return a.ToString(); }
 
-static void		Angles_Construct( asIScriptGeneric *gen ) { new( gen->GetObject() ) idAngles( 0.0f, 0.0f, 0.0f ); }
+SCRIPT_TYPE( idAngles )
+	SCRIPT_MEMBER( pitch, pitch )
+	SCRIPT_MEMBER( yaw, yaw )
+	SCRIPT_MEMBER( roll, roll )
+END_SCRIPT_TYPE( idAngles )
+
+SCRIPT_CONSTRUCTOR( idAngles, ( void ) ) { return idAngles( 0.0f, 0.0f, 0.0f ); }
+SCRIPT_CONSTRUCTOR( idAngles, ( float pitch, float yaw, float roll ) ) { return idAngles( pitch, yaw, roll ); }
+// events have no type for angles, they use vectors
+SCRIPT_CONSTRUCTOR( idAngles, ( const idVec3 &angles ) ) { return idAngles( angles ); }
 SCRIPT_METHOD( idAngles, idAngles, opAdd, ( const idAngles &a, const idAngles &b ) ) { return a + b; }
 SCRIPT_METHOD( idAngles, idAngles, opSub, ( const idAngles &a, const idAngles &b ) ) { return a - b; }
 SCRIPT_METHOD( idAngles, idAngles, opMul, ( const idAngles &a, float b ) ) { return a * b; }
@@ -263,39 +254,21 @@ SCRIPT_METHOD( idVec3, idAngles, ToRight, ( const idAngles &a ) ) { idVec3 right
 SCRIPT_METHOD( idVec3, idAngles, ToUp, ( const idAngles &a ) ) { idVec3 up; a.ToVectors( NULL, NULL, &up ); return up; }
 SCRIPT_METHOD( idVec3, idAngles, opImplConv, ( const idAngles &a ) ) { return idVec3( a.pitch, a.yaw, a.roll ); }
 
-static void Trace_Construct( asIScriptGeneric *gen ) {
-	trace_t *trace = new( gen->GetObject() ) trace_t;
-	memset( trace, 0, sizeof( *trace ) );
-	trace->fraction = 1.0f;
-	trace->c.entityNum = ENTITYNUM_NONE;
-}
+SCRIPT_TYPE( trace_t )
+	SCRIPT_MEMBER( fraction, fraction )
+	SCRIPT_MEMBER( endpos, endpos )
+	SCRIPT_MEMBER( point, c.point )
+	SCRIPT_MEMBER( normal, c.normal )
+	SCRIPT_MEMBER( contents, c.contents )
+END_SCRIPT_TYPE( trace_t )
 
-/*
-================
-RegisterMath
-================
-*/
-static void RegisterMath( asIScriptEngine *engine ) {
-	Script_CheckResult( engine->RegisterObjectBehaviour( "idVec3", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Vec3_Construct ), asCALL_GENERIC ), "idVec3" );
-	CONSTRUCTOR( idVec3, "void f( float x, float y, float z )", float, float, float );
-	MEMBER( idVec3, x, x );
-	MEMBER( idVec3, y, y );
-	MEMBER( idVec3, z, z );
+SCRIPT_CONSTRUCTOR( trace_t, ( void ) ) {
+	trace_t trace;
 
-	Script_CheckResult( engine->RegisterObjectBehaviour( "idAngles", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Angles_Construct ), asCALL_GENERIC ), "idAngles" );
-	CONSTRUCTOR( idAngles, "void f( float pitch, float yaw, float roll )", float, float, float );
-	// events have no type for angles, they use vectors
-	CONSTRUCTOR( idAngles, "void f( const idVec3 &in )", const idVec3 & );
-	MEMBER( idAngles, pitch, pitch );
-	MEMBER( idAngles, yaw, yaw );
-	MEMBER( idAngles, roll, roll );
-
-	Script_CheckResult( engine->RegisterObjectBehaviour( "trace_t", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Trace_Construct ), asCALL_GENERIC ), "trace_t" );
-	MEMBER( trace_t, fraction, fraction );
-	MEMBER( trace_t, endpos, endpos );
-	MEMBER( trace_t, point, c.point );
-	MEMBER( trace_t, normal, c.normal );
-	MEMBER( trace_t, contents, c.contents );
+	memset( &trace, 0, sizeof( trace ) );
+	trace.fraction = 1.0f;
+	trace.c.entityNum = ENTITYNUM_NONE;
+	return trace;
 }
 
 /*
@@ -306,7 +279,9 @@ static void RegisterMath( asIScriptEngine *engine ) {
 ===============================================================================
 */
 
-SCRIPT_METHOD( idDict &, idDict, opAssign, ( idDict &self, const idDict &other ) ) { self = other; return self; }
+SCRIPT_TYPE( idDict )
+END_SCRIPT_TYPE( idDict )
+
 SCRIPT_METHOD( void, idDict, Set, ( idDict &self, const idStr &key, const idStr &value ) ) { self.Set( key, value ); }
 SCRIPT_METHOD( void, idDict, SetInt, ( idDict &self, const idStr &key, int value ) ) { self.SetInt( key, value ); }
 SCRIPT_METHOD( void, idDict, SetFloat, ( idDict &self, const idStr &key, float value ) ) { self.SetFloat( key, value ); }
@@ -319,17 +294,6 @@ SCRIPT_METHOD( bool, idDict, GetBool, ( const idDict &self, const idStr &key, bo
 SCRIPT_METHOD( idVec3, idDict, GetVector, ( const idDict &self, const idStr &key, const idVec3 &defaultValue DEFAULT( idVec3() ) ) ) { return self.FindKey( key ) ? self.GetVector( key ) : defaultValue; }
 SCRIPT_METHOD( bool, idDict, HasKey, ( const idDict &self, const idStr &key ) ) { return self.FindKey( key ) != NULL; }
 SCRIPT_METHOD( void, idDict, Delete, ( idDict &self, const idStr &key ) ) { self.Delete( key ); }
-
-/*
-================
-RegisterDict
-================
-*/
-static void RegisterDict( asIScriptEngine *engine ) {
-	DEFAULT_CONSTRUCTOR( idDict );
-	CONSTRUCTOR( idDict, "void f( const idDict &in )", const idDict & );
-	DESTRUCTOR( idDict );
-}
 
 /*
 ===============================================================================
@@ -448,10 +412,12 @@ asIScriptFunction *Script_NeedThreadFunction( asIScriptGeneric *gen, int parm ) 
 		throw idScriptException( "needs a function, but got null" );
 	}
 	if ( function->GetFuncType() == asFUNC_DELEGATE && !( function->GetDelegateObjectType()->GetFlags() & asOBJ_SCRIPT_OBJECT ) ) {
-		throw idScriptException( "only functions of script classes can be threads" );
+		throw idScriptException( "only functions of script classes can be used here" );
 	}
 	return function;
 }
+
+SCRIPT_FUNCDEF( void, threadFunc_t, ( void ) )
 
 SCRIPT_FUNCTION( int, StartThread, ( threadFunc_t *function ) ) { return gameLocal.scriptSystem.StartThread( function ); }
 
@@ -652,14 +618,10 @@ SCRIPT_FUNCTION( void, RadiusDamage, ( const idVec3 &origin, idEntity *inflictor
 
 /*
 ================
-RegisterFunctions
+RegisterNativeFunctions
 ================
 */
-static void RegisterFunctions( asIScriptEngine *engine ) {
-	Script_CheckResult( engine->RegisterFuncdef( "void threadFunc_t()" ), "threadFunc_t" );
-	idScriptFunctionDef::Register( engine );
-	idScriptVarTable::Register( engine );
-
+static void RegisterNativeFunctions( asIScriptEngine *engine ) {
 	// for the generated script code and script/EngineClasses.as
 	engine->SetDefaultNamespace( "__native" );
 	Script_CheckResult( engine->RegisterGlobalFunction( "void GetInstance( int id, ?&out instance )", asFUNCTION( Native_GetInstance ), asCALL_GENERIC ), "GetInstance" );
@@ -676,21 +638,16 @@ Script_RegisterApi
 */
 void Script_RegisterApi( asIScriptEngine *engine ) {
 	// all types first, because their functions use each other
-	TYPE( idStr, 0 );
-	TYPE( idVec3, asOBJ_POD | asOBJ_APP_CLASS_ALLFLOATS );
-	TYPE( idAngles, asOBJ_POD | asOBJ_APP_CLASS_ALLFLOATS );
-	TYPE( trace_t, asOBJ_POD );
-	TYPE( idDict, 0 );
+	idScriptTypeDef::RegisterTypes( engine );
 	Script_CheckResult( engine->RegisterStringFactory( "idStr", &scriptStrings ), "string factory" );
 	RegisterScriptArray( engine, true );
-	Script_RegisterConsoleTypes( engine );
+	idScriptValueDef::RegisterEnums( engine );
 
-	RegisterStr( engine );
-	RegisterMath( engine );
-	RegisterDict( engine );
-	Script_RegisterConsoleApi( engine );
-	Script_RegisterServerTypes( engine );
-	RegisterFunctions( engine );
+	idScriptTypeDef::RegisterMembers( engine );
+	idScriptFunctionDef::RegisterFuncdefs( engine );
+	idScriptFunctionDef::Register( engine );
+	idScriptVarTable::Register( engine );
+	RegisterNativeFunctions( engine );
 }
 
 /*

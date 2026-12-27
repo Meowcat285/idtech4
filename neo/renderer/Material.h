@@ -254,7 +254,7 @@ typedef enum {
 	MF_EDITOR_VISIBLE			= BIT(6)	// in use (visible) per editor
 } materialFlags_t;
 
-// contents flags, NOTE: make sure to keep the defines in script/Constants.as up to date with these!
+// contents flags. Game_local.cpp lists the ones that scripts can use
 typedef enum {
 	CONTENTS_SOLID				= BIT(0),	// an eye is never valid in a solid
 	CONTENTS_OPAQUE				= BIT(1),	// blocks visibility (for ai)
