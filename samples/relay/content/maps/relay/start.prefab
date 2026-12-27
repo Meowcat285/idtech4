@@ -126,4 +126,11 @@ prefab start {
 		light_radius	420 420 260
 		_color	0.5 0.53 0.6
 	}
+	entity start_probe {
+		id	b59c953c05cf70c4
+		classname	env_probe
+		origin	0 0 96
+		probe_radius	256 256 96
+		probe_fade	16
+	}
 }

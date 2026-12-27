@@ -182,6 +182,8 @@ Configs and the `bind` command use these names:
 - `r_toneMapping`: what happens to light that is brighter than the screen. `0` cuts it off, `1` only changes bright
   colors (default), `2` has more contrast, like film.
 - `r_lightScale`: how many times as bright as its color a light is (default: 5).
+- `r_useProbes`: `1` (default) uses the [probes](./docs/Materials.md#ambient-light-and-reflections) of a level for ambient
+  light and reflections. `0` turns both off.
 - `r_autoReloadShaders`: `1` (default) loads a [shader](./docs/Materials.md#changes-while-the-game-runs) again when its
   file changes. `0` turns that off.
 - `r_shadowMapBlur`: how soft the edges of shadows are, in pixels of the shadow map (default: 2.5).

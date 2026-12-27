@@ -659,6 +659,33 @@ private:
 /*
 ===============================================================================
 
+  idEnvironmentProbe
+
+===============================================================================
+*/
+
+class idEnvironmentProbe : public idEntity {
+public:
+	CLASS_PROTOTYPE( idEnvironmentProbe );
+
+						idEnvironmentProbe();
+						~idEnvironmentProbe();
+
+	void				Spawn( void );
+
+	void				Save( idSaveGame *savefile ) const;
+	void				Restore( idRestoreGame *savefile );
+
+private:
+	renderProbe_t		renderProbe;
+	qhandle_t			probeDefHandle;
+
+	void				Event_Activate( idEntity *activator );
+};
+
+/*
+===============================================================================
+
   idFuncAASPortal
 
 ===============================================================================

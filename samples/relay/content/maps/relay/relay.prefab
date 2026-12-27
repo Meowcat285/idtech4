@@ -130,6 +130,14 @@ prefab relay {
 		_color	0.4 0.9 1
 		start_off	1
 	}
+	entity relay_probe {
+		id	a1a8ff4c93085c3b
+		classname	env_probe
+		origin	0 1152 128
+		probe_radius	192 192 128
+		probe_fade	16
+		probe_center	0 -96 0
+	}
 	entity finish {
 		id	bd97413fa6ea9336
 		classname	trigger_once

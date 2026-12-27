@@ -213,6 +213,19 @@ typedef struct renderLight_s {
 } renderLight_t;
 
 
+// A place where the surroundings are captured, for the light that comes from everywhere and for reflections. See
+// docs/Materials.md
+typedef struct renderProbe_s {
+	idVec3					origin;				// middle of the box
+	idMat3					axis;
+	idVec3					radius;				// half of the box's size. All 0 for every place that no other probe has
+	idVec3					center;				// where the surroundings are captured, relative to origin
+	float					fadeDistance;		// how far it still has an effect outside of the box
+	float					strength;
+	int						captureNum;			// another number captures the surroundings again
+} renderProbe_t;
+
+
 typedef struct renderView_s {
 	// player views will set this to a non-zero integer for model suppress / allow
 	// subviews (mirrors, cameras, etc) will always clear it to zero
@@ -297,6 +310,10 @@ public:
 	virtual	void			UpdateLightDef( qhandle_t lightHandle, const renderLight_t *rlight ) = 0;
 	virtual	void			FreeLightDef( qhandle_t lightHandle ) = 0;
 	virtual const renderLight_t *GetRenderLight( qhandle_t lightHandle ) const = 0;
+
+	virtual	qhandle_t		AddProbeDef( const renderProbe_t *rprobe ) = 0;
+	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe ) = 0;
+	virtual	void			FreeProbeDef( qhandle_t probeHandle ) = 0;
 
 	// Force the generation of all light / surface interactions at the start of a level
 	// If this isn't called, they will all be dynamically generated
