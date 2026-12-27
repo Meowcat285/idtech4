@@ -480,17 +480,28 @@ static bool RB_UploadBuffer( nvrhi::BufferHandle &buffer, const std::vector<type
 
 /*
 ================
+RB_HasSameState
+
+True if only the geometry and the parameters are different
+================
+*/
+static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
+	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas
+			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
+			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
+			&& a.viewport == b.viewport && a.scissor == b.scissor;
+}
+
+/*
+================
 RB_CanDrawTogether
 
 True if only the parameters are different
 ================
 */
 static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
-			&& a.geometry.firstIndex == b.geometry.firstIndex && a.geometry.numIndexes == b.geometry.numIndexes
-			&& a.geometry.firstVertex == b.geometry.firstVertex && a.geometry.isStatic == b.geometry.isStatic
-			&& a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
-			&& a.viewport == b.viewport && a.scissor == b.scissor;
+	return a.geometry.firstIndex == b.geometry.firstIndex && a.geometry.numIndexes == b.geometry.numIndexes
+			&& a.geometry.firstVertex == b.geometry.firstVertex && RB_HasSameState( a, b );
 }
 
 /*
@@ -554,15 +565,20 @@ static void RB_RecordDrawCalls() {
 		}
 	}
 
+	// Setting the state costs more time than drawing, even if it's the same one again. Whatever isn't a draw call
+	// ends it
+	const drawCall_t *current = NULL;
 	for ( size_t i = 0; i < rb->drawCalls.size(); ) {
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
 			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->target->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
+			current = NULL;
 			i++;
 			continue;
 		}
 		if ( draw.copyDepth ) {
 			commandList->copyTexture( rb->target->depthCopy.texture, nvrhi::TextureSlice(), rb->target->depth, nvrhi::TextureSlice() );
+			current = NULL;
 			i++;
 			continue;
 		}
@@ -570,6 +586,7 @@ static void RB_RecordDrawCalls() {
 		if ( draw.clearScene ) {
 			// where nothing is drawn, the picture behind it stays visible, or gets the color of r_clear
 			commandList->clearTextureFloat( rb->target->scene, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
+			current = NULL;
 			i++;
 			continue;
 		}
@@ -579,11 +596,16 @@ static void RB_RecordDrawCalls() {
 			numInstances++;
 		}
 
-		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer
-											: draw.toScene ? rb->target->sceneFramebuffer : rb->target->pictureFramebuffer;
-		nvrhi::GraphicsState state;
-		state.pipeline = RB_GetPipeline( draw, framebuffer );
-		if ( state.pipeline != NULL ) {
+		if ( current == NULL || !RB_HasSameState( *current, draw ) ) {
+			nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer
+												: draw.toScene ? rb->target->sceneFramebuffer : rb->target->pictureFramebuffer;
+			nvrhi::GraphicsState state;
+			state.pipeline = RB_GetPipeline( draw, framebuffer );
+			if ( state.pipeline == NULL ) {
+				i += numInstances;
+				current = NULL;
+				continue;
+			}
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
 			state.bindings = { draw.toShadowAtlas ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
@@ -593,12 +615,13 @@ static void RB_RecordDrawCalls() {
 			};
 			state.indexBuffer = nvrhi::IndexBufferBinding().setBuffer( rb->indexBuffer ).setFormat( nvrhi::Format::R32_UINT );
 			commandList->setGraphicsState( state );
-			commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( draw.geometry.numIndexes ).setInstanceCount( (uint32_t)numInstances )
-										.setStartIndexLocation( draw.geometry.firstIndex ).setStartVertexLocation( draw.geometry.firstVertex )
-										.setStartInstanceLocation( (uint32_t)i ) );
-			backEnd.pc.c_drawElements++;		// for r_showPrimitives
-			backEnd.pc.c_drawIndexes += draw.geometry.numIndexes * (int)numInstances;
+			current = &draw;
 		}
+		commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( draw.geometry.numIndexes ).setInstanceCount( (uint32_t)numInstances )
+									.setStartIndexLocation( draw.geometry.firstIndex ).setStartVertexLocation( draw.geometry.firstVertex )
+									.setStartInstanceLocation( (uint32_t)i ) );
+		backEnd.pc.c_drawElements++;		// for r_showPrimitives
+		backEnd.pc.c_drawIndexes += draw.geometry.numIndexes * (int)numInstances;
 		i += numInstances;
 	}
 
