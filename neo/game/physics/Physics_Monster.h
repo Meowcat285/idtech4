@@ -145,9 +145,11 @@ private:
 	// results of last evaluate
 	monsterMoveResult_t		moveResult;
 	idEntity *				blockingEntity;
+	idVec3					groundNormal;		// only valid during Evaluate, while on the ground
 
 private:
 	void					CheckGround( monsterPState_t &state );
+	bool					JoltMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta, bool step, monsterMoveResult_t &result );
 	monsterMoveResult_t		SlideMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta );
 	monsterMoveResult_t		StepMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta );
 	void					Rest( void );

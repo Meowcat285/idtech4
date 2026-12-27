@@ -51,6 +51,11 @@ const float MAX_OBSTACLE_DEPTH		= 4.0f;
 // touching something slower than this isn't a collision that the game wants to know about
 const float MIN_COLLISION_SPEED		= 1.0f;
 
+// characters stay away from everything by this much, like traces do (see CM_CLIP_EPSILON)
+const float CHARACTER_PADDING		= 0.25f;
+// how far a character looks for the top of a step if it moves less than this in a short frame
+const float CHARACTER_STEP_FORWARD	= 6.0f;
+
 const JPH::uint	JOINT_VELOCITY_STEPS	= 20;
 const JPH::uint	JOINT_POSITION_STEPS	= 4;
 
@@ -115,6 +120,7 @@ typedef struct bodyRecord_s {
 	JPH::Vec3				targetPosition;
 	JPH::Quat				targetRotation;
 	JPH::Array<int>			joints;			// that hold this body or are held by it
+	int						characterMove;	// number of the last MoveCharacter that it was meant for
 } bodyRecord_t;
 
 typedef struct jointRecord_s {
@@ -122,6 +128,11 @@ typedef struct jointRecord_s {
 	physicsJoint_t			parms;
 	float					friction;
 } jointRecord_t;
+
+typedef struct characterShape_s {
+	const idTraceModel *	trm;			// only for comparing
+	JPH::RefConst<JPH::Shape> shape;
+} characterShape_t;
 
 class idPhysicsWorldLocal final : public idPhysicsWorld, public JPH::ContactListener, public JPH::GroupFilter, public JPH::SimShapeFilter {
 public:
@@ -145,6 +156,7 @@ public:
 	virtual void			SetJointFriction( int joint, float friction ) override;
 	virtual void			SetJointMotor( int joint, bool enable, float speed ) override;
 	virtual void			Step( float seconds, const idVec3 &gravity ) override;
+	virtual void			MoveCharacter( const physicsCharacter_t &character, physicsCharacterMove_t &move ) override;
 	virtual int				GetNumCollisions( void ) const override { return (int)collisions.size(); }
 	virtual const physicsCollision_t &GetCollision( int index ) const override { return collisions[index]; }
 
@@ -172,6 +184,11 @@ private:
 	JPH::Array<jointRecord_t> joints;
 	JPH::Array<int>			freeJoints;
 	JPH::Array<physicsCollision_t> collisions;
+	JPH::Array<characterShape_t> characterShapes;
+	int						characterMove;
+
+	friend class idCharacterFilter;
+	friend class idCharacterHits;
 
 	const bodyRecord_t &	Record( const JPH::Body &body ) const { return records[ (size_t)body.GetUserData() ]; }
 	int						AllocRecord( const physicsBody_t &parms );
@@ -179,6 +196,7 @@ private:
 	bool					JointPreventsCollision( int body1, int body2 ) const;
 	void					UpdateJointFriction( float seconds );
 	void					SetupContact( const JPH::Body &body1, const JPH::Body &body2, float depth, JPH::ContactSettings &settings ) const;
+	void					SetContact( contactInfo_t &c, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point ) const;
 	void					AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse );
 };
 
@@ -259,6 +277,7 @@ idPhysicsWorldLocal::idPhysicsWorldLocal
 */
 idPhysicsWorldLocal::idPhysicsWorldLocal( void ) {
 	JPH::GroupFilter::SetEmbedded();		// never freed by Jolt
+	characterMove = 0;
 
 	tempAllocator = new JPH::TempAllocatorImplWithMallocFallback( 4 * 1024 * 1024 );
 	jobSystem = new JPH::JobSystemSingleThreaded( JPH::cMaxPhysicsJobs );
@@ -371,6 +390,7 @@ int idPhysicsWorldLocal::AllocRecord( const physicsBody_t &parms ) {
 	record.timeScale = 1.0f;
 	record.moveTo = false;
 	record.joints.clear();
+	record.characterMove = 0;
 	return index;
 }
 
@@ -875,13 +895,42 @@ void idPhysicsWorldLocal::SetupContact( const JPH::Body &body1, const JPH::Body 
 
 /*
 ================
+idPhysicsWorldLocal::SetContact
+
+  describes what was hit
+================
+*/
+void idPhysicsWorldLocal::SetContact( contactInfo_t &c, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point ) const {
+	const physicsBody_t &parms = Record( other ).parms;
+
+	memset( &c, 0, sizeof( c ) );
+	c.type = CONTACT_TRMVERTEX;
+	c.point = FromJolt( point );
+	c.normal = FromJoltDirection( normal );
+	c.dist = c.normal * c.point;
+	c.entityNum = parms.entityNum;
+	c.id = parms.id;
+	c.contents = parms.contents;
+	c.material = parms.material;
+
+	if ( parms.model != NULL ) {
+		JPH::SubShapeID remainder;
+		const JPH::Shape *leaf = other.GetShape()->GetLeafShape( otherShape, remainder );
+		if ( leaf != NULL && leaf->GetSubType() == JPH::EShapeSubType::Mesh ) {
+			const cm_polygon_t *poly = parms.model->polygons[ static_cast<const JPH::MeshShape *>( leaf )->GetTriangleUserData( remainder ) ];
+			c.contents = poly->contents;
+			c.material = poly->material;
+		}
+	}
+}
+
+/*
+================
 idPhysicsWorldLocal::AddCollision
 ================
 */
 void idPhysicsWorldLocal::AddCollision( const JPH::Body &body, const JPH::Body &other, const JPH::SubShapeID &otherShape, JPH::Vec3Arg normal, JPH::Vec3Arg point, float impulse ) {
 	physicsCollision_t collision;
-	const physicsBody_t &parms = Record( other ).parms;
-
 	const float timeScale = Record( body ).timeScale;
 
 	collision.velocity = FromJolt( body.GetPointVelocity( point ) - other.GetPointVelocity( point ) ) / timeScale;
@@ -889,25 +938,7 @@ void idPhysicsWorldLocal::AddCollision( const JPH::Body &body, const JPH::Body &
 	collision.impulse = impulse * METERS_TO_UNITS / timeScale;
 	collision.otherMoves = other.IsDynamic();
 
-	memset( &collision.c, 0, sizeof( collision.c ) );
-	collision.c.type = CONTACT_TRMVERTEX;
-	collision.c.point = FromJolt( point );
-	collision.c.normal = FromJoltDirection( normal );
-	collision.c.dist = collision.c.normal * collision.c.point;
-	collision.c.entityNum = parms.entityNum;
-	collision.c.id = parms.id;
-	collision.c.contents = parms.contents;
-	collision.c.material = parms.material;
-
-	if ( parms.model != NULL ) {
-		JPH::SubShapeID remainder;
-		const JPH::Shape *leaf = other.GetShape()->GetLeafShape( otherShape, remainder );
-		if ( leaf != NULL && leaf->GetSubType() == JPH::EShapeSubType::Mesh ) {
-			const cm_polygon_t *poly = parms.model->polygons[ static_cast<const JPH::MeshShape *>( leaf )->GetTriangleUserData( remainder ) ];
-			collision.c.contents = poly->contents;
-			collision.c.material = poly->material;
-		}
-	}
+	SetContact( collision.c, other, otherShape, normal, point );
 	collisions.push_back( collision );
 }
 
@@ -958,4 +989,207 @@ idPhysicsWorldLocal::OnContactPersisted
 */
 void idPhysicsWorldLocal::OnContactPersisted( const JPH::Body &body1, const JPH::Body &body2, const JPH::ContactManifold &manifold, JPH::ContactSettings &settings ) {
 	SetupContact( body1, body2, manifold.mPenetrationDepth, settings );
+}
+
+/*
+===============================================================================
+
+	Characters
+
+===============================================================================
+*/
+
+// only the level and the bodies of this move, and only parts of them with the right contents
+class idCharacterFilter final : public JPH::BodyFilter, public JPH::ShapeFilter {
+public:
+							idCharacterFilter( const idPhysicsWorldLocal &world, int clipMask ) : world( world ), clipMask( clipMask ) {}
+
+	// JPH::BodyFilter
+	virtual bool			ShouldCollide( const JPH::BodyID &id ) const override { return true; }
+	virtual bool			ShouldCollideLocked( const JPH::Body &body ) const override {
+								const bodyRecord_t &record = world.Record( body );
+								return record.parms.world || record.characterMove == world.characterMove;
+							}
+
+	// JPH::ShapeFilter
+	virtual bool			ShouldCollide( const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
+	virtual bool			ShouldCollide( const JPH::Shape *character, const JPH::SubShapeID &characterId,
+										const JPH::Shape *shape, const JPH::SubShapeID &id ) const override { return HasContents( shape ); }
+
+private:
+	const idPhysicsWorldLocal &world;
+	int						clipMask;
+
+	bool					HasContents( const JPH::Shape *shape ) const {
+								return shape->GetType() != JPH::EShapeType::Mesh || ( (int)shape->GetUserData() & clipMask ) != 0;
+							}
+};
+
+// remembers what the character collided with
+class idCharacterHits final : public JPH::CharacterContactListener {
+public:
+							idCharacterHits( const idPhysicsWorldLocal &world, physicsCharacterMove_t &move ) : world( world ), move( move ) {}
+
+	virtual void			OnContactAdded( const JPH::CharacterVirtual *character, const JPH::CharacterContact &contact, JPH::CharacterContactSettings &settings ) override {
+								AddHit( character, contact );
+								settings.mCanReceiveImpulses = false;
+							}
+	virtual void			OnContactPersisted( const JPH::CharacterVirtual *character, const JPH::CharacterContact &contact, JPH::CharacterContactSettings &settings ) override {
+								AddHit( character, contact );
+								settings.mCanReceiveImpulses = false;
+							}
+
+private:
+	const idPhysicsWorldLocal &world;
+	physicsCharacterMove_t &move;
+
+	void					AddHit( const JPH::CharacterVirtual *character, const JPH::CharacterContact &contact );
+};
+
+/*
+================
+idCharacterHits::AddHit
+================
+*/
+void idCharacterHits::AddHit( const JPH::CharacterVirtual *character, const JPH::CharacterContact &contact ) {
+	contactInfo_t c;
+
+	const JPH::Body *body = world.physicsSystem->GetBodyLockInterfaceNoLock().TryGetBody( contact.mBodyB );
+	if ( body == NULL ) {
+		return;
+	}
+	// Where two edges meet, the contact normal can be anything between the surfaces. The one that is in the way counts, or
+	// walking onto a ramp would be as slow as walking into a curb
+	const bool useSurface = contact.mSurfaceNormal.Dot( character->GetLinearVelocity() ) < -1.0e-3f;
+	world.SetContact( c, *body, contact.mSubShapeIDB, useSurface ? contact.mSurfaceNormal : contact.mContactNormal, JPH::Vec3( contact.mPosition ) );
+
+	// the triangles of a flat surface count once
+	for ( int i = 0; i < move.numHits; i++ ) {
+		if ( move.hits[i].entityNum == c.entityNum && move.hits[i].id == c.id && move.hits[i].normal * c.normal > 0.999f ) {
+			return;
+		}
+	}
+	if ( move.numHits < MAX_CHARACTER_HITS ) {
+		move.hits[move.numHits++] = c;
+	}
+}
+
+/*
+================
+idPhysicsWorldLocal::MoveCharacter
+================
+*/
+void idPhysicsWorldLocal::MoveCharacter( const physicsCharacter_t &parms, physicsCharacterMove_t &move ) {
+	int i;
+	JPH::RefConst<JPH::Shape> shape;
+
+	memset( &move, 0, sizeof( move ) );
+	move.origin = parms.origin;
+	if ( parms.seconds <= 0.0f ) {
+		return;
+	}
+
+	for ( const characterShape_t &entry : characterShapes ) {
+		if ( entry.trm == parms.trm ) {
+			shape = entry.shape;
+			break;
+		}
+	}
+	if ( shape == NULL ) {
+		shape = Jolt_ShapeForTraceModel( *parms.trm, 0.0f );
+		if ( shape == NULL ) {
+			return;
+		}
+		characterShape_t entry;
+		entry.trm = parms.trm;
+		entry.shape = shape;
+		characterShapes.push_back( entry );
+	}
+
+	characterMove++;
+	for ( i = 0; i < parms.numBodies; i++ ) {
+		records[ parms.bodies[i] ].characterMove = characterMove;
+	}
+
+	const float seconds = parms.seconds;
+	const JPH::Vec3 up = ToJoltDirection( parms.up );
+	const float padding = CHARACTER_PADDING * UNITS_TO_METERS;
+
+	JPH::Ref<JPH::CharacterVirtualSettings> settings = new JPH::CharacterVirtualSettings();
+	settings->mShape = shape;
+	settings->mUp = up;
+	settings->mMass = 0.0f;
+	settings->mMaxStrength = 0.0f;
+	settings->mCharacterPadding = padding;
+	settings->mPenetrationRecoverySpeed = 0.5f;
+	settings->mBackFaceMode = JPH::EBackFaceMode::IgnoreBackFaces;
+	settings->mEnhancedInternalEdgeRemoval = true;
+	// the game decides what is too steep to walk on
+	settings->mMaxSlopeAngle = JPH::JPH_PI;
+
+	const JPH::Quat rotation = ToJolt( vec3_origin, parms.axis ).GetQuaternion().Normalized();
+	// Jolt lifts the shape by the padding, but the origin of the engine's characters is at the bottom of the shape
+	settings->mShapeOffset = rotation.Conjugated() * ( -padding * up );
+
+	const JPH::Vec3 start = ToJolt( parms.origin );
+	const JPH::Vec3 velocity = ToJolt( parms.velocity );
+	JPH::Ref<JPH::CharacterVirtual> character = new JPH::CharacterVirtual( settings, start, rotation, physicsSystem );
+
+	const JPH::BroadPhaseLayerFilter broadPhaseFilter;
+	const JPH::ObjectLayerFilter objectFilter;
+	const idCharacterFilter filter( *this, parms.clipMask );
+	idCharacterHits hits( *this, move );
+
+	character->SetListener( &hits );
+	character->SetLinearVelocity( velocity );
+	character->Update( seconds, JPH::Vec3::sZero(), broadPhaseFilter, objectFilter, filter, filter, *tempAllocator );
+
+	// what follows is like CharacterVirtual::ExtendedUpdate, but it isn't necessary to stand on something first
+	character->SetListener( NULL );
+	character->SetMaxSlopeAngle( idMath::ACos( parms.minFloorCosine ) );
+
+	if ( parms.stepUp > 0.0f ) {
+		JPH::Vec3 wanted = velocity * seconds;
+		wanted -= wanted.Dot( up ) * up;
+		const float wantedLength = wanted.Length();
+		if ( wantedLength > 0.0f ) {
+			JPH::Vec3 forward = wanted / wantedLength;
+			const float length = Max( 0.0f, JPH::Vec3( character->GetPosition() - start ).Dot( forward ) );
+			if ( length + 1.0e-5f < wantedLength ) {
+				// step in the direction of the wall that is most in the way
+				JPH::Vec3 direction = forward;
+				float best = 0.25f;
+				for ( i = 0; i < move.numHits; i++ ) {
+					const JPH::Vec3 normal = ToJoltDirection( move.hits[i].normal );
+					if ( normal.Dot( up ) >= parms.minFloorCosine ) {
+						continue;
+					}
+					JPH::Vec3 test = normal.Dot( up ) * up - normal;
+					if ( test.LengthSq() > 1.0e-6f ) {
+						test = test.Normalized();
+						if ( test.Dot( forward ) > best ) {
+							best = test.Dot( forward );
+							direction = test;
+						}
+					}
+				}
+				// what is left of the way in that direction
+				float rest = ( wanted - JPH::Vec3( character->GetPosition() - start ) ).Dot( direction );
+				// at high update rates this can be shorter than the gap that is kept to the wall. If the character only reached
+				// the edge of the step, it would slide off or be thrown up by it
+				rest = Max( rest, 2.5f * padding );
+				const JPH::Vec3 before = JPH::Vec3( character->GetPosition() );
+				const float test = Max( CHARACTER_STEP_FORWARD * UNITS_TO_METERS, wantedLength );
+				if ( character->WalkStairs( seconds, up * ( parms.stepUp * UNITS_TO_METERS ), direction * rest, direction * test,
+											JPH::Vec3::sZero(), broadPhaseFilter, objectFilter, filter, filter, *tempAllocator ) ) {
+					// it can end a bit above the step
+					character->StickToFloor( up * ( -4.0f * padding ), broadPhaseFilter, objectFilter, filter, filter, *tempAllocator );
+					move.steppedUp = true;
+					move.stepHeight = JPH::Vec3( character->GetPosition() - before ).Dot( up ) * METERS_TO_UNITS;
+				}
+			}
+		}
+	}
+
+	move.origin = FromJolt( JPH::Vec3( character->GetPosition() ) );
 }

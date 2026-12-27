@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Geometry/ConvexSupport.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/ActiveEdges.h>
 #include <Jolt/Physics/Collision/CastConvexVsTriangles.h>
 #include <Jolt/Physics/Collision/CastResult.h>

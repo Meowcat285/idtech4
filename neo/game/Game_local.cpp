@@ -202,6 +202,7 @@ void idGameLocal::Clear( void ) {
 	testmodel = NULL;
 	testFx = NULL;
 	rigidBodySimulation.Shutdown();
+	characterMovement.Shutdown();
 	clip.Shutdown();
 	pvs.Shutdown();
 	sessionCommand.Clear();
@@ -915,6 +916,7 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 
 	clip.Init();
 	rigidBodySimulation.Init();
+	characterMovement.Init();
 	pvs.Init();
 	playerPVS.i = -1;
 	playerConnectedAreas.i = -1;
@@ -1476,6 +1478,7 @@ void idGameLocal::MapShutdown( void ) {
 	pvs.Shutdown();
 
 	rigidBodySimulation.Shutdown();
+	characterMovement.Shutdown();
 	clip.Shutdown();
 	idClipModel::ClearTraceModelCache();
 

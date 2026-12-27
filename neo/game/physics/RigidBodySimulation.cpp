@@ -39,12 +39,12 @@ If you have questions concerning this license or the applicable additional terms
 
 /*
 ================
-ParmsForClipModel
+idRigidBodySimulation::ParmsForClipModel
 
   everything except for the values of bodies that move
 ================
 */
-static void ParmsForClipModel( physicsBody_t &parms, const idClipModel *clipModel ) {
+void idRigidBodySimulation::ParmsForClipModel( physicsBody_t &parms, const idClipModel *clipModel ) {
 	const idEntity *ent = clipModel->GetEntity();
 
 	memset( &parms, 0, sizeof( parms ) );
@@ -62,12 +62,12 @@ static void ParmsForClipModel( physicsBody_t &parms, const idClipModel *clipMode
 
 /*
 ================
-SameBody
+idRigidBodySimulation::SameBody
 
   returns false if a body has to be created again
 ================
 */
-static bool SameBody( const physicsBody_t &a, const physicsBody_t &b ) {
+bool idRigidBodySimulation::SameBody( const physicsBody_t &a, const physicsBody_t &b ) {
 	return	a.trm == b.trm && a.model == b.model && a.material == b.material &&
 			a.entityNum == b.entityNum && a.ownerNum == b.ownerNum && a.teamNum == b.teamNum &&
 			a.selfCollision == b.selfCollision && a.id == b.id && a.contents == b.contents && a.clipMask == b.clipMask &&
@@ -295,9 +295,17 @@ idRigidBodySimulation::CreateWorld
 ================
 */
 void idRigidBodySimulation::CreateWorld( void ) {
-	physicsBody_t parms;
-
 	world = collisionModelManager->AllocPhysicsWorld();
+	AddLevel( world );
+}
+
+/*
+================
+idRigidBodySimulation::AddLevel
+================
+*/
+void idRigidBodySimulation::AddLevel( idPhysicsWorld *world ) {
+	physicsBody_t parms;
 
 	memset( &parms, 0, sizeof( parms ) );
 	parms.model = collisionModelManager->GetPhysicsModel( 0 );

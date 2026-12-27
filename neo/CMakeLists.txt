@@ -819,6 +819,7 @@ set(src_game
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp
+	game/physics/CharacterMovement.cpp
 	game/physics/Clip.cpp
 	game/physics/Force.cpp
 	game/physics/Force_Constant.cpp

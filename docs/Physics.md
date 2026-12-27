@@ -10,8 +10,9 @@
 | Debris and broken glass | Jolt |
 | Projectiles | the original code moves them, Jolt finds what they hit. It also stays like that, because they hit the detailed models of characters |
 | Ragdolls and chains | Jolt |
+| Players and AI | Jolt finds out how far they get, up steps and along walls. How fast they want to go, jumping, swimming and ladders are still decided by the original code |
+| Lifts, doors and other movers | they follow their path like before, Jolt finds what they push |
 | Vehicles, and other articulated figures with a suspension or a motor in their contacts | the original code moves them, Jolt finds what they hit |
-| Players, AI and movers | the original code moves them, Jolt finds what they hit |
 
 Until everything uses Jolt, `physics_jolt 0` in the console brings the original code back for comparing them. Load the map
 again after changing it, for example with `map start`.
@@ -60,6 +61,17 @@ as soon as the figure turned.
 
 In multiplayer, the server doesn't send ragdolls in the map to the clients. That hasn't changed.
 
+## Players and AI
+
+Walking, stairs, slopes, jumping and falling work as before, with the same settings: `pm_stepsize`, `pm_jumpheight` and
+the others for players, and the keys of the AI for monsters. Two things are different:
+
+- Players push `idMoveable` entities with limited strength. Light ones move along, a crate of 150 kilograms is pushed a bit
+  slower than before, and one of 1000 kilograms stays where it is. `PM_PUSHFORCE` in `Physics_Player.cpp` is the limit.
+- Monsters walk up ramps at the same speed at every update rate. At 250 updates per second, they ran up much faster before.
+
+In multiplayer, clients predict the movement of their player with the same code as the server.
+
 ## Update rates
 
 The game runs at 30 to 250 updates per second. Moving things are calculated in steps of at most 1/120 of a second, so
@@ -74,4 +86,6 @@ game yet, because the original code around it doesn't have such an option.
 - `gameLocal.clip` works like before, with either code behind it.
 - `idPhysics_RigidBody::SetSimulated( true )` and `idPhysics_AF::SetSimulated( true )` hand an object or a ragdoll to Jolt.
   Without it they move on their own like before.
+- `gameLocal.characterMovement.Move` moves a character for one frame and returns what it hit, see
+  `neo/game/physics/CharacterMovement.h`.
 - `idCollisionModelManager::AllocPhysicsWorld` makes a separate world, see `neo/cm/PhysicsWorld.h`.
