@@ -70,6 +70,7 @@ typedef enum {
 	FIELD_FILE,				// the options are the extensions
 	FIELD_FUNCTION,			// name of a script function
 	FIELD_NUMBERS,			// any number of numbers, separated by spaces
+	FIELD_PARM,				// changes over time: a number, two like 10 to 20 or the name of a table
 
 	NUM_FIELD_TYPES
 } fieldType_t;

@@ -33,6 +33,80 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/DeclFX.h"
 
+FIELD_TABLE( idDeclFX )
+	FIELD(			"bindto",					FIELD_STRING,	"",			"joint of the entity that the effect is bound to" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction )
+	FIELD(			"delay",					FIELD_FLOAT,	"0",		"seconds until it starts" )
+	FIELD(			"random",					FIELD_NUMBERS,	"",			"lowest and highest delay in seconds, replaces delay" )
+	FIELD(			"duration",					FIELD_FLOAT,	"0",		"seconds until it ends" )
+	FIELD(			"restart",					FIELD_BOOL,		"0",		"start again when it ends" )
+	FIELD(			"fire",						FIELD_STRING,	"",			"name of an action that starts together with this one" )
+	FIELD(			"offset",					FIELD_VECTOR,	"0 0 0",	"distance from the effect" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Light )
+	FIELD_OPTIONS(	"material",					FIELD_DECL,		"",			"light material", "material" )
+	FIELD(			"color",					FIELD_COLOR,	"0 0 0",	"color of the light" )
+	FIELD(			"radius",					FIELD_FLOAT,	"0",		"radius of the light" )
+	FIELD(			"noshadows",				FIELD_BOOL,		"0",		"the light casts no shadows" )
+	FIELD(			"fadeIn",					FIELD_FLOAT,	"0",		"seconds to fade in" )
+	FIELD(			"fadeOut",					FIELD_FLOAT,	"0",		"seconds to fade out" )
+	FIELD(			"use",						FIELD_STRING,	"",			"name of a light before this one that it changes" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Model )
+	FIELD(			"model",					FIELD_MODEL,	"",			"model or particle system" )
+	FIELD(			"axis",						FIELD_VECTOR,	"",			"direction that it points to in the world" )
+	FIELD(			"angles",					FIELD_ANGLES,	"",			"angles in the world, instead of axis" )
+	FIELD(			"trackorigin",				FIELD_BOOL,		"0",		"follow the entity" )
+	FIELD(			"fadeIn",					FIELD_FLOAT,	"0",		"seconds to fade in" )
+	FIELD(			"fadeOut",					FIELD_FLOAT,	"0",		"seconds to fade out" )
+	FIELD(			"use",						FIELD_STRING,	"",			"name of a model before this one that it changes" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Decal )
+	FIELD_OPTIONS(	"material",					FIELD_DECL,		"",			"material of the decal", "material" )
+	FIELD(			"size",						FIELD_FLOAT,	"0",		"size of the decal" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Sound )
+	FIELD_OPTIONS(	"sound",					FIELD_DECL,		"",			"sound to play", "sound" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Shake )
+	FIELD(			"time",						FIELD_FLOAT,	"0",		"seconds that the view shakes" )
+	FIELD(			"amplitude",				FIELD_FLOAT,	"0",		"how much the view shakes" )
+	FIELD(			"distance",					FIELD_FLOAT,	"0",		"distance up to which players and objects are affected" )
+	FIELD(			"impulse",					FIELD_FLOAT,	"0",		"pushes objects away" )
+	FIELD(			"ignoreMaster",				FIELD_BOOL,		"0",		"leave out the entity that the effect is bound to" )
+END_FIELD_TABLE
+
+FIELD_TABLE( idFXAction_Entity )
+	FIELD_OPTIONS(	"def",						FIELD_DECL,		"",			"entity to spawn", "entityDef" )
+END_FIELD_TABLE
+
+// the actions that an effect can have, each one is a block with this type
+static const struct {
+	const char *	name;
+	int				type;
+	const char *	dataKey;		// what it plays, shows or spawns
+	const char *	fields;
+} fxActionTypes[] = {
+	{ "light",			FX_LIGHT,			"material",		"idFXAction_Light" },
+	{ "attachlight",	FX_ATTACHLIGHT,		"material",		"idFXAction_Light" },
+	{ "model",			FX_MODEL,			"model",		"idFXAction_Model" },
+	{ "particle",		FX_PARTICLE,		"model",		"idFXAction_Model" },
+	{ "attachentity",	FX_ATTACHENTITY,	"model",		"idFXAction_Model" },
+	{ "decal",			FX_DECAL,			"material",		"idFXAction_Decal" },
+	{ "sound",			FX_SOUND,			"sound",		"idFXAction_Sound" },
+	{ "shake",			FX_SHAKE,			"",				"idFXAction_Shake" },
+	{ "launch",			FX_LAUNCH,			"def",			"idFXAction_Entity" }
+};
+
+static const int numFXActionTypes = sizeof( fxActionTypes ) / sizeof( fxActionTypes[0] );
+
 /*
 =================
 idDeclFX::Size
@@ -80,9 +154,6 @@ void idDeclFX::Print( void ) const {
 			case FX_LAUNCH:
 				common->Printf("FX_LAUNCH %s\n", list->events[i].data.c_str());
 				break;
-			case FX_SHOCKWAVE:
-				common->Printf("FX_SHOCKWAVE %s\n", list->events[i].data.c_str());
-				break;
 		}
 	}
 }
@@ -98,311 +169,141 @@ void idDeclFX::List( void ) const {
 
 /*
 ================
-idDeclFX::ParseSingleFXAction
+idDeclFX::GetBlockFields
 ================
 */
-void idDeclFX::ParseSingleFXAction( idLexer &src, idFXSingleAction& FXAction ) {
-	idToken token;
+bool idDeclFX::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	int i;
 
-	FXAction.type = -1;
-	FXAction.sibling = -1;
+	if ( !blockType[0] ) {
+		return fields.AddTable( "idDeclFX" );
+	}
+	for( i = 0; i < numFXActionTypes; i++ ) {
+		if ( idStr::Icmp( fxActionTypes[i].name, blockType ) == 0 ) {
+			fields.AddTable( fxActionTypes[i].fields );
+			fields.AddTable( "idFXAction" );
+			return true;
+		}
+	}
+	return false;
+}
 
-	FXAction.data = "<none>";
-	FXAction.name = "<none>";
-	FXAction.fire = "<none>";
+/*
+================
+idDeclFX::GetBlockTypes
+================
+*/
+void idDeclFX::GetBlockTypes( const char *blockType, idStrList &types ) const {
+	int i;
 
-	FXAction.delay = 0.0f;
-	FXAction.duration = 0.0f;
-	FXAction.restart = 0.0f;
-	FXAction.size = 0.0f;
-	FXAction.fadeInTime = 0.0f;
-	FXAction.fadeOutTime = 0.0f;
-	FXAction.shakeTime = 0.0f;
-	FXAction.shakeAmplitude = 0.0f;
-	FXAction.shakeDistance = 0.0f;
-	FXAction.shakeFalloff = false;
-	FXAction.shakeImpulse = 0.0f;
-	FXAction.shakeIgnoreMaster = false;
-	FXAction.lightRadius = 0.0f;
-	FXAction.rotate = 0.0f;
-	FXAction.random1 = 0.0f;
-	FXAction.random2 = 0.0f;
+	if ( !blockType[0] ) {
+		for( i = 0; i < numFXActionTypes; i++ ) {
+			types.Append( fxActionTypes[i].name );
+		}
+	}
+}
 
-	FXAction.lightColor = vec3_origin;
-	FXAction.offset = vec3_origin;
-	FXAction.axis = mat3_identity;
+/*
+================
+idDeclFX::ParseAction
+================
+*/
+void idDeclFX::ParseAction( const idDeclBlock &block, idFXSingleAction &action ) const {
+	float	random[2] = { 0.0f, 0.0f };
+	int		i;
 
-	FXAction.bindParticles = false;
-	FXAction.explicitAxis = false;
-	FXAction.noshadows = false;
-	FXAction.particleTrackVelocity = false;
-	FXAction.trackOrigin = false;
-	FXAction.soundStarted = false;
-
-	while (1) {
-		if ( !src.ReadToken( &token ) ) {
+	action.type = -1;
+	action.sibling = -1;
+	for( i = 0; i < numFXActionTypes; i++ ) {
+		if ( idStr::Icmp( fxActionTypes[i].name, block.GetType() ) == 0 ) {
+			action.type = fxActionTypes[i].type;
+			action.data = block.GetString( fxActionTypes[i].dataKey, "<none>" );
 			break;
 		}
+	}
 
-		if ( !token.Icmp( "}" ) ) {
+	action.name = block.GetName()[0] ? block.GetName() : "<none>";
+	action.fire = block.GetString( "fire", "<none>" );
+
+	block.GetFloats( "random", random, 2 );
+	action.random1 = random[0];
+	action.random2 = random[1];
+	action.delay = block.GetFloat( "delay" );
+	action.duration = block.GetFloat( "duration" );
+	action.restart = block.GetFloat( "restart" );
+	action.size = block.GetFloat( "size" );
+	action.fadeInTime = block.GetFloat( "fadeIn" );
+	action.fadeOutTime = block.GetFloat( "fadeOut" );
+
+	action.shakeTime = block.GetFloat( "time" );
+	action.shakeAmplitude = block.GetFloat( "amplitude" );
+	action.shakeDistance = block.GetFloat( "distance" );
+	action.shakeImpulse = block.GetFloat( "impulse" );
+	action.shakeIgnoreMaster = block.GetBool( "ignoreMaster" );
+
+	action.lightRadius = block.GetFloat( "radius" );
+	action.lightColor = vec3_origin;
+	block.GetFloats( "color", action.lightColor.ToFloatPtr(), 3 );
+
+	action.offset = vec3_origin;
+	block.GetFloats( "offset", action.offset.ToFloatPtr(), 3 );
+
+	action.axis = mat3_identity;
+	action.explicitAxis = false;
+	if ( block.HasKey( "axis" ) ) {
+		idVec3 axis( 0.0f, 0.0f, 1.0f );
+		block.GetFloats( "axis", axis.ToFloatPtr(), 3 );
+		axis.Normalize();
+		action.axis = axis.ToMat3();
+		action.explicitAxis = true;
+	} else if ( block.HasKey( "angles" ) ) {
+		idAngles angles( 0.0f, 0.0f, 0.0f );
+		block.GetFloats( "angles", angles.ToFloatPtr(), 3 );
+		action.axis = angles.ToMat3();
+		action.explicitAxis = true;
+	}
+
+	action.noshadows = block.GetBool( "noshadows" );
+	action.trackOrigin = block.GetBool( "trackorigin" );
+
+	// continue with the light or model of an action before this one
+	if ( block.HasKey( "use" ) ) {
+		const char *use = block.GetString( "use" );
+		for( i = 0; i < events.Num(); i++ ) {
+			if ( events[i].type == action.type && events[i].name.Icmp( use ) == 0 ) {
+				action.sibling = i;
+				action.data = events[i].data;
+				action.lightColor = events[i].lightColor;
+				action.lightRadius = events[i].lightRadius;
+			}
+		}
+		if ( action.sibling == -1 ) {
+			common->Warning( "fx '%s': there is no %s '%s' before the one that uses it", GetName(), block.GetType(), use );
+		}
+	}
+
+	if ( action.data == "<none>" ) {
+		return;
+	}
+
+	// precache what it needs
+	switch( action.type ) {
+		case FX_LIGHT:
+		case FX_ATTACHLIGHT:
+		case FX_DECAL:
+			declManager->FindMaterial( action.data );
 			break;
-		}
-
-		if ( !token.Icmp( "shake" ) ) {
-			FXAction.type = FX_SHAKE;
-			FXAction.shakeTime = src.ParseFloat();
-			src.ExpectTokenString(",");
-			FXAction.shakeAmplitude = src.ParseFloat();
-			src.ExpectTokenString(",");
-			FXAction.shakeDistance = src.ParseFloat();
-			src.ExpectTokenString(",");
-			FXAction.shakeFalloff = src.ParseBool();
-			src.ExpectTokenString(",");
-			FXAction.shakeImpulse = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "noshadows" ) ) {
-			FXAction.noshadows = true;
-			continue;
-		}
-
-		if ( !token.Icmp( "name" ) ) {
-			src.ReadToken( &token );
-			FXAction.name = token;
-			continue;
-		}
-
-		if ( !token.Icmp( "fire") ) {
-			src.ReadToken( &token );
-			FXAction.fire = token;
-			continue;
-		}
-
-		if ( !token.Icmp( "random" ) ) {
-			FXAction.random1 = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.random2 = src.ParseFloat();
-			FXAction.delay = 0.0f;		// check random
-			continue;
-		}
-
-		if ( !token.Icmp( "delay" ) ) {
-			FXAction.delay = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "rotate" ) ) {
-			FXAction.rotate = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "duration" ) ) {
-			FXAction.duration = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "trackorigin" ) ) {
-			FXAction.trackOrigin = src.ParseBool();
-			continue;
-		}
-
-		if (!token.Icmp("restart")) {
-			FXAction.restart = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "fadeIn" ) ) {
-			FXAction.fadeInTime = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "fadeOut" ) ) {
-			FXAction.fadeOutTime = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "size" ) ) {
-			FXAction.size = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "offset" ) ) {
-			FXAction.offset.x = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.offset.y = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.offset.z = src.ParseFloat();
-			continue;
-		}
-
-		if ( !token.Icmp( "axis" ) ) {
-			idVec3 v;
-			v.x = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			v.y = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			v.z = src.ParseFloat();
-			v.Normalize();
-			FXAction.axis = v.ToMat3();
-			FXAction.explicitAxis = true;
-			continue;
-		}
-
-		if ( !token.Icmp( "angle" ) ) {
-			idAngles a;
-			a[0] = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			a[1] = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			a[2] = src.ParseFloat();
-			FXAction.axis = a.ToMat3();
-			FXAction.explicitAxis = true;
-			continue;
-		}
-
-		if ( !token.Icmp( "uselight" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			for( int i = 0; i < events.Num(); i++ ) {
-				if ( events[i].name.Icmp( FXAction.data ) == 0 ) {
-					FXAction.sibling = i;
-					FXAction.lightColor = events[i].lightColor;
-					FXAction.lightRadius = events[i].lightRadius;
-				}
-			}
-			FXAction.type = FX_LIGHT;
-
-			// precache the light material
-			declManager->FindMaterial( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "attachlight" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_ATTACHLIGHT;
-
-			// precache it
-			declManager->FindMaterial( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "attachentity" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_ATTACHENTITY;
-
-			// precache the model
-			renderModelManager->FindModel( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "launch" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_LAUNCH;
-
-			// precache the entity def
-			declManager->FindType( DECL_ENTITYDEF, FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "useModel" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			for( int i = 0; i < events.Num(); i++ ) {
-				if ( events[i].name.Icmp( FXAction.data ) == 0 ) {
-					FXAction.sibling = i;
-				}
-			}
-			FXAction.type = FX_MODEL;
-
-			// precache the model
-			renderModelManager->FindModel( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "light" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			src.ExpectTokenString( "," );
-			FXAction.lightColor[0] = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.lightColor[1] = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.lightColor[2] = src.ParseFloat();
-			src.ExpectTokenString( "," );
-			FXAction.lightRadius = src.ParseFloat();
-			FXAction.type = FX_LIGHT;
-
-			// precache the light material
-			declManager->FindMaterial( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "model" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_MODEL;
-
-			// precache it
-			renderModelManager->FindModel( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "particle" ) ) {	// FIXME: now the same as model
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_PARTICLE;
-
-			// precache it
-			renderModelManager->FindModel( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "decal" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_DECAL;
-
-			// precache it
-			declManager->FindMaterial( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "particleTrackVelocity" ) ) {
-			FXAction.particleTrackVelocity = true;
-			continue;
-		}
-
-		if ( !token.Icmp( "sound" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_SOUND;
-
-			// precache it
-			declManager->FindSound( FXAction.data );
-			continue;
-		}
-
-		if ( !token.Icmp( "ignoreMaster" ) ) {
-			FXAction.shakeIgnoreMaster = true;
-			continue;
-		}
-
-		if ( !token.Icmp( "shockwave" ) ) {
-			src.ReadToken( &token );
-			FXAction.data = token;
-			FXAction.type = FX_SHOCKWAVE;
-
-			// precache the entity def
-			declManager->FindType( DECL_ENTITYDEF, FXAction.data );
-			continue;
-		}
-
-		src.Warning( "FX File: bad token" );
-		continue;
+		case FX_MODEL:
+		case FX_PARTICLE:
+		case FX_ATTACHENTITY:
+			renderModelManager->FindModel( action.data );
+			break;
+		case FX_LAUNCH:
+			declManager->FindType( DECL_ENTITYDEF, action.data );
+			break;
+		case FX_SOUND:
+			declManager->FindSound( action.data );
+			break;
 	}
 }
 
@@ -412,41 +313,23 @@ idDeclFX::Parse
 ================
 */
 bool idDeclFX::Parse( const char *text, const int textLength ) {
-	idLexer src;
-	idToken token;
+	idDeclBlock	block;
+	int			i;
 
-	src.LoadMemory( text, textLength, GetFileName(), GetLineNum() );
-	src.SetFlags( DECL_LEXER_FLAGS );
-	src.SkipUntilString( "{" );
-
-	// scan through, identifying each individual parameter
-	while( 1 ) {
-
-		if ( !src.ReadToken( &token ) ) {
-			break;
-		}
-
-		if ( token == "}" ) {
-			break;
-		}
-
-		if ( !token.Icmp( "bindto" ) ) {
-			src.ReadToken( &token );
-			joint = token;
-			continue;
-		}
-
-		if ( !token.Icmp( "{" ) ) {
-			idFXSingleAction action;
-			ParseSingleFXAction( src, action );
-			events.Append( action );
-			continue;
-		}
+	if ( !ParseBlock( text, textLength, block ) ) {
+		MakeDefault();
+		return false;
 	}
 
-	if ( src.HadError() ) {
-		src.Warning( "FX decl '%s' had a parse error", GetName() );
-		return false;
+	joint = block.GetString( "bindto" );
+
+	for( i = 0; i < block.NumBlocks(); i++ ) {
+		idFXSingleAction action;
+		ParseAction( block.GetBlock( i ), action );
+		// there was a warning for unknown types already
+		if ( action.type != -1 ) {
+			events.Append( action );
+		}
 	}
 	return true;
 }
@@ -459,7 +342,7 @@ idDeclFX::DefaultDefinition
 const char *idDeclFX::DefaultDefinition( void ) const {
 	return
 		"{\n"
-	"\t"	"{\n"
+	"\t"	"model {\n"
 	"\t\t"		"duration\t5\n"
 	"\t\t"		"model\t\t_default\n"
 	"\t"	"}\n"
