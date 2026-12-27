@@ -185,6 +185,7 @@ public:
 	int						GetNumPVSAreas( void );
 	const int *				GetPVSAreas( void );
 	void					ClearPVSAreas( void );
+	bool					HasPlace( void ) const;
 	bool					PhysicsTeamInPVS( pvsHandle_t pvsHandle );
 
 	// animation
@@ -350,8 +351,8 @@ private:
 	idEntity *				teamMaster;							// master of the physics team
 	idEntity *				teamChain;							// next entity in physics team
 
-	int						numPVSAreas;						// number of renderer areas the entity covers
-	int						PVSAreas[MAX_PVS_AREAS];			// numbers of the renderer areas the entity covers
+	int						numPVSAreas;						// number of rooms the entity covers
+	int						PVSAreas[MAX_PVS_AREAS];			// numbers of the rooms the entity covers
 
 
 	int						mpGUIState;							// local cache to avoid systematic SetStateInt

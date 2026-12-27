@@ -32,6 +32,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sound/snd_local.h"
 
+// a sound that is in no room belongs to the one that is this close, in Doom units
+static const float SOUND_ROOM_DISTANCE = 8.0f;
+
 /*
 ===================
 idSoundFade::Clear
@@ -373,7 +376,6 @@ void idSoundEmitterLocal::Clear( void ) {
 	removeStatus = REMOVE_STATUS_SAMPLEFINISHED;
 	distance = 0.0f;
 
-	lastValidPortalArea = -1;
 
 	playing = false;
 	hasShakes = false;
@@ -547,21 +549,10 @@ void idSoundEmitterLocal::Spatialize( idVec3 listenerPos, int listenerArea, idRe
 	// work out virtual origin and distance, which may be from a portal instead of the actual origin
 	//
 	distance = maxDistance * METERS_TO_DOOM;
-	if ( listenerArea == -1 ) {		// listener is outside the world
-		return;
-	}
 	if ( rw ) {
 		// we have a valid renderWorld
-		int soundInArea = rw->PointInArea( origin );
-		if ( soundInArea == -1 ) {
-			if ( lastValidPortalArea == -1 ) {		// sound is outside the world
-				distance = realDistance;
-				spatializedOrigin = origin;			// sound is in our area
-				return;
-			}
-			soundInArea = lastValidPortalArea;
-		}
-		lastValidPortalArea = soundInArea;
+		// speakers are often in or on a wall
+		const int soundInArea = rw->Rooms().PointNearRoom( origin, SOUND_ROOM_DISTANCE );
 		if ( soundInArea == listenerArea ) {
 			distance = realDistance;
 			spatializedOrigin = origin;			// sound is in our area

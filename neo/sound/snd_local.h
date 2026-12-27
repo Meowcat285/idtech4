@@ -497,7 +497,6 @@ public:
 
 	// the following are calculated in UpdateEmitter, and don't need to be archived
 	float				maxDistance;				// greatest of all playing channel distances
-	int					lastValidPortalArea;		// so an emitter that slides out of the world continues playing
 	bool				playing;					// if false, no channel is active
 	bool				hasShakes;
 	idVec3				spatializedOrigin;			// the virtual sound origin, either the real sound origin,

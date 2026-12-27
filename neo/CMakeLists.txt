@@ -494,6 +494,7 @@ set(src_renderer
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_portals.cpp
+	renderer/RenderWorld_probes.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
 	renderer/tr_backend.cpp
@@ -576,14 +577,10 @@ always_optimize_sourcefile(framework/minizip/unzip.cpp)
 add_globbed_headers(src_framework "framework")
 
 set(src_cm
-	cm/CollisionModel_contacts.cpp
-	cm/CollisionModel_contents.cpp
 	cm/CollisionModel_debug.cpp
 	cm/CollisionModel_files.cpp
 	cm/CollisionModel_load.cpp
-	cm/CollisionModel_rotate.cpp
 	cm/CollisionModel_trace.cpp
-	cm/CollisionModel_translate.cpp
 )
 
 add_globbed_headers(src_cm "cm")
@@ -704,6 +701,7 @@ set(src_idlib
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
 	idlib/geometry/BoundsTree.cpp
+	idlib/geometry/RoomMap.cpp
 	idlib/geometry/DrawVert.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp
@@ -716,7 +714,6 @@ set(src_idlib
 	idlib/hashing/MD4.cpp
 	idlib/hashing/MD5.cpp
 	idlib/math/Angles.cpp
-	idlib/math/Lcp.cpp
 	idlib/math/Math.cpp
 	idlib/math/Matrix.cpp
 	idlib/math/Ode.cpp

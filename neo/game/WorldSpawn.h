@@ -51,6 +51,7 @@ class idWorldspawn : public idEntity {
 public:
 	CLASS_PROTOTYPE( idWorldspawn );
 
+					idWorldspawn();
 					~idWorldspawn();
 
 	void			Spawn( void );
@@ -58,7 +59,16 @@ public:
 	void			Save( idRestoreGame *savefile );
 	void			Restore( idRestoreGame *savefile );
 
+					// 0 if there is no limit
+	float			SendDistance( void ) const { return sendDistance; }
+	float			WakeDistance( void ) const { return wakeDistance; }
+
 private:
+	float			sendDistance;		// clients only get what is closer to them than this
+	float			wakeDistance;		// entities rest if no player is this close
+
+	void			ReadSettings( void );
+
 	void			Event_Remove( void );
 	void			Event_AllowPlayer( const char *address, const char *password );
 	void			Event_PlayerJoined( idEntity *player );

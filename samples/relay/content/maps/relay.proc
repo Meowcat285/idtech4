@@ -1,6 +1,6 @@
 mapProcFile004
 
-checksums { /* geometry = */ 1649638168 /* lights = */ 3782200762 /* entities = */ 4263148345 /* options = */ "010000110" }
+checksums { /* geometry = */ 1649638168 /* lights = */ 1922515793 /* entities = */ 3334825857 /* options = */ "010000110" }
 
 model { /* name = */ "relay/finish" /* numSurfaces = */ 0
 

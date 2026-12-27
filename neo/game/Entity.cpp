@@ -881,8 +881,8 @@ bool idEntity::DoDormantTests( void ) {
 		return false;
 	}
 
-	// if the monster area is not topologically connected to a player
-	if ( !gameLocal.InPlayerConnectedArea( this ) ) {
+	// if the monster area is not topologically connected to a player, or none is close enough
+	if ( !gameLocal.InPlayerConnectedArea( this ) || gameLocal.IsTooFarToWake( this ) ) {
 		if ( dormantStart == 0 ) {
 			dormantStart = gameLocal.time;
 		}
@@ -1264,6 +1264,17 @@ idEntity::UpdateVisuals
 void idEntity::UpdateVisuals( void ) {
 	UpdateModel();
 	UpdateSound();
+}
+
+/*
+================
+idEntity::HasPlace
+
+false for things like the rules of a game, which aren't anywhere in the level
+================
+*/
+bool idEntity::HasPlace( void ) const {
+	return renderEntity.hModel != NULL || GetPhysics()->GetClipModel() != NULL;
 }
 
 /*

@@ -86,7 +86,7 @@ typedef enum {
 	DC_CAPTURE_RENDER,
 	DC_END_FRAME,
 	DC_DEFINE_MODEL,
-	DC_SET_PORTAL_STATE,
+	DC_SET_DOORWAY_STATE,
 	DC_UPDATE_SOUNDOCCLUSION,
 	DC_GUI_MODEL
 } demoCommand_t;
@@ -369,6 +369,25 @@ typedef struct viewEntity_s {
 
 const int	MAX_CLIP_PLANES	= 1;				// we may expand this to six for some subview issues
 
+// what the renderer knows about a probe
+typedef struct {
+	renderProbe_t		parms;
+	int					slot;
+	int					numCaptures;
+	int					generation;				// the captures are only valid for this probeGeneration
+} renderProbeLocal_t;
+
+// a probe that has been captured
+typedef struct {
+	float				toBox[3][4];			// from the world to the box, which goes from -1 to 1 in each direction
+	idVec3				radius;					// 0 if it is for every place
+	idVec3				origin;					// where it was captured
+	idBounds			bounds;					// in the world, where it has an effect
+	float				fadeDistance;
+	float				strength;
+	int					slot;					// where it is on the graphics card
+} viewProbe_t;
+
 // viewDefs are allocated on the frame temporary stack memory
 typedef struct viewDef_s {
 	// specified in the call to DrawScene()
@@ -394,6 +413,7 @@ typedef struct viewDef_s {
 	bool				isSubview;				// true if this view is not the main view
 	bool				isMirror;				// the portal is a mirror, invert the face culling
 	bool				isXraySubview;
+	bool				isProbe;				// captures the surroundings of a probe, without things that move
 
 	bool				isEditor;
 
@@ -432,6 +452,9 @@ typedef struct viewDef_s {
 	// An array in frame temporary memory that lists if an area can be reached without
 	// crossing a closed door.  This is used to avoid drawing interactions
 	// when the light is behind a closed door.
+
+	const viewProbe_t *	probes;					// the smallest one first
+	int					numProbes;
 
 } viewDef_t;
 
@@ -479,6 +502,7 @@ typedef enum {
 	RC_DRAW_VIEW,
 	RC_SET_BUFFER,
 	RC_COPY_RENDER,
+	RC_CAPTURE_PROBE,
 	RC_SWAP_BUFFERS		// can't just assume swap at end of list because
 						// of forced list submission before syncs
 } renderCommand_t;
@@ -503,6 +527,14 @@ typedef struct {
 	idImage	*image;
 	int		cubeFace;					// when copying to a cubeMap
 } copyRenderCommand_t;
+
+// after one of the six views from a probe. The last one finishes it
+typedef struct {
+	renderCommand_t		commandId, *next;
+	int		slot;
+	int		side;						// in the order of cube maps: +X, -X, +Y, -Y, +Z, -Z
+	int		size;						// of the view, in pixels
+} captureProbeCommand_t;
 
 
 //=======================================================================
@@ -815,6 +847,8 @@ extern idCVar r_useCulling;				// 0 = none, 1 = sphere, 2 = sphere + box
 extern idCVar r_useLightCulling;		// 0 = none, 1 = box, 2 = exact clip of polyhedron faces
 extern idCVar r_useLightScissors;		// 1 = use custom scissor rectangle for each light
 extern idCVar r_useClippedLightScissors;// 0 = full screen when near clipped, 1 = exact when near clipped, 2 = exact always
+extern idCVar r_useProbes;				// ambient light and reflections from the surroundings
+extern idCVar r_showProbes;				// draw the boxes of the probes
 extern idCVar r_useOcclusionCulling;	// skip what is hidden behind other things
 extern idCVar r_occlusionTriangles;
 extern idCVar r_showOcclusion;
@@ -1054,6 +1088,11 @@ void R_GlobalPointToLocal( const float modelMatrix[16], const idVec3 &in, idVec3
 void R_GlobalVectorToLocal( const float modelMatrix[16], const idVec3 &in, idVec3 &out );
 void R_GlobalPlaneToLocal( const float modelMatrix[16], const idPlane &in, idPlane &out );
 void R_PointTimesMatrix( const float modelMatrix[16], const idVec4 &in, idVec4 &out );
+// RenderWorld_probes.cpp
+extern int	probeCapacity;			// how many the images on the graphics card have to hold
+extern int	probeGeneration;		// another number captures all of them again
+void R_CaptureProbes_f( const idCmdArgs &args );
+
 void R_LocalPointToGlobal( const float modelMatrix[16], const idVec3 &in, idVec3 &out );
 void R_LocalVectorToGlobal( const float modelMatrix[16], const idVec3 &in, idVec3 &out );
 void R_LocalPlaneToGlobal( const float modelMatrix[16], const idPlane &in, idPlane &out );

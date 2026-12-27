@@ -409,7 +409,8 @@ static bool	ProcessMapEntity( idMapEntity *mapEnt ) {
 	uEntity->mapEntity = mapEnt;
 	dmapGlobals.num_entities++;
 
-	for ( entityPrimitive = 0; entityPrimitive < mapEnt->GetNumPrimitives(); entityPrimitive++ ) {
+	const int numPrimitives = mapEnt->HasGeometry() ? mapEnt->GetNumPrimitives() : 0;
+	for ( entityPrimitive = 0; entityPrimitive < numPrimitives; entityPrimitive++ ) {
 		prim = mapEnt->GetPrimitive(entityPrimitive);
 
 		if ( prim->GetType() == idMapPrimitive::TYPE_BRUSH ) {

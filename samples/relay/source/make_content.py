@@ -30,6 +30,8 @@ CORE	= "textures/relay/core"
 LAMP	= "textures/relay/lamp"
 NODRAW	= "textures/common/nodraw"
 PORTAL	= "textures/editor/visportal"
+ROOM	= "textures/editor/room"
+DOORWAY	= "textures/editor/doorway"
 TRIGGER	= "textures/common/trigger"
 
 
@@ -62,7 +64,7 @@ def Panels( size, columns, rows, gap ):
 	return np.clip( np.minimum( distX, distY ) / gap, 0.0, 1.0 )
 
 
-def SaveTexture( name, height, color, bumpiness, roughness ):
+def SaveTexture( name, height, color, bumpiness, roughness, metal=0.0 ):
 	"""writes the color, normal and roughness map of a height map. The gaps are always rough"""
 	size = height.shape[ 0 ]
 	pixels = np.clip( color * 255.0, 0, 255 ).astype( np.uint8 )
@@ -76,7 +78,7 @@ def SaveTexture( name, height, color, bumpiness, roughness ):
 
 	# like in glTF, roughness is in the green channel and metal in the blue one
 	rough = 1.0 + ( roughness - 1.0 ) * np.clip( height, 0.0, 1.0 )
-	pixels = np.dstack( ( np.ones( ( size, size ) ), rough, np.zeros( ( size, size ) ) ) )
+	pixels = np.dstack( ( np.ones( ( size, size ) ), rough, np.full( ( size, size ), metal ) ) )
 	Image.fromarray( ( pixels * 255.0 ).astype( np.uint8 ), "RGB" ).save( Path( "textures/relay/%s_rough.tga" % name ), compression="tga_rle" )
 
 
@@ -99,7 +101,7 @@ def MakeTextures():
 	SaveTexture( "ceiling", height + fine * 0.2, Colorize( ( 0.26, 0.28, 0.32 ), 0.5 + 0.5 * height ), 2.0, 0.8 )
 
 	height = Panels( size, 2, 2, 8.0 )
-	SaveTexture( "metal", height + fine * 0.08, Colorize( ( 0.52, 0.34, 0.16 ), ( 0.5 + 0.5 * height ) * ( 0.8 + 0.25 * coarse ) ), 2.5, 0.4 )
+	SaveTexture( "metal", height + fine * 0.08, Colorize( ( 0.95, 0.72, 0.45 ), ( 0.5 + 0.5 * height ) * ( 0.8 + 0.25 * coarse ) ), 2.5, 0.4, 1.0 )
 
 
 #
@@ -236,8 +238,21 @@ def Room( world, mins, maxs, doorNorth=False, doorSouth=False ):
 			world.Box( ( x0 - t, ya, z0 ), ( x1 + t, yb, z1 ), NODRAW, **sides )
 
 
+def Volume( classname, name, mins, maxs, material, **keys ):
+	"""a room or a doorway"""
+	volume = Entity( classname, name, ( 0, 0, 0 ), **keys )
+	volume.Box( mins, maxs, material )
+	return volume
+
+
 def Light( name, origin, radius, color, **keys ):
 	return Entity( "light", name, origin, light_radius="%g %g %g" % radius, _color=color, **keys )
+
+
+def Probe( name, low, high, **keys ):
+	"""ambient light and reflections for a room, up to the middle of its door ways"""
+	origin = tuple( ( a + b ) / 2 for a, b in zip( low, high ) )
+	return Entity( "env_probe", name, origin, probe_radius="%g %g %g" % tuple( ( b - a ) / 2 for a, b in zip( low, high ) ), probe_fade=16, **keys )
 
 
 def Core( number, origin ):
@@ -308,19 +323,22 @@ def MakeModels():
 def MakeMap():
 	# every room is a prefab in the folder of the level
 	# the rooms touch at their walls, so both walls together are 32 thick
-	def Portal( world, y ):
+	def Portal( world, entities, name, y ):
 		world.Box( ( -48, y - 2, 0 ), ( 48, y + 2, 112 ), NODRAW, south=PORTAL )
+		entities.append( Volume( "doorway", name, ( -48, y - 16, 0 ), ( 48, y + 16, 112 ), DOORWAY ) )
 
 	# first room: crates and the first core behind them
 	world = Entity( "worldspawn" )
 	entities = []
 	Room( world, ( -256, -256, 0 ), ( 256, 256, 192 ), doorNorth=True )
+	entities.append( Volume( "room", "room", ( -256, -256, 0 ), ( 256, 256, 192 ), ROOM, location="Storage" ) )
 	entities.append( Entity( "info_player_start", "start", ( 0, -192, 8 ), angle=90 ) )
 	world.Box( ( -216, 40, 0 ), ( -152, 104, 64 ), METAL )
 	world.Box( ( -216, 112, 0 ), ( -168, 160, 48 ), METAL )
 	world.Box( ( -144, 56, 0 ), ( -104, 96, 40 ), METAL )
 	entities.append( Core( 1, ( -216, 208, 40 ) ) )
 	entities.append( Light( "start_light", ( 0, 0, 160 ), ( 420, 420, 260 ), "0.5 0.53 0.6" ) )
+	entities.append( Probe( "start_probe", ( -256, -256, 0 ), ( 256, 256, 192 ) ) )
 	world.Box( ( -32, -32, 184 ), ( 32, 32, 192 ), METAL, bottom=LAMP )
 
 	WritePrefab( "maps/relay", "start", world, entities )
@@ -329,8 +347,9 @@ def MakeMap():
 	world = Entity( "worldspawn" )
 	entities = []
 	Room( world, ( -384, 288, 0 ), ( 384, 928, 288 ), doorNorth=True, doorSouth=True )
-	Portal( world, 272 )
-	Portal( world, 944 )
+	Portal( world, entities, "from_start", 272 )
+	Portal( world, entities, "to_relay", 944 )
+	entities.append( Volume( "room", "room", ( -384, 288, 0 ), ( 384, 928, 288 ), ROOM, location="Generator hall" ) )
 	for i in range( 5 ):
 		world.Box( ( 256, 400 + i * 72, 0 ), ( 384, 472 + i * 72, 16 + i * 16 ), METAL )
 	entities.append( Core( 2, ( 320, 724, 116 ) ) )
@@ -358,8 +377,7 @@ def MakeMap():
 	entities.append( gate )
 	entities.append( Light( "gate_light", ( 0, 900, 136 ), ( 160, 160, 160 ), "1 0.1 0.05", noshadows=1 ) )
 
-	# a bit of light everywhere, so the shadows aren't black
-	entities.append( Light( "ambient", ( 0, 544, 144 ), ( 640, 1100, 420 ), "0.05 0.055 0.07", texture="lights/ambient" ) )
+	entities.append( Probe( "hall_probe", ( -384, 288, 0 ), ( 384, 928, 288 ) ) )
 
 	WritePrefab( "maps/relay", "hall", world, entities )
 
@@ -367,6 +385,7 @@ def MakeMap():
 	world = Entity( "worldspawn" )
 	entities = []
 	Room( world, ( -192, 960, 0 ), ( 192, 1344, 256 ), doorSouth=True )
+	entities.append( Volume( "room", "room", ( -192, 960, 0 ), ( 192, 1344, 256 ), ROOM, location="Relay" ) )
 	world.Box( ( -64, 1120, 0 ), ( 64, 1248, 16 ), METAL )
 	world.Box( ( -16, 1168, 16 ), ( 16, 1200, 160 ), METAL )
 	ring = Entity( "func_rotating", "ring", ( 0, 1184, 184 ), model="ring", speed=90 )
@@ -375,6 +394,7 @@ def MakeMap():
 	entities.append( ring )
 	entities.append( Light( "relay_dim", ( 0, 1040, 200 ), ( 300, 300, 260 ), "0.3 0.36 0.48" ) )
 	entities.append( Light( "relay_light", ( 0, 1100, 210 ), ( 420, 420, 320 ), "0.4 0.9 1", start_off=1 ) )
+	entities.append( Probe( "relay_probe", ( -192, 960, 0 ), ( 192, 1344, 256 ), probe_center="0 -96 0" ) )
 	finish = Entity( "trigger_once", "finish", ( 0, 1184, 48 ), call="PowerUp" )
 	finish.keys[ "model" ] = "finish"
 	finish.Box( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )

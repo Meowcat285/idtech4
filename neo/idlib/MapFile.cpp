@@ -1021,6 +1021,16 @@ void idMapEntity::RemovePrimitiveData() {
 
 /*
 ===============
+idMapEntity::HasGeometry
+===============
+*/
+bool idMapEntity::HasGeometry( void ) const {
+	const char *className = epairs.GetString( "classname" );
+	return idStr::Icmp( className, "room" ) != 0 && idStr::Icmp( className, "doorway" ) != 0;
+}
+
+/*
+===============
 idMapEntity::GetGeometryCRC
 ===============
 */
@@ -1883,6 +1893,9 @@ idMapFile::SetGeometryCRC
 void idMapFile::SetGeometryCRC( void ) {
 	CRC32_InitChecksum( geometryCRC );
 	for ( int i = 0; i < entities.Num(); i++ ) {
+		if ( !entities[i]->HasGeometry() ) {
+			continue;
+		}
 		const unsigned int entityCRC = entities[i]->GetGeometryCRC();
 		CRC32_UpdateChecksum( geometryCRC, &entityCRC, sizeof( entityCRC ) );
 	}

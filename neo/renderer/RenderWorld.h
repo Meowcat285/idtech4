@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __RENDERWORLD_H__
 #define __RENDERWORLD_H__
 
+#include "idlib/geometry/RoomMap.h"
 #include "idlib/geometry/Winding.h"
 #include "idlib/bv/Box.h"
 #include "idlib/bv/Frustum.h"
@@ -213,6 +214,19 @@ typedef struct renderLight_s {
 } renderLight_t;
 
 
+// A place where the surroundings are captured, for the light that comes from everywhere and for reflections. See
+// docs/Materials.md
+typedef struct renderProbe_s {
+	idVec3					origin;				// middle of the box
+	idMat3					axis;
+	idVec3					radius;				// half of the box's size. All 0 for every place that no other probe has
+	idVec3					center;				// where the surroundings are captured, relative to origin
+	float					fadeDistance;		// how far it still has an effect outside of the box
+	float					strength;
+	int						captureNum;			// another number captures the surroundings again
+} renderProbe_t;
+
+
 typedef struct renderView_s {
 	// player views will set this to a non-zero integer for model suppress / allow
 	// subviews (mirrors, cameras, etc) will always clear it to zero
@@ -235,15 +249,6 @@ typedef struct renderView_s {
 } renderView_t;
 
 
-// exitPortal_t is returned by idRenderWorld::GetPortal()
-typedef struct {
-	int					areas[2];		// areas connected by this portal
-	const idWinding	*	w;				// winding points have counter clockwise ordering seen from areas[0]
-	int					blockingBits;	// PS_BLOCK_VIEW, PS_BLOCK_AIR, etc
-	qhandle_t			portalHandle;
-} exitPortal_t;
-
-
 // guiPoint_t is returned by idRenderWorld::GuiTrace()
 typedef struct {
 	float				x, y;			// 0.0 to 1.0 range if trace hit a gui, otherwise -1
@@ -261,18 +266,6 @@ typedef struct modelTrace_s {
 	int						jointNumber;		// md5 joint nearest to the hit triangle
 } modelTrace_t;
 
-
-static const int NUM_PORTAL_ATTRIBUTES = 3;
-
-typedef enum {
-	PS_BLOCK_NONE = 0,
-
-	PS_BLOCK_VIEW = 1,
-	PS_BLOCK_LOCATION = 2,		// game map location strings often stop in hallways
-	PS_BLOCK_AIR = 4,			// windows between pressurized and unpresurized areas
-
-	PS_BLOCK_ALL = (1<<NUM_PORTAL_ATTRIBUTES)-1
-} portalConnection_t;
 
 
 class idRenderWorld {
@@ -297,6 +290,10 @@ public:
 	virtual	void			UpdateLightDef( qhandle_t lightHandle, const renderLight_t *rlight ) = 0;
 	virtual	void			FreeLightDef( qhandle_t lightHandle ) = 0;
 	virtual const renderLight_t *GetRenderLight( qhandle_t lightHandle ) const = 0;
+
+	virtual	qhandle_t		AddProbeDef( const renderProbe_t *rprobe ) = 0;
+	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe ) = 0;
+	virtual	void			FreeProbeDef( qhandle_t probeHandle ) = 0;
 
 	// Force the generation of all light / surface interactions at the start of a level
 	// If this isn't called, they will all be dynamically generated
@@ -334,43 +331,16 @@ public:
 	// It would also be acceptable to render a scene multiple times, for "rear view mirrors", etc
 	virtual void			RenderScene( const renderView_t *renderView ) = 0;
 
-	//-------------- Portal Area Information -----------------
+	//-------------- Rooms and doorways -----------------
 
-	// returns the number of portals
-	virtual int				NumPortals( void ) const = 0;
+	// where the rooms of the level are and how they are connected
+	virtual const idRoomMap &Rooms( void ) const = 0;
 
-	// returns 0 if no portal contacts the bounds
-	// This is used by the game to identify portals that are contained
-	// inside doors, so the connection between areas can be topologically
-	// terminated when the door shuts.
-	virtual	qhandle_t		FindPortal( const idBounds &b ) const = 0;
+	// doors close their doorway when they are shut, see doorwayBlock_t
+	virtual	void			SetDoorwayState( int doorway, int blockingBits ) = 0;
 
-	// doors explicitly close off portals when shut
-	// multiple bits can be set to block multiple things, ie: ( PS_VIEW | PS_LOCATION | PS_AIR )
-	virtual	void			SetPortalState( qhandle_t portal, int blockingBits ) = 0;
-	virtual int				GetPortalState( qhandle_t portal ) = 0;
-
-	// returns true only if a chain of portals without the given connection bits set
-	// exists between the two areas (a door doesn't separate them, etc)
-	virtual	bool			AreasAreConnected( int areaNum1, int areaNum2, portalConnection_t connection ) = 0;
-
-	// returns the number of portal areas in a map, so game code can build information
-	// tables for the different areas
-	virtual	int				NumAreas( void ) const = 0;
-
-	// Will return -1 if the point is not in an area, otherwise
-	// it will return 0 <= value < NumAreas()
-	virtual int				PointInArea( const idVec3 &point ) const = 0;
-
-	// fills the *areas array with the numbers of the areas the bounds cover
-	// returns the total number of areas the bounds cover
-	virtual int				BoundsInAreas( const idBounds &bounds, int *areas, int maxAreas ) const = 0;
-
-	// Used by the sound system to do area flowing
-	virtual	int				NumPortalsInArea( int areaNum ) = 0;
-
-	// returns one portal from an area
-	virtual exitPortal_t	GetPortal( int areaNum, int portalNum ) = 0;
+	// draws the outlines of a room and of the doorways that lead out of it, for debugging
+	virtual void			DebugRoom( int room, const idVec4 &color ) = 0;
 
 	//-------------- Tracing  -----------------
 
