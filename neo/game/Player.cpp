@@ -2540,6 +2540,7 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	}
 
 	damage = CalcDamagePoints( inflictor, attacker, damageDef, damageScale, location );
+	damage = gameLocal.scriptSystem.TakeDamage( this, damageDef, damage, inflictor, attacker );
 
 	// determine knockback
 	knockback = damageDef->knockback;

@@ -469,6 +469,7 @@ void Script_GenerateClasses( idStr &source ) {
 				"	void Spawn() {}\n"
 				"	void Main() {}\n"
 				"	void Think() {}\n"
+				"	int TakeDamage( idDeclDamage@ damage, int amount, idEntity@ inflictor, idEntity@ attacker ) { return amount; }\n"
 				"	void ClientMain() {}\n"
 				"	void ClientThink() {}\n";
 			GenerateEvents( &idClass::Type, source );

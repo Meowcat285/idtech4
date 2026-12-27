@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 #include "script/ScriptState.h"
 #include "script/ScriptSystem.h"
+#include "DeclDamage.h"
 #include "script/ScriptDecl.h"
 #include "script/ScriptThread.h"
 
@@ -126,6 +127,7 @@ idScriptClass::idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType, c
 	spawn = FindOwnFunction( type, "void Spawn()" );
 	main = FindOwnFunction( type, "void Main()" );
 	think = FindOwnFunction( type, "void Think()" );
+	takeDamage = FindOwnFunction( type, "int TakeDamage( idDeclDamage@, int, idEntity@, idEntity@ )" );
 	clientMain = FindOwnFunction( type, "void ClientMain()" );
 	clientThink = FindOwnFunction( type, "void ClientThink()" );
 
@@ -1223,6 +1225,32 @@ void idScriptSystem::ThinkEntity( idEntity *ent ) {
 		// don't print the same error in every frame
 		ent->BecomeInactive( TH_SCRIPT );
 	}
+}
+
+/*
+================
+idScriptSystem::TakeDamage
+
+If the function has an error, the damage stays as it was
+================
+*/
+int idScriptSystem::TakeDamage( idEntity *ent, const idDeclDamage *damageDef, int amount, idEntity *inflictor, idEntity *attacker ) {
+	const idScriptClass *scriptClass = ent->scriptClass;
+
+	// the server decides about damage
+	if ( !scriptClass || !scriptClass->takeDamage || gameLocal.isClient ) {
+		return amount;
+	}
+
+	idScriptCall call( scriptClass->takeDamage, ent->scriptInstance );
+	call.context->SetArgObject( 0, damageDef->GetInstance() );
+	call.context->SetArgDWord( 1, amount );
+	call.context->SetArgObject( 2, inflictor && inflictor != gameLocal.world ? GetInstance( inflictor ) : NULL );
+	call.context->SetArgObject( 3, attacker && attacker != gameLocal.world ? GetInstance( attacker ) : NULL );
+	if ( Execute( call.context ) != asEXECUTION_FINISHED ) {
+		return amount;
+	}
+	return Max( 0, static_cast<int>( call.context->GetReturnDWord() ) );
 }
 
 /*
