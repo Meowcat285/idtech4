@@ -79,8 +79,8 @@ Only for those that can be drawn in any order
 */
 void RB_SortDrawCalls( size_t first ) {
 	std::stable_sort( rb->drawCalls.begin() + first, rb->drawCalls.end(), []( const drawCall_t &a, const drawCall_t &b ) {
-		return std::make_tuple( a.shader, a.stateBits, a.polygonOffset, a.images.Get(), a.geometry.isStatic, a.geometry.firstVertex, a.geometry.firstIndex )
-				< std::make_tuple( b.shader, b.stateBits, b.polygonOffset, b.images.Get(), b.geometry.isStatic, b.geometry.firstVertex, b.geometry.firstIndex );
+		return std::make_tuple( a.shader, a.stateBits, a.polygonOffset, a.images.Get(), a.material.Get(), a.geometry.isStatic, a.geometry.firstVertex, a.geometry.firstIndex )
+				< std::make_tuple( b.shader, b.stateBits, b.polygonOffset, b.images.Get(), b.material.Get(), b.geometry.isStatic, b.geometry.firstVertex, b.geometry.firstIndex );
 	} );
 }
 
@@ -200,6 +200,8 @@ drawGeometry_t RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoord
 
 ===============================================================================
 */
+
+static void RB_DrawTranslucentLights( const drawSurf_t *surf );
 
 /*
 ================
@@ -356,6 +358,15 @@ bool RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, drawParm
 	if ( material->Coverage() != MC_PERFORATED ) {
 		return false;
 	}
+	if ( material->GetModel() != NULL ) {
+		drawCall_t modelDraw = draw;
+		if ( !RB_SetMaterial( surf, shader == SHADER_SHADOW_TEST ? MODEL_SHADOW : MODEL_DEPTH, modelDraw ) ) {
+			return false;
+		}
+		RB_SetMaterialParms( surf, parms );
+		RB_AddDrawCall( modelDraw, parms );
+		return true;
+	}
 	for ( int stage = 0; stage < material->GetNumStages(); stage++ ) {
 		const shaderStage_t *pStage = material->GetStage( stage );
 		if ( !pStage->hasAlphaTest || regs[pStage->conditionRegister] == 0 ) {
@@ -426,6 +437,7 @@ static void RB_DrawSurfaceDepth( const drawSurf_t *surf, drawCall_t &draw ) {
 		memcpy( parms.clipPlane, plane.ToFloatPtr(), sizeof( parms.clipPlane ) );
 	}
 
+	draw.cull = RB_CullMode( shader->GetModel() != NULL ? shader->GetCullType() : CT_FRONT_SIDED );
 	draw.stateBits = GLS_DEPTHFUNC_LESS;
 	if ( shader->GetSort() == SS_SUBVIEW ) {
 		// what is seen through it has already been drawn
@@ -460,7 +472,6 @@ static void RB_FillDepthBuffer( const viewDef_t *viewDef ) {
 	draw.viewport = RB_ViewViewport();
 	draw.scissor = RB_ViewScissor( viewDef->scissor );
 	draw.depthTest = true;
-	draw.cull = RB_CullMode( CT_FRONT_SIDED );
 
 	size_t first = rb->drawCalls.size();
 	for ( int i = 0; i < viewDef->numDrawSurfs; i++ ) {
@@ -544,6 +555,45 @@ static bool RB_SetSoftParticle( const drawSurf_t *surf, const shaderStage_t *sta
 
 /*
 ================
+RB_DrawModelSurface
+
+Everything but lights, for a material with a model
+================
+*/
+static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawParms_t &parms ) {
+	const idMaterial *		shader = surf->material;
+	const shaderStage_t *	stage = shader->GetStage( 0 );
+
+	if ( surf->shaderRegisters[stage->conditionRegister] == 0 ) {
+		return;
+	}
+	draw.stateBits = stage->drawStateBits;
+	if ( !draw.depthTest && shader->Coverage() != MC_TRANSLUCENT ) {
+		// menus don't draw the depth before, so this has to hide what is behind it
+		draw.stateBits = shader->Coverage() == MC_PERFORATED ? GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA : 0;
+	}
+	draw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
+	draw.geometry = RB_AddGeometry( surf->geo, NULL );
+
+	if ( RB_SetMaterial( surf, MODEL_GLOW, draw ) ) {
+		RB_SetMaterialParms( surf, parms );
+	} else {
+		// something that nobody can miss
+		backendImage_t *image = RB_FindImage( globalImages->defaultImage );
+		if ( image == NULL ) {
+			return;
+		}
+		draw.shader = SHADER_IMAGE;
+		draw.images = RB_GetImageBindings( *image );
+	}
+	RB_AddDrawCall( draw, parms );
+	if ( draw.depthTest && shader->Coverage() == MC_TRANSLUCENT && shader->GetModel()->isLit ) {
+		RB_DrawTranslucentLights( surf );
+	}
+}
+
+/*
+================
 RB_DrawSurface
 
 The stages of its material that don't need lights
@@ -573,6 +623,10 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 	drawParms_t parms;
 	RB_InitParms( parms );
 	RB_SetSpace( surf->space, parms.mvp, draw.viewport, ( surf->dsFlags & DSF_SOFT_PARTICLE ) == 0 );
+	if ( shader->GetModel() != NULL ) {
+		RB_DrawModelSurface( surf, draw, parms );
+		return;
+	}
 
 	for ( int stage = 0; stage < shader->GetNumStages(); stage++ ) {
 		const shaderStage_t *pStage = shader->GetStage( stage );
@@ -689,13 +743,104 @@ static drawCall_t lightDraw;
 static idImage *lightImages[MAX_SHADER_IMAGES];		// that lightDraw has
 static shadowViews_t lightShadows;
 
+// Lights on transparent surfaces whose material has a model. They are drawn after the surface itself, because
+// that makes what is behind it darker
+struct translucentLight_t {
+	const viewLight_t *		vLight;
+	const drawSurf_t *		surf;
+	shadowViews_t			shadows;
+};
+typedef std::tuple<const viewEntity_t *, const idMaterial *, const void *> translucentKey_t;
+static std::map<translucentKey_t, std::vector<translucentLight_t>> translucentLights;
+
+/*
+================
+RB_AddInteraction
+================
+*/
+static void RB_AddInteraction( const drawSurf_t *surf, const interactionParms_t &parms ) {
+	const idMaterial *shader = surf->material;
+	lightDraw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
+	lightDraw.geometry = RB_AddGeometry( surf->geo, NULL );
+	lightDraw.toScene = rb->drawingScene;
+	lightDraw.parms = (int)rb->interactionParms.size();
+	rb->interactionParms.push_back( parms );
+	rb->drawCalls.push_back( lightDraw );
+}
+
+/*
+================
+RB_SetInteractionSpace
+================
+*/
+static void RB_SetInteractionSpace( const drawSurf_t *surf, interactionParms_t &parms ) {
+	for ( int i = 0; i < 3; i++ ) {
+		for ( int j = 0; j < 4; j++ ) {
+			parms.modelMatrix[i][j] = surf->space->modelMatrix[j * 4 + i];
+		}
+	}
+	parms.globalLightOrigin.ToVec3() = backEnd.vLight->globalLightOrigin;
+	parms.firstShadowView = lightShadows.first;
+	parms.numShadowViews = lightShadows.num;
+}
+
+/*
+================
+RB_DrawModelInteraction
+
+For materials with a model. Their shaders calculate the light in the world's space
+================
+*/
+static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
+	const drawSurf_t *surf = din->surf;
+	backendImage_t *images[2] = { RB_FindImage( din->lightFalloffImage ), RB_FindImage( din->lightImage ) };
+	if ( images[0] == NULL || images[0]->isCube || images[1] == NULL || images[1]->isCube || !RB_SetMaterial( surf, MODEL_LIGHT, lightDraw ) ) {
+		return;
+	}
+	lightDraw.images = RB_GetImageSet( images, 2, 3 );
+	lightDraw.cull = RB_CullMode( surf->material->GetCullType() );
+
+	drawParms_t material;
+	RB_InitParms( material );
+	RB_SetMaterialParms( surf, material );
+
+	interactionParms_t parms;
+	memset( (void *)&parms, 0, sizeof( parms ) );
+	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
+	RB_SetInteractionSpace( surf, parms );
+	memcpy( (void *)&parms.viewOrigin, material.viewOrigin, sizeof( parms.viewOrigin ) );
+	for ( int i = 0; i < 4; i++ ) {
+		parms.lightProjection[i] = din->lightProjection[i];
+		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
+		parms.diffuseMatrix[1][i] = material.texMatrixT[i];
+	}
+	parms.diffuseColor = din->diffuseColor;
+	if ( din->ambientLight ) {
+		for ( int i = 0; i < 3; i++ ) {
+			parms.ambientDirection[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
+		}
+		parms.ambientDirection[3] = 1.0f;
+	}
+	parms.vertexColor = material.vertexColor;
+	RB_AddInteraction( surf, parms );
+}
+
 /*
 ================
 RB_DrawInteraction
 ================
 */
 static void RB_DrawInteraction( const drawInteraction_t *din ) {
+	if ( din->surf->material->GetModel() != NULL ) {
+		RB_DrawModelInteraction( din );
+		lightImages[0] = NULL;			// lightDraw has others now
+		return;
+	}
 	idImage * const images[MAX_SHADER_IMAGES] = { din->bumpImage, din->diffuseImage, din->specularImage, din->lightFalloffImage, din->lightImage };
+	lightDraw.shader = SHADER_INTERACTION;
+	lightDraw.model = -1;
+	lightDraw.material = nullptr;
+	lightDraw.cull = RB_CullMode( CT_FRONT_SIDED );
 	// surfaces that follow each other often have the same material
 	if ( !lightDraw.images || memcmp( images, lightImages, sizeof( images ) ) != 0 ) {
 		backendImage_t *used[MAX_SHADER_IMAGES];
@@ -735,23 +880,9 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 						: din->vertexColor == SVC_MODULATE ? VERTEXCOLOR_MODULATE : VERTEXCOLOR_INVERSE_MODULATE;
 
 	if ( lightShadows.num > 0 ) {
-		for ( int i = 0; i < 3; i++ ) {
-			for ( int j = 0; j < 4; j++ ) {
-				parms.modelMatrix[i][j] = din->surf->space->modelMatrix[j * 4 + i];
-			}
-		}
-		parms.globalLightOrigin.ToVec3() = backEnd.vLight->globalLightOrigin;
-		parms.firstShadowView = lightShadows.first;
-		parms.numShadowViews = lightShadows.num;
+		RB_SetInteractionSpace( din->surf, parms );
 	}
-
-	const idMaterial *shader = din->surf->material;
-	lightDraw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
-	lightDraw.geometry = RB_AddGeometry( din->surf->geo, NULL );
-	lightDraw.toScene = rb->drawingScene;
-	lightDraw.parms = (int)rb->interactionParms.size();
-	rb->interactionParms.push_back( parms );
-	rb->drawCalls.push_back( lightDraw );
+	RB_AddInteraction( din->surf, parms );
 }
 
 /*
@@ -763,10 +894,40 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const sh
 	lightShadows = shadows;
 	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
-		if ( surf->geo != NULL && surf->geo->numIndexes ) {
-			RB_CreateSingleDrawInteractions( surf, RB_DrawInteraction );
+		if ( surf->geo == NULL || !surf->geo->numIndexes ) {
+			continue;
 		}
+		if ( surf->material->GetModel() != NULL && surf->material->Coverage() == MC_TRANSLUCENT ) {
+			translucentLights[translucentKey_t( surf->space, surf->material, surf->geo->ambientCache )].push_back( { backEnd.vLight, surf, shadows } );
+			continue;
+		}
+		RB_CreateSingleDrawInteractions( surf, RB_DrawInteraction );
 	}
+}
+
+/*
+================
+RB_DrawTranslucentLights
+
+All lights that shine on this surface
+================
+*/
+static void RB_DrawTranslucentLights( const drawSurf_t *surf ) {
+	const auto found = translucentLights.find( translucentKey_t( surf->space, surf->material, surf->geo->ambientCache ) );
+	if ( found == translucentLights.end() ) {
+		return;
+	}
+	lightDraw = drawCall_t();
+	lightDraw.viewport = RB_ViewViewport();
+	lightDraw.depthTest = true;
+	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_LESS;
+	for ( const translucentLight_t &light : found->second ) {
+		lightDraw.scissor = RB_ViewScissor( light.vLight->scissorRect );
+		backEnd.vLight = const_cast<viewLight_t *>( light.vLight );
+		lightShadows = light.shadows;
+		RB_CreateSingleDrawInteractions( light.surf, RB_DrawInteraction );
+	}
+	lightDraw = drawCall_t();
 }
 
 /*
@@ -781,7 +942,7 @@ static void RB_DrawLights( const viewDef_t *viewDef ) {
 	lightDraw.shader = SHADER_INTERACTION;
 	lightDraw.viewport = RB_ViewViewport();
 	lightDraw.depthTest = true;
-	lightDraw.cull = RB_CullMode( CT_FRONT_SIDED );
+	translucentLights.clear();
 
 	for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
 		if ( vLight->lightShader->IsFogLight() || vLight->lightShader->IsBlendLight() ) {
@@ -1005,6 +1166,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		RB_DrawFogAndBlendLights( viewDef );
 	}
 	RB_DrawSurfaces( viewDef, numDrawn );
+	translucentLights.clear();
 	if ( viewDef->viewEntitys && !viewDef->isSubview ) {
 		RB_ToneMap();
 		rb->drawingScene = false;

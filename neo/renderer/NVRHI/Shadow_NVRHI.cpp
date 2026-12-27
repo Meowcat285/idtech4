@@ -589,6 +589,10 @@ static void RB_DrawShadowMap( const shadowMap_t &map ) {
 		if ( caster.surf->geo->ambientCache == NULL ) {
 			continue;
 		}
+		const idMaterial *material = caster.surf->material;
+		if ( material->GetModel() != NULL && caster.surf->shaderRegisters[material->GetStage( 0 )->conditionRegister] == 0 ) {
+			continue;
+		}
 		drawParms_t parms;
 		RB_InitParms( parms );
 		memcpy( parms.mvp, caster.mvp, sizeof( parms.mvp ) );

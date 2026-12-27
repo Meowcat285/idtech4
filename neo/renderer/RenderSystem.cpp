@@ -514,6 +514,10 @@ void idRenderSystemLocal::BeginFrame( int windowWidth, int windowHeight ) {
 
 	guiModel->Clear();
 
+	if ( r_autoReloadShaders.GetBool() ) {
+		renderBackend.ReloadChangedShaders();
+	}
+
 	// for the larger-than-window tiled rendering screenshots
 	if ( tiledViewport[0] ) {
 		windowWidth = tiledViewport[0];

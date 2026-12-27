@@ -40,6 +40,44 @@ typedef ISlangBlob *( *createBlob_t )( const void *data, size_t size );
 
 static createBlob_t createBlob = NULL;
 
+// The functions that tell what is in a shader. slang.h would call them directly, which needs a program that is
+// linked with the library
+#define SLANG_FUNCTIONS( function )								\
+	function( spReflection_GetParameterCount )					\
+	function( spReflection_GetParameterByIndex )				\
+	function( spReflectionVariableLayout_GetVariable )			\
+	function( spReflectionVariableLayout_GetTypeLayout )		\
+	function( spReflectionVariableLayout_GetOffset )			\
+	function( spReflectionVariable_GetName )					\
+	function( spReflectionVariable_GetType )					\
+	function( spReflectionVariable_FindUserAttributeByName )	\
+	function( spReflectionTypeLayout_GetElementVarLayout )		\
+	function( spReflectionTypeLayout_GetType )					\
+	function( spReflectionTypeLayout_getKind )					\
+	function( spReflectionTypeLayout_GetSize )					\
+	function( spReflectionTypeLayout_GetFieldCount )			\
+	function( spReflectionTypeLayout_GetFieldByIndex )			\
+	function( spReflectionType_FindUserAttributeByName )		\
+	function( spReflectionType_GetScalarType )					\
+	function( spReflectionType_GetResourceShape )				\
+	function( spReflectionType_GetElementCount )				\
+	function( spReflectionUserAttribute_GetArgumentValueFloat )	\
+	function( spReflectionUserAttribute_GetArgumentValueString )
+
+static struct {
+#define DECLARE_FUNCTION( name ) decltype( &::name ) name;
+	SLANG_FUNCTIONS( DECLARE_FUNCTION )
+#undef DECLARE_FUNCTION
+	// a method of slang::VariableReflection, and there is no C function that also works for vectors
+	SlangResult ( *getDefaultValueBlob )( SlangReflectionVariable *variable, ISlangBlob **blob );
+} reflection;
+
+#if defined( _MSC_VER )
+static const char *getDefaultValueBlobName = "?getDefaultValueBlob@VariableReflection@slang@@QEAAHPEAPEAUISlangBlob@@@Z";
+#else
+static const char *getDefaultValueBlobName = "_ZN5slang18VariableReflection19getDefaultValueBlobEPP10ISlangBlob";
+#endif
+
 #if defined( _WIN32 )
 static const char *slangLibraries[] = { "slang-compiler.dll" };
 #elif defined( __APPLE__ )
@@ -76,6 +114,10 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 	static std::string libraryDirectory;
 
 	d3d12 = useD3D12;
+	ForgetFiles();
+	if ( global != nullptr ) {
+		return true;
+	}
 
 	const std::string directory = SDL_GetBasePath() != NULL ? SDL_GetBasePath() : "";
 	for ( const char *name : slangLibraries ) {
@@ -85,6 +127,22 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 		if ( SDL_SharedObject *library = SDL_LoadObject( ( directory + name ).c_str() ) ) {
 			createGlobalSession = (createGlobalSession_t)SDL_LoadFunction( library, "slang_createGlobalSession2" );
 			createBlob = (createBlob_t)SDL_LoadFunction( library, "slang_createBlob" );
+			const char *missing = NULL;
+#define LOAD_FUNCTION( name )																	\
+			reflection.name = (decltype( reflection.name ))SDL_LoadFunction( library, #name );	\
+			if ( reflection.name == NULL ) {													\
+				missing = #name;																\
+			}
+			SLANG_FUNCTIONS( LOAD_FUNCTION )
+#undef LOAD_FUNCTION
+			reflection.getDefaultValueBlob = (decltype( reflection.getDefaultValueBlob ))SDL_LoadFunction( library, getDefaultValueBlobName );
+			if ( reflection.getDefaultValueBlob == NULL ) {
+				missing = "getDefaultValueBlob";
+			}
+			if ( missing != NULL ) {
+				createGlobalSession = NULL;
+				return SetError( error, directory + name + " is another version than the engine needs. It has no " + missing, NULL );
+			}
 			const std::string path = directory + name;
 			libraryDirectory = path.substr( 0, path.find_last_of( "/\\" ) );
 		}
@@ -130,7 +188,11 @@ public:
 
 	SLANG_NO_THROW SlangResult SLANG_MCALL loadFile( const char *path, ISlangBlob **blob ) override {
 		void *file = NULL;
-		const int length = fileSystem->ReadFile( path, &file );
+		ID_TIME_T time = 0;
+		const int length = fileSystem->ReadFile( path, &file, &time );
+		if ( files != NULL ) {
+			( *files )[path] = file != NULL ? std::make_pair( (long long)time, length ) : std::make_pair( 0LL, -1 );
+		}
 		if ( file == NULL ) {
 			return SLANG_E_NOT_FOUND;
 		}
@@ -139,16 +201,45 @@ public:
 		return *blob != NULL ? SLANG_OK : SLANG_FAIL;
 	}
 
+	shaderFileTimes_t *		files = NULL;		// where to remember what is read
 };
 
 static idShaderFiles shaderFiles;
 
 /*
 ================
-idShaderCompiler::StartSession
+idShaderCompiler::ForgetFiles
 ================
 */
-bool idShaderCompiler::StartSession( std::string &error ) {
+void idShaderCompiler::ForgetFiles() {
+	session = nullptr;
+	compiledModules.clear();
+	files.clear();
+}
+
+/*
+================
+idShaderCompiler::HaveChanged
+================
+*/
+bool idShaderCompiler::HaveChanged( const shaderFileTimes_t &files ) {
+	for ( const auto &file : files ) {
+		ID_TIME_T time = 0;
+		const int length = fileSystem->ReadFile( file.first.c_str(), NULL, &time );
+		// Some editors delete a file before they write it again
+		if ( length > 0 && ( length != file.second.second || (long long)time != file.second.first ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idShaderCompiler::CreateSession
+================
+*/
+bool idShaderCompiler::CreateSession( ComPtr<slang::ISession> &newSession, std::string &error ) {
 	slang::TargetDesc target;
 	target.format = d3d12 ? SLANG_DXIL : SLANG_SPIRV;
 	target.profile = global->findProfile( d3d12 ? "sm_6_2" : "spirv_1_5" );
@@ -171,7 +262,7 @@ bool idShaderCompiler::StartSession( std::string &error ) {
 	// how the engine and RBDOOM-3-BFG store matrices
 	desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
 
-	if ( SLANG_FAILED( global->createSession( desc, session.writeRef() ) ) ) {
+	if ( SLANG_FAILED( global->createSession( desc, newSession.writeRef() ) ) ) {
 		return SetError( error, "The shader compiler doesn't support this graphics system", NULL );
 	}
 	return true;
@@ -179,25 +270,17 @@ bool idShaderCompiler::StartSession( std::string &error ) {
 
 /*
 ================
-idShaderCompiler::Compile
+idShaderCompiler::GetCode
 ================
 */
-bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, std::vector<uint8_t> &code, std::string &error ) {
-	const std::string				fileName = std::string( "shaders/" ) + moduleName + ".slang";
+bool idShaderCompiler::GetCode( slang::ISession *session, slang::IModule *module, const char *entryPoint, const std::string &fileName,
+								std::vector<uint8_t> &code, std::string &error ) {
 	ComPtr<slang::IBlob>			diagnostics;
 	ComPtr<slang::IEntryPoint>		entry;
 	ComPtr<slang::IComponentType>	composite;
 	ComPtr<slang::IComponentType>	program;
 	ComPtr<slang::IBlob>			blob;
 
-	if ( !session && !StartSession( error ) ) {
-		return false;
-	}
-
-	slang::IModule *module = session->loadModule( moduleName, diagnostics.writeRef() );
-	if ( module == NULL ) {
-		return SetError( error, "Can't compile " + fileName, diagnostics );
-	}
 	if ( SLANG_FAILED( module->findEntryPointByName( entryPoint, entry.writeRef() ) ) ) {
 		return SetError( error, fileName + " has no shader with the name " + entryPoint, NULL );
 	}
@@ -209,5 +292,284 @@ bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, 
 	}
 	const uint8_t *bytes = (const uint8_t *)blob->getBufferPointer();
 	code.assign( bytes, bytes + blob->getBufferSize() );
+	return true;
+}
+
+/*
+================
+idShaderCompiler::Compile
+================
+*/
+bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, std::vector<uint8_t> &code, std::string &error ) {
+	const std::string		fileName = std::string( "shaders/" ) + moduleName + ".slang";
+	ComPtr<slang::IBlob>	diagnostics;
+
+	if ( !session && !CreateSession( session, error ) ) {
+		return false;
+	}
+	shaderFiles.files = &files;
+	slang::IModule *module = session->loadModule( moduleName, diagnostics.writeRef() );
+	shaderFiles.files = NULL;
+	return module != NULL ? GetCode( session, module, entryPoint, fileName, code, error )
+							: SetError( error, "Can't compile " + fileName, diagnostics );
+}
+
+/*
+===============================================================================
+
+	Material models
+
+===============================================================================
+*/
+
+/*
+================
+idShaderCompiler::CompileEngineModules
+
+Every model gets a session of its own, because those never read a file again. This keeps them from compiling the
+engine's modules each time
+================
+*/
+bool idShaderCompiler::CompileEngineModules( std::string &error ) {
+	// in this order, because each one can import those before it
+	static const char *names[] = { "common", "shadow", "material", "materialpass" };
+
+	if ( !compiledModules.empty() ) {
+		return true;
+	}
+	if ( !session && !CreateSession( session, error ) ) {
+		return false;
+	}
+	for ( const char *name : names ) {
+		ComPtr<slang::IBlob> diagnostics;
+		shaderFiles.files = &files;
+		slang::IModule *module = session->loadModule( name, diagnostics.writeRef() );
+		shaderFiles.files = NULL;
+		if ( module == NULL || SLANG_FAILED( module->serialize( compiledModules[name].writeRef() ) ) ) {
+			compiledModules.clear();
+			return SetError( error, std::string( "Can't compile shaders/" ) + name + ".slang", diagnostics );
+		}
+	}
+	return true;
+}
+
+/*
+================
+idShaderCompiler::GetPassName
+================
+*/
+const char *idShaderCompiler::GetPassName( modelPass_t pass ) {
+	static const char *names[NUM_MODEL_PASSES] = { "MaterialDepthPixel", "MaterialShadowPixel", "MaterialGlowPixel", "MaterialLightPixel" };
+
+	return names[pass];
+}
+
+/*
+================
+idShaderCompiler::CompileModel
+================
+*/
+bool idShaderCompiler::CompileModel( const shaderModel_t &model, modelPass_t pass, std::vector<uint8_t> &code, std::string &error ) {
+	return GetCode( model.session, model.module, GetPassName( pass ), "shaders/materials/" + model.name + ".slang", code, error );
+}
+
+/*
+================
+idShaderCompiler::ReadModel
+================
+*/
+bool idShaderCompiler::ReadModel( const char *name, shaderModel_t &model, std::string &error ) {
+	const std::string		fileName = std::string( "shaders/materials/" ) + name + ".slang";
+	ComPtr<slang::IBlob>	diagnostics;
+
+	model = shaderModel_t();
+	model.name = name;
+	model.d3d12 = d3d12;
+
+	// the name also gets into the source below
+	if ( !name[0] || model.name.find_first_not_of( "abcdefghijklmnopqrstuvwxyz0123456789_/" ) != std::string::npos ) {
+		return SetError( error, "'" + model.name + "' can't be the name of a material model", NULL );
+	}
+	if ( !CompileEngineModules( error ) || !CreateSession( model.session, error ) ) {
+		return false;
+	}
+	for ( const auto &module : compiledModules ) {
+		if ( model.session->loadModuleFromIRBlob( module.first.c_str(), ( "shaders/" + module.first + ".slang" ).c_str(), module.second, diagnostics.writeRef() ) == NULL ) {
+			return SetError( error, "Can't use the compiled shaders/" + module.first + ".slang", diagnostics );
+		}
+		model.engineModules.push_back( module.second );
+	}
+
+	// separate from the source below, so that a missing file or a mistake in it is reported as such
+	shaderFiles.files = &model.files;
+	slang::IModule *own = model.session->loadModule( ( "materials/" + model.name ).c_str(), diagnostics.writeRef() );
+	shaderFiles.files = NULL;
+	if ( own == NULL ) {
+		const auto file = model.files.find( fileName );
+		if ( file == model.files.end() || file->second.second < 0 ) {
+			return SetError( error, "There is no " + fileName, NULL );
+		}
+		return SetError( error, "Can't compile " + fileName, diagnostics );
+	}
+
+	// what the engine puts around every model
+	const std::string source = "import materialpass;\nimport \"materials/" + model.name + "\";\n"
+		"[[vk::binding( 0, 2 )]]\n"
+		"ParameterBlock<materialParms_t<Model>> material : register( space2 );\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialDepthPixel( interpolated_t input ) : SV_Target { return DepthPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"void MaterialShadowPixel( interpolated_t input ) { ShadowPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialGlowPixel( interpolated_t input ) : SV_Target { return GlowPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialLightPixel( interpolated_t input ) : SV_Target { return LightPixel( material, input ); }\n";
+	model.module = model.session->loadModuleFromSourceString( "generated", "generated.slang", source.c_str(), diagnostics.writeRef() );
+	if ( model.module == NULL ) {
+		return SetError( error, fileName + " needs a public struct Model : IMaterialModel", diagnostics );
+	}
+	slang::ProgramLayout *layout = model.module->getLayout( 0, diagnostics.writeRef() );
+	if ( layout == NULL ) {
+		return SetError( error, "Can't read the fields of " + fileName, diagnostics );
+	}
+	std::string problem;
+	if ( !ReadFields( layout, model, problem ) ) {
+		return SetError( error, fileName + ": " + problem, NULL );
+	}
+	return true;
+}
+
+/*
+================
+StringArgument
+================
+*/
+static std::string StringArgument( SlangReflectionUserAttribute *attribute ) {
+	size_t length = 0;
+	const char *text = reflection.spReflectionUserAttribute_GetArgumentValueString( attribute, 0, &length );
+	std::string result = text != NULL ? std::string( text, length ) : "";
+	// the compiler keeps the quotes of the source
+	if ( result.size() >= 2 && result.front() == '"' ) {
+		result = result.substr( 1, result.size() - 2 );
+	}
+	return result;
+}
+
+/*
+================
+idShaderCompiler::ReadFields
+================
+*/
+bool idShaderCompiler::ReadFields( slang::ProgramLayout *layout, shaderModel_t &model, std::string &error ) {
+	SlangReflection *program = (SlangReflection *)layout;
+	SlangReflectionVariableLayout *element = NULL;
+	for ( unsigned int i = 0; i < reflection.spReflection_GetParameterCount( program ); i++ ) {
+		SlangReflectionVariableLayout *parameter = (SlangReflectionVariableLayout *)reflection.spReflection_GetParameterByIndex( program, i );
+		if ( strcmp( reflection.spReflectionVariable_GetName( reflection.spReflectionVariableLayout_GetVariable( parameter ) ), "material" ) == 0 ) {
+			element = reflection.spReflectionTypeLayout_GetElementVarLayout( reflection.spReflectionVariableLayout_GetTypeLayout( parameter ) );
+		}
+	}
+	if ( element == NULL ) {
+		return SetError( error, "the settings can't be found", NULL );
+	}
+
+	SlangReflectionTypeLayout *		parms = reflection.spReflectionVariableLayout_GetTypeLayout( element );
+	SlangReflectionVariableLayout *	own = reflection.spReflectionTypeLayout_GetFieldByIndex( parms, 0 );
+	SlangReflectionVariableLayout *	sampler = reflection.spReflectionTypeLayout_GetFieldByIndex( parms, 1 );
+	SlangReflectionTypeLayout *		type = reflection.spReflectionVariableLayout_GetTypeLayout( own );
+	const auto GetOffset = reflection.spReflectionVariableLayout_GetOffset;
+	// DirectX counts textures and samplers separately, Vulkan counts everything together
+	const SlangParameterCategory textureSlots = d3d12 ? SLANG_PARAMETER_CATEGORY_SHADER_RESOURCE : SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT;
+	const SlangParameterCategory samplerSlots = d3d12 ? SLANG_PARAMETER_CATEGORY_SAMPLER_STATE : SLANG_PARAMETER_CATEGORY_DESCRIPTOR_TABLE_SLOT;
+
+	model.isLit = reflection.spReflectionType_FindUserAttributeByName( reflection.spReflectionTypeLayout_GetType( type ), "Unlit" ) == NULL;
+	model.constantBytes = (int)( ( reflection.spReflectionTypeLayout_GetSize( parms, SLANG_PARAMETER_CATEGORY_UNIFORM ) + 15 ) & ~(size_t)15 );
+	model.samplerSlot = (int)( GetOffset( element, samplerSlots ) + GetOffset( sampler, samplerSlots ) );
+
+	for ( unsigned int i = 0; i < reflection.spReflectionTypeLayout_GetFieldCount( type ); i++ ) {
+		SlangReflectionVariableLayout *	fieldLayout = reflection.spReflectionTypeLayout_GetFieldByIndex( type, i );
+		SlangReflectionVariable *		variable = reflection.spReflectionVariableLayout_GetVariable( fieldLayout );
+		SlangReflectionType *			fieldType = reflection.spReflectionVariable_GetType( variable );
+		const auto FindAttribute = [&]( const char *name ) {
+			return reflection.spReflectionVariable_FindUserAttributeByName( variable, global, name );
+		};
+		shaderField_t					field;
+
+		field.name = reflection.spReflectionVariable_GetName( variable );
+		if ( SlangReflectionUserAttribute *help = FindAttribute( "Help" ) ) {
+			field.help = StringArgument( help );
+		}
+		if ( SlangReflectionUserAttribute *range = FindAttribute( "Range" ) ) {
+			reflection.spReflectionUserAttribute_GetArgumentValueFloat( range, 0, &field.minimum );
+			reflection.spReflectionUserAttribute_GetArgumentValueFloat( range, 1, &field.maximum );
+		}
+
+		const SlangTypeKind kind = reflection.spReflectionTypeLayout_getKind( reflection.spReflectionVariableLayout_GetTypeLayout( fieldLayout ) );
+		if ( kind == SLANG_TYPE_KIND_RESOURCE ) {
+			if ( reflection.spReflectionType_GetResourceShape( fieldType ) != SLANG_TEXTURE_2D ) {
+				return SetError( error, field.name + " has to be a Texture2D", NULL );
+			}
+			static const struct { const char *name; shaderImageType_t type; const char *defaultImage; } imageTypes[] = {
+				{ "ColorImage", SHADERIMAGE_COLOR, "_white" },
+				{ "NormalImage", SHADERIMAGE_NORMAL, "_flat" },
+				{ "DataImage", SHADERIMAGE_DATA, "_white" },
+			};
+			SlangReflectionUserAttribute *image = NULL;
+			for ( const auto &imageType : imageTypes ) {
+				image = FindAttribute( imageType.name );
+				if ( image != NULL ) {
+					field.imageType = imageType.type;
+					field.defaultImage = StringArgument( image );
+					if ( field.defaultImage.empty() ) {
+						field.defaultImage = imageType.defaultImage;
+					}
+					break;
+				}
+			}
+			if ( image == NULL ) {
+				return SetError( error, field.name + " needs [ColorImage], [NormalImage] or [DataImage]", NULL );
+			}
+			field.type = SHADERFIELD_IMAGE;
+			field.slot = (int)( GetOffset( element, textureSlots ) + GetOffset( own, textureSlots ) + GetOffset( fieldLayout, textureSlots ) );
+			model.fields.push_back( field );
+			continue;
+		}
+		if ( kind != SLANG_TYPE_KIND_SCALAR && kind != SLANG_TYPE_KIND_VECTOR ) {
+			return SetError( error, field.name + " has a type that settings can't have. Use float, float2, float3, float4, int, bool or Texture2D", NULL );
+		}
+
+		field.count = kind == SLANG_TYPE_KIND_VECTOR ? (int)reflection.spReflectionType_GetElementCount( fieldType ) : 1;
+		field.slot = (int)( GetOffset( own, SLANG_PARAMETER_CATEGORY_UNIFORM ) + GetOffset( fieldLayout, SLANG_PARAMETER_CATEGORY_UNIFORM ) );
+		field.isColor = FindAttribute( "Color" ) != NULL;
+		const SlangScalarType scalar = reflection.spReflectionType_GetScalarType( fieldType );
+		if ( scalar == SLANG_SCALAR_TYPE_FLOAT32 ) {
+			field.type = SHADERFIELD_FLOAT;
+		} else if ( scalar == SLANG_SCALAR_TYPE_INT32 && field.count == 1 ) {
+			field.type = SHADERFIELD_INT;
+		} else if ( scalar == SLANG_SCALAR_TYPE_BOOL && field.count == 1 ) {
+			field.type = SHADERFIELD_BOOL;
+		} else {
+			return SetError( error, field.name + " has a type that settings can't have. Use float, float2, float3, float4, int, bool or Texture2D", NULL );
+		}
+		if ( field.isColor && ( field.type != SHADERFIELD_FLOAT || field.count < 3 ) ) {
+			return SetError( error, field.name + " has to be a float3 or float4 for [Color]", NULL );
+		}
+
+		ComPtr<slang::IBlob> value;
+		if ( SLANG_SUCCEEDED( reflection.getDefaultValueBlob( variable, value.writeRef() ) ) && value != nullptr ) {
+			const uint8_t *bytes = (const uint8_t *)value->getBufferPointer();
+			const size_t size = value->getBufferSize();
+			if ( field.type == SHADERFIELD_FLOAT && size == field.count * sizeof( float ) ) {
+				memcpy( field.defaults, bytes, size );
+			} else if ( field.type == SHADERFIELD_INT && size == sizeof( int32_t ) ) {
+				int32_t number;
+				memcpy( &number, bytes, sizeof( number ) );
+				field.defaults[0] = (float)number;
+			} else if ( field.type == SHADERFIELD_BOOL && size > 0 ) {
+				field.defaults[0] = bytes[0] != 0 ? 1.0f : 0.0f;
+			}
+		}
+		model.fields.push_back( field );
+	}
 	return true;
 }

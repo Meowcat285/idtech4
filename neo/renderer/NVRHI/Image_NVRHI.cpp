@@ -95,7 +95,7 @@ static nvrhi::Format LinearFormat( nvrhi::Format format ) {
 RB_TextureItem
 ================
 */
-static nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &image, bool linearColors ) {
+nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &image, bool linearColors ) {
 	return nvrhi::BindingSetItem::Texture_SRV( slot, image.texture, linearColors ? LinearFormat( image.format ) : nvrhi::Format::UNKNOWN,
 		nvrhi::TextureSubresourceSet( 0, image.sampler.mipmaps ? image.texture->getDesc().mipLevels : 1, 0, image.NumSides() ) );
 }

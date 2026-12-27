@@ -44,6 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 class idImage;
 class idCinematic;
 class idUserInterface;
+class idMaterialModel;
 
 // moved from image.h for default parm
 typedef enum {
@@ -335,6 +336,7 @@ public:
 	virtual bool		Parse( const char *text, const int textLength );
 	virtual void		FreeData( void );
 	virtual void		Print( void ) const;
+	virtual bool		GetBlockFields( const char *blockType, idFieldList &fields ) const;
 
 	//BSM Nerve: Added for material editor
 	bool				Save( const char *fileName = NULL );
@@ -348,6 +350,14 @@ public:
 
 						// returns number of stages this material contains
 	const int			GetNumStages( void ) const { return numStages; }
+
+						// The model that decides how it looks, or NULL if it has stages. With a model, there is only
+						// one stage, with what all models have in common
+	const idMaterialModel *GetModel( void ) const { return model; }
+						// the registers of all numbers of the model, one after the other
+	const idList<int> &	GetModelRegisters( void ) const { return modelRegisters; }
+						// the images of the model, in the order of its fields
+	const idList<idImage *> &GetModelImages( void ) const { return modelImages; }
 
 						// get a specific stage
 	const shaderStage_t *GetStage( const int index ) const { assert(index >= 0 && index < numStages); return &stages[index]; }
@@ -363,7 +373,7 @@ public:
 	bool				IsDrawn( void ) const { return ( numStages > 0 || entityGui != 0 || gui != NULL ); }
 
 						// returns true if the material will draw any non light interaction stages
-	bool				HasAmbient( void ) const { return ( numAmbientStages > 0 ); }
+	bool				HasAmbient( void ) const { return ( numAmbientStages > 0 || model != NULL ); }
 
 						// returns true if material has a gui
 	bool				HasGui( void ) const { return ( entityGui != 0 || gui != NULL ); }
@@ -594,6 +604,11 @@ private:
 	void				ClearStage( shaderStage_t *ss );
 	int					NameToSrcBlendMode( const idStr &name );
 	int					NameToDstBlendMode( const idStr &name );
+	void				ParseModelMaterial( const char *text, int textLength );
+	void				ParseModelNumbers( const idDeclBlock &block, const char *key, int count, bool isColor, int *registers );
+	void				ScrollTexture( textureStage_t *ts, int s, int t );
+	void				ScaleTexture( textureStage_t *ts, int s, int t );
+	void				RotateTexture( textureStage_t *ts, int cycles );
 	void				MultiplyTextureMatrix( textureStage_t *ts, int registers[2][3] );	// FIXME: for some reason the const is bad for gcc and Mac
 	void				SortInteractionStages();
 	void				AddImplicitStages( const textureRepeat_t trpDefault = TR_REPEAT );
@@ -652,6 +667,10 @@ private:
 	int					numAmbientStages;
 
 	shaderStage_t *		stages;
+
+	const idMaterialModel *model;
+	idList<int>			modelRegisters;
+	idList<idImage *>	modelImages;
 
 	struct mtrParsingData_s	*pd;			// only used during parsing
 

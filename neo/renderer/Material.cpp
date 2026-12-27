@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sound/sound.h"
 
 #include "renderer/Material.h"
+#include "renderer/MaterialModel.h"
 
 /*
 
@@ -97,6 +98,7 @@ void idMaterial::CommonInit() {
 	numStages = 0;
 	numAmbientStages = 0;
 	stages = NULL;
+	model = NULL;
 	editorImage = NULL;
 	lightFalloffImage = NULL;
 	shouldCreateBackSides = false;
@@ -908,6 +910,85 @@ void idMaterial::MultiplyTextureMatrix( textureStage_t *ts, int registers[2][3] 
 
 /*
 =================
+idMaterial::ScrollTexture
+=================
+*/
+void idMaterial::ScrollTexture( textureStage_t *ts, int s, int t ) {
+	int matrix[2][3];
+
+	matrix[0][0] = GetExpressionConstant( 1 );
+	matrix[0][1] = GetExpressionConstant( 0 );
+	matrix[0][2] = s;
+	matrix[1][0] = GetExpressionConstant( 0 );
+	matrix[1][1] = GetExpressionConstant( 1 );
+	matrix[1][2] = t;
+	MultiplyTextureMatrix( ts, matrix );
+}
+
+/*
+=================
+idMaterial::ScaleTexture
+
+Just scales without a centering
+=================
+*/
+void idMaterial::ScaleTexture( textureStage_t *ts, int s, int t ) {
+	int matrix[2][3];
+
+	matrix[0][0] = s;
+	matrix[0][1] = GetExpressionConstant( 0 );
+	matrix[0][2] = GetExpressionConstant( 0 );
+	matrix[1][0] = GetExpressionConstant( 0 );
+	matrix[1][1] = t;
+	matrix[1][2] = GetExpressionConstant( 0 );
+	MultiplyTextureMatrix( ts, matrix );
+}
+
+/*
+=================
+idMaterial::RotateTexture
+
+Around the center, and in cycles
+=================
+*/
+void idMaterial::RotateTexture( textureStage_t *ts, int cycles ) {
+	const idDeclTable *table;
+	int		sinReg, cosReg;
+	int		matrix[2][3];
+
+	table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "sinTable", false ) );
+	if ( !table ) {
+		common->Warning( "no sinTable for rotate defined" );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
+	sinReg = EmitOp( table->Index(), cycles, OP_TYPE_TABLE );
+
+	table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "cosTable", false ) );
+	if ( !table ) {
+		common->Warning( "no cosTable for rotate defined" );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
+	cosReg = EmitOp( table->Index(), cycles, OP_TYPE_TABLE );
+
+	// this subtracts 0.5, then rotates, then adds 0.5
+	matrix[0][0] = cosReg;
+	matrix[0][1] = EmitOp( GetExpressionConstant( 0 ), sinReg, OP_TYPE_SUBTRACT );
+	matrix[0][2] = EmitOp( EmitOp( EmitOp( GetExpressionConstant( -0.5 ), cosReg, OP_TYPE_MULTIPLY ),
+								EmitOp( GetExpressionConstant( 0.5 ), sinReg, OP_TYPE_MULTIPLY ), OP_TYPE_ADD ),
+								GetExpressionConstant( 0.5 ), OP_TYPE_ADD );
+
+	matrix[1][0] = sinReg;
+	matrix[1][1] = cosReg;
+	matrix[1][2] = EmitOp( EmitOp( EmitOp( GetExpressionConstant( -0.5 ), sinReg, OP_TYPE_MULTIPLY ),
+								EmitOp( GetExpressionConstant( -0.5 ), cosReg, OP_TYPE_MULTIPLY ), OP_TYPE_ADD ),
+								GetExpressionConstant( 0.5 ), OP_TYPE_ADD );
+	MultiplyTextureMatrix( ts, matrix );
+}
+
+/*
+=================
 idMaterial::ParseStage
 
 An open brace has been parsed
@@ -1148,29 +1229,14 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 			a = ParseExpression( src );
 			MatchToken( src, "," );
 			b = ParseExpression( src );
-			matrix[0][0] = GetExpressionConstant( 1 );
-			matrix[0][1] = GetExpressionConstant( 0 );
-			matrix[0][2] = a;
-			matrix[1][0] = GetExpressionConstant( 0 );
-			matrix[1][1] = GetExpressionConstant( 1 );
-			matrix[1][2] = b;
-
-			MultiplyTextureMatrix( ts, matrix );
+			ScrollTexture( ts, a, b );
 			continue;
 		}
 		if ( !token.Icmp( "scale" ) ) {
 			a = ParseExpression( src );
 			MatchToken( src, "," );
 			b = ParseExpression( src );
-			// this just scales without a centering
-			matrix[0][0] = a;
-			matrix[0][1] = GetExpressionConstant( 0 );
-			matrix[0][2] = GetExpressionConstant( 0 );
-			matrix[1][0] = GetExpressionConstant( 0 );
-			matrix[1][1] = b;
-			matrix[1][2] = GetExpressionConstant( 0 );
-
-			MultiplyTextureMatrix( ts, matrix );
+			ScaleTexture( ts, a, b );
 			continue;
 		}
 		if ( !token.Icmp( "centerScale" ) ) {
@@ -1204,42 +1270,10 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 			continue;
 		}
 		if ( !token.Icmp( "rotate" ) ) {
-			const idDeclTable *table;
-			int		sinReg, cosReg;
-
-			// in cycles
-			a = ParseExpression( src );
-
-			table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "sinTable", false ) );
-			if ( !table ) {
-				common->Warning( "no sinTable for rotate defined" );
-				SetMaterialFlag( MF_DEFAULTED );
+			RotateTexture( ts, ParseExpression( src ) );
+			if ( TestMaterialFlag( MF_DEFAULTED ) ) {
 				return;
 			}
-			sinReg = EmitOp( table->Index(), a, OP_TYPE_TABLE );
-
-			table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "cosTable", false ) );
-			if ( !table ) {
-				common->Warning( "no cosTable for rotate defined" );
-				SetMaterialFlag( MF_DEFAULTED );
-				return;
-			}
-			cosReg = EmitOp( table->Index(), a, OP_TYPE_TABLE );
-
-			// this subtracts 0.5, then rotates, then adds 0.5
-			matrix[0][0] = cosReg;
-			matrix[0][1] = EmitOp( GetExpressionConstant( 0 ), sinReg, OP_TYPE_SUBTRACT );
-			matrix[0][2] = EmitOp( EmitOp( EmitOp( GetExpressionConstant( -0.5 ), cosReg, OP_TYPE_MULTIPLY ),
-										EmitOp( GetExpressionConstant( 0.5 ), sinReg, OP_TYPE_MULTIPLY ), OP_TYPE_ADD ),
-										GetExpressionConstant( 0.5 ), OP_TYPE_ADD );
-
-			matrix[1][0] = sinReg;
-			matrix[1][1] = cosReg;
-			matrix[1][2] = EmitOp( EmitOp( EmitOp( GetExpressionConstant( -0.5 ), sinReg, OP_TYPE_MULTIPLY ),
-										EmitOp( GetExpressionConstant( -0.5 ), cosReg, OP_TYPE_MULTIPLY ), OP_TYPE_ADD ),
-										GetExpressionConstant( 0.5 ), OP_TYPE_ADD );
-
-			MultiplyTextureMatrix( ts, matrix );
 			continue;
 		}
 
@@ -1901,6 +1935,350 @@ void idMaterial::SetGui( const char *_gui ) const {
 }
 
 /*
+===============================================================================
+
+	Materials with a model, which use the common decl format
+
+===============================================================================
+*/
+
+FIELD_TABLE( idMaterial )
+	FIELD(			"model",			FIELD_STRING,	"",			"how the surface looks and reflects light: pbr, unlit or a file in shaders/materials" )
+	FIELD_OPTIONS(	"blend",			FIELD_CHOICE,	"opaque",	"masked has holes where the alpha channel is below alphaTest, add only makes things brighter, and multiply only darker", "opaque;masked;translucent;add;multiply" )
+	FIELD_RANGE(	"alphaTest",		FIELD_FLOAT,	"0.5",		"see blend masked", 0.0f, 1.0f )
+	FIELD(			"twoSided",			FIELD_BOOL,		"0",		"visible from behind" )
+	FIELD(			"vertexColor",		FIELD_BOOL,		"0",		"multiply with the colors of the vertexes" )
+	FIELD(			"scale",			FIELD_STRING,	"1 1",		"how often the images repeat" )
+	FIELD(			"rotate",			FIELD_STRING,	"0",		"turns the images, and 1 is a full turn" )
+	FIELD(			"scroll",			FIELD_STRING,	"0 0",		"moves the images, and 1 is their whole size" )
+	FIELD(			"clamp",			FIELD_BOOL,		"0",		"continue the edges of the images instead of repeating them" )
+	FIELD(			"nearest",			FIELD_BOOL,		"0",		"show the pixels of the images as squares" )
+	FIELD(			"visible",			FIELD_STRING,	"1",		"draws nothing while this is 0" )
+	FIELD(			"noShadows",		FIELD_BOOL,		"0",		"casts no shadows" )
+	FIELD(			"noSelfShadow",		FIELD_BOOL,		"0",		"casts no shadows on surfaces like itself" )
+	FIELD(			"noFog",			FIELD_BOOL,		"0",		"fog lights don't change it" )
+	FIELD(			"noOverlays",		FIELD_BOOL,		"0",		"no decals on it" )
+	FIELD(			"polygonOffset",	FIELD_FLOAT,	"0",		"draws it in front of other surfaces in the same place, 1 is enough for a decal" )
+	FIELD_OPTIONS(	"sort",				FIELD_CHOICE,	"",			"when it's drawn, if the usual order is wrong", "opaque;decal;far;medium;close;almostNearest;nearest;postProcess" )
+	FIELD(			"decalInfo",		FIELD_NUMBERS,	"10 4 1 1 1 1 0 0 0 0",	"for decals: the seconds that they stay and fade, and the vertex colors before and after that" )
+	FIELD_OPTIONS(	"surfaceType",		FIELD_CHOICE,	"",			"for sounds and effects", "metal;stone;flesh;wood;cardboard;liquid;glass;plastic;ricochet;surftype10;surftype11;surftype12;surftype13;surftype14;surftype15" )
+	FIELD(			"description",		FIELD_STRING,	"",			"for people" )
+	FIELD(			"editorImage",		FIELD_STRING,	"",			"what editors show instead of the first image" )
+END_FIELD_TABLE
+
+/*
+=========================
+AddFlagFields
+
+The other surface and content flags have the same names as in materials with stages
+=========================
+*/
+static void AddFlagFields( idFieldList &fields ) {
+	for ( int i = 0; i < numInfoParms; i++ ) {
+		if ( infoParms[i].surfaceFlags & SURF_TYPE_MASK ) {
+			continue;
+		}
+		idField field;
+		field.name = infoParms[i].name;
+		field.type = FIELD_BOOL;
+		field.defaultValue = "0";
+		field.description = "surface or content flag";
+		field.source = "idMaterial";
+		fields.Add( field );
+	}
+}
+
+/*
+=========================
+idMaterial::GetBlockFields
+=========================
+*/
+bool idMaterial::GetBlockFields( const char *blockType, idFieldList &fields ) const {
+	if ( blockType[0] || !fields.AddTable( "idMaterial" ) ) {
+		return false;
+	}
+	AddFlagFields( fields );
+	if ( model != NULL ) {
+		for ( int i = 0; i < model->fields.Num(); i++ ) {
+			fields.Add( model->fields[i] );
+		}
+	}
+	return true;
+}
+
+/*
+=========================
+UsesModel
+
+True if the text of a material has a "model" key. Those with stages don't
+=========================
+*/
+static bool UsesModel( const char *text, int textLength ) {
+	idLexer	src;
+	idToken	token;
+	int		depth = 0;
+	bool	isKey = false;
+
+	// it isn't checked here
+	src.LoadMemory( text, textLength, "material" );
+	src.SetFlags( DECL_LEXER_FLAGS | LEXFL_NOWARNINGS | LEXFL_NOERRORS );
+	while ( src.ReadToken( &token ) ) {
+		if ( depth == 1 && ( isKey || token.linesCrossed > 0 ) && !token.Icmp( "model" ) ) {
+			return true;
+		}
+		isKey = token == "{" || token == "}";
+		if ( token == "{" ) {
+			depth++;
+		} else if ( token == "}" ) {
+			depth--;
+		}
+	}
+	return false;
+}
+
+/*
+=========================
+idMaterial::ParseModelNumbers
+
+Numbers, or expressions with commas between them. A single one is for all of them, except for the alpha channel
+of a color. The others keep what they are
+=========================
+*/
+void idMaterial::ParseModelNumbers( const idDeclBlock &block, const char *key, int count, bool isColor, int *registers ) {
+	const int index = block.FindValue( key );
+	if ( index == -1 ) {
+		return;
+	}
+	const declValue_t &value = block.GetValue( index );
+	int found = 0;
+
+	// negative numbers could also be a subtraction, so lists of numbers don't need commas
+	const char *number = value.value;
+	float numbers[4];
+	while ( *number && found < 4 ) {
+		char *end;
+		numbers[found] = strtod( number, &end );
+		if ( end == number || ( *end && *end != ' ' && *end != ',' ) ) {
+			break;
+		}
+		found++;
+		number = end + strspn( end, " ," );
+	}
+	if ( !*number && found > 0 ) {
+		for ( int i = 0; i < found && i < count; i++ ) {
+			registers[i] = GetExpressionConstant( numbers[i] );
+		}
+	} else {
+		idLexer	src;
+		idToken	token;
+
+		src.LoadMemory( value.value, value.value.Length(), GetFileName(), value.line );
+		src.SetFlags( DECL_LEXER_FLAGS );
+		found = 0;
+		do {
+			const int reg = ParseExpression( src );
+			if ( TestMaterialFlag( MF_DEFAULTED ) ) {
+				return;
+			}
+			if ( found < count ) {
+				registers[found] = reg;
+			}
+			found++;
+		} while ( src.CheckTokenString( "," ) );
+		if ( src.ReadToken( &token ) ) {
+			src.Warning( "'%s' in material '%s' needs commas between its values", key, GetName() );
+		}
+	}
+
+	if ( found == 1 ) {
+		for ( int i = 1; i < count && !( isColor && i == 3 ); i++ ) {
+			registers[i] = registers[0];
+		}
+	} else if ( found != count && !( isColor && found == 3 ) ) {
+		common->Warning( "file %s, line %d: '%s' has %d values and needs %d", GetFileName(), value.line, key, found, count );
+	}
+}
+
+/*
+=========================
+idMaterial::ParseModelMaterial
+
+The material has a single stage with everything that isn't a setting of the model
+=========================
+*/
+void idMaterial::ParseModelMaterial( const char *text, int textLength ) {
+	idDeclBlock		block;
+	idFieldList		flags;
+	idToken			token;
+	int				i, j;
+	bool			hasColorImage = false;
+
+	if ( !block.ParseDecl( text, textLength, GetFileName(), GetLineNum() ) ) {
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
+	model = R_FindMaterialModel( block.GetString( "model" ) );
+	if ( model->isValid ) {
+		block.Check( *this, GetFileName() );
+	}
+
+	numRegisters = EXP_REG_NUM_PREDEFINED;
+	for ( i = 0; i < numRegisters; i++ ) {
+		pd->registerIsTemporary[i] = true;
+	}
+	pd->registersAreConstant = true;
+
+	shaderStage_t *stage = &pd->parseStages[0];
+	ClearStage( stage );
+	numStages = 1;
+
+	const idStr blend = block.GetString( "blend", "opaque" );
+	if ( !blend.Icmp( "opaque" ) ) {
+		coverage = MC_OPAQUE;
+		stage->drawStateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;		// the depth has already been drawn, in black
+	} else if ( !blend.Icmp( "masked" ) ) {
+		coverage = MC_PERFORATED;
+		stage->drawStateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
+	} else if ( !blend.Icmp( "translucent" ) ) {
+		coverage = MC_TRANSLUCENT;
+		stage->drawStateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	} else if ( !blend.Icmp( "add" ) ) {
+		coverage = MC_TRANSLUCENT;
+		stage->drawStateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE;
+	} else if ( !blend.Icmp( "multiply" ) ) {
+		coverage = MC_TRANSLUCENT;
+		stage->drawStateBits = GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
+		if ( model->isValid && model->isLit ) {
+			common->Warning( "material '%s' is black, because 'blend multiply' needs a model without lights", GetName() );
+		}
+	} else {
+		common->Warning( "material '%s' has an unknown blend '%s'", GetName(), blend.c_str() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return;
+	}
+	stage->alphaTestRegister = GetExpressionConstant( 0.5f );
+	ParseModelNumbers( block, "alphaTest", 1, false, &stage->alphaTestRegister );
+	stage->hasAlphaTest = coverage == MC_PERFORATED;
+	ParseModelNumbers( block, "visible", 1, false, &stage->conditionRegister );
+	stage->vertexColor = block.GetBool( "vertexColor" ) ? SVC_MODULATE : SVC_IGNORE;
+
+	// the images are scaled first, then turned, then moved
+	static const char *transforms[] = { "scale", "rotate", "scroll" };
+	for ( i = 0; i < 3; i++ ) {
+		if ( !block.HasKey( transforms[i] ) ) {
+			continue;
+		}
+		int registers[2];
+		registers[0] = registers[1] = GetExpressionConstant( 0 );
+		ParseModelNumbers( block, transforms[i], i == 1 ? 1 : 2, false, registers );
+		if ( TestMaterialFlag( MF_DEFAULTED ) ) {
+			return;
+		}
+		if ( i == 0 ) {
+			ScaleTexture( &stage->texture, registers[0], registers[1] );
+		} else if ( i == 1 ) {
+			RotateTexture( &stage->texture, registers[0] );
+		} else {
+			ScrollTexture( &stage->texture, registers[0], registers[1] );
+		}
+	}
+
+	// the model's own settings
+	const textureFilter_t filter = block.GetBool( "nearest" ) ? TF_NEAREST : TF_DEFAULT;
+	const textureRepeat_t repeat = block.GetBool( "clamp" ) ? TR_CLAMP : TR_REPEAT;
+	modelRegisters.SetNum( 0 );
+	modelImages.SetNum( 0 );
+	for ( i = 0; i < model->values.Num(); i++ ) {
+		const materialModelValue_t &value = model->values[i];
+		const char *key = model->fields[i].name;
+
+		if ( value.type == MMV_IMAGE ) {
+			const textureDepth_t depth = value.imageType == MMI_COLOR ? TD_DIFFUSE : value.imageType == MMI_NORMAL ? TD_BUMP : TD_DEFAULT;
+			idImage *image = globalImages->ImageFromFile( block.GetString( key, value.defaultImage ), filter, true, repeat, depth );
+			modelImages.Append( image != NULL ? image : globalImages->defaultImage );
+			// for editors
+			if ( block.HasKey( key ) && ( stage->texture.image == NULL || ( value.imageType == MMI_COLOR && !hasColorImage ) ) ) {
+				stage->texture.image = image;
+				hasColorImage = value.imageType == MMI_COLOR;
+			}
+			continue;
+		}
+		int registers[4];
+		for ( j = 0; j < value.count; j++ ) {
+			registers[j] = GetExpressionConstant( value.defaults[j] );
+		}
+		if ( value.type == MMV_BOOL ) {
+			registers[0] = GetExpressionConstant( block.GetBool( key, value.defaults[0] != 0.0f ) ? 1.0f : 0.0f );
+		} else {
+			ParseModelNumbers( block, key, value.count, value.isColor, registers );
+		}
+		for ( j = 0; j < value.count; j++ ) {
+			modelRegisters.Append( registers[j] );
+		}
+	}
+	if ( stage->texture.image == NULL ) {
+		stage->texture.image = globalImages->whiteImage;
+	}
+
+	// flags
+	AddFlagFields( flags );
+	for ( i = 0; i < flags.Num(); i++ ) {
+		if ( block.GetBool( flags[i].name ) ) {
+			token = flags[i].name.c_str();
+			CheckSurfaceParm( &token );
+		}
+	}
+	if ( block.HasKey( "surfaceType" ) ) {
+		token = block.GetString( "surfaceType" );
+		if ( !CheckSurfaceParm( &token ) ) {
+			common->Warning( "material '%s' has an unknown surfaceType '%s'", GetName(), token.c_str() );
+		}
+	}
+	if ( block.GetBool( "noShadows" ) ) {
+		SetMaterialFlag( MF_NOSHADOWS );
+	}
+	if ( block.GetBool( "noSelfShadow" ) ) {
+		SetMaterialFlag( MF_NOSELFSHADOW );
+	}
+	noFog = block.GetBool( "noFog" );
+	if ( block.GetBool( "noOverlays" ) ) {
+		allowOverlays = false;
+	}
+	polygonOffset = block.GetFloat( "polygonOffset" );
+	if ( polygonOffset != 0.0f ) {
+		SetMaterialFlag( MF_POLYGONOFFSET );
+	}
+	if ( block.HasKey( "sort" ) ) {
+		const idStr name = block.GetString( "sort" );
+		idLexer src;
+		src.LoadMemory( name, name.Length(), GetFileName(), GetLineNum() );
+		src.SetFlags( DECL_LEXER_FLAGS );
+		ParseSort( src );
+	}
+	float decal[10];
+	const int numDecal = block.GetFloats( "decalInfo", decal, 10 );
+	if ( numDecal == 10 ) {
+		decalInfo.stayTime = decal[0] * 1000;
+		decalInfo.fadeTime = decal[1] * 1000;
+		memcpy( decalInfo.start, decal + 2, sizeof( decalInfo.start ) );
+		memcpy( decalInfo.end, decal + 6, sizeof( decalInfo.end ) );
+	} else if ( numDecal > 0 ) {
+		common->Warning( "material '%s' needs 10 numbers for decalInfo", GetName() );
+	}
+	desc = block.GetString( "description", "<none>" );
+	editorImageName = block.GetString( "editorImage" );
+
+	if ( block.GetBool( "twoSided" ) ) {
+		if ( model->isLit ) {
+			// the back needs normals of its own
+			shouldCreateBackSides = true;
+		} else {
+			cullType = CT_TWO_SIDED;
+		}
+	}
+}
+
+/*
 =========================
 idMaterial::Parse
 
@@ -1924,7 +2302,11 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	pd = &parsingData;	// this is only valid during parse
 
 	// parse it
-	ParseMaterial( src );
+	if ( UsesModel( text, textLength ) ) {
+		ParseModelMaterial( text, textLength );
+	} else {
+		ParseMaterial( src );
+	}
 
 	// if we are doing an fs_copyfiles, also reference the editorImage
 	if ( cvarSystem->GetCVarInteger( "fs_copyFiles" ) ) {
@@ -1936,7 +2318,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	numAmbientStages = 0;
 	int i;
 	for ( i = 0 ; i < numStages ; i++ ) {
-		if ( pd->parseStages[i].lighting == SL_AMBIENT ) {
+		if ( pd->parseStages[i].lighting == SL_AMBIENT && ( model == NULL || !model->isLit ) ) {
 			numAmbientStages++;
 		}
 	}
@@ -2008,7 +2390,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 
 	for ( i = 0 ; i < numStages ; i++ ) {
 		shaderStage_t	*pStage = &pd->parseStages[i];
-		if ( pStage->texture.image == globalImages->currentRenderImage ) {
+		if ( pStage->texture.image == globalImages->currentRenderImage || modelImages.FindIndex( globalImages->currentRenderImage ) != -1 ) {
 			if ( sort != SS_PORTAL_SKY ) {
 				sort = SS_POST_PROCESS;
 				coverage = MC_TRANSLUCENT;
@@ -2423,6 +2805,9 @@ void idMaterial::SetImageClassifications( int tag ) const {
 			image->SetClassification( tag );
 		}
 	}
+	for ( int i = 0; i < modelImages.Num(); i++ ) {
+		modelImages[i]->SetClassification( tag );
+	}
 }
 
 /*
@@ -2501,5 +2886,8 @@ void idMaterial::ReloadImages( bool force ) const
 		if ( stages[i].texture.image ) {
 			stages[i].texture.image->Reload( false, force );
 		}
+	}
+	for ( int i = 0; i < modelImages.Num(); i++ ) {
+		modelImages[i]->Reload( false, force );
 	}
 }

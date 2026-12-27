@@ -66,6 +66,10 @@ static const struct {
 	{ "surface", "SurfaceVertex", NULL, 1 },
 	{ "surface", "SurfaceVertex", "ShadowTestPixel", 1 },
 	{ "interaction", "InteractionVertex", "InteractionPixel", MAX_SHADER_IMAGES },
+	{ "materialpass", "MaterialVertex", NULL, 1 },
+	{ "materialpass", "MaterialVertex", NULL, 1 },
+	{ "materialpass", "MaterialVertex", NULL, 1 },
+	{ "materialpass", "MaterialLightVertex", NULL, 2 },
 	{ "surface", "SurfaceVertex", "ShowDepthPixel", 2 },
 	{ "tonemap", "SurfaceVertex", "ToneMapPixel", 1 },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
@@ -78,7 +82,7 @@ RB_LoadShader
 */
 static nvrhi::ShaderHandle RB_LoadShader( const char *module, const char *name, nvrhi::ShaderType type, std::string &error ) {
 	std::vector<uint8_t> code;
-	if ( !rb->compiler.Compile( module, name, code, error ) ) {
+	if ( !shaderCompiler.Compile( module, name, code, error ) ) {
 		return nullptr;
 	}
 	const nvrhi::ShaderHandle shader = rb->device->createShader(
@@ -92,15 +96,13 @@ static nvrhi::ShaderHandle RB_LoadShader( const char *module, const char *name, 
 /*
 ================
 RB_LoadShaders
-
-Keeps the old ones if there is an error
 ================
 */
-static bool RB_LoadShaders( std::string &error ) {
+bool RB_LoadShaders( std::string &error ) {
 	std::map<std::string, nvrhi::ShaderHandle> loaded;		// some are used more than once
 	shaderProgram_t shaders[NUM_SHADERS];
 
-	rb->compiler.ForgetFiles();
+	shaderCompiler.ForgetFiles();
 	for ( int i = 0; i < NUM_SHADERS; i++ ) {
 		nvrhi::ShaderHandle &vertexShader = loaded[shaderSources[i].vertexShader];
 		if ( !vertexShader ) {
@@ -135,7 +137,8 @@ static void R_ReloadShaders_f( const idCmdArgs &args ) {
 	if ( rb == NULL ) {
 		common->Printf( "The renderer isn't running\n" );
 	} else if ( RB_LoadShaders( error ) ) {
-		common->Printf( "Loaded the shaders\n" );
+		common->Printf( "Loaded the engine's shaders\n" );
+		R_ReloadMaterialModels( NULL );
 	} else {
 		common->Warning( "%s", error.c_str() );
 	}
@@ -206,7 +209,7 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	const int stateBits = draw.stateBits;
 	const float offsetFactor = draw.polygonOffset != 0.0f ? r_offsetFactor.GetFloat() : 0.0f;
 	const int offsetUnits = idMath::Ftoi( r_offsetUnits.GetFloat() * draw.polygonOffset );
-	const std::array<int, 9> key = { draw.shader, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
+	const std::array<int, 10> key = { draw.shader, draw.model, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
 										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat, draw.lines ? 1 : 0 };
 	nvrhi::GraphicsPipelineHandle &pipeline = rb->pipelines[key];
 	if ( pipeline ) {
@@ -219,6 +222,13 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	desc.VS = rb->shaders[draw.shader].vertexShader;
 	desc.PS = rb->shaders[draw.shader].pixelShader;
 	desc.bindingLayouts = { rb->parmsLayout, rb->imageLayouts[shaderSources[draw.shader].numImages] };
+	if ( draw.model != -1 ) {
+		desc.PS = RB_GetModelShader( draw.model, (modelPass_t)( draw.shader - SHADER_MATERIAL_DEPTH ) );
+		if ( desc.PS == NULL ) {
+			return NULL;
+		}
+		desc.bindingLayouts.push_back( RB_GetModelLayout( draw.model ) );
+	}
 	desc.renderState.rasterState.cullMode = draw.cull;
 	desc.renderState.rasterState.scissorEnable = true;
 	desc.renderState.rasterState.depthClipEnable = true;
@@ -487,7 +497,7 @@ True if only the geometry and the parameters are different
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
 	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas
-			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
+			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;
 }
@@ -525,6 +535,11 @@ static void RB_RecordDrawCalls() {
 		}
 	}
 	rb->uploads.clear();
+
+	for ( const constantUpload_t &upload : rb->constantUploads ) {
+		commandList->writeBuffer( upload.buffer, upload.constants.data(), upload.constants.size() );
+	}
+	rb->constantUploads.clear();
 
 	if ( !rb->pictureStarted ) {
 		commandList->clearTextureFloat( rb->target->picture, nvrhi::AllSubresources, rb->clearColor );
@@ -609,6 +624,9 @@ static void RB_RecordDrawCalls() {
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
 			state.bindings = { draw.toShadowAtlas ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
+			if ( draw.material ) {
+				state.bindings.push_back( draw.material );
+			}
 			state.vertexBuffers = {
 				nvrhi::VertexBufferBinding().setBuffer( draw.geometry.isStatic ? rb->staticVertexBuffer : rb->vertexBuffer ).setSlot( 0 ),
 				nvrhi::VertexBufferBinding().setBuffer( rb->drawNumberBuffer ).setSlot( 1 ),
@@ -634,7 +652,9 @@ static void RB_RecordDrawCalls() {
 	rb->shadowViews.clear();
 	rb->drawCalls.clear();
 	rb->frameNum++;
+	rb->materialsInFrame.clear();
 	RB_FreeUnusedImageSets();
+	RB_FreeUnusedMaterials();
 	RB_CheckStaticVertexes();
 }
 
@@ -941,7 +961,7 @@ static bool RB_CreateObjects( std::string &error ) {
 		rb->imageLayouts[i + 1] = rb->device->createBindingLayout( layoutDesc );
 	}
 
-	if ( !rb->compiler.Init( rb->d3d12, error ) || !RB_LoadShaders( error ) ) {
+	if ( !RB_StartCompiler( rb->d3d12, error ) || !RB_LoadShaders( error ) ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
@@ -1087,6 +1107,9 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 					// some drivers only read the shaders now
 					started = true;
 					for ( int i = 0; i < NUM_SHADERS && started; i++ ) {
+						if ( i >= SHADER_MATERIAL_DEPTH && i <= SHADER_MATERIAL_LIGHT ) {
+							continue;		// their pixel shaders are in the material models
+						}
 						drawCall_t draw;
 						draw.shader = (shader_t)i;
 						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
@@ -1116,7 +1139,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		return false;
 	}
 	Watchdog_SetReport( rb->graphics->GetReport() );
-	common->Printf( "%s%s", rb->graphics->GetReport().c_str(), va( "Shader compiler: Slang %s\n", rb->compiler.GetVersion() ) );
+	common->Printf( "%s%s", rb->graphics->GetReport().c_str(), va( "Shader compiler: Slang %s\n", shaderCompiler.GetVersion() ) );
 	return true;
 }
 
