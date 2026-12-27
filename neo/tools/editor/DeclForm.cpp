@@ -156,6 +156,7 @@ void idDeclForm::FindRows( QList<row_t> &newRows, QList<group_t> &newGroups ) {
 		inherit.description = "entityDef that this one gets all values from that it doesn't set itself";
 		add( ROW_VALUE, inherit, "inherit", block->Find( "inherit" ), "Entity" );
 		fieldInfo_t spawnclass = idFieldCollector::TextField( "spawnclass", QString() );
+		spawnclass.type = EDITFIELD_CLASS;
 		spawnclass.description = "C++ or script class of the entity, which decides what properties it has";
 		for ( int i = 0; i < collector.inherited.size(); i++ ) {
 			if ( collector.inherited[ i ].first.compare( "spawnclass", Qt::CaseInsensitive ) == 0 ) {

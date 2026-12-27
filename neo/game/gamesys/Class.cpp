@@ -63,7 +63,7 @@ are initialized before superclasses.
 ================
 */
 idTypeInfo::idTypeInfo( const char *classname, const char *superclass, idEventFunc<idClass> *eventCallbacks, idClass *( *CreateInstance )( void ),
-	void ( idClass::*Spawn )( void ), void ( idClass::*Save )( idSaveGame *savefile ) const, void ( idClass::*Restore )( idRestoreGame *savefile ) ) {
+	void ( idClass::*Spawn )( void ), void ( idClass::*Save )( idSaveGame *savefile ) const, void ( idClass::*Restore )( idRestoreGame *savefile ), bool isAbstract ) {
 
 	idTypeInfo *type;
 	idTypeInfo **insert;
@@ -78,6 +78,7 @@ idTypeInfo::idTypeInfo( const char *classname, const char *superclass, idEventFu
 	this->CreateInstance	= CreateInstance;
 	this->super				= idClass::GetClass( superclass );
 	this->freeEventMap		= false;
+	this->isAbstract		= isAbstract;
 	typeNum					= 0;
 	lastChild				= 0;
 

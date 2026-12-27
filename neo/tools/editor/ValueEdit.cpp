@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QToolButton>
 
+#include "tools/editor/ClassBox.h"
 #include "tools/editor/ValueEdit.h"
 #include "tools/style/EditorStyle.h"
 
@@ -44,7 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 idValueEdit::idValueEdit
 ================
 */
-idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ),
+idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPicker ) : field( fieldInfo ), picker( assetPicker ), check( NULL ), combo( NULL ), classBox( NULL ),
 							text( NULL ), numbers{ NULL, NULL, NULL }, colorButton( NULL ), pickButton( NULL ), showButton( NULL ) {
 	QHBoxLayout *layout = new QHBoxLayout( this );
 	layout->setContentsMargins( 0, 0, 0, 0 );
@@ -80,6 +81,13 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 			connect( combo, &QComboBox::activated, this, [this]() { Edit( combo->currentText() ); } );
 			layout->addWidget( combo, 1 );
 			setFocusProxy( combo );
+			return;
+		case EDITFIELD_CLASS:
+			classBox = new idClassBox;
+			classBox->setAccessibleName( field.name );
+			classBox->onPick = [this]( const QString &name ) { Edit( name ); };
+			layout->addWidget( classBox, 1 );
+			setFocusProxy( classBox );
 			return;
 		case EDITFIELD_VECTOR:
 		case EDITFIELD_ANGLES:
@@ -195,6 +203,8 @@ void idValueEdit::SetValue( const QString &newValue ) {
 	if ( check ) {
 		// the same rule as in the engine: a key without a value is true
 		check->setChecked( !value.compare( "true", Qt::CaseInsensitive ) || value.toDouble() != 0.0 );
+	} else if ( classBox ) {
+		classBox->SetClass( value );
 	} else if ( combo ) {
 		const QSignalBlocker blocker( combo );
 		int index = combo->findText( value, Qt::MatchFixedString );
