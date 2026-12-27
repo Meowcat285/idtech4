@@ -3728,154 +3728,180 @@ cmHandle_t idCollisionModelManagerLocal::LoadModel( const char *modelName, const
 
 /*
 ==================
-idCollisionModelManagerLocal::TrmFromModel_r
+idCollisionModelManagerLocal::GatherPieces_r
 ==================
 */
-bool idCollisionModelManagerLocal::TrmFromModel_r( idTraceModel &trm, cm_node_t *node ) {
-	cm_polygonRef_t *pref;
-	cm_polygon_t *p;
-	int i;
+void idCollisionModelManagerLocal::GatherPieces_r( const cm_node_t *node, idList<const cm_polygon_t *> &polygons, idList<const cm_brush_t *> &brushes ) {
+	const cm_polygonRef_t *pref;
+	const cm_brushRef_t *bref;
 
 	while ( 1 ) {
 		for ( pref = node->polygons; pref; pref = pref->next ) {
-			p = pref->p;
-
-			if ( p->checkcount == checkCount ) {
-				continue;
+			if ( pref->p->checkcount != checkCount ) {
+				pref->p->checkcount = checkCount;
+				polygons.Append( pref->p );
 			}
-
-			p->checkcount = checkCount;
-
-			if ( trm.numPolys >= MAX_TRACEMODEL_POLYS ) {
-				return false;
+		}
+		for ( bref = node->brushes; bref; bref = bref->next ) {
+			if ( bref->b->checkcount != checkCount ) {
+				bref->b->checkcount = checkCount;
+				brushes.Append( bref->b );
 			}
-			// copy polygon properties
-			trm.polys[ trm.numPolys ].bounds = p->bounds;
-			trm.polys[ trm.numPolys ].normal = p->plane.Normal();
-			trm.polys[ trm.numPolys ].dist = p->plane.Dist();
-			trm.polys[ trm.numPolys ].numEdges = p->numEdges;
-			// copy edge index
-			for ( i = 0; i < p->numEdges; i++ ) {
-				trm.polys[ trm.numPolys ].edges[ i ] = p->edges[ i ];
-			}
-			trm.numPolys++;
 		}
 		if ( node->planeType == -1 ) {
 			break;
 		}
-		if ( !TrmFromModel_r( trm, node->children[1] ) ) {
-			return false;
-		}
+		GatherPieces_r( node->children[1], polygons, brushes );
 		node = node->children[0];
 	}
-	return true;
 }
 
 /*
 ==================
-idCollisionModelManagerLocal::TrmFromModel
-
-  NOTE: polygon merging can merge colinear edges and as such might cause dangling edges.
+AddPiece
 ==================
 */
-bool idCollisionModelManagerLocal::TrmFromModel( const cm_model_t *model, idTraceModel &trm ) {
-	int i, j, numEdgeUsers[MAX_TRACEMODEL_EDGES+1];
+static void AddPiece( const idList<idPlane> &planes, const idBounds &bounds, const char *problem, idList<idTraceModel> &pieces, idStr &problems ) {
+	idTraceModel &trm = pieces.Alloc();
 
-	// if the model has too many vertices to fit in a trace model
-	if ( model->numVertices > MAX_TRACEMODEL_VERTS ) {
-		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has too many vertices.\n", model->name.c_str() );
-		PrintModelInfo( model );
-		return false;
+	if ( problem == NULL ) {
+		problem = trm.SetupPlanes( planes.Ptr(), planes.Num() );
 	}
-
-	// plus one because the collision model accounts for the first unused edge
-	if ( model->numEdges > MAX_TRACEMODEL_EDGES+1 ) {
-		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has too many edges.\n", model->name.c_str() );
-		PrintModelInfo( model );
-		return false;
-	}
-
-	trm.type = TRM_CUSTOM;
-	trm.numVerts = 0;
-	trm.numEdges = 1;
-	trm.numPolys = 0;
-	trm.bounds.Clear();
-
-	// copy polygons
-	checkCount++;
-	if ( !TrmFromModel_r( trm, model->node ) ) {
-		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has too many polygons.\n", model->name.c_str() );
-		PrintModelInfo( model );
-		return false;
-	}
-
-	// copy vertices
-	for ( i = 0; i < model->numVertices; i++ ) {
-		trm.verts[ i ] = model->vertices[ i ].p;
-		trm.bounds.AddPoint( trm.verts[ i ] );
-	}
-	trm.numVerts = model->numVertices;
-
-	// copy edges
-	for ( i = 0; i < model->numEdges; i++ ) {
-		trm.edges[ i ].v[0] = model->edges[ i ].vertexNum[0];
-		trm.edges[ i ].v[1] = model->edges[ i ].vertexNum[1];
-	}
-	// minus one because the collision model accounts for the first unused edge
-	trm.numEdges = model->numEdges - 1;
-
-	// each edge should be used exactly twice
-	memset( numEdgeUsers, 0, sizeof(numEdgeUsers) );
-	for ( i = 0; i < trm.numPolys; i++ ) {
-		for ( j = 0; j < trm.polys[i].numEdges; j++ ) {
-			numEdgeUsers[ abs( trm.polys[i].edges[j] ) ]++;
-		}
-	}
-	for ( i = 1; i <= trm.numEdges; i++ ) {
-		if ( numEdgeUsers[i] != 2 ) {
-			common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s has dangling edges, the model has to be an enclosed hull.\n", model->name.c_str() );
-			PrintModelInfo( model );
-			return false;
-		}
-	}
-
-	// assume convex
-	trm.isConvex = true;
-	// check if really convex
-	for ( i = 0; i < trm.numPolys; i++ ) {
-		// to be convex no vertices should be in front of any polygon plane
-		for ( j = 0; j < trm.numVerts; j++ ) {
-			if ( trm.polys[ i ].normal * trm.verts[ j ] - trm.polys[ i ].dist > 0.01f ) {
-				trm.isConvex = false;
-				break;
+	if ( problem != NULL ) {
+		idVec3 size = bounds[1] - bounds[0];
+		problems += va( "%spart %d %s, using a box of %.4g %.4g %.4g instead", problems.Length() ? "; " : "", pieces.Num(), problem, size.x, size.y, size.z );
+		// a flat box has no mass
+		idBounds box = bounds;
+		for ( int i = 0; i < 3; i++ ) {
+			if ( size[i] < 1.0f ) {
+				box[0][i] -= 0.5f;
+				box[1][i] += 0.5f;
 			}
 		}
-		if ( j < trm.numVerts ) {
-			break;
-		}
+		trm = idTraceModel( box );
 	}
-
-	// offset to center of model
-	trm.offset = trm.bounds.GetCenter();
-
-	trm.GenerateEdgeNormals();
-
-	return true;
 }
 
 /*
 ==================
-idCollisionModelManagerLocal::TrmFromModel
+idCollisionModelManagerLocal::PiecesFromModel
 ==================
 */
-bool idCollisionModelManagerLocal::TrmFromModel( const char *modelName, idTraceModel &trm ) {
+void idCollisionModelManagerLocal::PiecesFromModel( const cm_model_t *model, idList<idTraceModel> &pieces, idStr &problems ) {
+	int i, j, k;
+	idList<const cm_polygon_t *> polygons;
+	idList<const cm_brush_t *> brushes;
+	idList<idPlane> planes;
+
+	pieces.Clear();
+	pieces.SetGranularity( 4 );
+	problems.Clear();
+
+	checkCount++;
+	GatherPieces_r( model->node, polygons, brushes );
+
+	for ( i = 0; i < brushes.Num(); i++ ) {
+		planes.SetNum( 0, false );
+		for ( j = 0; j < brushes[i]->numPlanes; j++ ) {
+			planes.Append( brushes[i]->planes[j] );
+		}
+		AddPiece( planes, brushes[i]->bounds, NULL, pieces, problems );
+	}
+	if ( brushes.Num() ) {
+		return;
+	}
+
+	// Polygons that share an edge belong to the same part. Parts that only touch each other
+	// can share a corner, but not an edge
+	const int MAX_BAD_PARTS = 8;
+	int numBadParts = 0;
+	idList<int> edgeUsers, part;
+	idList<idList<int> > polygonsOfEdge;
+	edgeUsers.AssureSize( model->numEdges, 0 );
+	polygonsOfEdge.SetNum( model->numEdges );
+	part.AssureSize( polygons.Num(), -1 );
+	for ( i = 0; i < polygons.Num(); i++ ) {
+		for ( j = 0; j < polygons[i]->numEdges; j++ ) {
+			const int edgeNum = abs( polygons[i]->edges[j] );
+			edgeUsers[edgeNum]++;
+			polygonsOfEdge[edgeNum].Append( i );
+		}
+	}
+	for ( i = 0; i < polygons.Num(); i++ ) {
+		if ( part[i] != -1 ) {
+			continue;
+		}
+
+		const char *problem = NULL;
+		idBounds bounds;
+		idList<int> members;
+		bounds.Clear();
+		planes.SetNum( 0, false );
+		members.Append( i );
+		part[i] = i;
+		for ( j = 0; j < members.Num(); j++ ) {
+			const cm_polygon_t *poly = polygons[ members[j] ];
+			planes.Append( poly->plane );
+			bounds.AddBounds( poly->bounds );
+			for ( k = 0; k < poly->numEdges; k++ ) {
+				const int edgeNum = abs( poly->edges[k] );
+				if ( edgeUsers[edgeNum] != 2 ) {
+					problem = "isn't closed or has faces that point inwards";
+				}
+				for ( int l = 0; l < polygonsOfEdge[edgeNum].Num(); l++ ) {
+					const int other = polygonsOfEdge[edgeNum][l];
+					if ( part[other] == -1 ) {
+						part[other] = i;
+						members.Append( other );
+					}
+				}
+			}
+		}
+
+		// no corner can be in front of another polygon
+		for ( j = 0; j < members.Num() && problem == NULL; j++ ) {
+			const cm_polygon_t *poly = polygons[ members[j] ];
+			for ( k = 0; k < poly->numEdges && problem == NULL; k++ ) {
+				const idVec3 &corner = model->vertices[ model->edges[ abs( poly->edges[k] ) ].vertexNum[ poly->edges[k] < 0 ] ].p;
+				for ( int l = 0; l < planes.Num(); l++ ) {
+					if ( planes[l].Distance( corner ) > 0.05f ) {
+						problem = "isn't convex";
+						break;
+					}
+				}
+			}
+		}
+		const int length = problems.Length();
+		AddPiece( planes, bounds, problem, pieces, problems );
+		if ( problems.Length() > length ) {
+			numBadParts++;
+		}
+	}
+	if ( numBadParts > MAX_BAD_PARTS ) {
+		// not made for this at all
+		pieces.Clear();
+		problems.Clear();
+		AddPiece( planes, model->bounds, va( "and %d others can't be used", numBadParts - 1 ), pieces, problems );
+	}
+	if ( !pieces.Num() ) {
+		AddPiece( planes, model->bounds.IsCleared() ? idBounds( vec3_origin ) : model->bounds, "has no polygons", pieces, problems );
+	}
+}
+
+/*
+==================
+idCollisionModelManagerLocal::PiecesFromModel
+==================
+*/
+bool idCollisionModelManagerLocal::PiecesFromModel( const char *modelName, idList<idTraceModel> &pieces, idStr &problems ) {
 	cmHandle_t handle;
 
 	handle = LoadModel( modelName, false );
 	if ( !handle ) {
-		common->Printf( "idCollisionModelManagerLocal::TrmFromModel: model %s not found.\n", modelName );
+		pieces.Clear();
+		problems = "not found";
 		return false;
 	}
-
-	return TrmFromModel( models[ handle ], trm );
+	PiecesFromModel( models[ handle ], pieces, problems );
+	return true;
 }

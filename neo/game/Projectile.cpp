@@ -1645,18 +1645,18 @@ void idDebris::Launch( void ) {
 
 	// check if a clip model is set
 	const char *clipModelName;
-	idTraceModel trm;
+	idList<idTraceModel> pieces;
+	idStr problems;
 	spawnArgs.GetString( "clipmodel", "", &clipModelName );
 	if ( !clipModelName[0] ) {
 		clipModelName = spawnArgs.GetString( "model" );		// use the visual model
 	}
 
-	// load the trace model
-	if ( !collisionModelManager->TrmFromModel( clipModelName, trm ) ) {
-		// default to a box
+	// debris doesn't need an exact shape, so parts that aren't convex are boxes without a warning
+	if ( !collisionModelManager->PiecesFromModel( clipModelName, pieces, problems ) ) {
 		physicsObj.SetClipBox( renderEntity.bounds, 1.0f );
 	} else {
-		physicsObj.SetClipModel( new idClipModel( trm ), 1.0f );
+		physicsObj.SetClipModel( new idClipModel( pieces ), 1.0f );
 	}
 
 	physicsObj.GetClipModel()->SetOwner( owner.GetEntity() );

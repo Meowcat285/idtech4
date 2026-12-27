@@ -1,0 +1,204 @@
+prefab furniture {
+	version	1
+	entity arch {
+		id	a40b5742407c8742
+		classname	moveable
+		origin	-180 0 40
+		model	arch
+		nodrop	1
+		mass	80
+		brush {
+			id	ff816ced7a58a35a
+			side	1 0 0 24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -39.75 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	e7bca2ddab536864
+			side	1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 24 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -39.75 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	ad07a926b7d3e2ee
+			side	0.9749279 0 0.2225209 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-0.9749279 0 -0.2225209 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.4338837 0 0.9009689 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	ace2afe77d781061
+			side	0.7818315 0 0.6234898 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-0.7818315 0 -0.6234898 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.4338837 0 -0.9009689 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.7818315 0 0.6234898 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	ea4f91731affbab9
+			side	0.4338837 0 0.9009689 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-0.4338837 0 -0.9009689 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.7818315 0 -0.6234898 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.9749279 0 0.2225209 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	e2006a4aea576bee
+			side	6.123234e-17 0 1 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-6.123234e-17 0 -1 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.9749279 0 -0.2225209 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.9749279 0 -0.2225209 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	e0a04882ee9c4865
+			side	-0.4338837 0 0.9009689 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.4338837 0 -0.9009689 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.9749279 0 0.2225209 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.7818315 0 -0.6234898 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	eec093c0f26866cf
+			side	-0.7818315 0 0.6234898 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.7818315 0 -0.6234898 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.7818315 0 0.6234898 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-0.4338837 0 -0.9009689 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	b6e69495b2d9ea8e
+			side	-0.9749279 0 0.2225209 -38.99712 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.9749279 0 -0.2225209 23.39827 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0.4338837 0 0.9009689 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	-1.224647e-16 0 -1 -0 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity arch_box {
+		id	e1fd7aeb02a591bf
+		classname	moveable
+		origin	-180 -70 30
+		model	arch_box
+		nodrop	1
+		init_velocity	0 400 40
+		brush {
+			id	ec7121a30aaaa71f
+			side	1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity table {
+		id	ef2e6aa412284be2
+		classname	moveable
+		origin	-50 0 20
+		model	table
+		nodrop	1
+		mass	30
+		brush {
+			id	f20ffc4202a77a3b
+			side	1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -40 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -30 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -30 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -16.25 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 12.25 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+		brush {
+			id	b38d6e3b6ee8637b
+			side	1 0 0 31 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	-1 0 0 -37 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 1 0 21 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 -1 0 -27 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 1 -12.25 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 -1 -19.75 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		}
+		brush {
+			id	afadc3c3e8e7bce8
+			side	1 0 0 31 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	-1 0 0 -37 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 1 0 -27 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 -1 0 21 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 1 -12.25 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 -1 -19.75 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		}
+		brush {
+			id	b4462f5c8d53eada
+			side	1 0 0 -37 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	-1 0 0 31 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 1 0 21 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 -1 0 -27 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 1 -12.25 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 -1 -19.75 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		}
+		brush {
+			id	faf55b164e2aa84e
+			side	1 0 0 -37 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	-1 0 0 31 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 1 0 -27 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 -1 0 21 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 1 -12.25 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+			side	0 0 -1 -19.75 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		}
+	}
+	entity table_box {
+		id	ac58267d610c89a5
+		classname	moveable
+		origin	-50 0 12.25
+		model	table_box
+		nodrop	1
+		brush {
+			id	e4780b7f3de284bb
+			side	1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -12 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity table_load {
+		id	b7d47b0ecdc718d9
+		classname	moveable
+		origin	-60 5 60
+		model	table_load
+		nodrop	1
+		brush {
+			id	bc274a462d2155a5
+			side	1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	-1 0 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 1 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+			side	0 0 -1 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		}
+	}
+	entity round_table {
+		id	f4fc478f3b57dda0
+		classname	moveable
+		origin	90 0 40
+		model	models/table.gltf
+		nodrop	1
+		mass	30
+		bouncyness	0.2
+		init_velocity	30 0 0
+	}
+}

@@ -214,7 +214,7 @@ public:
 	// sets up a trace model for collision with other trace models
 	cmHandle_t		SetupTrmModel( const idTraceModel &trm, const idMaterial *material );
 	// create trace model from a collision model, returns true if succesfull
-	bool			TrmFromModel( const char *modelName, idTraceModel &trm );
+	bool			PiecesFromModel( const char *modelName, idList<idTraceModel> &pieces, idStr &problems );
 
 	// name of the model
 	const char *	GetModelName( cmHandle_t model ) const;
@@ -331,8 +331,8 @@ private:			// CollisionMap_load.cpp
 	cmHandle_t		FindModel( const char *name );
 	cm_model_t *	CollisionModelForMapEntity( const idMapEntity *mapEnt );	// brush/patch model from .map
 	cm_model_t *	LoadRenderModel( const char *fileName );					// ASE/LWO models
-	bool			TrmFromModel_r( idTraceModel &trm, cm_node_t *node );
-	bool			TrmFromModel( const cm_model_t *model, idTraceModel &trm );
+	void			GatherPieces_r( const cm_node_t *node, idList<const cm_polygon_t *> &polygons, idList<const cm_brush_t *> &brushes );
+	void			PiecesFromModel( const cm_model_t *model, idList<idTraceModel> &pieces, idStr &problems );
 
 private:			// CollisionMap_files.cpp
 					// writing

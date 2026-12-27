@@ -43,11 +43,12 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 typedef struct physicsBody_s {
-	// The shape, either a trace model or a collision model (see idCollisionModelManager::GetPhysicsModel).
-	// Bodies that move need a trace model
-	const idTraceModel *		trm;
+	// The shape, either trace models or a collision model (see idCollisionModelManager::GetPhysicsModel).
+	// Bodies that move need trace models
+	const idTraceModel *		trm;				// array with the convex pieces of the shape
+	int							numTrms;
 	const struct joltModel_s *	model;
-	const idMaterial *			material;			// of the trace model
+	const idMaterial *			material;			// of the trace models
 
 	int							entityNum;			// bodies of the same entity only collide if both have selfCollision
 	int							ownerNum;			// neither with their owner, nor with other bodies of it. -1 without one
