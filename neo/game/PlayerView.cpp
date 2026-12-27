@@ -512,6 +512,8 @@ idPlayerView::RenderPlayerView
 void idPlayerView::RenderPlayerView( idUserInterface *hud ) {
 	const renderView_t *view = player->GetRenderView();
 
+	gameLocal.UpdateEnvironment( view->vieworg );
+
 	if ( g_skipViewEffects.GetBool() ) {
 		SingleView( hud, view );
 	} else {

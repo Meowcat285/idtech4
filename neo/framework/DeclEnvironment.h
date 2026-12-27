@@ -58,6 +58,9 @@ typedef struct environment_s {
 	idVec3					tint;
 	float					saturation;
 	float					contrast;
+
+							// something between two others. The tone mapping changes halfway
+	void					Lerp( const environment_s &from, const environment_s &to, float fraction );
 } environment_t;
 
 class idDeclEnvironment : public idDecl {

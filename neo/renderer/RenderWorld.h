@@ -289,8 +289,9 @@ public:
 	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe ) = 0;
 	virtual	void			FreeProbeDef( qhandle_t probeHandle ) = 0;
 
-	// How the finished picture looks. NULL for the engine's defaults
-	virtual	void			SetEnvironment( const idDeclEnvironment *environment ) = 0;
+	// How the finished picture looks. NULL for the engine's defaults. Changes from what the last view showed
+	// to the new one in fadeTime milliseconds
+	virtual	void			SetEnvironment( const idDeclEnvironment *environment, int fadeTime = 0 ) = 0;
 
 	// Force the generation of all light / surface interactions at the start of a level
 	// If this isn't called, they will all be dynamically generated

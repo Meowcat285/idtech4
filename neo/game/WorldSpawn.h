@@ -63,9 +63,13 @@ public:
 	float			SendDistance( void ) const { return sendDistance; }
 	float			WakeDistance( void ) const { return wakeDistance; }
 
+					// for every place without an environment_volume, NULL for the engine's defaults
+	const idDeclEnvironment *	Environment( void ) const { return environment; }
+
 private:
 	float			sendDistance;		// clients only get what is closer to them than this
 	float			wakeDistance;		// entities rest if no player is this close
+	const idDeclEnvironment *	environment;
 
 	void			ReadSettings( void );
 

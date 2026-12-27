@@ -32,6 +32,7 @@ Various utility objects and functions.
 */
 
 #include "sys/platform.h"
+#include "framework/DeclEnvironment.h"
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
@@ -2723,77 +2724,86 @@ void idSoundOpening::Event_Activate( idEntity *activator ) {
 /*
 ===============================================================================
 
-	idLocationVolume
+	idShapedVolume
 
 ===============================================================================
 */
 
-idLinkList<idLocationVolume> idLocationVolume::volumes;
+idLinkList<idShapedVolume> idShapedVolume::volumes;
 
-FIELD_TABLE( idLocationVolume )
-	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
-END_FIELD_TABLE
-
-CLASS_DECLARATION( idEntity, idLocationVolume )
+ABSTRACT_DECLARATION( idEntity, idShapedVolume )
 END_CLASS
 
 /*
 ===============
-idLocationVolume::idLocationVolume
+idShapedVolume::idShapedVolume
 ===============
 */
-idLocationVolume::idLocationVolume() {
+idShapedVolume::idShapedVolume() {
 	shape = NULL;
-	locationNode.SetOwner( this );
+	volumeNode.SetOwner( this );
 }
 
 /*
 ===============
-idLocationVolume::Restore
+idShapedVolume::Restore
 ===============
 */
-void idLocationVolume::Restore( idRestoreGame *savefile ) {
+void idShapedVolume::Restore( idRestoreGame *savefile ) {
 	Init();
 }
 
 /*
 ===============
-idLocationVolume::Spawn
+idShapedVolume::Spawn
 ===============
 */
-void idLocationVolume::Spawn( void ) {
+void idShapedVolume::Spawn( void ) {
 	Init();
 }
 
 /*
 ===============
-idLocationVolume::Init
+idShapedVolume::Init
 ===============
 */
-void idLocationVolume::Init( void ) {
-	shape = gameLocal.FindLocationShape( name.c_str() );
+void idShapedVolume::Init( void ) {
+	shape = gameLocal.FindVolumeShape( name.c_str() );
 	if ( shape ) {
-		locationNode.AddToEnd( volumes );
+		volumeNode.AddToEnd( volumes );
 	}
 }
 
 /*
 ===============
-idLocationVolume::ContainsPoint
+idShapedVolume::Find
 ===============
 */
-bool idLocationVolume::ContainsPoint( const idVec3 &point ) const {
-	return shape->ContainsPoint( point );
+const idShapedVolume *idShapedVolume::Find( const idTypeInfo &type, const idVec3 &point ) {
+	const idShapedVolume *best = NULL;
+
+	for ( const idShapedVolume *volume = volumes.Next(); volume != NULL; volume = volume->volumeNode.Next() ) {
+		if ( volume->IsType( type ) && volume->shape->ContainsPoint( point ) && ( !best || volume->shape->Size() < best->shape->Size() ) ) {
+			best = volume;
+		}
+	}
+	return best;
 }
 
 /*
-===============
-idLocationVolume::Size
-===============
+===============================================================================
+
+	idLocationVolume
+
+===============================================================================
 */
-float idLocationVolume::Size( void ) const {
-	return shape->Size();
-}
+
+FIELD_TABLE( idLocationVolume )
+	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idShapedVolume, idLocationVolume )
+END_CLASS
 
 /*
 ===============
@@ -2802,6 +2812,41 @@ idLocationVolume::Location
 */
 const char *idLocationVolume::Location( void ) const {
 	return spawnArgs.GetString( "location" );
+}
+
+/*
+===============================================================================
+
+	idEnvironmentVolume
+
+===============================================================================
+*/
+
+FIELD_TABLE( idEnvironmentVolume )
+	FIELD_OPTIONS(	"environment",	FIELD_DECL,	"",				"brightness, bloom and colors of the picture inside, or nothing for the engine's defaults", "environment" )
+	FIELD_RANGE(	"fade",			FIELD_FLOAT, "1",			"seconds that the change takes when the view gets in, and when it leaves for a place without another volume", 0.0f, 60.0f )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idShapedVolume, idEnvironmentVolume )
+END_CLASS
+
+/*
+===============
+idEnvironmentVolume::Environment
+===============
+*/
+const idDeclEnvironment *idEnvironmentVolume::Environment( void ) const {
+	const char *environment = spawnArgs.GetString( "environment" );
+	return environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environment ) ) : NULL;
+}
+
+/*
+===============
+idEnvironmentVolume::FadeTime
+===============
+*/
+int idEnvironmentVolume::FadeTime( void ) const {
+	return SEC2MS( spawnArgs.GetFloat( "fade", "1" ) );
 }
 
 /*

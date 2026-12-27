@@ -226,9 +226,10 @@ needed for a level to work. They don't need compiling.
 | --- | --- |
 | `sound_volume` | reverb, and where sound can't get through |
 | `location_volume` | the name of the place, for the HUD |
+| `environment_volume` | brightness, bloom and colors of the picture |
 | `env_probe` | ambient light and reflections, see [Materials](Materials.md) |
 
-The first two have volumes as their shape. Several volumes make a shape with corners. Where two entities of the same
+The first three have volumes as their shape. Several volumes make a shape with corners. Where two entities of the same
 kind overlap, the smaller one counts.
 
 ### Sound
@@ -278,6 +279,21 @@ closed. The materials for these volumes are `textures/editor/sound_volume` and `
 
 While the player is in a `location_volume`, the HUD has its key `location` in the state `location`. Its material is
 `textures/editor/location_volume`.
+
+### Brightness and colors
+
+The level's `environment` says how the picture looks, see [Environments](Environments.md). An `environment_volume` selects
+another one while the player's view is inside:
+
+| Key | Default | |
+| --- | --- | --- |
+| `environment` | | the environment. Without it, the volume has the engine's defaults |
+| `fade` | 1 | seconds that the change takes when the view gets in, and when it leaves for a place without another volume |
+
+After a teleport, or a cut to a camera farther than 256 units away, the change is immediate. The material is
+`textures/editor/environment_volume`.
+
+Fog doesn't need a volume of its own, because it's a light with a fog material, and `light_radius` is its size.
 
 ## Distances
 

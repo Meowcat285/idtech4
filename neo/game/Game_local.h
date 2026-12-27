@@ -459,10 +459,12 @@ public:
 
 	void					SetSoundOpeningClosed( int opening, bool closed );
 
-							// the shape of a location_volume of the level, NULL if there is none with that name
-	const idVolumeShape *	FindLocationShape( const char *name ) const;
+							// the shape of a location_volume or environment_volume of the level, NULL if there is none with that name
+	const idVolumeShape *	FindVolumeShape( const char *name ) const;
 							// the name of a place for players, empty if it has none
 	const char *			LocationName( const idVec3 &point ) const;
+							// call this before the player's view is drawn
+	void					UpdateEnvironment( const idVec3 &viewOrigin );
 	void					SaveEntityNetworkEvent( const idEntity *ent, int event, const idBitMsg *msg );
 	int						ServerRemapDecl( int clientNum, declType_t type, int index );
 	int						ClientRemapDecl( declType_t type, int index );
@@ -485,8 +487,13 @@ private:
 
 	idStr					mapFileName;			// name of the map, empty string if no map loaded
 	idMapFile *				mapFile;				// will be NULL during the game unless in-game editing is used
-	idStrList				locationNames;			// the entities of locationShapes
-	idList<idVolumeShape>	locationShapes;			// kept here, because the map file doesn't keep its volumes
+	idStrList				volumeNames;			// the entities of volumeShapes
+	idList<idVolumeShape>	volumeShapes;			// kept here, because the map file doesn't keep its volumes
+
+	bool					hasEnvironment;			// false until the first view of a level
+	const idDeclEnvironment *	currentEnvironment;
+	idVec3					environmentOrigin;		// of the view that it was selected for
+	int						environmentFadeTime;
 	bool					mapCycleLoaded;
 
 	int						spawnCount;

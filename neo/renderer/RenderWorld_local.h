@@ -60,7 +60,7 @@ public:
 	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe );
 	virtual	void			FreeProbeDef( qhandle_t probeHandle );
 
-	virtual	void			SetEnvironment( const idDeclEnvironment *environment );
+	virtual	void			SetEnvironment( const idDeclEnvironment *environment, int fadeTime );
 
 	virtual	void			GenerateAllInteractions();
 	virtual void			RegenerateWorld();
@@ -112,6 +112,12 @@ public:
 	idList<idRenderLightLocal*>		lightDefs;
 	idList<renderProbeLocal_t*>		probeDefs;
 	const idDeclEnvironment *		environment;
+	environment_t					shownEnvironment;		// of the last view
+	environment_t					fadeEnvironment;		// shown when the fade started
+	int								environmentFadeStart;	// -1 until the next view is drawn
+	int								environmentFadeTime;	// 0 if there is no fade
+
+	void							UpdateEnvironment( int time );
 
 	// everything in the world by its bounds. The values are indexes of entityDefs and lightDefs.
 	idBoundsTree			entityTree;

@@ -198,6 +198,10 @@ void idGameLocal::Clear( void ) {
 	memset( globalShaderParms, 0, sizeof( globalShaderParms ) );
 	random.SetSeed( 0 );
 	world = NULL;
+	hasEnvironment = false;
+	currentEnvironment = NULL;
+	environmentOrigin.Zero();
+	environmentFadeTime = 0;
 	testmodel = NULL;
 	testFx = NULL;
 	rigidBodySimulation.Shutdown();
@@ -818,14 +822,15 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 			Error( "Couldn't load %s", mapName );
 		}
 
-		locationNames.Clear();
-		locationShapes.Clear();
+		volumeNames.Clear();
+		volumeShapes.Clear();
 		for ( i = 1; i < mapFile->GetNumEntities(); i++ ) {
 			const idMapEntity *mapEnt = mapFile->GetEntity( i );
 			idVolumeShape shape;
-			if ( idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "location_volume" ) == 0 && shape.Init( *mapEnt ) ) {
-				locationNames.Append( mapEnt->epairs.GetString( "name" ) );
-				locationShapes.Append( shape );
+			const char *className = mapEnt->epairs.GetString( "classname" );
+			if ( ( idStr::Icmp( className, "location_volume" ) == 0 || idStr::Icmp( className, "environment_volume" ) == 0 ) && shape.Init( *mapEnt ) ) {
+				volumeNames.Append( mapEnt->epairs.GetString( "name" ) );
+				volumeShapes.Append( shape );
 			}
 		}
 	}
@@ -876,6 +881,7 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 	framenum		= 0;
 	UpdateFrameLength();
 	sessionCommand = "";
+	hasEnvironment = false;
 	nextGibTime		= 0;
 
 	if ( !editEntities ) {
@@ -3858,13 +3864,13 @@ void idGameLocal::SetSoundOpeningClosed( int opening, bool closed ) {
 
 /*
 ============
-idGameLocal::FindLocationShape
+idGameLocal::FindVolumeShape
 ============
 */
-const idVolumeShape *idGameLocal::FindLocationShape( const char *name ) const {
-	for ( int i = 0; i < locationNames.Num(); i++ ) {
-		if ( locationNames[i].Icmp( name ) == 0 ) {
-			return &locationShapes[i];
+const idVolumeShape *idGameLocal::FindVolumeShape( const char *name ) const {
+	for ( int i = 0; i < volumeNames.Num(); i++ ) {
+		if ( volumeNames[i].Icmp( name ) == 0 ) {
+			return &volumeShapes[i];
 		}
 	}
 	return NULL;
@@ -3878,14 +3884,35 @@ Where several location volumes overlap, the smallest one counts
 ============
 */
 const char *idGameLocal::LocationName( const idVec3 &point ) const {
-	const idLocationVolume *best = NULL;
+	const idShapedVolume *volume = idShapedVolume::Find( idLocationVolume::Type, point );
+	return volume ? static_cast<const idLocationVolume *>( volume )->Location() : "";
+}
 
-	for ( const idLocationVolume *volume = idLocationVolume::volumes.Next(); volume != NULL; volume = volume->locationNode.Next() ) {
-		if ( volume->ContainsPoint( point ) && ( !best || volume->Size() < best->Size() ) ) {
-			best = volume;
-		}
+/*
+============
+idGameLocal::UpdateEnvironment
+
+Selects the environment of the volume that the player's view is in, or the one of the level
+============
+*/
+void idGameLocal::UpdateEnvironment( const idVec3 &viewOrigin ) {
+	// after the start of a level, a teleport or a cut to another camera, there is nothing to fade from
+	const float CUT_DISTANCE = 256.0f;
+
+	const idEnvironmentVolume *volume = static_cast<const idEnvironmentVolume *>( idShapedVolume::Find( idEnvironmentVolume::Type, viewOrigin ) );
+	const idDeclEnvironment *environment = volume ? volume->Environment() : world->Environment();
+	const bool cut = !hasEnvironment || ( viewOrigin - environmentOrigin ).LengthSqr() > Square( CUT_DISTANCE );
+
+	// the way out of a volume takes as long as the way in
+	const int fadeTime = volume ? volume->FadeTime() : environmentFadeTime;
+
+	if ( !hasEnvironment || environment != currentEnvironment ) {
+		gameRenderWorld->SetEnvironment( environment, cut ? 0 : fadeTime );
 	}
-	return best ? best->Location() : "";
+	hasEnvironment = true;
+	currentEnvironment = environment;
+	environmentOrigin = viewOrigin;
+	environmentFadeTime = fadeTime;
 }
 
 /*

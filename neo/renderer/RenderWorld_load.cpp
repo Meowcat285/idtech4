@@ -52,7 +52,7 @@ void idRenderWorldLocal::FreeWorld() {
 
 	interactionAllocator.Shutdown();
 
-	environment = NULL;
+	SetEnvironment( NULL, 0 );
 
 	mapName = "<FREED>";
 }

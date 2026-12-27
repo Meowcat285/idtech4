@@ -622,6 +622,37 @@ private:
 /*
 ===============================================================================
 
+  idShapedVolume
+
+  Something that is different inside of its volumes. Where several of the same class overlap, the smallest counts.
+
+===============================================================================
+*/
+
+class idShapedVolume : public idEntity {
+public:
+	ABSTRACT_PROTOTYPE( idShapedVolume );
+
+						idShapedVolume();
+
+	void				Spawn( void );
+	void				Restore( idRestoreGame *savefile );
+
+						// the one of this class that counts at a point, NULL if there is none
+	static const idShapedVolume *	Find( const idTypeInfo &type, const idVec3 &point );
+
+private:
+	static idLinkList<idShapedVolume>	volumes;
+	idLinkList<idShapedVolume>			volumeNode;
+
+	const idVolumeShape *	shape;
+
+	void				Init( void );
+};
+
+/*
+===============================================================================
+
   idLocationVolume
 
   Gives a place a name for players, see idGameLocal::LocationName.
@@ -629,26 +660,29 @@ private:
 ===============================================================================
 */
 
-class idLocationVolume : public idEntity {
+class idLocationVolume : public idShapedVolume {
 public:
 	CLASS_PROTOTYPE( idLocationVolume );
 
-	static idLinkList<idLocationVolume>	volumes;
-	idLinkList<idLocationVolume>		locationNode;
-
-						idLocationVolume();
-
-	void				Spawn( void );
-	void				Restore( idRestoreGame *savefile );
-
-	bool				ContainsPoint( const idVec3 &point ) const;
-	float				Size( void ) const;
 	const char *		Location( void ) const;
+};
 
-private:
-	const idVolumeShape *	shape;
+/*
+===============================================================================
 
-	void				Init( void );
+  idEnvironmentVolume
+
+  Selects another environment while the player's view is inside, see idGameLocal::UpdateEnvironment.
+
+===============================================================================
+*/
+
+class idEnvironmentVolume : public idShapedVolume {
+public:
+	CLASS_PROTOTYPE( idEnvironmentVolume );
+
+	const idDeclEnvironment *	Environment( void ) const;
+	int					FadeTime( void ) const;
 };
 
 /*

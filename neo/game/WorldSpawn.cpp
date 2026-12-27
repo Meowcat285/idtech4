@@ -77,6 +77,7 @@ idWorldspawn::idWorldspawn
 idWorldspawn::idWorldspawn() {
 	sendDistance = 0.0f;
 	wakeDistance = 0.0f;
+	environment = NULL;
 }
 
 /*
@@ -89,8 +90,9 @@ void idWorldspawn::ReadSettings( void ) {
 	sendDistance = spawnArgs.GetFloat( "sendDistance" );
 	wakeDistance = spawnArgs.GetFloat( "wakeDistance" );
 
-	const char *environment = spawnArgs.GetString( "environment" );
-	gameRenderWorld->SetEnvironment( environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environment ) ) : NULL );
+	const char *environmentName = spawnArgs.GetString( "environment" );
+	environment = environmentName[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environmentName ) ) : NULL;
+	gameRenderWorld->SetEnvironment( environment );
 }
 
 /*
