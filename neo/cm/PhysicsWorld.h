@@ -118,6 +118,32 @@ typedef struct physicsCollision_s {
 	bool						otherMoves;			// true if the simulation moves the other one as well
 } physicsCollision_t;
 
+// a player or a monster, for idPhysicsWorld::MoveCharacter
+typedef struct physicsCharacter_s {
+	const idTraceModel *		trm;				// has to be convex
+	idVec3						origin;
+	idMat3						axis;
+	idVec3						velocity;
+	idVec3						up;					// against gravity
+	float						seconds;
+	int							clipMask;			// contents that stop it
+	const int *					bodies;				// the only bodies that can stop it, besides those that are part of the level
+	int							numBodies;
+	float						stepUp;				// height of a step that it can climb, 0 for none
+	float						minFloorCosine;		// steps can't end on anything steeper than this
+} physicsCharacter_t;
+
+const int MAX_CHARACTER_HITS	= 16;
+
+typedef struct physicsCharacterMove_s {
+	idVec3						origin;
+	float						stepHeight;			// how much of the way up or down was a step
+	bool						steppedUp;
+	bool						steppedDown;		// only by the game, see idCharacterMovement
+	int							numHits;			// what stopped it, without the floor below a step
+	contactInfo_t				hits[MAX_CHARACTER_HITS];	// the normals point towards the character
+} physicsCharacterMove_t;
+
 class idPhysicsWorld {
 public:
 	virtual						~idPhysicsWorld( void ) {}
@@ -152,6 +178,10 @@ public:
 
 	// moves all bodies. Bodies with the given gravity are simulated a bit more precisely than others
 	virtual void				Step( float seconds, const idVec3 &gravity ) = 0;
+
+	// Moves a character and lets it slide along everything in the way. It isn't a body itself, and nothing is remembered,
+	// so the same call always has the same result. Bodies count as standing still
+	virtual void				MoveCharacter( const physicsCharacter_t &character, physicsCharacterMove_t &move ) = 0;
 
 	virtual int					GetNumCollisions( void ) const = 0;
 	virtual const physicsCollision_t &GetCollision( int index ) const = 0;

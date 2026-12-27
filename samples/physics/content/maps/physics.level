@@ -68,4 +68,14 @@ level {
 		source	maps/physics/playground
 		origin	0 -300 0
 	}
+	prefab pool {
+		id	a8abeabea0524b33
+		source	maps/physics/pool
+		origin	684 368 0
+	}
+	prefab patrol {
+		id	f1fca2075ee8cc16
+		source	maps/physics/patrol
+		origin	-400 -440 0
+	}
 }

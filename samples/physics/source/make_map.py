@@ -19,6 +19,8 @@ CRATE	= "textures/dev/orange"
 MARK	= "textures/dev/green"
 NODRAW	= "textures/common/nodraw"
 GLASS	= "textures/physics/glass"
+LADDER	= "textures/physics/ladder"
+WATER	= "textures/physics/water"
 
 
 class Entity:
@@ -154,8 +156,8 @@ def Room():
 
 	room.Add( "info_player_start", "start", ( 0, -440, 8 ), angle=90 )
 	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ) ) ):
-		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.42 0.45 0.5" )
-	room.Add( "light", "ambient", ( 0, 0, 192 ), light_radius="1000 800 500", _color="0.12 0.12 0.14", texture="lights/ambient" )
+		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.56 0.6 0.67" )
+	room.Add( "light", "ambient", ( 0, 0, 192 ), light_radius="1000 800 500", _color="0.2 0.2 0.23", texture="lights/ambient" )
 	return room
 
 
@@ -278,6 +280,37 @@ def Playground():
 	return playground
 
 
+def Pool():
+	"""a ladder leads up to it"""
+	pool = Prefab( "pool" )
+	x, y, t, height = 72, 128, 12, 112
+	pool.world.Box( ( -x, -y, 0 ), ( x, -y + t, height ), WALL, top=FLOOR )
+	pool.world.Box( ( -x, y - t, 0 ), ( x, y, height ), WALL, top=FLOOR )
+	pool.world.Box( ( -x, -y + t, 0 ), ( -x + t, y - t, height ), WALL, top=FLOOR )
+	pool.world.Box( ( x - t, -y + t, 0 ), ( x, y - t, height ), WALL, top=FLOOR )
+	pool.world.Box( ( -x + t, -y + t, 0 ), ( x - t, y - t, height - 12 ), WATER )
+	# outside and inside
+	pool.world.Box( ( -20, -y - 4, 0 ), ( 20, -y, height ), LADDER )
+	pool.world.Box( ( -20, -y + t, 0 ), ( 20, -y + t + 4, height ), LADDER )
+	return pool
+
+
+def Patrol():
+	"""a character that walks over steps and a ramp"""
+	patrol = Prefab( "patrol" )
+	for i in range( 3 ):
+		patrol.world.Box( ( -120 + i * 24, -48, 0 ), ( -96 + i * 24, 48, 16 + i * 16 ), WALL, top=FLOOR )
+	patrol.world.Box( ( -48, -48, 0 ), ( 32, 48, 48 ), WALL, top=FLOOR )
+	length = math.sqrt( 5 )
+	patrol.world.Brush( (
+		( ( -1, 0, 0 ), -32, WALL ), ( ( 0, 1, 0 ), 48, WALL ), ( ( 0, -1, 0 ), 48, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
+		( ( 1 / length, 0, 2 / length ), 128 / length, FLOOR ) ) )
+	for i, position in enumerate( ( ( -184, 0, 8 ), ( -8, 0, 56 ), ( 192, 0, 8 ) ) ):
+		patrol.Add( "path_corner", "goal_%d" % i, position )
+	patrol.Add( "physics_walker", "walker", ( -220, 0, 1 ) )
+	return patrol
+
+
 def MakeLevel():
 	parts = (
 		( Room(), ( 0, 0, 0 ) ),
@@ -293,6 +326,8 @@ def MakeLevel():
 		( Pile(), ( -240, -40, 0 ) ),
 		( Chain(), ( -150, -100, 0 ) ),
 		( Playground(), ( 0, -300, 0 ) ),
+		( Pool(), ( 684, 368, 0 ) ),
+		( Patrol(), ( -400, -440, 0 ) ),
 	)
 	with open( os.path.join( CONTENT, "maps", "physics.level" ), "w", newline="\n" ) as f:
 		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )

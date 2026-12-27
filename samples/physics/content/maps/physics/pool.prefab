@@ -1,0 +1,66 @@
+prefab pool {
+	version	1
+	brush {
+		id	e4ddddb9732728ca
+		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	fb444e9162684c0c
+		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	a64e9b46aed6ec97
+		side	1 0 0 60 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	fa1c647aee4dfd7a
+		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 60 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	eb0ffb56cc782bdc
+		side	1 0 0 -60 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+		side	-1 0 0 -60 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+		side	0 0 1 -100 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+	}
+	brush {
+		id	f76febcdefa43522
+		side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 1 0 128 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 -1 0 -132 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+	}
+	brush {
+		id	a78f232c40cb60d1
+		side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 1 0 112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+	}
+}

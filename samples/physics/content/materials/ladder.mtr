@@ -1,0 +1,10 @@
+// can be climbed
+material textures/physics/ladder {
+	ladder
+	metal
+	{
+		blend	diffusemap
+		map		_white
+		color	0.9, 0.7, 0.2, 1
+	}
+}
