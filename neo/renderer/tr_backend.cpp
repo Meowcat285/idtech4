@@ -29,8 +29,13 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/sys_imgui.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 static idCVar r_fillWindowAlphaChan( "r_fillWindowAlphaChan", "-1", CVAR_SYSTEM | CVAR_NOCHEAT | CVAR_ARCHIVE, "Make sure alpha channel of windows default framebuffer is completely opaque at the end of each frame. Needed at least when using Wayland with older drivers.\n 1: do this, 0: don't do it, -1: let dhewm3 decide (default)" );
+
+#ifndef ID_NVRHI
+idRenderBackend	renderBackend;		// never active
+#endif
 
 frameData_t		*frameData;
 backEndState_t	backEnd;
@@ -656,6 +661,11 @@ void RB_ExecuteBackEndCommands( const emptyCommand_t *cmds ) {
 
 	// upload any image loads that have completed
 	globalImages->CompleteBackgroundImageLoads();
+
+	if ( renderBackend.IsActive() ) {
+		renderBackend.ExecuteBackEndCommands( cmds );
+		cmds = NULL;
+	}
 
 	for ( ; cmds ; cmds = (const emptyCommand_t *)cmds->next ) {
 		switch ( cmds->commandId ) {

@@ -57,7 +57,7 @@ class idGraphicsDevice_VK;
 
 class idGraphicsViewport_VK : public idGraphicsViewport {
 public:
-										idGraphicsViewport_VK( idGraphicsDevice_VK &owner, vk::SurfaceKHR windowSurface );
+										idGraphicsViewport_VK( idGraphicsDevice_VK &owner, vk::SurfaceKHR windowSurface, bool keepSurface );
 	virtual								~idGraphicsViewport_VK() override;
 
 	bool								ChooseFormat( std::string &error );
@@ -72,6 +72,7 @@ private:
 
 	idGraphicsDevice_VK &				vulkan;
 	vk::SurfaceKHR						surface;
+	bool								keepSurface;
 	vk::SurfaceFormatKHR				surfaceFormat;
 	nvrhi::Format						format = nvrhi::Format::UNKNOWN;
 	vk::SwapchainKHR					swapChain;
@@ -455,7 +456,7 @@ idGraphicsViewport *idGraphicsDevice_VK::CreateViewport( const graphicsWindow_t 
 		return NULL;
 	}
 
-	std::unique_ptr<idGraphicsViewport_VK> viewport( new idGraphicsViewport_VK( *this, surface ) );
+	std::unique_ptr<idGraphicsViewport_VK> viewport( new idGraphicsViewport_VK( *this, surface, window.keepVulkanSurface ) );
 	return viewport->ChooseFormat( error ) ? viewport.release() : NULL;
 }
 
@@ -522,7 +523,7 @@ bool idGraphicsDevice_VK::WaitForIdle() {
 idGraphicsViewport_VK::idGraphicsViewport_VK
 ================
 */
-idGraphicsViewport_VK::idGraphicsViewport_VK( idGraphicsDevice_VK &owner, vk::SurfaceKHR windowSurface ) : vulkan( owner ), surface( windowSurface ) {
+idGraphicsViewport_VK::idGraphicsViewport_VK( idGraphicsDevice_VK &owner, vk::SurfaceKHR windowSurface, bool keepSurface ) : vulkan( owner ), surface( windowSurface ), keepSurface( keepSurface ) {
 	device = owner.GetDevice();
 	for ( vk::Semaphore &semaphore : acquired ) {
 		semaphore = vulkan.vulkanDevice.createSemaphore( vk::SemaphoreCreateInfo() );
@@ -545,10 +546,9 @@ idGraphicsViewport_VK::~idGraphicsViewport_VK() {
 	for ( vk::Semaphore &semaphore : acquired ) {
 		vulkan.vulkanDevice.destroySemaphore( semaphore );
 	}
-#if defined( _WIN32 ) || defined( __APPLE__ )
-	// on other systems it belongs to whoever created it
-	vulkan.instance.destroySurfaceKHR( surface );
-#endif
+	if ( !keepSurface ) {
+		vulkan.instance.destroySurfaceKHR( surface );
+	}
 }
 
 /*

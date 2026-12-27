@@ -47,6 +47,7 @@ If you have questions concerning this license or the applicable additional terms
 struct graphicsWindow_t {
 	void *									handle = NULL;				// HWND on Windows, CAMetalLayer * on macOS
 	std::function<uint64_t( void * )>		createVulkanSurface;		// for other systems: VkInstance to VkSurfaceKHR
+	bool									keepVulkanSurface = false;	// something else destroys that surface, like Qt
 };
 
 struct graphicsDeviceParms_t {
@@ -163,6 +164,10 @@ public:
 	int										GetErrorCount();
 											// the first few different ones, one per line
 	std::string								GetTexts();
+											// those that weren't returned by this function before
+	std::string								TakeNewTexts();
+
+	bool									printToStderr = true;
 
 private:
 	static const int						MAX_TEXTS = 10;
@@ -170,6 +175,7 @@ private:
 	std::mutex								mutex;
 	int										errorCount = 0;
 	std::vector<std::string>				texts;
+	size_t									numTakenTexts = 0;
 };
 
 extern idGraphicsMessages					graphicsMessages;

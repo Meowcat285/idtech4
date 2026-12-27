@@ -214,6 +214,7 @@ bool idRenderWindow::CreateViewport() {
 #elif defined( __APPLE__ )
 	window.handle = Sys_GetMetalLayer( (void *)winId() );
 #else
+	window.keepVulkanSurface = true;
 	window.createVulkanSurface = [this]( void *instance ) -> uint64_t {
 		if ( !vulkanInstance.isValid() ) {
 			vulkanInstance.setVkInstance( (VkInstance)instance );
