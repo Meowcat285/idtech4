@@ -39,43 +39,22 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-// MAX_CHALLENGES is made large to prevent a denial of service attack that could cycle
-// all of them out before legitimate users connected
-const int MAX_CHALLENGES				= 1024;
-
-typedef struct challenge_s {
-	netadr_t			address;		// client address
-	int					clientId;		// client identification
-	int					challenge;		// challenge code
-	int					time;			// time the challenge was created
-	int					pingTime;		// time the challenge response was sent to client
-	bool				connected;		// true if the client is connected
-	char				guid[12];		// guid
-} challenge_t;
-
 typedef enum {
 	SCS_FREE,			// can be reused for a new connection
-	SCS_ZOMBIE,			// client has been disconnected, but don't reuse connection for a couple seconds
 	SCS_CONNECTED,		// client is connected
 	SCS_INGAME			// client is in the game
 } serverClientState_t;
 
 typedef struct serverClient_s {
-	int					clientId;
 	serverClientState_t	clientState;
 	int					clientPrediction;
 	int					clientAheadTime;
 	int					clientRate;
-	int					clientPing;
 
-	int					gameInitSequence;
 	int					gameFrame;
 	int					gameTime;
 
 	idMsgChannel		channel;
-	int					lastConnectTime;
-	int					lastEmptyTime;
-	int					lastPingTime;
 	int					lastSnapshotTime;
 	int					lastPacketTime;
 	int					lastInputTime;
@@ -86,6 +65,12 @@ typedef struct serverClient_s {
 	char				guid[12];  // Even Balance - M. Quinn
 
 } serverClient_t;
+
+// someone who is connected, but didn't send CLIENT_RELIABLE_MESSAGE_CONNECT yet
+typedef struct pendingClient_s {
+	idMsgChannel		channel;
+	int					time;			// when the connection was accepted
+} pendingClient_t;
 
 
 class idAsyncServer {
@@ -98,8 +83,6 @@ public:
 	void				Kill( void );
 	void				ExecuteMapChange( void );
 
-	int					GetPort( void ) const;
-	netadr_t			GetBoundAdr( void ) const;
 	bool				IsActive( void ) const { return active; }
 	int					GetDelay( void ) const { return gameTimeResidual; }
 	int					GetOutgoingRate( void ) const;
@@ -111,15 +94,12 @@ public:
 	int					GetClientTimeSinceLastInput( int clientNum ) const;
 	int					GetClientOutgoingRate( int clientNum ) const;
 	int					GetClientIncomingRate( int clientNum ) const;
-	float				GetClientOutgoingCompression( int clientNum ) const;
-	float				GetClientIncomingCompression( int clientNum ) const;
 	float				GetClientIncomingPacketLoss( int clientNum ) const;
 	int					GetNumClients( void ) const;
 	int					GetNumIdleClients( void ) const;
 	int					GetLocalClientNum( void ) const { return localClientNum; }
 
 	void				RunFrame( void );
-	void				ProcessConnectionLessMessages( void );
 	void				SendReliableGameMessage( int clientNum, const idBitMsg &msg );
 	void				SendReliableGameMessageExcluding( int clientNum, const idBitMsg &msg );
 	void				LocalClientSendReliableMessage( const idBitMsg &msg );
@@ -140,12 +120,12 @@ private:
 	int					realTime;					// absolute time
 
 	int					serverTime;					// local server time
-	idPort				serverPort;					// UDP port
-	int					serverId;					// server identification
+	idMsgListener		listener;					// port for connections
+	idPort				infoPort;					// UDP port for clients that search for servers
 	int					serverDataChecksum;			// checksum of the data used by the server
 	int					localClientNum;				// local client on listen server
 
-	challenge_t			challenges[MAX_CHALLENGES];	// to prevent invalid IPs from connecting
+	idList<pendingClient_t>	pendingClients;			// connected, but not a client yet
 	serverClient_t		clients[MAX_ASYNC_CLIENTS];	// clients
 	usercmd_t			userCmds[MAX_USERCMD_BACKUP][MAX_ASYNC_CLIENTS];
 
@@ -167,36 +147,31 @@ private:
 	int					stats_max;
 	int					stats_max_index;
 
-	void				PrintOOB( const netadr_t to, int opcode, const char *string );
 	void				DuplicateUsercmds( int frame, int time );
 	void				ClearClient( int clientNum );
-	void				InitClient( int clientNum, int clientId, int clientRate );
+	void				InitClient( int clientNum, int clientRate );
 	void				InitLocalClient( int clientNum );
 	void				BeginLocalClient( void );
 	void				LocalClientInput( void );
-	void				CheckClientTimeouts( void );
-	void				SendPrintBroadcast( const char *string );
-	void				SendPrintToClient( int clientNum, const char *string );
 	void				SendUserInfoBroadcast( int userInfoNum, const idDict &info, bool sendToAll = false );
 	void				SendUserInfoToClient( int clientNum, int userInfoNum, const idDict &info );
 	void				SendSyncedCvarsBroadcast( const idDict &cvars );
 	void				SendSyncedCvarsToClient( int clientNum, const idDict &cvars );
 	void				SendApplySnapshotToClient( int clientNum, int sequence );
-	bool				SendEmptyToClient( int clientNum, bool force = false );
-	bool				SendPingToClient( int clientNum );
 	void				SendGameInitToClient( int clientNum );
 	bool				SendSnapshotToClient( int clientNum );
 	void				ProcessUnreliableClientMessage( int clientNum, const idBitMsg &msg );
-	void				ProcessReliableClientMessages( int clientNum );
-	void				ProcessChallengeMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessConnectMessage( const netadr_t from, const idBitMsg &msg );
+	void				ProcessReliableClientMessage( int clientNum, const idBitMsg &msg );
+	void				ProcessClientMessages( int clientNum );
+	void				ProcessPendingClients( void );
+	void				ProcessConnectMessage( idMsgChannel &channel, const idBitMsg &msg );
+	void				RefuseClient( idMsgChannel &channel, int reason, int gameReply, const char *string );
+	void				ProcessInfoMessages( void );
 	void				ProcessGetInfoMessage( const netadr_t from, const idBitMsg &msg );
-	void				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
-	void				ProcessMessage( const netadr_t from, idBitMsg &msg );
-	int					ValidateChallenge( const netadr_t from, int challenge, int clientId );	// returns -1 if validate failed
+
 	void				SendReliableMessage( int clientNum, const idBitMsg &msg );				// checks for overflow and disconnects the faulty client
 	int					UpdateTime( int clamp );
-	void				SendEnterGameToClient( int clientNum );
+	void				EnterGame( int clientNum );
 };
 
 #endif /* !__ASYNCSERVER_H__ */

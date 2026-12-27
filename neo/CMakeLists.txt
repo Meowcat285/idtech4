@@ -965,6 +965,7 @@ endif()
 		idlib
 		OpenAL::OpenAL
 		SDL3::SDL3
+		GameNetworkingSockets::static
 		${sys_libs}
 	)
 
@@ -1003,6 +1004,7 @@ endif()
 	target_link_libraries(${DHEWM3BINARY}ded
 		idlib
 		SDL3::SDL3
+		GameNetworkingSockets::static
 		${sys_libs}
 	)
 

@@ -1,6 +1,7 @@
 # Finds the libraries that the engine needs, or builds them from source.
 #
-# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL and angelscript.
+# Afterwards these can be linked: SDL3::SDL3, SDL3::Headers, OpenAL::OpenAL, angelscript and
+# GameNetworkingSockets::static.
 #
 # This has to be included before any compiler flags are set, so that the engine's flags
 # don't get used for the libraries.
@@ -136,3 +137,6 @@ endif()
 
 # AngelScript, always built from source because Linux distributions have different versions of it
 build_angelscript()
+
+# GameNetworkingSockets, distributions don't have it either
+include(NetworkLibraries)
