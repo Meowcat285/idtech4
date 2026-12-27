@@ -71,6 +71,7 @@ static const fileKind_t fileKinds[] = {
 	{ "prt",	ASSET_TEXT,		"Text" },
 	{ "fx",		ASSET_TEXT,		"Text" },
 	{ "af",		ASSET_TEXT,		"Text" },
+	{ "environment", ASSET_TEXT,	"Text" },
 };
 
 /*
