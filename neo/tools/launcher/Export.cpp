@@ -200,7 +200,7 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 
 	// the engine as a download has them in a folder, in a build they are where CMake put the source of the libraries
 	AddFolder( job, enginePath + "/licenses", "licenses" );
-	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium" } ) {
+	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt" } ) {
 		QByteArray text;
 		for ( const char *name : { "LICENSE", "LICENSE.txt", "COPYING" } ) {
 			QFile file( QString( "%1/_deps/%2-src/%3" ).arg( programPath, library, name ) );
