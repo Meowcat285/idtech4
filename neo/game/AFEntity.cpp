@@ -2648,39 +2648,6 @@ void idGameEdit::AF_UpdateEntities( const char *fileName ) {
 
 /*
 ================
-idGameEdit::AF_UndoChanges
-================
-*/
-void idGameEdit::AF_UndoChanges( void ) {
-	int i, c;
-	idEntity *ent;
-	idAFEntity_Base *af;
-	idDeclAF *decl;
-
-	c = declManager->GetNumDecls( DECL_AF );
-	for ( i = 0; i < c; i++ ) {
-		decl = static_cast<idDeclAF *>( const_cast<idDecl *>( declManager->DeclByIndex( DECL_AF, i, false ) ) );
-		if ( !decl->modified ) {
-			continue;
-		}
-
-		decl->Invalidate();
-		declManager->FindType( DECL_AF, decl->GetName() );
-
-		// reload all AF entities using the file
-		for( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-			if ( ent->IsType( idAFEntity_Base::Type ) ) {
-				af = static_cast<idAFEntity_Base *>(ent);
-				if ( idStr::Icmp( decl->GetName(), af->GetAFName() ) == 0 ) {
-					af->LoadAF();
-				}
-			}
-		}
-	}
-}
-
-/*
-================
 GetJointTransform
 ================
 */

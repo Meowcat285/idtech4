@@ -38,11 +38,16 @@ Model declarations name the file and the animation in it, separated by a colon. 
     model player {
         mesh    models/player/player.glb
 
-        anim    idle    models/player/player.glb:idle
-        anim    walk    models/player/player.glb:walk {
-            frame 5     footstep
+        anim idle {
+            file    models/player/player.glb:idle
         }
-        anim    wave    "models/player/gestures.glb:wave hello"
+        anim walk {
+            file    models/player/player.glb:walk
+            frame   5 footstep
+        }
+        anim wave {
+            file    "models/player/gestures.glb:wave hello"
+        }
     }
 
 Without a colon, the first animation in the file is used.
