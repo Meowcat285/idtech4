@@ -2737,6 +2737,106 @@ void idDoorway::Event_Activate( idEntity *activator ) {
 /*
 ===============================================================================
 
+	idEnvironmentProbe
+
+	Captures its surroundings for ambient light and reflections, see docs/Materials.md
+
+===============================================================================
+*/
+
+FIELD_TABLE( idEnvironmentProbe )
+	FIELD(			"probe_radius",		FIELD_VECTOR,	"0 0 0",		"half the size of the room in each direction, or 0 0 0 for every place that no other probe has" )
+	FIELD(			"probe_center",		FIELD_VECTOR,	"0 0 0",		"where in the box the surroundings are captured" )
+	FIELD(			"probe_fade",		FIELD_FLOAT,	"8",			"how far the probe still has an effect outside of its box" )
+	FIELD(			"probe_strength",	FIELD_FLOAT,	"1",			"how bright its light and its reflections are" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idEntity, idEnvironmentProbe )
+	EVENT( EV_Activate,				idEnvironmentProbe::Event_Activate )
+END_CLASS
+
+/*
+===============
+idEnvironmentProbe::idEnvironmentProbe
+===============
+*/
+idEnvironmentProbe::idEnvironmentProbe() {
+	memset( &renderProbe, 0, sizeof( renderProbe ) );
+	probeDefHandle = -1;
+}
+
+/*
+===============
+idEnvironmentProbe::~idEnvironmentProbe
+===============
+*/
+idEnvironmentProbe::~idEnvironmentProbe() {
+	if ( probeDefHandle != -1 ) {
+		gameRenderWorld->FreeProbeDef( probeDefHandle );
+	}
+}
+
+/*
+===============
+idEnvironmentProbe::Save
+===============
+*/
+void idEnvironmentProbe::Save( idSaveGame *savefile ) const {
+	savefile->WriteVec3( renderProbe.origin );
+	savefile->WriteMat3( renderProbe.axis );
+	savefile->WriteVec3( renderProbe.radius );
+	savefile->WriteVec3( renderProbe.center );
+	savefile->WriteFloat( renderProbe.fadeDistance );
+	savefile->WriteFloat( renderProbe.strength );
+}
+
+/*
+===============
+idEnvironmentProbe::Restore
+===============
+*/
+void idEnvironmentProbe::Restore( idRestoreGame *savefile ) {
+	savefile->ReadVec3( renderProbe.origin );
+	savefile->ReadMat3( renderProbe.axis );
+	savefile->ReadVec3( renderProbe.radius );
+	savefile->ReadVec3( renderProbe.center );
+	savefile->ReadFloat( renderProbe.fadeDistance );
+	savefile->ReadFloat( renderProbe.strength );
+	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
+}
+
+/*
+===============
+idEnvironmentProbe::Spawn
+===============
+*/
+void idEnvironmentProbe::Spawn( void ) {
+	renderProbe.origin = GetPhysics()->GetOrigin();
+	renderProbe.axis = GetPhysics()->GetAxis();
+	renderProbe.radius = spawnArgs.GetVector( "probe_radius", "0 0 0" );
+	renderProbe.center = spawnArgs.GetVector( "probe_center", "0 0 0" );
+	renderProbe.fadeDistance = spawnArgs.GetFloat( "probe_fade", "8" );
+	renderProbe.strength = spawnArgs.GetFloat( "probe_strength", "1" );
+	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
+}
+
+/*
+================
+idEnvironmentProbe::Event_Activate
+
+The surroundings look different now
+================
+*/
+void idEnvironmentProbe::Event_Activate( idEntity *activator ) {
+	if ( probeDefHandle != -1 ) {
+		renderProbe.captureNum++;
+		gameRenderWorld->UpdateProbeDef( probeDefHandle, &renderProbe );
+	}
+}
+
+/*
+===============================================================================
+
 	idFuncAASPortal
 
 ===============================================================================
