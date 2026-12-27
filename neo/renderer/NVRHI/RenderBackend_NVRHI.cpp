@@ -35,9 +35,6 @@ static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARC
 static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
 static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
 
-static idCVar r_exposure( "r_exposure", "0", CVAR_RENDERER | CVAR_FLOAT, "how bright 3D views are. Each step of 1 doubles the light, and -1 halves it", -16.0f, 16.0f );
-static idCVar r_toneMapping( "r_toneMapping", "1", CVAR_RENDERER | CVAR_INTEGER, "what happens to light that is brighter than the screen. 0 = it's cut off, 1 = only bright colors change, 2 = more contrast, like film", 0, 2, idCmdSystem::ArgCompletion_Integer<0, 2> );
-
 // the functions in DebugDraw.h have no other way to get this
 renderBackendState_t *	rb = NULL;
 
@@ -74,7 +71,13 @@ static const struct {
 	{ "probefilter", "SurfaceVertex", "ProbeSmallerPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeReflectionPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeLightPixel", 1 },
-	{ "tonemap", "SurfaceVertex", "ToneMapPixel", 1 },
+	{ "bloom", "SurfaceVertex", "BloomStartPixel", 1 },
+	{ "bloom", "SurfaceVertex", "BloomSmallerPixel", 1 },
+	{ "bloom", "SurfaceVertex", "BloomLargerPixel", 1 },
+	{ "tonemap", "SurfaceVertex", "ToneMapPixel", 2 },
+	{ "smaa", "SurfaceVertex", "EdgesPixel", 1 },
+	{ "smaa", "SurfaceVertex", "WeightsPixel", 3 },
+	{ "smaa", "SurfaceVertex", "BlendPixel", 2 },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
 };
 
@@ -348,6 +351,36 @@ static void RB_CreatePicture() {
 	rb->target->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
 	setDesc.bindings[0] = nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->scene );
 	rb->target->sceneBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
+	RB_CreatePostProcess();
+}
+
+/*
+================
+RB_ShaderFramebuffer
+
+One of those that a shader draws to
+================
+*/
+static nvrhi::IFramebuffer *RB_ShaderFramebuffer( const drawCall_t &draw ) {
+	if ( draw.toShadowAtlas ) {
+		return rb->shadowFramebuffer;
+	}
+	switch ( draw.shader ) {
+		case SHADER_BLOOM_START:
+		case SHADER_BLOOM_SMALLER:
+		case SHADER_BLOOM_LARGER:
+			return rb->target->bloom[0].framebuffer;
+		case SHADER_SMAA_EDGES:
+			return rb->target->edges.framebuffer;
+		case SHADER_SMAA_WEIGHTS:
+			return rb->target->weights.framebuffer;
+		case SHADER_TONE_MAP:
+		case SHADER_SMAA_BLEND:
+		case SHADER_PICTURE:
+			return rb->target->pictureFramebuffer;
+		default:
+			return rb->target->sceneFramebuffer;
+	}
 }
 
 /*
@@ -377,37 +410,6 @@ void RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, flo
 	}
 	rb->indexes.insert( rb->indexes.end(), indexes, indexes + 6 );
 	RB_AddDrawCall( draw, parms );
-}
-
-/*
-================
-RB_ToneMap
-
-Puts the scene of the current view in the picture
-================
-*/
-void RB_ToneMap() {
-	drawParms_t parms;
-	RB_InitParms( parms );
-	parms.brightness = idMath::Pow( 2.0f, r_exposure.GetFloat() );
-	parms.viewOrigin[0] = (float)r_toneMapping.GetInteger();
-
-	drawCall_t draw;
-	draw.shader = SHADER_TONE_MAP;
-	draw.framebuffer = rb->target->pictureFramebuffer;
-	draw.images = rb->target->sceneBindings;
-	draw.viewport = RB_ViewViewport();
-	draw.scissor = RB_ViewScissor( backEnd.viewDef->scissor );
-	draw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
-	if ( !rb->pictureUsed ) {
-		// The first view hides everything where something was drawn, because materials can use the alpha channel for
-		// other things. Later ones can be models in front of a menu, with smooth edges
-		parms.opaque = 1;
-	}
-	const float width = (float)rb->target->scene->getDesc().width;
-	const float height = (float)rb->target->scene->getDesc().height;
-	RB_CopyRectangle( draw, parms, draw.viewport.minX / width, draw.viewport.minY / height, draw.viewport.maxX / width, draw.viewport.maxY / height );
-	rb->pictureUsed = true;
 }
 
 /*
@@ -497,7 +499,7 @@ True if only the geometry and the parameters are different
 ================
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
+	return !b.clearDepth && !b.copyDepth && !b.clearTexture && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
 			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;
@@ -606,9 +608,8 @@ static void RB_RecordDrawCalls() {
 			continue;
 		}
 
-		if ( draw.clearScene ) {
-			// where nothing is drawn, the picture behind it stays visible, or gets the color of r_clear
-			commandList->clearTextureFloat( rb->target->scene, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
+		if ( draw.clearTexture ) {
+			commandList->clearTextureFloat( draw.clearTexture, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
 			current = NULL;
 			i++;
 			continue;
@@ -1134,7 +1135,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
 							RB_InitShadowDrawCall( draw, draw.shader );
 						}
-						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : i == SHADER_TONE_MAP || i == SHADER_PICTURE ? rb->target->pictureFramebuffer : rb->target->sceneFramebuffer ) == NULL ) {
+						if ( RB_GetPipeline( draw, RB_ShaderFramebuffer( draw ) ) == NULL ) {
 							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader != NULL ? shaderSources[i].pixelShader : shaderSources[i].vertexShader, shaderSources[i].module );
 							started = false;
 						}
@@ -1173,6 +1174,7 @@ void idRenderBackend::Shutdown() {
 	}
 	RB_ShutdownShadowMaps();
 	RB_ShutdownProbes();
+	RB_ShutdownPostProcess();
 	// nothing can be freed safely after the graphics system has stopped working
 	if ( !rb->graphics || ( !rb->graphics->HasFailed() && rb->graphics->WaitForIdle() ) ) {
 		delete state;

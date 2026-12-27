@@ -112,8 +112,10 @@ public:
 	virtual cmHandle_t		LoadModel( const char *modelName, const bool precache ) = 0;
 	// Sets up a trace model for collision with other trace models.
 	virtual cmHandle_t		SetupTrmModel( const idTraceModel &trm, const idMaterial *material ) = 0;
-	// Creates a trace model from a collision model, returns true if succesfull.
-	virtual bool			TrmFromModel( const char *modelName, idTraceModel &trm ) = 0;
+	// Creates the convex pieces that a collision model is made of: its brushes, or the closed convex parts of
+	// a model without brushes. A part that can't be used becomes a box and is described in problems, which is
+	// empty otherwise. Returns false if there is no such model.
+	virtual bool			PiecesFromModel( const char *modelName, idList<idTraceModel> &pieces, idStr &problems ) = 0;
 
 	// Gets the name of a model.
 	virtual const char *	GetModelName( cmHandle_t model ) const = 0;
