@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/BitMsg.h"
 #include "idlib/Dict.h"
+#include "idlib/Fields.h"
 #include "idlib/containers/StrList.h"
 #include "framework/UsercmdGen.h"
 #include "renderer/RenderWorld.h"
@@ -272,6 +273,9 @@ public:
 
 	// Entity defs and spawning.
 	virtual const idDict *		FindEntityDefDict( const char *name, bool makeDefault = true ) const;
+								// Lists the keys that an entity of this type can have, with the values that they have
+								// if the map doesn't set them. Returns false if there is no such entityDef
+	virtual bool				GetEntityFields( const char *entityDef, idFieldList &fields ) const;
 	virtual void				SpawnEntityDef( const idDict &args, idEntity **ent );
 	virtual idEntity *			FindEntity( const char *name ) const;
 	virtual const char *		GetUniqueEntityName( const char *classname ) const;

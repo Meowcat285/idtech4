@@ -180,7 +180,7 @@ static int		Str_ToInt( const idStr &self ) { return atoi( self ); }
 static float	Str_ToFloat( const idStr &self ) { return atof( self ); }
 
 #define TYPE( name, flags )				Script_CheckResult( engine->RegisterObjectType( #name, sizeof( name ), asOBJ_VALUE | asGetTypeTraits<name>() | ( flags ) ), #name )
-#define FIELD( type, decl, field )		Script_CheckResult( engine->RegisterObjectProperty( #type, decl, asOFFSET( type, field ) ), decl )
+#define MEMBER( type, decl, member )	Script_CheckResult( engine->RegisterObjectProperty( #type, decl, asOFFSET( type, member ) ), decl )
 #define CONSTRUCTOR( type, decl, ... )	Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_CONSTRUCT, decl, SCRIPT_CONSTRUCTOR( type, __VA_ARGS__ ), asCALL_GENERIC ), decl )
 #define DEFAULT_CONSTRUCTOR( type )		Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_CONSTRUCT, "void f()", SCRIPT_CONSTRUCTOR( type ), asCALL_GENERIC ), #type )
 #define DESTRUCTOR( type )				Script_CheckResult( engine->RegisterObjectBehaviour( #type, asBEHAVE_DESTRUCT, "void f()", SCRIPT_DESTRUCTOR( type ), asCALL_GENERIC ), #type )
@@ -278,9 +278,9 @@ RegisterMath
 static void RegisterMath( asIScriptEngine *engine ) {
 	Script_CheckResult( engine->RegisterObjectBehaviour( "idVec3", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Vec3_Construct ), asCALL_GENERIC ), "idVec3" );
 	CONSTRUCTOR( idVec3, "void f( float x, float y, float z )", float, float, float );
-	FIELD( idVec3, "float x", x );
-	FIELD( idVec3, "float y", y );
-	FIELD( idVec3, "float z", z );
+	MEMBER( idVec3, "float x", x );
+	MEMBER( idVec3, "float y", y );
+	MEMBER( idVec3, "float z", z );
 	METHOD( idVec3, "idVec3 opAdd( const idVec3 &in ) const", Vec3_Add );
 	METHOD( idVec3, "idVec3 opSub( const idVec3 &in ) const", Vec3_Sub );
 	METHOD( idVec3, "idVec3 opMul( float ) const", Vec3_Scale );
@@ -306,9 +306,9 @@ static void RegisterMath( asIScriptEngine *engine ) {
 	// events have no type for angles, they use vectors
 	CONSTRUCTOR( idAngles, "void f( const idVec3 &in )", const idVec3 & );
 	METHOD( idAngles, "idVec3 opImplConv() const", Angles_ToVec3 );
-	FIELD( idAngles, "float pitch", pitch );
-	FIELD( idAngles, "float yaw", yaw );
-	FIELD( idAngles, "float roll", roll );
+	MEMBER( idAngles, "float pitch", pitch );
+	MEMBER( idAngles, "float yaw", yaw );
+	MEMBER( idAngles, "float roll", roll );
 	METHOD( idAngles, "idAngles opAdd( const idAngles &in ) const", Angles_Add );
 	METHOD( idAngles, "idAngles opSub( const idAngles &in ) const", Angles_Sub );
 	METHOD( idAngles, "idAngles opMul( float ) const", Angles_Scale );
@@ -320,11 +320,11 @@ static void RegisterMath( asIScriptEngine *engine ) {
 	METHOD( idAngles, "idVec3 ToUp() const", Angles_ToUp );
 
 	Script_CheckResult( engine->RegisterObjectBehaviour( "trace_t", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Trace_Construct ), asCALL_GENERIC ), "trace_t" );
-	FIELD( trace_t, "float fraction", fraction );
-	FIELD( trace_t, "idVec3 endpos", endpos );
-	FIELD( trace_t, "idVec3 point", c.point );
-	FIELD( trace_t, "idVec3 normal", c.normal );
-	FIELD( trace_t, "int contents", c.contents );
+	MEMBER( trace_t, "float fraction", fraction );
+	MEMBER( trace_t, "idVec3 endpos", endpos );
+	MEMBER( trace_t, "idVec3 point", c.point );
+	MEMBER( trace_t, "idVec3 normal", c.normal );
+	MEMBER( trace_t, "int contents", c.contents );
 }
 
 /*

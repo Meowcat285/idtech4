@@ -3,11 +3,6 @@ entityDef func_rotating {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"Spins around its origin. Trigger it to start or stop it."
-	"editor_float speed"		"degrees per second"
-	"editor_bool x_axis"		"rotate around the X axis"
-	"editor_bool y_axis"		"rotate around the Y axis"
-	"editor_bool start_on"		"starts spinning"
-	"editor_bool solid"			"other things collide with it"
 
 	"spawnclass"				"idRotater"
 	"speed"						"100"

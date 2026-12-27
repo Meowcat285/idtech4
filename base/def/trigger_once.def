@@ -3,9 +3,6 @@ entityDef trigger_once {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"Activates its targets the first time something enters it."
-	"editor_var call"			"script function to call"
-	"editor_var requires"		"item the player needs"
-	"editor_float delay"		"seconds until it activates its targets"
 
 	"spawnclass"				"idTrigger_Multi"
 	"wait"						"-1"

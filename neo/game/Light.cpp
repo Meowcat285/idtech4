@@ -52,6 +52,31 @@ const idEventDef EV_Light_Off( "Off", NULL );
 const idEventDef EV_Light_FadeOut( "fadeOutLight", "f" );
 const idEventDef EV_Light_FadeIn( "fadeInLight", "f" );
 
+FIELD_TABLE( idLight )
+	FIELD_OPTIONS(	"texture",			FIELD_DECL,		"lights/squarelight1",	"light material", "material" )
+	FIELD(			"_color",			FIELD_COLOR,	"1 1 1",		"color of the light" )
+	FIELD(			"light_radius",		FIELD_VECTOR,	"300 300 300",	"size of a point light in each direction" )
+	FIELD(			"light_center",		FIELD_VECTOR,	"0 0 0",		"where in a point light the light comes from" )
+	FIELD(			"light_target",		FIELD_VECTOR,	"",				"direction and distance of a projected light" )
+	FIELD(			"light_up",			FIELD_VECTOR,	"",				"upper edge of a projected light" )
+	FIELD(			"light_right",		FIELD_VECTOR,	"",				"right edge of a projected light" )
+	FIELD(			"light_start",		FIELD_VECTOR,	"",				"where a projected light starts" )
+	FIELD(			"light_end",		FIELD_VECTOR,	"",				"where a projected light ends" )
+	FIELD(			"parallel",			FIELD_BOOL,		"0",			"all rays have the same direction, like sunlight" )
+	FIELD(			"start_off",		FIELD_BOOL,		"0",			"starts turned off" )
+	FIELD(			"levels",			FIELD_INT,		"1",			"steps that activating it goes through until it is off" )
+	FIELD(			"noshadows",		FIELD_BOOL,		"0",			"things in the light cast no shadow" )
+	FIELD(			"nospecular",		FIELD_BOOL,		"0",			"makes no highlights" )
+	FIELD(			"count",			FIELD_INT,		"1",			"how often it has to be activated until it changes" )
+	FIELD(			"broken",			FIELD_MODEL,	"",				"model that it gets when it breaks" )
+	FIELD(			"break",			FIELD_BOOL,		"0",			"activating it breaks it" )
+	FIELD(			"hideModelOnBreak",	FIELD_BOOL,		"0",			"the model disappears when it breaks" )
+	FIELD_OPTIONS(	"mtr_broken",		FIELD_DECL,		"",				"light material after it broke", "material" )
+	FIELD_OPTIONS(	"snd_broken",		FIELD_DECL,		"",				"sound after it broke", "sound" )
+	FIELD_OPTIONS(	"def_damage",		FIELD_DECL,		"",				"damage to things around it when it breaks", "entityDef" )
+	FIELD(			"nonsolid",			FIELD_BOOL,		"0",			"nothing collides with its model" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idLight )
 	EVENT( EV_Light_SetShader,		idLight::Event_SetShader )
 	EVENT( EV_Light_GetLightParm,	idLight::Event_GetLightParm )

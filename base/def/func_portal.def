@@ -3,7 +3,6 @@ entityDef func_portal {
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
 	"editor_usage"				"Opens and closes the visportal that it touches."
-	"editor_bool start_on"		"starts closed"
 
 	"spawnclass"				"idFuncPortal"
 }

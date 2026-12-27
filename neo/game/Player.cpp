@@ -73,6 +73,18 @@ const idEventDef EV_Player_SetHudParm( "setHudParm", "ss" );
 const idEventDef EV_Player_HudEvent( "hudEvent", "s" );
 const idEventDef EV_Player_ExitTeleporter( "exitTeleporter" );
 
+FIELD_TABLE( idPlayer )
+	FIELD(			"health",			FIELD_INT,		"100",			"health at the start" )
+	FIELD(			"maxhealth",		FIELD_INT,		"100",			"most health that the player can have" )
+	FIELD(			"mass",				FIELD_FLOAT,	"100",			"mass in kilograms" )
+	FIELD_OPTIONS(	"hud",				FIELD_FILE,		"",				"display that is always on the screen", "gui" )
+	FIELD_OPTIONS(	"cursor",			FIELD_FILE,		"",				"crosshair", "gui" )
+	FIELD_OPTIONS(	"def_head",			FIELD_DECL,		"",				"entityDef of the head, if it isn't a part of the model", "entityDef" )
+	FIELD_RANGE(	"zoomFov",			FIELD_FLOAT,	"45",			"field of view while zooming, in degrees", 1.0f, 179.0f )
+	FIELD(			"respawn_delay",	FIELD_FLOAT,	"1",			"seconds until the player can come back in multiplayer games" )
+	FIELD(			"pm_*",				FIELD_FLOAT,	"",				"replaces the cvar with this name when the player spawns" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idActor, idPlayer )
 	EVENT( EV_Player_GetButtons,			idPlayer::Event_GetButtons )
 	EVENT( EV_Player_GetMove,				idPlayer::Event_GetMove )

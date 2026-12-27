@@ -42,6 +42,10 @@ If you have questions concerning this license or the applicable additional terms
 const idEventDef EV_Enable( "enable", NULL );
 const idEventDef EV_Disable( "disable", NULL );
 
+FIELD_TABLE( idTrigger )
+	FIELD(			"call",	FIELD_FUNCTION,	"",				"script function that it calls" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idTrigger )
 	EVENT( EV_Enable,	idTrigger::Event_Enable )
 	EVENT( EV_Disable,	idTrigger::Event_Disable )
@@ -180,6 +184,24 @@ void idTrigger::Spawn( void ) {
 */
 
 const idEventDef EV_TriggerAction( "<triggerAction>", "e" );
+
+FIELD_TABLE( idTrigger_Multi )
+	FIELD(			"wait",					FIELD_FLOAT,	"0.5",			"seconds until it works again, -1 for only once" )
+	FIELD(			"random",				FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
+	FIELD(			"delay",				FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
+	FIELD(			"random_delay",			FIELD_FLOAT,	"0",			"random seconds that are added to delay or taken off" )
+	FIELD(			"requires",				FIELD_STRING,	"",				"item that the player needs" )
+	FIELD(			"removeItem",			FIELD_INT,		"0",			"takes the needed item away" )
+	FIELD(			"triggerFirst",			FIELD_BOOL,		"0",			"has to be activated once before touching it works" )
+	FIELD(			"toggleTriggerFirst",	FIELD_BOOL,		"0",			"activating it again turns touching it off, with triggerFirst" )
+	FIELD(			"triggerWithSelf",		FIELD_BOOL,		"0",			"the targets see this trigger as the one that activated them, not the player" )
+	FIELD(			"anyTouch",				FIELD_BOOL,		"0",			"everything that touches it activates it, not only players" )
+	FIELD(			"noTouch",				FIELD_BOOL,		"0",			"touching it does nothing" )
+	FIELD(			"noClient",				FIELD_BOOL,		"0",			"players don't activate it" )
+	FIELD(			"facing",				FIELD_BOOL,		"0",			"the player has to look into its direction" )
+	FIELD_RANGE(	"angleLimit",			FIELD_FLOAT,	"30",			"how many degrees off the player can look, with facing", 0.0f, 180.0f )
+	FIELD(			"flashlight_trigger",	FIELD_BOOL,		"0",			"only the light of a flashlight activates it" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTrigger, idTrigger_Multi )
 	EVENT( EV_Touch,			idTrigger_Multi::Event_Touch )
@@ -446,6 +468,16 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idTrigger_EntityName )
+	FIELD(			"entityname",	FIELD_STRING,	"",				"name of the only entity that activates it" )
+	FIELD(			"wait",			FIELD_FLOAT,	"0.5",			"seconds until it works again, -1 for only once" )
+	FIELD(			"random",		FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
+	FIELD(			"delay",		FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
+	FIELD(			"random_delay",	FIELD_FLOAT,	"0",			"random seconds that are added to delay or taken off" )
+	FIELD(			"triggerFirst",	FIELD_BOOL,		"0",			"has to be activated once before touching it works" )
+	FIELD(			"noTouch",		FIELD_BOOL,		"0",			"touching it does nothing" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTrigger, idTrigger_EntityName )
 	EVENT( EV_Touch,			idTrigger_EntityName::Event_Touch )
 	EVENT( EV_Activate,			idTrigger_EntityName::Event_Trigger )
@@ -635,6 +667,15 @@ void idTrigger_EntityName::Event_Touch( idEntity *other, trace_t *trace ) {
 
 const idEventDef EV_Timer( "<timer>", NULL );
 
+FIELD_TABLE( idTrigger_Timer )
+	FIELD(			"wait",		FIELD_FLOAT,	"1",			"seconds between activations" )
+	FIELD(			"random",	FIELD_FLOAT,	"1",			"random seconds that are added to wait or taken off" )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts turned on" )
+	FIELD(			"delay",	FIELD_FLOAT,	"0",			"seconds until it starts" )
+	FIELD(			"onName",	FIELD_STRING,	"",				"name of an entity that only turns it on" )
+	FIELD(			"offName",	FIELD_STRING,	"",				"name of an entity that only turns it off" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTrigger, idTrigger_Timer )
 	EVENT( EV_Timer,		idTrigger_Timer::Event_Timer )
 	EVENT( EV_Activate,		idTrigger_Timer::Event_Use )
@@ -777,6 +818,12 @@ void idTrigger_Timer::Event_Use( idEntity *activator ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idTrigger_Count )
+	FIELD(			"count",	FIELD_INT,		"1",			"how often it has to be activated" )
+	FIELD(			"delay",	FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
+	FIELD(			"repeat",	FIELD_BOOL,		"0",			"starts over afterwards" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTrigger, idTrigger_Count )
 	EVENT( EV_Activate,	idTrigger_Count::Event_Trigger )
 	EVENT( EV_TriggerAction,	idTrigger_Count::Event_TriggerAction )
@@ -866,6 +913,12 @@ void idTrigger_Count::Event_TriggerAction( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTrigger_Hurt )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_painTrigger",	"damage that it does", "entityDef" )
+	FIELD(			"delay",		FIELD_FLOAT,	"1",			"seconds between hits" )
+	FIELD(			"on",			FIELD_BOOL,		"1",			"starts turned on" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTrigger, idTrigger_Hurt )
 	EVENT( EV_Touch,		idTrigger_Hurt::Event_Touch )
@@ -958,6 +1011,11 @@ void idTrigger_Hurt::Event_Toggle( idEntity *activator ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idTrigger_Fade )
+	FIELD(			"fadeColor",	FIELD_STRING,	"0, 0, 0, 1",	"color of the screen, as red, green, blue and opacity" )
+	FIELD(			"fadeTime",		FIELD_FLOAT,	"0.5",			"seconds that it takes" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idTrigger, idTrigger_Fade )
 	EVENT( EV_Activate,		idTrigger_Fade::Event_Trigger )
 END_CLASS
@@ -988,6 +1046,10 @@ void idTrigger_Fade::Event_Trigger( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idTrigger_Touch )
+	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts turned on" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idTrigger, idTrigger_Touch )
 	EVENT( EV_Activate,		idTrigger_Touch::Event_Trigger )

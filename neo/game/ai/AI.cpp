@@ -4895,6 +4895,16 @@ idCombatNode
 
 const idEventDef EV_CombatNode_MarkUsed( "markUsed" );
 
+FIELD_TABLE( idCombatNode )
+	FIELD(			"min",			FIELD_FLOAT,	"0",			"smallest distance that an enemy has to have" )
+	FIELD(			"max",			FIELD_FLOAT,	"0",			"largest distance that an enemy can have" )
+	FIELD(			"height",		FIELD_FLOAT,	"0",			"largest difference in height to an enemy" )
+	FIELD_RANGE(	"fov",			FIELD_FLOAT,	"60",			"field of view in degrees", 0.0f, 360.0f )
+	FIELD(			"offset",		FIELD_VECTOR,	"",				"position of the eyes relative to the origin" )
+	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
+	FIELD(			"use_once",		FIELD_BOOL,		"0",			"can only be used once" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idCombatNode )
 	EVENT( EV_CombatNode_MarkUsed,				idCombatNode::Event_MarkUsed )
 	EVENT( EV_Activate,							idCombatNode::Event_Activate )

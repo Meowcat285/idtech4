@@ -54,6 +54,49 @@ const idEventDef EV_Fizzle( "<fizzle>", NULL );
 const idEventDef EV_RadiusDamage( "<radiusdmg>", "e" );
 const idEventDef EV_GetProjectileState( "getProjectileState", NULL, 'd' );
 
+FIELD_TABLE( idProjectile )
+	FIELD(			"velocity",					FIELD_VECTOR,	"0 0 0",		"speed relative to its direction, in units per second" )
+	FIELD(			"angular_velocity",			FIELD_ANGLES,	"0 0 0",		"rotation in degrees per second" )
+	FIELD(			"thrust",					FIELD_FLOAT,	"0",			"force that pushes it on" )
+	FIELD(			"thrust_end",				FIELD_FLOAT,	"0",			"seconds that the thrust lasts" )
+	FIELD(			"gravity",					FIELD_FLOAT,	"0",			"gravity for it, in units per second squared" )
+	FIELD(			"mass",						FIELD_FLOAT,	"0",			"mass in kilograms, has to be set" )
+	FIELD_RANGE(	"bounce",					FIELD_FLOAT,	"0",			"how much it bounces back", 0.0f, 1.0f )
+	FIELD(			"linear_friction",			FIELD_FLOAT,	"0",			"how much the air slows it down" )
+	FIELD(			"angular_friction",			FIELD_FLOAT,	"0",			"how much the air slows its rotation down" )
+	FIELD(			"contact_friction",			FIELD_FLOAT,	"0",			"how much it resists sliding" )
+	FIELD(			"fuse",						FIELD_FLOAT,	"0",			"seconds until it is gone, or explodes with detonate_on_fuse" )
+	FIELD(			"detonate_on_fuse",			FIELD_BOOL,		"0",			"explodes at the end of fuse" )
+	FIELD(			"detonate_on_death",		FIELD_BOOL,		"0",			"explodes when it is destroyed" )
+	FIELD(			"detonate_on_world",		FIELD_BOOL,		"0",			"explodes when it hits the map" )
+	FIELD(			"detonate_on_actor",		FIELD_BOOL,		"0",			"explodes when it hits a character" )
+	FIELD(			"detonate_on_trigger",		FIELD_BOOL,		"0",			"explodes when it is activated" )
+	FIELD_OPTIONS(	"def_damage",				FIELD_DECL,		"",				"damage to what it hits", "entityDef" )
+	FIELD_OPTIONS(	"def_splash_damage",		FIELD_DECL,		"",				"damage to everything around the explosion", "entityDef" )
+	FIELD(			"delay_splash",				FIELD_FLOAT,	"0",			"seconds until the explosion does its damage" )
+	FIELD(			"push",						FIELD_FLOAT,	"0",			"how hard it pushes what it hits" )
+	FIELD(			"bindOnImpact",				FIELD_BOOL,		"0",			"sticks to what it hits" )
+	FIELD(			"no_contents",				FIELD_BOOL,		"0",			"other shots don't hit it" )
+	FIELD_OPTIONS(	"smoke_fly",				FIELD_DECL,		"",				"smoke while it flies", "particle" )
+	FIELD_OPTIONS(	"smoke_fuse",				FIELD_DECL,		"",				"smoke after it came to rest", "particle" )
+	FIELD(			"model_tracer",				FIELD_MODEL,	"",				"model that some of the shots have, with tracers" )
+	FIELD(			"tracers",					FIELD_BOOL,		"0",			"some of the shots show the model of model_tracer" )
+	FIELD(			"model_detonate",			FIELD_STRING,	"",				"model or particle of the explosion" )
+	FIELD(			"model_smokespark",			FIELD_STRING,	"",				"model or particle where it hits, by default" )
+	FIELD(			"model_ricochet",			FIELD_STRING,	"",				"model or particle where it hits metal" )
+	FIELD(			"model_smoke",				FIELD_STRING,	"",				"model or particle of the smoke after a hit" )
+	FIELD(			"remove_time",				FIELD_INT,		"1500",			"milliseconds until it is gone after it exploded" )
+	FIELD(			"debris_count",				FIELD_INT,		"0",			"number of pieces that fly away" )
+	FIELD_OPTIONS(	"mtr_light_shader",			FIELD_DECL,		"",				"material of its light", "material" )
+	FIELD(			"light_radius",				FIELD_FLOAT,	"0",			"radius of its light" )
+	FIELD(			"light_color",				FIELD_COLOR,	"1 1 1",		"color of its light" )
+	FIELD(			"light_offset",				FIELD_VECTOR,	"0 0 0",		"position of its light" )
+	FIELD_OPTIONS(	"mtr_explode_light_shader",	FIELD_DECL,		"",				"material of the explosion's light", "material" )
+	FIELD(			"explode_light_radius",		FIELD_FLOAT,	"0",			"radius of the explosion's light" )
+	FIELD(			"explode_light_color",		FIELD_COLOR,	"1 1 1",		"color of the explosion's light" )
+	FIELD(			"explode_light_fadetime",	FIELD_FLOAT,	"0.5",			"seconds that the explosion's light lasts" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idEntity, idProjectile )
 	EVENT( EV_Explode,				idProjectile::Event_Explode )
 	EVENT( EV_Fizzle,				idProjectile::Event_Fizzle )
@@ -1213,6 +1256,15 @@ bool idProjectile::ClientReceiveEvent( int event, int time, const idBitMsg &msg 
 ===============================================================================
 */
 
+FIELD_TABLE( idGuidedProjectile )
+	FIELD(			"turn_max",			FIELD_FLOAT,	"180",			"how fast it can turn, in degrees per second" )
+	FIELD(			"random",			FIELD_ANGLES,	"15 15 0",		"how much it wobbles, in degrees" )
+	FIELD(			"clamp_dist",		FIELD_FLOAT,	"256",			"distance to its target at which it wobbles less" )
+	FIELD(			"burstMode",		FIELD_BOOL,		"0",			"gets faster close to its target" )
+	FIELD(			"burstDist",		FIELD_FLOAT,	"64",			"distance at which it gets faster" )
+	FIELD(			"burstVelocity",	FIELD_FLOAT,	"1.25",			"how much faster it gets" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idProjectile, idGuidedProjectile )
 END_CLASS
 
@@ -1432,6 +1484,24 @@ void idGuidedProjectile::Launch( const idVec3 &start, const idVec3 &dir, const i
 
 ===============================================================================
 */
+
+FIELD_TABLE( idDebris )
+	FIELD(			"velocity",				FIELD_VECTOR,	"0 0 0",		"speed relative to its direction, in units per second" )
+	FIELD(			"angular_velocity",		FIELD_ANGLES,	"0 0 0",		"rotation in degrees per second" )
+	FIELD(			"gravity",				FIELD_FLOAT,	"0",			"gravity for it, in units per second squared" )
+	FIELD(			"mass",					FIELD_FLOAT,	"0",			"mass in kilograms, has to be set" )
+	FIELD_RANGE(	"bounce",				FIELD_FLOAT,	"0",			"how much it bounces back", 0.0f, 1.0f )
+	FIELD(			"linear_friction",		FIELD_FLOAT,	"0",			"how much the air slows it down" )
+	FIELD(			"angular_friction",		FIELD_FLOAT,	"0",			"how much the air slows its rotation down" )
+	FIELD(			"contact_friction",		FIELD_FLOAT,	"0",			"how much it resists sliding" )
+	FIELD(			"fuse",					FIELD_FLOAT,	"0",			"seconds until it is gone" )
+	FIELD(			"detonate_on_fuse",		FIELD_BOOL,		"0",			"explodes at the end of fuse" )
+	FIELD(			"detonate_on_death",	FIELD_BOOL,		"0",			"explodes when it is destroyed" )
+	FIELD_OPTIONS(	"smoke_fly",			FIELD_DECL,		"",				"smoke while it flies", "particle" )
+	FIELD_OPTIONS(	"smoke_fuse",			FIELD_DECL,		"",				"smoke after it came to rest", "particle" )
+	FIELD_OPTIONS(	"smoke_detonate",		FIELD_DECL,		"",				"smoke of the explosion", "particle" )
+	FIELD_OPTIONS(	"snd_bounce",			FIELD_DECL,		"",				"sound when it hits something", "sound" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idDebris )
 EVENT( EV_Explode,			idDebris::Event_Explode )

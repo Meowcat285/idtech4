@@ -136,6 +136,14 @@ void idMultiModelAF::Think( void ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idChain )
+	FIELD_RANGE(	"links",	FIELD_INT,		"3",			"number of links", 1.0f, 1000.0f )
+	FIELD(			"length",	FIELD_FLOAT,	"0",			"length of the chain, 0 uses the size of the model for each link" )
+	FIELD(			"width",	FIELD_FLOAT,	"8",			"width of a link" )
+	FIELD(			"density",	FIELD_FLOAT,	"0.2",			"mass per volume" )
+	FIELD(			"drop",		FIELD_BOOL,		"0",			"isn't attached at the top" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idMultiModelAF, idChain )
 END_CLASS
 
@@ -518,6 +526,11 @@ void idAFAttachment::UnlinkCombat( void ) {
 */
 
 const idEventDef EV_SetConstraintPosition( "SetConstraintPosition", "sv" );
+
+FIELD_TABLE( idAFEntity_Base )
+	FIELD_OPTIONS(	"articulatedFigure",	FIELD_DECL,		"",				"bodies and joints that move it", "articulatedFigure" )
+	FIELD(			"bindConstraint*",		FIELD_STRING,	"",				"constraint that attaches one of its bodies to the world or to another entity" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idAnimatedEntity, idAFEntity_Base )
 	EVENT( EV_SetConstraintPosition,	idAFEntity_Base::Event_SetConstraintPosition )
@@ -949,6 +962,11 @@ idAFEntity_Gibbable
 const idEventDef EV_Gib( "gib", "s" );
 const idEventDef EV_Gibbed( "<gibbed>" );
 
+FIELD_TABLE( idAFEntity_Gibbable )
+	FIELD(			"gib",			FIELD_BOOL,		"0",			"can burst into pieces" )
+	FIELD(			"model_gib",	FIELD_MODEL,	"",				"model of the pieces" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idAFEntity_Base, idAFEntity_Gibbable )
 	EVENT( EV_Gib,		idAFEntity_Gibbable::Event_Gib )
 	EVENT( EV_Gibbed,	idAFEntity_Base::Event_Remove )
@@ -1202,6 +1220,14 @@ void idAFEntity_Gibbable::Event_Gib( const char *damageDefName ) {
 ===============================================================================
 */
 
+FIELD_TABLE( idAFEntity_Generic )
+	FIELD(			"nodrop",				FIELD_BOOL,		"0",			"stays where it is until something moves it" )
+	FIELD(			"init_velocity",		FIELD_VECTOR,	"0 0 0",		"speed at the start, in units per second" )
+	FIELD(			"init_avelocity",		FIELD_VECTOR,	"0 0 0",		"rotation at the start, in degrees per second" )
+	FIELD(			"init_velocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_velocity" )
+	FIELD(			"init_avelocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_avelocity" )
+END_FIELD_TABLE
+
 CLASS_DECLARATION( idAFEntity_Gibbable, idAFEntity_Generic )
 	EVENT( EV_Activate,			idAFEntity_Generic::Event_Activate )
 END_CLASS
@@ -1316,6 +1342,16 @@ void idAFEntity_Generic::Event_Activate( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idAFEntity_WithAttachedHead )
+	FIELD_OPTIONS(	"def_head",				FIELD_DECL,		"",				"entityDef of the head", "entityDef" )
+	FIELD(			"head_joint",			FIELD_STRING,	"",				"joint that the head is attached to" )
+	FIELD(			"nodrop",				FIELD_BOOL,		"0",			"stays where it is until something moves it" )
+	FIELD(			"init_velocity",		FIELD_VECTOR,	"0 0 0",		"speed at the start, in units per second" )
+	FIELD(			"init_avelocity",		FIELD_VECTOR,	"0 0 0",		"rotation at the start, in degrees per second" )
+	FIELD(			"init_velocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_velocity" )
+	FIELD(			"init_avelocityDelay",	FIELD_FLOAT,	"0",			"seconds until it gets init_avelocity" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Gibbable, idAFEntity_WithAttachedHead )
 	EVENT( EV_Gib,				idAFEntity_WithAttachedHead::Event_Gib )
@@ -1578,6 +1614,14 @@ void idAFEntity_WithAttachedHead::Event_Activate( idEntity *activator ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idAFEntity_Vehicle )
+	FIELD(			"eyesJoint",			FIELD_STRING,	"eyes",			"joint where the driver's eyes are" )
+	FIELD(			"steeringWheelJoint",	FIELD_STRING,	"steeringWheel",		"joint of the steering wheel" )
+	FIELD(			"wheelRadius",			FIELD_FLOAT,	"20",			"radius of the wheels" )
+	FIELD(			"steerSpeed",			FIELD_FLOAT,	"5",			"how fast the wheels turn, in degrees per frame" )
+	FIELD_OPTIONS(	"smoke_vehicle_dust",	FIELD_DECL,		"muzzlesmoke",	"dust behind the wheels", "particle" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Base, idAFEntity_Vehicle )
 END_CLASS
@@ -2255,6 +2299,12 @@ void idAFEntity_VehicleSixWheels::Think( void ) {
 
 ===============================================================================
 */
+
+FIELD_TABLE( idAFEntity_SteamPipe )
+	FIELD(			"steamBody",	FIELD_STRING,	"",				"body that the steam pushes" )
+	FIELD(			"steamForce",	FIELD_FLOAT,	"2000",			"force of the steam" )
+	FIELD(			"steamUpForce",	FIELD_FLOAT,	"10",			"how much of the force goes up" )
+END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Base, idAFEntity_SteamPipe )
 END_CLASS
