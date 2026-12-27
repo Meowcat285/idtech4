@@ -332,6 +332,12 @@ void idEditorIconEngine::AddLines( QPainterPath &path ) const {
 			line( { { 3, 13 }, { 3.8, 9.8 }, { 11, 2.6 }, { 13.4, 5 }, { 6.2, 12.2 }, { 3, 13 } } );
 			line( { { 9.2, 4.4 }, { 11.6, 6.8 } } );
 			break;
+		case ICON_CLEAR:
+			// an eraser
+			line( { { 2.5, 9.5 }, { 9, 3 }, { 13, 7 }, { 6.5, 13.5 }, { 2.5, 9.5 } } );
+			line( { { 5.6, 6.4 }, { 9.6, 10.4 } } );
+			line( { { 6.5, 13.5 }, { 13.5, 13.5 } } );
+			break;
 		case ICON_FAVORITE:
 			path.moveTo( 8, 13.5 );
 			path.cubicTo( 1, 8.5, 1.5, 3, 5, 3 );
