@@ -101,8 +101,10 @@ description, key, type, default and range. The line at the bottom shows the key 
 - *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
-`Ctrl + N`, or a right-click beside the assets in the browser, makes a new decl in a file of its own. It asks for the type, and
-suggests a file in the open folder, or in the usual one of the type if no folder is open. *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
+`Ctrl + N`, or a right-click beside the assets in the browser, makes a new decl in a file of its own. The type is chosen
+from a list like the one of classes, and its search also looks at the descriptions. Types from scripts have the description of
+[their class](../../../docs/Scripting.md#decl-types). The file is in the open folder, or in the usual one of the type if no folder is
+open. *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
 `Ctrl + Shift + S` saves all, and *Play* saves all first. Undo works across the form and the text, also after saving.
 
 A change only replaces that part of the text. Comments, the order of the keys and other decls in the same file stay.
@@ -131,6 +133,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetPicker` | the browser in a dialog, to choose an asset for a value |
 | `DeclDocument` | the text of an open decl, with every change to it, undo and saving |
 | `DeclEditor`, `BlockTree`, `DeclForm`, `ValueEdit` | the tabs, the tree of blocks, the form for one of them, and the control for one value |
+| `PickBox`, `ListPopup` | choose a class or a decl type from a list with a search |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |

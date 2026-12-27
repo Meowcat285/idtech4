@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/style/EditorStyle.h"
 
 static const int POPUP_WIDTH	= 420;
+static const int LAST_WIDTH		= 85;		// of the last column, with the scroll bar
 static const int POPUP_HEIGHT	= 360;
 
 /*
@@ -66,8 +67,10 @@ idListPopup::idListPopup( const QString &hint, const QStringList &headers, const
 		items.append( new QTreeWidgetItem( columns ) );
 	}
 	list->addTopLevelItems( items );
+	int width = LAST_WIDTH;
 	for ( int i = 0; i < widths.size(); i++ ) {
 		list->setColumnWidth( i, widths[ i ] );
+		width += widths[ i ];
 	}
 
 	QVBoxLayout *layout = new QVBoxLayout( this );
@@ -75,7 +78,7 @@ idListPopup::idListPopup( const QString &hint, const QStringList &headers, const
 	layout->addWidget( search );
 	layout->addWidget( list, 1 );
 	setFocusProxy( search );
-	resize( POPUP_WIDTH, POPUP_HEIGHT );
+	resize( qMax( width, POPUP_WIDTH ), POPUP_HEIGHT );
 
 	connect( search, &QLineEdit::textChanged, this, [this]() { Filter(); } );
 	connect( list, &QTreeWidget::itemClicked, this, [this]() { PickCurrent(); } );
@@ -103,7 +106,7 @@ idListPopup::ShowAt
 void idListPopup::ShowAt( const QWidget *anchor ) {
 	const QRect available = anchor->screen()->availableGeometry();
 
-	resize( qMax( anchor->width(), POPUP_WIDTH ), POPUP_HEIGHT );
+	resize( qMin( qMax( anchor->width(), width() ), available.width() ), POPUP_HEIGHT );
 	QPoint position = anchor->mapToGlobal( QPoint( 0, anchor->height() ) );
 	if ( position.y() + height() > available.bottom() ) {
 		position.setY( anchor->mapToGlobal( QPoint( 0, 0 ) ).y() - height() );
@@ -128,7 +131,7 @@ void idListPopup::Filter() {
 	for ( int i = 0; i < list->topLevelItemCount(); i++ ) {
 		QTreeWidgetItem *	item = list->topLevelItem( i );
 		const QString		name = item->text( 0 );
-		// the second column too, so that classes can be found with the one that they inherit from
+		// the second column too, so that classes can be found with the one that they inherit from, and types with what they are for
 		const int			score = name.compare( text, Qt::CaseInsensitive ) == 0 ? 4 : name.startsWith( text, Qt::CaseInsensitive ) ? 3 : name.contains( text, Qt::CaseInsensitive ) ? 2 :
 									item->text( 1 ).contains( text, Qt::CaseInsensitive ) ? 1 : 0;
 		item->setHidden( score == 0 );

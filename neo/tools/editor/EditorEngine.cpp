@@ -73,6 +73,8 @@ public:
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor );
 	virtual bool			GetEntityClass( int index, editorClass_t &entityClass );
 	virtual const char *	FormatWord( const char *word, bool isValue );
+	virtual const char *	GetDeclTypeDescription( int type ) const;
+	virtual bool			IsScriptDeclType( int type ) const { return gameEdit->GetScriptDeclDescription( GetDeclTypeName( type ) ) != NULL; }
 	virtual const char *	GetDeclFolder( const char *type );
 	virtual void			ReloadDeclFile( const char *fileName );
 	virtual unsigned char *	ReadImage( const char *name, int &width, int &height );
@@ -660,6 +662,17 @@ const char *idEditorEngineLocal::FormatWord( const char *text, bool isValue ) {
 	word.Clear();
 	idDeclBlock::AppendWord( word, text, isValue );
 	return word;
+}
+
+/*
+================
+idEditorEngineLocal::GetDeclTypeDescription
+================
+*/
+const char *idEditorEngineLocal::GetDeclTypeDescription( int type ) const {
+	const char *description = gameEdit->GetScriptDeclDescription( GetDeclTypeName( type ) );
+
+	return description ? description : declManager->GetDeclTypeDescription( (declType_t)type );
 }
 
 /*

@@ -38,7 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QButtonGroup>
-#include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QFormLayout>
@@ -57,6 +56,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/BlockTree.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
+#include "tools/editor/PickBox.h"
 #include "tools/style/EditorStyle.h"
 
 #include <algorithm>
@@ -809,7 +809,7 @@ QString idDeclPanel::FileForDecl( const QString &type, const QString &name, cons
 	const char *					folder = editorEngine->GetDeclFolder( type.toUtf8() );
 	QString							file = name;
 
-	if ( !folder ) {
+	if ( !folder && ( !type.isEmpty() || openFolder.isEmpty() ) ) {
 		return QString();
 	}
 	if ( !openFolder.isEmpty() ) {
@@ -898,20 +898,11 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 	dialog.setWindowTitle( copyOf ? "Duplicate Decl" : "New Decl" );
 	dialog.setMinimumWidth( 440 );
 
-	QComboBox *types = new QComboBox;
-	for ( int i = 0; i < editorEngine->NumDeclTypes(); i++ ) {
-		const QString typeName = QString::fromUtf8( editorEngine->GetDeclTypeName( i ) );
-		if ( !FileForDecl( typeName, QString() ).isEmpty() ) {
-			types->addItem( typeName );
-		}
-	}
-	types->model()->sort( 0 );
-	types->setPlaceholderText( "Choose a type" );
-	types->setCurrentIndex( copyOf ? types->findText( copyOf->type ) : -1 );
+	idDeclTypeBox *types = new idDeclTypeBox;
+	types->SetName( copyOf ? copyOf->type : QString() );
 	types->setEnabled( !copyOf );
 	QLineEdit *name = new QLineEdit( copyOf ? copyOf->name + "_copy" : QString() );
 	QLineEdit *file = new QLineEdit;
-	file->setPlaceholderText( "Depends on the type" );
 	QLabel *problem = new QLabel;
 	problem->setWordWrap( true );
 	problem->setTextFormat( Qt::PlainText );
@@ -930,14 +921,19 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 
 	// follows the name until something else is typed there
 	const auto suggest = [&]() {
+		const QString	declName = name->text().trimmed();
+		const QString	example = FileForDecl( types->Name(), "name", openFolder );
+		file->setPlaceholderText( example.isEmpty() ? QString( "In the usual folder of the type" ) : example );
 		if ( !file->isModified() ) {
-			file->setText( FileForDecl( types->currentText(), name->text().trimmed(), openFolder ) );
+			file->setText( declName.isEmpty() ? QString() : FileForDecl( types->Name(), declName, openFolder ) );
 		}
-		const bool hasType = types->currentIndex() >= 0;
-		file->setEnabled( hasType );
-		buttons->button( QDialogButtonBox::Ok )->setEnabled( hasType && !name->text().trimmed().isEmpty() );
+		buttons->button( QDialogButtonBox::Ok )->setEnabled( !types->Name().isEmpty() && !declName.isEmpty() );
 	};
-	connect( types, &QComboBox::currentTextChanged, &dialog, suggest );
+	types->onPick = [&]( const QString &type ) {
+		types->SetName( type );
+		suggest();
+		name->setFocus();
+	};
 	connect( name, &QLineEdit::textChanged, &dialog, suggest );
 	suggest();
 	name->selectAll();
@@ -954,7 +950,7 @@ void idDeclPanel::CreateWithDialog( const QString &openFolder, const asset_t *co
 	connect( buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject );
 	connect( buttons, &QDialogButtonBox::accepted, &dialog, [&]() {
 		QString error;
-		if ( Create( types->currentText(), name->text().trimmed(), file->text().trimmed(), source, error ) ) {
+		if ( Create( types->Name(), name->text().trimmed(), file->text().trimmed(), source, error ) ) {
 			dialog.accept();
 		} else {
 			problem->setText( error );

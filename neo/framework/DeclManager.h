@@ -296,8 +296,8 @@ public:
 	virtual void			EndLevelLoad() = 0;
 
 							// Registers a new decl type. The decls can be in .decl files in any folder. The editor
-							// suggests the given one for new files.
-	virtual void			RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" ) = 0;
+							// suggests the given one for new files, and shows the description in its list of types.
+	virtual void			RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls", const char *description = "" ) = 0;
 
 							// Loads the decls that were skipped because their type is registered only now. After the
 							// last types of the game, allRegistered has to be true, so there are warnings about the others.
@@ -360,6 +360,8 @@ public:
 
 									// Returns the usual folder for new files with decls of a type.
 	virtual const char *			GetDeclFolder( declType_t type ) const = 0;
+									// Returns what a type is for. Empty for types from scripts, the game knows theirs.
+	virtual const char *			GetDeclTypeDescription( declType_t type ) const = 0;
 };
 
 extern idDeclManager *		declManager;

@@ -293,9 +293,9 @@ void idGameLocal::Init( void ) {
 	Printf( "gamedate: %s\n", ID__DATE__ );
 
 	// register game specific decl types
-	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef>, "def" );
+	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef>, "def", "a model with its animations" );
 	declManager->RegisterDeclType( "export",			DECL_MODELEXPORT,	idDeclAllocator<idDecl> );
-	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage>, "decls/damage" );
+	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage>, "decls/damage", "how much a hit or a fall hurts, and what else it does" );
 
 	// the types of the scripts come later
 	declManager->LoadNewTypes( false );

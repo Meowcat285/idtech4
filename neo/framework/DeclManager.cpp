@@ -88,6 +88,7 @@ public:
 	declType_t					type;
 	idDecl *					(*allocator)( void );
 	idStr						folder;					// for new files
+	idStr						description;			// for the editor
 };
 
 static const char *	DECL_FILE_EXTENSION		= ".decl";
@@ -226,7 +227,7 @@ public:
 	virtual void				Reload( bool force );
 	virtual void				BeginLevelLoad();
 	virtual void				EndLevelLoad();
-	virtual void				RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" );
+	virtual void				RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls", const char *description = "" );
 	virtual void				LoadNewTypes( bool allRegistered );
 	virtual int					GetChecksum( void ) const;
 	virtual int					GetNumDeclTypes( void ) const;
@@ -258,6 +259,7 @@ public:
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true );
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true );
 	virtual const char *		GetDeclFolder( declType_t type ) const;
+	virtual const char *		GetDeclTypeDescription( declType_t type ) const;
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
@@ -934,18 +936,18 @@ void idDeclManagerLocal::Init( void ) {
 #endif
 
 	// decls used throughout the engine
-	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable>, "materials/tables" );
-	RegisterDeclType( "material",			DECL_MATERIAL,		idDeclAllocator<idMaterial>, "materials" );
-	RegisterDeclType( "skin",				DECL_SKIN,			idDeclAllocator<idDeclSkin>, "skins" );
-	RegisterDeclType( "sound",				DECL_SOUND,			idDeclAllocator<idSoundShader>, "sound" );
+	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable>, "materials/tables", "values that materials look up, such as the curve of a flicker" );
+	RegisterDeclType( "material",			DECL_MATERIAL,		idDeclAllocator<idMaterial>, "materials", "how a surface looks and what it does" );
+	RegisterDeclType( "skin",				DECL_SKIN,			idDeclAllocator<idDeclSkin>, "skins", "other materials for a model" );
+	RegisterDeclType( "sound",				DECL_SOUND,			idDeclAllocator<idSoundShader>, "sound", "a sound with its files, volume and distance" );
 
-	RegisterDeclType( "entityDef",			DECL_ENTITYDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
-	RegisterDeclType( "mapDef",				DECL_MAPDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
-	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX>, "fx" );
-	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle>, "particles" );
-	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF>, "af" );
-	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation>, "navigation" );
-	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment>, "environments" );
+	RegisterDeclType( "entityDef",			DECL_ENTITYDEF,		idDeclAllocator<idDeclEntityDef>, "def", "a kind of entity, with its class and settings" );
+	RegisterDeclType( "mapDef",				DECL_MAPDEF,		idDeclAllocator<idDeclEntityDef>, "def", "a map with its settings" );
+	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX>, "fx", "an effect made of sounds, particles, lights and more, started at different times" );
+	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle>, "particles", "smoke, sparks and other effects of many small sprites" );
+	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF>, "af", "the bodies and joints of a ragdoll or another physics figure" );
+	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation>, "navigation", "the size and abilities of what finds its way with this navigation" );
+	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment>, "environments", "how the finished picture of a level looks, such as its brightness, glow and colors" );
 
 	FindNewFiles( files );
 	for ( int i = 0; i < files.Num(); i++ ) {
@@ -1192,6 +1194,20 @@ const char *idDeclManagerLocal::GetDeclFolder( declType_t type ) const {
 
 /*
 ===================
+idDeclManagerLocal::GetDeclTypeDescription
+===================
+*/
+const char *idDeclManagerLocal::GetDeclTypeDescription( declType_t type ) const {
+	int typeIndex = (int)type;
+
+	if ( typeIndex < 0 || typeIndex >= declTypes.Num() || declTypes[typeIndex] == NULL ) {
+		common->FatalError( "idDeclManager::GetDeclTypeDescription: bad type: %i", typeIndex );
+	}
+	return declTypes[typeIndex]->description;
+}
+
+/*
+===================
 idDeclManagerLocal::FindLoadedFile
 ===================
 */
@@ -1294,7 +1310,7 @@ void idDeclManagerLocal::EndLevelLoad() {
 idDeclManagerLocal::RegisterDeclType
 ===================
 */
-void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder ) {
+void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder, const char *description ) {
 	idDeclType *declType;
 
 	if ( type < declTypes.Num() && declTypes[(int)type] ) {
@@ -1307,6 +1323,7 @@ void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type
 	declType->type = type;
 	declType->allocator = allocator;
 	declType->folder = folder;
+	declType->description = description;
 
 	if ( (int)type + 1 > declTypes.Num() ) {
 		declTypes.AssureSize( (int)type + 1, NULL );

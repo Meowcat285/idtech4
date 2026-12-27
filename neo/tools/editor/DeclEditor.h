@@ -145,9 +145,10 @@ public:
 							// Writes a file with one new decl into the project. An empty text makes an empty decl, otherwise it
 							// is a copy of that one. Returns false and an error if that isn't possible
 	bool					Create( const QString &type, const QString &name, const QString &file, const QByteArray &copyOf, QString &error );
-							// asks for type and name, and creates it. The open folder is used if the type can be there
+							// asks for type and name, and creates it in the open folder
 	void					CreateWithDialog( const QString &openFolder, const asset_t *copyOf );
-							// where a new decl goes if the user doesn't want something else
+							// where a new decl goes if the user doesn't want something else. Without a type, that's only
+							// known if a folder is open
 	static QString			FileForDecl( const QString &type, const QString &name, const QString &openFolder = QString() );
 
 							// what can be undone or saved has changed, or the decl in front

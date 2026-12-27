@@ -187,6 +187,9 @@ public:
 
 	virtual int				NumDeclTypes() const = 0;
 	virtual const char *	GetDeclTypeName( int type ) const = 0;
+							// what the type is for, can be empty
+	virtual const char *	GetDeclTypeDescription( int type ) const = 0;
+	virtual bool			IsScriptDeclType( int type ) const = 0;
 							// goes through all decls that are in a file. Start with an index of -1. Returns the next
 							// index and fills in the decl, or returns -1 after the last one
 	virtual int				NextDecl( int type, int index, editorDecl_t &decl ) = 0;
