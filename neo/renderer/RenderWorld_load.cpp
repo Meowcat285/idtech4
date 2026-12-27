@@ -27,6 +27,8 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/MapFile.h"
+#include "framework/LevelBuild.h"
 #include "framework/Session.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld_local.h"
@@ -189,7 +191,7 @@ idRenderModel *idRenderWorldLocal::ParseModel( idLexer *src ) {
 idRenderWorldLocal::ParseShadowModel
 ================
 */
-idRenderModel *idRenderWorldLocal::ParseShadowModel( idLexer *src ) {
+idRenderModel *idRenderWorldLocal::ParseShadowModel( idLexer *src, unsigned int &lightChecksum ) {
 	idRenderModel	*model;
 	idToken			token;
 	int				j;
@@ -203,6 +205,10 @@ idRenderModel *idRenderWorldLocal::ParseShadowModel( idLexer *src ) {
 
 	model = renderModelManager->AllocModel();
 	model->InitEmpty( token );
+
+	// what the light was like when the shadow was made
+	src->ExpectTokenType( TT_NUMBER, TT_INTEGER, &token );
+	lightChecksum = token.GetUnsignedIntValue();
 
 	surf.shader = tr.defaultMaterial;
 
@@ -471,73 +477,25 @@ void idRenderWorldLocal::FreeDefs() {
 
 /*
 =================
-idRenderWorldLocal::InitFromMap
+idRenderWorldLocal::LoadProc
 
-A NULL or empty name will make a world without a map model, which
-is still useful for displaying a bare model
+Reads the models, shadows and areas from a .proc file. Shadows of lights that
+changed are left out, those lights then make them while the game runs.
+mapFile can be NULL
 =================
 */
-bool idRenderWorldLocal::InitFromMap( const char *name ) {
-	idLexer *		src;
+bool idRenderWorldLocal::LoadProc( idLexer *src, const idMapFile *mapFile ) {
 	idToken			token;
-	idStr			filename;
-	idRenderModel *	lastModel;
+	idRenderModel *	model;
+	idHashIndex		lightHash;
+	idList<const idMapEntity *>	lights;
+	int				numChanged = 0;
 
-	// if this is an empty world, initialize manually
-	if ( !name || !name[0] ) {
-		FreeWorld();
-		mapName.Clear();
-		ClearWorld();
-		return true;
-	}
-
-	// DG: this must be set to false somewhere as a default, here feels safe
-	//     (it will be properly set in idRenderSystemLocal::EndLevelLoad())
-	tr.allowNoSpecular = false;
-
-	// load it
-	filename = name;
-	filename.SetFileExtension( PROC_FILE_EXT );
-
-	// if we are reloading the same map, check the timestamp
-	// and try to skip all the work
-	ID_TIME_T currentTimeStamp;
-	fileSystem->ReadFile( filename, NULL, &currentTimeStamp );
-
-	if ( name == mapName ) {
-		if ( currentTimeStamp != FILE_NOT_FOUND_TIMESTAMP && currentTimeStamp == mapTimeStamp ) {
-			common->Printf( "idRenderWorldLocal::InitFromMap: retaining existing map\n" );
-			FreeDefs();
-			TouchWorldModels();
-			AddWorldModelEntities();
-			ClearPortalStates();
-			return true;
+	for ( int i = 0; mapFile && i < mapFile->GetNumEntities(); i++ ) {
+		const idMapEntity *mapEnt = mapFile->GetEntity( i );
+		if ( idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "light" ) == 0 ) {
+			lightHash.Add( lightHash.GenerateKey( va( "_prelight_%s", mapEnt->epairs.GetString( "name" ) ), false ), lights.Append( mapEnt ) );
 		}
-		common->Printf( "idRenderWorldLocal::InitFromMap: timestamp has changed, reloading.\n" );
-	}
-
-	FreeWorld();
-
-	src = new idLexer( filename, LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
-	if ( !src->IsLoaded() ) {
-		common->Printf( "idRenderWorldLocal::InitFromMap: %s not found\n", filename.c_str() );
-		ClearWorld();
-		return false;
-	}
-
-
-	mapName = name;
-	mapTimeStamp = currentTimeStamp;
-
-	// if we are writing a demo, archive the load command
-	if ( session->writeDemo ) {
-		WriteLoadMap();
-	}
-
-	if ( !src->ReadToken( &token ) || token.Icmp( PROC_FILE_ID ) ) {
-		common->Printf( "idRenderWorldLocal::InitFromMap: bad id '%s' instead of '%s'\n", token.c_str(), PROC_FILE_ID );
-		delete src;
-		return false;
 	}
 
 	// parse the file
@@ -547,24 +505,36 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 		}
 
 		if ( token == "model" ) {
-			lastModel = ParseModel( src );
+			model = ParseModel( src );
 
 			// add it to the model manager list
-			renderModelManager->AddModel( lastModel );
+			renderModelManager->AddModel( model );
 
 			// save it in the list to free when clearing this map
-			localModels.Append( lastModel );
+			localModels.Append( model );
 			continue;
 		}
 
 		if ( token == "shadowModel" ) {
-			lastModel = ParseShadowModel( src );
+			unsigned int lightChecksum;
+			bool valid = ( mapFile == NULL );
+
+			model = ParseShadowModel( src, lightChecksum );
+
+			for ( int i = lightHash.First( lightHash.GenerateKey( model->Name(), false ) ); i != -1 && !valid; i = lightHash.Next( i ) ) {
+				valid = idStr::Icmp( model->Name() + strlen( "_prelight_" ), lights[i]->epairs.GetString( "name" ) ) == 0 && LevelBuild_GetLightChecksum( *lights[i] ) == lightChecksum;
+			}
+			if ( !valid ) {
+				renderModelManager->FreeModel( model );
+				numChanged++;
+				continue;
+			}
 
 			// add it to the model manager list
-			renderModelManager->AddModel( lastModel );
+			renderModelManager->AddModel( model );
 
 			// save it in the list to free when clearing this map
-			localModels.Append( lastModel );
+			localModels.Append( model );
 			continue;
 		}
 
@@ -578,14 +548,115 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 			continue;
 		}
 
-		src->Error( "idRenderWorldLocal::InitFromMap: bad token \"%s\"", token.c_str() );
+		src->Error( "idRenderWorldLocal::LoadProc: bad token \"%s\"", token.c_str() );
+		return false;
 	}
 
-	delete src;
+	if ( numChanged ) {
+		common->Printf( "%d lights changed since the level was compiled, their shadows are made while the game runs\n", numChanged );
+	}
 
 	// if it was a trivial map without any areas, create a single area
 	if ( !numPortalAreas ) {
 		ClearWorld();
+	}
+	return true;
+}
+
+/*
+=================
+idRenderWorldLocal::InitFromMap
+
+A NULL or empty name will make a world without a map model, which
+is still useful for displaying a bare model
+=================
+*/
+bool idRenderWorldLocal::InitFromMap( const char *name ) {
+	idStr				filename;
+	idStr				levelName;
+	idMapFile			mapFile;
+	levelChecksums_t	level, proc;
+	bool				useProc;
+
+	// if this is an empty world, initialize manually
+	if ( !name || !name[0] ) {
+		FreeWorld();
+		mapName.Clear();
+		ClearWorld();
+		return true;
+	}
+
+	// DG: this must be set to false somewhere as a default, here feels safe
+	//     (it will be properly set in idRenderSystemLocal::EndLevelLoad())
+	tr.allowNoSpecular = false;
+
+	filename = name;
+	filename.SetFileExtension( PROC_FILE_EXT );
+	levelName = name;
+	levelName.SetFileExtension( "level" );
+
+	// the level tells if the compiled file is still right
+	const bool hasLevel = fileSystem->ReadFile( levelName, NULL, NULL ) >= 0;
+	if ( hasLevel ) {
+		if ( !mapFile.Parse( levelName ) ) {
+			return false;
+		}
+		LevelBuild_GetChecksums( mapFile, level );
+	} else {
+		level.geometry = level.lights = 0;
+	}
+
+	// if we are reloading the same map, check if anything changed
+	// and try to skip all the work
+	ID_TIME_T currentTimeStamp = FILE_NOT_FOUND_TIMESTAMP;
+	fileSystem->ReadFile( filename, NULL, &currentTimeStamp );
+
+	if ( name == mapName ) {
+		if ( currentTimeStamp == mapTimeStamp && level.geometry == mapGeometry && level.lights == mapLights ) {
+			common->Printf( "idRenderWorldLocal::InitFromMap: retaining existing map\n" );
+			FreeDefs();
+			TouchWorldModels();
+			AddWorldModelEntities();
+			ClearPortalStates();
+			return true;
+		}
+		common->Printf( "idRenderWorldLocal::InitFromMap: the level has changed, reloading.\n" );
+	}
+
+	FreeWorld();
+
+	idLexer src( LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
+	useProc = false;
+	if ( currentTimeStamp == FILE_NOT_FOUND_TIMESTAMP || !src.LoadFile( filename ) ) {
+		common->Printf( "%s isn't compiled, so a simpler version is made now that draws slower\n", levelName.c_str() );
+	} else if ( LevelBuild_ParseProcHeader( src, proc ) ) {
+		if ( hasLevel && proc.geometry != level.geometry ) {
+			common->Printf( "%s changed since it was compiled, so a simpler version is made now that draws slower\n", levelName.c_str() );
+		} else {
+			useProc = true;
+		}
+	}
+
+	if ( !useProc && !hasLevel ) {
+		common->Printf( "idRenderWorldLocal::InitFromMap: %s not found\n", levelName.c_str() );
+		ClearWorld();
+		return false;
+	}
+
+	mapName = name;
+	mapTimeStamp = currentTimeStamp;
+	mapGeometry = level.geometry;
+	mapLights = level.lights;
+
+	// if we are writing a demo, archive the load command
+	if ( session->writeDemo ) {
+		WriteLoadMap();
+	}
+
+	if ( !useProc ) {
+		BuildFromLevel( mapFile );
+	} else if ( !LoadProc( &src, hasLevel ? &mapFile : NULL ) ) {
+		return false;
 	}
 
 	// find the points where we can early-our of reference pushing into the BSP tree

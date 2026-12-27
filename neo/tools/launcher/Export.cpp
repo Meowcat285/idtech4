@@ -126,7 +126,7 @@ static void AddFolder( exportJob_t &job, const QString &from, const QString &to 
 ================
 CheckMaps
 
-The engine can only load compiled maps
+Players shouldn't get maps that draw slower than necessary
 ================
 */
 static bool CheckMaps( const QString &content, const QString &startMap, QStringList &warnings, QString &error ) {
@@ -152,7 +152,7 @@ static bool CheckMaps( const QString &content, const QString &startMap, QStringL
 	}
 	if ( !missing.isEmpty() ) {
 		missing.sort();
-		warnings.append( QString( "These maps aren't compiled, so they can't be played: %1" ).arg( missing.join( ", " ) ) );
+		warnings.append( QString( "These maps aren't compiled, so they draw slower and have no AI navigation: %1" ).arg( missing.join( ", " ) ) );
 	}
 	return true;
 }
