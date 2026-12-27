@@ -204,7 +204,7 @@ public:
 							// first C++ class of them, or NULL if there is no such script class
 	const idTypeInfo *		GetClassFields( const char *name, idFieldList &list );
 							// finds a script class that is a decl type
-	asITypeInfo *			FindDeclClass( const char *name ) const;
+	asITypeInfo *			FindDeclClass( const char *declType ) const;
 							// returns NULL if there is no such decl, and turns an unknown type into a script error
 	asIScriptObject *		FindDecl( const char *typeName, const char *name );
 	int						GetNumDecls( const char *typeName );
@@ -266,6 +266,8 @@ public:
 	// ---------------------- used by the script system itself -------------------
 
 	asIScriptEngine *		GetEngine( void ) const { return engine; }
+							// false if no scripts were compiled without errors yet
+	bool					HasScripts( void ) const { return module != NULL; }
 	idScriptConsole &		GetConsole( void ) { return console; }
 	const idScriptFields &	GetFields( void ) const { return fields; }
 	const idScriptNetwork &	GetNetwork( void ) const { return network; }
@@ -330,6 +332,7 @@ private:
 	bool					FilesChanged( void ) const;
 							// returns NULL if there are errors
 	asIScriptModule *		CompileModule( void );
+	bool					CheckDeclClasses( asIScriptModule *newModule ) const;
 	void					SetModule( asIScriptModule *newModule );
 							// returns false after an error
 	bool					InitGlobalVars( asIScriptModule *scriptModule );

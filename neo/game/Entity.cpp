@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Mover.h"
 #include "WorldSpawn.h"
 #include "SmokeParticles.h"
+#include "DeclDamage.h"
 
 #include "Entity.h"
 
@@ -3032,12 +3033,12 @@ void idEntity::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 		attacker = gameLocal.world;
 	}
 
-	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Error( "Unknown damageDef '%s'\n", damageDefName );
+		return;
 	}
 
-	int	damage = damageDef->GetInt( "damage" );
+	int	damage = damageDef->damage;
 
 	// inform the attacker that they hit someone
 	attacker->DamageFeedback( this, inflictor, damage );
@@ -3062,20 +3063,20 @@ idEntity::AddDamageEffect
 ================
 */
 void idEntity::AddDamageEffect( const trace_t &collision, const idVec3 &velocity, const char *damageDefName ) {
-	const char *sound, *decal, *key;
+	const char *sound, *decal;
 
-	const idDeclEntityDef *def = gameLocal.FindEntityDef( damageDefName, false );
+	const idDeclDamage *def = gameLocal.FindDamage( damageDefName, false );
 	if ( def == NULL ) {
 		return;
 	}
 
-	const char *materialType = gameLocal.sufaceTypeNames[ collision.c.material->GetSurfaceType() ];
+	const int type = collision.c.material->GetSurfaceType();
+	const char *materialType = gameLocal.sufaceTypeNames[ type ];
 
 	// start impact sound based on material type
-	key = va( "snd_%s", materialType );
-	sound = spawnArgs.GetString( key );
+	sound = spawnArgs.GetString( va( "snd_%s", materialType ) );
 	if ( *sound == '\0' ) {
-		sound = def->dict.GetString( key );
+		sound = def->GetSurfaceSound( type );
 	}
 	if ( *sound != '\0' ) {
 		StartSoundShader( declManager->FindSound( sound ), SND_CHANNEL_BODY, 0, false, NULL );
@@ -3083,10 +3084,9 @@ void idEntity::AddDamageEffect( const trace_t &collision, const idVec3 &velocity
 
 	if ( g_decals.GetBool() ) {
 		// place a wound overlay on the model
-		key = va( "mtr_wound_%s", materialType );
-		decal = spawnArgs.RandomPrefix( key, gameLocal.random );
+		decal = spawnArgs.RandomPrefix( va( "mtr_wound_%s", materialType ), gameLocal.random );
 		if ( *decal == '\0' ) {
-			decal = def->dict.RandomPrefix( key, gameLocal.random );
+			decal = def->GetSurfaceWound( type );
 		}
 		if ( *decal != '\0' ) {
 			idVec3 dir = velocity;
@@ -4898,7 +4898,7 @@ void idAnimatedEntity::AddDamageEffect( const trace_t &collision, const idVec3 &
 		return;
 	}
 
-	const idDeclEntityDef *def = gameLocal.FindEntityDef( damageDefName, false );
+	const idDeclDamage *def = gameLocal.FindDamage( damageDefName, false );
 	if ( def == NULL ) {
 		return;
 	}
@@ -4932,7 +4932,7 @@ void idAnimatedEntity::AddDamageEffect( const trace_t &collision, const idVec3 &
 		msg.WriteFloat( localOrigin[2] );
 		msg.WriteDir( localNormal, 24 );
 		msg.WriteDir( localDir, 24 );
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_ENTITYDEF, def->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, def->Index() ) );
 		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_MATERIAL, collision.c.material->Index() ) );
 		ServerSendEvent( EVENT_ADD_DAMAGE_EFFECT, &msg, false, -1 );
 	}
@@ -4952,8 +4952,8 @@ int	idAnimatedEntity::GetDefaultSurfaceType( void ) const {
 idAnimatedEntity::AddLocalDamageEffect
 ==============
 */
-void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec3 &localOrigin, const idVec3 &localNormal, const idVec3 &localDir, const idDeclEntityDef *def, const idMaterial *collisionMaterial ) {
-	const char *sound, *splat, *decal, *bleed, *key;
+void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec3 &localOrigin, const idVec3 &localNormal, const idVec3 &localDir, const idDeclDamage *def, const idMaterial *collisionMaterial ) {
+	const char *sound, *splat, *decal, *bleed;
 	damageEffect_t	*de;
 	idVec3 origin, dir;
 	idMat3 axis;
@@ -4972,20 +4972,18 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 	const char *materialType = gameLocal.sufaceTypeNames[ type ];
 
 	// start impact sound based on material type
-	key = va( "snd_%s", materialType );
-	sound = spawnArgs.GetString( key );
+	sound = spawnArgs.GetString( va( "snd_%s", materialType ) );
 	if ( *sound == '\0' ) {
-		sound = def->dict.GetString( key );
+		sound = def->GetSurfaceSound( type );
 	}
 	if ( *sound != '\0' ) {
 		StartSoundShader( declManager->FindSound( sound ), SND_CHANNEL_BODY, 0, false, NULL );
 	}
 
 	// blood splats are thrown onto nearby surfaces
-	key = va( "mtr_splat_%s", materialType );
-	splat = spawnArgs.RandomPrefix( key, gameLocal.random );
+	splat = spawnArgs.RandomPrefix( va( "mtr_splat_%s", materialType ), gameLocal.random );
 	if ( *splat == '\0' ) {
-		splat = def->dict.RandomPrefix( key, gameLocal.random );
+		splat = def->GetSurfaceSplat( type );
 	}
 	if ( *splat != '\0' ) {
 		gameLocal.BloodSplat( origin, dir, 64.0f, splat );
@@ -4994,10 +4992,9 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 	// can't see wounds on the player model in single player mode
 	if ( !( IsType( idPlayer::Type ) && !gameLocal.isMultiplayer ) ) {
 		// place a wound overlay on the model
-		key = va( "mtr_wound_%s", materialType );
-		decal = spawnArgs.RandomPrefix( key, gameLocal.random );
+		decal = spawnArgs.RandomPrefix( va( "mtr_wound_%s", materialType ), gameLocal.random );
 		if ( *decal == '\0' ) {
-			decal = def->dict.RandomPrefix( key, gameLocal.random );
+			decal = def->GetSurfaceWound( type );
 		}
 		if ( *decal != '\0' ) {
 			ProjectOverlay( origin, dir, 20.0f, decal );
@@ -5005,10 +5002,9 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 	}
 
 	// a blood spurting wound is added
-	key = va( "smoke_wound_%s", materialType );
-	bleed = spawnArgs.GetString( key );
+	bleed = spawnArgs.GetString( va( "smoke_wound_%s", materialType ) );
 	if ( *bleed == '\0' ) {
-		bleed = def->dict.GetString( key );
+		bleed = def->GetSurfaceParticle( type );
 	}
 	if ( *bleed != '\0' ) {
 		de = new damageEffect_t;
@@ -5081,9 +5077,9 @@ bool idAnimatedEntity::ClientReceiveEvent( int event, int time, const idBitMsg &
 			localOrigin[2] = msg.ReadFloat();
 			localNormal = msg.ReadDir( 24 );
 			localDir = msg.ReadDir( 24 );
-			damageDefIndex = gameLocal.ClientRemapDecl( DECL_ENTITYDEF, msg.ReadInt() );
+			damageDefIndex = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadInt() );
 			materialIndex = gameLocal.ClientRemapDecl( DECL_MATERIAL, msg.ReadInt() );
-			const idDeclEntityDef *damageDef = static_cast<const idDeclEntityDef *>( declManager->DeclByIndex( DECL_ENTITYDEF, damageDefIndex ) );
+			const idDeclDamage *damageDef = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, damageDefIndex ) );
 			const idMaterial *collisionMaterial = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, materialIndex ) );
 			AddLocalDamageEffect( jointNum, localOrigin, localNormal, localDir, damageDef, collisionMaterial );
 			return true;

@@ -934,8 +934,9 @@ void *idScriptStateReader::Resolve( int num ) {
 	}
 
 	if ( object.kind == SCRIPTOBJECT_DECL ) {
-		if ( gameLocal.scriptSystem.FindDeclClass( object.typeName ) ) {
-			asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( object.typeName, object.functionName );
+		const char *declType = Fields_DeclTypeName( object.type );
+		if ( gameLocal.scriptSystem.FindDeclClass( declType ) ) {
+			asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( declType, object.functionName );
 			if ( decl ) {
 				decl->AddRef();
 			}

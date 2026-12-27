@@ -1,0 +1,4 @@
+damage painTrigger {
+	damage 10
+	knockback 0
+}

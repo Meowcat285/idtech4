@@ -49,6 +49,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Licensee.h" // DG: for ID__DATE__
 
 #include "Game_local.h"
+#include "DeclDamage.h"
 
 #ifndef GAME_DLL
 #include "aas/AASFileManager.h"
@@ -242,6 +243,7 @@ void idGameLocal::Clear( void ) {
 	isNewFrame = true;
 	clientSmoothing = 0.1f;
 	entityDefBits = 0;
+	damageBits = 0;
 
 	nextGibTime = 0;
 	globalMaterial = NULL;
@@ -295,6 +297,7 @@ void idGameLocal::Init( void ) {
 	// register game specific decl types
 	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef> );
 	declManager->RegisterDeclType( "export",			DECL_MODELEXPORT,	idDeclAllocator<idDecl> );
+	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage> );
 
 	// register game specific decl folders
 	declManager->RegisterDeclFolder( "def",				".def",				DECL_ENTITYDEF );
@@ -528,6 +531,7 @@ void idGameLocal::SaveGame( idFile *f ) {
 
 
 	savegame.WriteInt( entityDefBits );
+	savegame.WriteInt( damageBits );
 	savegame.WriteBool( isServer );
 	savegame.WriteBool( isClient );
 
@@ -911,9 +915,6 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 
 	// clear the smoke particle free list
 	smokeParticles->Init();
-
-	// cache miscellanious media references
-	FindEntityDef( "preCacheExtras", false );
 
 	if ( !sameMap ) {
 		mapFile->RemovePrimitiveData();
@@ -1321,6 +1322,7 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 
 
 	savegame.ReadInt( entityDefBits );
+	savegame.ReadInt( damageBits );
 	savegame.ReadBool( isServer );
 	savegame.ReadBool( isClient );
 
@@ -1725,7 +1727,11 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 	kv = dict->MatchPrefix( "def", NULL );
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
-			FindEntityDef( kv->GetValue().c_str(), false );
+			if ( kv->GetKey().Icmp( "def_damage" ) == 0 || kv->GetKey().Icmp( "def_splash_damage" ) == 0 ) {
+				FindDamage( kv->GetValue(), false );
+			} else {
+				FindEntityDef( kv->GetValue().c_str(), false );
+			}
 		}
 		kv = dict->MatchPrefix( "def", kv );
 	}
@@ -3082,6 +3088,26 @@ const idDict *idGameLocal::FindEntityDefDict( const char *name, bool makeDefault
 
 /*
 ================
+idGameLocal::FindDamage
+================
+*/
+const idDeclDamage *idGameLocal::FindDamage( const char *name, bool warn ) const {
+	const idDecl *decl = NULL;
+
+	if ( isMultiplayer ) {
+		decl = declManager->FindType( DECL_DAMAGE, va( "%s_mp", name ), false );
+	}
+	if ( !decl ) {
+		decl = declManager->FindType( DECL_DAMAGE, name, false );
+	}
+	if ( !decl && warn ) {
+		Warning( "there is no damage '%s'", name );
+	}
+	return static_cast<const idDeclDamage *>( decl );
+}
+
+/*
+================
 idGameLocal::InhibitEntitySpawn
 ================
 */
@@ -3444,7 +3470,7 @@ void idGameLocal::KillBox( idEntity *ent, bool catch_teleport ) {
 		if ( hit->IsType( idPlayer::Type ) && static_cast< idPlayer * >( hit )->IsInTeleport() ) {
 			static_cast< idPlayer * >( hit )->TeleportDeath( ent->entityNumber );
 		} else if ( !catch_teleport ) {
-			hit->Damage( ent, ent, vec3_origin, "damage_telefrag", 1.0f, INVALID_JOINT );
+			hit->Damage( ent, ent, vec3_origin, "telefrag", 1.0f, INVALID_JOINT );
 		}
 
 		if ( !gameLocal.isMultiplayer ) {
@@ -3507,28 +3533,24 @@ idGameLocal::RadiusDamage
 ============
 */
 void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEntity *attacker, idEntity *ignoreDamage, idEntity *ignorePush, const char *damageDefName, float dmgPower ) {
-	float		dist, damageScale, attackerDamageScale, attackerPushScale;
+	float		dist, damageScale;
 	idEntity *	ent;
 	idEntity *	entityList[ MAX_GENTITIES ];
 	int			numListedEntities;
 	idBounds	bounds;
 	idVec3		v, damagePoint, dir;
-	int			i, e, damage, radius, push;
+	int			i, e;
 
-	const idDict *damageDef = FindEntityDefDict( damageDefName, false );
+	const idDeclDamage *damageDef = FindDamage( damageDefName );
 	if ( !damageDef ) {
-		Warning( "Unknown damageDef '%s'", damageDefName );
 		return;
 	}
 
-	damageDef->GetInt( "damage", "20", damage );
-	damageDef->GetInt( "radius", "50", radius );
-	damageDef->GetInt( "push", va( "%d", damage * 100 ), push );
-	damageDef->GetFloat( "attackerDamageScale", "0.5", attackerDamageScale );
-	damageDef->GetFloat( "attackerPushScale", "0", attackerPushScale );
-
-	if ( radius < 1 ) {
-		radius = 1;
+	const float radius = damageDef->radius;
+	const float push = damageDef->GetPush();
+	if ( radius <= 0.0f ) {
+		Warning( "damage '%s' can't be an explosion without a radius", damageDefName );
+		return;
 	}
 
 	bounds = idBounds( origin ).Expand( radius );
@@ -3593,7 +3615,7 @@ void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEnt
 			// get the damage scale
 			damageScale = dmgPower * ( 1.0f - dist / radius );
 			if ( ent == attacker || ( ent->IsType( idAFAttachment::Type ) && static_cast<idAFAttachment*>(ent)->GetBody() == attacker ) ) {
-				damageScale *= attackerDamageScale;
+				damageScale *= damageDef->attackerDamageScale;
 			}
 
 			ent->Damage( inflictor, attacker, dir, damageDefName, damageScale, INVALID_JOINT );
@@ -3602,7 +3624,7 @@ void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEnt
 
 	// push physics objects
 	if ( push ) {
-		RadiusPush( origin, radius, push * dmgPower, attacker, ignorePush, attackerPushScale, false );
+		RadiusPush( origin, radius, push * dmgPower, attacker, ignorePush, damageDef->attackerPushScale, false );
 	}
 }
 

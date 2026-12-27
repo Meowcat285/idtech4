@@ -79,8 +79,11 @@ typedef enum {
 	DECL_AF,
 	DECL_MODELEXPORT,
 	DECL_MAPDEF,
+	DECL_DAMAGE,
 
 	// new decl types can be added here
+
+	DECL_NUM_ENGINE_TYPES,
 
 	// the types that scripts declare come after these
 

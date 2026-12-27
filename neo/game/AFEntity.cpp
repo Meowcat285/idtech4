@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "Player.h"
 #include "SmokeParticles.h"
+#include "DeclDamage.h"
 
 #include "AFEntity.h"
 
@@ -1127,9 +1128,9 @@ void idAFEntity_Gibbable::SpawnGibs( const idVec3 &dir, const char *damageDefNam
 
 	assert( !gameLocal.isClient );
 
-	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Error( "Unknown damageDef '%s'", damageDefName );
+		return;
 	}
 
 	// spawn gib articulated figures
@@ -1137,7 +1138,7 @@ void idAFEntity_Gibbable::SpawnGibs( const idVec3 &dir, const char *damageDefNam
 
 	// blow out the gibs in the given direction away from the center of the entity
 	entityCenter = GetPhysics()->GetAbsBounds().GetCenter();
-	gibNonSolid = damageDef->GetBool( "gibNonSolid" );
+	gibNonSolid = damageDef->gibNonSolid;
 	for ( i = 0; i < list.Num(); i++ ) {
 		if ( gibNonSolid ) {
 			list[i]->GetPhysics()->SetContents( 0 );
@@ -1169,12 +1170,12 @@ void idAFEntity_Gibbable::Gib( const idVec3 &dir, const char *damageDefName ) {
 		return;
 	}
 
-	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Error( "Unknown damageDef '%s'", damageDefName );
+		return;
 	}
 
-	if ( damageDef->GetBool( "gibNonSolid" ) ) {
+	if ( damageDef->gibNonSolid ) {
 		GetAFPhysics()->SetContents( 0 );
 		GetAFPhysics()->SetClipMask( 0 );
 		GetAFPhysics()->UnlinkClip();

@@ -915,7 +915,7 @@ void idTrigger_Count::Event_TriggerAction( idEntity *activator ) {
 */
 
 FIELD_TABLE( idTrigger_Hurt )
-	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"damage_painTrigger",	"damage that it does", "entityDef" )
+	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"painTrigger",	"damage that it does", "damage" )
 	FIELD(			"delay",		FIELD_FLOAT,	"1",			"seconds between hits" )
 	FIELD(			"on",			FIELD_BOOL,		"1",			"starts turned on" )
 END_FIELD_TABLE
@@ -983,7 +983,7 @@ void idTrigger_Hurt::Event_Touch( idEntity *other, trace_t *trace ) {
 	const char *damage;
 
 	if ( on && other && gameLocal.time >= nextTime ) {
-		damage = spawnArgs.GetString( "def_damage", "damage_painTrigger" );
+		damage = spawnArgs.GetString( "def_damage", "painTrigger" );
 		other->Damage( NULL, NULL, vec3_origin, damage, 1.0f, INVALID_JOINT );
 
 		ActivateTargets( other );

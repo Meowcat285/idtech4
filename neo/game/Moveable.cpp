@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/ModelManager.h"
 
 #include "Fx.h"
+#include "DeclDamage.h"
 
 #include "Moveable.h"
 
@@ -56,7 +57,7 @@ FIELD_TABLE( idMoveable )
 	FIELD(			"unbindondeath",		FIELD_BOOL,		"0",			"stops moving with another entity when it is destroyed" )
 	FIELD(			"broken",				FIELD_MODEL,	"",				"model that it gets when it is destroyed" )
 	FIELD_OPTIONS(	"fx_collide",			FIELD_DECL,		"",				"effect of a hard collision", "fx" )
-	FIELD_OPTIONS(	"def_damage",			FIELD_DECL,		"",				"damage to what it hits", "entityDef" )
+	FIELD_OPTIONS(	"def_damage",			FIELD_DECL,		"",				"damage to what it hits", "damage" )
 	FIELD(			"damageWhenActive",		FIELD_BOOL,		"0",			"only does damage after it was activated" )
 	FIELD(			"minDamageVelocity",	FIELD_FLOAT,	"100",			"speed at which it starts to do damage" )
 	FIELD(			"maxDamageVelocity",	FIELD_FLOAT,	"200",			"speed at which it does the full damage" )
@@ -761,7 +762,7 @@ const idEventDef EV_TriggerTargets( "<triggertargets>" );
 FIELD_TABLE( idExplodingBarrel )
 	FIELD(			"health",				FIELD_INT,		"5",			"damage that it takes until it burns" )
 	FIELD(			"burn",					FIELD_FLOAT,	"0",			"seconds that it burns until it explodes" )
-	FIELD_OPTIONS(	"def_splash_damage",	FIELD_DECL,		"damage_explosion",		"damage of the explosion", "entityDef" )
+	FIELD_OPTIONS(	"def_splash_damage",	FIELD_DECL,		"explosion",	"damage of the explosion", "damage" )
 	FIELD_OPTIONS(	"def_debris*",			FIELD_DECL,		"",				"piece that flies away", "entityDef" )
 	FIELD(			"model_damage",			FIELD_STRING,	"",				"model or particle that shows while it burns" )
 	FIELD(			"model_detonate",		FIELD_STRING,	"",				"model or particle of the explosion" )
@@ -1055,7 +1056,7 @@ void idExplodingBarrel::Killed( idEntity *inflictor, idEntity *attacker, int dam
 	Hide();
 	physicsObj.SetContents( 0 );
 
-	const char *splash = spawnArgs.GetString( "def_splash_damage", "damage_explosion" );
+	const char *splash = spawnArgs.GetString( "def_splash_damage", "explosion" );
 	if ( splash && *splash ) {
 		gameLocal.RadiusDamage( GetPhysics()->GetOrigin(), this, attacker, this, this, splash );
 	}
@@ -1120,11 +1121,11 @@ idExplodingBarrel::Damage
 void idExplodingBarrel::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir,
 					  const char *damageDefName, const float damageScale, const int location ) {
 
-	const idDict *damageDef = gameLocal.FindEntityDefDict( damageDefName );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Error( "Unknown damageDef '%s'\n", damageDefName );
+		return;
 	}
-	if ( damageDef->FindKey( "radius" ) && GetPhysics()->GetContents() != 0 && GetBindMaster() == NULL ) {
+	if ( damageDef->radius > 0.0f && GetPhysics()->GetContents() != 0 && GetBindMaster() == NULL ) {
 		PostEventMS( &EV_Explode, 400 );
 	} else {
 		idEntity::Damage( inflictor, attacker, dir, damageDefName, damageScale, location );

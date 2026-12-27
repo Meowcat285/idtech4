@@ -1,7 +1,7 @@
 # Decls
 
-Decls are the definitions in the text files of a project: entity definitions, sounds, skins, particles, effects,
-models, articulated figures, tables, [materials](./Materials.md), and the types that a game adds in its scripts. They
+Decls are the definitions in the text files of a project: entity definitions, [damage](#damage), sounds, skins,
+particles, effects, models, articulated figures, tables, [materials](./Materials.md), and the types that a game adds in its scripts. They
 use the same format, except for materials without a `model`.
 
 Put each decl in a file of its own, with the same name. The engine also reads files with several decls.
@@ -37,6 +37,40 @@ there twice. Entity definitions can have any key, because scripts can read them.
 `reloadDecls` reads the files that changed, are new or were deleted while the game runs.
 
 The [editor](../neo/tools/editor/README.md#decl-editor) shows the same keys as a form, with their descriptions and defaults.
+
+## Damage
+
+A `damage` decl says what a hit, an explosion or a fall does. The files are in `decls/`, like those of the types of a
+game:
+
+```
+damage rocket {
+	damage 80
+	radius 160
+	knockback 60
+
+	surface "flesh" {
+		sound rocket_flesh
+		wound textures/decals/burn1
+		wound textures/decals/burn2
+	}
+}
+```
+
+`listFields damage` lists all keys. Those that are left out have their defaults.
+
+- `radius` makes it an explosion. Without one, `RadiusDamage` prints a warning and does nothing.
+- A `surface` block has the effects on one type of surface: `none`, `metal`, `stone`, `flesh`, `wood`, `cardboard`,
+  `liquid`, `glass`, `plastic` or `ricochet`. The entity that is hit can replace them with keys of its own, such as
+  `snd_flesh`.
+- In multiplayer games, `rocket_mp` is used instead of `rocket` if there is one.
+
+Entities have it in `def_damage` or `def_splash_damage`, and scripts give its name to `Damage` and `RadiusDamage`. The
+engine has these for what it does itself, and a project can replace them with a decl of the same name: `crush`,
+`explosion`, `fatalFall`, `generic`, `gib`, `hardFall`, `moverCrush`, `painTrigger`, `softFall`, `suicide` and
+`telefrag`.
+
+Scripts can [add fields](./Scripting.md#damage) to all damage decls of a game.
 
 ## Types of a game
 

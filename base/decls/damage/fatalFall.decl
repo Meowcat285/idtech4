@@ -1,0 +1,4 @@
+damage fatalFall {
+	damage 1000
+	knockback 0
+}

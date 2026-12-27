@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 #include "WorldSpawn.h"
 #include "Game_local.h"
+#include "DeclDamage.h"
 #include "script/ScriptSystem.h"
 #include "script/ScriptThread.h"
 #include "script/ScriptWrapper.h"
@@ -544,6 +545,21 @@ static void Native_GetDecl( asIScriptGeneric *gen ) {
 
 /*
 ================
+Native_GetDamageValue
+================
+*/
+static void Native_GetDamageValue( asIScriptGeneric *gen ) {
+	const char *name = *static_cast<idStr *>( gen->GetArgAddress( 0 ) );
+	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( DECL_DAMAGE, name, false ) : NULL );
+
+	if ( !decl ) {
+		throw idScriptException( "this damage isn't from a file" );
+	}
+	decl->GetScriptValue( gen->GetArgDWord( 1 ), gen->GetArgAddress( 2 ) );
+}
+
+/*
+================
 NeedEntity
 ================
 */
@@ -823,6 +839,7 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	Script_CheckResult( engine->RegisterGlobalFunction( "void GetInstance( int id, ?&out instance )", asFUNCTION( Native_GetInstance ), asCALL_GENERIC ), "GetInstance" );
 	Script_CheckResult( engine->RegisterGlobalFunction( "void FindDecl( const idStr &in type, const idStr &in name, ?&out instance )", asFUNCTION( Native_FindDecl ), asCALL_GENERIC ), "FindDecl" );
 	Script_CheckResult( engine->RegisterGlobalFunction( "void GetDecl( const idStr &in type, int index, ?&out instance )", asFUNCTION( Native_GetDecl ), asCALL_GENERIC ), "GetDecl" );
+	Script_CheckResult( engine->RegisterGlobalFunction( "void GetDamageValue( const idStr &in name, int index, ?&out value )", asFUNCTION( Native_GetDamageValue ), asCALL_GENERIC ), "GetDamageValue" );
 	FUNCTION( "bool IsValid( int id )", Native_IsValid );
 	FUNCTION( "int GetHealth( int id )", Native_GetHealth );
 	FUNCTION( "void SetHealth( int id, int value )", Native_SetHealth );

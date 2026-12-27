@@ -539,6 +539,15 @@ asITypeInfo *Fields_DeclClass( asIScriptEngine *engine, int typeId ) {
 
 /*
 ================
+Fields_DeclTypeName
+================
+*/
+const char *Fields_DeclTypeName( const asITypeInfo *type ) {
+	return Fields_InheritsFrom( type, "idDeclDamage" ) ? "damage" : type->GetName();
+}
+
+/*
+================
 Fields_ElementType
 
 Returns the type of the elements of an array, or 0 if it isn't one
@@ -705,7 +714,7 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 			} else if ( Fields_DeclClass( engine, typeId ) ) {
 				fieldType = FIELD_DECL;
 				field.field.options.Clear();
-				field.field.options.Append( valueType->GetName() );
+				field.field.options.Append( Fields_DeclTypeName( valueType ) );
 			} else if ( elementType && Fields_HandleClass( engine, typeId, valueType ? valueType->GetName() : "" ) ) {
 				field.blockClass = valueType->GetName();
 			} else if ( Fields_IsType( engine, typeId, "idStr" ) ) {
@@ -737,6 +746,13 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 			const idField *nativeField = Fields_FindNative( type, field.field.name, nativeFields );
 			if ( nativeField && nativeField->type != field.field.type && !error.Length() ) {
 				error = va( "the key '%s' is a %s in class '%s'", field.field.name.c_str(), idField::TypeName( nativeField->type ), nativeField->source.c_str() );
+			}
+			if ( Fields_InheritsFrom( type, "idDeclDamage" ) && !error.Length() ) {
+				idFieldList engineFields;
+				engineFields.AddTable( "idDeclDamage" );
+				if ( engineFields.Find( field.field.name ) >= 0 || field.field.name.Icmp( "surface" ) == 0 ) {
+					error = va( "damage decls already have the key '%s'", field.field.name.c_str() );
+				}
 			}
 			for( j = 0; j < i && !error.Length(); j++ ) {
 				if ( fields[ j ].className == field.className && fields[ j ].field.name.Icmp( field.field.name ) == 0 ) {
@@ -858,11 +874,11 @@ static void Fields_SetText( asIScriptEngine *engine, void *address, int typeId, 
 		if ( !text[ 0 ] ) {
 			return;
 		}
-		asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( declClass->GetName(), text );
+		asIScriptObject *decl = gameLocal.scriptSystem.FindDecl( Fields_DeclTypeName( declClass ), text );
 		if ( decl ) {
 			engine->RefCastObject( decl, decl->GetObjectType(), declClass, handle );
 		} else {
-			gameLocal.Warning( "key '%s' of %s: there is no %s '%s'", key, owner, declClass->GetName(), text );
+			gameLocal.Warning( "key '%s' of %s: there is no %s '%s'", key, owner, Fields_DeclTypeName( declClass ), text );
 		}
 	} else {
 		const asITypeInfo *type = engine->GetTypeInfoById( typeId );

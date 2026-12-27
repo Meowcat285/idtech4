@@ -477,15 +477,11 @@ void idEntityFx::Run( int time ) {
 			}
 			case FX_SHAKE: {
 				if ( !useAction->shakeStarted ) {
-					idDict args;
-					args.Clear();
-					args.SetFloat( "kick_time", fxaction.shakeTime );
-					args.SetFloat( "kick_amplitude", fxaction.shakeAmplitude );
 					for ( j = 0; j < gameLocal.numClients; j++ ) {
 						idPlayer *player = gameLocal.GetClientByNum( j );
 						if ( player && ( player->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin() ).LengthSqr() < Square( fxaction.shakeDistance ) ) {
 							if ( !gameLocal.isMultiplayer || !fxaction.shakeIgnoreMaster || GetBindMaster() != player ) {
-								player->playerView.DamageImpulse( fxaction.offset, &args );
+								player->playerView.KickView( fxaction.offset, fxaction.shakeTime, fxaction.shakeAmplitude );
 							}
 						}
 					}

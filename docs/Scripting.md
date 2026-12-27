@@ -315,6 +315,32 @@ name. `reloadDecls` reads changed files and sets the new values in the same obje
 Global variables can't call `FindDecl` for their first value, because the scripts are compiled before the decls are
 read. An `abstract` class isn't a type, but others can inherit its fields.
 
+### Damage
+
+[Damage decls](./Decls.md#damage) are a type that the engine has. Its class is `idDeclDamage`, and a class that inherits
+from it adds fields to all of them:
+
+```
+class GameDamage : idDeclDamage {
+	[field "seconds that it burns" min 0]
+	float		burnTime;
+}
+```
+
+```
+damage flamethrower {
+	damage 5
+	burnTime 3
+}
+```
+
+```
+GameDamage@ fire = cast<GameDamage>( FindDecl( "damage", "flamethrower" ) );
+```
+
+All damage decls are then objects of this class. Only one class can do that, or several that inherit from each other. The
+fields of the engine are properties with the same names, such as `fire.damage`, and scripts can only read them.
+
 ## Threads
 
 A thread can stop for a while and go on in a later frame. `Main`, functions that triggers call, and functions that are

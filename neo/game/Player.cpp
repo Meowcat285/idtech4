@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "ai/AI.h"
 #include "WorldSpawn.h"
+#include "DeclDamage.h"
 #include "Player.h"
 #include "Camera.h"
 #include "Fx.h"
@@ -1440,7 +1441,7 @@ void idPlayer::CrashLand( const idVec3 &oldOrigin, const idVec3 &oldVelocity ) {
 		landTime = gameLocal.time;
 		if ( !noDamage ) {
 			pain_debounce_time = gameLocal.time + pain_delay + 1;  // ignore pain since we'll play our landing anim
-			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "damage_fatalfall", 1.0f, 0 );
+			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "fatalFall", 1.0f, 0 );
 		}
 	} else if ( delta > hardDelta ) {
 		AI_HARDLANDING = true;
@@ -1448,7 +1449,7 @@ void idPlayer::CrashLand( const idVec3 &oldOrigin, const idVec3 &oldVelocity ) {
 		landTime	= gameLocal.time;
 		if ( !noDamage ) {
 			pain_debounce_time = gameLocal.time + pain_delay + 1;  // ignore pain since we'll play our landing anim
-			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "damage_hardfall", 1.0f, 0 );
+			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "hardFall", 1.0f, 0 );
 		}
 	} else if ( delta > 30 ) {
 		AI_HARDLANDING = true;
@@ -1456,7 +1457,7 @@ void idPlayer::CrashLand( const idVec3 &oldOrigin, const idVec3 &oldVelocity ) {
 		landTime	= gameLocal.time;
 		if ( !noDamage ) {
 			pain_debounce_time = gameLocal.time + pain_delay + 1;  // ignore pain since we'll play our landing anim
-			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "damage_softfall", 1.0f, 0 );
+			Damage( NULL, NULL, idVec3( 0, 0, -1 ), "softFall", 1.0f, 0 );
 		}
 	} else if ( delta > 7 ) {
 		AI_SOFTLANDING = true;
@@ -2362,7 +2363,7 @@ idPlayer::Kill
 void idPlayer::Kill( void ) {
 	if ( health > 0 ) {
 		godmode = false;
-		Damage( this, this, vec3_origin, "damage_suicide", 1.0f, INVALID_JOINT );
+		Damage( this, this, vec3_origin, "suicide", 1.0f, INVALID_JOINT );
 	}
 }
 
@@ -2459,19 +2460,18 @@ void idPlayer::GetAIAimTargets( const idVec3 &lastSightPos, idVec3 &headPos, idV
 idPlayer::CalcDamagePoints
 ==============
 */
-int idPlayer::CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const idDict *damageDef, const float damageScale, const int location ) {
+int idPlayer::CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const idDeclDamage *damageDef, const float damageScale, const int location ) {
 	int damage;
 
-	damageDef->GetInt( "damage", "20", damage );
-	damage = GetDamageForLocation( damage, location );
+	damage = GetDamageForLocation( damageDef->damage, location );
 	damage *= damageScale;
 
 	if ( attacker == this ) {
-		damage *= damageDef->GetFloat( "selfDamageScale", "1" );
+		damage *= damageDef->selfDamageScale;
 	}
 
 	// check for completely getting out of the damage
-	if ( godmode && !damageDef->GetBool( "noGod" ) ) {
+	if ( godmode && !damageDef->noGod ) {
 		damage = 0;
 	}
 
@@ -2492,7 +2492,7 @@ attacker	entity that caused the inflictor to damage targ
 
 dir			direction of the attack for knockback in global space
 
-damageDef	an idDict with all the options for damage effects
+damageDef	name of a damage decl
 
 inflictor, attacker, dir, and point can be NULL for environmental effects
 ============
@@ -2522,13 +2522,12 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 		attacker = gameLocal.world;
 	}
 
-	const idDeclEntityDef *damageDef = gameLocal.FindEntityDef( damageDefName, false );
+	const idDeclDamage *damageDef = gameLocal.FindDamage( damageDefName );
 	if ( !damageDef ) {
-		gameLocal.Warning( "Unknown damageDef '%s'", damageDefName );
 		return;
 	}
 
-	if ( damageDef->dict.GetBool( "ignore_player" ) ) {
+	if ( damageDef->ignorePlayer ) {
 		return;
 	}
 
@@ -2540,14 +2539,14 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 		}
 	}
 
-	damage = CalcDamagePoints( inflictor, attacker, &damageDef->dict, damageScale, location );
+	damage = CalcDamagePoints( inflictor, attacker, damageDef, damageScale, location );
 
 	// determine knockback
-	damageDef->dict.GetInt( "knockback", "20", knockback );
+	knockback = damageDef->knockback;
 
 	if ( knockback != 0 && !fl.noknockback ) {
 		if ( attacker == this ) {
-			damageDef->dict.GetFloat( "attackerPushScale", "0", attackerPushScale );
+			attackerPushScale = damageDef->attackerPushScale;
 		} else {
 			attackerPushScale = 1.0f;
 		}
@@ -2575,7 +2574,7 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	// the total will be turned into screen blends and view angle kicks
 	// at the end of the frame
 	if ( health > 0 ) {
-		playerView.DamageImpulse( localDamageVector, &damageDef->dict );
+		playerView.DamageImpulse( localDamageVector, damageDef );
 	}
 
 	// do the damage
@@ -3166,7 +3165,7 @@ void idPlayer::Event_ExitTeleporter( void ) {
 
 	if ( teleportKiller != -1 ) {
 		// we got killed while being teleported
-		Damage( gameLocal.entities[ teleportKiller ], gameLocal.entities[ teleportKiller ], vec3_origin, "damage_telefrag", 1.0f, INVALID_JOINT );
+		Damage( gameLocal.entities[ teleportKiller ], gameLocal.entities[ teleportKiller ], vec3_origin, "telefrag", 1.0f, INVALID_JOINT );
 		teleportKiller = -1;
 	} else {
 		// kill anything that would have waited at teleport exit
@@ -3359,7 +3358,7 @@ void idPlayer::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	msg.WriteDeltaFloat( 0.0f, deltaViewAngles[2] );
 	msg.WriteShort( health );
 	msg.WriteShort( team );
-	msg.WriteBits( gameLocal.ServerRemapDecl( -1, DECL_ENTITYDEF, lastDamageDef ), gameLocal.entityDefBits );
+	msg.WriteBits( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, lastDamageDef ), gameLocal.damageBits );
 	msg.WriteDir( lastDamageDir, 9 );
 	msg.WriteShort( lastDamageLocation );
 	msg.WriteBits( isLagged, 1 );
@@ -3386,7 +3385,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	deltaViewAngles[2] = msg.ReadDeltaFloat( 0.0f );
 	health = msg.ReadShort();
 	team = msg.ReadShort();
-	lastDamageDef = gameLocal.ClientRemapDecl( DECL_ENTITYDEF, msg.ReadBits( gameLocal.entityDefBits ) );
+	lastDamageDef = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadBits( gameLocal.damageBits ) );
 	lastDamageDir = msg.ReadDir( 9 );
 	lastDamageLocation = msg.ReadShort();
 	isLagged = msg.ReadBits( 1 ) != 0;
@@ -3417,9 +3416,9 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		lastDmgTime = gameLocal.time;
 		if ( !stateHitch ) {
 			// damage feedback
-			const idDeclEntityDef *def = static_cast<const idDeclEntityDef *>( declManager->DeclByIndex( DECL_ENTITYDEF, lastDamageDef, false ) );
+			const idDeclDamage *def = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, lastDamageDef ) );
 			if ( def ) {
-				playerView.DamageImpulse( lastDamageDir * viewAxis.Transpose(), &def->dict );
+				playerView.DamageImpulse( lastDamageDir * viewAxis.Transpose(), def );
 				AI_PAIN = Pain( NULL, NULL, oldHealth - health, lastDamageDir, lastDamageLocation );
 			} else {
 				common->Warning( "NET: no damage def for damage feedback '%d'\n", lastDamageDef );

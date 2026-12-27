@@ -301,6 +301,32 @@ bool idScriptSystem::FilesChanged( void ) const {
 
 /*
 ================
+idScriptSystem::CheckDeclClasses
+
+All decls of a type that the engine has are objects of the same class, so only one can add fields
+================
+*/
+bool idScriptSystem::CheckDeclClasses( asIScriptModule *newModule ) const {
+	const asITypeInfo *	found = NULL;
+	asUINT				i;
+
+	for( i = 0; i < newModule->GetObjectTypeCount(); i++ ) {
+		const asITypeInfo *type = newModule->GetObjectTypeByIndex( i );
+		if ( ( type->GetFlags() & asOBJ_ABSTRACT ) || idStr::Cmp( Fields_DeclTypeName( type ), "damage" ) != 0 ) {
+			continue;
+		}
+		if ( !found || type->DerivesFrom( found ) ) {
+			found = type;
+		} else if ( !found->DerivesFrom( type ) ) {
+			engine->WriteMessage( "decl types", 0, 0, asMSGTYPE_ERROR, va( "the classes '%s' and '%s' both add fields to damage decls, so one has to inherit from the other", found->GetName(), type->GetName() ) );
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
 idScriptSystem::CompileModule
 ================
 */
@@ -332,7 +358,7 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 	}
 
 	compiling = true;
-	ok = ( ok && newModule->Build() >= 0 && newFields.FindTypes( newModule ) && newNetwork.FindTypes( newModule ) && InitGlobalVars( newModule ) );
+	ok = ( ok && newModule->Build() >= 0 && CheckDeclClasses( newModule ) && newFields.FindTypes( newModule ) && newNetwork.FindTypes( newModule ) && InitGlobalVars( newModule ) );
 	compiling = false;
 	timer.Stop();
 	if ( !ok ) {
@@ -440,9 +466,13 @@ void idScriptSystem::RegisterDecls( void ) {
 		if ( type == baseType || !type->DerivesFrom( baseType ) || ( type->GetFlags() & asOBJ_ABSTRACT ) ) {
 			continue;
 		}
+		if ( idStr::Cmp( Fields_DeclTypeName( type ), type->GetName() ) != 0 ) {
+			// it only adds fields to a type of the engine
+			continue;
+		}
 
 		const declType_t declType = declManager->GetDeclTypeFromName( type->GetName() );
-		if ( declType <= DECL_MAPDEF ) {
+		if ( declType < DECL_NUM_ENGINE_TYPES ) {
 			gameLocal.Warning( "script class '%s' can't be a decl type, because the engine has one with this name", type->GetName() );
 		} else if ( declType == DECL_MAX_TYPES ) {
 			// types stay when their class is removed, so it can come back
@@ -462,10 +492,13 @@ void idScriptSystem::RegisterDecls( void ) {
 /*
 ================
 idScriptSystem::FindDeclClass
+
+If scripts add fields to a type of the engine, this is their class and not the one of the engine
 ================
 */
-asITypeInfo *idScriptSystem::FindDeclClass( const char *name ) const {
-	asUINT i;
+asITypeInfo *idScriptSystem::FindDeclClass( const char *declType ) const {
+	asITypeInfo *	found = NULL;
+	asUINT			i;
 
 	if ( !module ) {
 		return NULL;
@@ -473,11 +506,12 @@ asITypeInfo *idScriptSystem::FindDeclClass( const char *name ) const {
 	const asITypeInfo *baseType = module->GetTypeInfoByName( "idDecl" );
 	for( i = 0; i < module->GetObjectTypeCount(); i++ ) {
 		asITypeInfo *type = module->GetObjectTypeByIndex( i );
-		if ( type != baseType && type->DerivesFrom( baseType ) && !( type->GetFlags() & asOBJ_ABSTRACT ) && idStr::Icmp( type->GetName(), name ) == 0 ) {
-			return type;
+		if ( type != baseType && type->DerivesFrom( baseType ) && !( type->GetFlags() & asOBJ_ABSTRACT ) && idStr::Icmp( Fields_DeclTypeName( type ), declType ) == 0
+				&& ( !found || type->DerivesFrom( found ) ) ) {
+			found = type;
 		}
 	}
-	return NULL;
+	return found;
 }
 
 /*
@@ -492,7 +526,7 @@ declType_t idScriptSystem::FindDeclType( const char *typeName ) const {
 		ThrowError( "global variables can't get decls when they are created, because the decls are loaded later" );
 		return DECL_MAX_TYPES;
 	}
-	if ( type <= DECL_MAPDEF || type == DECL_MAX_TYPES || !FindDeclClass( typeName ) ) {
+	if ( type == DECL_MAX_TYPES || ( type < DECL_NUM_ENGINE_TYPES && type != DECL_DAMAGE ) || !FindDeclClass( typeName ) ) {
 		ThrowError( va( "there is no script class '%s' that is a decl type", typeName ) );
 		return DECL_MAX_TYPES;
 	}

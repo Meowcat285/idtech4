@@ -132,6 +132,7 @@ QString CreateTestProject( const QString &engine, const QString &folder ) {
 		QFile::copy( it.filePath(), target );
 	}
 	WriteFile( folder + "/content/script/WeaponDef.as", QByteArray( weaponScript ).replace( "int", "nothing" ) );
+	WriteFile( folder + "/content/script/GameDamage.as", "class GameDamage : idDeclDamage {\n\t[field \"seconds that it burns\" min 0]\n\tfloat\t\tburnTime = 3;\n}\n" );
 	WriteFile( folder + "/content/decls/weapons/pistol.decl", "// a comment\n\nWeaponDef pistol {\n\tdamage 25\n}\n" );
 	return folder;
 }
@@ -641,6 +642,35 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	Check( "and they come back", form.FindEdit( "light_radius" ) != NULL );
 	Wait( 200 );
 	window.grab().save( pictures.filePath( "decl_editor.png" ) );
+
+	// a type of the engine that a script adds a field to
+	Check( "a new damage decl", window.decls->Create( "damage", "fire", "decls/damage/fire.decl", QByteArray(), error ) );
+	idDeclForm &damageForm = *window.decls->Current()->form;
+	Check( "it has the fields of the engine and of the script", damageForm.FindEdit( "damage" ) && damageForm.FindEdit( "damage" )->Value() == "20"
+			&& damageForm.FindEdit( "burnTime" ) && damageForm.FindEdit( "burnTime" )->Value() == "3" );
+	const asset_t *trigger = FindAsset( window.assets, "entityDef", "trigger_hurt" );
+	bool onlyDamage = false;
+	if ( trigger && window.decls->Open( asset_t( *trigger ) ) ) {
+		window.runPicker = [&]( idAssetPickDialog &dialog ) {
+			onlyDamage = true;
+			for ( int row = 0; row < dialog.browser->model.rowCount(); row++ ) {
+				const asset_t *found = dialog.browser->model.Asset( dialog.browser->model.index( row, 0 ) );
+				onlyDamage &= !found || found->type == "damage";
+			}
+			const asset_t *fire = FindAsset( window.assets, "damage", "fire" );
+			return fire && dialog.browser->ShowAsset( fire->Key() ) ? QDialog::Accepted : QDialog::Rejected;
+		};
+		for ( QToolButton *b : window.decls->Current()->form->FindEdit( "def_damage" )->findChildren<QToolButton *>() ) {
+			if ( b->toolTip() == "Choose an asset" ) {
+				b->click();
+				break;
+			}
+		}
+		window.runPicker = oldPicker;
+		onlyDamage &= window.decls->Current()->form->FindEdit( "def_damage" )->Value() == "fire";
+		window.undoAction->trigger();
+	}
+	Check( "only damage decls are offered for damage", onlyDamage );
 
 	// an engine decl gets into the project
 	const asset_t *engineAsset = NULL;

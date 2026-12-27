@@ -161,7 +161,7 @@ static void CrushEntity( idEntity *mover, idEntity *blockingEntity, float damage
 
 	// a frame can also be longer than 1/60 second
 	const int numTics = Max( 1, gameLocal.GetReferenceTicsThisFrame() );
-	blockingEntity->Damage( mover, mover, vec3_origin, "damage_moverCrush", damage * numTics, INVALID_JOINT );
+	blockingEntity->Damage( mover, mover, vec3_origin, "moverCrush", damage * numTics, INVALID_JOINT );
 }
 
 /*

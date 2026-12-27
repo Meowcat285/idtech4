@@ -73,7 +73,7 @@ FIELD_TABLE( idLight )
 	FIELD(			"hideModelOnBreak",	FIELD_BOOL,		"0",			"the model disappears when it breaks" )
 	FIELD_OPTIONS(	"mtr_broken",		FIELD_DECL,		"",				"light material after it broke", "material" )
 	FIELD_OPTIONS(	"snd_broken",		FIELD_DECL,		"",				"sound after it broke", "sound" )
-	FIELD_OPTIONS(	"def_damage",		FIELD_DECL,		"",				"damage to things around it when it breaks", "entityDef" )
+	FIELD_OPTIONS(	"def_damage",		FIELD_DECL,		"",				"damage to things around it when it breaks", "damage" )
 	FIELD(			"nonsolid",			FIELD_BOOL,		"0",			"nothing collides with its model" )
 END_FIELD_TABLE
 
