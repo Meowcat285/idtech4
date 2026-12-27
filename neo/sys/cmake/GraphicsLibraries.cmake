@@ -8,11 +8,12 @@
 # Like Dependencies.cmake, this has to be included before any compiler flags are set. The prototype in
 # tools/rendertest uses it, too.
 
-include(FetchContent)
+include("${CMAKE_CURRENT_LIST_DIR}/Downloads.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/WarningsAsErrors.cmake")
 
 # Vulkan, only the headers: the program loads the library when it starts.
 # Before Qt, which would otherwise look for other ones
-FetchContent_Declare(vulkan_headers
+declare_download(vulkan_headers
 	URL https://github.com/KhronosGroup/Vulkan-Headers/archive/v1.4.352.tar.gz
 	URL_HASH SHA256=4850909d22a8a9767c27daea2b972e49d7c298560573d5b6221ee50db9bf49db
 )
@@ -25,7 +26,7 @@ elseif(WIN32)
 endif()
 
 if(WIN32)
-	FetchContent_Declare(directx_headers
+	declare_download(directx_headers
 		URL https://github.com/microsoft/DirectX-Headers/archive/v1.717.0-preview.tar.gz
 		URL_HASH SHA256=8df9e5543bdf21456ddc9afe55cc576cf903c286e7bdb78390d703467f76d61b
 	)
@@ -33,7 +34,7 @@ if(WIN32)
 	set(DXHEADERS_BUILD_GOOGLE_TEST OFF CACHE BOOL "" FORCE)
 	FetchContent_MakeAvailable(directx_headers)
 	# without it Slang can't make shaders for DirectX 12
-	FetchContent_Declare(dxc
+	declare_download(dxc
 		URL https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/1.9.2609.5/microsoft.direct3d.dxc.1.9.2609.5.nupkg
 		URL_HASH SHA256=73cfa082245918c2cc1ec6740250eb7377e83a757b3b3a3e16e0d71535bfbfc3
 		DOWNLOAD_NAME dxc.zip
@@ -41,7 +42,7 @@ if(WIN32)
 	FetchContent_MakeAvailable(dxc)
 endif()
 
-FetchContent_Declare(nvrhi
+declare_download(nvrhi
 	URL https://github.com/NVIDIA-RTX/NVRHI/archive/648f745142a929a1a61c91799a3be1f6969bbcf8.tar.gz
 	URL_HASH SHA256=acde87c5a72199eae1335df8c2e421c3ca59cebbf240dd86282274d0e758a9ce
 )
@@ -63,7 +64,7 @@ else()
 	set(slang_system linux-x86_64)
 	set(slang_hash 2faba4229b5b9d89c069fdfffee16b5903d7fce9b32c5aa4b01f1945a9ce9dfc)
 endif()
-FetchContent_Declare(slang
+declare_download(slang
 	URL https://github.com/shader-slang/slang/releases/download/v${slang_version}/slang-${slang_version}-${slang_system}.zip
 	URL_HASH SHA256=${slang_hash}
 )
@@ -113,3 +114,4 @@ if(MSVC)
 else()
 	target_compile_options(graphicsdevice PRIVATE -Wall)
 endif()
+target_compile_options(graphicsdevice PRIVATE ${warnings_as_errors})

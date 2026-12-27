@@ -119,6 +119,9 @@ public:
 						// and config files. Leaves out hidden commands.
 	virtual void		BufferUserText( cmdExecution_t exec, const char *text ) = 0;
 
+						// Returns NULL if there is no command with the given name.
+	virtual const char *GetDescription( const char *cmdName ) const = 0;
+
 						// Default argument completion functions.
 	static void			ArgCompletion_Boolean( const idCmdArgs &args, void(*callback)( const char *s ) );
 	template<int min,int max>

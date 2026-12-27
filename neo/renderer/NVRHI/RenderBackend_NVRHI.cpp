@@ -35,6 +35,9 @@ static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARC
 static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
 static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
 
+static idCVar r_exposure( "r_exposure", "0", CVAR_RENDERER | CVAR_FLOAT, "how bright 3D views are. Each step of 1 doubles the light, and -1 halves it", -16.0f, 16.0f );
+static idCVar r_toneMapping( "r_toneMapping", "1", CVAR_RENDERER | CVAR_INTEGER, "what happens to light that is brighter than the screen. 0 = it's cut off, 1 = only bright colors change, 2 = more contrast, like film", 0, 2, idCmdSystem::ArgCompletion_Integer<0, 2> );
+
 // the functions in DebugDraw.h have no other way to get this
 renderBackendState_t *	rb = NULL;
 
@@ -64,6 +67,7 @@ static const struct {
 	{ "surface", "SurfaceVertex", "ShadowTestPixel", 1 },
 	{ "interaction", "InteractionVertex", "InteractionPixel", MAX_SHADER_IMAGES },
 	{ "surface", "SurfaceVertex", "ShowDepthPixel", 2 },
+	{ "tonemap", "SurfaceVertex", "ToneMapPixel", 1 },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
 };
 
@@ -237,6 +241,16 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	blend.destBlend = DestBlend( stateBits );
 	blend.srcBlendAlpha = AlphaBlend( blend.srcBlend );
 	blend.destBlendAlpha = AlphaBlend( blend.destBlend );
+	if ( !info.colorFormats.empty() && info.colorFormats[0] == SCENE_FORMAT && ( stateBits & GLS_COLORMASK ) != GLS_COLORMASK ) {
+		// The alpha channel says how much of the picture behind a scene is covered. It can have values above 1,
+		// so it doesn't stay at 1 by itself
+		if ( blend.destBlend == nvrhi::BlendFactor::One || ( blend.srcBlend == nvrhi::BlendFactor::DstColor && blend.destBlend == nvrhi::BlendFactor::Zero ) ) {
+			blend.srcBlendAlpha = nvrhi::BlendFactor::Zero;
+			blend.destBlendAlpha = nvrhi::BlendFactor::One;
+		} else if ( blend.srcBlend == nvrhi::BlendFactor::SrcAlpha && blend.destBlend == nvrhi::BlendFactor::InvSrcAlpha ) {
+			blend.srcBlendAlpha = nvrhi::BlendFactor::One;
+		}
+	}
 	blend.blendEnable = blend.srcBlend != nvrhi::BlendFactor::One || blend.destBlend != nvrhi::BlendFactor::Zero;
 	blend.colorWriteMask = nvrhi::ColorMask( 0 );
 	if ( !( stateBits & GLS_REDMASK ) ) {
@@ -290,6 +304,11 @@ static void RB_CreatePicture() {
 	desc.useClearValue = true;
 	rb->target->picture = rb->device->createTexture( desc );
 
+	desc.format = SCENE_FORMAT;
+	desc.debugName = "Scene";
+	desc.clearValue = nvrhi::Color( 0.0f );
+	rb->target->scene = rb->device->createTexture( desc );
+
 	desc.format = nvrhi::Format::D32;
 	desc.debugName = "Depth";
 	desc.initialState = nvrhi::ResourceStates::DepthWrite;
@@ -304,6 +323,7 @@ static void RB_CreatePicture() {
 	rb->target->depthCopy.sampler.repeat = TR_CLAMP;
 	rb->target->depthCopy.texture = rb->device->createTexture( desc );
 	rb->target->pictureFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->target->picture ).setDepthAttachment( rb->target->depth ) );
+	rb->target->sceneFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->target->scene ).setDepthAttachment( rb->target->depth ) );
 
 	backendImage_t sampling;
 	sampling.sampler.repeat = TR_CLAMP;
@@ -313,17 +333,18 @@ static void RB_CreatePicture() {
 		nvrhi::BindingSetItem::Sampler( 0, RB_GetSampler( sampling ) ),
 	};
 	rb->target->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
+	setDesc.bindings[0] = nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->scene );
+	rb->target->sceneBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
 }
 
 /*
 ================
 RB_CopyRectangle
 
-Draws a part of the frame's picture, from the top at t1 to the bottom at t2, over the whole viewport
+Draws a part of an image, from the top at t1 to the bottom at t2, over the whole viewport
 ================
 */
-static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Viewport &viewport, float s1, float t1, float s2, float t2, bool toWindow ) {
-	const nvrhi::FramebufferInfoEx &info = framebuffer->getFramebufferInfo();
+static void RB_CopyRectangle( drawCall_t &draw, const drawParms_t &parms, float s1, float t1, float s2, float t2 ) {
 	const float corners[4][4] = {
 		{ -1.0f, 1.0f, s1, t1 },
 		{ 1.0f, 1.0f, s2, t1 },
@@ -332,23 +353,9 @@ static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Vie
 	};
 	const unsigned int indexes[6] = { 0, 1, 2, 0, 2, 3 };
 
-	drawParms_t parms;
-	RB_InitParms( parms );
-	parms.opaque = 1;
-
-	drawCall_t draw;
-	draw.framebuffer = framebuffer;
-	draw.images = rb->target->pictureBindings;
-	draw.viewport = viewport;
-	draw.scissor = nvrhi::Rect( info.width, info.height );
 	draw.geometry.firstIndex = (int)rb->indexes.size();
 	draw.geometry.numIndexes = 6;
 	draw.geometry.firstVertex = (int)rb->vertexes.size();
-	if ( toWindow ) {
-		draw.shader = SHADER_PICTURE;
-		parms.brightness = r_brightness.GetFloat();
-		parms.gammaExponent = 1.0f / Max( r_gamma.GetFloat(), 0.01f );
-	}
 
 	for ( int i = 0; i < 4; i++ ) {
 		idDrawVert vert;
@@ -363,8 +370,40 @@ static void RB_CopyRectangle( nvrhi::IFramebuffer *framebuffer, const nvrhi::Vie
 
 /*
 ================
+RB_ToneMap
+
+Puts the scene of the current view in the picture
+================
+*/
+void RB_ToneMap() {
+	drawParms_t parms;
+	RB_InitParms( parms );
+	parms.brightness = idMath::Pow( 2.0f, r_exposure.GetFloat() );
+	parms.viewOrigin[0] = (float)r_toneMapping.GetInteger();
+
+	drawCall_t draw;
+	draw.shader = SHADER_TONE_MAP;
+	draw.framebuffer = rb->target->pictureFramebuffer;
+	draw.images = rb->target->sceneBindings;
+	draw.viewport = RB_ViewViewport();
+	draw.scissor = RB_ViewScissor( backEnd.viewDef->scissor );
+	draw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	if ( !rb->pictureUsed ) {
+		// The first view hides everything where something was drawn, because materials can use the alpha channel for
+		// other things. Later ones can be models in front of a menu, with smooth edges
+		parms.opaque = 1;
+	}
+	const float width = (float)rb->target->scene->getDesc().width;
+	const float height = (float)rb->target->scene->getDesc().height;
+	RB_CopyRectangle( draw, parms, draw.viewport.minX / width, draw.viewport.minY / height, draw.viewport.maxX / width, draw.viewport.maxY / height );
+	rb->pictureUsed = true;
+}
+
+/*
+================
 RB_CopyPicture
 
+Copies from the scene during a 3D view, and after one that is only a part of another view, like that of a camera.
 The coordinates start at the bottom, and the first row of an image is the bottom one, too
 ================
 */
@@ -372,17 +411,29 @@ void RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y
 	if ( !rb->target->picture || width <= 0 || height <= 0 ) {
 		return;
 	}
+	const nvrhi::Format format = rb->drawingScene ? SCENE_FORMAT : nvrhi::Format::RGBA8_UNORM;
 	image.isTarget = true;
 	image.isCube = false;
-	image.format = nvrhi::Format::RGBA8_UNORM;
+	if ( image.format != format ) {
+		image.format = format;
+		image.levels.clear();
+	}
 	if ( !RB_UseImage( image ) || !image.framebuffer ) {
 		return;
 	}
 	const float pictureWidth = (float)rb->target->picture->getDesc().width;
 	const float pictureHeight = (float)rb->target->picture->getDesc().height;
-	const nvrhi::Viewport viewport( (float)imageX, (float)( imageX + width ), (float)imageY, (float)( imageY + height ), 0.0f, 1.0f );
-	RB_CopyRectangle( image.framebuffer, viewport, x / pictureWidth, ( pictureHeight - y ) / pictureHeight,
-						( x + width ) / pictureWidth, ( pictureHeight - y - height ) / pictureHeight, false );
+
+	drawParms_t parms;
+	RB_InitParms( parms );
+	parms.opaque = 1;
+	drawCall_t draw;
+	draw.framebuffer = image.framebuffer;
+	draw.images = rb->drawingScene ? rb->target->sceneBindings : rb->target->pictureBindings;
+	draw.viewport = nvrhi::Viewport( (float)imageX, (float)( imageX + width ), (float)imageY, (float)( imageY + height ), 0.0f, 1.0f );
+	draw.scissor = nvrhi::Rect( image.width, image.height );
+	RB_CopyRectangle( draw, parms, x / pictureWidth, ( pictureHeight - y ) / pictureHeight,
+						( x + width ) / pictureWidth, ( pictureHeight - y - height ) / pictureHeight );
 }
 
 /*
@@ -435,7 +486,7 @@ True if only the parameters are different
 ================
 */
 static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && a.lines == b.lines && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
+	return !b.clearDepth && !b.copyDepth && !b.clearScene && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
 			&& a.geometry.firstIndex == b.geometry.firstIndex && a.geometry.numIndexes == b.geometry.numIndexes
 			&& a.geometry.firstVertex == b.geometry.firstVertex && a.geometry.isStatic == b.geometry.isStatic
 			&& a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
@@ -516,12 +567,20 @@ static void RB_RecordDrawCalls() {
 			continue;
 		}
 
+		if ( draw.clearScene ) {
+			// where nothing is drawn, the picture behind it stays visible, or gets the color of r_clear
+			commandList->clearTextureFloat( rb->target->scene, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
+			i++;
+			continue;
+		}
+
 		size_t numInstances = 1;
 		while ( i + numInstances < rb->drawCalls.size() && RB_CanDrawTogether( draw, rb->drawCalls[i + numInstances] ) ) {
 			numInstances++;
 		}
 
-		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer : rb->target->pictureFramebuffer;
+		nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer
+											: draw.toScene ? rb->target->sceneFramebuffer : rb->target->pictureFramebuffer;
 		nvrhi::GraphicsState state;
 		state.pipeline = RB_GetPipeline( draw, framebuffer );
 		if ( state.pipeline != NULL ) {
@@ -685,7 +744,7 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 			const int y2 = (int)( ( cmd.ClipRect.w - position.y ) * scale.y );
 
 			drawCall_t draw;
-			draw.images = image->second.bindings;
+			draw.images = RB_GetImageBindings( image->second );
 			draw.stateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 			draw.viewport = nvrhi::Viewport( size.x * scale.x, size.y * scale.y );
 			draw.scissor = RB_Rectangle( x, pictureHeight - y2, x2 - x, y2 - y );
@@ -718,7 +777,18 @@ static void RB_ShowPicture() {
 			return;
 		}
 		if ( framebuffer != NULL ) {
-			RB_CopyRectangle( framebuffer, framebuffer->getFramebufferInfo().getViewport(), 0.0f, 0.0f, 1.0f, 1.0f, true );
+			const nvrhi::FramebufferInfoEx &info = framebuffer->getFramebufferInfo();
+			drawParms_t parms;
+			RB_InitParms( parms );
+			parms.brightness = r_brightness.GetFloat();
+			parms.gammaExponent = 1.0f / Max( r_gamma.GetFloat(), 0.01f );
+			drawCall_t draw;
+			draw.shader = SHADER_PICTURE;
+			draw.framebuffer = framebuffer;
+			draw.images = rb->target->pictureBindings;
+			draw.viewport = info.getViewport();
+			draw.scissor = nvrhi::Rect( info.width, info.height );
+			RB_CopyRectangle( draw, parms, 0.0f, 0.0f, 1.0f, 1.0f );
 		}
 		{
 			idWatchedStep step( "record the frame" );
@@ -737,6 +807,7 @@ static void RB_ShowPicture() {
 	} );
 	RB_CheckDevice();
 	rb->pictureStarted = false;
+	rb->pictureUsed = false;
 	RB_CreatePicture();
 	RB_CreateShadowAtlas();
 }
@@ -774,6 +845,8 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 				break;
 			}
 			case RC_SWAP_BUFFERS:
+				rb->drawingScene = false;
+				rb->sceneStarted = false;
 				RB_DrawAllImages();
 				D3::ImGuiHooks::EndFrame();
 				RB_ShowPicture();
@@ -996,7 +1069,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 						if ( i == SHADER_SHADOW || i == SHADER_SHADOW_TEST ) {
 							RB_InitShadowDrawCall( draw, draw.shader );
 						}
-						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : rb->target->pictureFramebuffer ) == NULL ) {
+						if ( RB_GetPipeline( draw, draw.toShadowAtlas ? rb->shadowFramebuffer : i == SHADER_TONE_MAP || i == SHADER_PICTURE ? rb->target->pictureFramebuffer : rb->target->sceneFramebuffer ) == NULL ) {
 							error = va( "The graphics driver can't use %s in shaders/%s.slang", shaderSources[i].pixelShader != NULL ? shaderSources[i].pixelShader : shaderSources[i].vertexShader, shaderSources[i].module );
 							started = false;
 						}

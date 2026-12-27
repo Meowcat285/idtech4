@@ -462,6 +462,7 @@ public:
 	virtual const idDict *	MoveCVarsToDict( int flags ) const;
 	virtual void			SetCVarsFromDict( const idDict &dict, int flags );
 	virtual void			ResetCVar( const char *name );
+	virtual const char *	GetCVarDefault( const char *name ) const;
 
 	void					RegisterInternal( idCVar *cvar );
 	idInternalCVar *		FindInternal( const char *name ) const;
@@ -726,6 +727,16 @@ const char *idCVarSystemLocal::GetCVarString( const char *name ) const {
 		return internal->GetString();
 	}
 	return "";
+}
+
+/*
+============
+idCVarSystemLocal::GetCVarDefault
+============
+*/
+const char *idCVarSystemLocal::GetCVarDefault( const char *name ) const {
+	const idInternalCVar *internal = FindInternal( name );
+	return internal ? internal->resetString.c_str() : "";
 }
 
 /*
