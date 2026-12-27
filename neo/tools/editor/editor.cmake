@@ -40,6 +40,8 @@ set(src_editor
 	tools/editor/AssetPreview.h
 	tools/editor/AssetReferences.cpp
 	tools/editor/AssetReferences.h
+	tools/editor/AssetPicker.cpp
+	tools/editor/AssetPicker.h
 	tools/editor/ClassBox.cpp
 	tools/editor/ClassBox.h
 	tools/editor/CommandSearch.cpp

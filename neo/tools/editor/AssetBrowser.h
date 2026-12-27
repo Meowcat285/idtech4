@@ -123,6 +123,8 @@ public:
 	static void				ShowInFileManager( const QString &path );
 							// NULL if nothing or a folder is selected
 	const asset_t *			Selected() const;
+							// the open folder, or an empty text if it's one of the engine
+	QString					ProjectFolder() const { return location.root == ROOT_PROJECT ? location.folder : QString(); }
 	void					Back();
 	void					Forward();
 	void					Up();
@@ -136,6 +138,8 @@ public:
 	std::function<void( const asset_t &asset )>	onOpen;
 							// adds entries for an asset to its menu
 	std::function<void( const asset_t &asset, QMenu &menu )>	onMenu;
+							// the same for the space beside the assets
+	std::function<void( QMenu &menu )>	onFolderMenu;
 
 	// for the self test
 	QLineEdit *				search;

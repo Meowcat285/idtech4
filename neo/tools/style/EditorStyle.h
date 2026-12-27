@@ -100,6 +100,7 @@ typedef enum {
 	ICON_UNLOCKED,
 	ICON_MENU,
 	ICON_FAVORITE,
+	ICON_EDIT,
 	NUM_EDITORICONS
 } editorIcon_t;
 
@@ -155,10 +156,18 @@ public:
 	void					SetIndent( int indent );
 	void					SetDotted( bool dotted );
 	void					SetFavorite( bool favorite );
+							// for a name on the color of what is selected
+	void					SetSelected( bool selected );
+							// marks these words in the name
+	void					SetFound( const QStringList &words );
 	void					SetArrow( bool visible, bool expanded );
 
 							// a click on the name or its arrow
 	std::function<void()>	onClick;
+							// If these are set, the name can be dragged and a click is when the button is released.
+							// They get the place of the mouse on the screen
+	std::function<void( const QPoint &position )>	onDrag;
+	std::function<void( const QPoint &position )>	onDrop;
 
 	virtual QSize			sizeHint() const override;
 							// never cuts off the name
@@ -167,12 +176,22 @@ public:
 protected:
 	virtual void			paintEvent( QPaintEvent *event ) override;
 	virtual void			mousePressEvent( QMouseEvent *event ) override;
+	virtual void			mouseMoveEvent( QMouseEvent *event ) override;
+	virtual void			mouseReleaseEvent( QMouseEvent *event ) override;
 
 private:
+	bool					pressed;
+	bool					dragging;
+	QPoint					pressPosition;
 	bool					dotted;
 	bool					favorite;
 	bool					arrow;
 	bool					expanded;
+	bool					modified;
+	bool					selected;
+	QStringList				found;
+
+	void					UpdateColor();
 };
 
 class idPropertyForm : public QFormLayout {

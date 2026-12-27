@@ -35,6 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QSet>
 #include <QtCore/QString>
 
+#include <functional>
+
 /*
 ===============================================================================
 
@@ -87,6 +89,8 @@ public:
 							// Looks for changed files, and lets the engine read them if there are any. Returns false if
 							// everything is still the same
 	bool					Refresh();
+							// a copy of another list with only some of its assets, and the folders that these are in
+	void					Filter( const idAssetList &all, const std::function<bool( const asset_t &asset )> &fits );
 
 	int						Num() const { return assets.size(); }
 	const asset_t &			operator[]( int index ) const { return assets[ index ]; }
