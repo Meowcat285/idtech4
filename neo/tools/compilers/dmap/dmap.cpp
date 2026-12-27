@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "tools/compilers/dmap/dmap.h"
+#include "navigation/NavMesh.h"
 
 #include "tools/compilers/compiler_public.h"
 
@@ -192,7 +193,7 @@ void DmapHelp( void ) {
 	"v                 = print more about what it does\n"
 	"noCurves          = don't process curves\n"
 	"noCM              = don't create collision map\n"
-	"noAAS             = don't create AAS files\n"
+	"noNav             = don't create navigation files\n"
 	"force             = also create the files that are up to date\n"
 
 	);
@@ -245,7 +246,7 @@ bool Dmap( const idCmdArgs &args ) {
 	idStr		options;
 	bool		force = false;
 	bool		noCM = false;
-	bool		noAAS = false;
+	bool		noNav = false;
 	bool		succeeded = true;
 
 	ResetDmapGlobals();
@@ -322,9 +323,9 @@ bool Dmap( const idCmdArgs &args ) {
 		} else if ( !idStr::Icmp( s, "noCM" ) ) {
 			noCM = true;
 			common->Printf( "noCM = true\n" );
-		} else if ( !idStr::Icmp( s, "noAAS" ) ) {
-			noAAS = true;
-			common->Printf( "noAAS = true\n" );
+		} else if ( !idStr::Icmp( s, "noNav" ) ) {
+			noNav = true;
+			common->Printf( "noNav = true\n" );
 		} else if ( !idStr::Icmp( s, "force" ) ) {
 			force = true;
 			common->Printf( "force = true\n" );
@@ -404,9 +405,15 @@ bool Dmap( const idCmdArgs &args ) {
 		common->Printf( "%5.0f seconds to create collision map\n", ( end - start ) * 0.001f );
 	}
 
-	if ( !noAAS ) {
-		// create AAS files
-		succeeded = RunAAS( args );
+	if ( !noNav ) {
+		// create the navigation meshes
+		start = Sys_Milliseconds();
+
+		succeeded = navMeshManager->CompileLevel( dmapGlobals.dmapFile, force );
+
+		end = Sys_Milliseconds();
+		common->Printf( "-------------------------------------\n" );
+		common->Printf( "%5.0f seconds for navigation\n", ( end - start ) * 0.001f );
 	}
 
 	// free the common .map representation

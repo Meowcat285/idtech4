@@ -43,6 +43,7 @@ class QFormLayout;
 class QLabel;
 class QPlainTextEdit;
 class QStackedWidget;
+class idBlockTree;
 class QTabWidget;
 class QToolButton;
 
@@ -75,6 +76,7 @@ public:
 
 	// for the self test
 	idDeclForm *			form;
+	idBlockTree *			blocks;
 	QPlainTextEdit *		text;
 
 private:

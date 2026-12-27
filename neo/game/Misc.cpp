@@ -2837,127 +2837,78 @@ void idEnvironmentProbe::Event_Activate( idEntity *activator ) {
 /*
 ===============================================================================
 
-	idFuncAASPortal
+	idFuncNavObstacle
 
 ===============================================================================
 */
 
-FIELD_TABLE( idFuncAASPortal )
-	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts closed" )
-END_FIELD_TABLE
-
-CLASS_DECLARATION( idEntity, idFuncAASPortal )
-	EVENT( EV_Activate,				idFuncAASPortal::Event_Activate )
-END_CLASS
-
-/*
-===============
-idFuncAASPortal::idFuncAASPortal
-===============
-*/
-idFuncAASPortal::idFuncAASPortal() {
-	state = false;
-}
-
-/*
-===============
-idFuncAASPortal::Save
-===============
-*/
-void idFuncAASPortal::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( state );
-}
-
-/*
-===============
-idFuncAASPortal::Restore
-===============
-*/
-void idFuncAASPortal::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( state );
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_CLUSTERPORTAL, state );
-}
-
-/*
-===============
-idFuncAASPortal::Spawn
-===============
-*/
-void idFuncAASPortal::Spawn( void ) {
-	state = spawnArgs.GetBool( "start_on" );
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_CLUSTERPORTAL, state );
-}
-
-/*
-================
-idFuncAASPortal::Event_Activate
-================
-*/
-void idFuncAASPortal::Event_Activate( idEntity *activator ) {
-	state ^= 1;
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_CLUSTERPORTAL, state );
-}
-
-/*
-===============================================================================
-
-	idFuncAASObstacle
-
-===============================================================================
-*/
-
-FIELD_TABLE( idFuncAASObstacle )
+FIELD_TABLE( idFuncNavObstacle )
 	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts as an obstacle" )
 END_FIELD_TABLE
 
-CLASS_DECLARATION( idEntity, idFuncAASObstacle )
-	EVENT( EV_Activate,				idFuncAASObstacle::Event_Activate )
+CLASS_DECLARATION( idEntity, idFuncNavObstacle )
+	EVENT( EV_Activate,				idFuncNavObstacle::Event_Activate )
 END_CLASS
 
 /*
 ===============
-idFuncAASObstacle::idFuncAASObstacle
+idFuncNavObstacle::idFuncNavObstacle
 ===============
 */
-idFuncAASObstacle::idFuncAASObstacle() {
+idFuncNavObstacle::idFuncNavObstacle() {
 	state = false;
 }
 
 /*
 ===============
-idFuncAASObstacle::Save
+idFuncNavObstacle::~idFuncNavObstacle
 ===============
 */
-void idFuncAASObstacle::Save( idSaveGame *savefile ) const {
+idFuncNavObstacle::~idFuncNavObstacle() {
+	if ( state ) {
+		gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), false );
+	}
+}
+
+/*
+===============
+idFuncNavObstacle::Save
+===============
+*/
+void idFuncNavObstacle::Save( idSaveGame *savefile ) const {
 	savefile->WriteBool( state );
 }
 
 /*
 ===============
-idFuncAASObstacle::Restore
+idFuncNavObstacle::Restore
 ===============
 */
-void idFuncAASObstacle::Restore( idRestoreGame *savefile ) {
+void idFuncNavObstacle::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( state );
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_OBSTACLE, state );
+	if ( state ) {
+		gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), state );
+	}
 }
 
 /*
 ===============
-idFuncAASObstacle::Spawn
+idFuncNavObstacle::Spawn
 ===============
 */
-void idFuncAASObstacle::Spawn( void ) {
+void idFuncNavObstacle::Spawn( void ) {
 	state = spawnArgs.GetBool( "start_on" );
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_OBSTACLE, state );
+	if ( state ) {
+		gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), state );
+	}
 }
 
 /*
 ================
-idFuncAASObstacle::Event_Activate
+idFuncNavObstacle::Event_Activate
 ================
 */
-void idFuncAASObstacle::Event_Activate( idEntity *activator ) {
+void idFuncNavObstacle::Event_Activate( idEntity *activator ) {
 	state ^= 1;
-	gameLocal.SetAASAreaState( GetPhysics()->GetAbsBounds(), AREACONTENTS_OBSTACLE, state );
+	gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), state );
 }

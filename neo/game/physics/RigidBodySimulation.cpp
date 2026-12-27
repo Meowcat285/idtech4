@@ -49,6 +49,7 @@ void idRigidBodySimulation::ParmsForClipModel( physicsBody_t &parms, const idCli
 
 	memset( &parms, 0, sizeof( parms ) );
 	parms.trm = clipModel->GetTraceModel();
+	parms.numTrms = clipModel->GetNumPieces();
 	parms.material = clipModel->GetMaterial();
 	parms.entityNum = ent->entityNumber;
 	parms.ownerNum = clipModel->GetOwner() ? clipModel->GetOwner()->entityNumber : -1;

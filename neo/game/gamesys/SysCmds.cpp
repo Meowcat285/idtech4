@@ -1278,22 +1278,16 @@ static void Cmd_ListAnims_f( const idCmdArgs &args ) {
 
 /*
 ==================
-Cmd_AASStats_f
+Cmd_NavStats_f
 ==================
 */
-static void Cmd_AASStats_f( const idCmdArgs &args ) {
-	int aasNum;
+static void Cmd_NavStats_f( const idCmdArgs &args ) {
+	for ( int i = 0; i < gameLocal.NumNavMeshes(); i++ ) {
+		const idNavMesh *navMesh = gameLocal.GetNavMesh( i );
 
-	if ( !gameLocal.CheatsOk() ) {
-		return;
-	}
-
-	aasNum = aas_test.GetInteger();
-	idAAS *aas = gameLocal.GetAAS( aasNum );
-	if ( !aas ) {
-		gameLocal.Printf( "No aas #%d loaded\n", aasNum );
-	} else {
-		aas->Stats();
+		if ( navMesh ) {
+			navMesh->PrintStats();
+		}
 	}
 }
 
@@ -2091,7 +2085,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "collisionModelInfo",	Cmd_CollisionModelInfo_f,	CMD_FL_GAME,				"shows collision model info" );
 	cmdSystem->AddCommand( "reloadanims",			Cmd_ReloadAnims_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"reloads animations" );
 	cmdSystem->AddCommand( "listAnims",				Cmd_ListAnims_f,			CMD_FL_GAME,				"lists all animations" );
-	cmdSystem->AddCommand( "aasStats",				Cmd_AASStats_f,				CMD_FL_GAME,				"shows AAS stats" );
+	cmdSystem->AddCommand( "navStats",				Cmd_NavStats_f,				CMD_FL_GAME,				"shows the size of the navigation meshes" );
 	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );
 	cmdSystem->AddCommand( "saveSelected",			Cmd_SaveSelected_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves the selected entity to the level" );
 	cmdSystem->AddCommand( "deleteSelected",		Cmd_DeleteSelected_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"deletes selected entity" );

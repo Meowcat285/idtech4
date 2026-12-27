@@ -68,6 +68,11 @@ level {
 		source	maps/physics/playground
 		origin	0 -300 0
 	}
+	prefab furniture {
+		id	abf32b32ac912467
+		source	maps/physics/furniture
+		origin	-540 -280 0
+	}
 	prefab pool {
 		id	a8abeabea0524b33
 		source	maps/physics/pool

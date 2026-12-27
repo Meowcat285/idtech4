@@ -70,6 +70,7 @@ typedef enum {
 	EDITFIELD_ANGLES,
 	EDITFIELD_COLOR,
 	EDITFIELD_CHOICE,
+	EDITFIELD_FLAGS,
 	EDITFIELD_ENTITY,
 	EDITFIELD_DECL,
 	EDITFIELD_MODEL,
@@ -127,6 +128,7 @@ typedef struct editorCommand_s {
 	const char *			name;
 	const char *			description;
 	bool					isCVar;				// the rest is only for cvars
+	editorFieldType_t		type;				// EDITFIELD_BOOL, _INT, _FLOAT or _STRING
 	bool					isReadOnly;			// can't be changed in the console
 	const char *			value;
 	const char *			defaultValue;

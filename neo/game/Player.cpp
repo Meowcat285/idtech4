@@ -422,7 +422,7 @@ void idPlayer::Spawn( void ) {
 	physicsObj.SetContents( CONTENTS_BODY );
 	physicsObj.SetClipMask( MASK_PLAYERSOLID );
 	SetPhysics( &physicsObj );
-	InitAASLocation();
+	InitNavLocation();
 
 	skin = renderEntity.customSkin;
 
@@ -547,10 +547,10 @@ void idPlayer::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteStaticObject( physicsObj );
 
-	savefile->WriteInt( aasLocation.Num() );
-	for( i = 0; i < aasLocation.Num(); i++ ) {
-		savefile->WriteInt( aasLocation[ i ].areaNum );
-		savefile->WriteVec3( aasLocation[ i ].pos );
+	savefile->WriteInt( navLocation.Num() );
+	for( i = 0; i < navLocation.Num(); i++ ) {
+		savefile->WriteInt( navLocation[ i ].areaNum );
+		savefile->WriteVec3( navLocation[ i ].pos );
 	}
 
 	savefile->WriteInt( bobFoot );
@@ -657,11 +657,11 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	RestorePhysics( &physicsObj );
 
 	savefile->ReadInt( num );
-	aasLocation.SetGranularity( 1 );
-	aasLocation.SetNum( num );
+	navLocation.SetGranularity( 1 );
+	navLocation.SetNum( num );
 	for( i = 0; i < num; i++ ) {
-		savefile->ReadInt( aasLocation[ i ].areaNum );
-		savefile->ReadVec3( aasLocation[ i ].pos );
+		savefile->ReadInt( navLocation[ i ].areaNum );
+		savefile->ReadVec3( navLocation[ i ].pos );
 	}
 
 	savefile->ReadInt( bobFoot );
@@ -1953,86 +1953,72 @@ void idPlayer::AdjustBodyAngles( void ) {
 
 /*
 ==============
-idPlayer::InitAASLocation
+idPlayer::InitNavLocation
 ==============
 */
-void idPlayer::InitAASLocation( void ) {
+void idPlayer::InitNavLocation( void ) {
 	int		i;
 	int		num;
-	idVec3	size;
-	idBounds bounds;
-	idAAS	*aas;
+	idNavMesh	*navMesh;
 	idVec3	origin;
 
 	GetFloorPos( 64.0f, origin );
 
-	num = gameLocal.NumAAS();
-	aasLocation.SetGranularity( 1 );
-	aasLocation.SetNum( num );
-	for( i = 0; i < aasLocation.Num(); i++ ) {
-		aasLocation[ i ].areaNum = 0;
-		aasLocation[ i ].pos = origin;
-		aas = gameLocal.GetAAS( i );
-		if ( aas && aas->GetSettings() ) {
-			size = aas->GetSettings()->boundingBoxes[0][1];
-			bounds[0] = -size;
-			size.z = 32.0f;
-			bounds[1] = size;
-
-			aasLocation[ i ].areaNum = aas->PointReachableAreaNum( origin, bounds, AREA_REACHABLE_WALK );
+	num = gameLocal.NumNavMeshes();
+	navLocation.SetGranularity( 1 );
+	navLocation.SetNum( num );
+	for( i = 0; i < navLocation.Num(); i++ ) {
+		navLocation[ i ].areaNum = 0;
+		navLocation[ i ].pos = origin;
+		navMesh = gameLocal.GetNavMesh( i );
+		if ( navMesh ) {
+			navLocation[ i ].areaNum = navMesh->FindArea( origin, navMesh->GetSearchBounds() );
 		}
 	}
 }
 
 /*
 ==============
-idPlayer::SetAASLocation
+idPlayer::SetNavLocation
 ==============
 */
-void idPlayer::SetAASLocation( void ) {
+void idPlayer::SetNavLocation( void ) {
 	int		i;
 	int		areaNum;
-	idVec3	size;
-	idBounds bounds;
-	idAAS	*aas;
+	idNavMesh	*navMesh;
 	idVec3	origin;
 
 	if ( !GetFloorPos( 64.0f, origin ) ) {
 		return;
 	}
 
-	for( i = 0; i < aasLocation.Num(); i++ ) {
-		aas = gameLocal.GetAAS( i );
-		if ( !aas ) {
+	for( i = 0; i < navLocation.Num(); i++ ) {
+		navMesh = gameLocal.GetNavMesh( i );
+		if ( !navMesh ) {
 			continue;
 		}
 
-		size = aas->GetSettings()->boundingBoxes[0][1];
-		bounds[0] = -size;
-		size.z = 32.0f;
-		bounds[1] = size;
-
-		areaNum = aas->PointReachableAreaNum( origin, bounds, AREA_REACHABLE_WALK );
+		areaNum = navMesh->FindArea( origin, navMesh->GetSearchBounds() );
 		if ( areaNum ) {
-			aasLocation[ i ].pos = origin;
-			aasLocation[ i ].areaNum = areaNum;
+			navLocation[ i ].pos = origin;
+			navLocation[ i ].areaNum = areaNum;
 		}
 	}
 }
 
 /*
 ==============
-idPlayer::GetAASLocation
+idPlayer::GetNavLocation
 ==============
 */
-void idPlayer::GetAASLocation( idAAS *aas, idVec3 &pos, int &areaNum ) const {
+void idPlayer::GetNavLocation( idNavMesh *navMesh, idVec3 &pos, int &areaNum ) const {
 	int i;
 
-	if ( aas != NULL ) {
-		for( i = 0; i < aasLocation.Num(); i++ ) {
-			if ( aas == gameLocal.GetAAS( i ) ) {
-				areaNum = aasLocation[ i ].areaNum;
-				pos = aasLocation[ i ].pos;
+	if ( navMesh != NULL ) {
+		for( i = 0; i < navLocation.Num(); i++ ) {
+			if ( navMesh == gameLocal.GetNavMesh( i ) ) {
+				areaNum = navLocation[ i ].areaNum;
+				pos = navLocation[ i ].pos;
 				return;
 			}
 		}
@@ -2089,8 +2075,8 @@ void idPlayer::Move( void ) {
 	BecomeActive( TH_PHYSICS );
 	RunPhysics();
 
-	// update our last valid AAS location for the AI
-	SetAASLocation();
+	// update our last valid place on the navigation mesh for the AI
+	SetNavLocation();
 
 	if ( health <= 0 ) {
 		newEyeOffset = pm_deadviewheight.GetFloat();

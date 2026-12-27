@@ -77,9 +77,11 @@ cp -R base samples "$pkg/"
 cp COPYING.txt "$pkg/"
 # licenses of the libraries that are a part of the executables or next to them
 mkdir "$pkg/licenses"
-for library in sdl3 openal gamenetworkingsockets protobuf sodium jolt nvrhi slang dxc; do
+for library in sdl3 openal gamenetworkingsockets protobuf sodium jolt recast nvrhi slang dxc; do
 	if [ -d "$bin/_deps/$library-src" ]; then
-		cat "$bin/_deps/$library-src"/{LICENSE,LICENSE.txt,LICENSE-LLVM.txt,LICENCE-MIT.txt,LICENSE-MS.txt,COPYING} 2> /dev/null > "$pkg/licenses/$library.txt" || true
+		# one library calls it License.txt
+		find "$bin/_deps/$library-src" -maxdepth 1 -type f \( -iname LICENSE -o -iname LICENSE.txt -o -iname LICENSE-LLVM.txt \
+			-o -iname LICENCE-MIT.txt -o -iname LICENSE-MS.txt -o -iname COPYING \) -exec cat {} + > "$pkg/licenses/$library.txt"
 		# fails if there was neither of these files
 		[ -s "$pkg/licenses/$library.txt" ]
 	fi

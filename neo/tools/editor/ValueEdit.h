@@ -43,12 +43,13 @@ class QLineEdit;
 class QMenu;
 class QToolButton;
 class idClassBox;
+class idFlagsBox;
 
 /*
 ===============================================================================
 
 	The control for one value. Which one it is depends on the type of the field:
-	a checkbox, a list of choices, three numbers, or a text with buttons that take
+	a checkbox, a list of choices or flags, three numbers, or a text with buttons that take
 	the asset that is selected in the asset browser and that show the one in it.
 
 ===============================================================================
@@ -74,6 +75,8 @@ public:
 
 							// the value for the asset that is selected in the browser, or an empty text if it doesn't fit
 	virtual QString			PickAsset( const fieldInfo_t &field ) = 0;
+							// the same for an asset that is dragged there
+	virtual QString			ValueForAsset( const fieldInfo_t &field, const QString &assetKey ) = 0;
 	virtual void			ShowAsset( const fieldInfo_t &field, const QString &value ) = 0;
 							// the user chooses one of all that fit. Returns an empty text if they don't
 	virtual QString			ChooseAsset( const fieldInfo_t &field, const QString &value ) = 0;
@@ -83,6 +86,8 @@ public:
 							// names of all values that fit, for completing what is typed
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) = 0;
 };
+
+class QMimeData;
 
 class idValueEdit : public QWidget {
 public:
@@ -109,9 +114,13 @@ public:
 	// for the self test: types a value and leaves the field
 	void					Enter( const QString &newValue );
 	idClassBox *			ClassBox() const { return classBox; }
+	idFlagsBox *			FlagsBox() const { return flagsBox; }
 
 protected:
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
+	virtual void			dragEnterEvent( QDragEnterEvent *event ) override;
+	virtual void			dragLeaveEvent( QDragLeaveEvent *event ) override;
+	virtual void			dropEvent( QDropEvent *event ) override;
 
 private:
 	fieldInfo_t				field;
@@ -120,10 +129,12 @@ private:
 	QCheckBox *				check;
 	QComboBox *				combo;
 	idClassBox *			classBox;
+	idFlagsBox *			flagsBox;
 	QLineEdit *				text;
 	QLineEdit *				numbers[3];
 	QLabel *				axes[3];
 	bool					modified;
+	bool					dropping;			// an asset that fits is over it
 	QToolButton *			colorButton;
 	QToolButton *			clearButton;
 	QToolButton *			showButton;
@@ -132,6 +143,7 @@ private:
 	QLineEdit *				CreateLineEdit();
 	void					Edit( const QString &newValue );
 	void					UpdateColor();
+	QString					DroppedValue( const QMimeData *data ) const;
 	void					UpdateValid();
 	void					ChooseColor();
 	void					CreateCompleter();

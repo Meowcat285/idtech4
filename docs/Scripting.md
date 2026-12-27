@@ -95,6 +95,7 @@ options can follow the description:
 | `color` | an `idVec3` that is a color |
 | `decl "material"` | an `idStr` with the name of a decl of this type |
 | `choice "a" "b"` | an `idStr` that is one of these |
+| `flags "a" "b"` | an `idStr` with any of these, separated by spaces, or `none` |
 | `file "gui"` | an `idStr` with the name of a file with one of these extensions |
 | `replicated` | the clients get the value in multiplayer games, see [variables](#variables) |
 | `model`, `entity`, `function` | an `idStr` with the name of a model, an entity or a script function |
