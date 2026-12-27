@@ -779,6 +779,7 @@ set(src_game
 	game/Game_local.cpp
 	game/Game_network.cpp
 	game/IK.cpp
+	game/LevelPrefabs.cpp
 	game/Light.cpp
 	game/Misc.cpp
 	game/Mover.cpp

@@ -432,6 +432,8 @@ static void Api_FadeTo( const idVec3 &color, float alpha, float time ) {
 }
 
 static idStr	Api_GetPersistentArg( const idStr &key ) { return gameLocal.persistentLevelInfo.GetString( key ); }
+static void	Api_SetPrefabEnabled( const idStr &name, bool enabled ) { gameLocal.levelPrefabs.SetEnabled( name, enabled ); }
+static bool	Api_IsPrefabEnabled( const idStr &name ) { return gameLocal.levelPrefabs.IsEnabled( name ); }
 static int		Api_GetNumDecls( const idStr &type ) { return gameLocal.scriptSystem.GetNumDecls( type ); }
 static void		Api_SetPersistentArg( const idStr &key, const idStr &value ) { gameLocal.persistentLevelInfo.Set( key, value ); }
 
@@ -761,6 +763,8 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 
 	// kept from one map to the next
 	FUNCTION( "idStr GetPersistentArg( const idStr &in key )", Api_GetPersistentArg );
+	FUNCTION( "void SetPrefabEnabled( const idStr &in name, bool enabled )", Api_SetPrefabEnabled );
+	FUNCTION( "bool IsPrefabEnabled( const idStr &in name )", Api_IsPrefabEnabled );
 	FUNCTION( "int GetNumDecls( const idStr &in type )", Api_GetNumDecls );
 	FUNCTION( "void SetPersistentArg( const idStr &in key, const idStr &in value )", Api_SetPersistentArg );
 

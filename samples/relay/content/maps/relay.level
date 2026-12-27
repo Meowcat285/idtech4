@@ -3,13 +3,25 @@ level {
 	settings {
 		spawnclass	RelayMap
 	}
-	section start {
-		id	ea2b2676c28c0db2
+	prefab start {
+		id	af2e1b2a18561b61
+		origin	0 0 0
+		source	maps/relay/start
 	}
-	section hall {
-		id	fab06702d8b59841
+	prefab hall {
+		id	a5d68c6a080859f9
+		origin	0 0 0
+		source	maps/relay/hall
 	}
-	section relay {
-		id	b1747cb8fcf11e5a
+	prefab relay {
+		id	a25c0bc79bdc3d9c
+		origin	0 0 0
+		source	maps/relay/relay
+	}
+	prefab powered {
+		id	ad580b02c8855820
+		origin	0 0 0
+		source	maps/relay/powered
+		enabled	0
 	}
 }

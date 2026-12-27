@@ -1086,10 +1086,10 @@ const idDict *idGameEdit::MapGetEntityDict( const char *name ) const {
 idGameEdit::MapSave
 ================
 */
-void idGameEdit::MapSave( const char *path ) const {
+void idGameEdit::MapSave( void ) const {
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	if (mapFile) {
-		mapFile->Write( (path) ? path : mapFile->GetName() );
+		mapFile->Write();
 	}
 }
 

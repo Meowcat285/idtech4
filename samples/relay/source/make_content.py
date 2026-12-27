@@ -10,8 +10,11 @@ The results are checked in, so this is only needed to change them:
 Compile the map again afterwards, see the README of the sample.
 """
 
+import base64
 import hashlib
+import json
 import os
+import struct
 import wave
 
 import numpy as np
@@ -188,9 +191,24 @@ def MakeId( *names ):
 	return "%016x" % ( number | 0xa << 60 )
 
 
-def WriteSection( name, world, entities ):
-	with open( Path( "maps/relay/%s.section" % name ), "w", newline="\n" ) as f:
-		f.write( "section %s {\n\tversion\t1\n" % name )
+class Placement:
+	"""a prefab, or a model without an entity"""
+	def __init__( self, kind, name, origin, **keys ):
+		self.kind = kind
+		self.name = name
+		self.keys = { "origin": "%g %g %g" % tuple( origin ) }
+		self.keys.update( { key: str( value ) for key, value in keys.items() } )
+
+	def Write( self, f, path ):
+		f.write( "\t%s %s {\n\t\tid\t%s\n" % ( self.kind, self.name, MakeId( path, self.name ) ) )
+		for key, value in self.keys.items():
+			f.write( "\t\t%s\t%s\n" % ( key, value ) )
+		f.write( "\t}\n" )
+
+
+def WritePrefab( folder, name, world, entities ):
+	with open( Path( "%s/%s.prefab" % ( folder, name ) ), "w", newline="\n" ) as f:
+		f.write( "prefab %s {\n\tversion\t1\n" % name )
 		world.WriteBrushes( f, name, "\t" )
 		for entity in entities:
 			entity.Write( f, name )
@@ -221,17 +239,72 @@ def Light( name, origin, radius, color, **keys ):
 
 
 def Core( number, origin ):
-	name = "core_%d" % number
-	core = Entity( "relay_core", name, origin, model=name )
-	x, y, z = origin
-	core.Box( ( x - 10, y - 10, z - 10 ), ( x + 10, y + 10, z + 10 ), CORE )
-	light = Light( name + "_light", ( x, y, z + 14 ), ( 140, 140, 140 ), "1 0.55 0.2", noshadows=1 )
-	core.keys[ "glow" ] = light.keys[ "name" ]
-	return [ core, light ]
+	return Placement( "prefab", "core_%d" % number, origin, source="prefabs/core" )
+
+
+def MakePrefabs():
+	# a power core with the light that goes out when the player picks it up
+	core = Entity( "relay_core", "core", ( 0, 0, 0 ), model="core", glow="light" )
+	core.Box( ( -10, -10, -10 ), ( 10, 10, 10 ), CORE )
+	light = Light( "light", ( 0, 0, 14 ), ( 140, 140, 140 ), "1 0.55 0.2", noshadows=1 )
+	WritePrefab( "prefabs", "core", Entity( "worldspawn" ), [ core, light ] )
+
+	# a lamp for the ceiling of the hall, which is at the origin
+	world = Entity( "worldspawn" )
+	world.Box( ( -24, -24, -8 ), ( 24, 24, 0 ), METAL, bottom=LAMP )
+	light = Light( "light", ( 0, 0, -48 ), ( 360, 360, 340 ), "0.36 0.43 0.54" )
+	WritePrefab( "prefabs", "hall_lamp", world, [ light ] )
+
+
+def MakeModels():
+	"""a crate of one meter, in the units and axes of glTF: meters, with Y up"""
+	positions, normals, texCoords, indexes = [], [], [], []
+	for axis in range( 3 ):
+		for sign in ( 1, -1 ):
+			normal = [ 0, 0, 0 ]
+			normal[ axis ] = sign
+			first = len( positions )
+			for s, t in ( ( -1, -1 ), ( 1, -1 ), ( 1, 1 ), ( -1, 1 ) ):
+				corner = [ 0, 0, 0 ]
+				corner[ axis ] = 0.5 * sign
+				corner[ ( axis + 1 ) % 3 ] = 0.5 * s * sign
+				corner[ ( axis + 2 ) % 3 ] = 0.5 * t
+				corner[ 1 ] += 0.5
+				positions.append( corner )
+				normals.append( normal )
+				texCoords.append( ( 0.5 + 0.5 * s, 0.5 - 0.5 * t ) )
+			indexes += [ first, first + 1, first + 2, first, first + 2, first + 3 ]
+
+	parts = [ np.array( part, "<f4" ).tobytes() for part in ( positions, normals, texCoords ) ]
+	parts.append( struct.pack( "<%dH" % len( indexes ), *indexes ) )
+	views = []
+	for part in parts:
+		views.append( { "buffer": 0, "byteOffset": sum( view[ "byteLength" ] for view in views ), "byteLength": len( part ) } )
+
+	FLOAT, UNSIGNED_SHORT = 5126, 5123
+	crate = {
+		"asset": { "version": "2.0" },
+		"scene": 0,
+		"scenes": [ { "nodes": [ 0 ] } ],
+		"nodes": [ { "name": "crate", "mesh": 0 } ],
+		"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }, "indices": 3, "material": 0 } ] } ],
+		"materials": [ { "name": METAL } ],
+		"accessors": [
+			{ "bufferView": 0, "componentType": FLOAT, "count": len( positions ), "type": "VEC3", "min": [ -0.5, 0, -0.5 ], "max": [ 0.5, 1, 0.5 ] },
+			{ "bufferView": 1, "componentType": FLOAT, "count": len( positions ), "type": "VEC3" },
+			{ "bufferView": 2, "componentType": FLOAT, "count": len( positions ), "type": "VEC2" },
+			{ "bufferView": 3, "componentType": UNSIGNED_SHORT, "count": len( indexes ), "type": "SCALAR" },
+		],
+		"bufferViews": views,
+		"buffers": [ { "byteLength": sum( len( part ) for part in parts ), "uri": "data:application/octet-stream;base64," + base64.b64encode( b"".join( parts ) ).decode() } ],
+	}
+	with open( Path( "models/crate.gltf" ), "w", newline="\n" ) as f:
+		json.dump( crate, f, indent="\t" )
+		f.write( "\n" )
 
 
 def MakeMap():
-	# every room is a section of the level
+	# every room is a prefab in the folder of the level
 	# the rooms touch at their walls, so both walls together are 32 thick
 	def Portal( world, y ):
 		world.Box( ( -48, y - 2, 0 ), ( 48, y + 2, 112 ), NODRAW, south=PORTAL )
@@ -244,11 +317,11 @@ def MakeMap():
 	world.Box( ( -216, 40, 0 ), ( -152, 104, 64 ), METAL )
 	world.Box( ( -216, 112, 0 ), ( -168, 160, 48 ), METAL )
 	world.Box( ( -144, 56, 0 ), ( -104, 96, 40 ), METAL )
-	entities += Core( 1, ( -216, 208, 40 ) )
+	entities.append( Core( 1, ( -216, 208, 40 ) ) )
 	entities.append( Light( "start_light", ( 0, 0, 160 ), ( 420, 420, 260 ), "0.5 0.53 0.6" ) )
 	world.Box( ( -32, -32, 184 ), ( 32, 32, 192 ), METAL, bottom=LAMP )
 
-	WriteSection( "start", world, entities )
+	WritePrefab( "maps/relay", "start", world, entities )
 
 	# second room: steps to the second core
 	world = Entity( "worldspawn" )
@@ -258,20 +331,24 @@ def MakeMap():
 	Portal( world, 944 )
 	for i in range( 5 ):
 		world.Box( ( 256, 400 + i * 72, 0 ), ( 384, 472 + i * 72, 16 + i * 16 ), METAL )
-	entities += Core( 2, ( 320, 724, 116 ) )
+	entities.append( Core( 2, ( 320, 724, 116 ) ) )
 
 	# and a lift to the third one
 	world.Box( ( -384, 640, 0 ), ( -256, 896, 144 ), METAL, top=FLOOR )
-	entities += Core( 3, ( -336, 840, 184 ) )
+	entities.append( Core( 3, ( -336, 840, 184 ) ) )
 	lift = Entity( "func_mover", "lift", ( -320, 588, 4 ), model="lift" )
 	lift.Box( ( -368, 540, 0 ), ( -272, 636, 8 ), METAL )
 	entities.append( lift )
 
 	for i, ( x, y ) in enumerate( ( ( -176, 448 ), ( 176, 448 ), ( -176, 768 ), ( 176, 768 ) ) ):
-		entities.append( Light( "hall_light_%d" % i, ( x, y, 240 ), ( 360, 360, 340 ), "0.36 0.43 0.54" ) )
-		world.Box( ( x - 24, y - 24, 280 ), ( x + 24, y + 24, 288 ), METAL, bottom=LAMP )
+		entities.append( Placement( "prefab", "lamp_%d" % i, ( x, y, 288 ), source="prefabs/hall_lamp" ) )
 	for x in ( -128, 128 ):
 		world.Box( ( x - 16, 592, 0 ), ( x + 16, 624, 288 ), METAL )
+
+	# crates that nothing refers to don't need an entity
+	entities.append( Placement( "model", "crate_1", ( -300, 380, 0 ), model="models/crate.gltf", angle=15 ) )
+	entities.append( Placement( "model", "crate_2", ( -340, 336, 0 ), model="models/crate.gltf", angle=80 ) )
+	entities.append( Placement( "model", "crate_3", ( -316, 362, 39.37 ), model="models/crate.gltf", angle=40 ) )
 
 	# the gate, opened by the script when all cores are found
 	gate = Entity( "func_door", "gate", ( 0, 944, 56 ), model="gate", movedir=-1, speed=80, wait=-1, lip=2, no_touch=1, locked=1, snd_open="relay_door" )
@@ -282,7 +359,7 @@ def MakeMap():
 	# a bit of light everywhere, so the shadows aren't black
 	entities.append( Light( "ambient", ( 0, 544, 144 ), ( 640, 1100, 420 ), "0.05 0.055 0.07", texture="lights/ambient" ) )
 
-	WriteSection( "hall", world, entities )
+	WritePrefab( "maps/relay", "hall", world, entities )
 
 	# last room: the relay
 	world = Entity( "worldspawn" )
@@ -301,15 +378,24 @@ def MakeMap():
 	finish.Box( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )
 	entities.append( finish )
 
-	WriteSection( "relay", world, entities )
+	WritePrefab( "maps/relay", "relay", world, entities )
+
+	# more light in the hall, which the script enables when the relay runs
+	entities = []
+	for i, y in enumerate( ( 400, 800 ) ):
+		entities.append( Light( "light_%d" % i, ( 0, y, 60 ), ( 380, 260, 200 ), "0.1 0.5 0.6" ) )
+	WritePrefab( "maps/relay", "powered", Entity( "worldspawn" ), entities )
 
 	with open( Path( "maps/relay.level" ), "w", newline="\n" ) as f:
 		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tRelayMap\n\t}\n" )
-		for name in ( "start", "hall", "relay" ):
-			f.write( "\tsection %s {\n\t\tid\t%s\n\t}\n" % ( name, MakeId( name ) ) )
+		for prefab in ( "start", "hall", "relay" ):
+			Placement( "prefab", prefab, ( 0, 0, 0 ), source="maps/relay/" + prefab ).Write( f, "level" )
+		Placement( "prefab", "powered", ( 0, 0, 0 ), source="maps/relay/powered", enabled=0 ).Write( f, "level" )
 		f.write( "}\n" )
 
 
 MakeTextures()
 MakeSounds()
+MakeModels()
+MakePrefabs()
 MakeMap()

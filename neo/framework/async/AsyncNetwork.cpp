@@ -104,7 +104,8 @@ int idAsyncNetwork::GetContentChecksum( void ) {
 		{ "script",	".as" },
 		{ "maps",	".as" },
 		{ "maps",	".level" },
-		{ "maps",	".section" }
+		{ "maps",	".prefab" },
+		{ "prefabs",	".prefab" }
 	};
 	unsigned int crc;
 

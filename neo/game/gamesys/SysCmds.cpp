@@ -58,6 +58,31 @@ float Cmd_GetFloatArg( const idCmdArgs &args, int &argNum ) {
 
 /*
 ===================
+Cmd_ListPrefabs_f
+===================
+*/
+static void Cmd_ListPrefabs_f( const idCmdArgs &args ) {
+	gameLocal.levelPrefabs.List( args.Argv( 1 ) );
+}
+
+/*
+===================
+Cmd_SetPrefabEnabled_f
+===================
+*/
+static void Cmd_SetPrefabEnabled_f( const idCmdArgs &args ) {
+	if ( args.Argc() != 2 ) {
+		gameLocal.Printf( "usage: %s <prefab>, * stands for any text\n", args.Argv( 0 ) );
+		return;
+	}
+	if ( !gameLocal.CheatsOk( false ) ) {
+		return;
+	}
+	gameLocal.levelPrefabs.SetEnabled( args.Argv( 1 ), idStr::Icmp( args.Argv( 0 ), "enablePrefab" ) == 0 );
+}
+
+/*
+===================
 Cmd_EntityList_f
 ===================
 */
@@ -1347,7 +1372,6 @@ static void Cmd_SaveSelected_f( const idCmdArgs &args ) {
 	idMapEntity *mapEnt;
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	idDict dict;
-	idStr mapName;
 	const char *name;
 
 	player = gameLocal.GetLocalPlayer();
@@ -1359,14 +1383,6 @@ static void Cmd_SaveSelected_f( const idCmdArgs &args ) {
 	if ( !s ) {
 		gameLocal.Printf( "no entity selected, set g_dragShowSelection 1 to show the current selection\n" );
 		return;
-	}
-
-	if ( args.Argc() > 1 ) {
-		mapName = args.Argv( 1 );
-		mapName = "maps/" + mapName;
-	}
-	else {
-		mapName = mapFile->GetName();
 	}
 
 	// find map file entity
@@ -1399,7 +1415,7 @@ static void Cmd_SaveSelected_f( const idCmdArgs &args ) {
 	}
 
 	// write out the map file
-	mapFile->Write( mapName );
+	mapFile->Write();
 }
 
 /*
@@ -1430,7 +1446,6 @@ static void Cmd_SaveMoveables_f( const idCmdArgs &args ) {
 	idMoveable *m;
 	idMapEntity *mapEnt;
 	idMapFile *mapFile = gameLocal.GetLevelMap();
-	idStr mapName;
 	const char *name;
 
 	if ( !gameLocal.CheatsOk() ) {
@@ -1456,14 +1471,6 @@ static void Cmd_SaveMoveables_f( const idCmdArgs &args ) {
 	if ( e < MAX_GENTITIES ) {
 		gameLocal.Warning( "map not saved because the moveable entity %s is not at rest", gameLocal.entities[ e ]->name.c_str() );
 		return;
-	}
-
-	if ( args.Argc() > 1 ) {
-		mapName = args.Argv( 1 );
-		mapName = "maps/" + mapName;
-	}
-	else {
-		mapName = mapFile->GetName();
 	}
 
 	for( e = 0; e < MAX_GENTITIES; e++ ) {
@@ -1499,7 +1506,7 @@ static void Cmd_SaveMoveables_f( const idCmdArgs &args ) {
 	}
 
 	// write out the map file
-	mapFile->Write( mapName );
+	mapFile->Write();
 }
 
 /*
@@ -1513,19 +1520,10 @@ static void Cmd_SaveRagdolls_f( const idCmdArgs &args ) {
 	idMapEntity *mapEnt;
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	idDict dict;
-	idStr mapName;
 	const char *name;
 
 	if ( !gameLocal.CheatsOk() ) {
 		return;
-	}
-
-	if ( args.Argc() > 1 ) {
-		mapName = args.Argv( 1 );
-		mapName = "maps/" + mapName;
-	}
-	else {
-		mapName = mapFile->GetName();
 	}
 
 	for( e = 0; e < MAX_GENTITIES; e++ ) {
@@ -1571,7 +1569,7 @@ static void Cmd_SaveRagdolls_f( const idCmdArgs &args ) {
 	}
 
 	// write out the map file
-	mapFile->Write( mapName );
+	mapFile->Write();
 }
 
 /*
@@ -1630,19 +1628,10 @@ static void Cmd_SaveLights_f( const idCmdArgs &args ) {
 	idMapEntity *mapEnt;
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	idDict dict;
-	idStr mapName;
 	const char *name;
 
 	if ( !gameLocal.CheatsOk() ) {
 		return;
-	}
-
-	if ( args.Argc() > 1 ) {
-		mapName = args.Argv( 1 );
-		mapName = "maps/" + mapName;
-	}
-	else {
-		mapName = mapFile->GetName();
 	}
 
 	for( e = 0; e < MAX_GENTITIES; e++ ) {
@@ -1676,7 +1665,7 @@ static void Cmd_SaveLights_f( const idCmdArgs &args ) {
 	}
 
 	// write out the map file
-	mapFile->Write( mapName );
+	mapFile->Write();
 }
 
 
@@ -1691,18 +1680,10 @@ static void Cmd_SaveParticles_f( const idCmdArgs &args ) {
 	idMapEntity *mapEnt;
 	idMapFile *mapFile = gameLocal.GetLevelMap();
 	idDict dict;
-	idStr mapName, strModel;
+	idStr strModel;
 
 	if ( !gameLocal.CheatsOk() ) {
 		return;
-	}
-
-	if ( args.Argc() > 1 ) {
-		mapName = args.Argv( 1 );
-		mapName = "maps/" + mapName;
-	}
-	else {
-		mapName = mapFile->GetName();
 	}
 
 	for( e = 0; e < MAX_GENTITIES; e++ ) {
@@ -1731,7 +1712,7 @@ static void Cmd_SaveParticles_f( const idCmdArgs &args ) {
 	}
 
 	// write out the map file
-	mapFile->Write( mapName );
+	mapFile->Write();
 }
 
 
@@ -2058,6 +2039,9 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
 	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
 	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
+	cmdSystem->AddCommand( "listPrefabs",			Cmd_ListPrefabs_f,			CMD_FL_GAME,				"lists the prefabs in the level and if they are enabled" );
+	cmdSystem->AddCommand( "enablePrefab",			Cmd_SetPrefabEnabled_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"adds what is in a prefab of the level" );
+	cmdSystem->AddCommand( "disablePrefab",			Cmd_SetPrefabEnabled_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"removes what is in a prefab of the level" );
 	cmdSystem->AddCommand( "listEntities",			Cmd_EntityList_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"lists game entities" );
 	cmdSystem->AddCommand( "listActiveEntities",	Cmd_ActiveEntityList_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists active game entities" );
 	cmdSystem->AddCommand( "listMonsters",			idAI::List_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"lists monsters" );

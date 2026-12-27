@@ -192,6 +192,8 @@ public:
 	bool					GetBlockFields( asITypeInfo *type, const char *path, idFieldList &list );
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );
 	void					DetachEntity( idEntity *ent );
+							// sets the fields that refer to other entities, after a group of entities was spawned
+	void					SetEntityFields( void );
 							// starts again with a new script object, for players that respawn
 	void					ResetEntity( idEntity *ent );
 	void					ThinkEntity( idEntity *ent );
@@ -312,7 +314,6 @@ private:
 	void					FindClasses( void );
 	asIScriptFunction *		FindFunction( const char *name, asIScriptObject **object ) const;
 	asIScriptObject *		CreateInstance( idEntity *ent, asITypeInfo *type );
-	void					SetEntityFields( void );
 	bool					CallFunction( asIScriptFunction *function, asIScriptObject *object );
 	void					FreeThreads( void );
 	void					FreeSignals( void );
