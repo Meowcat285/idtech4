@@ -173,9 +173,10 @@ Configs and the `bind` command use these names:
 - `r_useStencilOpSeparate`: `1` uses `glStencilOpSeparate()` for shadows if it's available (default).
 - `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
   `"allow_nospecular" "1"` in their worldspawn (default).
-- `r_graphicsApi`: `opengl` (default), `vulkan`, or `d3d12` for DirectX 12 on Windows. The last two are the new renderer,
-  which is in development. It doesn't draw fog, soft particles or debug lines yet. It needs a `vid_restart`. If it can't
-  start, the engine prints why and uses OpenGL.
+- `r_graphicsApi`: `vulkan` (default), `d3d12` for DirectX 12 on Windows, or `opengl` for the old renderer, which will be
+  removed later. It needs a `vid_restart`. If Vulkan or DirectX 12 can't start, the engine prints why and uses OpenGL.
+  Those two don't draw material stages with their own OpenGL programs (`vertexProgram` and `fragmentProgram`), and debug
+  lines are always one pixel wide. The editor's 3D view still uses OpenGL.
 - `r_graphicsValidation`: `1` checks how the new renderer uses Vulkan or DirectX 12 and prints mistakes. That needs the
   Vulkan SDK, or the "Graphics Tools" of Windows.
 - `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper

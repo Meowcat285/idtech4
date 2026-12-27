@@ -30,8 +30,8 @@ If you have questions concerning this license or the applicable additional terms
 
 idRenderBackend renderBackend;
 
-static const char *r_graphicsApiArgs[] = { "opengl", "vulkan", "d3d12", NULL };
-static idCVar r_graphicsApi( "r_graphicsApi", "opengl", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: opengl, vulkan, or d3d12 on Windows. The last two are in development and don't draw fog yet. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
+static const char *r_graphicsApiArgs[] = { "vulkan", "d3d12", "opengl", NULL };
+static idCVar r_graphicsApi( "r_graphicsApi", "vulkan", CVAR_RENDERER | CVAR_ARCHIVE, "graphics system: vulkan, d3d12 on Windows, or opengl for the old renderer. Used after vid_restart", r_graphicsApiArgs, idCmdSystem::ArgCompletion_String<r_graphicsApiArgs> );
 static idCVar r_graphicsValidation( "r_graphicsValidation", "0", CVAR_RENDERER | CVAR_BOOL, "check every call to Vulkan or DirectX 12, which is slow and needs their developer tools. Used after vid_restart" );
 static idCVar r_graphicsSoftware( "r_graphicsSoftware", "0", CVAR_RENDERER | CVAR_BOOL, "draw DirectX 12 with Microsoft's software renderer, for testing without a graphics card" );
 
@@ -53,6 +53,8 @@ static const struct {
 	int				numImages;
 } shaderSources[NUM_SHADERS] = {
 	{ "surface", "SurfaceVertex", "SurfacePixel", 1 },
+	{ "surface", "SurfaceVertex", "SoftParticlePixel", 2 },
+	{ "lightvolume", "LightVolumeVertex", "LightVolumePixel", 2 },
 	{ "cube", "CubeVertex", "CubePixel", 1 },
 	{ "cube", "ReflectVertex", "ReflectPixel", 1 },
 	{ "cube", "ReflectVertex", "BumpyReflectPixel", 2 },
@@ -61,6 +63,7 @@ static const struct {
 	{ "surface", "SurfaceVertex", NULL, 1 },
 	{ "surface", "SurfaceVertex", "ShadowTestPixel", 1 },
 	{ "interaction", "InteractionVertex", "InteractionPixel", MAX_SHADER_IMAGES },
+	{ "surface", "SurfaceVertex", "ShowDepthPixel", 2 },
 	{ "surface", "SurfaceVertex", "PicturePixel", 1 },
 };
 
@@ -199,14 +202,15 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	const int stateBits = draw.stateBits;
 	const float offsetFactor = draw.polygonOffset != 0.0f ? r_offsetFactor.GetFloat() : 0.0f;
 	const int offsetUnits = idMath::Ftoi( r_offsetUnits.GetFloat() * draw.polygonOffset );
-	const std::array<int, 8> key = { draw.shader, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
-										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat };
+	const std::array<int, 9> key = { draw.shader, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
+										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat, draw.lines ? 1 : 0 };
 	nvrhi::GraphicsPipelineHandle &pipeline = rb->pipelines[key];
 	if ( pipeline ) {
 		return pipeline;
 	}
 
 	nvrhi::GraphicsPipelineDesc desc;
+	desc.primType = draw.lines ? nvrhi::PrimitiveType::LineList : nvrhi::PrimitiveType::TriangleList;
 	desc.inputLayout = rb->inputLayout;
 	desc.VS = rb->shaders[draw.shader].vertexShader;
 	desc.PS = rb->shaders[draw.shader].pixelShader;
@@ -291,6 +295,14 @@ static void RB_CreatePicture() {
 	desc.initialState = nvrhi::ResourceStates::DepthWrite;
 	desc.clearValue = nvrhi::Color( 1.0f );
 	rb->depth = rb->device->createTexture( desc );
+	desc.useClearValue = false;
+	desc.debugName = "Copy of the depth";
+	desc.initialState = nvrhi::ResourceStates::ShaderResource;
+	rb->depthCopy.width = width;
+	rb->depthCopy.height = height;
+	rb->depthCopy.minFilter = rb->depthCopy.magFilter = GL_NEAREST;
+	rb->depthCopy.wrapS = rb->depthCopy.wrapT = GL_CLAMP_TO_EDGE;
+	rb->depthCopy.texture = rb->device->createTexture( desc );
 	rb->pictureFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().addColorAttachment( rb->picture ).setDepthAttachment( rb->depth ) );
 
 	backendImage_t sampling;
@@ -426,7 +438,7 @@ True if only the parameters are different
 ================
 */
 static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
+	return !b.clearDepth && !b.copyDepth && a.lines == b.lines && a.toShadowAtlas == b.toShadowAtlas && a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.framebuffer == b.framebuffer
 			&& a.geometry.firstIndex == b.geometry.firstIndex && a.geometry.numIndexes == b.geometry.numIndexes
 			&& a.geometry.firstVertex == b.geometry.firstVertex && a.geometry.isStatic == b.geometry.isStatic
 			&& a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
@@ -498,6 +510,11 @@ static void RB_RecordDrawCalls() {
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
 			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
+			i++;
+			continue;
+		}
+		if ( draw.copyDepth ) {
+			commandList->copyTexture( rb->depthCopy.texture, nvrhi::TextureSlice(), rb->depth, nvrhi::TextureSlice() );
 			i++;
 			continue;
 		}
@@ -752,6 +769,7 @@ void idRenderBackend::ExecuteBackEndCommands( const void *cmds ) {
 				backEnd.frameCount = ( (const setBufferCommand_t *)cmd )->frameCount;
 				break;
 			case RC_SWAP_BUFFERS:
+				RB_DrawAllImages();
 				D3::ImGuiHooks::EndFrame();
 				RB_ShowPicture();
 				break;

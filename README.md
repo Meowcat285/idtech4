@@ -128,8 +128,8 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
-- NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
-  [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
+- NVRHI and Slang are for the renderer with Vulkan and DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
+  They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine with only the old OpenGL renderer.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play
