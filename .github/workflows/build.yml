@@ -163,11 +163,11 @@ jobs:
 
     - name: Check that the package starts
       timeout-minutes: 2
-      # only shows the command line help, because the build machines may not have usable OpenGL
+      # only shows the command line help, because the build machines may not have a usable graphics driver
       run: |
         # the game's exit code is always 1 after showing the help
         check() { { "$1" --help || true; } | grep "Commandline arguments"; }
-        # needs no OpenGL, so it can do its real work
+        # needs no graphics driver, so it can do its real work
         check_mapcompiler() {
           ./mapcompiler samples/relay relay
           if ./mapcompiler samples/relay missing; then

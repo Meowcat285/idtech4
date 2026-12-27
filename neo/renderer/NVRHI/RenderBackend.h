@@ -32,16 +32,12 @@ If you have questions concerning this license or the applicable additional terms
 #include <stdint.h>
 
 /*
-	Draws with Vulkan or DirectX 12 instead of OpenGL.
+	Draws with Vulkan or DirectX 12.
 
-	The rest of the renderer still calls OpenGL's functions for its images. While this is active, those
-	functions are the ones from GetProcAddress, which keep the images for Vulkan or DirectX 12. OpenGL
-	functions that draw something do nothing then, because ExecuteBackEndCommands replaces them.
-
-	Shadows are shadow maps instead of shadow volumes, see Shadow_NVRHI.cpp.
-
-	Stages of materials with programs for OpenGL are skipped.
+	Shadows are shadow maps, see Shadow_NVRHI.cpp. The debug tools draw with the functions in DebugDraw.h.
 */
+
+#include "renderer/Image.h"
 
 struct ImDrawData;
 
@@ -64,11 +60,9 @@ struct renderBackendState_t;
 
 class idRenderBackend {
 public:
-						// if the user has chosen something else than OpenGL
-	bool				IsWanted() const;
 						// Prints a warning and returns false if it doesn't work on this computer.
 						// The window is number 0. Without a handle or a function there is none, but it can
-						// still draw pictures, and glReadPixels returns the last one
+						// still draw pictures, and ReadPixels returns the last one
 	bool				Init( const renderWindow_t &window );
 	void				Shutdown();
 	bool				IsActive() const { return state != NULL; }
@@ -83,10 +77,24 @@ public:
 
 						// "Vulkan" or "DirectX 12"
 	const char *		GetApiName() const;
-						// never returns NULL. Functions that aren't needed do nothing and return 0
-	void *				GetProcAddress( const char *name ) const;
+						// the name of the graphics card, and the version of the graphics system
+	const char *		GetRenderer() const;
 
-						// an emptyCommand_t list, like for RB_ExecuteBackEndCommands
+	// for idImage. Images are numbers, and 0 is none
+	int					CreateImage();
+	void				DeleteImage( int image );
+						// The largest level comes first. Side is -1 if it's not a cube map, and otherwise all six sides
+						// of a level come before the next smaller level. Without data it's black and transparent
+	void				SetImageLevel( int image, int side, int level, imageFormat_t format, int width, int height, const byte *data, int size );
+	void				SetImageSampler( int image, const imageSampler_t &sampler );
+						// from what was drawn so far. Coordinates start at the bottom left corner
+	void				CopyToImage( int image, int imageX, int imageY, int x, int y, int width, int height );
+						// for the functions in DebugDraw.h
+	void				BindImage( int image );
+						// from the last finished picture. RGB or RGBA
+	void				ReadPixels( int x, int y, int width, int height, int components, byte *pixels );
+
+						// an emptyCommand_t list
 	void				ExecuteBackEndCommands( const void *cmds );
 						// on top of everything that was drawn so far in this frame
 	void				DrawImGui( const ImDrawData *drawData );
@@ -100,7 +108,6 @@ private:
 // for programs without a window
 class idRenderBackend {
 public:
-	bool				IsWanted() const { return false; }
 	bool				Init( const renderWindow_t &window ) { return false; }
 	void				Shutdown() {}
 	int					AddWindow( const renderWindow_t &window ) { return -1; }
@@ -108,7 +115,14 @@ public:
 	void				UseWindow( int number ) {}
 	bool				IsActive() const { return false; }
 	const char *		GetApiName() const { return ""; }
-	void *				GetProcAddress( const char *name ) const { return NULL; }
+	const char *		GetRenderer() const { return ""; }
+	int					CreateImage() { return 0; }
+	void				DeleteImage( int image ) {}
+	void				SetImageLevel( int image, int side, int level, imageFormat_t format, int width, int height, const byte *data, int size ) {}
+	void				SetImageSampler( int image, const imageSampler_t &sampler ) {}
+	void				CopyToImage( int image, int imageX, int imageY, int x, int y, int width, int height ) {}
+	void				BindImage( int image ) {}
+	void				ReadPixels( int x, int y, int width, int height, int components, byte *pixels ) {}
 	void				ExecuteBackEndCommands( const void *cmds ) {}
 	void				DrawImGui( const ImDrawData *drawData ) {}
 };

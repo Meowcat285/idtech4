@@ -68,15 +68,6 @@ option(ONATIVE		"Optimize for the host CPU" OFF)
 option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
 
-# also needs what NVRHI and Slang support
-if((MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64") OR
-	(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64") OR
-	(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|aarch64"))
-	set(new_renderer_default ON)
-else()
-	set(new_renderer_default OFF)
-endif()
-option(NEW_RENDERER "Build the renderer for Vulkan and DirectX 12, see r_graphicsApi" ${new_renderer_default})
 
 option(TRACY		"Build and integrate the Tracy profiler, requires HARDLINK_GAME" OFF)
 
@@ -93,7 +84,13 @@ if(NOT MSVC) # GCC/clang or compatible, hopefully
 	endif()
 endif()
 
-if((CORE OR EDITOR) AND NEW_RENDERER)
+if(CORE OR EDITOR)
+	if(NOT ((MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64") OR
+			(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64") OR
+			(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|aarch64")))
+		message(FATAL_ERROR "The renderer needs 64-bit Windows with Visual Studio, macOS on Apple silicon, or Linux on x86_64 or "
+			"aarch64, because of NVRHI and Slang. CORE=OFF and EDITOR=OFF build only what doesn't draw")
+	endif()
 	include(GraphicsLibraries)
 endif()
 
@@ -464,7 +461,6 @@ set(src_renderer
 	renderer/Image_program.cpp
 	renderer/Interaction.cpp
 	renderer/Material.cpp
-	renderer/MegaTexture.cpp
 	renderer/Model.cpp
 	renderer/ModelDecal.cpp
 	renderer/ModelManager.cpp
@@ -485,8 +481,6 @@ set(src_renderer
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_portals.cpp
 	renderer/VertexCache.cpp
-	renderer/draw_arb2.cpp
-	renderer/draw_common.cpp
 	renderer/tr_backend.cpp
 	renderer/tr_deform.cpp
 	renderer/tr_font.cpp
@@ -587,7 +581,6 @@ set(src_physics
 set(src_dmap
 	tools/compilers/dmap/dmap.cpp
 	tools/compilers/dmap/facebsp.cpp
-	tools/compilers/dmap/gldraw.cpp
 	tools/compilers/dmap/glfile.cpp
 	tools/compilers/dmap/leakfile.cpp
 	tools/compilers/dmap/map.cpp
@@ -748,7 +741,6 @@ if(IMGUI)
 
 set(src_imgui
 	libs/imgui/backends/imgui_impl_sdl3.cpp
-	libs/imgui/backends/imgui_impl_opengl2.cpp
 	
 	libs/imgui/imgui.h
 	libs/imgui/imgui.cpp
@@ -855,7 +847,7 @@ set(src_core
 )
 
 set(src_stub_openal		sys/stub/openal_stub.cpp)
-set(src_stub_gl			sys/stub/stub_gl.cpp)
+set(src_stub_glimp		sys/stub/glimp_stub.cpp)
 
 if(APPLE)
 	set(OSX_RESOURCE_FILES
@@ -958,7 +950,7 @@ if(HARDLINK_GAME)
 	endif()
 endif()# HARDLINK_GAME
 
-if((CORE OR EDITOR) AND NEW_RENDERER)
+if(CORE OR EDITOR)
 	include(renderer/NVRHI/renderer.cmake)
 endif()
 
@@ -994,9 +986,7 @@ endif()
 		${sys_libs}
 	)
 
-	if(NEW_RENDERER)
-		add_renderer(${DHEWM3BINARY} ${DHEWM3BINARY})
-	endif()
+	add_renderer(${DHEWM3BINARY} ${DHEWM3BINARY})
 
 	if(NOT APPLE AND NOT WIN32)
 		install(TARGETS ${DHEWM3BINARY}
@@ -1011,11 +1001,11 @@ if(DEDICATED)
 	add_executable(${DHEWM3BINARY}ded WIN32 MACOSX_BUNDLE
 		${src_core}
 		${src_stub_openal}
-		${src_stub_gl}
+		${src_stub_glimp}
 		${src_sys_base}
 	)
 	
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_stub_openal} ${src_stub_gl})
+	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_stub_openal} ${src_stub_glimp})
 
 if(HARDLINK_GAME)
 	set_target_properties(${DHEWM3BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED")

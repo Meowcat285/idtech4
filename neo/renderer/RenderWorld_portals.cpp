@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld_local.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/DebugDraw.h"
 
 /*
 
@@ -1058,17 +1059,17 @@ void idRenderWorldLocal::ShowPortals() {
 
 			if ( portalAreas[ p->intoArea ].viewCount != tr.viewCount ) {
 				// red = can't see
-				qglColor3f( 1, 0, 0 );
+				DD_Color( 1, 0, 0 );
 			} else {
 				// green = see through
-				qglColor3f( 0, 1, 0 );
+				DD_Color( 0, 1, 0 );
 			}
 
-			qglBegin( GL_LINE_LOOP );
+			DD_Begin( DD_LINE_LOOP );
 			for ( j = 0 ; j < w->GetNumPoints() ; j++ ) {
-				qglVertex3fv( (*w)[j].ToFloatPtr() );
+				DD_Vertex( (*w)[j].ToFloatPtr() );
 			}
-			qglEnd();
+			DD_End();
 		}
 	}
 }

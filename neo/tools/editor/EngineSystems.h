@@ -30,7 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __ENGINESYSTEMS_H__
 
 // Starts and stops the engine systems for the programs in this folder. Only for the engine's side.
-// The game library isn't loaded, and neither is OpenGL. Throws an idException if something is missing.
+// The game library isn't loaded, and neither is the renderer. Throws an idException if something is missing.
 // An empty project means that there is only the engine's content
 void						Editor_InitSystems( const char *basePath, const char *savePath, const char *project );
 void						Editor_ShutdownSystems( void );

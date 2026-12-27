@@ -58,7 +58,7 @@ def main():
 	print(log)
 	if result != 0:
 		sys.exit(f"the engine ended with {result}")
-	for problem in ("Using OpenGL instead", "Validation Error", "D3D12 ERROR"):
+	for problem in ("Validation Error", "D3D12 ERROR"):
 		if problem in log:
 			sys.exit(f"found in the log: {problem}")
 	if f"Initializing {NAMES[api]}" not in log:

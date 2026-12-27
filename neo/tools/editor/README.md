@@ -99,7 +99,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `EditorTest` | the self test |
 | `ViewportTest`, `ViewportEngine`, `glimp_host` | the test of the rendered view, its boundary and the engine side of it. `viewporttest/` has its materials |
 
-The engine runs without a map, a session, a window or OpenGL. It loads the game library of the project, which compiles
+The engine runs without a map, a session, a window or a graphics card. It loads the game library of the project, which compiles
 the scripts and registers the decl types that they add. `Editor_InitSystems()` starts the parts that every tool needs,
 because `idCommon::Init()` also starts a session and opens a window. Errors of the engine never quit the editor. They
 become exceptions that stop at the boundary.

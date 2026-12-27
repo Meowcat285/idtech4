@@ -81,9 +81,7 @@ target_link_libraries(editor PRIVATE
 	GameNetworkingSockets::static
 	${sys_libs}
 )
-if(NEW_RENDERER)
-	add_renderer(editor engine_editor)
-endif()
+add_renderer(editor engine_editor)
 if(APPLE)
 	target_sources(editor PRIVATE renderer/NVRHI/MetalLayer.mm)
 	target_link_libraries(editor PRIVATE "-framework AppKit" "-framework Metal" "-framework QuartzCore")

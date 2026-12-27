@@ -27,50 +27,41 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "RenderBackend_local.h"
+#include "DebugDraw.h"
 
 /*
 ===============================================================================
 
 	Debug drawing
 
-	The debug tools are the ones for OpenGL in tr_rendertools.cpp. They draw single lines and triangles, so
-	these replace the functions of OpenGL that they use for that. What is drawn in a row with the same state
+	The functions in DebugDraw.h, which tr_rendertools.cpp uses. What is drawn in a row with the same state
 	becomes one draw call.
-
-	There are no stencil shadows, so the tools that count or outline them do nothing.
 
 ===============================================================================
 */
 
 typedef std::array<float, 16> matrix_t;
 
-struct vertexArray_t {
-	const byte *				data = NULL;
-	int							size = 0;			// number of components
-	int							stride = 0;
-};
-
 static struct debugDraw_t {
 	std::vector<matrix_t>		modelView;
 	std::vector<matrix_t>		projection;
 	bool						projectionMode = false;
 
+	int							stateBits = GLS_DEFAULT;
+	cullType_t					cullType = CT_FRONT_SIDED;
 	bool						depthTest = false;
 	bool						scissorTest = false;
 	bool						textured = false;
-	bool						closer = false;		// GL_POLYGON_OFFSET_LINE or _FILL
+	bool						closer = false;
 	float						depthRange[2] = {};
 	nvrhi::Viewport				viewport;
 	nvrhi::Rect					scissor;
 
-	vertexArray_t				vertexes;
-	vertexArray_t				texCoords;
 	idVec4						color = idVec4( 1.0f, 1.0f, 1.0f, 1.0f );
 	idVec2						texCoord = idVec2( 0.0f, 0.0f );
-	int							rasterPos[2] = {};	// in pixels, from the bottom left corner
 
-	GLenum						primitive = 0;		// of the current glBegin
-	std::vector<idDrawVert>		points;				// since glBegin
+	debugPrimitive_t			primitive = DD_LINES;	// of the current DD_Begin
+	std::vector<idDrawVert>		points;				// since DD_Begin
 	size_t						nextDraw = 0;		// if this is the number of draw calls, the last one is from here
 } dd;
 
@@ -99,10 +90,7 @@ static void RB_ResetDebugDrawing( const float *modelView, const float *projectio
 	dd.scissor = nvrhi::Rect( rb->target->picture->getDesc().width, rb->target->picture->getDesc().height );
 	dd.viewport = nvrhi::Viewport( (float)rb->target->picture->getDesc().width, (float)rb->target->picture->getDesc().height );
 
-	RB_UnbindImages();
-	backEnd.glState.tmu[backEnd.glState.currenttmu].textureType = TT_DISABLED;
-	backEnd.glState.faceCulling = CT_FRONT_SIDED;
-	backEnd.glState.glStateBits = GLS_DEFAULT;
+	rb->boundImage = 0;
 	backEnd.currentSpace = NULL;
 }
 
@@ -193,7 +181,7 @@ static void RB_AddDebugGeometry( const std::vector<idDrawVert> &points, const st
 	if ( indexes.empty() || dd.modelView.empty() ) {
 		return;
 	}
-	const int stateBits = backEnd.glState.glStateBits;
+	const int stateBits = dd.stateBits;
 
 	drawCall_t draw;
 	drawParms_t parms;
@@ -210,29 +198,21 @@ static void RB_AddDebugGeometry( const std::vector<idDrawVert> &points, const st
 	memcpy( parms.mvp, mvp.data(), sizeof( parms.mvp ) );
 
 	// this must not change what is bound
-	const tmu_t tmu = backEnd.glState.tmu[backEnd.glState.currenttmu];
-	const GLuint boundImage = rb->boundImage;
-	const GLuint boundCubeMap = rb->boundCubeMap;
-	const bool textured = dd.textured;
-	if ( textured && tmu.textureType == TT_CUBIC ) {
+	const int boundImage = rb->boundImage;
+	backendImage_t *image = dd.textured ? RB_FindBoundImage() : NULL;
+	if ( image != NULL && image->isCube ) {
 		return;
 	}
-	rb->boundCubeMap = 0;
-	backendImage_t *image = textured ? RB_FindBoundImage() : NULL;
-	rb->boundCubeMap = boundCubeMap;
 	if ( image == NULL ) {
 		image = RB_FindImage( globalImages->whiteImage );
-		backEnd.glState.tmu[backEnd.glState.currenttmu] = tmu;
 		rb->boundImage = boundImage;
-		rb->boundCubeMap = boundCubeMap;
-		dd.textured = textured;
 		if ( image == NULL ) {
 			return;
 		}
 	}
 	draw.images = image->bindings;
 
-	const nvrhi::RasterCullMode cull = backEnd.viewDef != NULL ? RB_CullMode( (cullType_t)backEnd.glState.faceCulling ) : nvrhi::RasterCullMode::None;
+	const nvrhi::RasterCullMode cull = backEnd.viewDef != NULL ? RB_CullMode( dd.cullType ) : nvrhi::RasterCullMode::None;
 	const bool outlines = !lines && ( stateBits & GLS_POLYMODE_LINE ) != 0;
 	draw.lines = lines || outlines;
 	draw.cull = draw.lines ? nvrhi::RasterCullMode::None : cull;
@@ -289,83 +269,65 @@ static void RB_AddDebugGeometry( const std::vector<idDrawVert> &points, const st
 }
 
 /*
-================
-RB_AddDebugPoint
-================
-*/
-static void RB_AddDebugPoint( float x, float y, float z ) {
-	idDrawVert vert;
-	vert.Clear();
-	vert.xyz.Set( x, y, z );
-	vert.st = dd.texCoord;
-	for ( int i = 0; i < 4; i++ ) {
-		vert.color[i] = idMath::FtoiFast( idMath::ClampFloat( 0.0f, 1.0f, dd.color[i] ) * 255.0f );
-	}
-	dd.points.push_back( vert );
-}
-
-/*
 ===============================================================================
 
-	Replacements for OpenGL's functions. Without a graphics system, or outside of the debug tools, they
-	do nothing.
+	See DebugDraw.h
 
 ===============================================================================
 */
 
 /*
 ================
-GL_Begin
+DD_Begin
 ================
 */
-static void APIENTRY GL_Begin( GLenum primitive ) {
+void DD_Begin( debugPrimitive_t primitive ) {
 	dd.primitive = primitive;
 	dd.points.clear();
 }
 
 /*
 ================
-GL_End
+DD_End
 ================
 */
-static void APIENTRY GL_End() {
+void DD_End() {
 	const unsigned int num = (unsigned int)dd.points.size();
 	std::vector<unsigned int> indexes;
 	bool lines = false;
 
-	if ( rb == NULL || dd.modelView.empty() ) {
+	if ( dd.modelView.empty() ) {
 		dd.points.clear();
 		return;
 	}
 	switch ( dd.primitive ) {
-		case GL_LINES:
+		case DD_LINES:
 			lines = true;
 			for ( unsigned int i = 0; i + 1 < num; i += 2 ) {
 				indexes.insert( indexes.end(), { i, i + 1 } );
 			}
 			break;
-		case GL_LINE_STRIP:
-		case GL_LINE_LOOP:
+		case DD_LINE_LOOP:
 			lines = true;
 			for ( unsigned int i = 0; i + 1 < num; i++ ) {
 				indexes.insert( indexes.end(), { i, i + 1 } );
 			}
-			if ( dd.primitive == GL_LINE_LOOP && num > 2 ) {
+			if ( num > 2 ) {
 				indexes.insert( indexes.end(), { num - 1, 0 } );
 			}
 			break;
-		case GL_TRIANGLES:
+		case DD_TRIANGLES:
 			for ( unsigned int i = 0; i + 2 < num; i += 3 ) {
 				indexes.insert( indexes.end(), { i, i + 1, i + 2 } );
 			}
 			break;
-		case GL_QUADS:
+		case DD_QUADS:
 			for ( unsigned int i = 0; i + 3 < num; i += 4 ) {
 				indexes.insert( indexes.end(), { i, i + 1, i + 2, i, i + 2, i + 3 } );
 			}
 			break;
-		case GL_POLYGON:
-			if ( backEnd.glState.glStateBits & GLS_POLYMODE_LINE ) {
+		case DD_POLYGON:
+			if ( dd.stateBits & GLS_POLYMODE_LINE ) {
 				// only around it, not between its triangles
 				lines = true;
 				for ( unsigned int i = 0; i < num; i++ ) {
@@ -384,150 +346,239 @@ static void APIENTRY GL_End() {
 
 /*
 ================
-GL_Vertex3f
+DD_Vertex
 ================
 */
-static void APIENTRY GL_Vertex3f( GLfloat x, GLfloat y, GLfloat z ) {
-	RB_AddDebugPoint( x, y, z );
+void DD_Vertex( float x, float y, float z ) {
+	if ( dd.modelView.empty() ) {
+		return;
+	}
+	idDrawVert vert;
+	vert.Clear();
+	vert.xyz.Set( x, y, z );
+	vert.st = dd.texCoord;
+	for ( int i = 0; i < 4; i++ ) {
+		vert.color[i] = idMath::FtoiFast( idMath::ClampFloat( 0.0f, 1.0f, dd.color[i] ) * 255.0f );
+	}
+	dd.points.push_back( vert );
 }
 
 /*
 ================
-GL_Vertex3fv
+DD_Vertex
 ================
 */
-static void APIENTRY GL_Vertex3fv( const GLfloat *v ) {
-	RB_AddDebugPoint( v[0], v[1], v[2] );
+void DD_Vertex( const float *xyz ) {
+	DD_Vertex( xyz[0], xyz[1], xyz[2] );
 }
 
 /*
 ================
-GL_Vertex2f
+DD_TexCoord
 ================
 */
-static void APIENTRY GL_Vertex2f( GLfloat x, GLfloat y ) {
-	RB_AddDebugPoint( x, y, 0.0f );
-}
-
-/*
-================
-GL_TexCoord2f
-================
-*/
-static void APIENTRY GL_TexCoord2f( GLfloat s, GLfloat t ) {
+void DD_TexCoord( float s, float t ) {
 	dd.texCoord.Set( s, t );
 }
 
 /*
 ================
-GL_TexCoord2fv
+DD_TexCoord
 ================
 */
-static void APIENTRY GL_TexCoord2fv( const GLfloat *st ) {
+void DD_TexCoord( const float *st ) {
 	dd.texCoord.Set( st[0], st[1] );
 }
 
 /*
 ================
-GL_Color3f
+DD_Color
 ================
 */
-static void APIENTRY GL_Color3f( GLfloat r, GLfloat g, GLfloat b ) {
-	dd.color.Set( r, g, b, 1.0f );
-}
-
-/*
-================
-GL_Color3fv
-================
-*/
-static void APIENTRY GL_Color3fv( const GLfloat *color ) {
-	dd.color.Set( color[0], color[1], color[2], 1.0f );
-}
-
-/*
-================
-GL_Color4f
-================
-*/
-static void APIENTRY GL_Color4f( GLfloat r, GLfloat g, GLfloat b, GLfloat a ) {
+void DD_Color( float r, float g, float b, float a ) {
 	dd.color.Set( r, g, b, a );
 }
 
 /*
 ================
-GL_Color4fv
+DD_Color
 ================
 */
-static void APIENTRY GL_Color4fv( const GLfloat *color ) {
-	dd.color.Set( color[0], color[1], color[2], color[3] );
+void DD_Color( const idVec4 &color ) {
+	dd.color = color;
 }
 
 /*
 ================
-GL_Color4ubv
+DD_ColorBytes
 ================
 */
-static void APIENTRY GL_Color4ubv( const GLubyte *color ) {
+void DD_ColorBytes( const byte *color ) {
 	dd.color.Set( color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f );
 }
 
 /*
 ================
-GL_SetCapability
+DD_DrawTriangles
 ================
 */
-static void GL_SetCapability( GLenum capability, bool enable ) {
-	switch ( capability ) {
-		case GL_DEPTH_TEST:
-			dd.depthTest = enable;
-			break;
-		case GL_SCISSOR_TEST:
-			dd.scissorTest = enable;
-			break;
-		case GL_TEXTURE_2D:
-			dd.textured = enable;
-			break;
-		case GL_POLYGON_OFFSET_LINE:
-		case GL_POLYGON_OFFSET_FILL:
-			dd.closer = enable;
-			break;
+void DD_DrawTriangles( const idDrawVert *verts, int numIndexes, const glIndex_t *indexes ) {
+	int numVerts = 0;
+	for ( int i = 0; i < numIndexes; i++ ) {
+		numVerts = Max( numVerts, (int)indexes[i] + 1 );
+	}
+	dd.points.clear();
+	for ( int i = 0; i < numVerts; i++ ) {
+		DD_TexCoord( verts[i].st.ToFloatPtr() );
+		DD_Vertex( verts[i].xyz.ToFloatPtr() );
+	}
+	RB_AddDebugGeometry( dd.points, std::vector<unsigned int>( indexes, indexes + numIndexes ), false );
+	dd.points.clear();
+}
+
+/*
+================
+DD_DrawPicture
+================
+*/
+void DD_DrawPicture( int x, int y, int width, int height, const byte *pixels ) {
+	if ( dd.modelView.empty() ) {
+		return;
+	}
+	if ( rb->pixelsImage == 0 ) {
+		rb->pixelsImage = renderBackend.CreateImage();
+	}
+	imageSampler_t sampler;
+	sampler.linearMin = sampler.linearMag = false;
+	renderBackend.SetImageLevel( rb->pixelsImage, -1, 0, FMT_RGB8, width, height, pixels, width * height * 4 );
+	renderBackend.SetImageSampler( rb->pixelsImage, sampler );
+
+	const debugDraw_t old = dd;
+	const int oldImage = rb->boundImage;
+	const float pictureWidth = (float)rb->target->picture->getDesc().width;
+	const float pictureHeight = (float)rb->target->picture->getDesc().height;
+	rb->boundImage = rb->pixelsImage;
+	dd.stateBits = GLS_DEPTHFUNC_ALWAYS;
+	dd.cullType = CT_TWO_SIDED;
+	dd.depthTest = false;
+	dd.textured = true;
+	dd.scissorTest = false;
+	dd.closer = false;
+	dd.viewport = nvrhi::Viewport( pictureWidth, pictureHeight );
+	DD_Color( 1.0f, 1.0f, 1.0f );
+	DD_SetMatrix( DD_MODELVIEW );
+	DD_LoadIdentity();
+	DD_SetMatrix( DD_PROJECTION );
+	DD_LoadIdentity();
+	DD_Ortho( 0.0f, pictureWidth, 0.0f, pictureHeight, -1.0f, 1.0f );
+
+	DD_Begin( DD_QUADS );
+	DD_TexCoord( 0.0f, 0.0f );
+	DD_Vertex( x, y );
+	DD_TexCoord( 1.0f, 0.0f );
+	DD_Vertex( x + width, y );
+	DD_TexCoord( 1.0f, 1.0f );
+	DD_Vertex( x + width, y + height );
+	DD_TexCoord( 0.0f, 1.0f );
+	DD_Vertex( x, y + height );
+	DD_End();
+
+	const size_t nextDraw = dd.nextDraw;
+	dd = old;
+	dd.nextDraw = nextDraw;
+	rb->boundImage = oldImage;
+}
+
+/*
+================
+DD_State
+================
+*/
+void DD_State( int stateBits ) {
+	dd.stateBits = stateBits;
+}
+
+/*
+================
+DD_Cull
+================
+*/
+void DD_Cull( cullType_t cullType ) {
+	dd.cullType = cullType;
+}
+
+/*
+================
+DD_SetDepthTest
+================
+*/
+void DD_SetDepthTest( bool enable ) {
+	dd.depthTest = enable;
+}
+
+/*
+================
+DD_SetScissorTest
+================
+*/
+void DD_SetScissorTest( bool enable ) {
+	dd.scissorTest = enable;
+}
+
+/*
+================
+DD_SetTextured
+================
+*/
+void DD_SetTextured( bool enable ) {
+	dd.textured = enable;
+}
+
+/*
+================
+DD_SetCloser
+================
+*/
+void DD_SetCloser( bool enable ) {
+	dd.closer = enable;
+}
+
+/*
+================
+DD_DepthRange
+================
+*/
+void DD_DepthRange( float zNear, float zFar ) {
+	dd.depthRange[0] = zNear;
+	dd.depthRange[1] = zFar;
+}
+
+/*
+================
+DD_Scissor
+================
+*/
+void DD_Scissor( int x, int y, int width, int height ) {
+	if ( !dd.modelView.empty() ) {
+		dd.scissor = RB_Rectangle( x, y, width, height );
 	}
 }
 
 /*
 ================
-GL_Enable
+DD_SetMatrix
 ================
 */
-static void APIENTRY GL_Enable( GLenum capability ) {
-	GL_SetCapability( capability, true );
+void DD_SetMatrix( debugMatrix_t matrix ) {
+	dd.projectionMode = matrix == DD_PROJECTION;
 }
 
 /*
 ================
-GL_Disable
+DD_LoadMatrix
 ================
 */
-static void APIENTRY GL_Disable( GLenum capability ) {
-	GL_SetCapability( capability, false );
-}
-
-/*
-================
-GL_MatrixMode
-================
-*/
-static void APIENTRY GL_MatrixMode( GLenum mode ) {
-	dd.projectionMode = mode == GL_PROJECTION;
-}
-
-/*
-================
-GL_LoadMatrixf
-================
-*/
-static void APIENTRY GL_LoadMatrixf( const GLfloat *matrix ) {
+void DD_LoadMatrix( const float *matrix ) {
 	if ( !dd.modelView.empty() ) {
 		memcpy( CurrentMatrix().data(), matrix, sizeof( matrix_t ) );
 	}
@@ -535,19 +586,19 @@ static void APIENTRY GL_LoadMatrixf( const GLfloat *matrix ) {
 
 /*
 ================
-GL_LoadIdentity
+DD_LoadIdentity
 ================
 */
-static void APIENTRY GL_LoadIdentity() {
-	GL_LoadMatrixf( mat4_identity.ToFloatPtr() );
+void DD_LoadIdentity() {
+	DD_LoadMatrix( mat4_identity.ToFloatPtr() );
 }
 
 /*
 ================
-GL_PushMatrix
+DD_PushMatrix
 ================
 */
-static void APIENTRY GL_PushMatrix() {
+void DD_PushMatrix() {
 	if ( !dd.modelView.empty() ) {
 		std::vector<matrix_t> &matrixes = dd.projectionMode ? dd.projection : dd.modelView;
 		const matrix_t top = matrixes.back();
@@ -557,10 +608,10 @@ static void APIENTRY GL_PushMatrix() {
 
 /*
 ================
-GL_PopMatrix
+DD_PopMatrix
 ================
 */
-static void APIENTRY GL_PopMatrix() {
+void DD_PopMatrix() {
 	std::vector<matrix_t> &matrixes = dd.projectionMode ? dd.projection : dd.modelView;
 	if ( matrixes.size() > 1 ) {
 		matrixes.pop_back();
@@ -569,227 +620,23 @@ static void APIENTRY GL_PopMatrix() {
 
 /*
 ================
-GL_Ortho
+DD_Ortho
 ================
 */
-static void APIENTRY GL_Ortho( GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble zNear, GLdouble zFar ) {
+void DD_Ortho( float left, float right, float bottom, float top, float zNear, float zFar ) {
 	if ( dd.modelView.empty() ) {
 		return;
 	}
 	matrix_t ortho = {};
-	ortho[0] = (float)( 2.0 / ( right - left ) );
-	ortho[5] = (float)( 2.0 / ( top - bottom ) );
-	ortho[10] = (float)( -2.0 / ( zFar - zNear ) );
-	ortho[12] = (float)( -( right + left ) / ( right - left ) );
-	ortho[13] = (float)( -( top + bottom ) / ( top - bottom ) );
-	ortho[14] = (float)( -( zFar + zNear ) / ( zFar - zNear ) );
+	ortho[0] = 2.0f / ( right - left );
+	ortho[5] = 2.0f / ( top - bottom );
+	ortho[10] = -2.0f / ( zFar - zNear );
+	ortho[12] = -( right + left ) / ( right - left );
+	ortho[13] = -( top + bottom ) / ( top - bottom );
+	ortho[14] = -( zFar + zNear ) / ( zFar - zNear );
 	ortho[15] = 1.0f;
 	const matrix_t old = CurrentMatrix();
 	myGlMultMatrix( ortho.data(), old.data(), CurrentMatrix().data() );
-}
-
-/*
-================
-GL_DepthRange
-================
-*/
-static void APIENTRY GL_DepthRange( GLclampd zNear, GLclampd zFar ) {
-	dd.depthRange[0] = (float)zNear;
-	dd.depthRange[1] = (float)zFar;
-}
-
-/*
-================
-GL_Viewport
-================
-*/
-static void APIENTRY GL_Viewport( GLint x, GLint y, GLsizei width, GLsizei height ) {
-	if ( rb != NULL && rb->target->picture ) {
-		const float top = (float)rb->target->picture->getDesc().height - y - height;
-		dd.viewport = nvrhi::Viewport( (float)x, (float)( x + width ), top, top + height, 0.0f, 1.0f );
-	}
-}
-
-/*
-================
-GL_Scissor
-================
-*/
-static void APIENTRY GL_Scissor( GLint x, GLint y, GLsizei width, GLsizei height ) {
-	if ( rb != NULL && rb->target->picture ) {
-		dd.scissor = RB_Rectangle( x, y, width, height );
-	}
-}
-
-/*
-================
-GL_VertexPointer
-================
-*/
-static void APIENTRY GL_VertexPointer( GLint size, GLenum type, GLsizei stride, const GLvoid *data ) {
-	dd.vertexes.data = (const byte *)data;
-	dd.vertexes.size = size;
-	dd.vertexes.stride = stride;
-}
-
-/*
-================
-GL_TexCoordPointer
-================
-*/
-static void APIENTRY GL_TexCoordPointer( GLint size, GLenum type, GLsizei stride, const GLvoid *data ) {
-	dd.texCoords.data = (const byte *)data;
-	dd.texCoords.size = size;
-	dd.texCoords.stride = stride;
-}
-
-/*
-================
-GL_DrawElements
-
-Only triangles
-================
-*/
-static void APIENTRY GL_DrawElements( GLenum mode, GLsizei count, GLenum type, const GLvoid *data ) {
-	const glIndex_t *source = (const glIndex_t *)data;
-	if ( rb == NULL || dd.modelView.empty() || mode != GL_TRIANGLES || source == NULL || dd.vertexes.data == NULL || dd.vertexes.size < 3 ) {
-		return;
-	}
-
-	int numVerts = 0;
-	for ( int i = 0; i < count; i++ ) {
-		numVerts = Max( numVerts, (int)source[i] + 1 );
-	}
-	const std::vector<unsigned int> indexes( source, source + count );
-	dd.points.clear();
-	for ( int i = 0; i < numVerts; i++ ) {
-		if ( dd.textured && dd.texCoords.data != NULL ) {
-			GL_TexCoord2fv( (const float *)( dd.texCoords.data + i * dd.texCoords.stride ) );
-		}
-		GL_Vertex3fv( (const float *)( dd.vertexes.data + i * dd.vertexes.stride ) );
-	}
-	RB_AddDebugGeometry( dd.points, indexes, false );
-	dd.points.clear();
-}
-
-/*
-================
-GL_RasterPos2f
-
-Only for the lower left corner of the picture and close to it
-================
-*/
-static void APIENTRY GL_RasterPos2f( GLfloat x, GLfloat y ) {
-	if ( rb == NULL || dd.modelView.empty() ) {
-		return;
-	}
-	matrix_t mvp;
-	myGlMultMatrix( dd.modelView.back().data(), dd.projection.back().data(), mvp.data() );
-	const float clipX = x * mvp[0] + y * mvp[4] + mvp[12];
-	const float clipY = x * mvp[1] + y * mvp[5] + mvp[13];
-	dd.rasterPos[0] = (int)( ( clipX * 0.5f + 0.5f ) * rb->target->picture->getDesc().width );
-	dd.rasterPos[1] = (int)( ( clipY * 0.5f + 0.5f ) * rb->target->picture->getDesc().height );
-}
-
-/*
-================
-GL_DrawPixels
-================
-*/
-static void APIENTRY GL_DrawPixels( GLsizei width, GLsizei height, GLenum format, GLenum type, const GLvoid *pixels ) {
-	if ( rb == NULL || dd.modelView.empty() || format != GL_RGBA || type != GL_UNSIGNED_BYTE ) {
-		return;
-	}
-	if ( rb->pixelsImage == 0 ) {
-		qglGenTextures( 1, &rb->pixelsImage );
-	}
-	const debugDraw_t old = dd;
-
-	RB_UnbindImages();
-	qglBindTexture( GL_TEXTURE_2D, rb->pixelsImage );
-	qglTexImage2D( GL_TEXTURE_2D, 0, GL_RGB8, width, height, 0, format, type, pixels );
-	qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-
-	const float pictureWidth = (float)rb->target->picture->getDesc().width;
-	const float pictureHeight = (float)rb->target->picture->getDesc().height;
-	const int oldCulling = backEnd.glState.faceCulling;
-	backEnd.glState.faceCulling = CT_TWO_SIDED;
-	dd.textured = true;
-	dd.scissorTest = false;
-	dd.projectionMode = false;
-	GL_LoadIdentity();
-	dd.projectionMode = true;
-	GL_LoadIdentity();
-	GL_Ortho( 0.0, pictureWidth, 0.0, pictureHeight, -1.0, 1.0 );
-	GL_Viewport( 0, 0, (int)pictureWidth, (int)pictureHeight );
-
-	const float x1 = (float)dd.rasterPos[0], x2 = x1 + width;
-	const float y1 = (float)dd.rasterPos[1], y2 = y1 + height;
-	GL_Begin( GL_QUADS );
-	GL_TexCoord2f( 0.0f, 0.0f );
-	GL_Vertex2f( x1, y1 );
-	GL_TexCoord2f( 1.0f, 0.0f );
-	GL_Vertex2f( x2, y1 );
-	GL_TexCoord2f( 1.0f, 1.0f );
-	GL_Vertex2f( x2, y2 );
-	GL_TexCoord2f( 0.0f, 1.0f );
-	GL_Vertex2f( x1, y2 );
-	GL_End();
-
-	const size_t nextDraw = dd.nextDraw;
-	dd = old;
-	dd.nextDraw = nextDraw;
-	backEnd.glState.faceCulling = oldCulling;
-	RB_UnbindImages();
-}
-
-static const struct {
-	const char *	name;
-	void *			function;
-} glFunctions[] = {
-	{ "glBegin", (void *)GL_Begin },
-	{ "glEnd", (void *)GL_End },
-	{ "glVertex3f", (void *)GL_Vertex3f },
-	{ "glVertex3fv", (void *)GL_Vertex3fv },
-	{ "glVertex2f", (void *)GL_Vertex2f },
-	{ "glTexCoord2f", (void *)GL_TexCoord2f },
-	{ "glTexCoord2fv", (void *)GL_TexCoord2fv },
-	{ "glColor3f", (void *)GL_Color3f },
-	{ "glColor3fv", (void *)GL_Color3fv },
-	{ "glColor4f", (void *)GL_Color4f },
-	{ "glColor4fv", (void *)GL_Color4fv },
-	{ "glColor4ubv", (void *)GL_Color4ubv },
-	{ "glEnable", (void *)GL_Enable },
-	{ "glDisable", (void *)GL_Disable },
-	{ "glMatrixMode", (void *)GL_MatrixMode },
-	{ "glLoadMatrixf", (void *)GL_LoadMatrixf },
-	{ "glLoadIdentity", (void *)GL_LoadIdentity },
-	{ "glPushMatrix", (void *)GL_PushMatrix },
-	{ "glPopMatrix", (void *)GL_PopMatrix },
-	{ "glOrtho", (void *)GL_Ortho },
-	{ "glDepthRange", (void *)GL_DepthRange },
-	{ "glViewport", (void *)GL_Viewport },
-	{ "glScissor", (void *)GL_Scissor },
-	{ "glVertexPointer", (void *)GL_VertexPointer },
-	{ "glTexCoordPointer", (void *)GL_TexCoordPointer },
-	{ "glDrawElements", (void *)GL_DrawElements },
-	{ "glRasterPos2f", (void *)GL_RasterPos2f },
-	{ "glDrawPixels", (void *)GL_DrawPixels },
-};
-
-/*
-================
-RB_GetDebugFunction
-================
-*/
-void *RB_GetDebugFunction( const char *name ) {
-	for ( const auto &function : glFunctions ) {
-		if ( strcmp( function.name, name ) == 0 ) {
-			return function.function;
-		}
-	}
-	return NULL;
 }
 
 /*

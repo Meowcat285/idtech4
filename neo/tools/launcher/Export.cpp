@@ -219,15 +219,15 @@ libraries is the folder where the engine has them
 ================
 */
 static void AddRendererLibraries( exportJob_t &job, const QDir &libraries, const QString &target ) {
-	const QString onlyOpenGL = "The engine was built without %1, so the game can only draw with OpenGL.";
+	const QString missing = "The engine was built without %1, so the game can't draw anything.";
 
 #ifdef Q_OS_MACOS
 	const QString	driver = "libvulkan_kosmickrisp.dylib";
 
 	if ( !libraries.exists( "libslang-compiler.dylib" ) ) {
-		job.warnings.append( onlyOpenGL.arg( "the Slang compiler" ) );
+		job.warnings.append( missing.arg( "the Slang compiler" ) );
 	} else if ( !libraries.exists( driver ) ) {
-		job.warnings.append( onlyOpenGL.arg( "a Vulkan driver" ) );
+		job.warnings.append( missing.arg( "a Vulkan driver" ) );
 	} else {
 		const QStringList others = FindOtherLibraries( libraries.filePath( driver ) );
 		if ( !others.isEmpty() ) {
@@ -247,7 +247,7 @@ static void AddRendererLibraries( exportJob_t &job, const QDir &libraries, const
 #endif
 
 	if ( !libraries.exists( names[ 0 ] ) ) {
-		job.warnings.append( onlyOpenGL.arg( "the Slang compiler" ) );
+		job.warnings.append( missing.arg( "the Slang compiler" ) );
 	}
 	for ( const QString &library : libraries.entryList( names, QDir::Files ) ) {
 		job.files.append( { libraries.filePath( library ), target + library } );
