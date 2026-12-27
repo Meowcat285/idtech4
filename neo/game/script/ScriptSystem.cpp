@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Player.h"
+#include "anim/Anim_Testmodel.h"
 #include "WorldSpawn.h"
 #include "Game_local.h"
 #include "script/ScriptState.h"
@@ -1419,6 +1420,127 @@ bool idScriptSystem::StartEntityFunction( idEntity *ent, const char *name, bool 
 		RunThread( threadNum );
 	}
 	return true;
+}
+
+/*
+================
+CheckFrameCommandArgs
+
+Returns NULL or an error
+================
+*/
+static const char *CheckFrameCommandArgs( const asIScriptFunction *function, const idStrList &args ) {
+	int typeId;
+	int i;
+
+	if ( args.Num() != (int)function->GetParamCount() ) {
+		return va( "Frame command '%s' needs %d values and not %d", function->GetName(), (int)function->GetParamCount(), args.Num() );
+	}
+	for( i = 0; i < args.Num(); i++ ) {
+		function->GetParam( i, &typeId );
+		if ( typeId <= asTYPEID_DOUBLE && !idStr::IsNumeric( args[ i ] ) ) {
+			return va( "'%s' isn't a number for frame command '%s'", args[ i ].c_str(), function->GetName() );
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idScriptSystem::CheckFrameCommand
+================
+*/
+const char *idScriptSystem::CheckFrameCommand( const char *name, const idStrList &args ) const {
+	const char *	error = NULL;
+	int				i;
+
+	if ( !module ) {
+		// the scripts have errors, which are reported already. The command could be in there
+		return NULL;
+	}
+	for( i = 0; i < fields.NumFrameCommands(); i++ ) {
+		const scriptFrameCommand_t &command = fields.GetFrameCommand( i );
+		if ( command.name != name ) {
+			continue;
+		}
+		error = CheckFrameCommandArgs( module->GetTypeInfoByName( command.className )->GetMethodByName( name ), args );
+		if ( !error ) {
+			return NULL;
+		}
+	}
+	return error ? error : va( "Unknown command '%s'", name );
+}
+
+/*
+================
+idScriptSystem::StartFrameCommand
+================
+*/
+void idScriptSystem::StartFrameCommand( idEntity *ent, const char *name, const idStrList &args ) {
+	int					i, typeId;
+	const asITypeInfo *	type;
+	asIScriptFunction *	function = NULL;
+
+	for( type = ent->scriptClass ? ent->scriptClass->type : NULL; type && !function; type = type->GetBaseType() ) {
+		for( i = 0; i < fields.NumFrameCommands(); i++ ) {
+			const scriptFrameCommand_t &command = fields.GetFrameCommand( i );
+			if ( command.name == name && command.className == type->GetName() ) {
+				// calls the function of a class that inherits from this one if it has its own
+				function = type->GetMethodByName( name );
+				break;
+			}
+		}
+	}
+	if ( !function ) {
+		if ( !ent->IsType( idTestModel::Type ) ) {
+			gameLocal.Warning( "entity '%s' has no frame command '%s'", ent->name.c_str(), name );
+		}
+		return;
+	}
+	const char *error = CheckFrameCommandArgs( function, args );
+	if ( error ) {
+		gameLocal.Warning( "entity '%s': %s", ent->name.c_str(), error );
+		return;
+	}
+
+	const int threadNum = StartThread( function, ent->scriptInstance, name );
+	asIScriptContext *context = GetThread( threadNum )->GetContext();
+	for( i = 0; i < args.Num(); i++ ) {
+		function->GetParam( i, &typeId );
+		if ( typeId == asTYPEID_BOOL ) {
+			context->SetArgByte( i, atoi( args[ i ] ) != 0 );
+		} else if ( typeId == asTYPEID_INT32 ) {
+			context->SetArgDWord( i, atoi( args[ i ] ) );
+		} else if ( typeId == asTYPEID_FLOAT ) {
+			context->SetArgFloat( i, atof( args[ i ] ) );
+		} else {
+			// copies it
+			context->SetArgObject( i, const_cast<idStr *>( &args[ i ] ) );
+		}
+	}
+	RunThread( threadNum );
+}
+
+/*
+================
+idScriptSystem::GetFrameCommands
+================
+*/
+void idScriptSystem::GetFrameCommands( idStrList &lines ) const {
+	int		i, typeId;
+	asUINT	j;
+
+	for( i = 0; module && i < fields.NumFrameCommands(); i++ ) {
+		const scriptFrameCommand_t &command = fields.GetFrameCommand( i );
+		const asIScriptFunction *function = module->GetTypeInfoByName( command.className )->GetMethodByName( command.name, false );
+		idStr usage = command.name;
+		for( j = 0; j < function->GetParamCount(); j++ ) {
+			const char *parmName;
+			function->GetParam( j, &typeId, NULL, &parmName );
+			usage += va( " <%s>", parmName && parmName[ 0 ] ? parmName : engine->GetTypeDeclaration( typeId ) );
+		}
+		lines.Append( va( "%-40s %s (%s)", usage.c_str(), command.description.c_str(), command.className.c_str() ) );
+	}
 }
 
 /*

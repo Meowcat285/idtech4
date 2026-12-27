@@ -48,7 +48,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class idFieldReader {
 public:
-							idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network );
+							idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network, idList<scriptFrameCommand_t> &frameCommands );
 
 	bool					Read( idList<scriptField_t> &fields );
 
@@ -58,6 +58,7 @@ private:
 	idStr &					text;
 	const int				length;
 	idScriptNetwork &		network;
+	idList<scriptFrameCommand_t> &frameCommands;
 	idList<int>				remoteFunctions;	// offsets behind the opening braces of remote functions
 	int						firstFunction;		// index of the first one of this file
 
@@ -77,6 +78,7 @@ private:
 	void					ReadField( scriptField_t &field, bool &replicated );
 	bool					ReadMember( idStr &name );
 	bool					ReadFunction( idStr &name );
+	void					ReadFrameCommand( scriptFrameCommand_t &command );
 };
 
 /*
@@ -84,8 +86,8 @@ private:
 idFieldReader::idFieldReader
 ================
 */
-idFieldReader::idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network ) :
-	text( text ), length( text.Length() ), network( network ) {
+idFieldReader::idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network, idList<scriptFrameCommand_t> &frameCommands ) :
+	text( text ), length( text.Length() ), network( network ), frameCommands( frameCommands ) {
 	this->engine	= engine;
 	this->fileName	= fileName;
 	firstFunction	= network.NumFunctions();
@@ -346,6 +348,38 @@ bool idFieldReader::ReadFunction( idStr &name ) {
 
 /*
 ================
+idFieldReader::ReadFrameCommand
+
+Reads the rest of the attribute and the name of the function
+================
+*/
+void idFieldReader::ReadFrameCommand( scriptFrameCommand_t &command ) {
+	const int first = start;
+
+	if ( ReadToken() && isString ) {
+		command.description = token;
+		ReadToken();
+	}
+	if ( token != "]" ) {
+		Error( "expected ']'" );
+		return;
+	}
+	Blank( first, next );
+
+	const int declaration = next;
+	while( ReadToken() && ( tokenClass == asTC_IDENTIFIER || tokenClass == asTC_KEYWORD ) && token != "(" ) {
+		command.name = token;
+	}
+	if ( token != "(" || !command.name.Length() ) {
+		Error( "expected a function after [frameCommand]" );
+		return;
+	}
+	next = declaration;
+	frameCommands.Append( command );
+}
+
+/*
+================
 idFieldReader::ReadAttribute
 
 Reads what is between brackets, and the declaration that follows
@@ -365,6 +399,16 @@ void idFieldReader::ReadAttribute( const char *className, idList<scriptField_t> 
 	Position( start, field.line, field.column );
 
 	ReadToken();
+	if ( token == "frameCommand" ) {
+		scriptFrameCommand_t command;
+		command.className = className;
+		command.fileName = fileName;
+		command.line = field.line;
+		command.column = field.column;
+		Blank( first, start );
+		ReadFrameCommand( command );
+		return;
+	}
 	isField = ( token == "field" );
 	replicated = ( token == "replicated" );
 	if ( isField ) {
@@ -375,7 +419,7 @@ void idFieldReader::ReadAttribute( const char *className, idList<scriptField_t> 
 		} else if ( token == "clients" ) {
 			target = REMOTE_CLIENTS;
 		} else if ( token != "server" && !replicated ) {
-			Error( "expected 'field', 'replicated', 'server', 'client' or 'clients'" );
+			Error( "expected 'field', 'frameCommand', 'replicated', 'server', 'client' or 'clients'" );
 		}
 		ReadToken();
 		if ( token != "]" ) {
@@ -655,7 +699,7 @@ idScriptFields::ReadFile
 ================
 */
 bool idScriptFields::ReadFile( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network ) {
-	idFieldReader reader( engine, fileName, text, network );
+	idFieldReader reader( engine, fileName, text, network, frameCommands );
 
 	return reader.Read( fields );
 }
@@ -764,6 +808,48 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 
 		if ( error.Length() ) {
 			engine->WriteMessage( field.fileName, field.line, field.column, asMSGTYPE_ERROR, error );
+			ok = false;
+		}
+	}
+	return CheckFrameCommands( module ) && ok;
+}
+
+/*
+================
+idScriptFields::CheckFrameCommands
+================
+*/
+bool idScriptFields::CheckFrameCommands( asIScriptModule *module ) const {
+	asIScriptEngine *engine = module->GetEngine();
+	bool	ok = true;
+	int		i, typeId;
+	asUINT	j;
+	asDWORD	flags;
+
+	for( i = 0; i < frameCommands.Num(); i++ ) {
+		const scriptFrameCommand_t &command = frameCommands[ i ];
+		const char *name = command.name.c_str();
+		idStr error;
+
+		const asITypeInfo *type = module->GetTypeInfoByName( command.className );
+		const asIScriptFunction *function = type ? type->GetMethodByName( name ) : NULL;
+		if ( !Fields_InheritsFrom( type, "idEntity" ) ) {
+			error = va( "'%s' can't be a frame command, because '%s' isn't an entity class", name, command.className.c_str() );
+		} else if ( !function ) {
+			error = va( "'%s' can't be a frame command, because there are several functions with this name", name );
+		} else if ( idFrameCommand::Find( name ) ) {
+			error = va( "the engine already has a frame command '%s'", name );
+		} else {
+			for( j = 0; j < function->GetParamCount(); j++ ) {
+				function->GetParam( j, &typeId, &flags );
+				// the function can wait, but a reference would not stay valid
+				if ( ( flags & ( asTM_INREF | asTM_OUTREF ) ) || ( typeId != asTYPEID_BOOL && typeId != asTYPEID_INT32 && typeId != asTYPEID_FLOAT && !Fields_IsType( engine, typeId, "idStr" ) ) ) {
+					error = va( "the parameters of the frame command '%s' can only be bool, int, float or idStr, without &", name );
+				}
+			}
+		}
+		if ( error.Length() ) {
+			engine->WriteMessage( command.fileName, command.line, command.column, asMSGTYPE_ERROR, error );
 			ok = false;
 		}
 	}

@@ -2084,6 +2084,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listCollisionModels",	Cmd_ListCollisionModels_f,	CMD_FL_GAME,				"lists collision models" );
 	cmdSystem->AddCommand( "collisionModelInfo",	Cmd_CollisionModelInfo_f,	CMD_FL_GAME,				"shows collision model info" );
 	cmdSystem->AddCommand( "reloadanims",			Cmd_ReloadAnims_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"reloads animations" );
+	cmdSystem->AddCommand( "listFrameCommands",		idFrameCommand::ListFrameCommands_f, CMD_FL_GAME,		"lists what the frames of an animation can do" );
 	cmdSystem->AddCommand( "listAnims",				Cmd_ListAnims_f,			CMD_FL_GAME,				"lists all animations" );
 	cmdSystem->AddCommand( "navStats",				Cmd_NavStats_f,				CMD_FL_GAME,				"shows the size of the navigation meshes" );
 	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );

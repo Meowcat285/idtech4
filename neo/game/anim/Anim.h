@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Model.h"
 
 #include "physics/Clip.h"
+#include "anim/FrameCommand.h"
 
 //
 // animation channels
@@ -111,65 +112,10 @@ typedef struct {
 #define	ANIM_QY				BIT( 4 )
 #define	ANIM_QZ				BIT( 5 )
 
-typedef enum {
-	FC_SCRIPTFUNCTION,
-	FC_SCRIPTFUNCTIONOBJECT,
-	FC_EVENTFUNCTION,
-	FC_SOUND,
-	FC_SOUND_VOICE,
-	FC_SOUND_VOICE2,
-	FC_SOUND_BODY,
-	FC_SOUND_BODY2,
-	FC_SOUND_BODY3,
-	FC_SOUND_WEAPON,
-	FC_SOUND_ITEM,
-	FC_SOUND_GLOBAL,
-	FC_SOUND_CHATTER,
-	FC_SKIN,
-	FC_TRIGGER,
-	FC_TRIGGER_SMOKE_PARTICLE,
-	FC_MELEE,
-	FC_DIRECTDAMAGE,
-	FC_BEGINATTACK,
-	FC_ENDATTACK,
-	FC_MUZZLEFLASH,
-	FC_CREATEMISSILE,
-	FC_LAUNCHMISSILE,
-	FC_FIREMISSILEATTARGET,
-	FC_FOOTSTEP,
-	FC_LEFTFOOT,
-	FC_RIGHTFOOT,
-	FC_ENABLE_EYE_FOCUS,
-	FC_DISABLE_EYE_FOCUS,
-	FC_FX,
-	FC_DISABLE_GRAVITY,
-	FC_ENABLE_GRAVITY,
-	FC_JUMP,
-	FC_ENABLE_CLIP,
-	FC_DISABLE_CLIP,
-	FC_ENABLE_WALK_IK,
-	FC_DISABLE_WALK_IK,
-	FC_ENABLE_LEG_IK,
-	FC_DISABLE_LEG_IK,
-	FC_RECORDDEMO,
-	FC_AVIGAME
-} frameCommandType_t;
-
 typedef struct {
 	int						num;
 	int						firstCommand;
 } frameLookup_t;
-
-typedef struct {
-	frameCommandType_t		type;
-	idStr					*string;
-
-	union {
-		const idSoundShader	*soundShader;
-		const idDeclSkin	*skin;
-		int					index;
-	};
-} frameCommand_t;
 
 typedef struct {
 	bool					prevent_idle_override		: 1;
@@ -300,7 +246,7 @@ public:
 	bool						HasFrameCommands( void ) const;
 
 								// returns first frame (zero based) that command occurs.  returns -1 if not found.
-	int							FindFrameForFrameCommand( frameCommandType_t framecommand, const frameCommand_t **command ) const;
+	int							FindFrameForFrameCommand( const char *name, const frameCommand_t **command ) const;
 	void						SetAnimFlags( const animFlags_t &animflags );
 	const animFlags_t			&GetAnimFlags( void ) const;
 };

@@ -53,6 +53,9 @@ Model declarations name the file and the animation in it, separated by a colon. 
 
 Without a colon, the first animation in the file is used.
 
+`frame` does something when the animation gets to that frame, such as playing a sound or starting an attack. The console
+command `listFrameCommands` lists what is possible, and [scripts can add their own](./Scripting.md#frame-commands).
+
 Animations can be in other files than the mesh, as long as these have the same skeleton with a skin. Blender also
 writes the skin if only the armature is exported.
 

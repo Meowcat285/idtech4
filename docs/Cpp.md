@@ -32,6 +32,7 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
 - **Functions for scripts:** each event of the class is a script function with an upper case first letter.
 - **Keys:** `FIELD_TABLE` describes the keys that the entity definition and the map can set, for editors and `listFields`.
 - **Commands and CVars:** a static `idCVar` works in any file.
+- **Frame commands:** a static `idFrameCommand` adds something that animations can do, see `neo/game/anim/FrameCommand.h`.
 
 `Save` and `Restore` have to handle every variable that should survive in a savegame. Scripts don't need that.
 

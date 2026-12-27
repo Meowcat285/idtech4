@@ -165,6 +165,32 @@ const idEventDef AI_CanReachEntity( "canReachEntity", "E", 'd' );
 const idEventDef AI_CanReachEnemy( "canReachEnemy", NULL, 'd' );
 const idEventDef AI_GetReachableEntityPosition( "getReachableEntityPosition", "e", 'v' );
 
+/*
+================
+FrameCommand_DirectDamage
+================
+*/
+static void FrameCommand_DirectDamage( idEntity *ent, const frameCommand_t &command, const idAnim *anim, int frame ) {
+	if ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->GetEnemy() ) {
+		ent->ProcessEvent( &AI_DirectDamage, static_cast<idAI *>( ent )->GetEnemy(), command.string.c_str() );
+	}
+}
+
+static idFrameCommand frameCommand_melee( "melee", AI_AttackMelee, FRAMEARG_DAMAGE, "hits the enemy if it is close enough" );
+static idFrameCommand frameCommand_directDamage( "direct_damage", FrameCommand_DirectDamage, FRAMEARG_DAMAGE, "hurts the enemy, no matter where it is" );
+static idFrameCommand frameCommand_attackBegin( "attack_begin", AI_BeginAttack, FRAMEARG_DAMAGE, "starts to hurt what the character touches" );
+static idFrameCommand frameCommand_attackEnd( "attack_end", AI_EndAttack, FRAMEARG_NONE, "ends attack_begin" );
+static idFrameCommand frameCommand_muzzleFlash( "muzzle_flash", AI_MuzzleFlash, FRAMEARG_OPTIONAL_JOINT, "shows the muzzle flash" );
+static idFrameCommand frameCommand_createMissile( "create_missile", AI_CreateMissile, FRAMEARG_JOINT, "creates a projectile that stays at the joint" );
+static idFrameCommand frameCommand_launchMissile( "launch_missile", AI_AttackMissile, FRAMEARG_JOINT, "fires a projectile at the enemy" );
+static idFrameCommand frameCommand_fireMissileAtTarget( "fire_missile_at_target", AI_FireMissileAtTarget, FRAMEARG_JOINT_AND_STRING, "fires a projectile at an entity" );
+static idFrameCommand frameCommand_triggerSmokeParticle( "triggerSmokeParticle", AI_TriggerParticles, FRAMEARG_STRING, "starts a particle effect of the character again" );
+static idFrameCommand frameCommand_disableGravity( "disableGravity", AI_DisableGravity, FRAMEARG_NONE, "turns gravity off for the character" );
+static idFrameCommand frameCommand_enableGravity( "enableGravity", AI_EnableGravity, FRAMEARG_NONE, "turns gravity on again" );
+static idFrameCommand frameCommand_jump( "jump", AI_JumpFrame, FRAMEARG_NONE, "the character leaves the ground, if it jumps" );
+static idFrameCommand frameCommand_enableClip( "enableClip", AI_EnableClip, FRAMEARG_NONE, "turns collision on again" );
+static idFrameCommand frameCommand_disableClip( "disableClip", AI_DisableClip, FRAMEARG_NONE, "turns collision off for the character" );
+
 FIELD_TABLE( idAI )
 	FIELD(			"team",									FIELD_INT,		"1",			"characters of other teams are enemies" )
 	FIELD_OPTIONS(	"navigation",							FIELD_DECL,		"",				"size of the character for finding its way. It walks straight to its goal without one", "navigation" )

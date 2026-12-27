@@ -215,14 +215,41 @@ A player that respawns in multiplayer keeps its variables. Its threads end, and 
 
 Variables like `AI_PAIN` and `AI_ONGROUND` tell what happens to the character. `writeScriptApi` lists them.
 
+### Frame commands
+
 Animations call functions with frame commands in the model declaration. `object_call` is for a function of the
 entity, and `call` is for one of the map or a global one:
 
 ```
-anim attack models/guard.glb:attack {
-	frame 12 object_call Swing
+anim attack {
+	file	models/guard.glb:attack
+	frame	12 object_call Swing
 }
 ```
+
+A function of an entity class can also be a frame command itself, with values that follow its name. Put
+`[frameCommand "description"]` in front of it:
+
+```
+class Guard : idAI {
+	[frameCommand "shakes the view of players who are close"]
+	void Stomp( float distance, idStr sound ) {
+		...
+	}
+}
+```
+
+```
+anim attack {
+	file	models/guard.glb:attack
+	frame	12 Stomp 200 guard_stomp
+}
+```
+
+The parameters can be `bool` (as 0 or 1), `int`, `float` and `idStr`, without `&` because the function can wait. For a
+text with spaces, put the whole value in quotes and the text in single ones: `frame "12 Say 'Who goes there?'"`. A
+function with the same name in a class that inherits from this one replaces it. `listFrameCommands` lists all commands,
+also those of scripts.
 
 ## Maps
 

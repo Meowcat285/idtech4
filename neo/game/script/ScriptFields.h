@@ -46,6 +46,9 @@ If you have questions concerning this license or the applicable additional terms
 	The variables of decl classes can also be lists, and a list of objects holds
 	blocks. A class that is only used for blocks can have fields too.
 
+	A function of an entity class with [frameCommand "description"] in front can be
+	used as a frame command in model decls, see anim/FrameCommand.h.
+
 	AngelScript doesn't know this syntax, so the descriptions are read and
 	replaced by spaces before it compiles a file. That keeps the line and column
 	of everything else. The words for multiplayer games in ScriptNetwork.h are read
@@ -72,9 +75,18 @@ typedef struct scriptField_s {
 	int						column;
 } scriptField_t;
 
+typedef struct scriptFrameCommand_s {
+	idStr					className;
+	idStr					name;
+	idStr					description;
+	idStr					fileName;
+	int						line;
+	int						column;
+} scriptFrameCommand_t;
+
 class idScriptFields {
 public:
-	void					Clear( void ) { fields.Clear(); }
+	void					Clear( void ) { fields.Clear(); frameCommands.Clear(); }
 
 							// Returns false after an error, which goes to the messages of the script engine. What
 							// is about multiplayer games goes to the network object, see ScriptNetwork.h
@@ -100,8 +112,14 @@ public:
 							// adds the types of the blocks that a class can have
 	void					GetBlockTypes( const asITypeInfo *type, idStrList &types ) const;
 
+	int						NumFrameCommands( void ) const { return frameCommands.Num(); }
+	const scriptFrameCommand_t &GetFrameCommand( int index ) const { return frameCommands[ index ]; }
+
 private:
 	idList<scriptField_t>	fields;
+	idList<scriptFrameCommand_t> frameCommands;
+
+	bool					CheckFrameCommands( asIScriptModule *module ) const;
 
 	const scriptField_t *	FindField( const asITypeInfo *type, const char *member ) const;
 	bool					SetFieldValue( asIScriptObject *instance, int property, const scriptField_t &field, const idDict &args, bool entities ) const;
