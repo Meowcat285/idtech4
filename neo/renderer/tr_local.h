@@ -229,6 +229,7 @@ public:
 	int						viewCount;				// if == tr.viewCount, the light is on the viewDef->viewLights list
 	struct viewLight_s *	viewLight;
 
+	int						treeHandle;				// in the light tree of the world, -1 = not in it
 	areaReference_t *		references;				// each area the light is present in will have a lightRef
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
@@ -285,6 +286,7 @@ public:
 	idRenderModelDecal *	decals;					// chain of decals that have been projected on this model
 	idRenderModelOverlay *	overlay;				// blood overlays on animated models
 
+	int						treeHandle;				// in the entity tree of the world, -1 = not in it
 	areaReference_t *		entityRefs;				// chain of all references
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
@@ -579,6 +581,9 @@ typedef struct {
 	int		c_entityDefCallbacks;
 	int		c_alloc, c_free;	// counts for R_StaticAllc/R_StaticFree
 	int		c_visibleViewEntities;
+	int		c_hiddenEntities, c_hiddenLights, c_hiddenSurfaces;	// skipped by the occlusion culling
+	int		c_occluderTriangles;
+	int		c_findVisibleMicroSec;
 	int		c_shadowViewEntities;
 	int		c_viewLights;
 	int		c_numViews;			// number of total views rendered
@@ -810,6 +815,9 @@ extern idCVar r_useCulling;				// 0 = none, 1 = sphere, 2 = sphere + box
 extern idCVar r_useLightCulling;		// 0 = none, 1 = box, 2 = exact clip of polyhedron faces
 extern idCVar r_useLightScissors;		// 1 = use custom scissor rectangle for each light
 extern idCVar r_useClippedLightScissors;// 0 = full screen when near clipped, 1 = exact when near clipped, 2 = exact always
+extern idCVar r_useOcclusionCulling;	// skip what is hidden behind other things
+extern idCVar r_occlusionTriangles;
+extern idCVar r_showOcclusion;
 extern idCVar r_useEntityCulling;		// 0 = none, 1 = box
 extern idCVar r_useEntityScissors;		// 1 = use custom scissor rectangle for each entity
 extern idCVar r_useInteractionCulling;	// 1 = cull interactions
@@ -1114,6 +1122,8 @@ void R_RemoveUnecessaryViewLights( void );
 
 void R_FreeDerivedData( void );
 void R_ReCreateWorldReferences( void );
+
+const int MAX_LIGHT_VERTS = 40;		// of frustumTris
 
 void R_CreateEntityRefs( idRenderEntityLocal *def );
 void R_CreateLightRefs( idRenderLightLocal *light );

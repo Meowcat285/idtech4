@@ -700,7 +700,7 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 	}
 
 	// calculate scissors for the portals through which the interaction is visible
-	if ( r_useInteractionScissors.GetInteger() > 1 ) {
+	if ( r_useInteractionScissors.GetInteger() > 1 && r_usePortals.GetBool() ) {
 		areaNumRef_t *area;
 
 		if ( frustumState == idInteraction::FRUSTUM_VALID ) {

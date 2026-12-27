@@ -6,11 +6,7 @@
 # This has to be included before any compiler flags are set, so that the engine's flags
 # don't get used for the libraries.
 
-include(FetchContent)
-
-if(POLICY CMP0135)
-	cmake_policy(SET CMP0135 NEW)
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/Downloads.cmake")
 
 # Linux distributions have most of these libraries and keep them up to date. On Windows and macOS
 # they are always built from source and become a part of the executable, so that it runs on other
@@ -21,27 +17,6 @@ else()
 	set(system_libs_default ON)
 endif()
 option(SYSTEM_LIBS "Use the system's SDL3 and OpenAL Soft if they are installed, instead of building them" ${system_libs_default})
-
-FetchContent_Declare(sdl3
-	URL https://www.libsdl.org/release/SDL3-3.4.22.tar.gz
-	URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
-)
-FetchContent_Declare(openal
-	URL https://openal-soft.org/openal-releases/openal-soft-1.25.2.tar.bz2
-	URL_HASH SHA256=1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089
-	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
-)
-# SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_angelscript()
-FetchContent_Declare(angelscript
-	URL https://www.angelcode.com/angelscript/sdk/files/angelscript_2.39.0.zip
-	URL_HASH SHA256=f029bea4e52c360c750d3a805b80f9317d177241fadbc8f93845e38355d11287
-	SOURCE_SUBDIR only-download
-)
-FetchContent_Declare(jolt
-	URL https://github.com/jrouwe/JoltPhysics/archive/v5.7.0.tar.gz
-	URL_HASH SHA256=9a0a405f2375dc4bd9f72486c56e1cbc7794c6a62e42fc48fadea45dfc93dacc
-	SOURCE_SUBDIR Build
-)
 
 # the libraries turn on many warnings, and nobody here can fix those
 function(hide_warnings)
@@ -59,6 +34,10 @@ endfunction()
 # The log level hides the hundreds of lines that they print about what they detected
 
 function(build_sdl3)
+	declare_download(sdl3
+		URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+		URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+	)
 	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 	set(SDL_SHARED OFF)
@@ -69,6 +48,11 @@ function(build_sdl3)
 endfunction()
 
 function(build_openal)
+	declare_download(openal
+		URL https://openal-soft.org/openal-releases/openal-soft-1.25.2.tar.bz2
+		URL_HASH SHA256=1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089
+		PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
+	)
 	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 	set(LIBTYPE STATIC)
@@ -94,6 +78,12 @@ endfunction()
 # C++ functions directly. With AS_MAX_PORTABILITY every call goes through a small wrapper function
 # instead, which works the same with all compilers and processors
 function(build_angelscript)
+	# SOURCE_SUBDIR doesn't exist, so this is only downloaded
+	declare_download(angelscript
+		URL https://www.angelcode.com/angelscript/sdk/files/angelscript_2.39.0.zip
+		URL_HASH SHA256=f029bea4e52c360c750d3a805b80f9317d177241fadbc8f93845e38355d11287
+		SOURCE_SUBDIR only-download
+	)
 	FetchContent_MakeAvailable(angelscript)
 	FetchContent_GetProperties(angelscript SOURCE_DIR sdk)
 	file(GLOB sources "${sdk}/angelscript/source/*.cpp")
@@ -111,6 +101,11 @@ endfunction()
 # The physics. Everything that uses its headers has to link it, because it passes on the
 # definitions and instruction sets that it was built with
 function(build_jolt)
+	declare_download(jolt
+		URL https://github.com/jrouwe/JoltPhysics/archive/v5.7.0.tar.gz
+		URL_HASH SHA256=9a0a405f2375dc4bd9f72486c56e1cbc7794c6a62e42fc48fadea45dfc93dacc
+		SOURCE_SUBDIR Build
+	)
 	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
 	# ccache can't cache them without extra settings
 	set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)

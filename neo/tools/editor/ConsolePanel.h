@@ -37,9 +37,14 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/EditorEngine.h"
 
+class QCompleter;
 class QLineEdit;
 class QPlainTextEdit;
+class QPushButton;
+class QStandardItemModel;
 class QTabBar;
+class QTreeView;
+class idCommandSearch;
 
 /*
 ===============================================================================
@@ -80,10 +85,15 @@ public:
 	void					Clear();
 							// shows all lines or only warnings or errors
 	void					SetFilter( level_t level );
+							// the engine can't run them anymore
+	void					DisableCommands();
 
 	// for the self test
 	QPlainTextEdit *		text;
 	QLineEdit *				input;
+	QPushButton *			searchButton;
+	QTreeView *				matches;			// opens above the input
+	idCommandSearch *		search;
 
 protected:
 	virtual bool			eventFilter( QObject *object, QEvent *event ) override;
@@ -102,12 +112,19 @@ private:
 	int						count[NUM_LEVELS];
 	QStringList				history;
 	int						historyIndex;
+	QCompleter *			completer;			// only for showing the matches
+	QStandardItemModel *	matchModel;
 
 	void					AddLine( const QByteArray &line );
 	void					ShowLine( const line_t &line );
 	void					ShowAll();
 	void					UpdateTabs();
 	void					Execute();
+							// fills the list of matches with what the line can become
+	void					FindMatches( const QString &line );
+	void					ShowMatches();
+	void					Complete();
+	void					SelectMatch( int step );
 };
 
 #endif /* !__CONSOLEPANEL_H__ */

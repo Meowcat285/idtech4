@@ -256,7 +256,7 @@ void idEditorWindow::CheckEngine() {
 		failed = true;
 		browser->setEnabled( false );
 		decls->setEnabled( false );
-		console->input->setEnabled( false );
+		console->DisableCommands();
 		QMessageBox::critical( this, "Editor", QString( "The engine stopped with an error. Please restart the editor.\n\n%1" )
 										.arg( QString::fromUtf8( editorEngine->GetError() ) ) );
 	}

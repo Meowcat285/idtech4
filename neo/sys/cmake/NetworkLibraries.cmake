@@ -6,19 +6,13 @@
 # It needs Protocol Buffers for its packets, and a crypto library. Linux distributions have OpenSSL.
 # Everywhere else it's libsodium, which is small and becomes a part of the executable.
 
-FetchContent_Declare(protobuf
+declare_download(protobuf
 	URL https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protobuf-cpp-3.21.12.tar.gz
 	URL_HASH SHA256=4eab9b524aa5913c6fffb20b2a8abf5ef7f95a80bc0701f3a6dbb4c607f73460
 	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchProtobuf.cmake"
 )
 
-# SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_sodium()
-FetchContent_Declare(sodium
-	URL https://github.com/jedisct1/libsodium/releases/download/1.0.20-RELEASE/libsodium-1.0.20.tar.gz
-	URL_HASH SHA256=ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19
-	SOURCE_SUBDIR only-download
-)
-FetchContent_Declare(gamenetworkingsockets
+declare_download(gamenetworkingsockets
 	URL https://github.com/ValveSoftware/GameNetworkingSockets/archive/refs/tags/v1.6.1.tar.gz
 	URL_HASH SHA256=4091ddcb5285134d5d0e97385ae4792b828e5b103c8ae2c79652dc7d177366d9
 	PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchGameNetworkingSockets.cmake"
@@ -34,6 +28,12 @@ set(NETWORK_CRYPTO ${network_crypto_default} CACHE STRING "Crypto library for th
 # Its own build needs autotools or a Visual Studio project. The processor's special instructions
 # are turned on inside of the source files, and it checks at runtime which of them it can use
 function(build_sodium)
+	# SOURCE_SUBDIR doesn't exist, so this is only downloaded
+	declare_download(sodium
+		URL https://github.com/jedisct1/libsodium/releases/download/1.0.20-RELEASE/libsodium-1.0.20.tar.gz
+		URL_HASH SHA256=ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19
+		SOURCE_SUBDIR only-download
+	)
 	FetchContent_MakeAvailable(sodium)
 	FetchContent_GetProperties(sodium SOURCE_DIR sodium_dir)
 	set(sodium_src "${sodium_dir}/src/libsodium")

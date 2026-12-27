@@ -96,6 +96,13 @@ static void R_PerformanceCounters( void ) {
 			tr.pc.c_box_cull_in, tr.pc.c_box_cull_out );
 	}
 
+	if ( r_showOcclusion.GetBool() ) {
+		common->Printf( "in view:%i models %i lights, casting shadows:%i, hidden:%i models %i lights %i surfaces, occluders:%i tris, %.2f ms\n",
+			tr.pc.c_visibleViewEntities, tr.pc.c_viewLights, tr.pc.c_shadowViewEntities,
+			tr.pc.c_hiddenEntities, tr.pc.c_hiddenLights, tr.pc.c_hiddenSurfaces,
+			tr.pc.c_occluderTriangles, tr.pc.c_findVisibleMicroSec * 0.001f );
+	}
+
 	if ( r_showAlloc.GetBool() ) {
 		common->Printf( "alloc:%i free:%i\n", tr.pc.c_alloc, tr.pc.c_free );
 	}
