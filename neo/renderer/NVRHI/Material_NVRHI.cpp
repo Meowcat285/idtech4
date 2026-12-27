@@ -44,17 +44,6 @@ static std::map<int, shaderModel_t> &	shaderModels = *new std::map<int, shaderMo
 
 /*
 ================
-RB_StartCompiler
-================
-*/
-void RB_StartCompiler( bool d3d12 ) {
-	if ( shaderCompiler.IsForD3D12() != d3d12 ) {
-		shaderCompiler.Init( d3d12 );
-	}
-}
-
-/*
-================
 RB_CreateModelShader
 ================
 */
@@ -109,17 +98,6 @@ static shaderModel_t *RB_FindModel( int index ) {
 		return NULL;
 	}
 	shaderModel_t &model = found->second;
-	if ( model.d3d12 != rb->d3d12 && model.isValid ) {
-		// it was read before r_graphicsApi changed
-		shaderModel_t other;
-		std::string error;
-		if ( shaderCompiler.ReadModel( model.name.c_str(), other, error ) && other.fields.size() == model.fields.size() ) {
-			model = other;
-		} else {
-			common->Warning( "%s", error.c_str() );
-			model.isValid = false;
-		}
-	}
 	return model.isValid ? &model : NULL;
 }
 
@@ -185,9 +163,7 @@ bool idRenderBackend::ReadMaterialModel( idMaterialModel &model ) {
 	shaderModel_t		shader;
 	std::string			error;
 	modelProgram_t		program;
-	const bool			d3d12 = rb != NULL ? rb->d3d12 : idStr::Icmp( cvarSystem->GetCVarString( "r_graphicsApi" ), "d3d12" ) == 0;
 
-	RB_StartCompiler( d3d12 );
 	bool works = shaderCompiler.ReadModel( model.name, shader, error );
 
 	// what is already used has to work before it replaces the old one

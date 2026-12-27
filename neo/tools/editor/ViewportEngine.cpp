@@ -59,7 +59,6 @@ public:
 	virtual const char *	Select( const viewportCamera_t &camera, int width, int height, float x, float y );
 	virtual void			SetLight( float red, float green, float blue, float radius );
 	virtual void			SetShadows( bool enable );
-	virtual const char *	GetApi() const { return renderBackend.GetApiName(); }
 	virtual const char *	GetRenderer() const { return glConfig.renderer_string; }
 
 private:
@@ -283,8 +282,6 @@ bool idViewportEngineLocal::Init( const viewportGraphics_t &graphics, const char
 
 	try {
 		Editor_InitSystems( basePath, savePath, "" );
-		cvarSystem->SetCVarString( "r_graphicsApi", graphics.api );
-		cvarSystem->SetCVarBool( "r_graphicsSoftware", graphics.software );
 		cvarSystem->SetCVarBool( "r_graphicsValidation", graphics.validation );
 		cvarSystem->SetCVarString( "r_clear", "0.13 0.14 0.16" );
 		renderSystem->InitGraphics();

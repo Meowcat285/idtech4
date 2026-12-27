@@ -51,8 +51,6 @@ struct graphicsWindow_t {
 };
 
 struct graphicsDeviceParms_t {
-	bool									d3d12 = false;				// otherwise Vulkan
-	bool									software = false;			// D3D12: use Microsoft's software renderer
 	bool									validation = false;
 	std::string								simulate;					// a problem to test, see idGraphicsDevice::Simulates
 	std::string								vulkanLibrary;				// empty for the system's default
@@ -154,7 +152,6 @@ protected:
 };
 
 idGraphicsDevice *							CreateGraphicsDevice_VK( const graphicsDeviceParms_t &parms, std::string &error );
-idGraphicsDevice *							CreateGraphicsDevice_DX12( const graphicsDeviceParms_t &parms, std::string &error );
 
 // Gets the messages of NVRHI, of the driver and of the validation layers, from any thread
 class idGraphicsMessages : public nvrhi::IMessageCallback {

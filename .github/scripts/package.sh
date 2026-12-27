@@ -66,10 +66,10 @@ $notes"
 fi
 # the game can't compile maps itself
 cp "$bin/mapcompiler$tool" "$pkg/"
-# the shader compiler for Vulkan and DirectX 12, on macOS it's in the app
+# the shader compiler, on macOS it's in the app
 case "$os" in
 	linux) cp "$bin"/libslang-{compiler,glslang-*}.so "$pkg/" ;;
-	windows) cp "$bin"/{slang-compiler,slang-glslang,dxcompiler,dxil}.dll "$pkg/" ;;
+	windows) cp "$bin"/{slang-compiler,slang-glslang}.dll "$pkg/" ;;
 esac
 # content of the engine, and the sample projects
 cp -R base samples "$pkg/"
@@ -77,7 +77,7 @@ cp -R base samples "$pkg/"
 cp COPYING.txt "$pkg/"
 # licenses of the libraries that are a part of the executables or next to them
 mkdir "$pkg/licenses"
-for library in sdl3 openal gamenetworkingsockets protobuf sodium jolt recast nvrhi slang dxc; do
+for library in sdl3 openal gamenetworkingsockets protobuf sodium jolt recast nvrhi slang; do
 	if [ -d "$bin/_deps/$library-src" ]; then
 		# one library calls it License.txt
 		find "$bin/_deps/$library-src" -maxdepth 1 -type f \( -iname LICENSE -o -iname LICENSE.txt -o -iname LICENSE-LLVM.txt \

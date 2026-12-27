@@ -43,19 +43,19 @@ struct exposure_t {
 };
 
 [[vk::binding( 256 )]]
-cbuffer post_t : register( b0 ) {
+cbuffer post_t {
 	float4						postParms;		// how fast the exposure changes, unused
 	uint4						postSize;		// width, height
 };
 
 [[vk::binding( 0 )]]
-Texture2D<float4>				hdrTexture : register( t0 );
+Texture2D<float4>				hdrTexture;
 [[vk::binding( 1 )]]
-StructuredBuffer<exposure_t>	exposureResult : register( t1 );
+StructuredBuffer<exposure_t>	exposureResult;
 [[vk::binding( 384 )]]
-RWStructuredBuffer<uint>		histogram : register( u0 );
+RWStructuredBuffer<uint>		histogram;
 [[vk::binding( 385 )]]
-RWStructuredBuffer<exposure_t>	exposure : register( u1 );
+RWStructuredBuffer<exposure_t>	exposure;
 
 [shader( "compute" )]
 [numthreads( 8, 8, 1 )]
