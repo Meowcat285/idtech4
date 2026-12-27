@@ -3654,7 +3654,7 @@ void idGameLocal::RadiusPush( const idVec3 &origin, const float radius, const fl
 	idClipModel *clipModelList[ MAX_GENTITIES ];
 	idVec3 dir;
 	idBounds bounds;
-	modelTrace_t result;
+	trace_t result;
 	idEntity *ent;
 	float scale;
 
@@ -3699,7 +3699,9 @@ void idGameLocal::RadiusPush( const idVec3 &origin, const float radius, const fl
 			continue;
 		}
 
-		if ( gameRenderWorld->FastWorldTrace( result, origin, clipModel->GetOrigin() ) ) {
+		// not through walls
+		collisionModelManager->Translation( &result, origin, clipModel->GetOrigin(), NULL, mat3_identity, CONTENTS_SOLID, 0, vec3_origin, mat3_identity );
+		if ( result.fraction < 1.0f ) {
 			continue;
 		}
 

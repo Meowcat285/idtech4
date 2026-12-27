@@ -39,46 +39,6 @@ class idRenderLightLocal;
 // assume any lightDef or entityDef index above this is an internal error
 const int LUDICROUS_INDEX	= 10000;
 
-typedef struct portal_s {
-	int						intoArea;		// area this portal leads to
-	idWinding *				w;				// winding points have counter clockwise ordering seen this area
-	idPlane					plane;			// view must be on the positive side of the plane to cross
-	struct portal_s *		next;			// next portal of the area
-	struct doublePortal_s *	doublePortal;
-} portal_t;
-
-
-typedef struct doublePortal_s {
-	struct portal_s	*		portals[2];
-	bool					blocked;		// by a door that is shut
-
-	// A portal will be considered closed if it is past the
-	// fog-out point in a fog volume.  We only support a single
-	// fog volume over each portal.
-	idRenderLightLocal *		fogLight;
-	struct doublePortal_s *	nextFoggedPortal;
-} doublePortal_t;
-
-
-typedef struct portalArea_s {
-	int				areaNum;
-	int				viewCount;		// set by R_FindViewLightsAndEntities
-	portal_t *		portals;		// never changes after load
-	areaReference_t	entityRefs;		// head/tail of doubly linked list, may change
-	areaReference_t	lightRefs;		// head/tail of doubly linked list, may change
-} portalArea_t;
-
-
-static const int	CHILDREN_HAVE_MULTIPLE_AREAS = -2;
-static const int	AREANUM_SOLID = -1;
-typedef struct {
-	idPlane			plane;
-	int				children[2];		// negative numbers are (-1 - areaNumber), 0 = solid
-	int				commonChildrenArea;	// if all children are either solid or a single area,
-										// this is the area number, else CHILDREN_HAVE_MULTIPLE_AREAS
-} areaNode_t;
-
-
 class idMapFile;
 
 class idRenderWorldLocal : public idRenderWorld {
@@ -102,8 +62,6 @@ public:
 
 	virtual	void			SetEnvironment( const idDeclEnvironment *environment );
 
-	virtual bool			CheckAreaForPortalSky( int areaNum );
-
 	virtual	void			GenerateAllInteractions();
 	virtual void			RegenerateWorld();
 
@@ -119,13 +77,9 @@ public:
 	virtual void			SetDoorwayState( int doorway, int blockingBits );
 	virtual void			DebugRoom( int room, const idVec4 &color );
 
-	int						PointInArea( const idVec3 &point ) const;
-	int						BoundsInAreas( const idBounds &bounds, int *areas, int maxAreas ) const;
-
 	virtual	guiPoint_t		GuiTrace( qhandle_t entityHandle, const idVec3 start, const idVec3 end ) const;
 	virtual bool			ModelTrace( modelTrace_t &trace, qhandle_t entityHandle, const idVec3 &start, const idVec3 &end, const float radius ) const;
 	virtual bool			Trace( modelTrace_t &trace, const idVec3 &start, const idVec3 &end, const float radius, bool skipDynamic = true ) const;
-	virtual bool			FastWorldTrace( modelTrace_t &trace, const idVec3 &start, const idVec3 &end ) const;
 
 	virtual void			DebugClearLines( int time );
 	virtual void			DebugLine( const idVec4 &color, const idVec3 &start, const idVec3 &end, const int lifetime = 0, const bool depthTest = false );
@@ -147,22 +101,10 @@ public:
 
 	//-----------------------
 
-	idStr					mapName;				// ie: maps/tim_dm2.proc, written to demoFile
-	ID_TIME_T					mapTimeStamp;			// for fast reloads of the same level
-	unsigned int			mapGeometry;			// checksums of the level that is loaded
-	unsigned int			mapLights;
+	idStr					mapName;				// ie: maps/tim_dm2, written to demoFile
+	unsigned int			mapGeometry;			// checksum of its geometry, for fast reloads of the same level
 
-	areaNode_t *			areaNodes;
-	int						numAreaNodes;
-
-	portalArea_t *			portalAreas;
-	int						numPortalAreas;
 	idRoomMap				rooms;
-
-	idScreenRect *			areaScreenRect;
-
-	doublePortal_t *		doublePortals;
-	int						numInterAreaPortals;
 
 	idList<idRenderModel *>	localModels;
 
@@ -175,9 +117,7 @@ public:
 	idBoundsTree			entityTree;
 	idBoundsTree			lightTree;
 
-	idBlockAlloc<areaReference_t, 1024> areaReferenceAllocator;
 	idBlockAlloc<idInteraction, 256>	interactionAllocator;
-	idBlockAlloc<areaNumRef_t, 1024>	areaNumRefAllocator;
 
 	// all light / entity interactions are referenced here for fast lookup without
 	// having to crawl the doubly linked lists.  EnntityDefs are sequential for better
@@ -194,22 +134,11 @@ public:
 	//-----------------------
 	// RenderWorld_load.cpp
 
-	idRenderModel *			ParseModel( idLexer *src );
-	idRenderModel *			ParseShadowModel( idLexer *src, unsigned int &lightChecksum );
-	void					SetupAreaRefs();
-	void					ParseInterAreaPortals( idLexer *src );
-	void					ParseNodes( idLexer *src );
-	int						CommonChildrenArea_r( areaNode_t *node );
 	void					FreeWorld();
-	void					ClearWorld();
 	void					FreeDefs();
 	void					TouchWorldModels( void );
-	bool					LoadProc( idLexer *src, const idMapFile *mapFile );
 
-	// RenderWorld_level.cpp
-	void					BuildFromLevel( const idMapFile &mapFile );
 	void					AddWorldModelEntities();
-	void					ClearPortalStates();
 	virtual	bool			InitFromMap( const char *mapName );
 
 	//--------------------------
@@ -220,31 +149,18 @@ public:
 	void					ShowProbes();
 
 	//--------------------------
-	// RenderWorld_portals.cpp
+	// RenderWorld_level.cpp
 
-	idScreenRect			ScreenRectFromWinding( const idWinding *w, viewEntity_t *space );
-	bool					PortalIsFoggedOut( const portal_t *p );
-	void					FloodViewThroughArea_r( const idVec3 origin, int areaNum, const struct portalStack_s *ps );
-	void					FlowViewThroughPortals( const idVec3 origin, int numPlanes, const idPlane *planes );
-	void					FloodLightThroughArea_r( idRenderLightLocal *light, int areaNum, const struct portalStack_s *ps );
-	void					FlowLightThroughPortals( idRenderLightLocal *light );
-	areaNumRef_t *			FloodFrustumAreas_r( const idFrustum &frustum, const int areaNum, const idBounds &bounds, areaNumRef_t *areas );
-	areaNumRef_t *			FloodFrustumAreas( const idFrustum &frustum, areaNumRef_t *areas );
-	bool					CullEntityByPortals( const idRenderEntityLocal *entity, const struct portalStack_s *ps );
-	void					AddViewEntity( idRenderEntityLocal *entity, const struct portalStack_s *ps );
-	void					AddViewLight( idRenderLightLocal *light, const struct portalStack_s *ps );
-	void					FindViewInTrees( int numPlanes, const idPlane *planes );
-	void					AddAreaEntityRefs( int areaNum, const struct portalStack_s *ps );
-	bool					CullLightByPortals( const idRenderLightLocal *light, const struct portalStack_s *ps );
-	void					AddAreaLightRefs( int areaNum, const struct portalStack_s *ps );
-	void					AddAreaRefs( int areaNum, const struct portalStack_s *ps );
-	void					BuildConnectedAreas_r( int areaNum );
-	void					BuildConnectedAreas( void );
+	static unsigned int		GeometryChecksum( const idMapFile &mapFile );
+	void					BuildFromLevel( const idMapFile &mapFile );
+	void					AddLocalModel( idRenderModel *model );
+
+	//--------------------------
+	// RenderWorld_view.cpp
+
+	void					AddViewEntity( idRenderEntityLocal *entity );
+	void					AddViewLight( idRenderLightLocal *light );
 	void					FindViewLightsAndEntities( void );
-
-	qhandle_t				FindPortal( const idBounds &b ) const;
-	idScreenRect &			GetAreaScreenRect( int areaNum ) const { return areaScreenRect[areaNum]; }
-	void					ShowPortals();
 
 	//--------------------------
 	// RenderWorld_demo.cpp
@@ -269,21 +185,9 @@ public:
 
 	void					ResizeInteractionTable();
 
-	void					AddWorldModelRefs( idRenderEntityLocal *def, int areaNum );
-	void					AddEntityRefToArea( idRenderEntityLocal *def, portalArea_t *area );
-	void					AddLightRefToArea( idRenderLightLocal *light, portalArea_t *area );
-
-	void					RecurseProcBSP_r( modelTrace_t *results, int parentNodeNum, int nodeNum, float p1f, float p2f, const idVec3 &p1, const idVec3 &p2 ) const;
-
-	void					BoundsInAreas_r( int nodeNum, const idBounds &bounds, int *areas, int *numAreas, int maxAreas ) const;
-
 	float					DrawTextLength( const char *text, float scale, int len = 0 );
 
 	void					FreeInteractions();
-
-	void					PushVolumeIntoTree_r( idRenderEntityLocal *def, idRenderLightLocal *light, const idSphere *sphere, int numPoints, const idVec3 (*points), int nodeNum );
-
-	void					PushVolumeIntoTree( idRenderEntityLocal *def, idRenderLightLocal *light, int numPoints, const idVec3 (*points) );
 
 	//-------------------------------
 	// tr_light.c

@@ -48,10 +48,8 @@ idRenderEntityLocal::idRenderEntityLocal() {
 	decals					= NULL;
 	overlay					= NULL;
 	treeHandle				= -1;
-	entityRefs				= NULL;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
-	needsPortalSky			= false;
 }
 
 void idRenderEntityLocal::FreeRenderEntity() {
@@ -85,10 +83,8 @@ idRenderLightLocal::idRenderLightLocal() {
 	memset( frustum, 0, sizeof( frustum ) );
 	memset( frustumWindings, 0, sizeof( frustumWindings ) );
 
-	lightHasMoved			= false;
 	world					= NULL;
 	index					= 0;
-	areaNum					= 0;
 	lastModifiedFrameNum	= 0;
 	archived				= false;
 	lightShader				= NULL;
@@ -99,8 +95,6 @@ idRenderLightLocal::idRenderLightLocal() {
 	viewCount				= 0;
 	viewLight				= NULL;
 	treeHandle				= -1;
-	references				= NULL;
-	foggedPortals			= NULL;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
 }

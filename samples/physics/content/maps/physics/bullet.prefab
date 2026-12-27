@@ -1,22 +1,42 @@
 prefab bullet {
 	version	1
-	brush {
-		id	be4e69958d372415
-		side	1 0 0 -242 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 240 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	a6614a7aac24163d
+		origin	240 -100 0
+		material	1 textures/dev/dark
+		vertex	1 2 200 128
+		vertex	2 2 200 0
+		vertex	3 2 0 128
+		vertex	4 2 0 0
+		vertex	5 0 200 128
+		vertex	6 0 200 0
+		vertex	7 0 0 128
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	b77ea51e8c8bd285
-		side	1 0 0 232 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -240 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -100 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	e491dc1f45a8345a
+		origin	-240 -100 0
+		material	1 textures/dev/dark
+		vertex	1 8 200 128
+		vertex	2 8 200 0
+		vertex	3 8 0 128
+		vertex	4 8 0 0
+		vertex	5 0 200 128
+		vertex	6 0 200 0
+		vertex	7 0 0 128
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.875 8 6 2 4
 	}
 	entity bullet {
 		id	f0c1e0dfd0aa48b1
@@ -26,14 +46,24 @@ prefab bullet {
 		nodrop	1
 		init_velocity	4000 0 0
 		mass	2
-		brush {
-			id	b891cccfded3d67b
-			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 1 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 -1 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-			side	0 0 -1 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		mesh {
+			id	ff7f2da496e409ad
+			origin	-4 -4 -4
+			material	1 textures/dev/orange
+			vertex	1 8 8 8
+			vertex	2 8 8 0
+			vertex	3 8 0 8
+			vertex	4 8 0 0
+			vertex	5 0 8 8
+			vertex	6 0 8 0
+			vertex	7 0 0 8
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.96875 0 0 -0.0078125 0.53125 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.03125 0 0 -0.0078125 0.53125 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0.53125 2 6 5 1
+			face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0.53125 8 4 3 7
+			face	5 1 0 0.0078125 0 0.96875 0.0078125 0 0 0.71875 3 1 5 7
+			face	6 1 0 0.0078125 0 0.96875 -0.0078125 0 0 0.28125 8 6 2 4
 		}
 	}
 }

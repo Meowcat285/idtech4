@@ -48,9 +48,6 @@ class idRenderModel;
 ===============================================================================
 */
 
-#define PROC_FILE_EXT				"proc"
-#define	PROC_FILE_ID				"mapProcFile004"
-
 // shader parms
 const int MAX_GLOBAL_SHADER_PARMS	= 12;
 
@@ -199,11 +196,6 @@ typedef struct renderLight_s {
 	idVec3					start;
 	idVec3					end;
 
-	// Dmap will generate an optimized shadow volume named _prelight_<lightName>
-	// for the light against all the _area* models in the map.  The renderer will
-	// ignore this value if the light has been moved after initial creation
-	idRenderModel *			prelightModel;
-
 	// muzzle flash lights will not cast shadows from player and weapon world models
 	int						lightId;
 
@@ -304,9 +296,6 @@ public:
 	// If this isn't called, they will all be dynamically generated
 	virtual	void			GenerateAllInteractions() = 0;
 
-	// returns true if this area model needs portal sky to draw
-	virtual bool			CheckAreaForPortalSky( int areaNum ) = 0;
-
 	//-------------- Decals and Overlays  -----------------
 
 	// Creates decals on all world surfaces that the winding projects onto.
@@ -360,9 +349,6 @@ public:
 
 	// Traces vs the whole rendered world. FIXME: we need some kind of material flags.
 	virtual bool			Trace( modelTrace_t &trace, const idVec3 &start, const idVec3 &end, const float radius, bool skipDynamic = true ) const = 0;
-
-	// Traces vs the world model bsp tree.
-	virtual bool			FastWorldTrace( modelTrace_t &trace, const idVec3 &start, const idVec3 &end ) const = 0;
 
 	//-------------- Demo Control  -----------------
 

@@ -120,7 +120,6 @@ void idMaterial::CommonInit() {
 	suppressInSubview = false;
 	hasConditions = false;
 	refCount = 0;
-	portalSky = false;
 
 	decalInfo.stayTime = 10000;
 	decalInfo.fadeTime = 4000;
@@ -260,7 +259,6 @@ static const infoParm_t	infoParms[] = {
 													// clipped to the world,
 													// because they represent discrete objects like gui shaders
 													// mirrors, or autosprites
-	{"noFragment",	0,	SURF_NOFRAGMENT,	0 },
 
 	{"slick",		0,	SURF_SLICK,		0 },
 	{"collision",	0,	SURF_COLLISION,	0 },
@@ -1680,18 +1678,9 @@ void idMaterial::ParseMaterial( idLexer &src ) {
 			suppressInSubview = true;
 			continue;
 		}
-		else if ( !token.Icmp( "portalSky" ) ) {
-			portalSky = true;
-			continue;
-		}
 		// noSelfShadow
 		else if ( !token.Icmp( "noSelfShadow" ) ) {
 			SetMaterialFlag( MF_NOSELFSHADOW );
-			continue;
-		}
-		// noPortalFog
-		else if ( !token.Icmp( "noPortalFog" ) ) {
-			SetMaterialFlag( MF_NOPORTALFOG );
 			continue;
 		}
 		// forceShadows allows nodraw surfaces to cast shadows

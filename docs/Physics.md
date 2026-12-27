@@ -20,7 +20,7 @@ prints where everything ended up to the console.
 `idMoveable` entities are falling objects. Their shape is made of convex pieces, so a table can have legs with space
 between them. The [test level](../samples/physics/README.md) has two tables and an arch.
 
-- **Brushes, meshes and volumes:** each brush, convex mesh or volume of the entity is a piece.
+- **Meshes and volumes:** each convex mesh or volume of the entity is a piece.
 - **Models:** each closed convex part of the model is a piece. If some of its materials have the surface flag `collision`,
   only those parts count. The key `clipmodel` can name another model for the shape.
 

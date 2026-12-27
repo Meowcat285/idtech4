@@ -67,12 +67,15 @@ typedef struct exportJob_s {
 	exportType_t						type;
 	QList<QPair<QString, QString>>		files;			// from, to. The second one is relative to target
 	QList<QPair<QString, QByteArray>>	texts;			// path relative to target, contents
+	QString								content;		// of the project
+	QString								contentTarget;	// relative to target
+	QString								compiler;		// builds the levels, empty if there is none
+	QStringList							levels;			// names in maps/, without extension
 	QStringList							binaries;		// programs and libraries, relative to target
 	QString								bundleName;		// only used on macOS
 	QString								bundleIdentifier;
 	QString								engineProgram;	// compiles the shaders
 	QString								projectFile;
-	QString								content;		// where the content goes, relative to target
 	QStringList							warnings;		// what the user should know, but doesn't stop the export
 } exportJob_t;
 
@@ -82,7 +85,7 @@ QString						ExportFolder( const QString &projectName, const QString &location, 
 bool						IsOldExport( const QString &folder );
 							// Finds out what has to be done, without writing anything. Returns false and the reason if it's not possible
 bool						PrepareExport( const QString &projectFile, const QString &engineProgram, const QString &location, exportType_t type, exportJob_t &job, QString &error );
-							// Does it, can run in another thread. An older export is replaced when the new one is complete.
+							// Builds the levels and does it, can run in another thread. An older export is replaced when the new one is complete.
 							// If it's canceled it returns false without an error. It can add warnings
 bool						RunExport( exportJob_t &job, std::atomic<int> &filesDone, std::atomic<bool> &cancel, QString &error );
 

@@ -39,11 +39,17 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-// map processing (also see SuperOptimizeOccluders in tr_local.h)
-// The game doesn't have the compilers for .proc and .cm files and for navigation. They are in the
-// editor and in mapcompiler, the program for the command line.
-bool Dmap( const idCmdArgs &args );
-void Dmap_f( const idCmdArgs &args );
+typedef struct levelCompileOptions_s {
+	bool					collision;
+	bool					navigation;
+	bool					force;				// also make files again that are up to date
+} levelCompileOptions_t;
+
+// Makes the files for collision and AI navigation of a level. The game doesn't have this, only the
+// editor and mapcompiler, the program for the command line.
+// Returns false if one of them couldn't be made
+bool CompileLevel( const char *name, const levelCompileOptions_t &options );
+void CompileLevel_f( const idCmdArgs &args );
 
 // bump map generation
 void RenderBump_f( const idCmdArgs &args );

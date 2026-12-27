@@ -1105,7 +1105,7 @@ void R_RenderView( viewDef_t *parms ) {
 	// portal-to-screen scissor box calculations
 	R_SetupProjection( tr.viewDef );
 
-	// identify all the visible portalAreas, and the entityDefs and
+	// identify all the visible entityDefs and
 	// lightDefs that are in them and pass culling.
 	static_cast<idRenderWorldLocal *>(parms->renderWorld)->FindViewLightsAndEntities();
 

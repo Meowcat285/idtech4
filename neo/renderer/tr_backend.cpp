@@ -47,7 +47,7 @@ that might leave unrendered portions of the screen. Returns false if it doesn't 
 =============
 */
 bool RB_GetClearColor( idVec3 &color ) {
-	if ( !r_clear.GetFloat() && idStr::Length( r_clear.GetString() ) == 1 && !r_lockSurfaces.GetBool() && !r_singleArea.GetBool() && !r_showOverDraw.GetBool() ) {
+	if ( !r_clear.GetFloat() && idStr::Length( r_clear.GetString() ) == 1 && !r_lockSurfaces.GetBool() && !r_showOverDraw.GetBool() ) {
 		return false;
 	}
 	if ( sscanf( r_clear.GetString(), "%f %f %f", &color[0], &color[1], &color[2] ) == 3 ) {
