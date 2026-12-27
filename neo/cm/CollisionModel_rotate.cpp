@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 
 #include "cm/CollisionModel_local.h"
+#include "cm/CollisionModel_jolt.h"
 
 /*
 ===============================================================================
@@ -1618,6 +1619,12 @@ void idCollisionModelManagerLocal::Rotation( trace_t *results, const idVec3 &sta
 
 	assert( ((byte *)&start) < ((byte *)results) || ((byte *)&start) > (((byte *)results) + sizeof( trace_t )) );
 	assert( ((byte *)&trmAxis) < ((byte *)results) || ((byte *)&trmAxis) > (((byte *)results) + sizeof( trace_t )) );
+
+	joltTarget_t joltTarget;
+	if ( SetupJoltTarget( model, modelOrigin, modelAxis, joltTarget ) ) {
+		Jolt_Rotation( results, start, rotation, trm, trmAxis, contentMask, joltTarget );
+		return;
+	}
 
 	memset( results, 0, sizeof( *results ) );
 

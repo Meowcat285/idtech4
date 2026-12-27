@@ -30,6 +30,7 @@ tools for _Doom Eternal_.
 | --- | --- |
 | Projects without _Doom 3_ data | works, see [docs/Projects.md](./docs/Projects.md) |
 | Models, animations and cameras from glTF files | works, see [docs/Models.md](./docs/Models.md) |
+| Collisions and moving objects with [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | works, see [docs/Physics.md](./docs/Physics.md). Players and ragdolls still move with the original code |
 | Building with one command | works, see [Compiling](#compiling) |
 | Project launcher | works: creates projects, opens them in the editor, plays and exports them, see [its README](./neo/tools/launcher/README.md) |
 | AngelScript for entities, players, AI, map rules, cvars and console commands, with hot reload | works, see [docs/Scripting.md](./docs/Scripting.md) |
@@ -52,8 +53,9 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
+- [docs/Physics.md](./docs/Physics.md) describes physics and objects that can be moved
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
-- [samples/relay](./samples/relay) is a small sample project
+- [samples/relay](./samples/relay) is a small sample project, [samples/physics](./samples/physics) shows and tests physics
 - `./build.py launcher` starts the [project launcher](./neo/tools/launcher/README.md), which creates and opens projects
 
 | Folder | |
@@ -129,8 +131,9 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
   installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
-- NVRHI and Slang are for the new renderer with Vulkan and DirectX 12, which is in development, see
-  [`r_graphicsApi`](Configuration.md#window-and-rendering). They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine without them.
+- Jolt Physics is always built from source and becomes part of the program.
+- NVRHI and Slang are for the renderer with Vulkan and DirectX 12, see [`r_graphicsApi`](Configuration.md#window-and-rendering).
+  They are always downloaded. `-D NEW_RENDERER=OFF` builds the engine with only the old OpenGL renderer.
 - libbacktrace is optional. With it, the engine prints more useful backtraces if it crashes on Linux or macOS.
 
 ## Network play
@@ -165,6 +168,8 @@ The variable frame rate is modeled on the one in _Doom 3 BFG Edition_. Many of t
 changes for it were found by the work on high frame rates in dhewm3 and [The Dark Mod](https://www.thedarkmod.com).
 
 Connections between players use [GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets) by Valve.
+
+Collisions and moving objects use [Jolt Physics](https://github.com/jrouwe/JoltPhysics) by Jorrit Rouwe.
 
 None of them are involved in this project.
 
@@ -211,6 +216,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+## Jolt Physics
+
+Downloaded when building the engine
+
+Copyright 2021 Jorrit Rouwe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## AngelScript
 
 Downloaded when building the engine
@@ -241,6 +261,38 @@ http://www.angelcode.com/angelscript/
 
 Andreas Jonsson
 andreas@angelcode.com
+
+## GameNetworkingSockets
+
+neo/libs/gamenetworkingsockets/*
+
+Copyright (c) 2018, Valve Corporation
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation and/or
+other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Dear ImGui
 

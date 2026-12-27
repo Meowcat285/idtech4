@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""
+Makes the map of the physics test. The result is checked in, so this is only needed to change it:
+
+	python3 samples/physics/source/make_map.py
+
+Compile the map again afterwards, see the README of the sample.
+"""
+
+import math
+import os
+
+MAP = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content", "maps", "physics.map" )
+
+FLOOR	= "textures/dev/gray"
+WALL	= "textures/dev/dark"
+CRATE	= "textures/dev/orange"
+MARK	= "textures/dev/green"
+NODRAW	= "textures/common/nodraw"
+
+
+class Entity:
+	def __init__( self, classname, name=None, origin=None, **keys ):
+		self.keys = { "classname": classname }
+		if name:
+			self.keys[ "name" ] = name
+		self.origin = origin or ( 0, 0, 0 )
+		if origin:
+			self.keys[ "origin" ] = "%g %g %g" % tuple( origin )
+		self.keys.update( { key: str( value ) for key, value in keys.items() } )
+		self.brushes = []
+
+	def Brush( self, planes ):
+		"""planes are ( normal, distance from the world's origin, material )"""
+		lines = []
+		for normal, dist, material in planes:
+			dist -= sum( n * o for n, o in zip( normal, self.origin ) )
+			lines.append( "( %.7g %.7g %.7g %.7g ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) \"%s\" 0 0 0" % ( *normal, -dist, material ) )
+		self.brushes.append( lines )
+
+	def Box( self, mins, maxs, material, **faces ):
+		planes = []
+		for axis, sign, name in ( ( 0, 1, "east" ), ( 0, -1, "west" ), ( 1, 1, "north" ), ( 1, -1, "south" ), ( 2, 1, "top" ), ( 2, -1, "bottom" ) ):
+			assert mins[ axis ] < maxs[ axis ]
+			normal = [ 0, 0, 0 ]
+			normal[ axis ] = sign
+			planes.append( ( normal, maxs[ axis ] if sign > 0 else -mins[ axis ], faces.get( name, material ) ) )
+		self.Brush( planes )
+
+	def Cylinder( self, center, radius, height, sides, material ):
+		planes = [ ( ( 0, 0, 1 ), center[ 2 ] + height / 2, material ), ( ( 0, 0, -1 ), height / 2 - center[ 2 ], material ) ]
+		for i in range( sides ):
+			angle = 2 * math.pi * i / sides
+			normal = ( math.cos( angle ), math.sin( angle ), 0 )
+			planes.append( ( normal, radius + normal[ 0 ] * center[ 0 ] + normal[ 1 ] * center[ 1 ], material ) )
+		self.Brush( planes )
+
+	def Write( self, f ):
+		f.write( "{\n" )
+		for key, value in self.keys.items():
+			f.write( "\"%s\" \"%s\"\n" % ( key, value ) )
+		for i, lines in enumerate( self.brushes ):
+			f.write( "// primitive %d\n{\n brushDef3\n {\n" % i )
+			for line in lines:
+				f.write( "  %s\n" % line )
+			f.write( " }\n}\n" )
+		f.write( "}\n" )
+
+
+entities = []
+
+
+def Crate( name, center, size, **keys ):
+	crate = Entity( "moveable", name, center, model=name, **keys )
+	crate.Box( [ c - s / 2 for c, s in zip( center, size ) ], [ c + s / 2 for c, s in zip( center, size ) ], CRATE )
+	entities.append( crate )
+
+
+def MakeMap():
+	world = Entity( "worldspawn", spawnclass="PhysicsMap" )
+	entities.append( world )
+
+	x0, y0, z0, x1, y1, z1, t = -768, -512, 0, 768, 512, 384, 16
+	world.Box( ( x0 - t, y0 - t, z0 - t ), ( x1 + t, y1 + t, z0 ), NODRAW, top=FLOOR )
+	world.Box( ( x0 - t, y0 - t, z1 ), ( x1 + t, y1 + t, z1 + t ), NODRAW, bottom=WALL )
+	world.Box( ( x0 - t, y0, z0 ), ( x0, y1, z1 ), NODRAW, east=WALL )
+	world.Box( ( x1, y0, z0 ), ( x1 + t, y1, z1 ), NODRAW, west=WALL )
+	world.Box( ( x0 - t, y1, z0 ), ( x1 + t, y1 + t, z1 ), NODRAW, south=WALL )
+	world.Box( ( x0 - t, y0 - t, z0 ), ( x1 + t, y0, z1 ), NODRAW, north=WALL )
+
+	entities.append( Entity( "info_player_start", "start", ( 0, -440, 8 ), angle=90 ) )
+	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ) ) ):
+		entities.append( Entity( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.42 0.45 0.5" ) )
+	entities.append( Entity( "light", "ambient", ( 0, 0, 192 ), light_radius="1000 800 500", _color="0.12 0.12 0.14", texture="lights/ambient" ) )
+
+	# crates with different friction on a ramp, which rises by 1 for 2 units to the north
+	length = math.sqrt( 5 )
+	world.Brush( (
+		( ( -1, 0, 0 ), 736, WALL ), ( ( 1, 0, 0 ), -480, WALL ), ( ( 0, 1, 0 ), 496, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
+		( ( 0, -1 / length, 2 / length ), -112 / length, FLOOR ) ) )
+	for i, friction in enumerate( ( 0.1, 0.4, 0.9 ) ):
+		x = -688 + i * 80
+		Crate( "ramp_%d" % i, ( x, 400, 180 ), ( 32, 32, 32 ), friction=friction, bouncyness=0, nodrop=1 )
+
+	# a tower that has to stay
+	for i in range( 8 ):
+		Crate( "tower_%d" % i, ( -340, 300, 16.25 + i * 32.25 ), ( 32, 32, 32 ), bouncyness=0, nodrop=1 )
+
+	# a wall of crates and something heavy that flies into it
+	for row in range( 5 ):
+		for column in range( 6 - row % 2 ):
+			Crate( "wall_%d_%d" % ( row, column ), ( -80 + column * 32.5 + row % 2 * 16, 300, 16.25 + row * 32.25 ), ( 32, 32, 32 ), bouncyness=0.1, nodrop=1 )
+	ball = Entity( "moveable", "ball", ( 0, -60, 60 ), model="ball", mass=200, init_velocity="0 700 120", nodrop=1 )
+	ball.Cylinder( ( 0, -60, 60 ), 24, 48, 10, MARK )
+	entities.append( ball )
+
+	# falls onto the floor and bounces
+	for i, bouncyness in enumerate( ( 0, 0.5, 0.9 ) ):
+		Crate( "bounce_%d" % i, ( 200 + i * 60, 400, 250 ), ( 24, 24, 24 ), bouncyness=bouncyness, nodrop=1 )
+
+	# dominoes
+	for i in range( 10 ):
+		keys = { "init_velocity": "60 0 0" } if i == 0 else {}
+		Crate( "domino_%d" % i, ( 220 + i * 40, 180, 32.25 ), ( 8, 32, 64 ), bouncyness=0, nodrop=1, **keys )
+
+	# too fast for a thin wall?
+	world.Box( ( 700, -100, 0 ), ( 702, 100, 128 ), WALL )
+	# keeps it away from the lift when it bounces back
+	world.Box( ( 220, -100, 0 ), ( 228, 100, 128 ), WALL )
+	Crate( "bullet", ( 300, 0, 64 ), ( 8, 8, 8 ), init_velocity="4000 0 0", nodrop=1, mass=2 )
+
+	# carried by a lift
+	lift = Entity( "func_mover", "lift", ( -600, -100, 4 ), model="lift" )
+	lift.Box( ( -664, -164, 0 ), ( -536, -36, 8 ), MARK )
+	entities.append( lift )
+	Crate( "lift_0", ( -620, -100, 24.25 ), ( 32, 32, 32 ), bouncyness=0, nodrop=1 )
+	Crate( "lift_1", ( -570, -100, 24.25 ), ( 32, 32, 32 ), bouncyness=0, nodrop=1 )
+
+	# to play with
+	for i in range( 4 ):
+		barrel = Entity( "moveable", "barrel_%d" % i, ( 80 + i * 50, -300, 24.25 ), model="barrel_%d" % i, nodrop=1, mass=30 )
+		barrel.Cylinder( ( 80 + i * 50, -300, 24.25 ), 14, 48, 10, CRATE )
+		entities.append( barrel )
+	for i in range( 4 ):
+		Crate( "crate_%d" % i, ( -200 + i * 50, -300, 12.25 + i * 4 ), ( 24 + i * 8, 24 + i * 8, 24 + i * 8 ), nodrop=1, mass=10 + i * 20 )
+
+	with open( MAP, "w" ) as f:
+		f.write( "Version 2\n" )
+		for i, entity in enumerate( entities ):
+			f.write( "// entity %d\n" % i )
+			entity.Write( f )
+
+
+MakeMap()

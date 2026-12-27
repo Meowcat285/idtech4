@@ -1,0 +1,5 @@
+
+entityDef player {
+	"inherit"					"player_base"
+	"hud"						"guis/hud.gui"
+}

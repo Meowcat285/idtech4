@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/math/Ode.h"
 
 #include "physics/Physics_Base.h"
+#include "physics/RigidBodySimulation.h"
 
 /*
 ===================================================================================
@@ -40,6 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	Employs an impulse based dynamic simulation which is not very accurate but
 	relatively fast and still reliable due to the continuous collision detection.
+
+	With SetSimulated, the body is moved by Jolt instead, see RigidBodySimulation.h.
 
 ===================================================================================
 */
@@ -67,7 +70,21 @@ typedef struct rigidBodyPState_s {
 	rigidBodyIState_t		i;							// state used for integration
 } rigidBodyPState_t;
 
+// what idRigidBodySimulation knows about a body
+typedef struct rigidBodySim_s {
+	int						handle;						// in the physics world, -1 if it isn't there
+	bool					failed;						// true if the shape can't be simulated
+	bool					awake;
+	bool					moved;						// true if there is something new for Evaluate
+	bool					checked;
+	rigidBodyIState_t		last;						// what the simulation has, for finding changes made by the game
+	physicsBody_t			parms;
+	idList<physicsCollision_t> collisions;				// since the last Evaluate
+} rigidBodySim_t;
+
 class idPhysics_RigidBody : public idPhysics_Base {
+
+	friend class idRigidBodySimulation;
 
 public:
 
@@ -82,6 +99,10 @@ public:
 							// initialisation
 	void					SetFriction( const float linear, const float angular, const float contact );
 	void					SetBouncyness( const float b );
+							// Let Jolt move the body together with others, so that they can push and carry each other.
+							// Contact friction is then a coefficient between 0 (ice) and 1 (rubber), instead of the part
+							// of the speed that is lost in 1/60 s
+	void					SetSimulated( bool simulate );
 							// same as above but drop to the floor first
 	void					DropToFloor( void );
 							// no contact determination and contact friction
@@ -181,6 +202,9 @@ private:
 	bool					noImpact;					// if true do not activate when another object collides
 	bool					noContact;					// if true do not determine contacts and no contact friction
 
+	bool					simulated;					// see SetSimulated
+	rigidBodySim_t			sim;
+
 	// master
 	bool					hasMaster;
 	bool					isOrientated;
@@ -192,6 +216,8 @@ private:
 	bool					CollisionImpulse( const trace_t &collision, idVec3 &impulse );
 	void					ContactFriction( float deltaTime );
 	void					DropToFloorAndRest( void );
+	void					UpdateInverseInertia( void );
+	void					EvaluateSimulated( void );
 	bool					TestIfAtRest( void ) const;
 	void					Rest( void );
 	void					DebugDraw( void );

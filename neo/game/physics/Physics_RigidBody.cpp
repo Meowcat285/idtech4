@@ -473,6 +473,15 @@ idPhysics_RigidBody::idPhysics_RigidBody( void ) {
 	noImpact = false;
 	noContact = false;
 
+	simulated = false;
+	sim.handle = -1;
+	sim.failed = false;
+	sim.awake = false;
+	sim.moved = false;
+	sim.checked = false;
+	memset( &sim.last, 0, sizeof( sim.last ) );
+	memset( &sim.parms, 0, sizeof( sim.parms ) );
+
 	hasMaster = false;
 	isOrientated = false;
 
@@ -487,6 +496,7 @@ idPhysics_RigidBody::~idPhysics_RigidBody
 ================
 */
 idPhysics_RigidBody::~idPhysics_RigidBody( void ) {
+	SetSimulated( false );
 	if ( clipModel ) {
 		delete clipModel;
 		clipModel = NULL;
@@ -560,6 +570,7 @@ void idPhysics_RigidBody::Save( idSaveGame *savefile ) const {
 	savefile->WriteBool( testSolid );
 	savefile->WriteBool( noImpact );
 	savefile->WriteBool( noContact );
+	savefile->WriteBool( simulated );
 
 	savefile->WriteBool( hasMaster );
 	savefile->WriteBool( isOrientated );
@@ -591,6 +602,10 @@ void idPhysics_RigidBody::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( testSolid );
 	savefile->ReadBool( noImpact );
 	savefile->ReadBool( noContact );
+
+	bool simulate;
+	savefile->ReadBool( simulate );
+	SetSimulated( simulate );
 
 	savefile->ReadBool( hasMaster );
 	savefile->ReadBool( isOrientated );
@@ -647,7 +662,7 @@ void idPhysics_RigidBody::SetClipModel( idClipModel *model, const float density,
 	}
 
 	inverseMass = 1.0f / mass;
-	inverseInertiaTensor = inertiaTensor.Inverse() * ( 1.0f / 6.0f );
+	UpdateInverseInertia();
 
 	current.i.linearMomentum.Zero();
 	current.i.angularMomentum.Zero();
@@ -679,7 +694,7 @@ idPhysics_RigidBody::SetMass
 void idPhysics_RigidBody::SetMass( float mass, int id ) {
 	assert( mass > 0.0f );
 	inertiaTensor *= mass / this->mass;
-	inverseInertiaTensor = inertiaTensor.Inverse() * (1.0f / 6.0f);
+	UpdateInverseInertia();
 	this->mass = mass;
 	inverseMass = 1.0f / mass;
 }
@@ -707,6 +722,40 @@ void idPhysics_RigidBody::SetFriction( const float linear, const float angular, 
 	linearFriction = linear;
 	angularFriction = angular;
 	contactFriction = contact;
+}
+
+/*
+================
+idPhysics_RigidBody::UpdateInverseInertia
+================
+*/
+void idPhysics_RigidBody::UpdateInverseInertia( void ) {
+	inverseInertiaTensor = inertiaTensor.Inverse();
+	if ( !simulated ) {
+		// makes up for the simple integrator and collision response
+		inverseInertiaTensor *= 1.0f / 6.0f;
+	}
+}
+
+/*
+================
+idPhysics_RigidBody::SetSimulated
+================
+*/
+void idPhysics_RigidBody::SetSimulated( bool simulate ) {
+	if ( simulate == simulated ) {
+		return;
+	}
+	simulated = simulate;
+	UpdateInverseInertia();
+	if ( simulated ) {
+		gameLocal.rigidBodySimulation.AddBody( this );
+	} else {
+		gameLocal.rigidBodySimulation.RemoveBody( this );
+	}
+	sim.moved = false;
+	sim.failed = false;
+	sim.collisions.Clear();
 }
 
 /*
@@ -829,6 +878,84 @@ const idBounds &idPhysics_RigidBody::GetAbsBounds( int id ) const {
 
 /*
 ================
+idPhysics_RigidBody::EvaluateSimulated
+
+  The simulation has already moved the body, this tells everything else about it
+================
+*/
+void idPhysics_RigidBody::EvaluateSimulated( void ) {
+	int i;
+	idEntity *ent;
+
+	sim.moved = false;
+
+	for ( i = 0; i < sim.collisions.Num(); i++ ) {
+		// a copy, because Collide could do anything
+		const physicsCollision_t collision = sim.collisions[i];
+		trace_t trace;
+
+		ent = gameLocal.entities[collision.c.entityNum];
+		if ( ent == NULL ) {
+			continue;
+		}
+
+		memset( &trace, 0, sizeof( trace ) );
+		trace.endpos = current.i.position;
+		trace.endAxis = current.i.orientation;
+		trace.c = collision.c;
+		if ( self->Collide( trace, collision.velocity ) ) {
+			Rest();
+		}
+
+		// the simulation can't move the other one
+		if ( !collision.otherMoves && gameLocal.entities[collision.c.entityNum] == ent ) {
+			impactInfo_t info;
+			ent->GetImpactInfo( self, collision.c.id, collision.c.point, &info );
+			if ( info.invMass > 0.0f ) {
+				// it was calculated for something that doesn't move at all
+				float impulse = collision.impulse * inverseMass / ( inverseMass + info.invMass );
+				ent->ApplyImpulse( self, collision.c.id, collision.c.point, -impulse * collision.c.normal );
+			}
+		}
+	}
+	sim.collisions.SetNum( 0, false );
+
+	DebugDraw();
+
+	if ( !noContact ) {
+		EvaluateContacts();
+	}
+
+	if ( current.atRest < 0 ) {
+		// the simulation wakes up other simulated bodies if necessary
+		for ( i = 0; i < contactEntities.Num(); i++ ) {
+			ent = contactEntities[i].GetEntity();
+			if ( ent == NULL ) {
+				contactEntities.RemoveIndex( i-- );
+				continue;
+			}
+			idPhysics *physics = ent->GetPhysics();
+			if ( !physics->IsType( idPhysics_RigidBody::Type ) || static_cast<idPhysics_RigidBody *>( physics )->sim.handle == -1 ) {
+				ent->ActivatePhysics( self );
+			}
+		}
+	}
+
+	current.pushVelocity.Zero();
+
+	if ( IsOutsideWorld() ) {
+		gameLocal.Warning( "rigid body moved outside world bounds for entity '%s' type '%s' at (%s)",
+					self->name.c_str(), self->GetType()->classname, current.i.position.ToString(0) );
+		Rest();
+	}
+
+	if ( current.atRest >= 0 ) {
+		self->BecomeInactive( TH_PHYSICS );
+	}
+}
+
+/*
+================
 idPhysics_RigidBody::Evaluate
 
   Evaluate the impulse based rigid body physics.
@@ -870,6 +997,12 @@ bool idPhysics_RigidBody::Evaluate( int timeStepMSec, int endTimeMSec ) {
 		return ( current.i.position != oldOrigin || current.i.orientation != oldAxis );
 	}
 
+	// if the simulation has moved the body
+	if ( sim.moved ) {
+		EvaluateSimulated();
+		return true;
+	}
+
 	// if the body is at rest
 	if ( current.atRest >= 0 || timeStep <= 0.0f ) {
 		DebugDraw();
@@ -882,6 +1015,11 @@ bool idPhysics_RigidBody::Evaluate( int timeStepMSec, int endTimeMSec ) {
 		current.externalForce.Zero();
 		current.externalTorque.Zero();
 		return true;
+	}
+
+	if ( simulated && !sim.failed ) {
+		// moves in the next frame
+		return false;
 	}
 
 #ifdef RB_TIMINGS
@@ -1239,7 +1377,11 @@ idPhysics_RigidBody::SetAngularVelocity
 ================
 */
 void idPhysics_RigidBody::SetAngularVelocity( const idVec3 &newAngularVelocity, int id ) {
-	current.i.angularMomentum = newAngularVelocity * inertiaTensor;
+	if ( simulated ) {
+		current.i.angularMomentum = ( current.i.orientation.Transpose() * inertiaTensor * current.i.orientation ) * newAngularVelocity;
+	} else {
+		current.i.angularMomentum = newAngularVelocity * inertiaTensor;
+	}
 	Activate();
 }
 

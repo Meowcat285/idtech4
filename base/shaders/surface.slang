@@ -38,6 +38,8 @@ import common;
 Texture2D<float4>				image : register( t0, space1 );
 [[vk::binding( 128, 1 )]]
 SamplerState					imageSampler : register( s0, space1 );
+[[vk::binding( 1, 1 )]]
+Texture2D<float>				sceneDepth : register( t1, space1 );	// only for the shaders that need distances
 
 struct interpolated_t {
 	float4						position : SV_Position;
@@ -79,6 +81,42 @@ float4 SurfacePixel( interpolated_t input ) : SV_Target {
 		color.a = 1.0;
 	}
 	return color;
+}
+
+// how far away something is, from its value in the depth buffer
+float Distance( float depth, drawParms_t parms ) {
+	return 1.0 / max( depth * parms.modelMatrix[0].x + parms.modelMatrix[0].y, 1.0 / 30000.0 );
+}
+
+/*
+	Fades out where the particle touches something, and close to the viewer. From The Dark Mod's soft_particle.vfp,
+	(C) 2005-2016 Broken Glass Studios (The Dark Mod Team), released under a revised BSD license and GPLv3.
+
+	viewOrigin has the radius, 1 / the distance over which it fades, 1 / the radius, and 1 for smoke
+*/
+[shader( "fragment" )]
+float4 SoftParticlePixel( interpolated_t input ) : SV_Target {
+	let parms = draws[input.draw];
+	let sceneDistance = Distance( sceneDepth.Load( int3( int2( input.position.xy ), 0 ) ), parms );
+	let particleDistance = Distance( input.position.z, parms );
+	let fade = saturate( ( sceneDistance - particleDistance + parms.viewOrigin.x ) * parms.viewOrigin.y )
+				* saturate( particleDistance * parms.viewOrigin.z );
+
+	var color = image.Sample( imageSampler, input.texCoord.xy / input.texCoord.w ) * input.color;
+	if ( parms.viewOrigin.w != 0.0 ) {
+		color.a *= fade;
+	} else {
+		color.rgb *= fade;
+	}
+	return color;
+}
+
+// for r_showDepth
+[shader( "fragment" )]
+float4 ShowDepthPixel( interpolated_t input ) : SV_Target {
+	let parms = draws[input.draw];
+	let sceneDistance = Distance( sceneDepth.Load( int3( int2( input.position.xy ), 0 ) ), parms );
+	return float4( float3( saturate( sceneDistance / 3000.0 ) ), 1.0 );
 }
 
 // without a discard, the graphics card can skip hidden pixels earlier

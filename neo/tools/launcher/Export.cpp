@@ -182,6 +182,79 @@ static QString FindEngineSource( const QString &enginePath, QStringList &warning
 	return url + "/tree/" + commit;
 }
 
+#ifdef Q_OS_MACOS
+/*
+================
+FindOtherLibraries
+
+Returns the libraries that a library needs and that aren't a part of macOS
+================
+*/
+static QStringList FindOtherLibraries( const QString &library ) {
+	QString		output;
+	QStringList	others;
+
+	if ( !RunTool( "/usr/bin/otool", { "-L", library }, output ) ) {
+		return others;
+	}
+	for ( const QString &line : output.split( '\n' ) ) {
+		// "\t/usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)"
+		const QString path = line.section( " (", 0, 0 ).trimmed();
+		if ( line.startsWith( '\t' ) && !path.startsWith( "/usr/lib/" ) && !path.startsWith( "/System/" )
+				&& QFileInfo( path ).fileName() != QFileInfo( library ).fileName() ) {
+			others.append( path );
+		}
+	}
+	return others;
+}
+#endif
+
+/*
+================
+AddRendererLibraries
+
+The shaders are compiled when the game runs, so it needs the compiler. On macOS, that and the Vulkan
+driver are already in the app.
+libraries is the folder where the engine has them
+================
+*/
+static void AddRendererLibraries( exportJob_t &job, const QDir &libraries, const QString &target ) {
+	const QString onlyOpenGL = "The engine was built without %1, so the game can only draw with OpenGL.";
+
+#ifdef Q_OS_MACOS
+	const QString	driver = "libvulkan_kosmickrisp.dylib";
+
+	if ( !libraries.exists( "libslang-compiler.dylib" ) ) {
+		job.warnings.append( onlyOpenGL.arg( "the Slang compiler" ) );
+	} else if ( !libraries.exists( driver ) ) {
+		job.warnings.append( onlyOpenGL.arg( "a Vulkan driver" ) );
+	} else {
+		const QStringList others = FindOtherLibraries( libraries.filePath( driver ) );
+		if ( !others.isEmpty() ) {
+			job.warnings.append( QString( "The Vulkan driver in the app only works on this computer, because it needs %1. "
+				"To give the game to others, install the Vulkan SDK from https://vulkan.lunarg.com and build the engine again." ).arg( others.join( ", " ) ) );
+		}
+	}
+	// the signature of the app needs signed libraries
+	for ( const QString &library : libraries.entryList( { "*.dylib" }, QDir::Files ) ) {
+		job.binaries.append( target + library );
+	}
+#else
+#ifdef Q_OS_WIN
+	const QStringList names = { "slang-compiler.dll", "slang-glslang.dll", "dxcompiler.dll", "dxil.dll" };
+#else
+	const QStringList names = { "libslang-compiler.so", "libslang-glslang-*.so" };
+#endif
+
+	if ( !libraries.exists( names[ 0 ] ) ) {
+		job.warnings.append( onlyOpenGL.arg( "the Slang compiler" ) );
+	}
+	for ( const QString &library : libraries.entryList( names, QDir::Files ) ) {
+		job.files.append( { libraries.filePath( library ), target + library } );
+	}
+#endif
+}
+
 /*
 ================
 AddLicenses
@@ -200,9 +273,9 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 
 	// the engine as a download has them in a folder, in a build they are where CMake put the source of the libraries
 	AddFolder( job, enginePath + "/licenses", "licenses" );
-	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium" } ) {
+	for ( const char *library : { "sdl3", "openal", "gamenetworkingsockets", "protobuf", "sodium", "jolt", "nvrhi", "slang", "dxc" } ) {
 		QByteArray text;
-		for ( const char *name : { "LICENSE", "LICENSE.txt", "COPYING" } ) {
+		for ( const char *name : { "LICENSE", "LICENSE.txt", "LICENSE-LLVM.txt", "LICENCE-MIT.txt", "LICENSE-MS.txt", "COPYING" } ) {
 			QFile file( QString( "%1/_deps/%2-src/%3" ).arg( programPath, library, name ) );
 			if ( file.open( QIODevice::ReadOnly ) ) {
 				text += file.readAll();
@@ -311,11 +384,13 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	job.bundleIdentifier = "org.idtech4.game." + QString( info.folder ).replace( '_', '-' );
 	root = contents + "Resources/";
 	libraries = contents + "Frameworks/";
+	AddRendererLibraries( job, app + "/Contents/Frameworks", libraries );
 #else
 	const QString programPath = QFileInfo( engineProgram ).path();
 	job.program = name + PROGRAM_SUFFIX;
 	job.files.append( { engineProgram, job.program } );
 	job.binaries.append( job.program );
+	AddRendererLibraries( job, programPath, QString() );
 #endif
 
 	// projects with C++ code have a library of their own
