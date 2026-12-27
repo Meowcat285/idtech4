@@ -50,6 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Game_local.h"
 #include "DeclDamage.h"
+#include "GameApiVersion.h"
 #include "script/ScriptTypes.h"
 
 #ifndef GAME_DLL

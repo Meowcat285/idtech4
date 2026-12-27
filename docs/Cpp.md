@@ -21,7 +21,7 @@ become a library in `binaries/`, which the engine loads instead of its own. Othe
 `binaries/` out of version control.
 
 A library only works with the version of the engine that it was built with. Build the project again after changing the
-engine.
+engine. The engine doesn't load a library that was built with other versions of the headers that both use, and says so.
 
 ## What the code can do
 

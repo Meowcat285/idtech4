@@ -936,6 +936,26 @@ endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
+# GameApiVersion.h, for the engine and the game library
+set(game_api_version_stamp "${CMAKE_BINARY_DIR}/GameApiVersion.stamp")
+add_custom_command(
+	OUTPUT "${game_api_version_stamp}"
+	BYPRODUCTS "${CMAKE_BINARY_DIR}/GameApiVersion.h"
+	COMMAND "${CMAKE_COMMAND}"
+		"-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+		"-DHEADER=${CMAKE_BINARY_DIR}/GameApiVersion.h"
+		"-DSTAMP=${game_api_version_stamp}"
+		"-DDEPFILE=${game_api_version_stamp}.d"
+		-P "${CMAKE_SOURCE_DIR}/sys/cmake/GameApiVersion.cmake"
+	DEPENDS sys/cmake/GameApiVersion.cmake
+	DEPFILE "${game_api_version_stamp}.d"
+	COMMENT "Checking the game API version"
+	VERBATIM
+)
+add_custom_target(game_api_version DEPENDS "${game_api_version_stamp}")
+# everything that needs the header links to idlib, and is built after this because of that
+add_dependencies(idlib game_api_version)
+
 # Everything that includes Jolt's headers is in a library of its own, because they need C++17
 # and the rest of the engine is C++11
 add_library(physics STATIC ${src_physics})
