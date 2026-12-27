@@ -54,6 +54,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <type_traits>
 
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/BlockTree.h"
 #include "tools/editor/ClassBox.h"
 #include "tools/editor/CommandSearch.h"
 #include "tools/editor/DeclEditor.h"
@@ -340,7 +341,7 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	Check( "the search also finds descriptions", form.NumVisible() == 1 );
 	form.search->clear();
 	form.changedAction->setChecked( true );
-	Check( "only what is set, also in blocks", form.NumVisible() == 3 );
+	Check( "only what is set", form.NumVisible() == 2 );
 	form.changedAction->setChecked( false );
 
 	Check( "readable names", idDeclForm::DisplayName( "light_radius" ) == "Light Radius" && idDeclForm::DisplayName( "highlightDecl" ) == "Highlight Decl" && idDeclForm::DisplayName( "_color" ) == "Color"
@@ -364,71 +365,52 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 		}
 		return all.join( ' ' );
 	};
-	Check( "a block is closed at first", form.FindEdit( "stage[0]" ) && form.FindEdit( "stage[0]" )->Value() == "one" && !form.FindEdit( "stage[0].time" ) );
-	form.search->setText( "time" );
-	Check( "the search looks into closed blocks", form.VisibleKeys() == QStringList( { "stage", "stage[0]", "stage[0].time" } ) );
-	form.search->clear();
-	Check( "and they are closed again", !form.FindEdit( "stage[0].time" ) );
-	form.Fold( "stage[0]" );
-	Check( "open a block", edit( "stage[0].time" )->Value() == "2" && edit( "damage" )->Value() == "45" );
-	Check( "duplicate a block", form.ClickMenu( "stage[0]", "Duplicate" ) && names() == "one one" );
-	edit( "stage[1]" )->Enter( "two" );
-	form.Fold( "stage[1]" );
-	edit( "stage[1].time" )->Enter( "5" );
+	idBlockTree &blocks = *editor->blocks;
+	const auto selected = [&blocks]() { return blocks.tree->selectedItems().size(); };
+	Check( "the tree has the blocks", blocks.isVisible() && blocks.tree->topLevelItem( 0 )->childCount() == 1 && blocks.tree->topLevelItem( 0 )->child( 0 )->text( 0 ) == "stage one" && !form.FindEdit( "time" ) );
+	blocks.tree->setCurrentItem( blocks.tree->topLevelItem( 0 )->child( 0 ) );
+	Check( "the form of a block", edit( "time" )->Value() == "2" && form.FindEdit( "stage[0].time" ) && !form.FindEdit( "damage" ) && blocks.nameField->text() == "one" );
+	blocks.Duplicate();
+	Check( "duplicate a block", names() == "one one" && blocks.Current() == blockPath_t( { 1 } ) );
+	const auto rename = [&blocks]( const QString &name ) {
+		blocks.nameField->setText( name );
+		blocks.nameField->setModified( true );
+		Q_EMIT blocks.nameField->editingFinished();
+	};
+	rename( "two" );
+	edit( "time" )->Enter( "5" );
 	Check( "a copy of a block", names() == "one two" && document.Block( { 0 } )->values[ 0 ].value == "2" && document.Block( { 1 } )->values[ 0 ].value == "5" );
-	form.Fold( "stage[0]" );
-	form.MoveItems( "stage", { 1 }, 0 );
+	blocks.MoveBy( -1 );
 	Check( "blocks change places with their comments", names() == "two one" && document.Text().indexOf( "// fast" ) > document.Text().indexOf( "two" ) );
-	Check( "a block stays open when it moves", edit( "stage[0].time" )->Value() == "5" && !form.FindEdit( "stage[1].time" ) );
-	form.Reset( "stage" );
-	form.Reset( "stage" );
-	edit( "stage[2]" )->Enter( "three" );
-	edit( "stage[3]" )->Enter( "four" );
+	Check( "a block stays selected when it moves", edit( "time" )->Value() == "5" && blocks.Current() == blockPath_t( { 0 } ) );
+	// a stage can't have blocks, so this adds one beside it
+	Check( "a block can be added while another one is selected", blocks.addButton->isEnabled() );
+	blocks.addButton->click();
+	rename( "three" );
+	blocks.addButton->click();
+	rename( "four" );
 	Check( "add blocks", names() == "two one three four" );
-	form.MoveItems( "stage", { 0, 2 }, 4 );
-	Check( "move several blocks", names() == "one four two three" );
+	blocks.Select( { { 0 }, { 2 } } );
+	Check( "select several blocks", selected() == 2 );
+	blocks.MoveTo( 4 );
+	Check( "move several blocks", names() == "one four two three" && selected() == 2 && blocks.Current() == blockPath_t( { 3 } ) );
 	window.undoAction->trigger();
 	Check( "undo moving them", names() == "two one three four" );
-	form.SelectItems( "stage", { 0, 2, 3 } );
+	blocks.Select( { { 0 }, { 2 }, { 3 } } );
 	const int steps = document.undo.index();
-	Check( "remove several blocks in one step", form.ClickMenu( "stage[2]", "Remove" ) && names() == "one" && document.undo.index() == steps + 1 );
-	form.SetCount( "stage", 3 );
-	Check( "more items with the count", document.Root().blocks.size() == 3 );
-	bool sure = false;
-	int questions = 0;
-	const auto oldAsk = form.ask;
-	form.ask = [&]( const QString & ) { questions++; return sure; };
-	form.SetCount( "stage", 0 );
-	Check( "removing all asks first", questions == 1 && document.Root().blocks.size() == 3 );
-	sure = true;
-	form.SetCount( "stage", 0 );
-	Check( "then all are gone", questions == 2 && document.Root().blocks.empty() );
-	form.ask = oldAsk;
+	blocks.Remove();
+	Check( "remove several blocks in one step", names() == "one" && document.undo.index() == steps + 1 && blocks.Current() == blockPath_t( { 0 } ) );
+	blocks.Copy();
+	Check( "a block is copied as text", QApplication::clipboard()->text().startsWith( "stage" ) );
+	blocks.Paste();
+	Check( "copy and paste a block", names() == "one one" && document.Error().isEmpty() );
 	window.undoAction->trigger();
-	form.SetCount( "stage", 1 );
-	Check( "fewer items", names() == "one" );
-	Check( "insert a block", form.ClickMenu( "stage[0]", "Insert Above" ) && names() == " one" );
-
-	form.Copy( { "stage[1]" } );
-	form.Paste( "stage[0]" );
-	Check( "copy and paste a block", names() == " one one" && document.Error().isEmpty() );
-	window.undoAction->trigger();
-
-	// with the mouse
-	Wait( 200 );
-	idPropertyLabel *label = form.FindLabel( "stage[1]" );
-	const auto mouse = []( QWidget *widget, QEvent::Type type, const QPoint &position ) {
-		QMouseEvent event( type, widget->mapFromGlobal( position ), position, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier );
-		QApplication::sendEvent( widget, &event );
-	};
-	const QPoint from = label->mapToGlobal( label->rect().center() );
-	const QPoint to = form.FindLabel( "stage[0]" )->mapToGlobal( QPoint( 40, 2 ) );
-	mouse( label, QEvent::MouseButtonPress, from );
-	mouse( label, QEvent::MouseMove, ( from + to ) / 2 );
-	mouse( label, QEvent::MouseMove, to );
-	mouse( label, QEvent::MouseButtonRelease, to );
-	Check( "drag a block", names() == "one " );
-	Check( "remove the empty one", form.ClickMenu( "stage[1]", "Remove" ) && names() == "one" );
+	blocks.Select( { {} } );
+	form.Copy( { "damage" } );
+	Check( "the decl itself can't be moved or removed", !blocks.nameField->isEnabled() );
+	blocks.Remove();
+	blocks.MoveBy( 1 );
+	Check( "and stays", names() == "one" && edit( "damage" )->Value() == "45" );
 
 	Check( "nothing is written before saving", ReadFile( rifle ) == start );
 	Check( "save", window.decls->Save( editor ) && !document.IsModified() );
@@ -745,6 +727,34 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	}
 	Check( "it only removes that one", value( "target" ) == "target2_value" && !form.IsSet( "target1" ) && value( "target2" ) == "target_value" && value( "target3" ) == "target1_value" );
 	window.undoAction->trigger();
+	form.SetCount( "target*", 5 );
+	Check( "more items with the count", form.IsSet( "target4" ) );
+	const int askedBefore = questions;
+	agree = false;
+	form.SetCount( "target*", 0 );
+	Check( "removing all asks first", questions == askedBefore + 1 && form.IsSet( "target4" ) );
+	form.SetCount( "target*", 4 );
+	Check( "fewer items", !form.IsSet( "target4" ) && form.IsSet( "target3" ) );
+	Check( "insert an item", form.ClickMenu( "target1", "Insert Above" ) && value( "target1" ).isEmpty() && value( "target2" ) == "target2_value" );
+	window.undoAction->trigger();
+
+	// with the mouse, which only works for what can be seen
+	form.search->setText( "target" );
+	Wait( 200 );
+	idPropertyLabel *label = form.FindLabel( "target3" );
+	const auto mouse = []( QWidget *widget, QEvent::Type type, const QPoint &position ) {
+		QMouseEvent event( type, widget->mapFromGlobal( position ), position, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier );
+		QApplication::sendEvent( widget, &event );
+	};
+	const QPoint from = label->mapToGlobal( label->rect().center() );
+	const QPoint to = form.FindLabel( "target" )->mapToGlobal( QPoint( 40, 2 ) );
+	mouse( label, QEvent::MouseButtonPress, from );
+	mouse( label, QEvent::MouseMove, ( from + to ) / 2 );
+	mouse( label, QEvent::MouseMove, to );
+	mouse( label, QEvent::MouseButtonRelease, to );
+	Check( "drag an item", value( "target" ) == "target1_value" && value( "target1" ) == "target2_value" );
+	window.undoAction->trigger();
+	form.search->clear();
 	form.SelectItems( "target*", { 0, 1, 2, 3 } );
 	Check( "remove several values", form.ClickMenu( "target", "Remove" ) && !form.IsSet( "target" ) && !form.IsSet( "target3" ) );
 	undo.setIndex( before );
