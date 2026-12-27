@@ -323,7 +323,7 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 		return va( "Frame %d out of range", framenum );
 	}
 
-	// frame numbers are 1 based in .def files, but 0 based internally
+	// frame numbers are 1 based in decls, but 0 based internally
 	framenum--;
 
 	memset( &fc, 0, sizeof( fc ) );

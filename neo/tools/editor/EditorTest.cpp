@@ -137,7 +137,7 @@ CreateTestProject
 QString CreateTestProject( const QString &engine, const QString &folder ) {
 	const QDir source( engine + "/samples/relay" );
 
-	QDirIterator it( source.path(), { "*.idproject", "*.def", "*.gui", "*.level", "*.prefab", "*.gltf", "*.proc", "*.cm", "*.as", "*.mtr", "*.sndshd", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
+	QDirIterator it( source.path(), { "*.idproject", "*.decl", "*.gui", "*.level", "*.prefab", "*.gltf", "*.proc", "*.cm", "*.as", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
 	while ( it.hasNext() ) {
 		const QString target = folder + '/' + source.relativeFilePath( it.next() );
 		QDir().mkpath( QFileInfo( target ).path() );
@@ -491,7 +491,7 @@ TestFlags
 static void TestFlags( idEditorWindow &window, const QDir &pictures ) {
 	QString error;
 
-	Check( "a decl with flags", window.decls->Create( "articulatedFigure", "test_flags", "af/test_flags.af", "articulatedFigure test_flags {\n\tcontents \"Corpse, extra\"\n}\n", error ) );
+	Check( "a decl with flags", window.decls->Create( "articulatedFigure", "test_flags", "af/test_flags.decl", "articulatedFigure test_flags {\n\tcontents \"Corpse, extra\"\n}\n", error ) );
 	idDeclEditor *	editor = window.decls->Current();
 	idDeclForm &	form = *editor->form;
 	if ( !form.FindEdit( "contents" ) || !form.FindEdit( "contents" )->FlagsBox() ) {
@@ -544,8 +544,11 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	};
 
 	Check( "a name that exists is refused", !window.decls->Create( "WeaponDef", "pistol", "decls/other.decl", QByteArray(), error ) );
-	Check( "a file outside of the folder is refused", !window.decls->Create( "WeaponDef", "bow", "decls/../bow.decl", QByteArray(), error )
-			&& !window.decls->Create( "WeaponDef", "bow", "maps/bow.decl", QByteArray(), error ) );
+	Check( "a file that the engine doesn't find is refused", !window.decls->Create( "WeaponDef", "bow", "decls/../../bow.decl", QByteArray(), error )
+			&& !window.decls->Create( "WeaponDef", "bow", "../bow.decl", QByteArray(), error ) && !window.decls->Create( "WeaponDef", "bow", "/bow.decl", QByteArray(), error )
+			&& !window.decls->Create( "WeaponDef", "bow", "decls/bow.def", QByteArray(), error ) );
+	Check( "a decl in any folder", window.decls->Create( "WeaponDef", "hammer", "maps/test/hammer.decl", QByteArray(), error )
+			&& window.decls->Create( "material", "test/hammer", "hammer.decl", QByteArray(), error ) && FindAsset( window.assets, "material", "test/hammer" ) );
 
 	// every type has to work with the file that the editor suggests, and materials have their own format
 	for ( int i = 0; i < editorEngine->NumDeclTypes(); i++ ) {
@@ -563,7 +566,8 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	}
 
 	Check( "the file for a new decl", idDeclPanel::FileForDecl( "WeaponDef", "bow", "decls/weapons" ) == "decls/weapons/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "weapons/bow", "decls/weapons" ) == "decls/weapons/bow.decl"
-			&& idDeclPanel::FileForDecl( "WeaponDef", "bow", "maps" ) == "decls/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "bow", "declsother" ) == "decls/bow.decl" );
+			&& idDeclPanel::FileForDecl( "WeaponDef", "bow" ) == "decls/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "bow", "maps" ) == "maps/bow.decl"
+			&& idDeclPanel::FileForDecl( "material", "textures/a/b", "materials/textures" ) == "materials/textures/a/b.decl" );
 	// nothing is chosen for the user
 	bool askedType = false;
 	QTimer::singleShot( 0, &window, [&]() {
@@ -577,7 +581,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		edits[ 0 ]->setText( "bow" );
 		askedType = types->currentIndex() < 0 && !create->isEnabled();
 		types->setCurrentText( "WeaponDef" );
-		askedType &= create->isEnabled() && edits[ 1 ]->text() == "decls/bow.decl";
+		askedType &= create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
 		Wait( 100 );
 		dialog->grab().save( pictures.filePath( "new_decl.png" ) );
 		dialog->close();
@@ -589,8 +593,8 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 			&& ReadFile( content + "/decls/pistol2.decl" ) == "WeaponDef pistol2 {\n\tdamage 25\n}\n" );
 
 	// what an entityDef inherits
-	WriteFile( content + "/def/test_lamp.def", "entityDef test_lamp {\n\t\"spawnclass\"\t\"idLight\"\n\t\"light_radius\"\t\"64 64 64\"\n\t\"my_key\"\t\"1\"\n}\n" );
-	WriteFile( content + "/def/test_lamp_red.def", "entityDef test_lamp_red {\n\t\"inherit\"\t\"test_lamp\"\n\t\"_color\"\t\"1 0 0\"\n}\n" );
+	WriteFile( content + "/def/test_lamp.decl", "entityDef test_lamp {\n\t\"spawnclass\"\t\"idLight\"\n\t\"light_radius\"\t\"64 64 64\"\n\t\"my_key\"\t\"1\"\n}\n" );
+	WriteFile( content + "/def/test_lamp_red.decl", "entityDef test_lamp_red {\n\t\"inherit\"\t\"test_lamp\"\n\t\"_color\"\t\"1 0 0\"\n}\n" );
 	window.Refresh();
 	const asset_t *lamp = FindAsset( window.assets, "entityDef", "test_lamp_red" );
 	Check( "open an entityDef", lamp && window.decls->Open( asset_t( *lamp ) ) );
@@ -666,7 +670,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	// the parent
 	form.FindEdit( "inherit" )->Enter( "test_lamp_red" );
 	Check( "a decl can't inherit from itself", told.contains( "itself" ) && value( "inherit" ) == "test_lamp" );
-	WriteFile( content + "/def/test_lamp_child.def", "entityDef test_lamp_child {\n\t\"inherit\"\t\"test_lamp_red\"\n}\n" );
+	WriteFile( content + "/def/test_lamp_child.decl", "entityDef test_lamp_child {\n\t\"inherit\"\t\"test_lamp_red\"\n}\n" );
 	window.Refresh();
 	form.FindEdit( "inherit" )->Enter( "test_lamp_child" );
 	Check( "or from one that inherits from it", told.contains( "test_lamp_child already" ) && value( "inherit" ) == "test_lamp" );

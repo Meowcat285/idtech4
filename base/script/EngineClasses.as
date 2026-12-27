@@ -45,6 +45,11 @@ mixin class idEntity_Script {
 	void Think() {}
 	void ClientMain() {}
 	void ClientThink() {}
+
+	// returns how much the health goes down
+	int TakeDamage( idDeclDamage@ damage, int amount, idEntity@ inflictor, idEntity@ attacker ) {
+		return amount;
+	}
 }
 
 mixin class idAI_Script {

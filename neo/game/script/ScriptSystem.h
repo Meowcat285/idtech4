@@ -63,6 +63,7 @@ class asIScriptObject;
 class asITypeInfo;
 struct asSMessageInfo;
 
+class idDeclDamage;
 class idEntity;
 class idEventDef;
 class idTypeInfo;
@@ -149,6 +150,7 @@ public:
 	asIScriptFunction *		spawn;
 	asIScriptFunction *		main;
 	asIScriptFunction *		think;
+	asIScriptFunction *		takeDamage;
 	asIScriptFunction *		clientMain;			// these run on every computer that shows the game to a player
 	asIScriptFunction *		clientThink;
 	asIScriptFunction **	eventMap;			// functions that replace events, by event number
@@ -218,6 +220,9 @@ public:
 							// ends the threads and starts again, for players that respawn. The variables keep their values
 	void					ResetEntity( idEntity *ent );
 	void					ThinkEntity( idEntity *ent );
+							// lets the script class of the entity react to damage and change how much health it takes.
+							// The entities can be NULL. Returns the amount to take
+	int						TakeDamage( idEntity *ent, const idDeclDamage *damageDef, int amount, idEntity *inflictor, idEntity *attacker );
 	bool					ProcessEvent( idEntity *ent, const idEventDef *ev, intptr_t *data );
 
 							// functions that maps and GUIs call by name. These are functions of the script

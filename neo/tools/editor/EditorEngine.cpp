@@ -73,7 +73,7 @@ public:
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor );
 	virtual bool			GetEntityClass( int index, editorClass_t &entityClass );
 	virtual const char *	FormatWord( const char *word, bool isValue );
-	virtual bool			GetDeclFolder( const char *type, const char *&folder, const char *&extension );
+	virtual const char *	GetDeclFolder( const char *type );
 	virtual void			ReloadDeclFile( const char *fileName );
 	virtual unsigned char *	ReadImage( const char *name, int &width, int &height );
 	virtual void			FreeImage( unsigned char *pixels );
@@ -86,8 +86,6 @@ private:
 
 	idStr					declText;
 	idStr					word;
-	idStr					declFolder;
-	idStr					declExtension;
 
 	static idEditorHost *	host;
 	static idStr *			messages;			// collects the messages of a parser instead of showing them
@@ -227,8 +225,6 @@ void idEditorEngineLocal::Shutdown() {
 	imageName.Clear();
 	declText.Clear();
 	word.Clear();
-	declFolder.Clear();
-	declExtension.Clear();
 	editorPrint = NULL;
 	Editor_ShutdownSystems();
 }
@@ -671,16 +667,14 @@ const char *idEditorEngineLocal::FormatWord( const char *text, bool isValue ) {
 idEditorEngineLocal::GetDeclFolder
 ================
 */
-bool idEditorEngineLocal::GetDeclFolder( const char *type, const char *&folder, const char *&extension ) {
+const char *idEditorEngineLocal::GetDeclFolder( const char *type ) {
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
 
 	// the decl manager skips the exports of the old model formats
-	if ( declType == DECL_MAX_TYPES || declType == DECL_MODELEXPORT || !declManager->GetDeclFolder( declType, declFolder, declExtension ) ) {
-		return false;
+	if ( declType == DECL_MAX_TYPES || declType == DECL_MODELEXPORT ) {
+		return NULL;
 	}
-	folder = declFolder;
-	extension = declExtension;
-	return true;
+	return declManager->GetDeclFolder( declType );
 }
 
 /*
