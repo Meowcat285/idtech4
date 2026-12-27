@@ -229,6 +229,10 @@ public:
 								return true;
 							}
 
+							// True if the decl uses the text of others, and that has changed since it was parsed.
+							// The manager then parses it again after it has loaded files
+	virtual bool			IsOutdated( void ) const { return false; }
+
 							// Frees any pointers held by the subclass. This may be called before
 							// any Parse(), so the constructor must have set sane values. The decl will be
 							// invalid after issuing this call, but it will always be immediately followed

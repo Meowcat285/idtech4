@@ -172,7 +172,7 @@ static fieldType_t FieldType( const shaderField_t &field ) {
 	switch ( field.type ) {
 		case SHADERFIELD_IMAGE:	return FIELD_FILE;
 		case SHADERFIELD_BOOL:	return FIELD_BOOL;
-		case SHADERFIELD_INT:	return FIELD_INT;
+		case SHADERFIELD_INT:	return field.choices.empty() ? FIELD_INT : FIELD_CHOICE;
 		default:				return field.isColor ? FIELD_COLOR : field.count == 1 ? FIELD_FLOAT : FIELD_NUMBERS;
 	}
 }
@@ -223,12 +223,14 @@ bool idRenderBackend::ReadMaterialModel( idMaterialModel &model ) {
 		field.name = source.name.c_str();
 		field.type = FieldType( source );
 		field.description = source.help.c_str();
+		field.label = source.label.c_str();
+		field.group = source.group.c_str();
 		field.source = model.name;
 		field.valueMin = source.minimum;
 		field.valueMax = source.maximum;
 
 		materialModelValue_t value;
-		value.type = source.type == SHADERFIELD_IMAGE ? MMV_IMAGE : source.type == SHADERFIELD_BOOL ? MMV_BOOL : source.type == SHADERFIELD_INT ? MMV_INT : MMV_FLOAT;
+		value.type = source.type == SHADERFIELD_IMAGE ? MMV_IMAGE : source.type == SHADERFIELD_BOOL ? MMV_BOOL : source.type != SHADERFIELD_INT ? MMV_FLOAT : source.choices.empty() ? MMV_INT : MMV_CHOICE;
 		value.count = source.type == SHADERFIELD_IMAGE ? 0 : source.count;
 		memcpy( value.defaults, source.defaults, sizeof( value.defaults ) );
 		value.isColor = source.isColor;
@@ -240,6 +242,12 @@ bool idRenderBackend::ReadMaterialModel( idMaterialModel &model ) {
 			field.options.Append( "png" );
 			field.options.Append( "jpg" );
 			field.options.Append( "dds" );
+		} else if ( value.type == MMV_CHOICE ) {
+			for ( const std::string &choice : source.choices ) {
+				field.options.Append( choice.c_str() );
+			}
+			const int index = (int)source.defaults[0];
+			field.defaultValue = index >= 0 && index < field.options.Num() ? field.options[index] : field.options[0];
 		} else {
 			for ( int i = 0; i < source.count; i++ ) {
 				field.defaultValue += va( i > 0 ? " %g" : "%g", source.defaults[i] );

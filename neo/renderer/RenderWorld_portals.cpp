@@ -564,6 +564,9 @@ R_IsEntitySuppressed
 ================
 */
 static bool R_IsEntitySuppressed( const idRenderEntityLocal *entity ) {
+	if ( tr.viewDef->isProbe && ( entity->parms.hModel->IsDynamicModel() != DM_STATIC || entity->parms.suppressSurfaceInViewID ) ) {
+		return true;		// it will be somewhere else soon
+	}
 	if ( r_skipSuppress.GetBool() ) {
 		return false;
 	}

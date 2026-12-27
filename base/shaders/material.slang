@@ -37,10 +37,30 @@ If you have questions concerning this license or the applicable additional terms
 
 module material;
 
+__exported import probe;
+
 // what a setting does, for editors and lists
 [__AttributeUsage( _AttributeTargets.Var )]
 public struct HelpAttribute {
 	string						text;
+};
+
+// what editors show for a setting. Without it, they make a readable name out of the one of the field
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct LabelAttribute {
+	string						text;
+};
+
+// a heading in editors, for this setting and the ones after it
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct GroupAttribute {
+	string						name;
+};
+
+// For an int or an enum. Materials have one of the names, and the shader gets its number. The first one is 0
+[__AttributeUsage( _AttributeTargets.Var )]
+public struct ChoicesAttribute {
+	string						names;		// with semicolons between them
 };
 
 // the values that make sense
@@ -119,6 +139,7 @@ public struct surface_t {
 	public float3				normal = float3( 0.0 );	// starts as the one of the triangle
 	public float				roughness = 1.0;
 	public float				metallic = 0.0;
+	public float				occlusion = 1.0;	// how much of the light from everywhere gets into cracks and corners
 	public float3				emissive = float3( 0.0 );	// light that comes from the surface itself
 	public float4				custom = float4( 0.0 );		// for the model's own GetLight
 };
@@ -154,6 +175,27 @@ public float3 StandardLight( surface_t surface, float3 toLight, float3 toViewer 
 	return ( diffuse + distribution * visibility * fresnel ) * NdotL;
 }
 
+/*
+================
+StandardAmbient
+
+Light that comes from everywhere, and reflections. The approximation for the reflections is from "Physically Based
+Shading on Mobile" by Brian Karis
+================
+*/
+public float3 StandardAmbient( surface_t surface, surroundings_t surroundings, float3 toViewer ) {
+	let NdotV = saturate( dot( surface.normal, toViewer ) );
+	let f0 = lerp( float3( 0.04 ), surface.baseColor, surface.metallic );
+
+	let r = surface.roughness * float4( -1.0, -0.0275, -0.572, 0.022 ) + float4( 1.0, 0.0425, 1.04, -0.04 );
+	let a = min( r.x * r.x, exp2( -9.28 * NdotV ) ) * r.x + r.y;
+	let reflected = f0 * ( r.z - 1.04 * a ) + ( r.w + 1.04 * a );
+
+	let diffuse = surface.baseColor * ( 1.0 - surface.metallic ) * ( 1.0 - saturate( reflected ) ) * surface.alpha;
+	return ( diffuse * surroundings.GetLight( surface.normal )
+			+ reflected * surroundings.GetReflection( reflect( -toViewer, surface.normal ), surface.roughness ) ) * surface.occlusion;
+}
+
 public interface IMaterialModel {
 	// Called once for each pixel, and again for each light. It only has to change what isn't right already
 	void						GetSurface( pixel_t pixel, inout surface_t surface );
@@ -162,5 +204,11 @@ public interface IMaterialModel {
 	// in another way. The engine multiplies it by the light's color and its shadows
 	float3						GetLight( surface_t surface, float3 toLight, float3 toViewer ) {
 		return StandardLight( surface, toLight, toViewer );
+	}
+
+	// How much of the light from everywhere goes to the viewer. It's called once for each pixel, and only where the
+	// level has a probe
+	float3						GetAmbient( surface_t surface, surroundings_t surroundings, float3 toViewer ) {
+		return StandardAmbient( surface, surroundings, toViewer );
 	}
 };

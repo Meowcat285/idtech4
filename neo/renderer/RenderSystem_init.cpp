@@ -141,6 +141,8 @@ idCVar r_useDepthBoundsTest( "r_useDepthBoundsTest", "1", CVAR_RENDERER | CVAR_B
 
 idCVar r_screenFraction( "r_screenFraction", "100", CVAR_RENDERER | CVAR_INTEGER, "for testing fill rate, the resolution of the entire screen can be changed" );
 idCVar r_usePortals( "r_usePortals", "0", CVAR_RENDERER | CVAR_BOOL, "1 = find what is in view through the areas and portals of compiled levels, 0 = by the bounds of things" );
+idCVar r_useProbes( "r_useProbes", "1", CVAR_RENDERER | CVAR_BOOL, "ambient light and reflections from the surroundings, for materials with a model" );
+idCVar r_showProbes( "r_showProbes", "0", CVAR_RENDERER | CVAR_BOOL, "draw the boxes of the probes, and where they capture their surroundings" );
 idCVar r_useOcclusionCulling( "r_useOcclusionCulling", "1", CVAR_RENDERER | CVAR_BOOL, "skip what is hidden behind walls, only without r_usePortals" );
 idCVar r_occlusionTriangles( "r_occlusionTriangles", "4096", CVAR_RENDERER | CVAR_INTEGER, "the most triangles that are drawn to find out what is hidden" );
 idCVar r_showOcclusion( "r_showOcclusion", "0", CVAR_RENDERER | CVAR_BOOL, "print how much was hidden, and how long it took to find what is in view" );
@@ -1652,6 +1654,7 @@ void R_InitCommands( void ) {
 	cmdSystem->AddCommand( "showTriSurfMemory", R_ShowTriSurfMemory_f, CMD_FL_RENDERER, "shows memory used by triangle surfaces" );
 	cmdSystem->AddCommand( "vid_restart", R_VidRestart_f, CMD_FL_RENDERER, "restarts renderSystem" );
 	cmdSystem->AddCommand( "listRenderEntityDefs", R_ListRenderEntityDefs_f, CMD_FL_RENDERER, "lists the entity defs" );
+	cmdSystem->AddCommand( "captureProbes", R_CaptureProbes_f, CMD_FL_RENDERER, "captures the surroundings of all probes again" );
 	cmdSystem->AddCommand( "listRenderLightDefs", R_ListRenderLightDefs_f, CMD_FL_RENDERER, "lists the light defs" );
 	cmdSystem->AddCommand( "listModes", R_ListModes_f, CMD_FL_RENDERER, "lists all video modes" );
 	cmdSystem->AddCommand( "reloadSurface", R_ReloadSurface_f, CMD_FL_RENDERER, "reloads the decl and images for selected surface" );

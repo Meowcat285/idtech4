@@ -73,6 +73,9 @@ enum shaderImageType_t {
 struct shaderField_t {
 	std::string						name;
 	std::string						help;
+	std::string						label;					// empty for a readable form of the name
+	std::string						group;
+	std::vector<std::string>		choices;				// names of the values from 0 on, only for SHADERFIELD_INT
 	shaderFieldType_t				type = SHADERFIELD_FLOAT;
 	int								count = 1;				// numbers
 	float							defaults[4] = {};

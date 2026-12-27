@@ -3,4 +3,5 @@ material textures/relay/metal {
 	baseColorMap			textures/relay/metal.tga
 	normalMap				textures/relay/metal_local.tga
 	roughnessMetallicMap	textures/relay/metal_rough.tga
+	metallic				1
 }
