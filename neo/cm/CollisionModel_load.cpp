@@ -56,7 +56,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "cm/CollisionModel_jolt.h"
 #include "cm/PhysicsWorld.h"
 
-idCVar physics_jolt( "physics_jolt", "1", CVAR_GAME | CVAR_BOOL, "use Jolt Physics for collision detection and rigid bodies instead of the original code. Load the map again after changing it" );
+idCVar physics_jolt( "physics_jolt", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "use Jolt Physics for collision detection and rigid bodies instead of the original code. Load the map again after changing it" );
 
 idCollisionModelManagerLocal	collisionModelManagerLocal;
 idCollisionModelManager *		collisionModelManager = &collisionModelManagerLocal;

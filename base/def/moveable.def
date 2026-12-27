@@ -1,0 +1,10 @@
+// A brush or model that falls, slides and can be pushed. Its shape has to be convex
+entityDef moveable {
+	"editor_color"				"0 0.5 0.8"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"Something that falls, slides and can be pushed."
+
+	"spawnclass"				"idMoveable"
+	"mass"						"20"
+}

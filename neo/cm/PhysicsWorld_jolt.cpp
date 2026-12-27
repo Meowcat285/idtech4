@@ -43,7 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 const float BODY_ENLARGE			= 0.2f;
 const float BODY_SINK				= 0.05f;
 // longer frames are split up. At low frame rates stacks would be less stable otherwise
-const float MAX_STEP_SECONDS		= 1.0f / 60.0f;
+const float MAX_STEP_SECONDS		= 1.0f / 120.0f;
 const float MAX_FRAME_SECONDS		= 0.1f;
 // touching something slower than this isn't a collision that the game wants to know about
 const float MIN_COLLISION_SPEED		= 1.0f;
