@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/MapFile.h"
+#include "framework/DeclSkin.h"
 #include "idlib/geometry/Winding.h"
 #include "idlib/hashing/CRC32.h"
 #include "renderer/ModelManager.h"
@@ -38,7 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Makes the models of a level from its meshes, brushes and patches when it's loaded.
+	Makes the models of a level from its meshes when it's loaded.
 
 ===============================================================================
 */
@@ -77,6 +78,8 @@ public:
 							idLevelModel( void );
 
 	void					AddMesh( const idMapMesh &mesh );
+							// returns false if the model isn't static
+	bool					AddPlacedModel( const idMapEntity &mapEnt );
 
 							// splits the faces into chunks
 	void					Split( void );
@@ -358,6 +361,49 @@ void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 
 /*
 ================
+idLevelModel::AddPlacedModel
+================
+*/
+bool idLevelModel::AddPlacedModel( const idMapEntity &mapEnt ) {
+	const idRenderModel *model = renderModelManager->FindModel( mapEnt.epairs.GetString( "model" ) );
+	const char *skinName = mapEnt.epairs.GetString( "skin" );
+	const idDeclSkin *skin = skinName[0] ? declManager->FindSkin( skinName ) : NULL;
+	const idVec3 origin = mapEnt.epairs.GetVector( "origin" );
+	const idMat3 axis = mapEnt.GetAxis();
+
+	if ( model->IsDynamicModel() != DM_STATIC || model->IsDefaultModel() ) {
+		return false;
+	}
+	for ( int i = 0; i < model->NumBaseSurfaces(); i++ ) {
+		const modelSurface_t *surface = model->Surface( i );
+		const srfTriangles_t *tri = surface->geometry;
+		const idMaterial *material = skin ? skin->RemapShaderBySkin( surface->shader ) : surface->shader;
+
+		if ( !tri || !tri->numIndexes || !material || !IsVisible( material ) ) {
+			continue;
+		}
+
+		const int firstVert = verts.Num();
+		BeginFace( material );
+		for ( int j = 0; j < tri->numVerts; j++ ) {
+			idDrawVert vert = tri->verts[j];
+
+			vert.xyz = vert.xyz * axis + origin;
+			vert.normal *= axis;
+			vert.tangents[0] *= axis;
+			vert.tangents[1] *= axis;
+			verts.Append( vert );
+		}
+		for ( int j = 0; j < tri->numIndexes; j++ ) {
+			indexes.Append( firstVert + tri->indexes[j] );
+		}
+		EndFace();
+	}
+	return true;
+}
+
+/*
+================
 idLevelModel::MakeModel
 
 With all faces if chunk is -1
@@ -491,6 +537,20 @@ unsigned int idRenderWorldLocal::GeometryChecksum( const idMapFile &mapFile ) {
 			UpdatePrimitive( crc, mapEnt->GetPrimitive( j ) );
 		}
 	}
+	for ( int i = 0; i < mapFile.GetNumModels(); i++ ) {
+		const idMapEntity *mapEnt = mapFile.GetModel( i );
+
+		if ( mapFile.IsMerged( mapEnt ) ) {
+			const ID_TIME_T time = renderModelManager->FindModel( mapEnt->epairs.GetString( "model" ) )->Timestamp();
+			const idMat3 axis = mapEnt->GetAxis();
+
+			UpdateString( crc, mapEnt->epairs.GetString( "model" ) );
+			UpdateString( crc, mapEnt->epairs.GetString( "skin" ) );
+			UpdateString( crc, mapEnt->epairs.GetString( "origin" ) );
+			CRC32_UpdateChecksum( crc, axis.ToFloatPtr(), sizeof( axis ) );
+			CRC32_UpdateChecksum( crc, &time, sizeof( time ) );
+		}
+	}
 	CRC32_FinishChecksum( crc );
 
 	return crc;
@@ -518,7 +578,7 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 		const idMapEntity *mapEnt = mapFile.GetEntity( i );
 		idLevelModel levelModel;
 
-		if ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) {
+		if ( i != 0 && ( mapEnt->GetNumPrimitives() == 0 || !mapEnt->HasGeometry() ) ) {
 			continue;
 		}
 		for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
@@ -531,6 +591,12 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 		}
 
 		if ( i == 0 ) {
+			for ( int j = 0; j < mapFile.GetNumModels(); j++ ) {
+				if ( mapFile.IsMerged( mapFile.GetModel( j ) ) && !levelModel.AddPlacedModel( *mapFile.GetModel( j ) ) ) {
+					// the game draws it like one without the key
+					common->Warning( "'%s' has the key 'merge', but it is animated or missing", mapFile.GetModel( j )->epairs.GetString( "model" ) );
+				}
+			}
 			levelModel.Split();
 			for ( int j = 0; j < levelModel.NumChunks(); j++ ) {
 				AddLocalModel( levelModel.MakeModel( va( "_world%i", j ), j ) );

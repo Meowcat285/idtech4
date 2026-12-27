@@ -236,7 +236,7 @@ void idLight::Spawn( void ) {
 	bool needBroken;
 	const char *demonic_shader;
 
-	// do the parsing the same way dmap and the editor do
+	// do the parsing the same way the editor does
 	gameEdit->ParseSpawnArgsToRenderLight( &spawnArgs, &renderLight );
 
 	// we need the origin and axis relative to the physics origin/axis
@@ -259,7 +259,7 @@ void idLight::Spawn( void ) {
 	}
 
 	// game specific functionality, not mirrored in
-	// editor or dmap light parsing
+	// editor light parsing
 
 	// also put the light texture on the model, so light flares
 	// can get the current intensity of the light

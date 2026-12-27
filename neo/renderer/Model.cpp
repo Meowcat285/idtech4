@@ -286,8 +286,6 @@ void idRenderModelStatic::InitFromFile( const char *fileName ) {
 
 	InitEmpty( fileName );
 
-	// FIXME: load new .proc map format
-
 	name.ExtractFileExtension( extension );
 
 	if ( extension.Icmp( "ase" ) == 0 ) {

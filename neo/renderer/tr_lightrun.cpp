@@ -153,7 +153,6 @@ R_SetLightProject
 
 All values are reletive to the origin
 Assumes that right and up are not normalized
-This is also called by dmap during map processing.
 =====================
 */
 void R_SetLightProject( idPlane lightProject[4], const idVec3 origin, const idVec3 target,
@@ -397,28 +396,6 @@ void R_CreateLightRefs( idRenderLightLocal *light ) {
 	bounds.FromPoints( points, tri->numVerts );
 	light->treeHandle = light->world->lightTree.Add( bounds, light->index );
 }
-
-/*
-===============
-R_RenderLightFrustum
-
-Called by the editor and dmap to operate on light volumes
-===============
-*/
-void R_RenderLightFrustum( const renderLight_t &renderLight, idPlane lightFrustum[6] ) {
-	idRenderLightLocal	fakeLight;
-
-	fakeLight.parms = renderLight;
-
-	R_DeriveLightData( &fakeLight );
-
-	R_FreeStaticTriSurf( fakeLight.frustumTris );
-
-	for ( int i = 0 ; i < 6 ; i++ ) {
-		lightFrustum[i] = fakeLight.frustum[i];
-	}
-}
-
 
 //=================================================================================
 

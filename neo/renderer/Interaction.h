@@ -103,7 +103,7 @@ public:
 	// possibly having a shader to specify the shadow sorting order
 	surfaceInteraction_t *	surfaces;
 
-	// get space from here, if NULL, it is a pre-generated shadow volume from dmap
+	// get space from here
 	idRenderEntityLocal *	entityDef;
 	idRenderLightLocal *	lightDef;
 

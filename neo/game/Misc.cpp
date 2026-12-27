@@ -1495,15 +1495,12 @@ void idAnimated::Event_LaunchMissiles( const char *projectilename, const char *s
 
 	idStaticEntity
 
-	Some static entities may be optimized into inline geometry by dmap
-
 ===============================================================================
 */
 
 FIELD_TABLE( idStaticEntity )
 	FIELD(			"solid",	FIELD_BOOL,		"0",			"other things collide with it" )
 	FIELD(			"runGui",	FIELD_BOOL,		"0",			"its screens react when it is activated" )
-	FIELD(			"inline",	FIELD_BOOL,		"0",			"the map compiler makes it a part of the map" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idStaticEntity )
@@ -1563,12 +1560,6 @@ idStaticEntity::Spawn
 void idStaticEntity::Spawn( void ) {
 	bool solid;
 	bool hidden;
-
-	// an inline static model will not do anything at all
-	if ( spawnArgs.GetBool( "inline" ) || gameLocal.world->spawnArgs.GetBool( "inlineAllStatics" ) ) {
-		Hide();
-		return;
-	}
 
 	solid = spawnArgs.GetBool( "solid" );
 	hidden = spawnArgs.GetBool( "hide" );

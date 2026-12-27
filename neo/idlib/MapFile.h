@@ -312,6 +312,8 @@ public:
 							// turns it around the origin of the map
 	void					Rotate( const idMat3 &rotation );
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
+							// from "rotation" or "angle"
+	idMat3					GetAxis( void ) const;
 							// false for rooms and doorways, whose volumes only mark a place
 	bool					HasGeometry( void ) const;
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
@@ -339,8 +341,7 @@ typedef struct mapPrefab_s {
 	idVec3					origin;			// in the level
 	idMat3					axis;
 	bool					enabled;		// if it is there when the level starts
-	bool					switchable;		// its geometry isn't a part of the world, so they can be removed
-	bool					fixedGeometry;	// it has some that are a part of the world, or of the prefab around it
+	bool					switchable;		// scripts can enable and disable it. Others are collapsed into what is around them
 	bool					loadByScript;	// if the game decides when it is loaded, instead of loading it with the level
 } mapPrefab_t;
 
@@ -371,6 +372,11 @@ public:
 							// all prefabs, each one is somewhere after the one that it is in
 	int						GetNumPrefabs( void ) const { return prefabs.Num(); }
 	const mapPrefab_t &		GetPrefab( int i ) const { return prefabs[i]; }
+							// the one that decides if something in this prefab is there, which can be the prefab itself.
+							// -1 if it's always there
+	int						GetSwitchablePrefab( int prefab ) const;
+							// if a placed model becomes a part of the world's geometry, when it is static
+	bool					IsMerged( const idMapEntity *model ) const;
 							// get the name without file extension
 	const char *			GetName( void ) const { return name; }
 							// get the time of the newest file

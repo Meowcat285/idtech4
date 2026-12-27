@@ -250,7 +250,6 @@ typedef enum {
 	MF_NOSHADOWS				= BIT(2),
 	MF_FORCESHADOWS				= BIT(3),
 	MF_NOSELFSHADOW				= BIT(4),
-	MF_NOPORTALFOG				= BIT(5),	// this fog volume won't ever consider a portal fogged out
 	MF_EDITOR_VISIBLE			= BIT(6)	// in use (visible) per editor
 } materialFlags_t;
 
@@ -274,7 +273,7 @@ typedef enum {
 	CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
 
 	// contents used by utils
-	CONTENTS_AREAPORTAL			= BIT(20),	// portal separating renderer areas
+	CONTENTS_AREAPORTAL			= BIT(20),	// brushes in maps of older engines that separated areas, left out by the importer
 	CONTENTS_NOCSG				= BIT(21),	// don't cut this brush with CSG operations in the editor
 
 	CONTENTS_REMOVE_UTIL		= ~(CONTENTS_AREAPORTAL|CONTENTS_NOCSG)
@@ -318,7 +317,6 @@ typedef enum {
 	SURF_NOIMPACT				= BIT(8),	// don't make missile explosions
 	SURF_NOSTEPS				= BIT(9),	// no footstep sounds
 	SURF_DISCRETE				= BIT(10),	// not clipped or merged by utilities
-	SURF_NOFRAGMENT				= BIT(11),	// dmap won't cut surface at each bsp boundary
 	SURF_NULLNORMAL				= BIT(12)	// renderbump will draw this surface as 0x80 0x80 0x80, which
 											// won't collect light from any angle
 } surfaceFlags_t;
@@ -419,8 +417,7 @@ public:
 						// This will always return false for translucent surfaces
 	bool				AllowOverlays( void ) const { return allowOverlays; }
 
-						// MC_OPAQUE, MC_PERFORATED, or MC_TRANSLUCENT, for interaction list linking and
-						// dmap flood filling
+						// MC_OPAQUE, MC_PERFORATED, or MC_TRANSLUCENT, for interaction list linking
 						// The depth buffer will not be filled for MC_TRANSLUCENT surfaces
 						// FIXME: what do nodraw surfaces return?
 	materialCoverage_t	Coverage( void ) const { return coverage; }
@@ -432,22 +429,12 @@ public:
 						// returns a idUserInterface if it has a global gui, or NULL if no gui
 	idUserInterface	*	GlobalGui( void ) const { return gui; }
 
-						// a discrete surface will never be merged with other surfaces by dmap, which is
+						// a discrete surface will never be merged with other surfaces of the level, which is
 						// necessary to prevent mutliple gui surfaces, mirrors, autosprites, and some other
 						// special effects from being combined into a single surface
 						// guis, merging sprites or other effects, mirrors and remote views are always discrete
 	bool				IsDiscrete( void ) const { return ( entityGui || gui || deform != DFRM_NONE || (int)sort == SS_SUBVIEW ||
 												( surfaceFlags & SURF_DISCRETE ) != 0 ); }
-
-						// Normally, dmap chops each surface by every BSP boundary, then reoptimizes.
-						// For gigantic polygons like sky boxes, this can cause a huge number of planar
-						// triangles that make the optimizer take forever to turn back into a single
-						// triangle.  The "noFragment" option causes dmap to only break the polygons at
-						// area boundaries, instead of every BSP boundary.  This has the negative effect
-						// of not automatically fixing up interpenetrations, so when this is used, you
-						// should manually make the edges of your sky box exactly meet, instead of poking
-						// into each other.
-	bool				NoFragment( void ) const { return ( surfaceFlags & SURF_NOFRAGMENT ) != 0; }
 
 	//------------------------------------------------------------------
 	// light shader specific functions, only called for light entities
@@ -582,7 +569,6 @@ public:
 	const float *		ConstantRegisters() const;
 
 	bool				SuppressInSubview() const				{ return suppressInSubview; };
-	bool				IsPortalSky() const						{ return portalSky; };
 	void				AddReference();
 
 private:
@@ -688,7 +674,6 @@ private:
 	float				editorAlpha;
 
 	bool				suppressInSubview;
-	bool				portalSky;
 	int					refCount;
 };
 

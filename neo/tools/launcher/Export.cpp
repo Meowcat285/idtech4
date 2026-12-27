@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QDirIterator>
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryDir>
 
@@ -48,6 +49,11 @@ static const char *		PROGRAM_SUFFIX		= "";
 static const char *		LIBRARY_SUFFIX		= ".so";
 #endif
 
+#if defined( Q_OS_WIN )
+static const char *		COMPILER_FILE		= "mapcompiler.exe";
+#else
+static const char *		COMPILER_FILE		= "mapcompiler";
+#endif
 static const char *		README_FILE			= "README.txt";
 static const char *		LICENSE_FILE		= "COPYING.txt";
 
@@ -124,15 +130,12 @@ static void AddFolder( exportJob_t &job, const QString &from, const QString &to 
 
 /*
 ================
-CheckMaps
-
-Players shouldn't get maps that draw slower than necessary
+FindLevels
 ================
 */
-static bool CheckMaps( const QString &content, const QString &startMap, QStringList &warnings, QString &error ) {
-	const QDir		maps( content + "/maps" );
+static bool FindLevels( exportJob_t &job, const QString &startMap, QString &error ) {
+	const QDir		maps( job.content + "/maps" );
 	QDirIterator	it( maps.path(), { "*.level" }, QDir::Files, QDirIterator::Subdirectories );
-	QStringList		missing;
 
 	if ( !startMap.isEmpty() && !maps.exists( startMap + ".level" ) ) {
 		error = QString( "The start map %1 doesn't exist." ).arg( startMap );
@@ -141,18 +144,45 @@ static bool CheckMaps( const QString &content, const QString &startMap, QStringL
 	while ( it.hasNext() ) {
 		QString name = maps.relativeFilePath( it.next() );
 		name.chop( 6 );
-		if ( maps.exists( name + ".proc" ) && maps.exists( name + ".cm" ) ) {
-			continue;
-		}
-		if ( name.compare( startMap, Qt::CaseInsensitive ) == 0 ) {
-			error = QString( "The start map %1 isn't compiled. Compile it with mapcompiler, see Maps in docs/Projects.md." ).arg( name );
+		job.levels.append( name );
+	}
+	job.levels.sort();
+	if ( !job.levels.isEmpty() && job.compiler.isEmpty() ) {
+		job.warnings.append( "Couldn't find mapcompiler next to the engine, so the levels weren't built. They work, but take longer to load if they changed after they were built the last time." );
+	}
+	return true;
+}
+
+/*
+================
+BuildLevels
+
+Players shouldn't have to wait for something that can be done before. Only does what isn't up to date
+================
+*/
+static bool BuildLevels( const exportJob_t &job, const std::atomic<bool> &cancel, QString &error ) {
+	QProcess process;
+
+	if ( job.levels.isEmpty() || job.compiler.isEmpty() ) {
+		return true;
+	}
+	process.setProcessChannelMode( QProcess::MergedChannels );
+	process.start( job.compiler, QStringList( QFileInfo( job.content ).path() ) + job.levels, QIODevice::ReadOnly );
+	if ( !process.waitForStarted() ) {
+		error = QString( "Couldn't start %1: %2" ).arg( QDir::toNativeSeparators( job.compiler ), process.errorString() );
+		return false;
+	}
+	while ( !process.waitForFinished( 100 ) && process.state() != QProcess::NotRunning ) {
+		if ( cancel ) {
+			process.kill();
+			process.waitForFinished();
 			return false;
 		}
-		missing.append( name );
 	}
-	if ( !missing.isEmpty() ) {
-		missing.sort();
-		warnings.append( QString( "These maps aren't compiled, so they draw slower and have no AI navigation: %1" ).arg( missing.join( ", " ) ) );
+	if ( process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0 ) {
+		const QStringList	lines = QString::fromUtf8( process.readAll() ).split( '\n' ).filter( QRegularExpression( "^(WARNING|ERROR): " ) );
+		error = "Couldn't build the levels.\n\n" + lines.mid( qMax( 0, lines.size() - 10 ) ).join( '\n' ).trimmed();
+		return false;
 	}
 	return true;
 }
@@ -356,10 +386,6 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 		error = QString( "%1 already exists, and it isn't an export." ).arg( QDir::toNativeSeparators( job.target ) );
 		return false;
 	}
-	if ( !CheckMaps( content, info.startMap, job.warnings, error ) ) {
-		return false;
-	}
-
 	const QString	name = ProjectFolderName( info.name );
 	QString			root;								// where the project and base/ go
 	QString			libraries;							// where the game library goes
@@ -420,8 +446,17 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	}
 #endif
 
+	job.content = content;
+	job.contentTarget = root + "content";
+	job.compiler = programPath + "/" + COMPILER_FILE;
+	if ( !QFileInfo( job.compiler ).isFile() ) {
+		job.compiler.clear();
+	}
+	if ( !FindLevels( job, info.startMap, error ) ) {
+		return false;
+	}
 	AddFolder( job, enginePath + "/base", root + "base" );
-	AddFolder( job, content, root + "content" );
+	AddFolder( job, content, job.contentTarget );
 	if ( type == EXPORT_SHIPPING ) {
 		// tells the engine to hide what the project lists in "shippingHidden"
 		QByteArray text;
@@ -486,6 +521,19 @@ bool RunExport( const exportJob_t &job, std::atomic<int> &filesDone, std::atomic
 	const QString location = QFileInfo( job.target ).path();
 
 	error.clear();
+	if ( !BuildLevels( job, cancel, error ) ) {
+		return false;
+	}
+	// with what was built for the first time
+	exportJob_t maps;
+	AddFolder( maps, job.content + "/maps", job.contentTarget + "/maps" );
+	QList<QPair<QString, QString>> files = job.files;
+	for ( const QPair<QString, QString> &entry : maps.files ) {
+		if ( !files.contains( entry ) ) {
+			files.append( entry );
+		}
+	}
+
 	if ( !QDir().mkpath( location ) ) {
 		error = QString( "Couldn't create the folder %1" ).arg( QDir::toNativeSeparators( location ) );
 		return false;
@@ -498,7 +546,7 @@ bool RunExport( const exportJob_t &job, std::atomic<int> &filesDone, std::atomic
 	}
 	const QString work = temp.filePath( "new" );
 
-	for ( const QPair<QString, QString> &entry : job.files ) {
+	for ( const QPair<QString, QString> &entry : files ) {
 		const QString	to = work + "/" + entry.second;
 		QFile			file( entry.first );
 

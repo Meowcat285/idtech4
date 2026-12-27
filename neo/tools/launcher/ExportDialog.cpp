@@ -167,7 +167,7 @@ bool idExportDialog::RunWithProgress( const exportJob_t &job ) {
 	std::atomic<bool>	cancel( false );
 	bool				ok = false;
 	QString				error;
-	QProgressDialog		progress( QString( "Exporting %1..." ).arg( projectName ), "Cancel", 0, job.files.size() + 1, this );
+	QProgressDialog		progress( QString( "Building the levels of %1..." ).arg( projectName ), "Cancel", 0, job.files.size() + 1, this );
 	QTimer				timer;
 	QThread *			thread = QThread::create( [&]() { ok = RunExport( job, filesDone, cancel, error ); } );
 
@@ -180,7 +180,12 @@ bool idExportDialog::RunWithProgress( const exportJob_t &job ) {
 		cancel = true;
 		progress.setLabelText( "Canceling..." );
 	} );
-	connect( &timer, &QTimer::timeout, &progress, [&]() { progress.setValue( filesDone ); } );
+	connect( &timer, &QTimer::timeout, &progress, [&]() {
+		if ( filesDone > 0 && !cancel ) {
+			progress.setLabelText( QString( "Exporting %1..." ).arg( projectName ) );
+		}
+		progress.setValue( filesDone );
+	} );
 	QEventLoop loop;
 	connect( thread, &QThread::finished, &loop, &QEventLoop::quit );
 

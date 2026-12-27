@@ -918,6 +918,15 @@ void idMapEntity::RemovePrimitiveData() {
 
 /*
 ===============
+idMapEntity::GetAxis
+===============
+*/
+idMat3 idMapEntity::GetAxis( void ) const {
+	return GetRotation( epairs );
+}
+
+/*
+===============
 idMapEntity::HasGeometry
 ===============
 */
@@ -1104,7 +1113,6 @@ bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int
 	prefab.parent = parent;
 	prefab.enabled = true;
 	prefab.switchable = false;
-	prefab.fixedGeometry = false;
 	prefab.loadByScript = false;
 	if ( !IsPrefabName( prefab.name ) ) {
 		MapFile_BlockWarning( fileName, block.GetLine(), "a prefab needs a name of letters, numbers, _ and -" );
@@ -1122,6 +1130,7 @@ bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int
 			prefab.switchable = true;
 		} else if ( !value.key.Icmp( "load" ) && ( !value.value.Icmp( "always" ) || !value.value.Icmp( "script" ) ) ) {
 			prefab.loadByScript = ( value.value.Icmp( "script" ) == 0 );
+			prefab.switchable |= prefab.loadByScript;
 		} else if ( !value.key.Icmp( "origin" ) || !value.key.Icmp( "angle" ) || !value.key.Icmp( "rotation" ) ) {
 			placement.Set( value.key, value.value );
 		} else {
@@ -1224,8 +1233,6 @@ bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int
 		entities[0]->primitives.SetNum( range.firstPrimitive, false );
 		entities.Append( geometry );
 	}
-
-	prefabs[ prefabNum ].fixedGeometry = ( !prefab.switchable && range.firstPrimitive < entities[0]->GetNumPrimitives() );
 
 	// everything in the prefab is relative to it
 	for ( int i = range.firstPrimitive; i < entities[0]->GetNumPrimitives(); i++ ) {
@@ -1330,6 +1337,28 @@ bool idMapFile::ParseFile( const char *fileName, int prefab, idStrList &openFile
 
 	openFiles.RemoveIndex( openFiles.Num() - 1 );
 	return true;
+}
+
+/*
+===============
+idMapFile::GetSwitchablePrefab
+===============
+*/
+int idMapFile::GetSwitchablePrefab( int prefab ) const {
+	while( prefab != -1 && !prefabs[ prefab ].switchable ) {
+		prefab = prefabs[ prefab ].parent;
+	}
+	return prefab;
+}
+
+/*
+===============
+idMapFile::IsMerged
+===============
+*/
+bool idMapFile::IsMerged( const idMapEntity *model ) const {
+	// the world's geometry has shadows
+	return model->epairs.GetBool( "merge" ) && !model->epairs.GetBool( "noshadows" ) && GetSwitchablePrefab( model->prefab ) == -1;
 }
 
 /*

@@ -85,10 +85,9 @@ void R_CalcInteractionFacing( const idRenderEntityLocal *ent, const srfTriangles
 =====================
 R_CalcInteractionCullBits
 
-We want to cull a little on the sloppy side, because the pre-clipping
-of geometry to the lights in dmap will give many cases that are right
-at the border we throw things out on the border, because if any one
-vertex is clearly inside, the entire triangle will be accepted.
+We want to cull a little on the sloppy side. Things on the border are thrown
+out, because if any one vertex is clearly inside, the entire triangle will be
+accepted.
 =====================
 */
 void R_CalcInteractionCullBits( const idRenderEntityLocal *ent, const srfTriangles_t *tri, const idRenderLightLocal *light, srfCullInfo_t &cullInfo ) {

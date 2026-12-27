@@ -394,7 +394,7 @@ void idMover::Spawn( void ) {
 	physicsObj.SetAngularExtrapolation( EXTRAPOLATION_NONE, 0, 0, dest_angles, ang_zero, ang_zero );
 	SetPhysics( &physicsObj );
 
-	// see if we are on an areaportal
+	// see if we are in a doorway
 	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
 
 	if ( spawnArgs.MatchPrefix( "guiTarget" ) ) {
@@ -2702,7 +2702,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 
 		UpdateBuddies( 0 );
 
-		// close areaportals
+		// close the doorway
 		if ( moveMaster == this ) {
 			ProcessEvent( &EV_Mover_CloseDoorway );
 		}
@@ -2789,7 +2789,7 @@ void idMover_Binary::GotoPosition2( void ) {
 	if ( moverState == MOVER_POS1 ) {
 		MatchActivateTeam( MOVER_1TO2, gameLocal.time );
 
-		// open areaportal
+		// open the doorway
 		ProcessEvent( &EV_Mover_OpenDoorway );
 		return;
 	}
@@ -2874,7 +2874,7 @@ void idMover_Binary::Use_BinaryMover( idEntity *activator ) {
 		MatchActivateTeam( MOVER_1TO2, gameLocal.time + gameLocal.msec );
 
 		SetGuiStates( guiBinaryMoverStates[MOVER_1TO2] );
-		// open areaportal
+		// open the doorway
 		ProcessEvent( &EV_Mover_OpenDoorway );
 		return;
 	}
@@ -3394,7 +3394,7 @@ void idDoor::Spawn( void ) {
 		}
 	}
 
-	// see if we are on an areaportal
+	// see if we are in a doorway
 	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
 	if ( !start_open ) {
 		// start closed
