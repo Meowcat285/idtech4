@@ -134,6 +134,102 @@ Version 2
   ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
  }
 }
+// primitive 11
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 -140 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 60 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -128 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 12
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 -60 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 44 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -112 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 13
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 -44 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 28 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -96 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 14
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 -28 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -80 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 15
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -4 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -64 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 16
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 4 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -20 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -48 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 17
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 20 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -36 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -32 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
+// primitive 18
+{
+ brushDef3
+ {
+  ( 1 0 0 320 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( -1 0 0 -440 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 1 0 36 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 -1 0 -52 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+  ( 0 0 1 -16 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/gray" 0 0 0
+  ( 0 0 -1 0 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/dark" 0 0 0
+ }
+}
 }
 // entity 1
 {
@@ -1485,6 +1581,90 @@ Version 2
 }
 // entity 69
 {
+"classname" "physics_ragdoll"
+"name" "ragdoll_0"
+"origin" "-380 90 129"
+"angle" "270"
+"nodrop" "1"
+"init_velocity" "0 -250 0"
+}
+// entity 70
+{
+"classname" "physics_ragdoll"
+"name" "ragdoll_1"
+"origin" "-240 -40 20"
+"angle" "0"
+"nodrop" "1"
+}
+// entity 71
+{
+"classname" "physics_ragdoll"
+"name" "ragdoll_2"
+"origin" "-234 -40 100"
+"angle" "70"
+"nodrop" "1"
+}
+// entity 72
+{
+"classname" "physics_ragdoll"
+"name" "ragdoll_3"
+"origin" "-228 -40 180"
+"angle" "140"
+"nodrop" "1"
+}
+// entity 73
+{
+"classname" "physics_chain"
+"name" "chain"
+"origin" "-150 -100 384"
+"links" "8"
+"length" "240"
+"width" "6"
+}
+// entity 74
+{
+"classname" "func_static"
+"name" "chain_link"
+"origin" "750 -480 20"
+"model" "chain_link"
+"hide" "1"
+// primitive 0
+{
+ brushDef3
+ {
+  ( 1 0 0 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( -1 0 0 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 1 0 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 -1 0 -2 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 0 1 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+  ( 0 0 -1 -14 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/green" 0 0 0
+ }
+}
+}
+// entity 75
+{
+"classname" "moveable"
+"name" "chain_crate"
+"origin" "-150 -190 200"
+"model" "chain_crate"
+"init_velocity" "0 500 150"
+"nodrop" "1"
+"mass" "20"
+// primitive 0
+{
+ brushDef3
+ {
+  ( 1 0 0 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+  ( -1 0 0 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+  ( 0 1 0 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+  ( 0 -1 0 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+  ( 0 0 1 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+  ( 0 0 -1 -12 ) ( ( 0.0078125 0 0 ) ( 0 0.0078125 0 ) ) "textures/dev/orange" 0 0 0
+ }
+}
+}
+// entity 76
+{
 "classname" "moveable"
 "name" "barrel_0"
 "origin" "80 -300 24.25"
@@ -1510,7 +1690,7 @@ Version 2
  }
 }
 }
-// entity 70
+// entity 77
 {
 "classname" "moveable"
 "name" "barrel_1"
@@ -1537,7 +1717,7 @@ Version 2
  }
 }
 }
-// entity 71
+// entity 78
 {
 "classname" "moveable"
 "name" "barrel_2"
@@ -1564,7 +1744,7 @@ Version 2
  }
 }
 }
-// entity 72
+// entity 79
 {
 "classname" "moveable"
 "name" "barrel_3"
@@ -1591,7 +1771,7 @@ Version 2
  }
 }
 }
-// entity 73
+// entity 80
 {
 "classname" "moveable"
 "name" "crate_0"
@@ -1612,7 +1792,7 @@ Version 2
  }
 }
 }
-// entity 74
+// entity 81
 {
 "classname" "moveable"
 "name" "crate_1"
@@ -1633,7 +1813,7 @@ Version 2
  }
 }
 }
-// entity 75
+// entity 82
 {
 "classname" "moveable"
 "name" "crate_2"
@@ -1654,7 +1834,7 @@ Version 2
  }
 }
 }
-// entity 76
+// entity 83
 {
 "classname" "moveable"
 "name" "crate_3"

@@ -1,0 +1,228 @@
+// A figure of boxes, for ragdolls. source/make_ragdoll.py makes the model
+
+model physics_ragdoll {
+	mesh	models/ragdoll.gltf
+
+	anim idle {
+		file	models/ragdoll.gltf:idle
+	}
+	// lets the physics move the joints
+	anim af_pose {
+		file	models/ragdoll.gltf:idle
+	}
+}
+
+articulatedFigure physics_ragdoll {
+	model				physics_ragdoll
+	friction			0.01 0.01 0.8 0.5
+	totalMass			70
+	contents			corpse
+	clipMask			solid corpse
+	selfCollision		1
+
+	body pelvis {
+		joint			origin
+		mod				both
+		shape			box
+		point1			-4 -6 33
+		point2			4 6 41
+		containedJoints	"origin pelvis"
+	}
+
+	body chest {
+		joint			chest
+		mod				both
+		shape			box
+		point1			-4.5 -7 42
+		point2			4.5 7 58
+		containedJoints	"chest"
+	}
+
+	body head {
+		joint			head
+		mod				both
+		shape			box
+		point1			-4 -3.5 61
+		point2			5 3.5 71
+		containedJoints	"head"
+	}
+
+	body upperarm_l {
+		joint			upperarm_l
+		mod				both
+		shape			box
+		point1			-2 9 54
+		point2			2 19 58
+		containedJoints	"upperarm_l"
+	}
+
+	body lowerarm_l {
+		joint			lowerarm_l
+		mod				both
+		shape			box
+		point1			-1.5 21 54.5
+		point2			1.5 34 57.5
+		containedJoints	"lowerarm_l"
+	}
+
+	body upperleg_l {
+		joint			upperleg_l
+		mod				both
+		shape			box
+		point1			-2.5 1 19
+		point2			2.5 6 32
+		containedJoints	"upperleg_l"
+	}
+
+	body lowerleg_l {
+		joint			lowerleg_l
+		mod				both
+		shape			box
+		point1			-2 1.5 0
+		point2			2 5.5 17
+		containedJoints	"lowerleg_l"
+	}
+
+	body upperarm_r {
+		joint			upperarm_r
+		mod				both
+		shape			box
+		point1			-2 -19 54
+		point2			2 -9 58
+		containedJoints	"upperarm_r"
+	}
+
+	body lowerarm_r {
+		joint			lowerarm_r
+		mod				both
+		shape			box
+		point1			-1.5 -34 54.5
+		point2			1.5 -21 57.5
+		containedJoints	"lowerarm_r"
+	}
+
+	body upperleg_r {
+		joint			upperleg_r
+		mod				both
+		shape			box
+		point1			-2.5 -6 19
+		point2			2.5 -1 32
+		containedJoints	"upperleg_r"
+	}
+
+	body lowerleg_r {
+		joint			lowerleg_r
+		mod				both
+		shape			box
+		point1			-2 -5.5 0
+		point2			2 -1.5 17
+		containedJoints	"lowerleg_r"
+	}
+
+	ballAndSocketJoint waist {
+		body1			chest
+		body2			pelvis
+		anchor			0 0 42
+		limit			cone
+		limitAxis		0 0 1
+		limitAngles		60
+		shaft			0 0 1
+	}
+
+	universalJoint neck {
+		body1			head
+		body2			chest
+		anchor			0 0 60
+		limit			cone
+		limitAxis		0 0 1
+		limitAngles		90
+		shaft			0 0 1
+		shaft2			0 0 -1
+	}
+
+	ballAndSocketJoint shoulder_l {
+		body1			upperarm_l
+		body2			chest
+		anchor			0 8 56
+		limit			cone
+		limitAxis		0.5 0.7 -0.5
+		limitAngles		200
+		shaft			0 1 0
+	}
+
+	hinge elbow_l {
+		body1			lowerarm_l
+		body2			upperarm_l
+		anchor			0 20 56
+		axis			0 0 1
+		limitAngles		60 130 0
+	}
+
+	ballAndSocketJoint hip_l {
+		body1			upperleg_l
+		body2			pelvis
+		anchor			0 3.5 33
+		limit			pyramid
+		limitAxis		0.5 0 -0.9
+		limitAngles		120 60 0
+		shaft			0 0 -1
+	}
+
+	hinge knee_l {
+		body1			lowerleg_l
+		body2			upperleg_l
+		anchor			0 3.5 18
+		axis			0 1 0
+		limitAngles		60 130 0
+	}
+
+	ballAndSocketJoint shoulder_r {
+		body1			upperarm_r
+		body2			chest
+		anchor			0 -8 56
+		limit			cone
+		limitAxis		0.5 -0.7 -0.5
+		limitAngles		200
+		shaft			0 -1 0
+	}
+
+	hinge elbow_r {
+		body1			lowerarm_r
+		body2			upperarm_r
+		anchor			0 -20 56
+		axis			0 0 -1
+		limitAngles		60 130 0
+	}
+
+	ballAndSocketJoint hip_r {
+		body1			upperleg_r
+		body2			pelvis
+		anchor			0 -3.5 33
+		limit			pyramid
+		limitAxis		0.5 0 -0.9
+		limitAngles		120 60 0
+		shaft			0 0 -1
+	}
+
+	hinge knee_r {
+		body1			lowerleg_r
+		body2			upperleg_r
+		anchor			0 -3.5 18
+		axis			0 1 0
+		limitAngles		60 130 0
+	}
+}
+
+entityDef physics_ragdoll {
+	"spawnclass"				"idAFEntity_Generic"
+	"model"						"physics_ragdoll"
+	"articulatedFigure"			"physics_ragdoll"
+	"networkSync"				"1"
+}
+
+// a chain that hangs from the ceiling
+entityDef physics_chain {
+	"spawnclass"				"idChain"
+	"model"						"chain_link"
+	"networkSync"				"1"
+}

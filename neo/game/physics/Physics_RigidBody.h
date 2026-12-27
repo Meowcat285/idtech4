@@ -72,14 +72,10 @@ typedef struct rigidBodyPState_s {
 
 // what idRigidBodySimulation knows about a body
 typedef struct rigidBodySim_s {
-	int						handle;						// in the physics world, -1 if it isn't there
+	simBody_t				body;
 	bool					failed;						// true if the shape can't be simulated
-	bool					awake;
 	bool					moved;						// true if there is something new for Evaluate
-	bool					checked;
 	rigidBodyIState_t		last;						// what the simulation has, for finding changes made by the game
-	physicsBody_t			parms;
-	idList<physicsCollision_t> collisions;				// since the last Evaluate
 } rigidBodySim_t;
 
 class idPhysics_RigidBody : public idPhysics_Base {
@@ -103,6 +99,7 @@ public:
 							// Contact friction is then a coefficient between 0 (ice) and 1 (rubber), instead of the part
 							// of the speed that is lost in 1/60 s
 	void					SetSimulated( bool simulate );
+	simBody_t &				GetSim( void ) { return sim.body; }
 							// same as above but drop to the floor first
 	void					DropToFloor( void );
 							// no contact determination and contact friction

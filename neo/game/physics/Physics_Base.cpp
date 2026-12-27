@@ -748,14 +748,16 @@ void idPhysics_Base::AddContactEntitiesForContacts( void ) {
 idPhysics_Base::ActivateContactEntities
 ================
 */
-void idPhysics_Base::ActivateContactEntities( void ) {
+void idPhysics_Base::ActivateContactEntities( bool skipSimulated ) {
 	int i;
 	idEntity *ent;
 
 	for ( i = 0; i < contactEntities.Num(); i++ ) {
 		ent = contactEntities[i].GetEntity();
 		if ( ent ) {
-			ent->ActivatePhysics( self );
+			if ( !skipSimulated || !idRigidBodySimulation::Moves( ent->GetPhysics() ) ) {
+				ent->ActivatePhysics( self );
+			}
 		} else {
 			contactEntities.RemoveIndex( i-- );
 		}

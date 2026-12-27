@@ -16,6 +16,16 @@ class PhysicsMap : idWorldspawn {
 	array<float>		restTimes;
 	array<float>		highest;
 
+	// the ragdolls, and how far their joints get apart at most
+	array<idAnimatedEntity@> ragdolls;
+	array<idVec3>		ragdollOrigins;
+	array<float>		ragdollRestTimes;
+	array<float>		stretch;
+
+	array<idStr>		boneStarts = { "pelvis", "chest", "chest", "upperarm_l", "chest", "upperarm_r", "pelvis", "upperleg_l", "pelvis", "upperleg_r" };
+	array<idStr>		boneEnds = { "chest", "head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "upperleg_l", "lowerleg_l", "upperleg_r", "lowerleg_r" };
+	array<float>		boneLengths;
+
 	/*
 	=====================
 	Main
@@ -42,10 +52,15 @@ class PhysicsMap : idWorldspawn {
 		Find( "lift_", 2 );
 		Find( "barrel_", 4 );
 		Find( "crate_", 4 );
+		Find( "chain_crate", 0 );
+		FindRagdolls( 4 );
 
 		Wait( 1 );
 		for ( uint i = 0; i < things.length(); i++ ) {
 			things[i].Activate( this );
+		}
+		for ( uint i = 0; i < ragdolls.length(); i++ ) {
+			ragdolls[i].Activate( this );
 		}
 		StartThread( threadFunc_t( this.RunLift ) );
 		StartThread( threadFunc_t( this.RunBomb ) );
@@ -65,6 +80,7 @@ class PhysicsMap : idWorldspawn {
 					highest[i] = Max( highest[i], things[i].GetWorldOrigin().z );
 				}
 			}
+			CheckRagdolls( GetTime() - start );
 		}
 		Report( jolt );
 	}
@@ -81,6 +97,55 @@ class PhysicsMap : idWorldspawn {
 			starts.insertLast( ent.GetWorldOrigin() );
 			restTimes.insertLast( -1 );
 			highest.insertLast( 0 );
+		}
+	}
+
+	/*
+	=====================
+	FindRagdolls
+	=====================
+	*/
+	void FindRagdolls( int count ) {
+		for ( int i = 0; i < count; i++ ) {
+			idAnimatedEntity@ ent = cast<idAnimatedEntity>( FindEntity( "ragdoll_" + i ) );
+			ragdolls.insertLast( ent );
+			ragdollOrigins.insertLast( idVec3( 0, 0, 0 ) );
+			ragdollRestTimes.insertLast( -1 );
+			stretch.insertLast( 0 );
+		}
+		for ( uint i = 0; i < boneStarts.length(); i++ ) {
+			boneLengths.insertLast( BoneLength( ragdolls[0], i ) );
+		}
+	}
+
+	/*
+	=====================
+	BoneLength
+	=====================
+	*/
+	float BoneLength( idAnimatedEntity@ ent, uint bone ) {
+		idVec3 start = ent.GetJointPos( ent.GetJointHandle( boneStarts[bone] ) );
+		idVec3 end = ent.GetJointPos( ent.GetJointHandle( boneEnds[bone] ) );
+		return ( end - start ).Length();
+	}
+
+	/*
+	=====================
+	CheckRagdolls
+	=====================
+	*/
+	void CheckRagdolls( float time ) {
+		for ( uint i = 0; i < ragdolls.length(); i++ ) {
+			idVec3 origin = ragdolls[i].GetJointPos( ragdolls[i].GetJointHandle( "chest" ) );
+			if ( ( origin - ragdollOrigins[i] ).Length() > 0.001 ) {
+				ragdollRestTimes[i] = -1;
+			} else if ( ragdollRestTimes[i] < 0 ) {
+				ragdollRestTimes[i] = time;
+			}
+			ragdollOrigins[i] = origin;
+			for ( uint j = 0; j < boneStarts.length(); j++ ) {
+				stretch[i] = Max( stretch[i], Fabs( BoneLength( ragdolls[i], j ) - boneLengths[j] ) );
+			}
 		}
 	}
 
@@ -137,6 +202,12 @@ class PhysicsMap : idWorldspawn {
 			}
 			Print( "result " + name + " at " + origin.x + " " + origin.y + " " + origin.z + " moved " + moved.Length()
 				+ " highest " + highest[i] + " rest " + restTimes[i] + "\n" );
+		}
+
+		for ( uint i = 0; i < ragdolls.length(); i++ ) {
+			idVec3 origin = ragdollOrigins[i];
+			Print( "ragdoll " + ragdolls[i].GetName() + " at " + origin.x + " " + origin.y + " " + origin.z
+				+ " stretched " + stretch[i] + " rest " + ragdollRestTimes[i] + "\n" );
 		}
 
 		idStr text = "After " + int( TEST_SECONDS ) + " seconds: " + resting + " of " + int( things.length() ) + " are at rest, "

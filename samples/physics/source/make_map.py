@@ -153,6 +153,21 @@ def MakeMap():
 	debris.Box( ( 746, -506, 2 ), ( 754, -494, 6 ), MARK )
 	entities.append( debris )
 
+	# somebody who falls down the stairs, and three more who fall on top of each other
+	world.Box( ( -440, 60, 0 ), ( -320, 140, 128 ), WALL, top=FLOOR )
+	for i in range( 7 ):
+		world.Box( ( -440, 44 - i * 16, 0 ), ( -320, 60 - i * 16, 112 - i * 16 ), WALL, top=FLOOR )
+	entities.append( Entity( "physics_ragdoll", "ragdoll_0", ( -380, 90, 129 ), angle=270, nodrop=1, init_velocity="0 -250 0" ) )
+	for i in range( 3 ):
+		entities.append( Entity( "physics_ragdoll", "ragdoll_%d" % ( i + 1 ), ( -240 + i * 6, -40, 20 + i * 80 ), angle=i * 70, nodrop=1 ) )
+
+	# a chain, and a crate that hits it
+	entities.append( Entity( "physics_chain", "chain", ( -150, -100, 384 ), links=8, length=240, width=6 ) )
+	link = Entity( "func_static", "chain_link", ( 750, -480, 20 ), model="chain_link", hide=1 )
+	link.Box( ( 748, -482, 6 ), ( 752, -478, 34 ), MARK )
+	entities.append( link )
+	Crate( "chain_crate", ( -150, -190, 200 ), ( 24, 24, 24 ), init_velocity="0 500 150", nodrop=1, mass=20 )
+
 	# to play with
 	for i in range( 4 ):
 		barrel = Entity( "moveable", "barrel_%d" % i, ( 80 + i * 50, -300, 24.25 ), model="barrel_%d" % i, nodrop=1, mass=30 )
