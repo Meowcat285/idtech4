@@ -162,25 +162,18 @@ Configs and the `bind` command use these names:
   it, it draws fewer frames and the game keeps its speed. Network games always run at 60. The settings menu has this as
   "Frames per Second".
 - `r_windowResizable`: `1` allows resizing the window (default).
-- `r_fillWindowAlphaChan`: `1` makes the window opaque at the end of every frame, which can be needed on Wayland. `0`
-  doesn't, `-1` lets the engine decide (default).
 - `r_useSoftParticles`: `1` softens the edges where particles touch walls and other solid things (default). It can cost
   performance.
 - `r_enableDepthCapture`: `1` copies the depth buffer to a texture that materials can use as `_currentDepth`. `0`
   doesn't, `-1` does it if soft particles are on (default).
-- `r_gammaInShader`: `1` applies gamma and brightness in shaders (default), `0` uses the gamma of the graphics card.
-- `r_useCarmacksReverse`: `1` uses the depth fail method for stencil shadows (default).
-- `r_useStencilOpSeparate`: `1` uses `glStencilOpSeparate()` for shadows if it's available (default).
 - `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
   `"allow_nospecular" "1"` in their worldspawn (default).
-- `r_graphicsApi`: `vulkan` (default), `d3d12` for DirectX 12 on Windows, or `opengl` for the old renderer, which will be
-  removed later. It needs a `vid_restart`. If Vulkan or DirectX 12 can't start, the engine prints why and uses OpenGL.
-  Those two don't draw material stages with their own OpenGL programs (`vertexProgram` and `fragmentProgram`), and debug
-  lines are always one pixel wide.
-- `r_graphicsValidation`: `1` checks how the new renderer uses Vulkan or DirectX 12 and prints mistakes. That needs the
+- `r_graphicsApi`: `vulkan` (default), or `d3d12` for DirectX 12 on Windows. It needs a `vid_restart`. If one of them can't
+  start on Windows, the engine prints why and tries the other one.
+- `r_graphicsValidation`: `1` checks how the engine uses Vulkan or DirectX 12 and prints mistakes. That needs the
   Vulkan SDK, or the "Graphics Tools" of Windows.
 - `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper
-  shadows. This and the next four are for Vulkan and DirectX 12, because OpenGL doesn't use shadow maps.
+  shadows.
 - `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,
   they get smaller, starting with those of the lights that are farthest away. 4096 needs 64 MB of video memory, 8192
   needs 256 MB.
@@ -189,8 +182,6 @@ Configs and the `bind` command use these names:
   edges.
 - `r_shadowMapSplits`: number of shadow maps for lights with parallel rays, like a sun, from 1 to 5 (default: 4). Each
   one covers a larger distance than the one before.
-- `r_glDebugContext`: `1` prints warnings and errors of the graphics driver. It needs a `vid_restart`, or has to be set
-  when starting the engine.
 
 ### Textures
 

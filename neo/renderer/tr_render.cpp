@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Cinematic.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/DebugDraw.h"
 
 /*
 
@@ -43,106 +44,22 @@ If you have questions concerning this license or the applicable additional terms
 =================
 RB_DrawElementsImmediate
 
-Draws with immediate mode commands, which is going to be very slow.
-This should never happen if the vertex cache is operating properly.
+For triangles that aren't in the vertex cache
 =================
 */
 void RB_DrawElementsImmediate( const srfTriangles_t *tri ) {
-
-	backEnd.pc.c_drawElements++;
-	backEnd.pc.c_drawIndexes += tri->numIndexes;
-	backEnd.pc.c_drawVertexes += tri->numVerts;
-
-	if ( tri->ambientSurface != NULL  ) {
-		if ( tri->indexes == tri->ambientSurface->indexes ) {
-			backEnd.pc.c_drawRefIndexes += tri->numIndexes;
-		}
-		if ( tri->verts == tri->ambientSurface->verts ) {
-			backEnd.pc.c_drawRefVertexes += tri->numVerts;
-		}
-	}
-
-	qglBegin( GL_TRIANGLES );
+	DD_Begin( DD_TRIANGLES );
 	for ( int i = 0 ; i < tri->numIndexes ; i++ ) {
-		qglTexCoord2fv( tri->verts[ tri->indexes[i] ].st.ToFloatPtr() );
-		qglVertex3fv( tri->verts[ tri->indexes[i] ].xyz.ToFloatPtr() );
+		DD_TexCoord( tri->verts[ tri->indexes[i] ].st.ToFloatPtr() );
+		DD_Vertex( tri->verts[ tri->indexes[i] ].xyz.ToFloatPtr() );
 	}
-	qglEnd();
-}
-
-
-/*
-================
-RB_DrawElementsWithCounters
-================
-*/
-void RB_DrawElementsWithCounters( const srfTriangles_t *tri ) {
-
-	backEnd.pc.c_drawElements++;
-	backEnd.pc.c_drawIndexes += tri->numIndexes;
-	backEnd.pc.c_drawVertexes += tri->numVerts;
-
-	if ( tri->ambientSurface != NULL  ) {
-		if ( tri->indexes == tri->ambientSurface->indexes ) {
-			backEnd.pc.c_drawRefIndexes += tri->numIndexes;
-		}
-		if ( tri->verts == tri->ambientSurface->verts ) {
-			backEnd.pc.c_drawRefVertexes += tri->numVerts;
-		}
-	}
-
-	if ( tri->indexCache && r_useIndexBuffers.GetBool() ) {
-		qglDrawElements( GL_TRIANGLES,
-						r_singleTriangle.GetBool() ? 3 : tri->numIndexes,
-						GL_INDEX_TYPE,
-						(int *)vertexCache.Position( tri->indexCache ) );
-		backEnd.pc.c_vboIndexes += tri->numIndexes;
-	} else {
-		if ( r_useIndexBuffers.GetBool() ) {
-			vertexCache.UnbindIndex();
-		}
-		qglDrawElements( GL_TRIANGLES,
-						r_singleTriangle.GetBool() ? 3 : tri->numIndexes,
-						GL_INDEX_TYPE,
-						tri->indexes );
-	}
-}
-
-/*
-================
-RB_DrawShadowElementsWithCounters
-
-May not use all the indexes in the surface if caps are skipped
-================
-*/
-void RB_DrawShadowElementsWithCounters( const srfTriangles_t *tri, int numIndexes ) {
-	backEnd.pc.c_shadowElements++;
-	backEnd.pc.c_shadowIndexes += numIndexes;
-	backEnd.pc.c_shadowVertexes += tri->numVerts;
-
-	if ( tri->indexCache && r_useIndexBuffers.GetBool() ) {
-		qglDrawElements( GL_TRIANGLES,
-						r_singleTriangle.GetBool() ? 3 : numIndexes,
-						GL_INDEX_TYPE,
-						(int *)vertexCache.Position( tri->indexCache ) );
-		backEnd.pc.c_vboIndexes += numIndexes;
-	} else {
-		if ( r_useIndexBuffers.GetBool() ) {
-			vertexCache.UnbindIndex();
-		}
-		qglDrawElements( GL_TRIANGLES,
-						r_singleTriangle.GetBool() ? 3 : numIndexes,
-						GL_INDEX_TYPE,
-						tri->indexes );
-	}
+	DD_End();
 }
 
 
 /*
 ===============
 RB_RenderTriangleSurface
-
-Sets texcoord and vertex pointers
 ===============
 */
 void RB_RenderTriangleSurface( const srfTriangles_t *tri ) {
@@ -150,13 +67,7 @@ void RB_RenderTriangleSurface( const srfTriangles_t *tri ) {
 		RB_DrawElementsImmediate( tri );
 		return;
 	}
-
-
-	idDrawVert *ac = (idDrawVert *)vertexCache.Position( tri->ambientCache );
-	qglVertexPointer( 3, GL_FLOAT, sizeof( idDrawVert ), ac->xyz.ToFloatPtr() );
-	qglTexCoordPointer( 2, GL_FLOAT, sizeof( idDrawVert ), ac->st.ToFloatPtr() );
-
-	RB_DrawElementsWithCounters( tri );
+	DD_DrawTriangles( (const idDrawVert *)vertexCache.Position( tri->ambientCache ), r_singleTriangle.GetBool() ? 3 : tri->numIndexes, tri->indexes );
 }
 
 /*
@@ -175,7 +86,7 @@ RB_EnterWeaponDepthHack
 ===============
 */
 void RB_EnterWeaponDepthHack() {
-	qglDepthRange( 0, 0.5 );
+	DD_DepthRange( 0, 0.5 );
 
 	float	matrix[16];
 
@@ -183,9 +94,9 @@ void RB_EnterWeaponDepthHack() {
 
 	matrix[14] *= 0.25;
 
-	qglMatrixMode(GL_PROJECTION);
-	qglLoadMatrixf( matrix );
-	qglMatrixMode(GL_MODELVIEW);
+	DD_SetMatrix( DD_PROJECTION );
+	DD_LoadMatrix( matrix );
+	DD_SetMatrix( DD_MODELVIEW );
 }
 
 /*
@@ -194,7 +105,7 @@ RB_EnterModelDepthHack
 ===============
 */
 void RB_EnterModelDepthHack( float depth ) {
-	qglDepthRange( 0.0f, 1.0f );
+	DD_DepthRange( 0.0f, 1.0f );
 
 	float	matrix[16];
 
@@ -202,9 +113,9 @@ void RB_EnterModelDepthHack( float depth ) {
 
 	matrix[14] -= depth;
 
-	qglMatrixMode(GL_PROJECTION);
-	qglLoadMatrixf( matrix );
-	qglMatrixMode(GL_MODELVIEW);
+	DD_SetMatrix( DD_PROJECTION );
+	DD_LoadMatrix( matrix );
+	DD_SetMatrix( DD_MODELVIEW );
 }
 
 /*
@@ -213,11 +124,11 @@ RB_LeaveDepthHack
 ===============
 */
 void RB_LeaveDepthHack() {
-	qglDepthRange( 0, 1 );
+	DD_DepthRange( 0, 1 );
 
-	qglMatrixMode(GL_PROJECTION);
-	qglLoadMatrixf( backEnd.viewDef->projectionMatrix );
-	qglMatrixMode(GL_MODELVIEW);
+	DD_SetMatrix( DD_PROJECTION );
+	DD_LoadMatrix( backEnd.viewDef->projectionMatrix );
+	DD_SetMatrix( DD_MODELVIEW );
 }
 
 /*
@@ -242,7 +153,7 @@ void RB_RenderDrawSurfListWithFunction( drawSurf_t **drawSurfs, int numDrawSurfs
 
 		// change the matrix if needed
 		if ( drawSurf->space != backEnd.currentSpace ) {
-			qglLoadMatrixf( drawSurf->space->modelViewMatrix );
+			DD_LoadMatrix( drawSurf->space->modelViewMatrix );
 		}
 
 		if ( drawSurf->space->weaponDepthHack ) {
@@ -256,7 +167,7 @@ void RB_RenderDrawSurfListWithFunction( drawSurf_t **drawSurfs, int numDrawSurfs
 		// change the scissor if needed
 		if ( r_useScissor.GetBool() && !backEnd.currentScissor.Equals( drawSurf->scissorRect ) ) {
 			backEnd.currentScissor = drawSurf->scissorRect;
-			qglScissor( backEnd.viewDef->viewport.x1 + backEnd.currentScissor.x1,
+			DD_Scissor( backEnd.viewDef->viewport.x1 + backEnd.currentScissor.x1,
 				backEnd.viewDef->viewport.y1 + backEnd.currentScissor.y1,
 				backEnd.currentScissor.x2 + 1 - backEnd.currentScissor.x1,
 				backEnd.currentScissor.y2 + 1 - backEnd.currentScissor.y1 );
@@ -287,7 +198,7 @@ void RB_RenderDrawSurfChainWithFunction( const drawSurf_t *drawSurfs,
 	for ( drawSurf = drawSurfs ; drawSurf ; drawSurf = drawSurf->nextOnLight ) {
 		// change the matrix if needed
 		if ( drawSurf->space != backEnd.currentSpace ) {
-			qglLoadMatrixf( drawSurf->space->modelViewMatrix );
+			DD_LoadMatrix( drawSurf->space->modelViewMatrix );
 		}
 
 		if ( drawSurf->space->weaponDepthHack ) {
@@ -301,7 +212,7 @@ void RB_RenderDrawSurfChainWithFunction( const drawSurf_t *drawSurfs,
 		// change the scissor if needed
 		if ( r_useScissor.GetBool() && !backEnd.currentScissor.Equals( drawSurf->scissorRect ) ) {
 			backEnd.currentScissor = drawSurf->scissorRect;
-			qglScissor( backEnd.viewDef->viewport.x1 + backEnd.currentScissor.x1,
+			DD_Scissor( backEnd.viewDef->viewport.x1 + backEnd.currentScissor.x1,
 				backEnd.viewDef->viewport.y1 + backEnd.currentScissor.y1,
 				backEnd.currentScissor.x2 + 1 - backEnd.currentScissor.x1,
 				backEnd.currentScissor.y2 + 1 - backEnd.currentScissor.y1 );
@@ -357,20 +268,6 @@ void RB_GetShaderTextureMatrix( const float *shaderRegisters,
 
 /*
 ======================
-RB_LoadShaderTextureMatrix
-======================
-*/
-void RB_LoadShaderTextureMatrix( const float *shaderRegisters, const textureStage_t *texture ) {
-	float	matrix[16];
-
-	RB_GetShaderTextureMatrix( shaderRegisters, texture, matrix );
-	qglMatrixMode( GL_TEXTURE );
-	qglLoadMatrixf( matrix );
-	qglMatrixMode( GL_MODELVIEW );
-}
-
-/*
-======================
 RB_BindVariableStageImage
 
 Handles generating a cinematic frame if needed
@@ -402,82 +299,6 @@ void RB_BindVariableStageImage( const textureStage_t *texture, const float *shad
 		}
 	}
 }
-
-/*
-======================
-RB_BindStageTexture
-======================
-*/
-void RB_BindStageTexture( const float *shaderRegisters, const textureStage_t *texture, const drawSurf_t *surf ) {
-	// image
-	RB_BindVariableStageImage( texture, shaderRegisters );
-
-	// texgens
-	if ( texture->texgen == TG_DIFFUSE_CUBE ) {
-		qglTexCoordPointer( 3, GL_FLOAT, sizeof( idDrawVert ), ((idDrawVert *)vertexCache.Position( surf->geo->ambientCache ))->normal.ToFloatPtr() );
-	}
-	if ( texture->texgen == TG_SKYBOX_CUBE || texture->texgen == TG_WOBBLESKY_CUBE ) {
-		qglTexCoordPointer( 3, GL_FLOAT, 0, vertexCache.Position( surf->dynamicTexCoords ) );
-	}
-	if ( texture->texgen == TG_REFLECT_CUBE ) {
-		qglEnable( GL_TEXTURE_GEN_S );
-		qglEnable( GL_TEXTURE_GEN_T );
-		qglEnable( GL_TEXTURE_GEN_R );
-		qglTexGenf( GL_S, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP_EXT );
-		qglTexGenf( GL_T, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP_EXT );
-		qglTexGenf( GL_R, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP_EXT );
-		qglEnableClientState( GL_NORMAL_ARRAY );
-		qglNormalPointer( GL_FLOAT, sizeof( idDrawVert ), ((idDrawVert *)vertexCache.Position( surf->geo->ambientCache ))->normal.ToFloatPtr() );
-
-		qglMatrixMode( GL_TEXTURE );
-		float	mat[16];
-
-		R_TransposeGLMatrix( backEnd.viewDef->worldSpace.modelViewMatrix, mat );
-
-		qglLoadMatrixf( mat );
-		qglMatrixMode( GL_MODELVIEW );
-	}
-
-	// matrix
-	if ( texture->hasMatrix ) {
-		RB_LoadShaderTextureMatrix( shaderRegisters, texture );
-	}
-}
-
-/*
-======================
-RB_FinishStageTexture
-======================
-*/
-void RB_FinishStageTexture( const textureStage_t *texture, const drawSurf_t *surf ) {
-	if ( texture->texgen == TG_DIFFUSE_CUBE || texture->texgen == TG_SKYBOX_CUBE
-		|| texture->texgen == TG_WOBBLESKY_CUBE ) {
-		qglTexCoordPointer( 2, GL_FLOAT, sizeof( idDrawVert ),
-			(void *)&(((idDrawVert *)vertexCache.Position( surf->geo->ambientCache ))->st) );
-	}
-
-	if ( texture->texgen == TG_REFLECT_CUBE ) {
-		qglDisable( GL_TEXTURE_GEN_S );
-		qglDisable( GL_TEXTURE_GEN_T );
-		qglDisable( GL_TEXTURE_GEN_R );
-		qglTexGenf( GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
-		qglTexGenf( GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
-		qglTexGenf( GL_R, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
-		qglDisableClientState( GL_NORMAL_ARRAY );
-
-		qglMatrixMode( GL_TEXTURE );
-		qglLoadIdentity();
-		qglMatrixMode( GL_MODELVIEW );
-	}
-
-	if ( texture->hasMatrix ) {
-		qglMatrixMode( GL_TEXTURE );
-		qglLoadIdentity();
-		qglMatrixMode( GL_MODELVIEW );
-	}
-}
-
-
 
 //=============================================================================================
 
@@ -535,66 +356,15 @@ void RB_DetermineLightScale( void ) {
 	}
 
 	backEnd.pc.maxLightValue = max;
-	if ( max <= tr.backEndRendererMaxLight ) {
+	if ( max <= MAX_LIGHT_VALUE ) {
 		backEnd.lightScale = r_lightScale.GetFloat();
 		backEnd.overBright = 1.0;
 	} else {
-		backEnd.lightScale = r_lightScale.GetFloat() * tr.backEndRendererMaxLight / max;
-		backEnd.overBright = max / tr.backEndRendererMaxLight;
+		backEnd.lightScale = r_lightScale.GetFloat() * MAX_LIGHT_VALUE / max;
+		backEnd.overBright = max / MAX_LIGHT_VALUE;
 	}
 }
 
-
-/*
-=================
-RB_BeginDrawingView
-
-Any mirrored or portaled views have already been drawn, so prepare
-to actually render the visible surfaces for this view
-=================
-*/
-void RB_BeginDrawingView (void) {
-
-	const viewDef_t* viewDef = backEnd.viewDef;
-
-	// set the modelview matrix for the viewer
-	qglMatrixMode(GL_PROJECTION);
-	qglLoadMatrixf( viewDef->projectionMatrix );
-	qglMatrixMode(GL_MODELVIEW);
-
-	// set the window clipping
-	qglViewport( tr.viewportOffset[0] + viewDef->viewport.x1,
-		tr.viewportOffset[1] + viewDef->viewport.y1,
-		viewDef->viewport.x2 + 1 - viewDef->viewport.x1,
-		viewDef->viewport.y2 + 1 - viewDef->viewport.y1 );
-
-	// the scissor may be smaller than the viewport for subviews
-	qglScissor( tr.viewportOffset[0] + viewDef->viewport.x1 + viewDef->scissor.x1,
-		tr.viewportOffset[1] + viewDef->viewport.y1 + viewDef->scissor.y1,
-		viewDef->scissor.x2 + 1 - viewDef->scissor.x1,
-		viewDef->scissor.y2 + 1 - viewDef->scissor.y1 );
-	backEnd.currentScissor = viewDef->scissor;
-
-	// ensures that depth writes are enabled for the depth clear
-	GL_State( GLS_DEFAULT );
-
-	// we don't have to clear the depth / stencil buffer for 2D rendering
-	if ( backEnd.viewDef->viewEntitys ) {
-		qglStencilMask( 0xff );
-		// some cards may have 7 bit stencil buffers, so don't assume this
-		// should be 128
-		qglClearStencil( 1<<(glConfig.stencilBits-1) );
-		qglClear( GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
-		qglEnable( GL_DEPTH_TEST );
-	} else {
-		qglDisable( GL_DEPTH_TEST );
-		qglDisable( GL_STENCIL_TEST );
-	}
-
-	backEnd.glState.faceCulling = -1;		// force face culling to set next time
-	GL_Cull( CT_FRONT_SIDED );
-
-}
 
 /*
 ==================
@@ -683,11 +453,52 @@ static void RB_SubmittInteraction( drawInteraction_t *din, void (*DrawInteractio
 }
 
 /*
+=====================
+RB_BakeTextureMatrixIntoTexgen
+=====================
+*/
+void RB_BakeTextureMatrixIntoTexgen( idPlane lightProject[3], const float *textureMatrix ) {
+	float	genMatrix[16];
+	float	final[16];
+
+	genMatrix[0] = lightProject[0][0];
+	genMatrix[4] = lightProject[0][1];
+	genMatrix[8] = lightProject[0][2];
+	genMatrix[12] = lightProject[0][3];
+
+	genMatrix[1] = lightProject[1][0];
+	genMatrix[5] = lightProject[1][1];
+	genMatrix[9] = lightProject[1][2];
+	genMatrix[13] = lightProject[1][3];
+
+	genMatrix[2] = 0;
+	genMatrix[6] = 0;
+	genMatrix[10] = 0;
+	genMatrix[14] = 0;
+
+	genMatrix[3] = lightProject[2][0];
+	genMatrix[7] = lightProject[2][1];
+	genMatrix[11] = lightProject[2][2];
+	genMatrix[15] = lightProject[2][3];
+
+	myGlMultMatrix( genMatrix, backEnd.lightTextureMatrix, final );
+
+	lightProject[0][0] = final[0];
+	lightProject[0][1] = final[4];
+	lightProject[0][2] = final[8];
+	lightProject[0][3] = final[12];
+
+	lightProject[1][0] = final[1];
+	lightProject[1][1] = final[5];
+	lightProject[1][2] = final[9];
+	lightProject[1][3] = final[13];
+}
+
+/*
 =============
 RB_CreateSingleDrawInteractions
 
-This can be used by different draw_* backends to decompose a complex light / surface
-interaction into primitive interactions
+Decomposes a complex light / surface interaction into primitive interactions
 =============
 */
 void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) ) {
@@ -714,30 +525,6 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		// it in the worldspawn by setting "allow_nospecular" "1"
 		// the value of that is saved in tr.allowNoSpecular by idRenderSystemLocal::EndLevelLoad()
 		allowNoSpecular = tr.allowNoSpecular;
-	}
-
-	// change the matrix and light projection vectors if needed
-	if ( surf->space != backEnd.currentSpace ) {
-		backEnd.currentSpace = surf->space;
-		qglLoadMatrixf( surf->space->modelViewMatrix );
-	}
-
-	// change the scissor if needed
-	if ( r_useScissor.GetBool() && !backEnd.currentScissor.Equals( surf->scissorRect ) ) {
-		backEnd.currentScissor = surf->scissorRect;
-		qglScissor( backEnd.viewDef->viewport.x1 + backEnd.currentScissor.x1,
-			backEnd.viewDef->viewport.y1 + backEnd.currentScissor.y1,
-			backEnd.currentScissor.x2 + 1 - backEnd.currentScissor.x1,
-			backEnd.currentScissor.y2 + 1 - backEnd.currentScissor.y1 );
-	}
-
-	// hack depth range if needed
-	if ( surf->space->weaponDepthHack ) {
-		RB_EnterWeaponDepthHack();
-	}
-
-	if ( surf->space->modelDepthHack ) {
-		RB_EnterModelDepthHack( surf->space->modelDepthHack );
 	}
 
 	inter.surf = surf;
@@ -781,7 +568,7 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		float lightColor[4];
 
 		// backEnd.lightScale is calculated so that lightColor[] will never exceed
-		// tr.backEndRendererMaxLight
+		// MAX_LIGHT_VALUE
 		lightColor[0] = backEnd.lightScale * lightRegs[ lightStage->color.registers[0] ];
 		lightColor[1] = backEnd.lightScale * lightRegs[ lightStage->color.registers[1] ];
 		lightColor[2] = backEnd.lightScale * lightRegs[ lightStage->color.registers[2] ];
@@ -853,82 +640,33 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		// draw the final interaction
 		RB_SubmittInteraction( &inter, DrawInteraction );
 	}
-
-	// unhack depth range if needed
-	if ( surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f ) {
-		RB_LeaveDepthHack();
-	}
 }
 
 /*
 =============
-RB_DrawView
+RB_RestoreLockedView
+
+With r_lockSurfaces, the primary view was locked for everything that decides what should be drawn.
+The scene still has to be drawn from where the player really is
 =============
 */
-void RB_DrawView( const void *data ) {
-	const drawSurfsCommand_t	*cmd;
-
-	cmd = (const drawSurfsCommand_t *)data;
-
-	// with r_lockSurfaces enabled, we set the locked render view
-	// for the primary viewDef for all the "what should be drawn" calculations.
-	// now it must be reverted to the real render view so the scene gets rendered
-	// from the actual current players point of view
-	if(r_lockSurfaces.GetBool() && tr.primaryView == cmd->viewDef) {
-		viewDef_t* parms = cmd->viewDef;
-		const viewDef_t origParms = *parms;
-
-		*parms = tr.lockSurfacesRealViewDef; // actual current player/camera position
-		parms->renderWorld = origParms.renderWorld;
-		parms->floatTime = origParms.floatTime;
-		parms->drawSurfs = origParms.drawSurfs;
-		parms->numDrawSurfs = origParms.numDrawSurfs;
-		parms->maxDrawSurfs = origParms.maxDrawSurfs;
-		parms->viewLights = origParms.viewLights;
-		parms->viewEntitys = origParms.viewEntitys;
-		parms->connectedAreas = origParms.connectedAreas;
-
-		for( viewEntity_t* vModel = parms->viewEntitys ; vModel ; vModel = vModel->next ) {
-			myGlMultMatrix( vModel->modelMatrix,
-				parms->worldSpace.modelViewMatrix,
-				vModel->modelViewMatrix );
-		}
-	}
-
-	backEnd.viewDef = cmd->viewDef;
-
-	// we will need to do a new copyTexSubImage of the screen
-	// when a SS_POST_PROCESS material is used
-	backEnd.currentRenderCopied = false;
-
-	// if there aren't any drawsurfs, do nothing
-	if ( !backEnd.viewDef->numDrawSurfs ) {
+void RB_RestoreLockedView( viewDef_t *viewDef ) {
+	if ( !r_lockSurfaces.GetBool() || tr.primaryView != viewDef ) {
 		return;
 	}
+	const viewDef_t locked = *viewDef;
 
-	// skip render bypasses everything that has models, assuming
-	// them to be 3D views, but leaves 2D rendering visible
-	if ( r_skipRender.GetBool() && backEnd.viewDef->viewEntitys ) {
-		return;
-	}
+	*viewDef = tr.lockSurfacesRealViewDef;
+	viewDef->renderWorld = locked.renderWorld;
+	viewDef->floatTime = locked.floatTime;
+	viewDef->drawSurfs = locked.drawSurfs;
+	viewDef->numDrawSurfs = locked.numDrawSurfs;
+	viewDef->maxDrawSurfs = locked.maxDrawSurfs;
+	viewDef->viewLights = locked.viewLights;
+	viewDef->viewEntitys = locked.viewEntitys;
+	viewDef->connectedAreas = locked.connectedAreas;
 
-	// skip render context sets the gl context to NULL,
-	// which should factor out the API cost, under the assumption
-	// that all gl calls just return if the context isn't valid
-	if ( r_skipRenderContext.GetBool() && backEnd.viewDef->viewEntitys ) {
-		GLimp_DeactivateContext();
-	}
-
-	backEnd.pc.c_surfaces += backEnd.viewDef->numDrawSurfs;
-
-	RB_ShowOverdraw();
-
-	// render the scene, jumping to the hardware specific interaction renderers
-	RB_STD_DrawView();
-
-	// restore the context for 2D drawing if we were stubbing it out
-	if ( r_skipRenderContext.GetBool() && backEnd.viewDef->viewEntitys ) {
-		GLimp_ActivateContext();
-		RB_SetDefaultGLState();
+	for ( viewEntity_t *model = viewDef->viewEntitys; model != NULL; model = model->next ) {
+		myGlMultMatrix( model->modelMatrix, viewDef->worldSpace.modelViewMatrix, model->modelViewMatrix );
 	}
 }

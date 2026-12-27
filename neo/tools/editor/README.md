@@ -53,17 +53,29 @@ running map don't exist or do nothing here.
 
 Double-click a decl in the browser. Every open decl has a tab, and a `*` if it isn't saved.
 
-The form has all keys that the type can have, for types of the engine, of C++ code and of scripts. Point at a name for its
-description, default and range.
+The toolbar opens a decl from a list, saves, shows the decl in the asset browser, and undoes and redoes. The small arrows
+beside undo and redo list all steps. While the lock is closed, every decl opens in a new tab. Click it, and the next decl takes
+the place of the one in front.
 
-- Keys that the decl sets itself have an orange name. The arrow beside them removes the key, so the default or the inherited
-  value is back. *Set here* hides all others.
-- An `entityDef` shows what it inherits. Its keys depend on `spawnclass` and are grouped by class.
-- Fields for decls, models and files complete what you type. The left arrow takes the asset that is selected in the
-  browser, and the magnifying glass shows the current one there.
+The form has all keys that the type can have, for types of the engine, of C++ code and of scripts. Point at a name for its
+key, description, default and range.
+
+- What the decl sets itself is orange. *Revert to Default* in the menu of a property (right-click) removes the key, so the
+  default or the inherited value is back.
+- The same menu applies the asset that is selected in the browser, shows the current one there or in the file manager, copies,
+  and adds the property to the favorites. Favorites have a heart and are at the top for every decl of that type.
+- The button beside the search can hide everything that isn't set in the decl, sort by name, and show the names as they are in
+  the text, `light_radius` instead of *Light Radius*. The search finds both. *Entity Setup Parameters* shows the `editor_` keys,
+  which are for the editor and not for the game.
+- An `entityDef` shows what it inherits. Its keys depend on the class and are grouped by it. Click the name of a group or of a
+  list to fold it.
+- Clicking *Class* (`spawnclass`) opens a list of all classes that an entity can have, from the engine, the C++ code of the
+  project and its scripts. The search also finds the classes that inherit from one. A class that doesn't exist is red.
+- Fields for decls, models and files complete what you type. *...* shows everything that fits in the asset browser. Select one
+  there and click the arrow to use it. The button between them shows the current asset.
 - Types with blocks, like the stages of a particle, have a tree above the form to add, duplicate, move, rename and remove
   them.
-- *Other keys* are the ones that no type describes. Scripts can read them from an `entityDef`.
+- *Other keys* are the ones that no type describes, so they keep their names as they are. Scripts can read them from an `entityDef`.
 - *Text* switches to the text of the decl. Materials only have the text, because they don't use the common format yet.
 
 `Ctrl + N` makes a new decl in a file of its own, and *Duplicate* in the menu of a decl makes a copy. `Ctrl + S` saves,
@@ -99,7 +111,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `EditorTest` | the self test |
 | `ViewportTest`, `ViewportEngine`, `glimp_host` | the test of the rendered view, its boundary and the engine side of it. `viewporttest/` has its materials |
 
-The engine runs without a map, a session, a window or OpenGL. It loads the game library of the project, which compiles
+The engine runs without a map, a session, a window or a graphics card. It loads the game library of the project, which compiles
 the scripts and registers the decl types that they add. `Editor_InitSystems()` starts the parts that every tool needs,
 because `idCommon::Init()` also starts a session and opens a window. Errors of the engine never quit the editor. They
 become exceptions that stop at the boundary.

@@ -67,7 +67,7 @@ static bool SetError( std::string &error, const std::string &what, slang::IBlob 
 ================
 idShaderCompiler::Init
 
-The program isn't linked with the library, so that it still starts with OpenGL if it's missing
+The program isn't linked with the library, so that it can print an error if it's missing
 ================
 */
 bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {

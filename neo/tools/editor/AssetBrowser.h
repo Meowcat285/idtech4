@@ -118,6 +118,9 @@ public:
 	void					OpenFolder( assetRoot_t root, const QString &folder );
 							// goes to the folder of an asset and selects it
 	bool					ShowAsset( const QString &key );
+							// shows all assets of a type, and selects one of them
+	void					ShowType( const QString &type, const QString &key );
+	static void				ShowInFileManager( const QString &path );
 							// NULL if nothing or a folder is selected
 	const asset_t *			Selected() const;
 	void					Back();
@@ -175,7 +178,6 @@ private:
 	void					SetSize( int size );
 	void					Activate( const QModelIndex &index );
 	void					ShowMenu( QAbstractItemView *view, const QPoint &position );
-	static void				ShowInFileManager( const QString &path );
 	QAbstractItemView *		View() const;
 };
 

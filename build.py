@@ -37,12 +37,6 @@ QT_ARCHIVES = [
 		"7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e",
 		".",
 	),
-	# Mesa's software renderer, for computers without a usable OpenGL driver
-	(
-		"opengl32sw-64-mesa_11_2_2-signed_sha256.7z",
-		"0a3913ba2b7472043a5eb7cbb5d081cf8753ae76fea92856545e9b54c8a8b9ea",
-		"bin",
-	),
 ]
 
 # What SDL3 needs to be built from source on Debian and Ubuntu, which only have it since
@@ -58,19 +52,19 @@ LINUX_PACKAGES = {
 	"apt-get": (
 		["dpkg", "-s"],
 		["apt-get", "install"],
-		["build-essential", "cmake", "ninja-build", "libgl1-mesa-dev", "libopenal-dev", "libssl-dev"],
+		["build-essential", "cmake", "ninja-build", "libvulkan1", "libopenal-dev", "libssl-dev"],
 		["qt6-base-dev"],
 	),
 	"dnf": (
 		["rpm", "-q", "--whatprovides"],
 		["dnf", "install"],
-		["gcc-c++", "cmake", "ninja-build", "mesa-libGL-devel", "SDL3-devel", "openal-soft-devel", "openssl-devel"],
+		["gcc-c++", "cmake", "ninja-build", "vulkan-loader", "SDL3-devel", "openal-soft-devel", "openssl-devel"],
 		["qt6-qtbase-devel"],
 	),
 	"pacman": (
 		["pacman", "-Qq"],
 		["pacman", "-S", "--needed"],
-		["base-devel", "cmake", "ninja", "libgl", "sdl3", "openal", "openssl"],
+		["base-devel", "cmake", "ninja", "vulkan-icd-loader", "sdl3", "openal", "openssl"],
 		["qt6-base"],
 	),
 }
@@ -169,9 +163,9 @@ def prepare_macos(args):
 	missing = [tool for tool in ("cmake", "ninja") if not shutil.which(tool)]
 	if args.command in QT_COMMANDS and not find_qt():
 		missing.append("qtbase")
-	if args.command == "rendertest":
+	if args.command != "mapcompiler":
 		if platform.machine() != "arm64" or int(platform.mac_ver()[0].split(".")[0]) < 26:
-			raise BuildError("The new renderer needs macOS 26 or newer and Apple silicon, because its Vulkan driver does")
+			raise BuildError("The renderer needs macOS 26 or newer and Apple silicon, because its Vulkan driver does")
 		if not find_vulkan():
 			missing += ["mesa", "vulkan-loader"]
 	if missing:
@@ -264,7 +258,7 @@ def qt_version(path):
 
 def download_qt(args):
 	target = BUILD / "qt" / QT_VERSION
-	if not confirm(f"Download Qt {QT_VERSION} (46 MB) into {target}?", args):
+	if not confirm(f"Download Qt {QT_VERSION} (40 MB) into {target}?", args):
 		raise BuildError("Qt 6 is needed. If you have it, set QT_DIR to its directory, for example C:\\Qt\\6.8.3\\msvc2022_64")
 
 	# only gets its final name when it's complete
@@ -336,7 +330,7 @@ def build(args, targets, editor=False, project=None):
 	if editor:
 		options += qt_options(args)
 	if MACOS:
-		# the game can also use OpenGL, and only the rendered view of the editor needs it
+		# the map compiler is also built without it
 		vulkan = find_vulkan()
 		if vulkan:
 			options += [f"-DVULKAN_LOADER={vulkan[0]}", f"-DKOSMICKRISP_DRIVER={vulkan[1]}"]

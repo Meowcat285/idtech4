@@ -283,12 +283,11 @@ bool idViewportEngineLocal::Init( const viewportGraphics_t &graphics, const char
 
 	try {
 		Editor_InitSystems( basePath, savePath, "" );
-		cvarSystem->SetCVarBool( "r_gammaInShader", true );
 		cvarSystem->SetCVarString( "r_graphicsApi", graphics.api );
 		cvarSystem->SetCVarBool( "r_graphicsSoftware", graphics.software );
 		cvarSystem->SetCVarBool( "r_graphicsValidation", graphics.validation );
 		cvarSystem->SetCVarString( "r_clear", "0.13 0.14 0.16" );
-		renderSystem->InitOpenGL();
+		renderSystem->InitGraphics();
 		BuildScene();
 	}
 	catch( idException &e ) {
@@ -486,7 +485,7 @@ idViewportEngineLocal::ReadPicture
 */
 void idViewportEngineLocal::ReadPicture( int width, int height, unsigned char *pixels ) {
 	try {
-		qglReadPixels( 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels );
+		renderBackend.ReadPixels( 0, 0, width, height, 4, pixels );
 	}
 	catch( idException &e ) {
 		error = e.error;

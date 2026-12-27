@@ -66,14 +66,8 @@ bool GLimp_Init( glimpParms_t parms ) {
 	}
 
 	glConfig.isFullscreen = false;
-	glConfig.colorBits = 24;
-	glConfig.alphabits = 8;
-	glConfig.depthBits = 32;
-	glConfig.stencilBits = 0;
 	glConfig.displayFrequency = 0;
 	glConfig.isWayland = false;
-	glConfig.haveDebugContext = false;
-	glConfig.shouldFillWindowAlpha = false;
 
 	return true;
 }
@@ -95,57 +89,6 @@ GLimp_Shutdown
 */
 void GLimp_Shutdown() {
 	renderBackend.Shutdown();
-}
-
-/*
-===================
-GLimp_SwapBuffers
-===================
-*/
-void GLimp_SwapBuffers() {
-	// renderBackend does it
-}
-
-/*
-===================
-GLimp_SetGamma
-===================
-*/
-void GLimp_SetGamma( unsigned short red[256], unsigned short green[256], unsigned short blue[256] ) {
-	// never change the gamma of the whole desktop, use r_gammaInShader
-}
-
-/*
-===================
-GLimp_ResetGamma
-===================
-*/
-void GLimp_ResetGamma() {
-}
-
-/*
-===================
-GLimp_ActivateContext
-===================
-*/
-void GLimp_ActivateContext() {
-}
-
-/*
-===================
-GLimp_DeactivateContext
-===================
-*/
-void GLimp_DeactivateContext() {
-}
-
-/*
-===================
-GLimp_ExtensionPointer
-===================
-*/
-GLExtension_t GLimp_ExtensionPointer( const char *name ) {
-	return (GLExtension_t)renderBackend.GetProcAddress( name );
 }
 
 /*

@@ -302,7 +302,7 @@ Returns false if the stage can't be drawn
 */
 static bool RB_SetStageImage( const drawSurf_t *surf, const shaderStage_t *stage, drawCall_t &draw, drawParms_t &parms ) {
 	// this also uploads the current picture of a video
-	RB_UnbindImages();
+	rb->boundImage = 0;
 	RB_BindVariableStageImage( &stage->texture, surf->shaderRegisters );
 	backendImage_t *images[2] = { RB_FindBoundImage(), NULL };
 	if ( images[0] == NULL ) {
@@ -385,7 +385,7 @@ bool RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, drawParm
 ================
 RB_DrawSurfaceDepth
 
-Draws it black, so that lights and glowing stages can be added. See RB_T_FillDepthBuffer
+Draws it black, so that lights and glowing stages can be added
 ================
 */
 static void RB_DrawSurfaceDepth( const drawSurf_t *surf, drawCall_t &draw ) {
@@ -500,7 +500,7 @@ nvrhi::IBindingSet *RB_CopyDepth( backendImage_t *image ) {
 ================
 RB_SetSoftParticle
 
-Lets it fade out where it touches something, and close to the viewer. See RB_STD_T_RenderShaderPasses.
+Lets it fade out where it touches something, and close to the viewer.
 Returns false if this stage can't do that
 ================
 */
@@ -510,7 +510,7 @@ static bool RB_SetSoftParticle( const drawSurf_t *surf, const shaderStage_t *sta
 			|| ( sourceBlend != GLS_SRCBLEND_ONE && sourceBlend != GLS_SRCBLEND_SRC_ALPHA ) ) {
 		return false;
 	}
-	RB_UnbindImages();
+	rb->boundImage = 0;
 	RB_BindVariableStageImage( &stage->texture, surf->shaderRegisters );
 	backendImage_t *image = RB_FindBoundImage();
 	if ( image == NULL || image->isCube ) {
@@ -541,7 +541,7 @@ static bool RB_SetSoftParticle( const drawSurf_t *surf, const shaderStage_t *sta
 ================
 RB_DrawSurface
 
-The stages of its material that don't need lights. See RB_STD_T_RenderShaderPasses
+The stages of its material that don't need lights
 ================
 */
 static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewport ) {
@@ -579,14 +579,6 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 		}
 		// used for some alpha masks
 		if ( blendBits == ( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_ONE ) ) {
-			continue;
-		}
-		// programs for OpenGL can't be used, and there are no Slang shaders for materials yet
-		if ( pStage->newStage ) {
-			static std::set<std::string> warned;
-			if ( warned.insert( shader->GetName() ).second ) {
-				common->Warning( "Material '%s' has a stage with OpenGL programs, which %s doesn't draw", shader->GetName(), renderBackend.GetApiName() );
-			}
 			continue;
 		}
 
@@ -655,7 +647,6 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 			return viewDef->numDrawSurfs;
 		}
 		if ( viewDef->viewEntitys ) {
-			RB_UnbindImages();
 			globalImages->currentRenderImage->CopyFramebuffer( viewDef->viewport.x1, viewDef->viewport.y1,
 				viewDef->viewport.x2 - viewDef->viewport.x1 + 1, viewDef->viewport.y2 - viewDef->viewport.y1 + 1, true );
 		}
@@ -776,7 +767,7 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const sh
 ================
 RB_DrawLights
 
-See RB_ARB2_DrawInteractions. The shadow maps have to be drawn already
+The shadow maps have to be drawn already
 ================
 */
 static void RB_DrawLights( const viewDef_t *viewDef ) {
@@ -845,7 +836,6 @@ static void RB_DrawLightVolume( const drawSurf_t *surfaces, drawCall_t &draw, co
 ================
 RB_DrawFog
 
-See RB_FogPass
 ================
 */
 static void RB_DrawFog( const viewLight_t *vLight, drawCall_t &draw ) {
@@ -905,7 +895,7 @@ static void RB_DrawFog( const viewLight_t *vLight, drawCall_t &draw ) {
 ================
 RB_DrawBlendLight
 
-Blends the light's images with the picture, without looking at the materials of the surfaces. See RB_BlendLight
+Blends the light's images with the picture, without looking at the materials of the surfaces
 ================
 */
 static void RB_DrawBlendLight( const viewLight_t *vLight, drawCall_t &draw ) {

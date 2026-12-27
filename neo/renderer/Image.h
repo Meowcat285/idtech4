@@ -32,39 +32,21 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/containers/List.h"
 #include "framework/FileSystem.h"
 #include "renderer/Material.h"
-#include "renderer/qgl.h"
 
 /*
 ====================================================================
 
 IMAGE
 
-idImage have a one to one correspondance with OpenGL textures.
+idImage have a one to one correspondance with the textures of renderBackend.
 
 No texture is ever used that does not have a corresponding idImage.
-
-no code outside this unit should call any of these OpenGL functions:
-
-qglGenTextures
-qglDeleteTextures
-qglBindTexture
-
-qglTexParameter
-
-qglTexImage
-qglTexSubImage
-
-qglCopyTexImage
-qglCopyTexSubImage
-
-qglEnable( GL_TEXTURE_* )
-qglDisable( GL_TEXTURE_* )
 
 ====================================================================
 */
 
 typedef enum {
-	IS_UNLOADED,	// no gl texture number
+	IS_UNLOADED,	// no texture number
 	IS_PARTIAL,		// has a texture number and the low mip levels loaded
 	IS_LOADED		// has a texture number and the full mip hierarchy
 } imageState_t;
@@ -155,15 +137,37 @@ typedef enum {
 typedef enum {
 	TT_DISABLED,
 	TT_2D,
-	TT_3D,
-	TT_CUBIC,
-	TT_RECT
+	TT_CUBIC
 } textureType_t;
+
+// What the pixels for renderBackend look like. It keeps all formats that aren't compressed as RGBA
+typedef enum {
+	FMT_RGBA8,
+	FMT_RGB8,			// also four bytes, but the last one is ignored
+	FMT_BGRA8,
+	FMT_BGR8,			// three bytes
+	FMT_ALPHA8,			// white with this alpha
+	FMT_DXT1,
+	FMT_DXT3,
+	FMT_DXT5,
+	FMT_BC7
+} imageFormat_t;
+
+struct imageSampler_t {
+	bool			linearMin;			// smooth if it's smaller on the screen
+	bool			linearMag;			// or larger
+	bool			mipmaps;			// uses the smaller levels
+	bool			linearMipmaps;		// and blends between them
+	textureRepeat_t	repeat;
+	float			anisotropy;
+
+	imageSampler_t() : linearMin( true ), linearMag( true ), mipmaps( false ), linearMipmaps( false ), repeat( TR_REPEAT ), anisotropy( 1.0f ) {}
+};
 
 typedef enum {
 	CF_2D,			// not a cube map
-	CF_NATIVE,		// _px, _nx, _py, etc, directly sent to GL
-	CF_CAMERA		// _forward, _back, etc, rotated and flipped as needed before sending to GL
+	CF_NATIVE,		// _px, _nx, _py, etc, used as they are
+	CF_CAMERA		// _forward, _back, etc, rotated and flipped as needed
 } cubeFiles_t;
 
 #define	MAX_IMAGE_NAME	256
@@ -172,43 +176,32 @@ class idImage {
 public:
 				idImage();
 
-	// Makes this image active on the current GL texture unit.
-	// automatically enables or disables cube mapping or texture3D
+	// Makes this the image that debug drawing uses.
 	// May perform file loading if the image was not preloaded.
 	// May start a background image read.
 	void		Bind();
-
-	// for use with fragment programs, doesn't change any enable2D/3D/cube states
-	void		BindFragment();
 
 	// deletes the texture object, but leaves the structure so it can be reloaded
 	void		PurgeImage();
 
 	// used by callback functions to specify the actual data
-	// data goes from the bottom to the top line of the image, as OpenGL expects it
-	// These perform an implicit Bind() on the current texture unit
+	// data goes from the bottom to the top line of the image
 	// FIXME: should we implement cinematics this way, instead of with explicit calls?
 	void		GenerateImage( const byte *pic, int width, int height,
 					   textureFilter_t filter, bool allowDownSize,
 					   textureRepeat_t repeat, textureDepth_t depth );
-	void		Generate3DImage( const byte *pic, int width, int height, int depth,
-						textureFilter_t filter, bool allowDownSize,
-						textureRepeat_t repeat, textureDepth_t minDepth );
 	void		GenerateCubeImage( const byte *pic[6], int size,
 						textureFilter_t filter, bool allowDownSize,
 						textureDepth_t depth );
 
 	void		CopyFramebuffer( int x, int y, int width, int height, bool useOversizedBuffer );
 
-	void		CopyDepthbuffer( int x, int y, int width, int height, bool useOversizedBuffer );
-
-
 	void		UploadScratch( const byte *pic, int width, int height );
 
 	// just for resource tracking
 	void		SetClassification( int tag );
 
-	// estimates size of the GL image based on dimensions and storage type
+	// estimates size of the image based on dimensions and storage type
 	int			StorageSize() const;
 
 	// print a one line summary of the image
@@ -225,21 +218,18 @@ public:
 	void		MakeDefault();	// fill with a grid pattern
 	void		SetImageFilterAndRepeat() const;
 	bool		ShouldImageBePartialCached();
-	void		WritePrecompressedImage();
 	bool		CheckPrecompressedImage( bool fullLoad );
 	void		UploadPrecompressedImage( byte *data, int len );
 	void		ActuallyLoadImage( bool checkForPrecompressed, bool fromBackEnd );
 	void		StartBackgroundImageLoad();
-	int			BitsForInternalFormat( int internalFormat ) const;
-	void		UploadCompressedNormalMap( int width, int height, const byte *rgba, int mipLevel );
-	GLenum		SelectInternalFormat( const byte **dataPtrs, int numDataPtrs, int width, int height,
-									 textureDepth_t minimumDepth ) const;
+	static int	BitsForFormat( imageFormat_t format );
+	static imageFormat_t	SelectFormat( const byte **dataPtrs, int numDataPtrs, int width, int height, textureDepth_t depth );
 	void		ImageProgramStringToCompressedFileName( const char *imageProg, char *fileName ) const;
 	int			NumLevelsForImageSize( int width, int height ) const;
 
 	// data commonly accessed is grouped here
 	static const int TEXTURE_NOT_LOADED = -1;
-	GLuint				texnum;					// gl texture binding, will be TEXTURE_NOT_LOADED if not loaded
+	int					texnum;					// number for renderBackend, will be TEXTURE_NOT_LOADED if not loaded
 	textureType_t		type;
 	int					frameUsed;				// for texture usage in frame statistics
 	int					bindCount;				// incremented each bind
@@ -271,8 +261,8 @@ public:
 	int					classification;			// just for resource profiling
 
 	// data for listImages
-	int					uploadWidth, uploadHeight, uploadDepth;	// after power of two, downsample, and MAX_TEXTURE_SIZE
-	int					internalFormat;
+	int					uploadWidth, uploadHeight;	// after power of two, downsample, and MAX_TEXTURE_SIZE
+	imageFormat_t		format;
 
 	idImage				*cacheUsagePrev, *cacheUsageNext;	// for dynamic cache purging of old images
 
@@ -304,8 +294,8 @@ ID_INLINE idImage::idImage() {
 	defaulted = false;
 	timestamp = 0;
 	bindCount = 0;
-	uploadWidth = uploadHeight = uploadDepth = 0;
-	internalFormat = 0;
+	uploadWidth = uploadHeight = 0;
+	format = FMT_RGBA8;
 	cacheUsagePrev = cacheUsageNext = NULL;
 	hashNext = NULL;
 	refCount = 0;
@@ -358,7 +348,7 @@ public:
 	// reloads all apropriate images after a vid_restart
 	void				ReloadAllImages();
 
-	// disable the active texture unit
+	// debug drawing without an image
 	void				BindNull();
 
 	// Mark all file based images as currently unused,
@@ -374,29 +364,17 @@ public:
 	// Called only by renderSystem::EndLevelLoad
 	void				EndLevelLoad();
 
-	// used to clear and then write the dds conversion batch file
-	void				StartBuild();
-	void				FinishBuild( bool removeDups = false );
-	void				AddDDSCommand( const char *cmd );
-
 	void				PrintMemInfo( MemInfo_t *mi );
 
 	// cvars
 	static idCVar		image_roundDown;			// round bad sizes down to nearest power of two
 	static idCVar		image_colorMipLevels;		// development aid to see texture mip usage
 	static idCVar		image_downSize;				// controls texture downsampling
-	static idCVar		image_useCompression;		// 0 = force everything to high quality 1 = compress with S3TC (DXT) 2 = compress with BPTC if possible
 	static idCVar		image_filter;				// changes texture filtering on mipmapped images
 	static idCVar		image_anisotropy;			// set the maximum texture anisotropy if available
-	static idCVar		image_lodbias;				// change lod bias on mipmapped images
-	static idCVar		image_useAllFormats;		// allow alpha/intensity/luminance/luminance+alpha
 	static idCVar		image_usePrecompressedTextures;	// use .dds files if present
-	static idCVar		image_writePrecompressedTextures; // write .dds files if necessary
 	static idCVar		image_writeNormalTGA;		// debug tool to write out .tgas of the final normal maps
-	static idCVar		image_writeNormalTGAPalletized;		// debug tool to write out palletized versions of the final normal maps
 	static idCVar		image_writeTGA;				// debug tool to write out .tgas of the non normal maps
-	static idCVar		image_useNormalCompression;	// 1 = use 256 color compression for normal maps if available, 2 = use rxgb compression
-	static idCVar		image_useOffLineCompression; // will write a batch file with commands for the offline compression
 	static idCVar		image_preload;				// if 0, dynamically load all images
 	static idCVar		image_cacheMinK;			// maximum K of precompressed files to read at specification time,
 													// the remainder will be dynamically cached
@@ -440,23 +418,14 @@ public:
 	//--------------------------------------------------------
 
 	idImage *			AllocImage( const char *name );
-	void				SetNormalPalette();
 	void				ChangeTextureFilter();
 
 	idList<idImage*>	images;
-	idStrList			ddsList;
-	idHashIndex			ddsHash;
 
 	bool				insideLevelLoad;			// don't actually load images now
 
-	byte				originalToCompressed[256];	// maps normal maps to 8 bit textures
-	byte				compressedPalette[768];		// the palette that normal maps use
-
 	// default filter modes for images
-	GLenum				textureMinFilter;
-	GLenum				textureMaxFilter;
-	float				textureAnisotropy;
-	float				textureLODBias;
+	imageSampler_t		defaultSampler;
 
 	idImage *			imageHashTable[FILE_HASH_SIZE];
 

@@ -42,62 +42,23 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 
-// Contains variables specific to the OpenGL configuration being run right now.
-// These are constant once the OpenGL subsystem is initialized.
+// Contains variables specific to the graphics configuration being run right now.
+// These are constant once the graphics are initialized.
 typedef struct glconfig_s {
 	const char			*renderer_string;
-	const char			*vendor_string;
-	const char			*version_string;
-	const char			*extensions_string;
+	const char			*api_string;			// "Vulkan" or "DirectX 12"
+	int					maxTextureSize;
 
-	float				glVersion;				// atof( version_string )
-
-
-	int					maxTextureSize;			// queried from GL
-	int					maxTextureUnits;
-	int					maxTextureCoords;
-	int					maxTextureImageUnits;
-	float				maxTextureAnisotropy;
-
-	int					colorBits, alphabits, depthBits, stencilBits;
-
-	bool				multitextureAvailable;
-	bool				textureCompressionAvailable;
-	bool				bptcTextureCompressionAvailable; // DG: for GL_ARB_texture_compression_bptc (BC7)
-	bool				anisotropicAvailable;
-	bool				textureLODBiasAvailable;
-	bool				textureEnvAddAvailable;
-	bool				textureEnvCombineAvailable;
-	bool				registerCombinersAvailable;
-	bool				cubeMapAvailable;
-	bool				envDot3Available;
-	bool				texture3DAvailable;
-	bool				sharedTexturePaletteAvailable;
-	bool				ARBVertexBufferObjectAvailable;
-	bool				ARBVertexProgramAvailable;
-	bool				ARBFragmentProgramAvailable;
-	bool				twoSidedStencilAvailable;
-	bool				textureNonPowerOfTwoAvailable;
-	bool				depthBoundsTestAvailable;
-	bool				glDebugOutputAvailable;
-
-	// GL framebuffer size, see also winWidth and winHeight
+	// size of the picture, see also winWidth and winHeight
 	int					vidWidth, vidHeight;	// passed to R_BeginFrame
 
 	int					displayFrequency;
 
 	bool				isFullscreen;
 
-	bool				allowARB2Path;
-
 	bool				isInitialized;
 
-	// DG: current video backend is known to need opaque default framebuffer
-	//     used if r_fillWindowAlphaChan == -1
-	bool				shouldFillWindowAlpha;
 	bool				isWayland; // DG: for other wayland-specific hacks.. (does *not* detect XWayland!)
-
-	bool				haveDebugContext;
 
 	// For some reason people decided that we need displays with ultra small pixels,
 	// so everything rendered on them must be scaled up to be legible.
@@ -105,7 +66,7 @@ typedef struct glconfig_s {
 	// way to implement "High DPI" was to pretend that windows have fewer pixels than they
 	// actually do, so the window size you get and mouse coordinates in them etc
 	// are in e.g. 1024x768, while the physical window size is e.g. 1536x1152 pixels
-	// (when the scaling factor is 1.5), and ideally the GL framebuffer has the physical
+	// (when the scaling factor is 1.5), and ideally the picture has the physical
 	// window size so things still look crisp.
 	// Of course the reasonable solution would be to go back and time and nuke Cupertino,
 	// where this nonsense scheme was invented, but as I lack the necessary funds,
@@ -181,17 +142,17 @@ public:
 	virtual					~idRenderSystem() {}
 
 	// set up cvars and basic data structures, but don't
-	// init OpenGL, so it can also be used for dedicated servers
+	// init the graphics system, so it can also be used for dedicated servers
 	virtual void			Init( void ) = 0;
 
 	// only called before quitting
 	virtual void			Shutdown( void ) = 0;
 
-	virtual void			InitOpenGL( void ) = 0;
+	virtual void			InitGraphics( void ) = 0;
 
-	virtual void			ShutdownOpenGL( void ) = 0;
+	virtual void			ShutdownGraphics( void ) = 0;
 
-	virtual bool			IsOpenGLRunning( void ) const = 0;
+	virtual bool			IsGraphicsRunning( void ) const = 0;
 
 	virtual bool			IsFullScreen( void ) const = 0;
 	// NOTE: this is the physical width of the GL drawable (framebuffer) in pixels,

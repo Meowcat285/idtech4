@@ -41,10 +41,10 @@ If you have questions concerning this license or the applicable additional terms
 AddressMode
 ================
 */
-static nvrhi::SamplerAddressMode AddressMode( GLenum wrap ) {
-	switch ( wrap ) {
-		case GL_REPEAT:				return nvrhi::SamplerAddressMode::Wrap;
-		case GL_CLAMP_TO_BORDER:	return nvrhi::SamplerAddressMode::Border;
+static nvrhi::SamplerAddressMode AddressMode( textureRepeat_t repeat ) {
+	switch ( repeat ) {
+		case TR_REPEAT:				return nvrhi::SamplerAddressMode::Wrap;
+		case TR_CLAMP_TO_BORDER:	return nvrhi::SamplerAddressMode::Border;
 		default:					return nvrhi::SamplerAddressMode::Clamp;
 	}
 }
@@ -55,17 +55,17 @@ RB_GetSampler
 ================
 */
 nvrhi::ISampler *RB_GetSampler( const backendImage_t &image ) {
-	const std::string key = va( "%x %x %x %x %g", image.minFilter, image.magFilter, image.wrapS, image.wrapT, image.maxAnisotropy );
+	const imageSampler_t &s = image.sampler;
+	const std::string key = va( "%d %d %d %d %d %g", s.linearMin, s.linearMag, s.mipmaps, s.linearMipmaps, s.repeat, s.anisotropy );
 	nvrhi::SamplerHandle &sampler = rb->samplers[key];
 	if ( !sampler ) {
 		nvrhi::SamplerDesc desc;
 		desc.borderColor = nvrhi::Color( 0.0f );
-		desc.minFilter = image.minFilter == GL_LINEAR || image.minFilter == GL_LINEAR_MIPMAP_NEAREST || image.minFilter == GL_LINEAR_MIPMAP_LINEAR;
-		desc.magFilter = image.magFilter == GL_LINEAR;
-		desc.mipFilter = image.minFilter == GL_NEAREST_MIPMAP_LINEAR || image.minFilter == GL_LINEAR_MIPMAP_LINEAR;
-		desc.maxAnisotropy = desc.minFilter && desc.magFilter && desc.mipFilter ? image.maxAnisotropy : 1.0f;
-		desc.addressU = AddressMode( image.wrapS );
-		desc.addressV = AddressMode( image.wrapT );
+		desc.minFilter = s.linearMin;
+		desc.magFilter = s.linearMag;
+		desc.mipFilter = s.mipmaps && s.linearMipmaps;
+		desc.maxAnisotropy = desc.minFilter && desc.magFilter && desc.mipFilter ? s.anisotropy : 1.0f;
+		desc.addressU = desc.addressV = AddressMode( s.repeat );
 		sampler = rb->device->createSampler( desc );
 	}
 	return sampler;
@@ -77,9 +77,8 @@ RB_TextureItem
 ================
 */
 static nvrhi::BindingSetItem RB_TextureItem( int slot, const backendImage_t &image ) {
-	const bool mipmaps = image.minFilter != GL_LINEAR && image.minFilter != GL_NEAREST;
 	return nvrhi::BindingSetItem::Texture_SRV( slot, image.texture, nvrhi::Format::UNKNOWN,
-		nvrhi::TextureSubresourceSet( 0, mipmaps ? image.texture->getDesc().mipLevels : 1, 0, image.NumSides() ) );
+		nvrhi::TextureSubresourceSet( 0, image.sampler.mipmaps ? image.texture->getDesc().mipLevels : 1, 0, image.NumSides() ) );
 }
 
 /*
@@ -199,33 +198,15 @@ bool RB_UseImage( backendImage_t &image ) {
 
 /*
 ================
-RB_BoundImage
-
-3D textures aren't supported, because nothing uses them
+RB_ImageForNumber
 ================
 */
-static backendImage_t *RB_BoundImage( GLenum target ) {
+static backendImage_t *RB_ImageForNumber( int number ) {
 	if ( rb == NULL ) {
 		return NULL;
 	}
-	const bool isCube = target == GL_TEXTURE_CUBE_MAP_EXT
-						|| ( target >= GL_TEXTURE_CUBE_MAP_POSITIVE_X_EXT && target < GL_TEXTURE_CUBE_MAP_POSITIVE_X_EXT + 6 );
-	if ( !isCube && target != GL_TEXTURE_2D ) {
-		return NULL;
-	}
-	const auto image = rb->images.find( isCube ? rb->boundCubeMap : rb->boundImage );
+	const auto image = rb->images.find( number );
 	return image != rb->images.end() ? &image->second : NULL;
-}
-
-/*
-================
-RB_UnbindImages
-================
-*/
-void RB_UnbindImages() {
-	tmu_t &tmu = backEnd.glState.tmu[backEnd.glState.currenttmu];
-	tmu.current2DMap = tmu.currentCubeMap = tmu.current3DMap = -1;
-	rb->boundImage = rb->boundCubeMap = 0;
 }
 
 /*
@@ -234,7 +215,7 @@ RB_FindBoundImage
 ================
 */
 backendImage_t *RB_FindBoundImage() {
-	backendImage_t *image = RB_BoundImage( rb->boundCubeMap != 0 ? GL_TEXTURE_CUBE_MAP_EXT : GL_TEXTURE_2D );
+	backendImage_t *image = RB_ImageForNumber( rb->boundImage );
 	return image != NULL && RB_UseImage( *image ) ? image : NULL;
 }
 
@@ -244,7 +225,7 @@ RB_FindImage
 ================
 */
 backendImage_t *RB_FindImage( idImage *image ) {
-	RB_UnbindImages();
+	rb->boundImage = 0;
 	if ( image != NULL ) {
 		image->Bind();		// may load it
 	}
@@ -255,401 +236,165 @@ backendImage_t *RB_FindImage( idImage *image ) {
 ================
 ConvertPixels
 
-Makes RGBA pixels the way OpenGL would do it for this internal format
+Makes RGBA pixels
 ================
 */
-static bool ConvertPixels( imageLevel_t &level, GLint internalFormat, int width, int height, GLenum format, const byte *pixels ) {
-	const int numPixels = width * height;
-
+static void ConvertPixels( imageLevel_t &level, imageFormat_t format, int numPixels, const byte *pixels ) {
 	level.assign( numPixels * 4, 0 );
-	byte *out = level.data();
 	if ( pixels == NULL ) {
-		return true;
+		return;
 	}
 
-	switch ( format ) {
-		case GL_RGBA:
-			memcpy( out, pixels, numPixels * 4 );
-			break;
-		case GL_BGRA_EXT:
-			for ( int i = 0; i < numPixels; i++ ) {
-				out[i * 4 + 0] = pixels[i * 4 + 2];
-				out[i * 4 + 1] = pixels[i * 4 + 1];
-				out[i * 4 + 2] = pixels[i * 4 + 0];
-				out[i * 4 + 3] = pixels[i * 4 + 3];
-			}
-			break;
-		case GL_BGR_EXT:
-			for ( int i = 0; i < numPixels; i++ ) {
-				out[i * 4 + 0] = pixels[i * 3 + 2];
-				out[i * 4 + 1] = pixels[i * 3 + 1];
-				out[i * 4 + 2] = pixels[i * 3 + 0];
-				out[i * 4 + 3] = 255;
-			}
-			break;
-		case GL_ALPHA:
-			for ( int i = 0; i < numPixels; i++ ) {
-				out[i * 4 + 3] = pixels[i];
-			}
-			break;
-		default:
-			return false;
-	}
-
+	byte *out = level.data();
 	for ( int i = 0; i < numPixels; i++, out += 4 ) {
-		switch ( internalFormat ) {
-			case GL_RGB:
-			case GL_RGB5:
-			case GL_RGB8:
-			case GL_COMPRESSED_RGB_ARB:
-			case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
+		switch ( format ) {
+			case FMT_RGBA8:
+				memcpy( out, pixels + i * 4, 4 );
+				break;
+			case FMT_RGB8:
+				memcpy( out, pixels + i * 4, 3 );
 				out[3] = 255;
 				break;
-			case GL_INTENSITY8:
-				out[1] = out[2] = out[3] = out[0];
+			case FMT_BGRA8:
+				out[0] = pixels[i * 4 + 2];
+				out[1] = pixels[i * 4 + 1];
+				out[2] = pixels[i * 4 + 0];
+				out[3] = pixels[i * 4 + 3];
 				break;
-			case GL_LUMINANCE8:
-				out[1] = out[2] = out[0];
+			case FMT_BGR8:
+				out[0] = pixels[i * 3 + 2];
+				out[1] = pixels[i * 3 + 1];
+				out[2] = pixels[i * 3 + 0];
 				out[3] = 255;
 				break;
-			case GL_LUMINANCE8_ALPHA8:
-				out[1] = out[2] = out[0];
-				break;
-			case GL_ALPHA8:
+			case FMT_ALPHA8:
 				out[0] = out[1] = out[2] = 255;
+				out[3] = pixels[i];
+				break;
+			default:
 				break;
 		}
 	}
-	return true;
-}
-
-/*
-================
-RB_SetImageLevel
-
-Returns NULL if the level doesn't fit to those before it
-================
-*/
-static imageLevel_t *RB_SetImageLevel( backendImage_t &image, GLenum target, int level, int width, int height, nvrhi::Format format ) {
-	const bool isCube = target != GL_TEXTURE_2D;
-	const int side = isCube ? target - GL_TEXTURE_CUBE_MAP_POSITIVE_X_EXT : 0;
-	if ( level == 0 && side == 0 ) {
-		image.levels.clear();
-		image.isCube = isCube;
-		image.width = width;
-		image.height = height;
-		image.format = format;
-	} else if ( isCube != image.isCube || level * image.NumSides() + side != (int)image.levels.size() || format != image.format
-				|| width != Max( image.width >> level, 1 ) || height != Max( image.height >> level, 1 ) ) {
-		return NULL;
-	}
-	image.levels.emplace_back();
-	return &image.levels.back();
 }
 
 /*
 ===============================================================================
 
-	Replacements for OpenGL's functions. They only support what the engine uses. Images can still be
-	deleted after the graphics system has been shut down, where these do nothing.
+	What idImage uses. Images can still be deleted after the graphics system has been shut down, where
+	these do nothing.
 
 ===============================================================================
 */
 
 /*
 ================
-GL_Nothing
-
-For everything that isn't in the table below
+idRenderBackend::CreateImage
 ================
 */
-static intptr_t APIENTRY GL_Nothing() {
-	return 0;
-}
-
-/*
-================
-GL_GetString
-================
-*/
-static const GLubyte *APIENTRY GL_GetString( GLenum name ) {
-	switch ( name ) {
-		case GL_VENDOR:
-			return (const GLubyte *)rb->vendor.c_str();
-		case GL_RENDERER:
-			return (const GLubyte *)rb->renderer.c_str();
-		case GL_VERSION:
-			return (const GLubyte *)( rb->d3d12 ? "2.1, replaced by DirectX 12" : "2.1, replaced by Vulkan" );
-		case GL_EXTENSIONS:
-			// Without GL_ARB_vertex_buffer_object, vertexes stay in memory, where they are needed here.
-			// The programs do nothing, but materials are only complete if they are supported
-			return (const GLubyte *)"GL_ARB_multitexture GL_ARB_texture_env_combine GL_ARB_texture_cube_map GL_ARB_texture_env_dot3 "
-				"GL_ARB_texture_env_add GL_ARB_texture_non_power_of_two GL_ARB_texture_compression GL_EXT_texture_compression_s3tc "
-				"GL_ARB_texture_compression_bptc GL_EXT_texture_filter_anisotropic GL_EXT_texture3D GL_EXT_stencil_wrap "
-				"GL_ARB_vertex_program GL_ARB_fragment_program";
-		default:
-			return (const GLubyte *)"";
+int idRenderBackend::CreateImage() {
+	if ( rb == NULL ) {
+		return 0;
 	}
+	rb->images[++rb->lastImage];
+	return rb->lastImage;
 }
 
 /*
 ================
-GL_GetIntegerv
-================
-*/
-static void APIENTRY GL_GetIntegerv( GLenum name, GLint *value ) {
-	switch ( name ) {
-		case GL_MAX_TEXTURE_SIZE:
-			*value = 16384;
-			break;
-		case GL_MAX_TEXTURE_UNITS_ARB:
-		case GL_MAX_TEXTURE_COORDS_ARB:
-			*value = 8;
-			break;
-		case GL_MAX_TEXTURE_IMAGE_UNITS_ARB:
-			*value = 16;
-			break;
-		case GL_PROGRAM_ERROR_POSITION_ARB:
-			*value = -1;
-			break;
-		case GL_TEXTURE_BINDING_2D:
-			*value = rb != NULL ? rb->boundImage : 0;
-			break;
-		default:
-			*value = 0;
-			break;
-	}
-}
-
-/*
-================
-GL_GetFloatv
-================
-*/
-static void APIENTRY GL_GetFloatv( GLenum name, GLfloat *value ) {
-	*value = name == GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT ? 16.0f : 0.0f;
-}
-
-/*
-================
-GL_GenTextures
-================
-*/
-static void APIENTRY GL_GenTextures( GLsizei count, GLuint *names ) {
-	for ( int i = 0; i < count; i++ ) {
-		names[i] = 0;
-		if ( rb != NULL ) {
-			names[i] = ++rb->lastImage;
-			rb->images[names[i]];
-		}
-	}
-}
-
-/*
-================
-GL_DeleteTextures
+idRenderBackend::DeleteImage
 
 Draw calls that still use the image keep what they need of it
 ================
 */
-static void APIENTRY GL_DeleteTextures( GLsizei count, const GLuint *names ) {
-	for ( int i = 0; i < count && rb != NULL; i++ ) {
-		rb->images.erase( names[i] );
+void idRenderBackend::DeleteImage( int image ) {
+	if ( rb != NULL ) {
+		rb->images.erase( image );
 	}
 }
 
 /*
 ================
-GL_BindTexture
+idRenderBackend::BindImage
 ================
 */
-static void APIENTRY GL_BindTexture( GLenum target, GLuint name ) {
-	if ( rb == NULL ) {
-		return;
-	}
-	if ( target == GL_TEXTURE_2D ) {
-		rb->boundImage = name;
-	} else if ( target == GL_TEXTURE_CUBE_MAP_EXT ) {
-		rb->boundCubeMap = name;
+void idRenderBackend::BindImage( int image ) {
+	if ( rb != NULL ) {
+		rb->boundImage = image;
 	}
 }
 
 /*
 ================
-GL_TexImage2D
+idRenderBackend::SetImageLevel
 ================
 */
-static void APIENTRY GL_TexImage2D( GLenum target, GLint level, GLint internalFormat, GLsizei width, GLsizei height, GLint border,
-									GLenum format, GLenum type, const GLvoid *pixels ) {
-	backendImage_t *image = RB_BoundImage( target );
-	if ( image == NULL || type != GL_UNSIGNED_BYTE || format == GL_DEPTH_COMPONENT ) {
-		return;
-	}
-	imageLevel_t *data = RB_SetImageLevel( *image, target, level, width, height, nvrhi::Format::RGBA8_UNORM );
-	if ( data != NULL && !ConvertPixels( *data, internalFormat, width, height, format, (const byte *)pixels ) ) {
-		common->Warning( "Images with the OpenGL format 0x%x aren't supported", format );
-	}
-}
-
-/*
-================
-GL_TexSubImage2D
-================
-*/
-static void APIENTRY GL_TexSubImage2D( GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height,
-										GLenum format, GLenum type, const GLvoid *pixels ) {
-	backendImage_t *image = RB_BoundImage( target );
+void idRenderBackend::SetImageLevel( int number, int side, int level, imageFormat_t imageFormat, int width, int height, const byte *data, int size ) {
+	backendImage_t *image = RB_ImageForNumber( number );
 	if ( image == NULL ) {
 		return;
 	}
-	if ( level != 0 || x != 0 || y != 0 || width != image->width || height != image->height ) {
-		common->Warning( "Changing a part of an image isn't supported" );
-		return;
-	}
-	// only for videos, which have no alpha channel
-	GL_TexImage2D( target, 0, GL_RGB8, width, height, 0, format, type, pixels );
-}
 
-/*
-================
-GL_CompressedTexImage2D
-================
-*/
-static void APIENTRY GL_CompressedTexImage2D( GLenum target, GLint level, GLenum internalFormat, GLsizei width, GLsizei height, GLint border,
-												GLsizei size, const GLvoid *pixels ) {
 	nvrhi::Format format;
-	switch ( internalFormat ) {
-		case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
-			format = nvrhi::Format::BC1_UNORM;
-			break;
-		case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
-			format = nvrhi::Format::BC2_UNORM;
-			break;
-		case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
-			format = nvrhi::Format::BC3_UNORM;
-			break;
-		case GL_COMPRESSED_RGBA_BPTC_UNORM_ARB:
-			format = nvrhi::Format::BC7_UNORM;
-			break;
-		default:
-			common->Warning( "Images with the OpenGL format 0x%x aren't supported", internalFormat );
-			return;
+	switch ( imageFormat ) {
+		case FMT_DXT1:	format = nvrhi::Format::BC1_UNORM; break;
+		case FMT_DXT3:	format = nvrhi::Format::BC2_UNORM; break;
+		case FMT_DXT5:	format = nvrhi::Format::BC3_UNORM; break;
+		case FMT_BC7:	format = nvrhi::Format::BC7_UNORM; break;
+		default:		format = nvrhi::Format::RGBA8_UNORM; break;
 	}
-	backendImage_t *image = RB_BoundImage( target );
-	if ( image == NULL ) {
-		return;
+
+	const bool isCube = side >= 0;
+	if ( level == 0 && side <= 0 ) {
+		image->levels.clear();
+		image->isCube = isCube;
+		image->width = width;
+		image->height = height;
+		image->format = format;
+	} else if ( isCube != image->isCube || level * image->NumSides() + Max( side, 0 ) != (int)image->levels.size() || format != image->format
+				|| width != Max( image->width >> level, 1 ) || height != Max( image->height >> level, 1 ) ) {
+		return;		// it doesn't fit to the levels before it
 	}
-	if ( imageLevel_t *data = RB_SetImageLevel( *image, target, level, width, height, format ) ) {
-		data->assign( (const byte *)pixels, (const byte *)pixels + size );
+
+	image->levels.emplace_back();
+	if ( format == nvrhi::Format::RGBA8_UNORM ) {
+		ConvertPixels( image->levels.back(), imageFormat, width * height, data );
+	} else {
+		image->levels.back().assign( data, data + size );
 	}
 }
 
 /*
 ================
-GL_TexParameterf
+idRenderBackend::SetImageSampler
 ================
 */
-static void APIENTRY GL_TexParameterf( GLenum target, GLenum name, GLfloat value ) {
-	backendImage_t *image = RB_BoundImage( target );
-	if ( image == NULL ) {
-		return;
+void idRenderBackend::SetImageSampler( int number, const imageSampler_t &sampler ) {
+	backendImage_t *image = RB_ImageForNumber( number );
+	if ( image != NULL ) {
+		image->sampler = sampler;
+		image->bindings = nullptr;
 	}
-	switch ( name ) {
-		case GL_TEXTURE_MIN_FILTER:
-			image->minFilter = (GLenum)value;
-			break;
-		case GL_TEXTURE_MAG_FILTER:
-			image->magFilter = (GLenum)value;
-			break;
-		case GL_TEXTURE_WRAP_S:
-			image->wrapS = (GLenum)value;
-			break;
-		case GL_TEXTURE_WRAP_T:
-			image->wrapT = (GLenum)value;
-			break;
-		case GL_TEXTURE_MAX_ANISOTROPY_EXT:
-			image->maxAnisotropy = value;
-			break;
-		default:
-			return;
-	}
-	image->bindings = nullptr;
 }
 
 /*
 ================
-GL_TexParameteri
+idRenderBackend::CopyToImage
 ================
 */
-static void APIENTRY GL_TexParameteri( GLenum target, GLenum name, GLint value ) {
-	GL_TexParameterf( target, name, (GLfloat)value );
-}
-
-/*
-================
-GL_CopyTexSubImage2D
-================
-*/
-static void APIENTRY GL_CopyTexSubImage2D( GLenum target, GLint level, GLint imageX, GLint imageY, GLint x, GLint y, GLsizei width, GLsizei height ) {
-	backendImage_t *image = RB_BoundImage( target );
-	if ( image != NULL && level == 0 ) {
+void idRenderBackend::CopyToImage( int number, int imageX, int imageY, int x, int y, int width, int height ) {
+	backendImage_t *image = RB_ImageForNumber( number );
+	if ( image != NULL ) {
 		RB_CopyPicture( *image, imageX, imageY, x, y, width, height );
 	}
 }
 
 /*
 ================
-GL_CopyTexImage2D
+idRenderBackend::ReadPixels
 ================
 */
-static void APIENTRY GL_CopyTexImage2D( GLenum target, GLint level, GLenum internalFormat, GLint x, GLint y, GLsizei width, GLsizei height, GLint border ) {
-	GL_TexImage2D( target, level, GL_RGB8, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, NULL );
-	GL_CopyTexSubImage2D( target, level, 0, 0, x, y, width, height );
-}
-
-/*
-================
-GL_ReadPixels
-================
-*/
-static void APIENTRY GL_ReadPixels( GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLvoid *pixels ) {
-	if ( rb != NULL && type == GL_UNSIGNED_BYTE && ( format == GL_RGB || format == GL_RGBA ) ) {
-		RB_ReadPicture( x, y, width, height, format == GL_RGB ? 3 : 4, (byte *)pixels );
+void idRenderBackend::ReadPixels( int x, int y, int width, int height, int components, byte *pixels ) {
+	if ( rb != NULL ) {
+		RB_ReadPicture( x, y, width, height, components, pixels );
 	}
-}
-
-static const struct {
-	const char *	name;
-	void *			function;
-} glFunctions[] = {
-	{ "glGetString", (void *)GL_GetString },
-	{ "glGetIntegerv", (void *)GL_GetIntegerv },
-	{ "glGetFloatv", (void *)GL_GetFloatv },
-	{ "glGenTextures", (void *)GL_GenTextures },
-	{ "glDeleteTextures", (void *)GL_DeleteTextures },
-	{ "glBindTexture", (void *)GL_BindTexture },
-	{ "glTexImage2D", (void *)GL_TexImage2D },
-	{ "glTexSubImage2D", (void *)GL_TexSubImage2D },
-	{ "glCompressedTexImage2DARB", (void *)GL_CompressedTexImage2D },
-	{ "glTexParameterf", (void *)GL_TexParameterf },
-	{ "glTexParameteri", (void *)GL_TexParameteri },
-	{ "glCopyTexImage2D", (void *)GL_CopyTexImage2D },
-	{ "glCopyTexSubImage2D", (void *)GL_CopyTexSubImage2D },
-	{ "glReadPixels", (void *)GL_ReadPixels },
-};
-
-/*
-================
-idRenderBackend::GetProcAddress
-================
-*/
-void *idRenderBackend::GetProcAddress( const char *name ) const {
-	for ( const auto &function : glFunctions ) {
-		if ( strcmp( function.name, name ) == 0 ) {
-			return function.function;
-		}
-	}
-	void *debugFunction = RB_GetDebugFunction( name );
-	return debugFunction != NULL ? debugFunction : (void *)GL_Nothing;
 }

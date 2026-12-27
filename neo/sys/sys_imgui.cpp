@@ -15,10 +15,7 @@
 
 #include "sys_imgui.h"
 
-#include "../libs/imgui/backends/imgui_impl_opengl2.h"
-
 #include "../libs/imgui/backends/imgui_impl_sdl3.h"
-#define ImGui_ImplSDLx_InitForOpenGL ImGui_ImplSDL3_InitForOpenGL
 #define ImGui_ImplSDLx_Shutdown ImGui_ImplSDL3_Shutdown
 #define ImGui_ImplSDLx_NewFrame ImGui_ImplSDL3_NewFrame
 #define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL3_ProcessEvent
@@ -26,7 +23,6 @@
 #include "framework/Common.h"
 #include "framework/KeyInput.h"
 #include "framework/Session_local.h" // sessLocal.GetActiveMenu()
-#include "renderer/qgl.h"
 #include "renderer/tr_local.h" // glconfig
 #include "renderer/NVRHI/RenderBackend.h"
 #include "ui/DeviceContext.h"
@@ -198,8 +194,8 @@ void SetScale( float scale )
 
 static bool imgui_initialized = false;
 
-// using void* instead of SDL_Window and SDL_GLContext to avoid dragging SDL headers into sys_imgui.h
-bool Init(void* _sdlWindow, void* sdlGlContext)
+// using void* instead of SDL_Window to avoid dragging SDL headers into sys_imgui.h
+bool Init(void* _sdlWindow)
 {
 	common->Printf( "Initializing ImGui\n" );
 
@@ -240,21 +236,17 @@ bool Init(void* _sdlWindow, void* sdlGlContext)
 	io.Fonts->AddFontFromMemoryCompressedBase85TTF(ProggyVector_compressed_data_base85);
 #endif
 
-	// Setup Platform/Renderer backends
-	if ( ! ImGui_ImplSDLx_InitForOpenGL( sdlWindow, sdlGlContext ) ) {
+	// Setup Platform backend. renderBackend draws
+	if ( ! ImGui_ImplSDL3_InitForOther( sdlWindow ) ) {
 		ImGui::DestroyContext( imguiCtx );
 		imguiCtx = NULL;
 		common->Warning( "Failed to initialize ImGui SDL platform backend!\n" );
 		return false;
 	}
 
-	if ( ! ImGui_ImplOpenGL2_Init() ) {
-		ImGui_ImplSDLx_Shutdown();
-		ImGui::DestroyContext( imguiCtx );
-		imguiCtx = NULL;
-		common->Warning( "Failed to initialize ImGui OpenGL renderer backend!\n" );
-		return false;
-	}
+	io.BackendRendererName = "renderBackend";
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;	// see UpdateTexture()
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 
 	// Load Fonts
 	// - If no fonts are loaded, dear imgui will use the default font. You can also load multiple fonts and use ImGui::PushFont()/PopFont() to select them.
@@ -286,13 +278,27 @@ bool Init(void* _sdlWindow, void* sdlGlContext)
 	return true;
 }
 
+static void DestroyTexture( ImTextureData* tex )
+{
+	if ( tex->GetTexID() != ImTextureID_Invalid ) {
+		renderBackend.DeleteImage( (int)tex->GetTexID() );
+		tex->SetTexID( ImTextureID_Invalid );
+	}
+	tex->SetStatus( ImTextureStatus_Destroyed );
+}
+
 void Shutdown()
 {
 	if ( imgui_initialized ) {
 		common->Printf( "Shutting down ImGui\n" );
 
-		// TODO: only if init was successful!
-		ImGui_ImplOpenGL2_Shutdown();
+		for ( ImTextureData* tex : ImGui::GetPlatformIO().Textures ) {
+			if ( tex->RefCount == 1 ) {
+				DestroyTexture( tex );
+			}
+		}
+		ImGui::GetIO().BackendRendererName = NULL;
+		ImGui::GetIO().BackendFlags &= ~( ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset );
 		ImGui_ImplSDLx_Shutdown();
 		ImGui::DestroyContext( imguiCtx );
 		imgui_initialized = false;
@@ -336,8 +342,6 @@ void NewFrame()
 	}
 
 	// Start the Dear ImGui frame
-	ImGui_ImplOpenGL2_NewFrame();
-
 	if ( ShouldShowCursor() )
 		ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
 	else
@@ -471,22 +475,23 @@ bool ShouldShowCursor()
 	}
 }
 
-// OpenGL's functions work for images, but not for drawing
-static void DrawWithRenderBackend( ImDrawData* drawData )
+static void UpdateTexture( ImTextureData* tex )
 {
-	if ( drawData->Textures != NULL ) {
-		for ( ImTextureData* tex : *drawData->Textures ) {
-			if ( tex->Status == ImTextureStatus_WantUpdates ) {
-				// changing only a part of an image isn't supported
-				qglBindTexture( GL_TEXTURE_2D, (GLuint)tex->GetTexID() );
-				qglTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, tex->Width, tex->Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex->GetPixels() );
-				tex->SetStatus( ImTextureStatus_OK );
-			} else if ( tex->Status != ImTextureStatus_OK ) {
-				ImGui_ImplOpenGL2_UpdateTexture( tex );
-			}
+	if ( tex->Status == ImTextureStatus_WantCreate || tex->Status == ImTextureStatus_WantUpdates ) {
+		if ( tex->Status == ImTextureStatus_WantCreate ) {
+			const int image = renderBackend.CreateImage();
+			imageSampler_t sampler;
+			sampler.repeat = TR_CLAMP;
+			renderBackend.SetImageSampler( image, sampler );
+			tex->SetTexID( (ImTextureID)image );
 		}
+		// changing only a part of an image isn't supported
+		renderBackend.SetImageLevel( (int)tex->GetTexID(), -1, 0, FMT_RGBA8, tex->Width, tex->Height,
+		                             (const byte*)tex->GetPixels(), tex->GetSizeInBytes() );
+		tex->SetStatus( ImTextureStatus_OK );
+	} else if ( tex->Status == ImTextureStatus_WantDestroy && tex->UnusedFrames > 0 ) {
+		DestroyTexture( tex );
 	}
-	renderBackend.DrawImGui( drawData );
 }
 
 void EndFrame()
@@ -501,50 +506,18 @@ void EndFrame()
 	haveNewFrame = false;
 	ImGui::Render();
 
-	if ( renderBackend.IsActive() ) {
-		DrawWithRenderBackend( ImGui::GetDrawData() );
-		hadKeyDownEvent = false;
-		return;
-	}
-
-	// Doom3 uses the OpenGL ARB shader extensions, for most things it renders.
-	// disable those shaders, the OpenGL classic integration of ImGui doesn't use shaders
-	qglDisable( GL_VERTEX_PROGRAM_ARB );
-	qglDisable( GL_FRAGMENT_PROGRAM_ARB );
-
-	// Doom3 uses OpenGL's ARB_vertex_buffer_object extension to use VBOs on the GPU
-	// as buffers for glDrawElements() (instead of passing userspace buffers to that function)
-	// ImGui however uses userspace buffers, so remember the currently bound VBO
-	// and unbind it (after drawing, bind it again)
-	GLint curArrayBuffer = 0;
-	if ( glConfig.ARBVertexBufferObjectAvailable ) {
-		qglGetIntegerv( GL_ARRAY_BUFFER_BINDING_ARB, &curArrayBuffer );
-		qglBindBufferARB( GL_ARRAY_BUFFER_ARB, 0 );
-	}
-
-	// disable all texture units, ImGui_ImplOpenGL2_RenderDrawData() will enable texture 0
-	// and bind its own textures to it as needed
-	for ( int i = glConfig.maxTextureUnits - 1 ; i >= 0 ; i-- ) {
-		GL_SelectTexture( i );
-		qglDisable( GL_TEXTURE_2D );
-		if ( glConfig.texture3DAvailable ) {
-			qglDisable( GL_TEXTURE_3D );
-		}
-		if ( glConfig.cubeMapAvailable ) {
-			qglDisable( GL_TEXTURE_CUBE_MAP_EXT );
+	ImDrawData* drawData = ImGui::GetDrawData();
+	if ( drawData->Textures != NULL ) {
+		for ( ImTextureData* tex : *drawData->Textures ) {
+			if ( tex->Status != ImTextureStatus_OK ) {
+				UpdateTexture( tex );
+			}
 		}
 	}
-
-	ImGui_ImplOpenGL2_RenderDrawData( ImGui::GetDrawData() );
-
-	if ( curArrayBuffer != 0 ) {
-		qglBindBufferARB( GL_ARRAY_BUFFER_ARB, curArrayBuffer );
-	}
+	renderBackend.DrawImGui( drawData );
 
 	// reset this at the end of each frame, will be set again by ProcessEvent()
-	if ( hadKeyDownEvent ) {
-		hadKeyDownEvent = false;
-	}
+	hadKeyDownEvent = false;
 }
 
 

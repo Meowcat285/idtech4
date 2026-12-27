@@ -40,6 +40,10 @@ set(src_editor
 	tools/editor/AssetPreview.h
 	tools/editor/AssetReferences.cpp
 	tools/editor/AssetReferences.h
+	tools/editor/ClassBox.cpp
+	tools/editor/ClassBox.h
+	tools/editor/ListPopup.cpp
+	tools/editor/ListPopup.h
 	tools/editor/ConsolePanel.cpp
 	tools/editor/ConsolePanel.h
 	tools/editor/DeclDocument.cpp
@@ -81,9 +85,7 @@ target_link_libraries(editor PRIVATE
 	GameNetworkingSockets::static
 	${sys_libs}
 )
-if(NEW_RENDERER)
-	add_renderer(editor engine_editor)
-endif()
+add_renderer(editor engine_editor)
 if(APPLE)
 	target_sources(editor PRIVATE renderer/NVRHI/MetalLayer.mm)
 	target_link_libraries(editor PRIVATE "-framework AppKit" "-framework Metal" "-framework QuartzCore")
