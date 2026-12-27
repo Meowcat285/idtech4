@@ -191,7 +191,7 @@ idAssetReferences::FindInFile
 void idAssetReferences::FindInFile( const asset_t &asset, const QString &file, const QString &path, const QList<asset_t> &inFile, QList<assetUse_t> &uses ) const {
 	QByteArray	text;
 	QStringList	names( asset.kind == ASSET_DECL ? asset.name : asset.file );
-	const bool	isMap = file.endsWith( ".map", Qt::CaseInsensitive );
+	const bool	isMap = file.endsWith( ".level", Qt::CaseInsensitive ) || file.endsWith( ".section", Qt::CaseInsensitive );
 	const bool	isScript = file.endsWith( ".as", Qt::CaseInsensitive );
 
 	if ( !ReadFile( path, text ) ) {
@@ -249,7 +249,7 @@ void idAssetReferences::FindInFile( const asset_t &asset, const QString &file, c
 				continue;
 			}
 			// names of entities in a map
-			if ( isMap && ( lineText.startsWith( "\"name\"" ) || lineText.startsWith( "\"target" ) || lineText.startsWith( "\"bind\"" ) ) ) {
+			if ( isMap && ( lineText.endsWith( '{' ) || lineText.startsWith( "target" ) || lineText.startsWith( "bind" ) ) ) {
 				continue;
 			}
 
@@ -362,6 +362,10 @@ bool idAssetReferences::CheckName( const asset_t &asset, const QString &newName,
 	const QString file = NewFile( asset, newName );
 	if ( file.compare( asset.file, Qt::CaseInsensitive ) != 0 && QFile::exists( content + '/' + file ) ) {
 		error = QString( "The file %1 already exists." ).arg( file );
+		return false;
+	}
+	if ( asset.kind == ASSET_MAP && !sameLetters && QFile::exists( content + '/' + WithoutExtension( file ) ) ) {
+		error = QString( "The folder %1 already exists." ).arg( WithoutExtension( file ) );
 		return false;
 	}
 	if ( asset.kind != ASSET_DECL && file.section( '/', 0, 0 ).compare( asset.file.section( '/', 0, 0 ), Qt::CaseInsensitive ) != 0 ) {
@@ -489,9 +493,18 @@ bool idAssetReferences::Rename( const asset_t &asset, const QString &newName, co
 			QFile::remove( target );
 			QFile::rename( file, target );
 		}
+		if ( asset.kind == ASSET_MAP && QFileInfo( WithoutExtension( asset.path ) ).isDir() && !QDir().rename( WithoutExtension( asset.path ), WithoutExtension( newPath ) ) ) {
+			error = QString( "The folder with the sections of %1 can't be renamed." ).arg( asset.file );
+			return false;
+		}
 	}
 	for ( auto file = texts.constBegin(); file != texts.constEnd(); ++file ) {
-		if ( !WriteFile( file.key() == asset.path ? newPath : file.key(), file.value(), error ) ) {
+		QString path = file.key() == asset.path ? newPath : file.key();
+		if ( asset.kind == ASSET_MAP && path.startsWith( WithoutExtension( asset.path ) + '/' ) ) {
+			// a section of the level, which has moved with it
+			path = WithoutExtension( newPath ) + path.mid( WithoutExtension( asset.path ).size() );
+		}
+		if ( !WriteFile( path, file.value(), error ) ) {
 			return false;
 		}
 	}
@@ -542,6 +555,9 @@ bool idAssetReferences::Delete( const asset_t &asset, QString &error ) {
 	}
 	for ( const QString &file : compiled ) {
 		trash( file );
+	}
+	if ( asset.kind == ASSET_MAP && QFileInfo( WithoutExtension( asset.path ) ).isDir() ) {
+		trash( WithoutExtension( asset.path ) );	// its sections
 	}
 	return true;
 }

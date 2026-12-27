@@ -532,10 +532,10 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 	// a material and its image have the same name
 	const asset_t	wall = find( "material", "textures/relay/wall" );
-	const int		faces = ReadFile( content + "/maps/relay.map" ).count( "\"textures/relay/wall\"" );
+	const int		faces = ReadFile( content + "/maps/relay/hall.section" ).count( " textures/relay/wall\n" );
 	newName = "textures/relay/brick";
 	window.RenameAsset( wall );
-	Check( "rename a material in a map, but not its image", faces > 0 && places == faces && ReadFile( content + "/maps/relay.map" ).count( "\"textures/relay/brick\"" ) == faces
+	Check( "rename a material in a level, but not its image", faces > 0 && places > faces && ReadFile( content + "/maps/relay/hall.section" ).count( " textures/relay/brick\n" ) == faces
 			&& QByteArray( editorEngine->GetDeclText( "material", "textures/relay/brick" ) ).contains( "textures/relay/wall.tga" ) );
 	newName = "textures/relay/stone";
 	window.RenameAsset( find( "Image", "wall.tga" ) );
@@ -545,8 +545,8 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 	Check( "an image stays in textures", QFile::exists( content + "/textures/relay/stone.tga" ) );
 
 	newName = "maps/station";
-	window.RenameAsset( find( "Map", "relay.map" ) );
-	Check( "rename a map with its compiled files", QFile::exists( content + "/maps/station.map" ) && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
+	window.RenameAsset( find( "Level", "relay.level" ) );
+	Check( "rename a level with its sections and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.section" ) && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
 	Check( "the project starts with the renamed map", ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"startMap\"\t\t\"station\"" )
 			&& ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"Relay\"" ) );
 
