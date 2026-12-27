@@ -1559,6 +1559,17 @@ static CVarOption videoOptionsImmediately[] = {
 		}
 		AddDescrTooltip( "Note: Not all GPUs/drivers support Adaptive VSync" );
 	} ),
+	CVarOption( "com_engineHz", []( idCVar& cvar ) {
+		int hz = cvar.GetInteger();
+		const char *fmtStr = ( hz <= 0 ) ? "Same as display" : "%d";
+		// everything below 30 is the display's rate
+		int sliderHz = Max( 29, hz );
+		if ( ImGui::SliderInt( "Frames per Second", &sliderHz, 29, 250, fmtStr, ImGuiSliderFlags_AlwaysClamp ) ) {
+			cvar.SetInteger( ( sliderHz < 30 ) ? 0 : sliderHz );
+		}
+		AddTooltip( "com_engineHz" );
+		AddDescrTooltip( "The game's logic runs at this rate too" );
+	} ),
 	CVarOption( "image_anisotropy", []( idCVar& cvar ) {
 		const char* descr = "Max Texture Anisotropy";
 		if ( glConfig.maxTextureAnisotropy > 1 )

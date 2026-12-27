@@ -68,6 +68,7 @@ void idPhysics_Monster::CheckGround( monsterPState_t &state ) {
 		return;
 	}
 
+	const bool wasOnGround = state.onGround;
 	state.onGround = true;
 
 	// let the entity know about the collision
@@ -78,7 +79,9 @@ void idPhysics_Monster::CheckGround( monsterPState_t &state ) {
 		impactInfo_t info;
 		groundEntityPtr.GetEntity()->GetImpactInfo( self, groundTrace.c.id, groundTrace.c.point, &info );
 		if ( info.invMass != 0.0f ) {
-			groundEntityPtr.GetEntity()->ApplyImpulse( self, 0, groundTrace.c.point, state.velocity  / ( info.invMass * 10.0f ) );
+			// this happens in every frame while standing on the entity, but only once when landing on it
+			const float scale = wasOnGround ? gameLocal.GetFrameScale() : 1.0f;
+			groundEntityPtr.GetEntity()->ApplyImpulse( self, 0, groundTrace.c.point, state.velocity * scale / ( info.invMass * 10.0f ) );
 		}
 	}
 }
@@ -197,6 +200,29 @@ monsterMoveResult_t idPhysics_Monster::StepMove( idVec3 &start, idVec3 &velocity
 	down = stepPos + gravityNormal * maxStepHeight;
 	gameLocal.clip.Translation( tr, stepPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
 	stepPos = tr.endpos;
+
+	// the distance moved in a short frame can be too small to get over the edge of a step, and slow
+	// monsters would never climb stairs then. see if there is a step within the distance for 1/60 second
+	if ( gameLocal.GetFrameScale() < 1.0f && ( start - stepPos ) * gravityNormal < CONTACT_EPSILON ) {
+		trace_t farTrace;
+		idVec3 farPos, farVel;
+		idEntity *oldBlockingEntity = blockingEntity;
+
+		gameLocal.clip.Translation( farTrace, start, up, clipModel, clipModel->GetAxis(), clipMask, self );
+		farPos = farTrace.endpos;
+		farVel = velocity;
+		if ( SlideMove( farPos, farVel, delta / gameLocal.GetFrameScale() ) != MM_BLOCKED ) {
+			down = farPos + gravityNormal * maxStepHeight;
+			gameLocal.clip.Translation( farTrace, farPos, down, clipModel, clipModel->GetAxis(), clipMask, self );
+			// only if it's really a step up
+			if ( ( start - farTrace.endpos ) * gravityNormal >= CONTACT_EPSILON ) {
+				tr = farTrace;
+				stepPos = farTrace.endpos;
+				stepVel = farVel;
+			}
+		}
+		blockingEntity = oldBlockingEntity;
+	}
 
 	// if the move is further without stepping up, or the slope is too steap, don't step up
 	nostepdist = ( noStepPos - start ).LengthSqr();

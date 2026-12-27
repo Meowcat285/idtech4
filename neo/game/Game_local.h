@@ -260,14 +260,16 @@ public:
 	int						previousTime;			// time in msec of last frame
 	int						time;					// in msec
 
+	int						gameHz;					// frames per second, only changes between two frames
+
 	// DG: msec used to be static const, making it mutable
-	//     so it can be set to 16 or 17 in different frames
-	//     so 60 frames add up to 1000ms
+	//     so it can be set to 16 or 17 in different frames (or 8 or 9 at 120Hz)
+	//     so gameHz frames add up to 1000ms
 	int						msec;					// time since last update in milliseconds
-	// DG: unlike msec, msecPrecise remains constant (in the base game, in d3xp it might be scaled for slowmo)
+	// DG: unlike msec, msecPrecise is the same in all frames, as long as gameHz doesn't change,
 	//     so it can be used when the correct time for multiple frames must be calculated,
 	//     or when setting an int-timer for next frame (where it rounds down which is safe for that case)
-	static const float		msecPrecise;			// 16.66666
+	float					msecPrecise;			// 1000 / gameHz
 
 	int						vacuumAreaNum;			// -1 if level doesn't have any outside areas
 
@@ -418,6 +420,21 @@ public:
 	int						GetTime() const { return time; };
 	int						GetMSec() const { return msec; };
 
+	// Many values were made for a game that always runs 60 frames per second, and are applied once per frame.
+	// These functions make them work the same at any rate. At 60 frames per second they don't change anything.
+
+							// length of this frame in 1/60 seconds, for values that are added every frame
+	float					GetFrameScale() const { return (float)USERCMD_HZ / gameHz; };
+							// for values that are multiplied by keep every frame
+	float					ScaleDamping( float keep ) const;
+							// for values that move by the given fraction towards another value every frame
+	float					ScaleBlend( float fraction ) const { return 1.0f - ScaleDamping( 1.0f - fraction ); };
+							// number of the current 1/60 second, for things that can't be done in smaller steps
+	int						GetReferenceTic() const { return GetReferenceTic( time ); };
+							// how many of them started with this frame, 0 or 1 if gameHz is 60 or more
+	int						GetReferenceTicsThisFrame() const { return GetReferenceTic( time ) - GetReferenceTic( previousTime ); };
+	int						GetReferenceTic( int atTime ) const;
+
 	int						GetNextClientNum( int current ) const;
 	idPlayer *				GetClientByNum( int current ) const;
 	idPlayer *				GetClientByName( const char *name ) const;
@@ -443,6 +460,8 @@ public:
 	bool					NeedRestart();
 
 private:
+	void					UpdateFrameLength( void );
+
 	const static int		INITIAL_SPAWN_COUNT = 1;
 	const static int		INTERNAL_SAVEGAME_VERSION = 3; // DG: added this for >= 1305 savegames
 
