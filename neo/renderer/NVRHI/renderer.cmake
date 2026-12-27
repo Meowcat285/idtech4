@@ -46,6 +46,7 @@ if(APPLE)
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vulkan_loader}" "${contents}/Frameworks/libvulkan.1.dylib"
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${kosmickrisp_driver}" "${contents}/Frameworks/libvulkan_kosmickrisp.dylib"
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_LIST_DIR}/libkosmickrisp_icd.json" "${contents}/Resources/vulkan/icd.d"
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_LIST_DIR}/libkosmickrisp_licenses.txt" "${contents}/Resources/vulkan"
 		)
 	else()
 		message(STATUS "Without VULKAN_LOADER and KOSMICKRISP_DRIVER, only OpenGL will work. build.py sets them if it finds a Vulkan driver")
