@@ -36,6 +36,9 @@ If you have questions concerning this license or the applicable additional terms
 using Slang::ComPtr;
 
 typedef SlangResult ( *createGlobalSession_t )( const SlangGlobalSessionDesc *desc, slang::IGlobalSession **session );
+typedef ISlangBlob *( *createBlob_t )( const void *data, size_t size );
+
+static createBlob_t createBlob = NULL;
 
 #if defined( _WIN32 )
 static const char *slangLibraries[] = { "slang-compiler.dll" };
@@ -81,11 +84,12 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 		}
 		if ( SDL_SharedObject *library = SDL_LoadObject( ( directory + name ).c_str() ) ) {
 			createGlobalSession = (createGlobalSession_t)SDL_LoadFunction( library, "slang_createGlobalSession2" );
+			createBlob = (createBlob_t)SDL_LoadFunction( library, "slang_createBlob" );
 			const std::string path = directory + name;
 			libraryDirectory = path.substr( 0, path.find_last_of( "/\\" ) );
 		}
 	}
-	if ( createGlobalSession == NULL ) {
+	if ( createGlobalSession == NULL || createBlob == NULL ) {
 		return SetError( error, std::string( "Can't load the shader compiler: " ) + SDL_GetError(), NULL );
 	}
 
@@ -102,26 +106,49 @@ bool idShaderCompiler::Init( bool useD3D12, std::string &error ) {
 
 /*
 ================
-idShaderCompiler::Compile
+idShaderFiles
+
+Lets the compiler read the files of modules through the engine's file system
 ================
 */
-bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, std::vector<uint8_t> &code, std::string &error ) {
-	const std::string				fileName = std::string( "shaders/" ) + moduleName + ".slang";
-	ComPtr<slang::ISession>			session;
-	ComPtr<slang::IBlob>			diagnostics;
-	ComPtr<slang::IEntryPoint>		entry;
-	ComPtr<slang::IComponentType>	composite;
-	ComPtr<slang::IComponentType>	program;
-	ComPtr<slang::IBlob>			blob;
-
-	void *file = NULL;
-	const int length = fileSystem->ReadFile( fileName.c_str(), &file );
-	if ( file == NULL ) {
-		return SetError( error, "Can't find " + fileName, NULL );
+class idShaderFiles : public ISlangFileSystem {
+public:
+	SLANG_NO_THROW SlangResult SLANG_MCALL queryInterface( const SlangUUID &uuid, void **object ) override {
+		*object = castAs( uuid );
+		return *object != NULL ? SLANG_OK : SLANG_E_NO_INTERFACE;
 	}
-	const std::string source( (const char *)file, length );
-	fileSystem->FreeFile( file );
+	// there is only one, which is never deleted
+	SLANG_NO_THROW uint32_t SLANG_MCALL addRef() override { return 1; }
+	SLANG_NO_THROW uint32_t SLANG_MCALL release() override { return 1; }
 
+	SLANG_NO_THROW void *SLANG_MCALL castAs( const SlangUUID &uuid ) override {
+		if ( uuid == ISlangUnknown::getTypeGuid() || uuid == ISlangCastable::getTypeGuid() || uuid == ISlangFileSystem::getTypeGuid() ) {
+			return static_cast<ISlangFileSystem *>( this );
+		}
+		return NULL;
+	}
+
+	SLANG_NO_THROW SlangResult SLANG_MCALL loadFile( const char *path, ISlangBlob **blob ) override {
+		void *file = NULL;
+		const int length = fileSystem->ReadFile( path, &file );
+		if ( file == NULL ) {
+			return SLANG_E_NOT_FOUND;
+		}
+		*blob = createBlob( file, length );
+		fileSystem->FreeFile( file );
+		return *blob != NULL ? SLANG_OK : SLANG_FAIL;
+	}
+
+};
+
+static idShaderFiles shaderFiles;
+
+/*
+================
+idShaderCompiler::StartSession
+================
+*/
+bool idShaderCompiler::StartSession( std::string &error ) {
 	slang::TargetDesc target;
 	target.format = d3d12 ? SLANG_DXIL : SLANG_SPIRV;
 	target.profile = global->findProfile( d3d12 ? "sm_6_2" : "spirv_1_5" );
@@ -133,18 +160,41 @@ bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, 
 	target.compilerOptionEntries = &option;
 	target.compilerOptionEntryCount = 1;
 
+	const char *searchPath = "shaders";
+
 	slang::SessionDesc desc;
 	desc.targets = &target;
 	desc.targetCount = 1;
+	desc.searchPaths = &searchPath;
+	desc.searchPathCount = 1;
+	desc.fileSystem = &shaderFiles;
 	// how the engine and RBDOOM-3-BFG store matrices
 	desc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
 
-	// a session never loads a module again, so changed files need a new one
 	if ( SLANG_FAILED( global->createSession( desc, session.writeRef() ) ) ) {
 		return SetError( error, "The shader compiler doesn't support this graphics system", NULL );
 	}
+	return true;
+}
 
-	slang::IModule *module = session->loadModuleFromSourceString( moduleName, fileName.c_str(), source.c_str(), diagnostics.writeRef() );
+/*
+================
+idShaderCompiler::Compile
+================
+*/
+bool idShaderCompiler::Compile( const char *moduleName, const char *entryPoint, std::vector<uint8_t> &code, std::string &error ) {
+	const std::string				fileName = std::string( "shaders/" ) + moduleName + ".slang";
+	ComPtr<slang::IBlob>			diagnostics;
+	ComPtr<slang::IEntryPoint>		entry;
+	ComPtr<slang::IComponentType>	composite;
+	ComPtr<slang::IComponentType>	program;
+	ComPtr<slang::IBlob>			blob;
+
+	if ( !session && !StartSession( error ) ) {
+		return false;
+	}
+
+	slang::IModule *module = session->loadModule( moduleName, diagnostics.writeRef() );
 	if ( module == NULL ) {
 		return SetError( error, "Can't compile " + fileName, diagnostics );
 	}

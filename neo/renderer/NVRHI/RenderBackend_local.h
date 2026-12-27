@@ -1,0 +1,273 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+
+#ifndef __RENDERBACKEND_LOCAL_H__
+#define __RENDERBACKEND_LOCAL_H__
+
+// before the engine's headers, which define some of the standard library's names as macros
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+#include <nvrhi/utils.h>
+
+#include "GraphicsDevice.h"
+#include "ShaderCompiler.h"
+#include "Watchdog.h"
+
+#include "libs/imgui/imgui.h"
+#include "sys/platform.h"
+#include "sys/sys_imgui.h"
+#include "renderer/tr_local.h"
+#include "renderer/VertexCache.h"
+
+#include "RenderBackend.h"
+
+/*
+===============================================================================
+
+	What is drawn in a frame is first collected on the CPU. Then its images, vertexes and parameters
+	are uploaded together, and the draw calls are recorded in one go. The parameters of all draw calls
+	are in shared buffers, because changing constants between draw calls is slow. That also allows
+	drawing the same thing several times with a single call.
+
+===============================================================================
+*/
+
+enum shader_t {
+	SHADER_IMAGE,
+	SHADER_CUBE,
+	SHADER_REFLECT,
+	SHADER_BUMPY_REFLECT,
+	SHADER_DEPTH,
+	SHADER_DEPTH_TEST,			// with holes, or cut off at a mirror
+	SHADER_INTERACTION,
+	SHADER_PICTURE,				// copies the finished picture to the window
+	NUM_SHADERS
+};
+
+// the same as in common.slang
+enum { VERTEXCOLOR_IGNORE, VERTEXCOLOR_MODULATE, VERTEXCOLOR_INVERSE_MODULATE };
+enum { ALPHATEST_NONE, ALPHATEST_EQ_255, ALPHATEST_LT_128, ALPHATEST_GE_128, ALPHATEST_GREATER };
+enum { TEXGEN_EXPLICIT, TEXGEN_NORMAL, TEXGEN_SCREEN };
+
+// the same as in common.slang
+struct drawParms_t {
+	float						mvp[16];
+	float						texMatrixS[4];
+	float						texMatrixT[4];
+	float						color[4];
+	float						modelMatrix[3][4];
+	float						viewOrigin[4];
+	float						clipPlane[4];
+	unsigned int				vertexColor;
+	unsigned int				alphaTest;
+	unsigned int				texGen;
+	unsigned int				opaque;
+	float						alphaReference;
+	float						gammaExponent;
+	float						brightness;
+	unsigned int				unused;
+};
+
+// the same as in common.slang
+struct interactionParms_t {
+	float						mvp[16];
+	idVec4						lightOrigin;
+	idVec4						viewOrigin;
+	idVec4						lightProjection[4];
+	idVec4						bumpMatrix[2];
+	idVec4						diffuseMatrix[2];
+	idVec4						specularMatrix[2];
+	idVec4						diffuseColor;
+	idVec4						specularColor;
+	idVec4						ambientDirection;
+	unsigned int				vertexColor;
+	unsigned int				unused[3];
+};
+
+// where the vertexes and indexes of a draw call are
+struct drawGeometry_t {
+	bool						isStatic;				// the vertexes are in staticVertexBuffer
+	int							firstVertex;
+	int							firstIndex;
+	int							numIndexes;
+};
+
+struct drawCall_t {
+	bool						clearDepth = false;		// and nothing else
+	nvrhi::FramebufferHandle	framebuffer;			// NULL for the frame's own picture
+	shader_t					shader = SHADER_IMAGE;
+	nvrhi::BindingSetHandle		images;
+	int							stateBits = 0;			// GLS_* bits for blending, color masks and depth
+	bool						depthTest = false;
+	nvrhi::RasterCullMode		cull = nvrhi::RasterCullMode::None;
+	float						polygonOffset = 0.0f;
+	nvrhi::Viewport				viewport;
+	nvrhi::Rect					scissor;
+	drawGeometry_t				geometry = {};
+	int							parms = 0;				// index in the parms of this shader
+};
+
+typedef std::vector<byte> imageLevel_t;
+
+// one of OpenGL's textures
+struct backendImage_t {
+	int							width = 0;
+	int							height = 0;
+	bool						isCube = false;
+	nvrhi::Format				format = nvrhi::Format::RGBA8_UNORM;
+	std::vector<imageLevel_t>	levels;					// not uploaded yet. All six sides of a cube, then the next smaller level
+	bool						isTarget = false;		// parts of the screen are copied to it
+
+	GLenum						minFilter = GL_NEAREST_MIPMAP_LINEAR;
+	GLenum						magFilter = GL_LINEAR;
+	GLenum						wrapS = GL_REPEAT;
+	GLenum						wrapT = GL_REPEAT;
+	float						maxAnisotropy = 1.0f;
+
+	nvrhi::TextureHandle		texture;
+	nvrhi::FramebufferHandle	framebuffer;			// if isTarget
+	nvrhi::BindingSetHandle		bindings;				// NULL if anything above has changed
+	int							frameUsed = -1;
+
+	int							NumSides() const { return isCube ? 6 : 1; }
+};
+
+struct imageUpload_t {
+	nvrhi::TextureHandle		texture;
+	std::vector<imageLevel_t>	levels;
+};
+
+static const int MAX_SHADER_IMAGES = 5;
+typedef std::array<void *, MAX_SHADER_IMAGES * 2> imageSetKey_t;	// textures and samplers
+
+struct imageSet_t {
+	nvrhi::BindingSetHandle		bindings;
+	int							frameUsed = 0;
+};
+
+struct shaderProgram_t {
+	nvrhi::ShaderHandle			vertexShader;
+	nvrhi::ShaderHandle			pixelShader;
+};
+
+struct renderBackendState_t {
+	// destroyed in the opposite order
+	std::unique_ptr<idGraphicsDevice>	graphics;
+	nvrhi::DeviceHandle					device;
+	std::unique_ptr<idGraphicsViewport>	window;
+	idShaderCompiler					compiler;
+	bool								d3d12 = false;
+	std::string							vendor;
+	std::string							renderer;
+
+	nvrhi::CommandListHandle			commandList;
+	shaderProgram_t						shaders[NUM_SHADERS];
+	nvrhi::InputLayoutHandle			inputLayout;
+	nvrhi::BindingLayoutHandle			parmsLayout;
+	nvrhi::BindingLayoutHandle			imageLayouts[MAX_SHADER_IMAGES + 1];	// by the number of images
+	std::map<std::array<int, 8>, nvrhi::GraphicsPipelineHandle>	pipelines;
+	std::map<std::string, nvrhi::SamplerHandle>	samplers;
+
+	std::map<GLuint, backendImage_t>	images;
+	std::map<imageSetKey_t, imageSet_t>	imageSets;			// for shaders with more than one image
+	GLuint								lastImage = 0;
+	GLuint								boundImage = 0;
+	GLuint								boundCubeMap = 0;
+
+	// this frame's picture, and what still has to be drawn in it
+	nvrhi::TextureHandle				picture;
+	nvrhi::TextureHandle				depth;
+	nvrhi::FramebufferHandle			pictureFramebuffer;
+	nvrhi::BindingSetHandle				pictureBindings;
+	bool								pictureStarted = false;
+	int									frameNum = 0;		// also counts parts of frames
+	std::vector<imageUpload_t>			uploads;
+	std::vector<idDrawVert>				vertexes;
+	std::vector<unsigned int>			indexes;
+	std::vector<drawParms_t>			parms;
+	std::vector<interactionParms_t>		interactionParms;
+	std::vector<drawCall_t>				drawCalls;
+
+	// where vertexes and indexes of this frame already are, by their address
+	std::unordered_map<const void *, int>	vertexesInFrame;
+	std::map<std::pair<const void *, int>, int>	indexesInFrame;
+
+	nvrhi::BufferHandle					vertexBuffer;
+	nvrhi::BufferHandle					indexBuffer;
+	nvrhi::BufferHandle					drawNumberBuffer;	// for every instance, where its parameters are
+	nvrhi::BufferHandle					parmsBuffer;
+	nvrhi::BufferHandle					interactionParmsBuffer;
+	nvrhi::BindingSetHandle				parmsBindings;
+
+	// vertexes that don't change stay in this buffer until it's full. Then it starts again
+	nvrhi::BufferHandle					staticVertexBuffer;
+	int									staticGeneration = 0;	// what was uploaded before the last start isn't there anymore
+	int									numStaticVertexes = 0;
+	int									staticStartFrame = 0;
+	bool								staticBufferFull = false;
+	std::vector<idDrawVert>				staticUploads;			// the last ones, not uploaded yet
+};
+
+// the functions that replace OpenGL's have no other way to get this
+extern renderBackendState_t *	rb;
+
+// Image_NVRHI.cpp
+						// NULL if it isn't loaded or can't be used
+backendImage_t *		RB_FindImage( idImage *image );
+						// the image that was bound since the last RB_UnbindImages, or NULL
+backendImage_t *		RB_FindBoundImage();
+void					RB_UnbindImages();
+						// creates what the graphics card needs for it if that doesn't exist yet
+bool					RB_UseImage( backendImage_t &image );
+nvrhi::ISampler *		RB_GetSampler( const backendImage_t &image );
+						// for shaders with more than one image. All of them have to be used already
+nvrhi::IBindingSet *	RB_GetImageSet( backendImage_t * const *images, int numImages );
+void					RB_FreeUnusedImageSets();
+
+// Draw_NVRHI.cpp
+void					RB_InitParms( drawParms_t &parms );
+void					RB_AddDrawCall( drawCall_t &draw, const drawParms_t &parms );
+void					RB_DrawView( const viewDef_t *viewDef );
+void					RB_CheckStaticVertexes();
+
+// RenderBackend_NVRHI.cpp
+void					RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height );
+void					RB_ReadPicture( int x, int y, int width, int height, int bytesPerPixel, byte *pixels );
+						// changes a rectangle that starts at the bottom to one that starts at the top and is inside of the picture
+nvrhi::Rect				RB_Rectangle( int x, int y, int width, int height );
+
+#endif /* !__RENDERBACKEND_LOCAL_H__ */

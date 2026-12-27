@@ -52,6 +52,10 @@ typedef struct vertCache_s {
 	struct vertCache_s	**	user;				// will be set to zero when purged
 	struct vertCache_s *next, *prev;	// may be on the static list or one of the frame lists
 	int				frameUsed;			// it can't be purged if near the current frame
+
+	// only for renderBackend, which has its own copy
+	int				uploadGeneration;	// 0 if it's new
+	int				uploadedVertex;
 } vertCache_t;
 
 

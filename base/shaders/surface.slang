@@ -25,86 +25,85 @@ If you have questions concerning this license or the applicable additional terms
 
 ===========================================================================
 */
-
 /*
-	Everything that is drawn in 2D: images, text, videos and the settings menu.
+	One stage of a material: images, text, videos, and glowing or transparent surfaces. Also fills the
+	depth buffer.
 */
 
-module gui;
+module surface;
 
-// the same as drawParms_t in RenderBackend_NVRHI.cpp
-struct drawParms_t {
-	float4x4					mvp;				// for row vectors, with OpenGL's range of depths
-	float4						texMatrixS;
-	float4						texMatrixT;
-	float4						color;
-	uint						vertexColor;
-	uint						alphaTest;
-	uint						opaque;				// writes an alpha of 1
-	uint						unused;
-};
+import common;
 
-static const uint VERTEXCOLOR_IGNORE = 0;
-static const uint VERTEXCOLOR_MODULATE = 1;
-static const uint VERTEXCOLOR_INVERSE_MODULATE = 2;
-
-static const uint ALPHATEST_NONE = 0;
-static const uint ALPHATEST_EQ_255 = 1;
-static const uint ALPHATEST_LT_128 = 2;
-static const uint ALPHATEST_GE_128 = 3;
-
-[[vk::binding( 0, 0 )]]
-StructuredBuffer<drawParms_t>	draws : register( t0, space0 );
 [[vk::binding( 0, 1 )]]
 Texture2D<float4>				image : register( t0, space1 );
 [[vk::binding( 128, 1 )]]
 SamplerState					imageSampler : register( s0, space1 );
 
-struct vertex_t {
-	float3						position : POSITION;
-	float2						texCoord : TEXCOORD;
-	float4						color : COLOR;
-	uint						draw : DRAW;		// the same for all vertexes of a draw call
-};
-
 struct interpolated_t {
 	float4						position : SV_Position;
-	float2						texCoord : TEXCOORD;
+	float4						texCoord : TEXCOORD0;
 	float4						color : COLOR;
+	float						clipDistance : TEXCOORD1;
 	nointerpolation uint		draw : DRAW;
 };
 
 [shader( "vertex" )]
-interpolated_t GuiVertex( vertex_t input ) {
+interpolated_t SurfaceVertex( vertex_t input ) {
 	let parms = draws[input.draw];
-	let texCoord = float4( input.texCoord, 0.0, 1.0 );
 	interpolated_t output;
 
-	output.position = mul( float4( input.position, 1.0 ), parms.mvp );
-	output.position.z = ( output.position.z + output.position.w ) * 0.5;
-	output.texCoord = float2( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ) );
-	output.color = parms.color;
-	if ( parms.vertexColor == VERTEXCOLOR_MODULATE ) {
-		output.color *= input.color;
-	} else if ( parms.vertexColor == VERTEXCOLOR_INVERSE_MODULATE ) {
-		output.color *= float4( 1.0 - input.color.rgb, input.color.a );
+	output.position = ClipPosition( input.position, parms.mvp );
+
+	var texCoord = float4( input.texCoord, 0.0, 1.0 );
+	if ( parms.texGen == TEXGEN_NORMAL ) {
+		texCoord = float4( input.normal, 1.0 );
+	} else if ( parms.texGen == TEXGEN_SCREEN ) {
+		texCoord = float4( output.position.xy, 0.0, output.position.w );
 	}
+	output.texCoord = float4( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ), texCoord.zw );
+	output.color = saturate( parms.color ) * VertexColor( input.color, parms.vertexColor );
+	output.clipDistance = dot( float4( input.position, 1.0 ), parms.clipPlane );
 	output.draw = input.draw;
 	return output;
 }
 
 [shader( "fragment" )]
-float4 GuiPixel( interpolated_t input ) : SV_Target {
+float4 SurfacePixel( interpolated_t input ) : SV_Target {
 	let parms = draws[input.draw];
-	var color = image.Sample( imageSampler, input.texCoord ) * saturate( input.color );
+	var color = image.Sample( imageSampler, input.texCoord.xy / input.texCoord.w ) * input.color;
 
-	if ( ( parms.alphaTest == ALPHATEST_EQ_255 && color.a < 1.0 )
-		|| ( parms.alphaTest == ALPHATEST_LT_128 && color.a >= 0.5 )
-		|| ( parms.alphaTest == ALPHATEST_GE_128 && color.a < 0.5 ) ) {
+	if ( FailsAlphaTest( color.a, parms ) ) {
 		discard;
 	}
 	if ( parms.opaque != 0 ) {
 		color.a = 1.0;
 	}
 	return color;
+}
+
+// without a discard, the graphics card can skip hidden pixels earlier
+[shader( "fragment" )]
+float4 DepthPixel( interpolated_t input ) : SV_Target {
+	return float4( input.color.rgb, 1.0 );
+}
+
+// for surfaces with holes, and for what a mirror shows
+[shader( "fragment" )]
+float4 DepthTestPixel( interpolated_t input ) : SV_Target {
+	let parms = draws[input.draw];
+	let alpha = image.Sample( imageSampler, input.texCoord.xy / input.texCoord.w ).a * input.color.a;
+
+	if ( input.clipDistance < 0.0 || FailsAlphaTest( alpha, parms ) ) {
+		discard;
+	}
+	return float4( input.color.rgb, 1.0 );
+}
+
+// copies the finished picture to the window
+[shader( "fragment" )]
+float4 PicturePixel( interpolated_t input ) : SV_Target {
+	let parms = draws[input.draw];
+	let color = saturate( image.Sample( imageSampler, input.texCoord.xy ).rgb * parms.brightness );
+
+	return float4( pow( color, float3( parms.gammaExponent ) ), 1.0 );
 }

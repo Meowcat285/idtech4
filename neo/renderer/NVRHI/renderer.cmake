@@ -1,18 +1,23 @@
 # Adds the renderer for Vulkan and DirectX 12 to the engine's executable
 
 # NVRHI needs C++17, the rest of the engine is C++11
-add_library(engine_nvrhi OBJECT
+set(renderer_sources
+	renderer/NVRHI/Draw_NVRHI.cpp
+	renderer/NVRHI/Image_NVRHI.cpp
 	renderer/NVRHI/RenderBackend.h
+	renderer/NVRHI/RenderBackend_local.h
 	renderer/NVRHI/RenderBackend_NVRHI.cpp
 	renderer/NVRHI/ShaderCompiler.h
 	renderer/NVRHI/ShaderCompiler.cpp
+)
+add_library(engine_nvrhi OBJECT
+	${renderer_sources}
 )
 set_target_properties(engine_nvrhi PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_compile_definitions(engine_nvrhi PRIVATE ID_NVRHI NOMINMAX $<TARGET_PROPERTY:${DHEWM3BINARY},COMPILE_DEFINITIONS>)
 target_include_directories(engine_nvrhi PRIVATE "${slang_SOURCE_DIR}/include")
 target_link_libraries(engine_nvrhi PRIVATE graphicsdevice SDL3::Headers)
-source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES renderer/NVRHI/RenderBackend.h renderer/NVRHI/RenderBackend_NVRHI.cpp
-	renderer/NVRHI/ShaderCompiler.h renderer/NVRHI/ShaderCompiler.cpp)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${renderer_sources})
 
 target_sources(${DHEWM3BINARY} PRIVATE $<TARGET_OBJECTS:engine_nvrhi>)
 target_compile_definitions(${DHEWM3BINARY} PRIVATE ID_NVRHI)
