@@ -2473,11 +2473,6 @@ void idShaking::Event_Activate( idEntity *activator ) {
 */
 
 FIELD_TABLE( idEarthQuake )
-	FIELD(			"wait",				FIELD_FLOAT,	"15",			"seconds between earthquakes" )
-	FIELD(			"random",			FIELD_FLOAT,	"5",			"random seconds that are added to wait or taken off" )
-	FIELD(			"shakeTime",		FIELD_FLOAT,	"0",			"seconds that it pushes things close to it" )
-	FIELD(			"triggered",		FIELD_BOOL,		"0",			"only shakes when it is activated" )
-	FIELD(			"playerOriented",	FIELD_BOOL,		"0",			"is always where the player is" )
 	FIELD_OPTIONS(	"snd_quake",		FIELD_DECL,		"",				"sound of an earthquake", "sound" )
 END_FIELD_TABLE
 
@@ -2503,35 +2498,10 @@ idEarthQuake::idEarthQuake() {
 
 /*
 ===============
-idEarthQuake::Save
-===============
-*/
-void idEarthQuake::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( nextTriggerTime );
-	savefile->WriteInt( shakeStopTime );
-	savefile->WriteFloat( wait );
-	savefile->WriteFloat( random );
-	savefile->WriteBool( triggered );
-	savefile->WriteBool( playerOriented );
-	savefile->WriteBool( disabled );
-	savefile->WriteFloat( shakeTime );
-}
-
-/*
-===============
 idEarthQuake::Restore
 ===============
 */
 void idEarthQuake::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( nextTriggerTime );
-	savefile->ReadInt( shakeStopTime );
-	savefile->ReadFloat( wait );
-	savefile->ReadFloat( random );
-	savefile->ReadBool( triggered );
-	savefile->ReadBool( playerOriented );
-	savefile->ReadBool( disabled );
-	savefile->ReadFloat( shakeTime );
-
 	if ( shakeStopTime > gameLocal.time ) {
 		BecomeActive( TH_THINK );
 	}
@@ -2545,15 +2515,10 @@ idEarthQuake::Spawn
 void idEarthQuake::Spawn( void ) {
 	nextTriggerTime = 0;
 	shakeStopTime = 0;
-	wait = spawnArgs.GetFloat( "wait", "15" );
-	random = spawnArgs.GetFloat( "random", "5" );
-	triggered = spawnArgs.GetBool( "triggered" );
-	playerOriented = spawnArgs.GetBool( "playerOriented" );
 	disabled = false;
-	shakeTime = spawnArgs.GetFloat( "shakeTime", "0" );
 
 	if ( !triggered ){
-		PostEventSec( &EV_Activate, spawnArgs.GetFloat( "wait" ), this );
+		PostEventSec( &EV_Activate, wait, this );
 	}
 	BecomeInactive( TH_THINK );
 }
@@ -2592,7 +2557,7 @@ void idEarthQuake::Event_Activate( idEntity *activator ) {
 
 	ActivateTargets( activator );
 
-	const idSoundShader *shader = declManager->FindSound( spawnArgs.GetString( "snd_quake" ) );
+	const idSoundShader *shader = declManager->FindSound( GetKeyString( "snd_quake" ) );
 	if ( playerOriented ) {
 		player->StartSoundShader( shader, SND_CHANNEL_ANY, SSF_GLOBAL, false, NULL );
 	} else {

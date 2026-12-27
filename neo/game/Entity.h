@@ -149,6 +149,14 @@ public:
 							// cameras have custom code, and everything else just uses the axis orientation
 	virtual renderView_t *	GetRenderView();
 
+	// Keys that have no variable. The default is from the FIELD_TABLE of the entity's classes, and a key that
+	// none of them describes gives a warning
+	bool					GetKeyBool( const char *key ) const;
+	int						GetKeyInt( const char *key ) const;
+	float					GetKeyFloat( const char *key ) const;
+	idVec3					GetKeyVector( const char *key ) const;
+	const char *			GetKeyString( const char *key ) const;
+
 	// thinking
 	virtual void			Think( void );
 							// Think() and the one of the script class
@@ -360,6 +368,9 @@ private:
 
 private:
 	void					FixupLocalizedStrings();
+							// sets the variables that have a KEY, for all classes of the entity
+	void					SetKeyMembers( void );
+	const char *			GetKeyDefault( const char *key ) const;
 
 	bool					DoDormantTests( void );				// dormant == on the active list, but out of PVS
 

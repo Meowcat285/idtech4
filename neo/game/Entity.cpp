@@ -502,6 +502,85 @@ void idEntity::FixupLocalizedStrings() {
 
 /*
 ================
+idEntity::SetKeyMembers
+================
+*/
+void idEntity::SetKeyMembers( void ) {
+	for( const idTypeInfo *type = GetType(); type; type = type->super ) {
+		if ( !type->description ) {
+			continue;
+		}
+		for( const typeMember_t *member = type->description->members; member->name; member++ ) {
+			if ( member->key ) {
+				Type_SetMember( static_cast<idClass *>( this ), *member, spawnArgs.GetString( member->key->name, member->key->defaultValue ) );
+			}
+		}
+	}
+}
+
+/*
+================
+idEntity::GetKeyDefault
+================
+*/
+const char *idEntity::GetKeyDefault( const char *key ) const {
+	for( const idTypeInfo *type = GetType(); type; type = type->super ) {
+		const fieldDef_t *def = Type_FindKey( type->classname, key );
+		if ( def ) {
+			return def->defaultValue;
+		}
+	}
+	gameLocal.Warning( "class '%s' reads the key '%s', but doesn't describe it", GetClassname(), key );
+	return "";
+}
+
+/*
+================
+idEntity::GetKeyBool
+================
+*/
+bool idEntity::GetKeyBool( const char *key ) const {
+	return spawnArgs.GetBool( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyInt
+================
+*/
+int idEntity::GetKeyInt( const char *key ) const {
+	return spawnArgs.GetInt( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyFloat
+================
+*/
+float idEntity::GetKeyFloat( const char *key ) const {
+	return spawnArgs.GetFloat( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyVector
+================
+*/
+idVec3 idEntity::GetKeyVector( const char *key ) const {
+	return spawnArgs.GetVector( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyString
+================
+*/
+const char *idEntity::GetKeyString( const char *key ) const {
+	return spawnArgs.GetString( key, GetKeyDefault( key ) );
+}
+
+/*
+================
 idEntity::Spawn
 ================
 */
@@ -522,6 +601,7 @@ void idEntity::Spawn( void ) {
 	}
 
 	FixupLocalizedStrings();
+	SetKeyMembers();
 
 	// parse static models the same way the editor display does
 	gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &renderEntity );

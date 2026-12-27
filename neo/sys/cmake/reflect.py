@@ -13,9 +13,10 @@ import re
 import sys
 from pathlib import Path
 
-TYPE_MARKS = ("SCRIPT_TYPE",)
+TYPE_MARKS = ("SCRIPT_TYPE", "SAVE_MEMBERS")
 ENUM_MARKS = ("SCRIPT_ENUM", "SCRIPT_ENUM_CONSTANTS")
-MEMBER_MARKS = ("SCRIPT_VAR", "SCRIPT_VARS_INSIDE")
+KEY_MARKS = {"KEY": 2, "KEY_RANGE": 4, "KEY_OPTIONS": 4}		# with the number of their parameters
+MEMBER_MARKS = ("SCRIPT_VAR", "SCRIPT_VARS_INSIDE", "NOT_SAVED") + tuple(KEY_MARKS)
 VALUE_MARKS = ("NOT_IN_SCRIPTS",)
 MARKS = TYPE_MARKS + ENUM_MARKS + MEMBER_MARKS + VALUE_MARKS
 
@@ -29,7 +30,10 @@ TOKEN = re.compile(r"""
 	|(?P<symbol>::|->|[^\s\w])
 """, re.S | re.M | re.X)
 CLOSING = {"(": ")", "[": "]", "{": "}"}
-PROTOTYPES = ("CLASS_PROTOTYPE", "ABSTRACT_PROTOTYPE")
+CLASS_PROTOTYPES = ("CLASS_PROTOTYPE", "ABSTRACT_PROTOTYPE")
+DECL_PROTOTYPES = ("DECL_PROTOTYPE",)
+TYPE_WORDS = ("class", "struct", "union", "enum")
+NO_VARIABLE = ("typedef", "friend", "using", "template", "virtual", "extern")
 
 
 class ReadError(Exception):
@@ -52,18 +56,30 @@ class Member:
 		self.name = name
 		self.path = path			# like the name, or c.point for a variable inside of the member c
 		self.line = line
+		self.in_scripts = False
+		self.saved = False
+		self.key = None				# or a Key
+
+
+class Key:
+	def __init__(self, mark, args, description):
+		self.mark = mark
+		self.args = args			# as C++ code
+		self.description = description
 
 
 class Type:
 	def __init__(self, name, mark, line):
 		self.name = name
-		self.mark = mark			# None for an entity class
+		self.mark = mark			# SCRIPT_TYPE, one of ENUM_MARKS or None
+		self.is_decl = False
 		self.line = line
 		self.header = None
 		self.members = []			# or the values of an enum
 
 
-def tokenize(text):
+def tokenize(text, comments=None):
+	"""Returns the tokens without comments. The last comment of every line is added to the dictionary."""
 	tokens = []
 	line = 1
 	last = 0
@@ -72,6 +88,8 @@ def tokenize(text):
 		last = match.start()
 		if match.lastgroup != "comment":
 			tokens.append(Token(match.lastgroup, match.group(), line))
+		elif comments is not None:
+			comments[line] = " ".join(match.group().strip("/*").split())
 	return tokens
 
 
@@ -112,20 +130,16 @@ def split(tokens):
 	return parts
 
 
-def variable_names(declaration, mark):
+def variable_names(declaration, position):
 	"""Returns the tokens of the names in a declaration like: idVec3 origin, points[ 4 ]"""
 	names = []
-	bad = ReadError(mark.line, f"{mark.text} has to be in front of a variable")
-
-	if not declaration or declaration[0].text in ("static", "typedef", "friend", "using", "class", "struct", "union", "enum", "virtual", "template"):
-		raise bad
 	for part in split_declaration(declaration):
 		name = None
 		for token in part:
 			if token.kind == "word":
 				name = token
 		if name is None:
-			raise bad
+			raise ReadError(position.line, "this can't find the name of the variable")
 		names.append(name)
 	return names
 
@@ -139,7 +153,7 @@ def split_declaration(declaration):
 	while i < len(declaration):
 		token = declaration[i]
 		if token.text == "(":
-			raise ReadError(token.line, "only plain variables can be marked, not functions or pointers to them")
+			raise ReadError(token.line, "only plain variables can be described, not functions or pointers to them")
 		if token.text in ("[", "{"):
 			i = find_end(declaration, i)
 		elif skip and token.text != ",":
@@ -156,48 +170,153 @@ def split_declaration(declaration):
 		elif token.text == "=":
 			skip = True
 		elif token.text == ":":
-			raise ReadError(token.line, "bit fields can't be marked, because they have no address")
+			raise ReadError(token.line, "bit fields can't be described, because they have no address")
 		else:
 			parts[-1].append(token)
 		i += 1
 	return parts
 
 
-def read_members(tokens, used):
-	"""Reads the marked variables of a class from the tokens between its brackets."""
-	members = []
+def split_statements(tokens):
+	"""Splits what is between the brackets of a class into declarations, without labels like public:"""
+	statements = []
+	start = 0
 	i = 0
-	check_directives(tokens, "a class")
 	while i < len(tokens):
-		if tokens[i].kind == "symbol" and tokens[i].text in CLOSING:
-			i = find_end(tokens, i) + 1
-			continue
-		if tokens[i].text not in MEMBER_MARKS:
-			i += 1
-			continue
-
-		mark = tokens[i]
-		used.add(id(mark))
-		inside = None
-		i += 1
-		if mark.text == "SCRIPT_VARS_INSIDE":
-			if i == len(tokens) or tokens[i].text != "(":
-				raise ReadError(mark.line, f"{mark.text} needs a list of names")
+		text = tokens[i].text
+		if text == ":" and i == start + 1 and tokens[start].text in ("public", "private", "protected"):
+			start = i + 1
+		elif text == ";":
+			statements.append(tokens[start:i])
+			start = i + 1
+		elif tokens[i].kind == "symbol" and text in CLOSING:
 			end = find_end(tokens, i)
-			inside = split(tokens[i + 1:end])
-			i = end + 1
+			if text == "{" and is_function(tokens[start:i]):
+				statements.append(tokens[start:end + 1])
+				start = end + 1
+			elif i == start + 1 and tokens[start].text in CLASS_PROTOTYPES + DECL_PROTOTYPES:
+				start = end + 1			# some have no semicolon
+			i = end
+		i += 1
+	if start < len(tokens):
+		raise ReadError(tokens[start].line, "this can't find the end of the declaration")
+	return statements
 
-		start = i
-		while i < len(tokens) and tokens[i].text != ";":
-			i = find_end(tokens, i) + 1 if tokens[i].kind == "symbol" and tokens[i].text in CLOSING else i + 1
-		for name in variable_names(tokens[start:i], mark):
-			if inside is None:
-				members.append(Member(name.text, name.text, name.line))
+
+def is_function(declaration):
+	"""Returns True for functions, and for macros that look like one."""
+	depth = 0
+	i = 0
+	while i < len(declaration):
+		text = declaration[i].text
+		if text == "operator":
+			return True
+		if text == "<":
+			depth += 1
+		elif text == ">":
+			depth -= 1
+		elif not depth:
+			if text in ("=", "{"):
+				return False
+			if text == "[":
+				i = find_end(declaration, i)
+			elif text == "(":
+				return declaration[i + 1].text not in ("*", "&")
+		i += 1
+	return False
+
+
+def find_variables(declaration):
+	"""Returns the part of a declaration that is about variables, or an empty list if it has none."""
+	if not declaration or declaration[0].text in NO_VARIABLE or is_function(declaration):
+		return []
+	for token in declaration:
+		if token.text == "static":
+			return []
+		if token.text in ("=", "{"):
+			break
+	if declaration[0].text in TYPE_WORDS:
+		for i, token in enumerate(declaration):
+			if token.text == "{":
+				rest = declaration[find_end(declaration, i) + 1:]
+				if not rest and i == 1 and declaration[0].text != "enum":
+					raise ReadError(token.line, f"this can't describe the variables in a {declaration[0].text} without a name")
+				return rest
+		if len(declaration) == 2:
+			return []			# only mentions the type
+	return declaration
+
+
+def read_members(tokens, comments, saves, used):
+	"""Reads the variables of a class from the tokens between its brackets, all of them if it saves them."""
+	members = []
+	keys = set()
+	check_directives(tokens, "a class")
+	for statement in split_statements(tokens):
+		marks = {}
+		i = 0
+		while i < len(statement) and statement[i].text in MEMBER_MARKS:
+			mark = statement[i]
+			if mark.text in marks:
+				raise ReadError(mark.line, f"{mark.text} is there twice")
+			marks[mark.text] = (mark, [])
+			i += 1
+			if mark.text != "NOT_SAVED" or saves:
+				used.add(id(mark))
+			if mark.text not in ("SCRIPT_VAR", "NOT_SAVED"):
+				if i == len(statement) or statement[i].text != "(":
+					raise ReadError(mark.line, f"{mark.text} needs parameters")
+				end = find_end(statement, i)
+				marks[mark.text] = (mark, split(statement[i + 1:end]))
+				i = end + 1
+		saved = saves and "NOT_SAVED" not in marks
+		if not marks and not saved:
+			continue
+
+		variables = find_variables(statement[i:])
+		if not variables:
+			if marks:
+				mark = next(iter(marks.values()))[0]
+				raise ReadError(mark.line, f"{mark.text} has to be in front of a variable")
+			continue
+		if list(marks) == ["NOT_SAVED"]:
+			continue			# can be something that this can't read
+		names = variable_names(variables, statement[i])
+
+		key = None
+		key_marks = [marks[text] for text in KEY_MARKS if text in marks]
+		if key_marks:
+			mark, args = key_marks[0]
+			if len(key_marks) > 1 or len(names) > 1:
+				raise ReadError(mark.line, "a key belongs to one variable, and a variable can only have one")
+			if len(args) != KEY_MARKS[mark.text] or not all(args):
+				raise ReadError(mark.line, f"{mark.text} needs {KEY_MARKS[mark.text]} parameters")
+			if len(args[0]) != 1 or args[0][0].kind != "string":
+				raise ReadError(mark.line, "the name of a key has to be a text in quotes")
+			if args[0][0].text.lower() in keys:
+				raise ReadError(mark.line, f"the class has two variables for the key {args[0][0].text}")
+			keys.add(args[0][0].text.lower())
+			description = comments.get(statement[-1].line)
+			if not description:
+				raise ReadError(statement[-1].line, f"the key {args[0][0].text} needs a comment behind the variable, which the editor shows as its description")
+			key = Key(mark, [" ".join(token.text for token in arg) for arg in args], description)
+
+		for name in names:
+			member = Member(name.text, name.text, name.line)
+			member.in_scripts = "SCRIPT_VAR" in marks
+			member.saved = saved
+			member.key = key
+			if member.in_scripts or member.saved or member.key:
+				members.append(member)
+			if "SCRIPT_VARS_INSIDE" not in marks:
 				continue
-			for part in inside:
+			mark, args = marks["SCRIPT_VARS_INSIDE"]
+			for part in args:
 				if len(part) != 1 or part[0].kind != "word":
 					raise ReadError(mark.line, f"{mark.text} needs a list of names")
-				members.append(Member(part[0].text, f"{name.text}.{part[0].text}", part[0].line))
+				member = Member(part[0].text, f"{name.text}.{part[0].text}", part[0].line)
+				member.in_scripts = True
+				members.append(member)
 	return members
 
 
@@ -248,7 +367,8 @@ def read_header(text):
 	"""Returns the types in a header that have marks."""
 	types = []
 	used = set()
-	tokens = tokenize(text)
+	comments = {}
+	tokens = tokenize(text, comments)
 
 	i = 0
 	while i < len(tokens):
@@ -281,15 +401,20 @@ def read_header(text):
 			i = end + 1
 			continue
 
-		type = Type(type_name(tokens, start, body, end, is_typedef), mark.text if mark else None, tokens[start].line)
+		saves = mark is not None and mark.text == "SAVE_MEMBERS"
+		type = Type(type_name(tokens, start, body, end, is_typedef), mark.text if mark and not saves else None, tokens[start].line)
 		if tokens[start].text == "enum":
 			type.members = read_values(inner, used)
 			if not type.members:
 				raise ReadError(type.line, f"{type.name} has no values")
 		else:
-			type.members = read_members(inner, used)
-			if not mark and not any(token.text in PROTOTYPES for token in inner):
-				raise ReadError(type.line, f"{type.name} has marks, but neither SCRIPT_TYPE nor CLASS_PROTOTYPE")
+			prototypes = [token.text for token in inner if token.text in CLASS_PROTOTYPES + DECL_PROTOTYPES]
+			type.is_decl = any(text in DECL_PROTOTYPES for text in prototypes)
+			if saves and (type.is_decl or not prototypes):
+				raise ReadError(mark.line, "SAVE_MEMBERS only works for classes with CLASS_PROTOTYPE")
+			if not mark and not prototypes:
+				raise ReadError(type.line, f"{type.name} has marks, but neither SCRIPT_TYPE, CLASS_PROTOTYPE nor DECL_PROTOTYPE")
+			type.members = read_members(inner, comments, saves, used)
 		types.append(type)
 		i = end + 1
 
@@ -330,25 +455,52 @@ def write_enum(out, type):
 	out.add(f"static idTypeDescription type_{type.name}( \"{type.name}\", {flag}, values_{type.name} );")
 
 
+def write_key(out, type, member):
+	key = member.key
+	name, default = key.args[:2]
+	field_type = f"Type_GetFieldType< decltype( TYPE_FAKE_OBJECT->{member.path} ) >()"
+	options = '""'
+	limits = "0.0f, 0.0f"
+	if key.mark.text == "KEY_RANGE":
+		limits = ", ".join(key.args[2:])
+	elif key.mark.text == "KEY_OPTIONS":
+		field_type, default, options = key.args[1:]
+	description = key.description.replace("\\", "\\\\").replace('"', '\\"')
+	out.add_for(type.header, key.mark.line, f"\t{{ {name}, {field_type}, {default}, \"{description}\", {options}, {limits}, false }},")
+
+
 def write_class(out, type):
-	base = type.name if type.mark else "idClass"
-	flag = "TYPE_SCRIPT" if type.mark else "TYPE_ENTITY"
+	base = "idClass" if type.mark is None and not type.is_decl else type.name
+	flag = "TYPE_SCRIPT" if type.mark else "TYPE_DECL" if type.is_decl else "TYPE_ENTITY"
 	functions = f"Type_GetFunctions< {type.name} >()" if type.mark else "NULL"
+	keys = [member for member in type.members if member.key]
 	out.add("")
 	out.add("template<>", f"struct idTypeMembers< {type.name} > {{")
-	out.add(f"\ttypedef {type.name} type_t;", f"\ttypedef {base} base_t;", "\tstatic const typeMember_t list[];", "};")
+	out.add(f"\ttypedef {type.name} type_t;", f"\ttypedef {base} base_t;")
+	if keys:
+		out.add("\tstatic const fieldDef_t keys[];")
+	out.add("\tstatic const typeMember_t list[];", "};")
+	if keys:
+		out.add(f"const fieldDef_t idTypeMembers< {type.name} >::keys[] = {{")
+		for member in keys:
+			write_key(out, type, member)
+		out.end_header()
+		out.add("};")
 	out.add(f"const typeMember_t idTypeMembers< {type.name} >::list[] = {{")
 	for member in type.members:
-		out.add_for(type.header, member.line, f"\tTYPE_MEMBER( {member.name}, {member.path} ),")
+		in_scripts = "true" if member.in_scripts else "false"
+		key = f"&keys[ {keys.index(member)} ]" if member.key else "NULL"
+		saved = f"TYPE_SAVED( {member.path} )" if member.saved else "NULL"
+		out.add_for(type.header, member.line, f"\tTYPE_MEMBER( {member.name}, {member.path}, {in_scripts}, {key}, {saved} ),")
 	out.end_header()
-	out.add("\t{ NULL, MEMBER_BOOL, 0 }", "};")
+	out.add("\t{ NULL, MEMBER_OTHER, 0, false, NULL, NULL }", "};")
 	out.add(f"static idTypeDescription type_{type.name}( \"{type.name}\", {flag}, idTypeMembers< {type.name} >::list, {functions} );")
 
 
 def write_source(types, output):
 	out = Writer(output)
 	out.add("// generated by sys/cmake/reflect.py from the marks in the headers", "")
-	out.add('#include "sys/platform.h"', '#include "idlib/Reflection.h"', '#include "Entity.h"', '#include "Game_local.h"')
+	out.add('#include "sys/platform.h"', '#include "idlib/Reflection.h"', '#include "Entity.h"', '#include "Game_local.h"', '#include "gamesys/SavedTypes.h"')
 	for header in sorted({type.header for type in types}):
 		out.add(f"#include {quote(header.as_posix())}")
 	for type in sorted(types, key=lambda type: type.name):

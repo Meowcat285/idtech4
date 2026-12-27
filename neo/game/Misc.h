@@ -548,6 +548,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idEarthQuake : public idEntity {
 public:
 	CLASS_PROTOTYPE( idEarthQuake );
@@ -556,7 +557,6 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
 	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Think( void );
@@ -564,12 +564,17 @@ public:
 private:
 	int					nextTriggerTime;
 	int					shakeStopTime;
-	float				wait;
-	float				random;
-	bool				triggered;
-	bool				playerOriented;
+	KEY( "wait", "15" )
+	float				wait;				// seconds between earthquakes
+	KEY( "random", "5" )
+	float				random;				// random seconds that are added to wait or taken off
+	KEY( "triggered", "0" )
+	bool				triggered;			// only shakes when it is activated
+	KEY( "playerOriented", "0" )
+	bool				playerOriented;		// is always where the player is
 	bool				disabled;
-	float				shakeTime;
+	KEY( "shakeTime", "0" )
+	float				shakeTime;			// seconds that it pushes things close to it
 
 	void				Event_Activate( idEntity *activator );
 };

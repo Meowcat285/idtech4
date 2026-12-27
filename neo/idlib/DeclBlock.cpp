@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/Lexer.h"
 #include "idlib/Token.h"
 #include "idlib/DeclBlock.h"
+#include "idlib/Reflection.h"
 
 /*
 ================
@@ -470,6 +471,28 @@ int idDeclBlock::GetFloats( const char *key, float *floats, int maxFloats ) cons
 		}
 	}
 	return num;
+}
+
+/*
+================
+idDeclBlock::SetMembers
+
+What isn't in the block gets its default
+================
+*/
+void idDeclBlock::SetMembers( const char *className, void *object ) const {
+	const idTypeDescription *type = idTypeDescription::Find( className );
+	if ( !type || !type->members ) {
+		return;
+	}
+	for( const typeMember_t *member = type->members; member->name; member++ ) {
+		if ( !member->key ) {
+			continue;
+		}
+		const char *text = GetString( member->key->name, member->key->defaultValue );
+		// a key without a value switches something on
+		Type_SetMember( object, *member, ( member->type == MEMBER_BOOL && !text[ 0 ] ) ? "1" : text );
+	}
 }
 
 /*

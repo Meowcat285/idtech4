@@ -64,12 +64,8 @@ FIELD_TABLE( idLight )
 	FIELD(			"light_end",		FIELD_VECTOR,	"",				"where a projected light ends" )
 	FIELD(			"parallel",			FIELD_BOOL,		"0",			"all rays have the same direction, like sunlight" )
 	FIELD(			"start_off",		FIELD_BOOL,		"0",			"starts turned off" )
-	FIELD(			"levels",			FIELD_INT,		"1",			"steps that activating it goes through until it is off" )
 	FIELD(			"noshadows",		FIELD_BOOL,		"0",			"things in the light cast no shadow" )
 	FIELD(			"nospecular",		FIELD_BOOL,		"0",			"makes no highlights" )
-	FIELD(			"count",			FIELD_INT,		"1",			"how often it has to be activated until it changes" )
-	FIELD(			"broken",			FIELD_MODEL,	"",				"model that it gets when it breaks" )
-	FIELD(			"break",			FIELD_BOOL,		"0",			"activating it breaks it" )
 	FIELD(			"hideModelOnBreak",	FIELD_BOOL,		"0",			"the model disappears when it breaks" )
 	FIELD_OPTIONS(	"mtr_broken",		FIELD_DECL,		"",				"light material after it broke", "material" )
 	FIELD_OPTIONS(	"snd_broken",		FIELD_DECL,		"",				"sound after it broke", "sound" )
@@ -164,65 +160,10 @@ idLight::~idLight() {
 
 /*
 ================
-idLight::Save
-
-archives object for save game file
-================
-*/
-void idLight::Save( idSaveGame *savefile ) const {
-	savefile->WriteRenderLight( renderLight );
-
-	savefile->WriteVec3( localLightOrigin );
-	savefile->WriteMat3( localLightAxis );
-
-	savefile->WriteString( brokenModel );
-	savefile->WriteInt( levels );
-	savefile->WriteInt( currentLevel );
-
-	savefile->WriteVec3( baseColor );
-	savefile->WriteBool( breakOnTrigger );
-	savefile->WriteInt( count );
-	savefile->WriteInt( triggercount );
-	savefile->WriteObject( lightParent );
-
-	savefile->WriteVec4( fadeFrom );
-	savefile->WriteVec4( fadeTo );
-	savefile->WriteInt( fadeStart );
-	savefile->WriteInt( fadeEnd );
-	savefile->WriteBool( soundWasPlaying );
-}
-
-/*
-================
 idLight::Restore
-
-unarchives object from save game file
 ================
 */
 void idLight::Restore( idRestoreGame *savefile ) {
-	savefile->ReadRenderLight( renderLight );
-
-	savefile->ReadVec3( localLightOrigin );
-	savefile->ReadMat3( localLightAxis );
-
-	savefile->ReadString( brokenModel );
-	savefile->ReadInt( levels );
-	savefile->ReadInt( currentLevel );
-
-	savefile->ReadVec3( baseColor );
-	savefile->ReadBool( breakOnTrigger );
-	savefile->ReadInt( count );
-	savefile->ReadInt( triggercount );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( lightParent ) );
-
-	savefile->ReadVec4( fadeFrom );
-	savefile->ReadVec4( fadeTo );
-	savefile->ReadInt( fadeStart );
-	savefile->ReadInt( fadeEnd );
-	savefile->ReadBool( soundWasPlaying );
-
-	lightDefHandle = -1;
-
 	SetLightLevel();
 }
 
@@ -232,9 +173,7 @@ idLight::Spawn
 ================
 */
 void idLight::Spawn( void ) {
-	bool start_off;
 	bool needBroken;
-	const char *demonic_shader;
 
 	// do the parsing the same way the editor does
 	gameEdit->ParseSpawnArgsToRenderLight( &spawnArgs, &renderLight );
@@ -247,15 +186,9 @@ void idLight::Spawn( void ) {
 	baseColor.Set( renderLight.shaderParms[ SHADERPARM_RED ], renderLight.shaderParms[ SHADERPARM_GREEN ], renderLight.shaderParms[ SHADERPARM_BLUE ] );
 
 	// set the number of light levels
-	spawnArgs.GetInt( "levels", "1", levels );
 	currentLevel = levels;
 	if ( levels <= 0 ) {
 		gameLocal.Error( "Invalid light level set on entity #%d(%s)", entityNumber, name.c_str() );
-	}
-
-	// make sure the demonic shader is cached
-	if ( spawnArgs.GetString( "mat_demonic", NULL, &demonic_shader ) ) {
-		declManager->FindType( idMaterial::DeclType(), demonic_shader );
 	}
 
 	// game specific functionality, not mirrored in
@@ -267,15 +200,9 @@ void idLight::Spawn( void ) {
 
 	lightDefHandle = -1;		// no static version yet
 
-	spawnArgs.GetBool( "start_off", "0", start_off );
-	if ( start_off ) {
+	if ( GetKeyBool( "start_off" ) ) {
 		Off();
 	}
-
-	health = spawnArgs.GetInt( "health", "0" );
-	spawnArgs.GetString( "broken", "", brokenModel );
-	spawnArgs.GetBool( "break", "0", breakOnTrigger );
-	spawnArgs.GetInt( "count", "1", count );
 
 	triggercount = 0;
 
@@ -286,7 +213,7 @@ void idLight::Spawn( void ) {
 
 	// if we have a health make light breakable
 	if ( health ) {
-		idStr model = spawnArgs.GetString( "model" );		// get the visual model
+		idStr model = GetKeyString( "model" );		// get the visual model
 		if ( !model.Length() ) {
 			gameLocal.Error( "Breakable light without a model set on entity #%d(%s)", entityNumber, name.c_str() );
 		}
@@ -322,7 +249,7 @@ void idLight::Spawn( void ) {
 			}
 		}
 
-		GetPhysics()->SetContents( spawnArgs.GetBool( "nonsolid" ) ? 0 : CONTENTS_SOLID );
+		GetPhysics()->SetContents( GetKeyBool( "nonsolid" ) ? 0 : CONTENTS_SOLID );
 
 		// make sure the collision model gets cached
 		idClipModel::CheckModel( brokenModel );
@@ -539,7 +466,7 @@ void idLight::FadeIn( float time ) {
 	idVec4 color4;
 
 	currentLevel = levels;
-	spawnArgs.GetVector( "_color", "1 1 1", color );
+	color = GetKeyVector( "_color" );
 	color4.Set( color.x, color.y, color.z, 1.0f );
 	Fade( color4, time );
 }
@@ -566,11 +493,11 @@ void idLight::BecomeBroken( idEntity *activator ) {
 	if ( brokenModel.Length() ) {
 		SetModel( brokenModel );
 
-		if ( !spawnArgs.GetBool( "nonsolid" ) ) {
+		if ( !GetKeyBool( "nonsolid" ) ) {
 			GetPhysics()->SetClipModel( new idClipModel( brokenModel.c_str() ), 1.0f );
 			GetPhysics()->SetContents( CONTENTS_SOLID );
 		}
-	} else if ( spawnArgs.GetBool( "hideModelOnBreak" ) ) {
+	} else if ( GetKeyBool( "hideModelOnBreak" ) ) {
 		SetModel( "" );
 		GetPhysics()->SetContents( 0 );
 	}
@@ -597,7 +524,7 @@ void idLight::BecomeBroken( idEntity *activator ) {
 	renderLight.shaderParms[ SHADERPARM_MODE ] = 1;
 
 	// if the light has a sound, either start the alternate (broken) sound, or stop the sound
-	const char *parm = spawnArgs.GetString( "snd_broken" );
+	const char *parm = GetKeyString( "snd_broken" );
 	if ( refSound.shader || ( parm && *parm ) ) {
 		StopSound( SND_CHANNEL_ANY, false );
 		const idSoundShader *alternate = refSound.shader ? refSound.shader->GetAltSound() : declManager->FindSound( parm );
@@ -607,7 +534,7 @@ void idLight::BecomeBroken( idEntity *activator ) {
 		}
 	}
 
-	parm = spawnArgs.GetString( "mtr_broken" );
+	parm = GetKeyString( "mtr_broken" );
 	if ( parm && *parm ) {
 		SetShader( parm );
 	}

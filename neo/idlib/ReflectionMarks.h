@@ -75,6 +75,36 @@ If you have questions concerning this license or the applicable additional terms
 	SCRIPT_ENUM is a type of its own in scripts. With SCRIPT_ENUM_CONSTANTS, scripts
 	only get the values, as ints.
 
+	Variables of an entity class or a decl can get their value from a key. Entities
+	have it before the Spawn function of the class runs. The comment behind the
+	variable is the description in the editor:
+
+		KEY( "height", "16" )
+		float					height;			// how far it moves up and down
+
+		KEY_RANGE( "phase", "0", 0.0f, 1.0f )
+		float					phase;			// where in the cycle it starts
+
+		KEY_OPTIONS( "snd_top", FIELD_DECL, "", "sound" )
+		idStr					topSound;		// played at the top
+
+	Keys without a variable are in a FIELD_TABLE, see idlib/Fields.h.
+
+	SAVE_MEMBERS in front of an entity class puts all its variables in savegames,
+	but not those of the classes that it inherits from:
+
+		SAVE_MEMBERS
+		class idBobber : public idEntity {
+		public:
+			CLASS_PROTOTYPE( idBobber );
+
+		private:
+			float				height;
+			NOT_SAVED qhandle_t	lightHandle;	// made again by Restore
+
+	Save and Restore are only needed for what this can't do. They run afterwards, so
+	Restore can use the variables. The compiler reports types that can't be saved.
+
 ===============================================================================
 */
 
@@ -84,6 +114,11 @@ If you have questions concerning this license or the applicable additional terms
 #define SCRIPT_ENUM
 #define SCRIPT_ENUM_CONSTANTS
 #define NOT_IN_SCRIPTS
+#define KEY( name, defaultValue )
+#define KEY_RANGE( name, defaultValue, valueMin, valueMax )
+#define KEY_OPTIONS( name, type, defaultValue, options )
+#define SAVE_MEMBERS
+#define NOT_SAVED
 
 // the generated code gets access to private variables with this
 template< class type > struct idTypeMembers;

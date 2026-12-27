@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/Reflection.h"
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Game_local.h"
@@ -79,6 +80,8 @@ idTypeInfo::idTypeInfo( const char *classname, const char *superclass, idEventFu
 	this->super				= idClass::GetClass( superclass );
 	this->freeEventMap		= false;
 	this->isAbstract		= isAbstract;
+	description				= NULL;
+	savesMembers			= false;
 	typeNum					= 0;
 	lastChild				= 0;
 
@@ -147,6 +150,11 @@ void idTypeInfo::Init( void ) {
 		node.ParentTo( classHierarchy );
 	}
 	node.SetOwner( this );
+
+	description = idTypeDescription::Find( classname );
+	for( i = 0; description && description->members[ i ].name; i++ ) {
+		savesMembers |= ( description->members[ i ].saved != NULL );
+	}
 
 	// keep track of the number of children below each class
 	for( c = super; c != NULL; c = c->super ) {

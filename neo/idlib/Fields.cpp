@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "idlib/Fields.h"
+#include "idlib/Reflection.h"
 
 const idFieldTable *idFieldTable::tables = NULL;
 
@@ -69,16 +70,25 @@ idField::idField( const fieldDef_t &def, const char *source ) {
 
 /*
 ================
-idField::Matches
+MatchesName
 ================
 */
-bool idField::Matches( const char *key ) const {
-	const int length = name.Length();
+static bool MatchesName( const char *name, const char *key ) {
+	const int length = idStr::Length( name );
 
 	if ( length && name[ length - 1 ] == '*' ) {
 		return idStr::Icmpn( name, key, length - 1 ) == 0;
 	}
-	return name.Icmp( key ) == 0;
+	return idStr::Icmp( name, key ) == 0;
+}
+
+/*
+================
+idField::Matches
+================
+*/
+bool idField::Matches( const char *key ) const {
+	return MatchesName( name, key );
 }
 
 /*
@@ -117,16 +127,26 @@ idFieldList::AddTable
 ================
 */
 bool idFieldList::AddTable( const char *className ) {
-	const fieldDef_t *def;
+	bool found = false;
 
 	const idFieldTable *table = idFieldTable::Find( className );
-	if ( !table ) {
-		return false;
+	if ( table ) {
+		for( const fieldDef_t *def = table->defs; def->name; def++ ) {
+			Add( idField( *def, className ) );
+		}
+		found = true;
 	}
-	for( def = table->defs; def->name; def++ ) {
-		Add( idField( *def, className ) );
+
+	const idTypeDescription *type = idTypeDescription::Find( className );
+	if ( type && type->members ) {
+		for( const typeMember_t *member = type->members; member->name; member++ ) {
+			if ( member->key ) {
+				Add( idField( *member->key, className ) );
+				found = true;
+			}
+		}
 	}
-	return true;
+	return found;
 }
 
 /*
@@ -174,6 +194,28 @@ const idFieldTable *idFieldTable::Find( const char *className ) {
 	for( table = tables; table; table = table->next ) {
 		if ( idStr::Cmp( table->className, className ) == 0 ) {
 			return table;
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idFieldTable::FindDef
+================
+*/
+const fieldDef_t *idFieldTable::FindDef( const char *key ) const {
+	const fieldDef_t *def;
+
+	// a row with exactly this name is better than one for all keys that start with something
+	for( def = defs; def->name; def++ ) {
+		if ( idStr::Icmp( def->name, key ) == 0 ) {
+			return def;
+		}
+	}
+	for( def = defs; def->name; def++ ) {
+		if ( MatchesName( def->name, key ) ) {
+			return def;
 		}
 	}
 	return NULL;

@@ -1726,6 +1726,71 @@ static void Cmd_TestSave_f( const idCmdArgs &args ) {
 	fileSystem->CloseFile( f );
 }
 
+static idList<savePlace_t>	testSavePlaces[ 2 ];
+
+/*
+==================
+Cmd_TestSaveGame_f
+
+Saves, loads and saves again. Both files have to be the same
+==================
+*/
+static void Cmd_TestSaveGame_f( const idCmdArgs &args ) {
+	// the engine loads savegames, so every step has to be a command
+	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "testSaveGameStep 0; saveGame test_save_1; testSaveGameStep 1; loadGame test_save_1; saveGame test_save_2; testSaveGameStep 2\n" );
+}
+
+/*
+==================
+Cmd_TestSaveGameStep_f
+==================
+*/
+static void Cmd_TestSaveGameStep_f( const idCmdArgs &args ) {
+	const int	step = atoi( args.Argv( 1 ) );
+	byte *		files[ 2 ];
+	int			lengths[ 2 ];
+	int			i, num;
+
+	if ( step < 2 ) {
+		testSavePlaces[ step ].Clear();
+		idSaveGame::RecordPlaces( &testSavePlaces[ step ] );
+		return;
+	}
+	idSaveGame::RecordPlaces( NULL );
+
+	for( i = 0; i < 2; i++ ) {
+		lengths[ i ] = fileSystem->ReadFile( va( "savegames/test_save_%d.save", i + 1 ), reinterpret_cast<void **>( &files[ i ] ) );
+	}
+	if ( lengths[ 0 ] <= 0 || lengths[ 1 ] <= 0 || !testSavePlaces[ 0 ].Num() || !testSavePlaces[ 1 ].Num() ) {
+		gameLocal.Warning( "testSaveGame: the game couldn't be saved twice" );
+	} else {
+		const idList<savePlace_t> &a = testSavePlaces[ 0 ];
+		const idList<savePlace_t> &b = testSavePlaces[ 1 ];
+
+		num = 0;
+		for( i = 0; i < a.Num() && i < b.Num(); i++ ) {
+			if ( a[ i ].name != b[ i ].name ) {
+				gameLocal.Printf( "'%s' is where '%s' was\n", b[ i ].name.c_str(), a[ i ].name.c_str() );
+				num++;
+				break;
+			}
+			const int lengthA = ( i + 1 < a.Num() ? a[ i + 1 ].offset : lengths[ 0 ] ) - a[ i ].offset;
+			const int lengthB = ( i + 1 < b.Num() ? b[ i + 1 ].offset : lengths[ 1 ] ) - b[ i ].offset;
+			if ( lengthA != lengthB || memcmp( files[ 0 ] + a[ i ].offset, files[ 1 ] + b[ i ].offset, lengthA ) != 0 ) {
+				gameLocal.Printf( "%s\n", a[ i ].name.c_str() );
+				num++;
+			}
+		}
+		gameLocal.Printf( "testSaveGame: %d of %d parts are different after loading\n", num, a.Num() );
+	}
+	for( i = 0; i < 2; i++ ) {
+		if ( lengths[ i ] > 0 ) {
+			fileSystem->FreeFile( files[ i ] );
+		}
+		testSavePlaces[ i ].Clear();
+	}
+}
+
 /*
 ==================
 Cmd_RecordViewNotes_f
@@ -2073,6 +2138,8 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "testPointLight",		Cmd_TestPointLight_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"tests a point light" );
 	cmdSystem->AddCommand( "popLight",				Cmd_PopLight_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes the last created light" );
 	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
+	cmdSystem->AddCommand( "testSaveGame",			Cmd_TestSaveGame_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves, loads and saves again, and lists what is different after loading" );
+	cmdSystem->AddCommand( "testSaveGameStep",		Cmd_TestSaveGameStep_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"used by testSaveGame" );
 	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
 	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<idDeclSkin> );
 	cmdSystem->AddCommand( "testShaderParm",		idTestModel::TestShaderParm_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"sets a shaderParm on an existing testModel" );

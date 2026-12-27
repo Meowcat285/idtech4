@@ -50,6 +50,7 @@ const char *Script_VarTypeName( memberType_t type ) {
 	case MEMBER_STRING :	return "idStr";
 	case MEMBER_VECTOR :	return "idVec3";
 	case MEMBER_ANGLES :	return "idAngles";
+	case MEMBER_OTHER :		break;
 	}
 	return "";
 }
@@ -62,7 +63,7 @@ Returns a list that ends with an entry without a name
 ================
 */
 static const typeMember_t *GetVars( const char *className ) {
-	static const typeMember_t none = { NULL, MEMBER_BOOL, 0 };
+	static const typeMember_t none = { NULL, MEMBER_OTHER, 0, false, NULL, NULL };
 
 	const idTypeDescription *type = idTypeDescription::Find( className );
 	return ( type && type->use == TYPE_ENTITY ) ? type->members : &none;
@@ -87,6 +88,9 @@ void Script_ClearVars( const char *className, idEntity *ent ) {
 
 	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
+		if ( !vars[ i ].inScripts ) {
+			continue;
+		}
 		void *address = GetAddress( ent, vars[ i ] );
 		switch( vars[ i ].type ) {
 		case MEMBER_BOOL :		*static_cast<bool *>( address ) = false; break;
@@ -95,6 +99,7 @@ void Script_ClearVars( const char *className, idEntity *ent ) {
 		case MEMBER_STRING :	static_cast<idStr *>( address )->Clear(); break;
 		case MEMBER_VECTOR :	static_cast<idVec3 *>( address )->Zero(); break;
 		case MEMBER_ANGLES :	static_cast<idAngles *>( address )->Zero(); break;
+		case MEMBER_OTHER :		break;
 		}
 	}
 }
@@ -109,6 +114,9 @@ void Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *sa
 
 	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
+		if ( !vars[ i ].inScripts ) {
+			continue;
+		}
 		const void *address = GetAddress( ent, vars[ i ] );
 		switch( vars[ i ].type ) {
 		case MEMBER_BOOL :		savefile->WriteBool( *static_cast<const bool *>( address ) ); break;
@@ -117,6 +125,7 @@ void Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *sa
 		case MEMBER_STRING :	savefile->WriteString( *static_cast<const idStr *>( address ) ); break;
 		case MEMBER_VECTOR :	savefile->WriteVec3( *static_cast<const idVec3 *>( address ) ); break;
 		case MEMBER_ANGLES :	savefile->WriteAngles( *static_cast<const idAngles *>( address ) ); break;
+		case MEMBER_OTHER :		break;
 		}
 	}
 }
@@ -131,6 +140,9 @@ void Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *sa
 
 	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
+		if ( !vars[ i ].inScripts ) {
+			continue;
+		}
 		void *address = GetAddress( ent, vars[ i ] );
 		switch( vars[ i ].type ) {
 		case MEMBER_BOOL :		savefile->ReadBool( *static_cast<bool *>( address ) ); break;
@@ -139,6 +151,7 @@ void Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *sa
 		case MEMBER_STRING :	savefile->ReadString( *static_cast<idStr *>( address ) ); break;
 		case MEMBER_VECTOR :	savefile->ReadVec3( *static_cast<idVec3 *>( address ) ); break;
 		case MEMBER_ANGLES :	savefile->ReadAngles( *static_cast<idAngles *>( address ) ); break;
+		case MEMBER_OTHER :		break;
 		}
 	}
 }
@@ -162,6 +175,7 @@ static void GetVar( asIScriptGeneric *gen ) {
 	case MEMBER_STRING :	new( result ) idStr( *static_cast<const idStr *>( address ) ); break;
 	case MEMBER_VECTOR :	new( result ) idVec3( *static_cast<const idVec3 *>( address ) ); break;
 	case MEMBER_ANGLES :	new( result ) idAngles( *static_cast<const idAngles *>( address ) ); break;
+	case MEMBER_OTHER :		break;
 	}
 }
 
@@ -181,6 +195,7 @@ static void SetVar( asIScriptGeneric *gen ) {
 	case MEMBER_STRING :	*static_cast<idStr *>( address ) = *static_cast<const idStr *>( gen->GetArgAddress( 1 ) ); break;
 	case MEMBER_VECTOR :	*static_cast<idVec3 *>( address ) = *static_cast<const idVec3 *>( gen->GetArgAddress( 1 ) ); break;
 	case MEMBER_ANGLES :	*static_cast<idAngles *>( address ) = *static_cast<const idAngles *>( gen->GetArgAddress( 1 ) ); break;
+	case MEMBER_OTHER :		break;
 	}
 }
 
@@ -225,6 +240,9 @@ void Script_GenerateVars( const char *className, idStr &source ) {
 
 	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
+		if ( !vars[ i ].inScripts ) {
+			continue;
+		}
 		source += va( "\t%s %s {\n", Script_VarTypeName( vars[ i ].type ), vars[ i ].name );
 		source += va( "\t\tget const { return __var::Get_%s_%s( __id ); }\n", className, vars[ i ].name );
 		source += va( "\t\tset { __var::Set_%s_%s( __id, value ); }\n\t}\n", className, vars[ i ].name );
