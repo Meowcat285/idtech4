@@ -1,0 +1,102 @@
+// HUD for multiplayer games with the rules of script/Multiplayer.as, which
+// sets the variables in UpdateMultiplayerHud
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	nocursor	1
+
+	windowDef Crosshair {
+		rect		318.5, 238.5, 3, 3
+		backcolor	1, 1, 1, 0.8
+	}
+
+	windowDef Score {
+		rect		120, 12, 400, 22
+		anchory		top
+		text		"gui::mp_score"
+		textscale	0.3
+		textalign	1
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Time {
+		rect		520, 12, 100, 22
+		anchorx		right
+		anchory		top
+		text		"gui::mp_time"
+		textscale	0.3
+		textalign	2
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Status {
+		rect		70, 110, 500, 32
+		text		"gui::mp_status"
+		textscale	0.45
+		textalign	1
+		forecolor	1, 0.85, 0.4, 1
+	}
+
+	windowDef Vote {
+		rect		20, 40, 400, 20
+		anchorx		left
+		anchory		top
+		text		"gui::mp_vote"
+		textscale	0.24
+		forecolor	1, 0.85, 0.4, 1
+	}
+
+	windowDef Chat {
+		rect		20, 350, 420, 90
+		anchorx		left
+		anchory		bottom
+		text		"gui::mp_chat"
+		textscale	0.22
+		forecolor	0.9, 0.95, 1, 1
+	}
+
+	windowDef Health {
+		rect		20, 448, 200, 20
+		anchorx		left
+		anchory		bottom
+		text		"gui::mp_health"
+		textscale	0.35
+		forecolor	0.6, 0.9, 1, 1
+	}
+
+	windowDef Scoreboard {
+		rect		100, 150, 440, 190
+		backcolor	0, 0, 0, 0.6
+		visible		"gui::mp_showscores"
+
+		windowDef Names {
+			rect		12, 8, 170, 176
+			text		"gui::mp_names"
+			textscale	0.22
+			forecolor	1, 1, 1, 1
+		}
+		windowDef Teams {
+			rect		190, 8, 60, 176
+			text		"gui::mp_teams"
+			textscale	0.22
+			forecolor	1, 1, 1, 1
+		}
+		windowDef Scores {
+			rect		250, 8, 60, 176
+			text		"gui::mp_scores"
+			textscale	0.22
+			forecolor	1, 1, 1, 1
+		}
+		windowDef Deaths {
+			rect		310, 8, 60, 176
+			text		"gui::mp_deaths"
+			textscale	0.22
+			forecolor	1, 1, 1, 1
+		}
+		windowDef Pings {
+			rect		380, 8, 50, 176
+			text		"gui::mp_pings"
+			textscale	0.22
+			forecolor	1, 1, 1, 1
+		}
+	}
+}

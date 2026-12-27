@@ -73,8 +73,9 @@ DOOM III gold:	33
 dhewm WIP		42
 without CD keys, pure servers and downloads: 43
 GameNetworkingSockets:	44
+user info with the message that a client is ready:	45
 */
-#define ASYNC_PROTOCOL_MINOR	(44)
+#define ASYNC_PROTOCOL_MINOR	(45)
 #define ASYNC_PROTOCOL_VERSION	(( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR)
 
 #define MAX_ASYNC_CLIENTS		(32)

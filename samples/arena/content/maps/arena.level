@@ -1,0 +1,295 @@
+level {
+	version	1
+	settings {
+		spawnclass	MultiplayerMap
+		scoreLimit	10
+		timeLimit	10
+	}
+	brush {
+		id	b9271e0a40d1d36f
+		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	f432bca3f3918824
+		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -304 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 288 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	}
+	brush {
+		id	a34a7f8b213da294
+		side	1 0 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	f28a75d1ad56eb8a
+		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	a514556b007f185e
+		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 -1 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	fc843100f680b7a3
+		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 1 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	}
+	brush {
+		id	e1cdb353734bbbf4
+		side	1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	b3e25e804e9319cd
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -52 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	aa1f7dc6f79e1a3c
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -52 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	b871ba48afd41f79
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -39 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	e96801257d4d959b
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -39 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	e3fe44d35a6646f8
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -26 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	af4b3937bcf7dc00
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -26 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	adac1587fa670a10
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -224 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -13 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	fca03b345fb1d146
+		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -224 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -13 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	e0122d306c7ddbf2
+		side	1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	f8e2baf165a6c989
+		side	1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	be43b140b5edfd0f
+		side	1 0 0 304 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 -336 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -56 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	aa8b79d23325d979
+		side	1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	a0b471f6b884f700
+		side	1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	brush {
+		id	f2499f4fefbc7f7b
+		side	1 0 0 -336 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	-1 0 0 304 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 -1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 1 -56 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	}
+	entity start {
+		id	af2e1b2a18561b61
+		classname	info_player_start
+		origin	0 -560 8
+		angle	90
+	}
+	entity west_0 {
+		id	b593ef1d112e8132
+		classname	info_player_spawn
+		origin	-560 -540 8
+		angle	0
+		team	1
+	}
+	entity east_0 {
+		id	aa5597314d14216f
+		classname	info_player_spawn
+		origin	560 -540 8
+		angle	180
+		team	2
+	}
+	entity west_1 {
+		id	b2cbf89f09d144e7
+		classname	info_player_spawn
+		origin	-560 -180 8
+		angle	0
+		team	1
+	}
+	entity east_1 {
+		id	fce2db4d6e48ea8e
+		classname	info_player_spawn
+		origin	560 -180 8
+		angle	180
+		team	2
+	}
+	entity west_2 {
+		id	ad89e31347a75e43
+		classname	info_player_spawn
+		origin	-560 180 8
+		angle	0
+		team	1
+	}
+	entity east_2 {
+		id	f7dded7a79009b6a
+		classname	info_player_spawn
+		origin	560 180 8
+		angle	180
+		team	2
+	}
+	entity west_3 {
+		id	f93a0ea136bf70b8
+		classname	info_player_spawn
+		origin	-560 540 8
+		angle	0
+		team	1
+	}
+	entity east_3 {
+		id	eefd2a6e9685f907
+		classname	info_player_spawn
+		origin	560 540 8
+		angle	180
+		team	2
+	}
+	entity light_-1_-1 {
+		id	ba1d0841014eee41
+		classname	light
+		origin	-330 -200 250
+		light_radius	520 520 420
+		_color	0.45 0.48 0.55
+	}
+	entity light_-1_1 {
+		id	a7852b2cc4b12e28
+		classname	light
+		origin	-330 200 250
+		light_radius	520 520 420
+		_color	0.45 0.48 0.55
+	}
+	entity light_1_-1 {
+		id	f8e2a1d103f05627
+		classname	light
+		origin	330 -200 250
+		light_radius	520 520 420
+		_color	0.45 0.48 0.55
+	}
+	entity light_1_1 {
+		id	ec73b314f76c9cbd
+		classname	light
+		origin	330 200 250
+		light_radius	520 520 420
+		_color	0.45 0.48 0.55
+	}
+	entity ambient {
+		id	f77689d97b180c2a
+		classname	light
+		origin	0 0 144
+		light_radius	900 900 500
+		_color	0.14 0.14 0.17
+		texture	lights/ambient
+	}
+}

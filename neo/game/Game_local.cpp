@@ -991,6 +991,14 @@ void idGameLocal::LocalMapRestart( ) {
 			static_cast< idPlayer * >( entities[ i ] )->Restart();
 		}
 	}
+	// when all of them are ready, because the rules look at the others too
+	if ( !isClient ) {
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
+			if ( entities[ i ] && entities[ i ]->IsType( idPlayer::Type ) ) {
+				static_cast< idPlayer * >( entities[ i ] )->EnterGame();
+			}
+		}
+	}
 
 	gamestate = GAMESTATE_ACTIVE;
 }
@@ -4069,8 +4077,10 @@ void idGameLocal::FindSpawnSpots( void ) {
 	}
 	spawnSpots.Clear();
 	spot.dist = 0;
+	spot.team = 0;
 	spot.ent = FindEntityUsingDef( NULL, "info_player_spawn" );
 	while( spot.ent ) {
+		spot.team = spot.ent->spawnArgs.GetInt( "team" );
 		spawnSpots.Append( spot );
 		spot.ent = FindEntityUsingDef( spot.ent, "info_player_spawn" );
 	}
@@ -4083,56 +4093,49 @@ clients are spawned based on distance to active players (randomized on the first
 ============
 */
 idEntity *idGameLocal::SelectInitialSpawnPoint( idPlayer *player ) {
-	int				i, j, which;
-	spawnSpot_t		spot;
-	idVec3			pos;
-	float			dist;
-	bool			alone;
+	int					i, j;
+	idList<spawnSpot_t>	spots;
 
-	if ( !isMultiplayer || !spawnSpots.Num() ) {
-		spot.ent = FindEntityUsingDef( NULL, "info_player_start" );
-		if ( !spot.ent ) {
+	if ( isMultiplayer ) {
+		// players without a team can use all of them
+		for ( i = 0; i < spawnSpots.Num(); i++ ) {
+			if ( !player->team || !spawnSpots[ i ].team || spawnSpots[ i ].team == player->team ) {
+				spots.Append( spawnSpots[ i ] );
+			}
+		}
+		if ( !spots.Num() ) {
+			spots = spawnSpots;
+		}
+	}
+	if ( !spots.Num() ) {
+		idEntity *start = FindEntityUsingDef( NULL, "info_player_start" );
+		if ( !start ) {
 			Error( "No info_player_start on map.\n" );
 		}
-		return spot.ent;
+		return start;
 	}
-	// check if we are alone in map
-	alone = true;
-	for ( j = 0; j < MAX_CLIENTS; j++ ) {
-		if ( entities[ j ] && entities[ j ] != player ) {
+
+	// find the distance to the closest other player for each spawn spot
+	bool alone = true;
+	for ( i = 0; i < spots.Num(); i++ ) {
+		const idVec3 &pos = spots[ i ].ent->GetPhysics()->GetOrigin();
+		spots[ i ].dist = 0x7fffffff;
+		for ( j = 0; j < MAX_CLIENTS; j++ ) {
+			// the ones that haven't got a place yet don't count
+			if ( !entities[ j ] || !entities[ j ]->IsType( idPlayer::Type ) || entities[ j ] == player || entities[ j ]->IsHidden() ) {
+				continue;
+			}
 			alone = false;
-			break;
+			spots[ i ].dist = Min( spots[ i ].dist, ( pos - entities[ j ]->GetPhysics()->GetOrigin() ).LengthSqr() );
 		}
 	}
 	if ( alone ) {
-		// don't do distance-based
-		return spawnSpots[ random.RandomInt( spawnSpots.Num() ) ].ent;
+		return spots[ random.RandomInt( spots.Num() ) ].ent;
 	}
 
-	// find the distance to the closest active player for each spawn spot
-	for( i = 0; i < spawnSpots.Num(); i++ ) {
-		pos = spawnSpots[ i ].ent->GetPhysics()->GetOrigin();
-		spawnSpots[ i ].dist = 0x7fffffff;
-		for( j = 0; j < MAX_CLIENTS; j++ ) {
-			if ( !entities[ j ] || !entities[ j ]->IsType( idPlayer::Type )
-				|| entities[ j ] == player ) {
-				continue;
-			}
-
-			dist = ( pos - entities[ j ]->GetPhysics()->GetOrigin() ).LengthSqr();
-			if ( dist < spawnSpots[ i ].dist ) {
-				spawnSpots[ i ].dist = dist;
-			}
-		}
-	}
-
-	// sort the list
-	qsort( ( void * )spawnSpots.Ptr(), spawnSpots.Num(), sizeof( spawnSpot_t ), ( int (*)(const void *, const void *) )sortSpawnPoints );
-
-	// choose a random one in the top half
-	which = random.RandomInt( ( spawnSpots.Num() + 1 ) / 2 );
-	spot = spawnSpots[ which ];
-	return spot.ent;
+	// choose a random one in the half that is farther away
+	qsort( ( void * )spots.Ptr(), spots.Num(), sizeof( spawnSpot_t ), ( int (*)(const void *, const void *) )sortSpawnPoints );
+	return spots[ random.RandomInt( ( spots.Num() + 1 ) / 2 ) ].ent;
 }
 
 /*

@@ -563,6 +563,9 @@ static int		Native_GetHealth( int id ) { return NeedEntity( id )->health; }
 static void		Native_SetHealth( int id, int value ) { NeedEntity( id )->health = value; }
 static int		Native_FindEntity( const idStr &name ) { return Script_IdForEntity( gameLocal.FindEntity( name ) ); }
 static int		Native_GetLocalPlayer( void ) { return Script_IdForEntity( gameLocal.GetLocalPlayer() ); }
+static int		Native_GetPlayer( int num ) {
+	return Script_IdForEntity( num >= 0 && num < MAX_CLIENTS ? gameLocal.entities[ num ] : NULL );
+}
 static int		Native_GetWorld( void ) { return Script_IdForEntity( gameLocal.world ); }
 
 static bool		Api_IsServer( void ) { return !gameLocal.isClient; }
@@ -826,6 +829,7 @@ static void RegisterFunctions( asIScriptEngine *engine ) {
 	FUNCTION( "int FindEntity( const idStr &in name )", Native_FindEntity );
 	FUNCTION( "int SpawnEntity( const idStr &in classname, const idDict &in args )", Native_SpawnEntity );
 	FUNCTION( "int GetLocalPlayer()", Native_GetLocalPlayer );
+	FUNCTION( "int GetPlayer( int num )", Native_GetPlayer );
 	FUNCTION( "int GetWorld()", Native_GetWorld );
 	FUNCTION( "int GetOwningPlayer( int id )", Native_GetOwningPlayer );
 	FUNCTION( "void SetOwningPlayer( int id, int player )", Native_SetOwningPlayer );

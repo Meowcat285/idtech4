@@ -1,0 +1,6 @@
+entityDef player {
+	"inherit"					"player_base"
+	"spawnclass"				"ArenaPlayer"
+	"model"						"models/robot.gltf"
+	"hud"						"guis/multiplayer.gui"
+}
