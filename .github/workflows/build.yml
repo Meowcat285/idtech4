@@ -159,6 +159,35 @@ jobs:
         cat "$log"
         grep "testJobs passed" "$log"
 
+    - name: Test a project with C++ code
+      timeout-minutes: 15
+      env:
+        SDL_VIDEODRIVER: dummy
+      run: |
+        # a space in the path, because that is easy to break
+        project="$PWD/build/cpp test"
+        cp -r templates/basic "$project"
+        case "${{ matrix.os }}" in
+          linux) python=python3; options=--dedicated; exe=./dhewm3ded ;;
+          macos) python=python3; options=; exe=dhewm3.app/Contents/MacOS/dhewm3 ;;
+          windows) python=python; options=--dedicated; exe=./dhewm3ded.exe; project="$(cygpath -m "$project")" ;;
+        esac
+        "$python" build.py addcpp "$project"
+        "$python" build.py build "$project" --yes $options
+        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        dir="$PWD"
+        if [ "${{ matrix.os }}" = windows ]; then
+          dir="$(cygpath -m "$PWD")"
+        fi
+        result=0
+        "$exe" +set net_serverDedicated 1 +set fs_basepath "$dir" +set fs_project "$project" \
+          +set fs_savepath "$dir/test" +listFields example_entity +conDump cpp.txt +quit || result=$?
+        echo "exit code $result"
+        log="$(find test -name cpp.txt)"
+        cat "$log"
+        # the class only exists in the project's library
+        grep "(ExampleEntity)" "$log"
+
     - name: Upload package
       uses: actions/upload-artifact@v7
       with:
