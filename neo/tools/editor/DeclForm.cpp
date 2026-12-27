@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QMimeData>
 #include <QtCore/QPointer>
 #include <QtCore/QSettings>
+#include <QtGui/QCursor>
 #include <QtGui/QAction>
 #include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
@@ -177,7 +178,7 @@ idDeclForm::idDeclForm
 ================
 */
 idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : document( declDocument ), picker( assetPicker ), form( NULL ),
-							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ) {
+							header( headerLayout ), headerVisible( true ), rebuild( false ), filtering( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ), hoverLine( -1 ) {
 	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
 	tell = [this]( const QString &message ) { QMessageBox::information( window(), "Decl Editor", message ); };
 	search = CreateSearchField( "Decl Properties" );
@@ -661,18 +662,9 @@ void idDeclForm::CreateControls() {
 	idFormPage *formPage = new idFormPage;
 	formPage->onPaint = [this]( QPainter &painter ) { PaintPage( painter ); };
 	page = formPage;
-	removeButton = new QToolButton( page );
-	removeButton->setIcon( idEditorStyle::Icon( ICON_CLOSE ) );
-	removeButton->setToolTip( "Remove" );
-	removeButton->setAccessibleName( "Remove" );
-	removeButton->setFocusPolicy( Qt::NoFocus );
-	removeButton->hide();
-	connect( removeButton, &QToolButton::clicked, this, [this]() {
-		const int row = removeButton->property( "row" ).toInt();
-		if ( row < rows.size() && rows[ row ].IsItem() ) {
-			RemoveItems( rows[ row ].parent, ItemsFor( row ) );
-		}
-	} );
+	page->setAttribute( Qt::WA_Hover );
+	removeButton = CreateRemoveButton();
+	hoverButton = CreateRemoveButton();
 	// so that the keyboard works for what is selected
 	page->setFocusPolicy( Qt::ClickFocus );
 	page->installEventFilter( this );
@@ -1094,6 +1086,72 @@ QRect idDeclForm::RowArea( int rowIndex ) const {
 
 /*
 ================
+idDeclForm::CreateRemoveButton
+================
+*/
+QToolButton *idDeclForm::CreateRemoveButton() {
+	QToolButton *button = new QToolButton( page );
+
+	button->setIcon( idEditorStyle::Icon( ICON_CLOSE ) );
+	button->setToolTip( "Remove" );
+	button->setAccessibleName( "Remove" );
+	button->setFocusPolicy( Qt::NoFocus );
+	button->hide();
+	connect( button, &QToolButton::clicked, this, [this, button]() {
+		const int row = button->property( "row" ).toInt();
+		if ( row < rows.size() && rows[ row ].IsItem() ) {
+			RemoveItems( rows[ row ].parent, ItemsFor( row ) );
+		}
+	} );
+	return button;
+}
+
+/*
+================
+idDeclForm::PlaceRemoveButton
+
+Hides it if the row isn't an item of a list
+================
+*/
+bool idDeclForm::PlaceRemoveButton( QToolButton *button, int rowIndex ) {
+	const bool removable = rowIndex >= 0 && dropPlace < 0 && rows[ rowIndex ].IsItem() && rows[ rowIndex ].parent >= 0 && form->isRowVisible( rows[ rowIndex ].line );
+
+	button->setVisible( removable );
+	if ( removable ) {
+		const QRect area = RowArea( rowIndex );
+		button->setProperty( "row", rowIndex );
+		// the arrow of a block stays free
+		const int arrow = rows[ rowIndex ].kind == ROW_BLOCK ? 12 : 0;
+		button->setGeometry( area.left() - area.height() - 1 - arrow, area.top(), area.height(), area.height() );
+		button->raise();
+	}
+	return removable;
+}
+
+/*
+================
+idDeclForm::UpdateHover
+
+The button is beside the row, so only the height of the mouse counts
+================
+*/
+void idDeclForm::UpdateHover() {
+	int hovered = -1;
+
+	for ( int i = 0; hoverLine >= 0 && hovered < 0 && i < rows.size(); i++ ) {
+		if ( !IsHeader( rows[ i ] ) && rows[ i ].IsItem() && form->isRowVisible( rows[ i ].line ) ) {
+			const QRect area = RowArea( i );
+			if ( hoverLine >= area.top() && hoverLine <= area.bottom() ) {
+				hovered = i;
+			}
+		}
+	}
+	// the selected row has one already
+	PlaceRemoveButton( hoverButton, hovered == selected ? -1 : hovered );
+}
+
+/*
+================
 idDeclForm::UpdateMarker
 ================
 */
@@ -1106,16 +1164,8 @@ void idDeclForm::UpdateMarker() {
 			rows[ i ].label->SetSelected( selection.contains( i ) );
 		}
 	}
-	const bool removable = selected >= 0 && dropPlace < 0 && rows[ selected ].IsItem() && rows[ selected ].parent >= 0 && form->isRowVisible( rows[ selected ].line );
-	removeButton->setVisible( removable );
-	if ( removable ) {
-		const QRect area = RowArea( selected );
-		removeButton->setProperty( "row", selected );
-		// the arrow of a block stays free
-		const int arrow = rows[ selected ].kind == ROW_BLOCK ? 12 : 0;
-		removeButton->setGeometry( area.left() - area.height() - 1 - arrow, area.top(), area.height(), area.height() );
-		removeButton->raise();
-	}
+	PlaceRemoveButton( removeButton, selected );
+	UpdateHover();
 	page->update();
 }
 
@@ -1167,6 +1217,10 @@ bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
 			}
 			return true;
 		}
+	}
+	if ( object == page && ( event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove || event->type() == QEvent::HoverLeave ) ) {
+		hoverLine = event->type() == QEvent::HoverLeave ? -1 : page->mapFromGlobal( QCursor::pos() ).y();
+		UpdateHover();
 	}
 	if ( object == scroll->widget() && ( event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize ) ) {
 		// after the rows have their new places
@@ -2148,6 +2202,19 @@ void idDeclForm::Fold( const QString &name ) {
 		return;
 	}
 	SetFolded( name, !folded.contains( name ) );
+}
+
+/*
+================
+idDeclForm::Hover
+================
+*/
+QToolButton *idDeclForm::Hover( const QString &key ) {
+	const int row = FindRow( key );
+
+	hoverLine = row >= 0 ? RowArea( row ).center().y() : -1;
+	UpdateHover();
+	return hoverButton->isHidden() ? NULL : hoverButton.data();
 }
 
 /*

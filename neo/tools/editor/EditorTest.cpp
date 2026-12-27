@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QListWidget>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QToolButton>
@@ -58,6 +59,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
+#include "tools/editor/FlagsBox.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
 
@@ -489,6 +491,62 @@ static void TestText( idEditorWindow &window, const QString &content ) {
 
 /*
 ================
+PressKey
+================
+*/
+static void PressKey( QWidget *widget, int key ) {
+	QKeyEvent press( QEvent::KeyPress, key, Qt::NoModifier );
+	QApplication::sendEvent( widget, &press );
+}
+
+/*
+================
+TestFlags
+================
+*/
+static void TestFlags( idEditorWindow &window, const QDir &pictures ) {
+	QString error;
+
+	Check( "a decl with flags", window.decls->Create( "articulatedFigure", "test_flags", "af/test_flags.af", "articulatedFigure test_flags {\n\tcontents \"Corpse, extra\"\n}\n", error ) );
+	idDeclEditor *	editor = window.decls->Current();
+	idDeclForm &	form = *editor->form;
+	if ( !form.FindEdit( "contents" ) || !form.FindEdit( "contents" )->FlagsBox() ) {
+		Check( "contents are flags", false );
+		return;
+	}
+	const auto value = [&form]( const QString &key ) { return form.FindEdit( key )->Value(); };
+	const auto box = [&form]( const QString &key ) { return form.FindEdit( key )->FlagsBox(); };
+
+	Check( "the closed field shows the flags", box( "contents" )->currentText() == "Corpse, extra" && box( "clipMask" )->currentText() == "solid, corpse" && !form.IsSet( "clipMask" ) );
+	box( "contents" )->showPopup();
+	QPointer<QListWidget> list = box( "contents" )->list;
+	Check( "every flag has a checkbox, also an unknown one", list->count() == 6 && list->item( 2 )->checkState() == Qt::Checked && list->item( 0 )->checkState() == Qt::Unchecked && list->item( 5 )->text() == "extra" );
+	box( "contents" )->Toggle( list->item( 0 ) );
+	Check( "the list stays open", list && list->isVisible() && list->item( 0 )->checkState() == Qt::Checked );
+	Check( "a flag is added in the order of the options", value( "contents" ) == "solid corpse extra" );
+	Wait( 100 );
+	box( "contents" )->popup->grab().save( pictures.filePath( "flags.png" ) );
+	box( "contents" )->Toggle( list->item( 2 ) );
+	box( "contents" )->Toggle( list->item( 5 ) );
+	Check( "flags are removed", value( "contents" ) == "solid" );
+	PressKey( list, Qt::Key_Space );
+	Check( "the last one leaves none", value( "contents" ) == "none" && editor->document.Text().contains( "none" ) );
+	PressKey( list, Qt::Key_Return );
+	Check( "Enter closes the list", !box( "contents" )->popup || !box( "contents" )->popup->isVisible() );
+
+	box( "clipMask" )->CheckAll( true );
+	Check( "check all", value( "clipMask" ) == "solid body corpse playerclip monsterclip" && form.IsSet( "clipMask" ) );
+	box( "clipMask" )->CheckAll( false );
+	Check( "uncheck all", value( "clipMask" ) == "none" && box( "clipMask" )->currentText() == "none" );
+	window.undoAction->trigger();
+	window.undoAction->trigger();
+	Check( "undo gives the default back", value( "clipMask" ) == "solid corpse" && !form.IsSet( "clipMask" ) );
+	Check( "the engine reads it", window.decls->Save( editor ) );
+	window.decls->Close( editor );
+}
+
+/*
+================
 TestNewDecls
 ================
 */
@@ -679,6 +737,14 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	form.MoveItems( "target*", { 2 }, 0 );
 	Check( "the values of a list change places", value( "target" ) == "target2_value" && value( "target1" ) == "target_value" && value( "target2" ) == "target1_value" );
 	Check( "duplicate a value", form.ClickMenu( "target", "Duplicate" ) && value( "target1" ) == "target2_value" && value( "target3" ) == "target1_value" );
+	form.SelectItems( "target*", { 3 } );
+	Wait( 50 );
+	Check( "the button to remove an item is also beside the one under the mouse", form.Hover( "target1" ) && !form.Hover( "target3" ) && !form.Hover( "light_radius" ) );
+	if ( QToolButton *remove = form.Hover( "target1" ) ) {
+		remove->click();
+	}
+	Check( "it only removes that one", value( "target" ) == "target2_value" && !form.IsSet( "target1" ) && value( "target2" ) == "target_value" && value( "target3" ) == "target1_value" );
+	window.undoAction->trigger();
 	form.SelectItems( "target*", { 0, 1, 2, 3 } );
 	Check( "remove several values", form.ClickMenu( "target", "Remove" ) && !form.IsSet( "target" ) && !form.IsSet( "target3" ) );
 	undo.setIndex( before );
@@ -940,6 +1006,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	window.Refresh();
 	TestBrowser( window, pictures );
 	TestNewDecls( window, content, pictures );
+	TestFlags( window, pictures );
 	TestReferences( window, content, pictures );
 
 	TestConsole( window, pictures );
