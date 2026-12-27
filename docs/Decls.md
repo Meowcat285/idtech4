@@ -5,7 +5,10 @@ particles, effects, models, articulated figures, tables, [materials](./Materials
 [environments](./Environments.md), and the types that a game adds in its scripts. They use the same format, except for
 materials without a `model`.
 
-Put each decl in a file of its own, with the same name. The engine also reads files with several decls.
+Decls are in `.decl` files. The engine finds them in every folder of a project's `content/`, whatever their type is.
+[Projects.md](./Projects.md#content) lists the usual folders. Put each decl in a file of its own, with the same name. The
+engine also reads files with several decls, also of different types. Names of folders have to be in lower case, because
+other ones aren't found on Linux.
 
 ## Format
 
@@ -22,7 +25,7 @@ particle steam {
 }
 ```
 
-- A decl starts with its type and name. The type can be left out in files that only hold one type, like `.sndshd`.
+- A decl starts with its type and name.
 - Each line has a key, and the rest of the line is its value. A value only needs quotes if it has a brace, a comment
   sign or spaces at its ends. Keys can have quotes too.
 - A block has a type, usually a name, and its own keys in braces. Blocks can hold more blocks, and their order counts.
@@ -76,4 +79,14 @@ Scripts can [add fields](./Scripting.md#damage) to all damage decls of a game.
 ## Types of a game
 
 A script class that inherits from `idDecl` is a new type. [Scripting.md](./Scripting.md#decl-types) describes how to
-make one. Its decls are in `.decl` files in `decls/`, in any folders below it.
+make one. Its decls usually go into `decls/`.
+
+## Old files
+
+Each type had its own extension before, like `.mtr` for materials and `.def` for entity definitions. The engine doesn't
+load these files anymore, and the console warns if a project still has some. This renames them, and adds the type to decls
+that don't have one:
+
+```
+python3 utils/rename_decls.py path/to/project
+```

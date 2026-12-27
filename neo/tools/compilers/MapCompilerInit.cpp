@@ -38,7 +38,5 @@ MapCompiler_Init
 ================
 */
 void MapCompiler_Init( void ) {
-	declManager->RegisterDeclFolder( "def", ".def", DECL_ENTITYDEF );
-
 	cmdSystem->AddCommand( "dmap", Dmap_f, CMD_FL_TOOL, "compiles a map", idCmdSystem::ArgCompletion_MapName );
 }

@@ -3,7 +3,7 @@
 RelayCore.as
 
 A power core that the player can pick up. This entity type exists only in
-the project: def/relay_core.def uses this class as its spawnclass.
+the project: def/relay_core.decl uses this class as its spawnclass.
 
 ***********************************************************************/
 

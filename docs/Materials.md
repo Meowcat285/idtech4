@@ -1,7 +1,7 @@
 # Materials
 
-A material says how a surface looks and what it is made of. Materials are [decls](./Decls.md) in `.mtr` files in
-`materials/`, one per file:
+A material says how a surface looks and what it is made of. Materials are [decls](./Decls.md), usually in
+`materials/` with one per file:
 
 ```
 material textures/base/crate {

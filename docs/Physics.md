@@ -45,7 +45,7 @@ The editor's list of fields shows all of them.
 ## Ragdolls
 
 An `articulatedFigure` declaration describes the bodies of a ragdoll and the joints between them.
-`samples/physics/content/def/physics_ragdoll.def` is a complete example. Two things are easy to miss:
+`samples/physics/content/def/physics_ragdoll.decl` is a complete example. Two things are easy to miss:
 
 - The model needs an animation called `af_pose`. Any animation in which it stands still works.
 - The first body has to use the joint `origin`.
@@ -70,7 +70,7 @@ for that now. A declaration that still has them gets a warning about an unknown 
 
 An `idAFEntity_Vehicle` is an articulated figure on wheels, with any number of them. The declaration of the figure only
 describes the car itself. The wheels aren't bodies: each is a spring below its joint in the model, with a motor and brakes.
-`samples/physics/content/def/physics_car.def` is a complete example.
+`samples/physics/content/def/physics_car.decl` is a complete example.
 
 | Key | Default | |
 | --- | --- | --- |

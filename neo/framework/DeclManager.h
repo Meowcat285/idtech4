@@ -295,11 +295,13 @@ public:
 	virtual void			BeginLevelLoad() = 0;
 	virtual void			EndLevelLoad() = 0;
 
-							// Registers a new decl type.
-	virtual void			RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ) ) = 0;
+							// Registers a new decl type. The decls can be in .decl files in any folder. The editor
+							// suggests the given one for new files.
+	virtual void			RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" ) = 0;
 
-							// Registers a new folder with decl files.
-	virtual void			RegisterDeclFolder( const char *folder, const char *extension, declType_t defaultType ) = 0;
+							// Loads the decls that were skipped because their type is registered only now. After the
+							// last types of the game, allRegistered has to be true, so there are warnings about the others.
+	virtual void			LoadNewTypes( bool allRegistered ) = 0;
 
 							// Returns a checksum for all loaded decl text.
 	virtual int				GetChecksum( void ) const = 0;
@@ -356,9 +358,8 @@ public:
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true ) = 0;
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true ) = 0;
 
-									// Returns the folder for new files with decls of a type, and their extension. Types
-									// without a folder of their own use the one that can have all types
-	virtual bool					GetDeclFolder( declType_t type, idStr &folder, idStr &extension ) const = 0;
+									// Returns the usual folder for new files with decls of a type.
+	virtual const char *			GetDeclFolder( declType_t type ) const = 0;
 };
 
 extern idDeclManager *		declManager;
