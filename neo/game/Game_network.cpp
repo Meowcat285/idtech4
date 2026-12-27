@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "gamesys/SysCmds.h"
 #include "Entity.h"
 #include "Player.h"
+#include "WorldSpawn.h"
 
 #include "Game_local.h"
 
@@ -61,6 +62,9 @@ idCVar net_clientShowSnapshotRadius( "net_clientShowSnapshotRadius", "128", CVAR
 idCVar net_clientSmoothing( "net_clientSmoothing", "0.8", CVAR_GAME | CVAR_FLOAT, "smooth other clients angles and position.", 0.0f, 0.95f );
 idCVar net_clientSelfSmoothing( "net_clientSelfSmoothing", "0.6", CVAR_GAME | CVAR_FLOAT, "smooth self position if network causes prediction error.", 0.0f, 0.95f );
 idCVar net_clientMaxPrediction( "net_clientMaxPrediction", "1000", CVAR_SYSTEM | CVAR_INTEGER | CVAR_NOCHEAT, "maximum number of milliseconds a client can predict ahead of server." );
+// milliseconds that an event of a client can be ahead of the server
+static const int MAX_CLIENT_EVENT_TIME = 1000;
+
 idCVar net_clientLagOMeter( "net_clientLagOMeter", "1", CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT | CVAR_ARCHIVE, "draw prediction graph" );
 
 /*
@@ -350,7 +354,7 @@ void idGameLocal::ServerClientDisconnect( int clientNum ) {
 	FreeSnapshotsOlderThanSequence( clientNum, 0x7FFFFFFF );
 
 	// free entity states stored for this client
-	for ( i = 0; i < MAX_GENTITIES; i++ ) {
+	for ( i = 0; i < NUM_ENTITY_STATES; i++ ) {
 		if ( clientEntityStates[ clientNum ][ i ] ) {
 			entityStateAllocator.Free( clientEntityStates[ clientNum ][ i ] );
 			clientEntityStates[ clientNum ][ i ] = NULL;
@@ -430,6 +434,7 @@ void idGameLocal::SaveEntityNetworkEvent( const idEntity *ent, int eventId, cons
 	event->spawnId = GetSpawnId( ent );
 	event->event = eventId;
 	event->time = time;
+	event->clientNum = -1;
 	if ( msg ) {
 		event->paramsSize = msg->GetSize();
 		memcpy( event->paramsBuf, msg->GetData(), msg->GetSize() );
@@ -532,6 +537,113 @@ void idGameLocal::ReadGameStateFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
+idGameLocal::WriteScriptsToSnapshot
+
+  Write what the script classes of entities send. Players and the world always
+  send it, and the others if they are in the PVS of the client.
+================
+*/
+void idGameLocal::WriteScriptsToSnapshot( int clientNum, snapshot_t *snapshot, idBitMsg &msg ) {
+	// for what comes after the scripts in the message
+	const int		RESERVED_SPACE = 2048;
+	int				msgSize, msgWriteBit;
+	idEntity		*ent;
+	idBitMsgDelta	deltaMsg;
+	entityState_t	*base, *newBase;
+
+	for ( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		const int num = ent->entityNumber;
+
+		if ( !ent->scriptClass || !ent->scriptClass->networked ) {
+			continue;
+		}
+		if ( num >= MAX_CLIENTS && ent != world && !( snapshot->pvs[ num >> 5 ] & ( 1 << ( num & 31 ) ) ) ) {
+			continue;
+		}
+		if ( msg.GetRemainingSpace() < MAX_ENTITY_STATE_SIZE + RESERVED_SPACE ) {
+			// the rest still differs from what the client has, so it is in one of the next snapshots
+			break;
+		}
+
+		msg.SaveWriteState( msgSize, msgWriteBit );
+		msg.WriteBits( num, GENTITYNUM_BITS );
+
+		base = clientEntityStates[ clientNum ][ num + MAX_GENTITIES ];
+		if ( base ) {
+			base->state.BeginReading();
+		}
+		newBase = entityStateAllocator.Alloc();
+		newBase->entityNumber = num + MAX_GENTITIES;
+		newBase->state.Init( newBase->stateBuf, sizeof( newBase->stateBuf ) );
+		newBase->state.BeginWriting();
+		deltaMsg.Init( base ? &base->state : NULL, &newBase->state, &msg );
+
+		scriptSystem.GetNetwork().WriteToSnapshot( ent, deltaMsg );
+
+		if ( !deltaMsg.HasChanged() ) {
+			msg.RestoreWriteState( msgSize, msgWriteBit );
+			entityStateAllocator.Free( newBase );
+		} else {
+			newBase->next = snapshot->firstEntityState;
+			snapshot->firstEntityState = newBase;
+		}
+	}
+	msg.WriteBits( ENTITYNUM_NONE, GENTITYNUM_BITS );
+}
+
+/*
+================
+idGameLocal::ReadScriptsFromSnapshot
+================
+*/
+void idGameLocal::ReadScriptsFromSnapshot( int clientNum, snapshot_t *snapshot, const idBitMsg &msg ) {
+	int				i;
+	idEntity		*ent;
+	idBitMsgDelta	deltaMsg;
+	entityState_t	*base, *newBase;
+	byte			changed[ ( MAX_GENTITIES + 7 ) >> 3 ];
+
+	memset( changed, 0, sizeof( changed ) );
+
+	for ( i = msg.ReadBits( GENTITYNUM_BITS ); i != ENTITYNUM_NONE; i = msg.ReadBits( GENTITYNUM_BITS ) ) {
+
+		// -1 at the end of the message
+		if ( i < 0 ) {
+			Error( "snapshot %d from the server is incomplete", snapshot->sequence );
+		}
+		changed[ i >> 3 ] |= 1 << ( i & 7 );
+
+		base = clientEntityStates[ clientNum ][ i + MAX_GENTITIES ];
+		if ( base ) {
+			base->state.BeginReading();
+		}
+		newBase = entityStateAllocator.Alloc();
+		newBase->entityNumber = i + MAX_GENTITIES;
+		newBase->next = snapshot->firstEntityState;
+		snapshot->firstEntityState = newBase;
+		newBase->state.Init( newBase->stateBuf, sizeof( newBase->stateBuf ) );
+		newBase->state.BeginWriting();
+		deltaMsg.Init( base ? &base->state : NULL, &newBase->state, &msg );
+
+		scriptSystem.GetNetwork().ReadFromSnapshot( i, deltaMsg );
+	}
+
+	// The others are still the same at the server. They are set again, because the last snapshot could have had
+	// something else, or an entity that didn't exist yet
+	for ( ent = spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		i = ent->entityNumber;
+		base = clientEntityStates[ clientNum ][ i + MAX_GENTITIES ];
+		if ( !base || !ent->scriptClass || ( changed[ i >> 3 ] & ( 1 << ( i & 7 ) ) ) ) {
+			continue;
+		}
+		base->state.BeginReading();
+		deltaMsg.Init( &base->state, NULL, (const idBitMsg *)NULL );
+		scriptSystem.GetNetwork().ReadFromSnapshot( i, deltaMsg );
+	}
+}
+
+/*
+================
 idGameLocal::ServerWriteSnapshot
 
   Write a snapshot of the current game state for the given client.
@@ -578,7 +690,10 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 
 		// if the entity is not in the player PVS
 		if ( !ent->PhysicsTeamInPVS( pvsHandle ) && ent->entityNumber != clientNum ) {
-			continue;
+			// something that isn't anywhere, like the rules of a game, can still have something to say
+			if ( !ent->scriptClass || !ent->scriptClass->networked || ent->GetNumPVSAreas() ) {
+				continue;
+			}
 		}
 
 		// add the entity to the snapshot pvs
@@ -627,6 +742,8 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	}
 
 	msg.WriteBits( ENTITYNUM_NONE, GENTITYNUM_BITS );
+
+	WriteScriptsToSnapshot( clientNum, snapshot, msg );
 
 	// write the PVS to the snapshot
 #if ASYNC_WRITE_PVS
@@ -725,7 +842,11 @@ void idGameLocal::ServerProcessEntityNetworkEventQueue( void ) {
 			eventMsg.SetSize( event->paramsSize );
 			eventMsg.BeginReading();
 			// a spawn id from the network can match an unused entity number
-			if ( !ent || !ent->ServerReceiveEvent( event->event, event->time, eventMsg ) ) {
+			if ( ent && event->event == idEntity::EVENT_SCRIPTFUNCTION ) {
+				scriptSystem.GetNetwork().ReceiveCall( ent, event->clientNum, eventMsg );
+			} else if ( ent && ent->IsType( idPlayer::Type ) && ent->entityNumber != event->clientNum ) {
+				NetworkEventWarning( event, "sent by another client" );
+			} else if ( !ent || !ent->ServerReceiveEvent( event->event, event->time, eventMsg ) ) {
 				NetworkEventWarning( event, "unknown event" );
 			}
 		}
@@ -751,11 +872,19 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 
 			// allocate new event
 			event = eventQueue.Alloc();
-			eventQueue.Enqueue( event, idEventQueue::OUTOFORDER_DROP );
-
 			event->spawnId = msg.ReadBits( 32 );
 			event->event = msg.ReadByte();
-			event->time = msg.ReadInt();
+			// clients are ahead of the server, but not more than this
+			event->time = Min( msg.ReadInt(), time + MAX_CLIENT_EVENT_TIME );
+			event->clientNum = clientNum;
+
+			// events of one client stay in their order, and don't change the ones of the others
+			for ( const entityNetEvent_t *other = eventQueue.Start(); other; other = other->next ) {
+				if ( other->clientNum == clientNum && other->time > event->time ) {
+					event->time = other->time;
+				}
+			}
+			eventQueue.Enqueue( event, idEventQueue::OUTOFORDER_SORT );
 
 			event->paramsSize = msg.ReadBits( idMath::BitsForInteger( MAX_EVENT_PARAM_SIZE ) );
 			if ( event->paramsSize ) {
@@ -1017,6 +1146,8 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 #endif
 	}
 
+	ReadScriptsFromSnapshot( clientNum, snapshot, msg );
+
 	player = static_cast<idPlayer *>( entities[clientNum] );
 	if ( !player ) {
 		return;
@@ -1181,7 +1312,9 @@ void idGameLocal::ClientProcessEntityNetworkEventQueue( void ) {
 			eventMsg.SetSize( event->paramsSize );
 			eventMsg.BeginReading();
 			// a spawn id from the network can match an unused entity number
-			if ( !ent || !ent->ClientReceiveEvent( event->event, event->time, eventMsg ) ) {
+			if ( ent && event->event == idEntity::EVENT_SCRIPTFUNCTION ) {
+				scriptSystem.GetNetwork().ReceiveCall( ent, -1, eventMsg );
+			} else if ( !ent || !ent->ClientReceiveEvent( event->event, event->time, eventMsg ) ) {
 				NetworkEventWarning( event, "unknown event" );
 			}
 		}
@@ -1236,13 +1369,16 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			if ( client < 0 || client >= MAX_CLIENTS ) {
 				Error( "server tried to spawn bad client %d", client );
 			}
+			// The player needs the spawnId that the server says from the start, because script objects and threads
+			// remember it. Otherwise there is also going to be a bogus delete/new in the first ClientReadFromSnapshot
+			if ( entities[ client ] && spawnIds[ client ] != spawnId ) {
+				delete entities[ client ];
+			}
 			if ( !entities[ client ] ) {
+				spawnCount = spawnId;
 				SpawnPlayer( client );
 				entities[ client ]->FreeModelDef();
 			}
-			// fix up the spawnId to match what the server says
-			// otherwise there is going to be a bogus delete/new of the client entity in the first ClientReadFromSnapshot
-			spawnIds[ client ] = spawnId;
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_DELETE_ENT: {
@@ -1261,6 +1397,7 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			event = eventQueue.Alloc();
 			eventQueue.Enqueue( event, idEventQueue::OUTOFORDER_IGNORE );
 
+			event->clientNum = -1;
 			event->spawnId = msg.ReadBits( 32 );
 			event->event = msg.ReadByte();
 			event->time = msg.ReadInt();
@@ -1355,10 +1492,24 @@ gameReturn_t idGameLocal::ClientPrediction( int clientNum, const usercmd_t *clie
 	// set the user commands for this frame
 	memcpy( usercmds, clientCmds, numClients * sizeof( usercmds[ 0 ] ) );
 
+	// threads of scripts don't run again when a frame is predicted again
+	if ( isNewFrame ) {
+		scriptSystem.RunFrame();
+	}
+
 	// run prediction on all entities from the last snapshot
 	for( ent = snapshotEntities.Next(); ent != NULL; ent = ent->snapshotNode.Next() ) {
 		ent->thinkFlags |= TH_PHYSICS;
 		ent->ClientPredictionThink();
+	}
+
+	// ClientThink of the script classes
+	if ( isNewFrame ) {
+		for( ent = activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() ) {
+			if ( ent->thinkFlags & TH_SCRIPT ) {
+				scriptSystem.ThinkEntity( ent );
+			}
+		}
 	}
 
 	// service any pending events
@@ -1446,75 +1597,29 @@ entityNetEvent_t* idEventQueue::Dequeue( void ) {
 
 /*
 ===============
-idEventQueue::RemoveLast
-===============
-*/
-entityNetEvent_t* idEventQueue::RemoveLast( void ) {
-	entityNetEvent_t *event = end;
-	if ( !event ) {
-		return NULL;
-	}
-
-	end = event->prev;
-
-	if ( !end ) {
-		start = NULL;
-	} else {
-		end->next = NULL;
-	}
-
-	event->next = NULL;
-	event->prev = NULL;
-
-	return event;
-}
-
-/*
-===============
 idEventQueue::Enqueue
 ===============
 */
 void idEventQueue::Enqueue( entityNetEvent_t *event, outOfOrderBehaviour_t behaviour ) {
-	if ( behaviour == OUTOFORDER_DROP ) {
-		// go backwards through the queue and determine if there are
-		// any out-of-order events
-		while ( end && end->time > event->time ) {
-			entityNetEvent_t *outOfOrder = RemoveLast();
-			common->DPrintf( "WARNING: new event with id %d ( time %d ) caused removal of event with id %d ( time %d ), game time = %d.\n", event->event, event->time, outOfOrder->event, outOfOrder->time, gameLocal.time );
-			Free( outOfOrder );
+	entityNetEvent_t *previous = end;
+
+	if ( behaviour == OUTOFORDER_SORT ) {
+		// events with the same time stay in their order
+		while ( previous && previous->time > event->time ) {
+			previous = previous->prev;
 		}
-	} else if ( behaviour == OUTOFORDER_SORT && end ) {
-		// NOT TESTED -- sorting out of order packets hasn't been
-		//				 tested yet... wasn't strictly necessary for
-		//				 the patch fix.
-		entityNetEvent_t *cur = end;
-		// iterate until we find a time < the new event's
-		while ( cur && cur->time > event->time ) {
-			cur = cur->prev;
-		}
-		if ( !cur ) {
-			// add to start
-			event->next = start;
-			event->prev = NULL;
-			start = event;
-		} else {
-			// insert
-			event->prev = cur;
-			event->next = cur->next;
-			cur->next = event;
-		}
-		return;
 	}
 
-	// add the new event
-	event->next = NULL;
-	event->prev = NULL;
-
-	if ( end ) {
-		end->next = event;
-		event->prev = end;
+	event->prev = previous;
+	event->next = previous ? previous->next : start;
+	if ( event->next ) {
+		event->next->prev = event;
+	} else {
+		end = event;
+	}
+	if ( previous ) {
+		previous->next = event;
 	} else {
 		start = event;
 	}
-	end = event;
 }

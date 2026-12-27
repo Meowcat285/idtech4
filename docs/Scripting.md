@@ -19,7 +19,8 @@ A thread goes on where it was if the functions that it was running have the same
 a number or a text doesn't disturb it. Otherwise it starts from the beginning, or ends if its function is gone. The
 console says which threads that happened to. `Spawn` isn't called again.
 
-`g_reloadScripts 0` turns this off. The console command `reloadScripts` does it by hand.
+`g_reloadScripts 0` turns this off. The console command `reloadScripts` does it by hand. Neither works in a
+multiplayer game, because all computers need the same scripts.
 
 ## Entity classes
 
@@ -53,6 +54,8 @@ The engine calls these functions if a class has them:
 | `void Spawn()` | when the entity spawns. Other entities of the map may not exist yet, and it can't wait |
 | `void Main()` | in a thread of its own, which starts when the whole map has spawned. It can wait |
 | `void Think()` | every frame, after the C++ code of the entity. It can't wait. See [frame rate](#frame-rate) |
+| `void ClientMain()` | like `Main`, but for what players see and hear. See [multiplayer](#multiplayer) |
+| `void ClientThink()` | like `Think`, but for what players see and hear |
 
 ### Fields
 
@@ -91,6 +94,7 @@ options can follow the description:
 | `decl "material"` | an `idStr` with the name of a decl of this type |
 | `choice "a" "b"` | an `idStr` that is one of these |
 | `file "gui"` | an `idStr` with the name of a file with one of these extensions |
+| `replicated` | the clients get the value in multiplayer games, see [variables](#variables) |
 | `model`, `entity`, `function` | an `idStr` with the name of a model, an entity or a script function |
 
 The keys of the C++ classes are described in the same way, in tables in front of the class, for example
@@ -334,6 +338,100 @@ void Think() {
 
 `Wait( seconds )` takes the same time at any rate.
 
+## Multiplayer
+
+The server runs the game. The clients show it, and get what changes from the server. A player can host the game on their
+own computer, which is then the server and also shows the game. A dedicated server has no player.
+
+| | Single player | Player who hosts | Dedicated server | Client |
+| --- | --- | --- | --- | --- |
+| `Main`, `Think`, events like `Activate` | yes | yes | yes | no |
+| `ClientMain`, `ClientThink` | yes | yes | no | yes |
+| `Spawn` | yes | yes | yes | yes |
+| `IsServer()` | true | true | true | false |
+| `IsClient()` | false | false | false | true |
+
+`IsMultiplayer()` is true in all of them except for single player. `GetLocalPlayer()` is the player at this computer,
+and null on a dedicated server. A script that uses these in the right place works in all four cases without checking
+where it runs.
+
+A client can't spawn entities. If `Spawn` spawns others, it has to check `IsClient()` first.
+
+### Variables
+
+`[replicated]` in front of a variable sends it to the clients:
+
+```
+class Generator : idAnimated {
+	[replicated]
+	float		charge;
+
+	[field "seconds until it is full" min 1 replicated]
+	float		chargeTime = 30;
+
+	void Think() {
+		charge = Min( 1, charge + GetFrameTime() / chargeTime );
+	}
+	void ClientThink() {
+		SetShaderParm( 7, charge );
+	}
+}
+```
+
+The variable can be a `bool`, `int`, `float`, `idStr`, `idVec3`, `idAngles`, an `enum` or a handle to an entity or decl
+class. A handle is null on a client that doesn't have the entity yet.
+
+Only the server should change these variables. What a client sets is replaced the next time it hears from the server. The
+values are there when `ClientMain` starts, but not in `Spawn`. A client only gets the latest value, so it can miss one
+that was there for a moment.
+
+Clients get the variables of players, the world and entities without a model at any time, and those of other entities
+while they could be visible to the player. An entity with a replicated variable or one of the functions below also sends
+its position and whether it is hidden. Entities from the map have all of their keys on the clients. Ones that a script
+spawns only have the keys of their entity definition there, so a field that `SpawnEntity` sets needs `replicated`.
+
+All replicated variables of a class have to fit in 512 bytes. A text counts as 128, and longer ones are cut off.
+
+### Functions
+
+| In front of the function | Who calls it | Where it runs |
+| --- | --- | --- |
+| `[server]` | the client that owns the entity | on the server |
+| `[client]` | the server | for the player who owns the entity |
+| `[clients]` | the server | for all players |
+
+```
+class Soldier : idPlayer {
+	[server]
+	void BuyItem( const idStr &in name ) {
+		if ( name != "medkit" || health <= 0 ) {
+			return;
+		}
+		GiveItem( name, 1 );
+		ShowMessage( "You bought a " + name );
+	}
+	[client]
+	void ShowMessage( const idStr &in text ) {
+		SetHudParm( "message", text );
+	}
+}
+```
+
+They are called like any other function, and always arrive in the same order. In single player they just run. The code
+after the call goes on right away, so they can't return anything, and they can't wait. Their parameters can have the
+same types as replicated variables, and all of them together have to fit in 512 bytes. The class can't have a second
+function with the same name. A class that replaces such a function needs the same word in front of its own.
+
+A player can change their copy of the game and send anything, so a `[server]` function has to check its parameters and
+whether the player is allowed to do this right now. The server ignores calls for entities that the player doesn't own.
+If `[client]` and `[clients]` functions are called on a client, they only run there. A client that joins later, or that
+hasn't seen the entity yet, misses these calls. What it has to know belongs in a variable.
+
+### Owners
+
+Players own themselves. Other entities belong to nobody until the server calls `SetOwningPlayer( player )`, for example
+for a weapon that a player picks up. `GetOwningPlayer()` returns null if there is no owner or if the player left.
+
 ## Errors
 
 A script error stops the function that caused it and shows the file, the line and the functions that led there in the
@@ -390,5 +488,7 @@ its default value gets the new default, and one that was changed keeps its value
 
 ## Limits
 
+- Clients don't predict what scripts do. The effect of a `[server]` function is visible after the way to the server and
+  back.
 - If the scripts changed after a game was saved, loading it works like changing them while the map runs, so a thread can
   start again.

@@ -307,6 +307,7 @@ public:
 	enum {
 		EVENT_STARTSOUNDSHADER,
 		EVENT_STOPSOUNDSHADER,
+		EVENT_SCRIPTFUNCTION,		// for idScriptNetwork
 		EVENT_MAXEVENTS
 	};
 
@@ -326,6 +327,12 @@ public:
 	void					ServerSendEvent( int eventId, const idBitMsg *msg, bool saveEvent, int excludeClient ) const;
 	void					ClientSendEvent( int eventId, const idBitMsg *msg ) const;
 
+							// The player whose computer can call [server] functions of the script class, and runs its
+							// [client] functions. NULL if there is none, or the player left. Players own themselves
+	idPlayer *				GetOwningPlayer( void ) const;
+							// spawn id of the player, or 0
+	void					SetOwningPlayer( int playerId ) { owningPlayer = playerId; }
+
 protected:
 	virtual bool			ProcessScriptEvent( const idEventDef *ev, intptr_t *data );
 	virtual bool			ScriptRespondsTo( const idEventDef &ev ) const;
@@ -334,6 +341,7 @@ protected:
 	refSound_t				refSound;							// used to present sound to the audio engine
 
 private:
+	int						owningPlayer;						// spawn id, or 0
 	idPhysics_Static		defaultPhysicsObj;					// default physics object
 	idPhysics *				physics;							// physics used for this entity
 	idEntity *				bindMaster;							// entity bound to if unequal NULL

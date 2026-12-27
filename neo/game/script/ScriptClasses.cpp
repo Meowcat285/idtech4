@@ -461,9 +461,13 @@ void Script_GenerateClasses( idStr &source ) {
 				"		set { __native::SetHealth( __id, value ); }\n"
 				"	}\n"
 				"	bool IsValid() const { return __native::IsValid( __id ); }\n"
+				"	idPlayer@ GetOwningPlayer() const { return cast<idPlayer>( __GetEntity( __native::GetOwningPlayer( __id ) ) ); }\n"
+				"	void SetOwningPlayer( idPlayer@ player ) { __native::SetOwningPlayer( __id, __GetId( player ) ); }\n"
 				"	void Spawn() {}\n"
 				"	void Main() {}\n"
-				"	void Think() {}\n";
+				"	void Think() {}\n"
+				"	void ClientMain() {}\n"
+				"	void ClientThink() {}\n";
 			GenerateEvents( &idClass::Type, source );
 			GenerateEvent( &EV_Activate, source );
 			GenerateEvent( &EV_Touch, source );

@@ -117,7 +117,7 @@ static asIScriptFunction *FindOwnFunction( const asITypeInfo *type, const char *
 idScriptClass::idScriptClass
 ================
 */
-idScriptClass::idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType ) {
+idScriptClass::idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType, const idScriptNetwork &network ) {
 	int		i;
 	idStr	name;
 
@@ -126,6 +126,11 @@ idScriptClass::idScriptClass( asITypeInfo *type, const idTypeInfo *nativeType ) 
 	spawn = FindOwnFunction( type, "void Spawn()" );
 	main = FindOwnFunction( type, "void Main()" );
 	think = FindOwnFunction( type, "void Think()" );
+	clientMain = FindOwnFunction( type, "void ClientMain()" );
+	clientThink = FindOwnFunction( type, "void ClientThink()" );
+
+	network.GetVariables( type, variables );
+	networked = ( variables.Num() > 0 || network.HasFunctions( type ) );
 
 	const int numEvents = idEventDef::NumEventCommands();
 	eventMap = new asIScriptFunction *[ numEvents ];
@@ -299,6 +304,7 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 	timer.Start();
 	messages.Clear();
 	newFields.Clear();
+	newNetwork.Clear();
 	FindFiles( files );
 
 	asIScriptModule *newModule = engine->GetModule( va( "game%d", moduleCount++ ), asGM_ALWAYS_CREATE );
@@ -308,15 +314,16 @@ asIScriptModule *idScriptSystem::CompileModule( void ) {
 		if ( length < 0 ) {
 			continue;
 		}
-		if ( !newFields.ReadFile( engine, files[ i ].name, static_cast<char *>( buffer ), length ) ) {
+		idStr text = static_cast<const char *>( buffer );
+		if ( !newFields.ReadFile( engine, files[ i ].name, text, newNetwork ) ) {
 			ok = false;
 		}
-		newModule->AddScriptSection( files[ i ].name, static_cast<const char *>( buffer ), length );
+		newModule->AddScriptSection( files[ i ].name, text, text.Length() );
 		fileSystem->FreeFile( buffer );
 	}
 
 	compiling = true;
-	ok = ( ok && newModule->Build() >= 0 && newFields.FindTypes( newModule ) && InitGlobalVars( newModule ) );
+	ok = ( ok && newModule->Build() >= 0 && newFields.FindTypes( newModule ) && newNetwork.FindTypes( newModule ) && InitGlobalVars( newModule ) );
 	compiling = false;
 	timer.Stop();
 	if ( !ok ) {
@@ -357,6 +364,7 @@ void idScriptSystem::SetModule( asIScriptModule *newModule ) {
 	}
 	module = newModule;
 	fields = newFields;
+	network = newNetwork;
 	FindClasses();
 	RegisterDecls();
 }
@@ -404,7 +412,7 @@ void idScriptSystem::FindClasses( void ) {
 			nativeType = idClass::GetClass( base->GetName() );
 		}
 		if ( nativeType ) {
-			classes.Append( new idScriptClass( type, nativeType ) );
+			classes.Append( new idScriptClass( type, nativeType, network ) );
 		}
 	}
 }
@@ -590,7 +598,8 @@ void idScriptSystem::RunFrame( void ) {
 
 	SetEntityFields();
 
-	if ( g_reloadScripts.GetBool() && sys->GetMilliseconds() >= nextFileCheck ) {
+	// the other computers would still have the old scripts
+	if ( g_reloadScripts.GetBool() && !gameLocal.isMultiplayer && sys->GetMilliseconds() >= nextFileCheck ) {
 		nextFileCheck = sys->GetMilliseconds() + FILE_CHECK_TIME;
 		if ( FilesChanged() ) {
 			Reload();
@@ -858,34 +867,35 @@ int idScriptSystem::Execute( asIScriptContext *context ) {
 	return result;
 }
 
-// gives the context and the object back, also if there is an exception
-class idScriptCall {
-public:
-	asIScriptContext *		context;
-
-	idScriptCall( asIScriptFunction *function, asIScriptObject *object ) {
-		this->object = object;
-		if ( object ) {
-			// the entity could be removed while the function runs
-			object->AddRef();
-		}
-		context = gameLocal.scriptSystem.AllocContext();
-		context->Prepare( function );
-		if ( object ) {
-			context->SetObject( object );
-		}
+/*
+================
+idScriptCall::idScriptCall
+================
+*/
+idScriptCall::idScriptCall( asIScriptFunction *function, asIScriptObject *object ) {
+	this->object = object;
+	if ( object ) {
+		// the entity could be removed while the function runs
+		object->AddRef();
 	}
-
-	~idScriptCall( void ) {
-		gameLocal.scriptSystem.FreeContext( context );
-		if ( object ) {
-			object->Release();
-		}
+	context = gameLocal.scriptSystem.AllocContext();
+	context->Prepare( function );
+	if ( object ) {
+		context->SetObject( object );
 	}
+}
 
-private:
-	asIScriptObject *		object;
-};
+/*
+================
+idScriptCall::~idScriptCall
+================
+*/
+idScriptCall::~idScriptCall( void ) {
+	gameLocal.scriptSystem.FreeContext( context );
+	if ( object ) {
+		object->Release();
+	}
+}
 
 /*
 ================
@@ -1065,6 +1075,10 @@ void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptCla
 		return;
 	}
 	ent->scriptClass = scriptClass;
+	if ( scriptClass->networked ) {
+		// otherwise the clients wouldn't know about it
+		ent->fl.networkSync = true;
+	}
 
 	if ( fields.SetValues( ent->scriptInstance, ent->spawnArgs, false ) ) {
 		AddEntityField( ent, "" );
@@ -1076,10 +1090,14 @@ void idScriptSystem::AttachEntity( idEntity *ent, const idScriptClass *scriptCla
 	if ( scriptClass->spawn ) {
 		CallFunction( scriptClass->spawn, ent->scriptInstance );
 	}
-	if ( scriptClass->main ) {
+	// the server runs the game, and the clients only show it
+	if ( scriptClass->main && !gameLocal.isClient ) {
 		StartThread( scriptClass->main, ent->scriptInstance, ent->GetName() );
 	}
-	if ( scriptClass->think ) {
+	if ( scriptClass->clientMain && gameLocal.IsShownHere() ) {
+		StartThread( scriptClass->clientMain, ent->scriptInstance, va( "%s ClientMain", ent->GetName() ) );
+	}
+	if ( scriptClass->think || scriptClass->clientThink ) {
 		ent->BecomeActive( TH_SCRIPT );
 	}
 }
@@ -1127,7 +1145,13 @@ idScriptSystem::ThinkEntity
 ================
 */
 void idScriptSystem::ThinkEntity( idEntity *ent ) {
-	if ( ent->scriptClass && !CallFunction( ent->scriptClass->think, ent->scriptInstance ) ) {
+	const idScriptClass *scriptClass = ent->scriptClass;
+
+	if ( !scriptClass ) {
+		return;
+	}
+	if ( ( scriptClass->think && !gameLocal.isClient && !CallFunction( scriptClass->think, ent->scriptInstance ) ) ||
+			( ent->scriptClass == scriptClass && scriptClass->clientThink && gameLocal.IsShownHere() && !CallFunction( scriptClass->clientThink, ent->scriptInstance ) ) ) {
 		// don't print the same error in every frame
 		ent->BecomeInactive( TH_SCRIPT );
 	}
@@ -1679,6 +1703,10 @@ idScriptSystem::ReloadScripts_f
 ================
 */
 void idScriptSystem::ReloadScripts_f( const idCmdArgs &args ) {
+	if ( gameLocal.isMultiplayer ) {
+		gameLocal.Printf( "scripts can't change in a multiplayer game, because all computers need the same ones\n" );
+		return;
+	}
 	gameLocal.scriptSystem.Reload();
 }
 

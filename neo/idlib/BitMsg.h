@@ -91,6 +91,7 @@ public:
 	void			WriteAngle16( float f );
 	void			WriteDir( const idVec3 &dir, int numBits );
 	void			WriteString( const char *s, int maxLength = -1, bool make7Bit = true );
+	void			WriteText( const char *s, int maxLength );	// keeps all characters, unlike WriteString
 	void			WriteData( const void *data, int length );
 	void			WriteNetadr( const netadr_t adr );
 
@@ -120,6 +121,7 @@ public:
 	float			ReadAngle16( void ) const;
 	idVec3			ReadDir( int numBits ) const;
 	int				ReadString( char *buffer, int bufferSize ) const;
+	int				ReadText( char *buffer, int bufferSize ) const;
 	int				ReadData( void *data, int length ) const;
 	void			ReadNetadr( netadr_t *adr ) const;
 
@@ -461,6 +463,7 @@ public:
 	void			WriteAngle16( float f );
 	void			WriteDir( const idVec3 &dir, int numBits );
 	void			WriteString( const char *s, int maxLength = -1 );
+	void			WriteText( const char *s, int maxLength );
 	void			WriteData( const void *data, int length );
 	void			WriteDict( const idDict &dict );
 
@@ -486,6 +489,7 @@ public:
 	float			ReadAngle16( void ) const;
 	idVec3			ReadDir( int numBits ) const;
 	void			ReadString( char *buffer, int bufferSize ) const;
+	void			ReadText( char *buffer, int bufferSize ) const;
 	void			ReadData( void *data, int length ) const;
 	void			ReadDict( idDict &dict );
 
