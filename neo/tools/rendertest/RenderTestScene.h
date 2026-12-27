@@ -122,7 +122,8 @@ typedef enum {
 	DRAW_SEPARATE,				// a draw call with its own constants for each
 	DRAW_SAME_CONSTANTS,		// a draw call for each, but they are all in the same place
 	DRAW_SAME_STATE,			// the same, and the state is only set for the first one, like the engine does it
-	DRAW_INSTANCED				// one draw call for all of them, also in the same place
+	DRAW_INSTANCED,				// one draw call for all of them, also in the same place
+	DRAW_LIKE_ENGINE			// a draw call for each, their constants are in one buffer, and the material changes often
 } testDrawMode_t;
 
 class idTestScene {
@@ -148,6 +149,10 @@ private:
 	static const int					NUM_LIGHTS = 2;
 	static const int					NUM_JOINTS = 5;
 	static const int					SHADOW_SIZE = 2048;
+	static const int					NUM_PASSES = NUM_LIGHTS + 1;
+	static const int					MAX_IN_PASS = MAX_OBJECTS + 64;	// with those that aren't cubes
+	// Relay sets the state for about every third draw call
+	static const int					DRAWS_WITH_SAME_STATE = 3;
 
 	struct vertex_t {
 		vec3_t							position;
@@ -187,12 +192,17 @@ private:
 		testModel_t						model;
 	};
 
-	struct model_t {
-		materialModel_t					source;
+	struct modelBindings_t {
 		nvrhi::BufferHandle				constants;
 		nvrhi::BindingLayoutHandle		layout;
-		nvrhi::BindingSetHandle			bindings;
+		nvrhi::BindingSetHandle			bindings[2];		// the same, but the driver doesn't know that
 		nvrhi::GraphicsPipelineHandle	pipeline;
+	};
+
+	struct model_t {
+		materialModel_t					source;
+		modelBindings_t					separate;
+		modelBindings_t					likeEngine;			// without volatile buffers
 	};
 
 	idGraphicsDevice *					graphics = NULL;
@@ -211,6 +221,10 @@ private:
 	nvrhi::BufferHandle					viewBuffer;
 	nvrhi::BufferHandle					drawBuffer;
 	nvrhi::BufferHandle					postBuffer;
+	nvrhi::BufferHandle					numberBuffer;		// for each instance, see DrawObjects
+	nvrhi::BufferHandle					engineViewBuffer;	// DRAW_LIKE_ENGINE uses these
+	nvrhi::BufferHandle					engineDrawBuffer;	// not used, but the shader has it
+	nvrhi::BufferHandle					objectBuffer;
 	nvrhi::BufferHandle					jointBuffer;
 	nvrhi::TextureHandle				texture;
 	nvrhi::TextureHandle				shadowMaps;
@@ -229,6 +243,11 @@ private:
 	nvrhi::BindingSetHandle				sceneBindings;
 	nvrhi::BindingSetHandle				shadowBindings;
 	nvrhi::GraphicsPipelineHandle		shadowPipeline;
+	nvrhi::BindingLayoutHandle			engineSceneLayout;
+	nvrhi::BindingLayoutHandle			engineShadowLayout;
+	nvrhi::BindingSetHandle				engineSceneBindings;
+	nvrhi::BindingSetHandle				engineShadowBindings[2];
+	nvrhi::GraphicsPipelineHandle		engineShadowPipeline;
 	nvrhi::ComputePipelineHandle		histogramPipeline;
 	nvrhi::ComputePipelineHandle		exposurePipeline;
 	std::map<nvrhi::Format, nvrhi::GraphicsPipelineHandle>	tonemapPipelines;
@@ -239,6 +258,7 @@ private:
 	std::vector<vertex_t>				vertexes;
 	std::vector<uint32_t>				indexes;
 	std::vector<object_t>				objects;
+	std::vector<drawConstants_t>		objectConstants;	// of all passes
 
 	void								AddBox( mesh_t &mesh, float x, float y, float z, float texScale );
 	template<typename function_t>
@@ -248,7 +268,10 @@ private:
 	void								CreateObjects( int numObjects, int time );
 	void								CreateTargets( idTestView &view, int width, int height );
 	void								ReadTimer( idTestView &view, int timer );
+	bool								CreateModelBindings( const materialModel_t &source, const char *name, bool likeEngine, modelBindings_t &result );
+	void								UploadObjects( nvrhi::ICommandList *commandList );
 	void								DrawObjects( idTestView &view, nvrhi::GraphicsState &state, int shadowLight );
+	void								DrawObjectsLikeEngine( idTestView &view, nvrhi::GraphicsState &state, int shadowLight );
 };
 
 #endif /* !__RENDERTESTSCENE_H__ */
