@@ -41,9 +41,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Console.h"
 
 
-void SCR_DrawTextLeftAlign( float &y, const char *text, ... ) id_attribute((format(printf,2,3)));
-void SCR_DrawTextRightAlign( float &y, const char *text, ... ) id_attribute((format(printf,2,3)));
-
 #define	MIN_LINE_WIDTH			( SCREEN_WIDTH / SMALLCHAR_WIDTH - 2 )
 #define	NUM_CON_TIMES			4
 #define	CON_TEXTSIZE			0x30000
@@ -163,44 +160,11 @@ idCVar idConsoleLocal::con_noPrint( "con_noPrint", "1", CVAR_BOOL|CVAR_SYSTEM|CV
 
 /*
 ==================
-SCR_DrawTextLeftAlign
-==================
-*/
-void SCR_DrawTextLeftAlign( float &y, const char *text, ... ) {
-	char string[MAX_STRING_CHARS];
-	va_list argptr;
-	va_start( argptr, text );
-	idStr::vsnPrintf( string, sizeof( string ), text, argptr );
-	va_end( argptr );
-	renderSystem->DrawSmallStringExt( 0, y + 2, string, colorWhite, true, localConsole.charSetShader );
-	y += SMALLCHAR_HEIGHT + 4;
-}
-
-/*
-==================
-SCR_DrawTextRightAlign
-==================
-*/
-void SCR_DrawTextRightAlign( float &y, const char *text, ... ) {
-	char string[MAX_STRING_CHARS];
-	va_list argptr;
-	va_start( argptr, text );
-	int i = idStr::vsnPrintf( string, sizeof( string ), text, argptr );
-	va_end( argptr );
-	renderSystem->DrawSmallStringExt( renderSystem->GetVirtualWidth() - 5 - i * SMALLCHAR_WIDTH, y + 2, string, colorWhite, true, localConsole.charSetShader );
-	y += SMALLCHAR_HEIGHT + 4;
-}
-
-
-
-
-/*
-==================
-SCR_DrawFPS
+SCR_ShowFPS
 ==================
 */
 #define	FPS_FRAMES	64
-float SCR_DrawFPS( float y ) {
+static void SCR_ShowFPS( void ) {
 	static float previousTimes[FPS_FRAMES];
 	static int	index;
 	static double previous;
@@ -229,56 +193,46 @@ float SCR_DrawFPS( float y ) {
 		}
 		float fps = (1000.0f * FPS_FRAMES) / total;
 
-		char* s = va( "%.2ffps", fps );
-		int w = strlen( s ) * BIGCHAR_WIDTH;
-
-		renderSystem->DrawBigStringExt( renderSystem->GetVirtualWidth() - 5 - w, idMath::FtoiFast( y ) + 2, s, colorWhite, true, localConsole.charSetShader);
-
+		common->ShowDebugStat( "Frame rate", "fps", "%.2f", fps );
 		if ( com_showFPS.GetInteger() > 1 ) {
-			y +=  BIGCHAR_HEIGHT + 4;
-
-			s = va( "avg %.2fms min %.2f max %.2f", total * (1.0f / FPS_FRAMES), minTime, maxTime );
-			w = strlen ( s ) * SMALLCHAR_WIDTH;
-			renderSystem->DrawSmallStringExt( renderSystem->GetVirtualWidth() - 5 - w, idMath::FtoiFast( y ) + 2, s, colorWhite, true, localConsole.charSetShader );
+			common->ShowDebugStat( "Frame rate", "average", "%.2f ms", total * ( 1.0f / FPS_FRAMES ) );
+			common->ShowDebugStat( "Frame rate", "shortest", "%.2f ms", minTime );
+			common->ShowDebugStat( "Frame rate", "longest", "%.2f ms", maxTime );
 		}
-
 	}
-
-	return y + BIGCHAR_HEIGHT + 4;
 }
 
 /*
 ==================
-SCR_DrawMemoryUsage
+SCR_ShowMemoryUsage
 ==================
 */
-float SCR_DrawMemoryUsage( float y ) {
+static void SCR_ShowMemoryUsage( void ) {
 	memoryStats_t allocs, frees;
 
 	Mem_GetStats( allocs );
-	SCR_DrawTextRightAlign( y, "total allocated memory: %4d, %4lldkB", allocs.num, allocs.totalSize>>10 );
+	common->ShowDebugStat( "Memory", "total", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
 
 	Mem_GetFrameStats( allocs, frees );
-	SCR_DrawTextRightAlign( y, "frame alloc: %4d, %4lldkB  frame free: %4d, %4lldkB", allocs.num, allocs.totalSize>>10, frees.num, frees.totalSize>>10 );
+	common->ShowDebugStat( "Memory", "allocated in this frame", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
+	common->ShowDebugStat( "Memory", "freed in this frame", "%d, %lld kB", frees.num, frees.totalSize>>10 );
 
 	Mem_ClearFrameStats();
-
-	return y;
 }
 
 /*
 ==================
-SCR_DrawAsyncStats
+SCR_ShowAsyncStats
 ==================
 */
-float SCR_DrawAsyncStats( float y ) {
+static void SCR_ShowAsyncStats( void ) {
 	int i, outgoingRate, incomingRate;
 
 	if ( idAsyncNetwork::server.IsActive() ) {
 
-		SCR_DrawTextRightAlign( y, "server delay = %d msec", idAsyncNetwork::server.GetDelay() );
-		SCR_DrawTextRightAlign( y, "total outgoing rate = %d KB/s", idAsyncNetwork::server.GetOutgoingRate() >> 10 );
-		SCR_DrawTextRightAlign( y, "total incoming rate = %d KB/s", idAsyncNetwork::server.GetIncomingRate() >> 10 );
+		common->ShowDebugStat( "Network, server", "delay", "%d ms", idAsyncNetwork::server.GetDelay() );
+		common->ShowDebugStat( "Network, server", "outgoing", "%d kB/s", idAsyncNetwork::server.GetOutgoingRate() >> 10 );
+		common->ShowDebugStat( "Network, server", "incoming", "%d kB/s", idAsyncNetwork::server.GetIncomingRate() >> 10 );
 
 		for ( i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
 
@@ -286,14 +240,13 @@ float SCR_DrawAsyncStats( float y ) {
 			incomingRate = idAsyncNetwork::server.GetClientIncomingRate( i );
 
 			if ( outgoingRate != -1 && incomingRate != -1 ) {
-				SCR_DrawTextRightAlign( y, "client %d: out rate = %d B/s, in rate = %d B/s",
-											i, outgoingRate, incomingRate );
+				common->ShowDebugStat( "Network, server", va( "client %d", i ), "out %d B/s, in %d B/s", outgoingRate, incomingRate );
 			}
 		}
 
 		idStr msg;
 		idAsyncNetwork::server.GetAsyncStatsAvgMsg( msg );
-		SCR_DrawTextRightAlign( y, "%s", msg.c_str() );
+		common->ShowDebugStat( "Network, server", "average", "%s", msg.c_str() );
 
 	} else if ( idAsyncNetwork::client.IsActive() ) {
 
@@ -301,26 +254,22 @@ float SCR_DrawAsyncStats( float y ) {
 		incomingRate = idAsyncNetwork::client.GetIncomingRate();
 
 		if ( outgoingRate != -1 && incomingRate != -1 ) {
-			SCR_DrawTextRightAlign( y, "out rate = %d B/s, in rate = %d B/s",
-										outgoingRate, incomingRate );
+			common->ShowDebugStat( "Network, client", "outgoing", "%d B/s", outgoingRate );
+			common->ShowDebugStat( "Network, client", "incoming", "%d B/s", incomingRate );
 		}
 
-		SCR_DrawTextRightAlign( y, "packet loss = %d%%, client prediction = %d",
-									(int)idAsyncNetwork::client.GetIncomingPacketLoss(), idAsyncNetwork::client.GetPrediction() );
-
-		SCR_DrawTextRightAlign( y, "predicted frames: %d", idAsyncNetwork::client.GetPredictedFrames() );
-
+		common->ShowDebugStat( "Network, client", "packet loss", "%d%%", (int)idAsyncNetwork::client.GetIncomingPacketLoss() );
+		common->ShowDebugStat( "Network, client", "prediction", "%d ms", idAsyncNetwork::client.GetPrediction() );
+		common->ShowDebugStat( "Network, client", "predicted frames", "%d", idAsyncNetwork::client.GetPredictedFrames() );
 	}
-
-	return y;
 }
 
 /*
 ==================
-SCR_DrawSoundDecoders
+SCR_ShowSoundDecoders
 ==================
 */
-float SCR_DrawSoundDecoders( float y ) {
+static void SCR_ShowSoundDecoders( void ) {
 	int index, numActiveDecoders;
 	soundDecoderInfo_t decoderInfo;
 
@@ -339,10 +288,9 @@ float SCR_DrawSoundDecoders( float y ) {
 		} else {
 			percent = localTime * 100 / sampleTime;
 		}
-		SCR_DrawTextLeftAlign( y, "%3d: %3d%% (%1.2f) %s: %s (%dkB)", numActiveDecoders, percent, decoderInfo.lastVolume, decoderInfo.format.c_str(), decoderInfo.name.c_str(), decoderInfo.numBytes >> 10 );
+		common->ShowDebugStat( "Sound decoders", va( "%d", numActiveDecoders ), "%3d%% (%1.2f) %s: %s (%d kB)", percent, decoderInfo.lastVolume, decoderInfo.format.c_str(), decoderInfo.name.c_str(), decoderInfo.numBytes >> 10 );
 		numActiveDecoders++;
 	}
-	return y;
 }
 
 //=========================================================================
@@ -1292,8 +1240,6 @@ ForceFullScreen is used by the editor
 ==============
 */
 void	idConsoleLocal::Draw( bool forceFullScreen ) {
-	float y = 0.0f;
-
 	if ( !charSetShader ) {
 		return;
 	}
@@ -1329,18 +1275,18 @@ void	idConsoleLocal::Draw( bool forceFullScreen ) {
 	}
 
 	if ( com_showFPS.GetBool() ) {
-		y = SCR_DrawFPS( 0 );
+		SCR_ShowFPS();
 	}
 
 	if ( com_showMemoryUsage.GetBool() ) {
-		y = SCR_DrawMemoryUsage( y );
+		SCR_ShowMemoryUsage();
 	}
 
 	if ( com_showAsyncStats.GetBool() ) {
-		y = SCR_DrawAsyncStats( y );
+		SCR_ShowAsyncStats();
 	}
 
 	if ( com_showSoundDecoders.GetBool() ) {
-		y = SCR_DrawSoundDecoders( y );
+		SCR_ShowSoundDecoders();
 	}
 }

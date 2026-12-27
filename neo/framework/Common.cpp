@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/BuildVersion.h"
 #include "framework/Licensee.h"
 #include "framework/Console.h"
+#include "framework/DebugOverlay.h"
 #include "framework/Session.h"
 #include "framework/Game.h"
 #include "framework/KeyInput.h"
@@ -188,6 +189,7 @@ public:
 	virtual bool				SetCallback(idCommon::CallbackType cbt, idCommon::FunctionPointer cb, void* userArg);
 
 	virtual int					GetEngineHz( void ) const;
+	virtual void				ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) id_attribute((format(printf,4,5)));
 
 	// returns true if that function is available in this version of dhewm3
 	// *out_fnptr will be the function (you'll have to cast it probably)
@@ -2299,7 +2301,11 @@ void idCommonLocal::Frame( void ) {
 			int		nowTime = Sys_Milliseconds();
 			int		com_frameMsec = nowTime - lastTime;
 			lastTime = nowTime;
-			Printf( "frame:%i all:%3i gfr:%3i rf:%3i bk:%3i\n", com_frameNumber, com_frameMsec, time_gameFrame, time_frontend, time_backend );
+			ShowDebugStat( "Engine timings", "frame", "%i", com_frameNumber );
+			ShowDebugStat( "Engine timings", "all", "%3i ms", com_frameMsec );
+			ShowDebugStat( "Engine timings", "game", "%3i ms", time_gameFrame );
+			ShowDebugStat( "Engine timings", "render front end", "%3i ms", time_frontend );
+			ShowDebugStat( "Engine timings", "render back end", "%3i ms", time_backend );
 			time_gameFrame = 0;
 			time_gameDraw = 0;
 		}
@@ -2362,6 +2368,25 @@ idCommonLocal::GetEngineHz
 */
 int idCommonLocal::GetEngineHz( void ) const {
 	return com_currentEngineHz;
+}
+
+/*
+=================
+idCommonLocal::ShowDebugStat
+=================
+*/
+void idCommonLocal::ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) {
+	char value[MAX_STRING_CHARS];
+	va_list argptr;
+
+	if ( !renderSystem->IsGraphicsRunning() ) {
+		return;		// there is no screen, for example on a dedicated server
+	}
+
+	va_start( argptr, fmt );
+	idStr::vsnPrintf( value, sizeof( value ), fmt, argptr );
+	va_end( argptr );
+	debugOverlay.AddStat( section, name, value );
 }
 
 /*

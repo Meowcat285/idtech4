@@ -35,7 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 static const int	FRAME_MEMORY_BYTES = 0x200000;
 static const int	EXPAND_HEADERS = 1024;
 
-idCVar idVertexCache::r_showVertexCache( "r_showVertexCache", "0", CVAR_INTEGER|CVAR_RENDERER, "" );
+idCVar idVertexCache::r_showVertexCache( "r_showVertexCache", "0", CVAR_INTEGER|CVAR_RENDERER, "show how many vertex buffers are used, and their size" );
 idCVar idVertexCache::r_vertexBufferMegs( "r_vertexBufferMegs", "32", CVAR_INTEGER|CVAR_RENDERER, "" );
 
 idVertexCache		vertexCache;
@@ -374,13 +374,10 @@ void idVertexCache::EndFrame() {
 			}
 		}
 
-		const char *frameOverflow = tempOverflow ? "(OVERFLOW)" : "";
-
-		common->Printf( "vertex dynamic:%i=%ik%s, static alloc:%i=%ik used:%i=%ik total:%i=%ik\n",
-			dynamicCountThisFrame, dynamicAllocThisFrame/1024, frameOverflow,
-			staticCountThisFrame, staticAllocThisFrame/1024,
-			staticUseCount, staticUseSize/1024,
-			staticCountTotal, staticAllocTotal/1024 );
+		common->ShowDebugStat( "Vertex cache", "dynamic", "%i, %i kB%s", dynamicCountThisFrame, dynamicAllocThisFrame / 1024, tempOverflow ? " (overflow)" : "" );
+		common->ShowDebugStat( "Vertex cache", "static, new", "%i, %i kB", staticCountThisFrame, staticAllocThisFrame / 1024 );
+		common->ShowDebugStat( "Vertex cache", "static, used", "%i, %i kB", staticUseCount, staticUseSize / 1024 );
+		common->ShowDebugStat( "Vertex cache", "static, total", "%i, %i kB", staticCountTotal, staticAllocTotal / 1024 );
 	}
 
 #if 0

@@ -241,6 +241,10 @@ public:
 								// Returns how many tics there are per second right now. The game runs once per tic.
 								// It can change at any time, but not while the game runs a frame.
 	virtual int					GetEngineHz( void ) const = 0;
+
+								// Shows a value in the debug overlay, below others with the same section. It has to be called
+								// again in every frame, and the last value counts if the game runs more than once in it. Use this instead of Printf for statistics that change all the time.
+	virtual void				ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) id_attribute((format(printf,4,5))) = 0;
 };
 
 extern idCommon *		common;

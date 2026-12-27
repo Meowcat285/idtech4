@@ -448,11 +448,11 @@ static void RB_ShowViewEntitys( viewEntity_t *vModels ) {
 		return;
 	}
 	if ( r_showViewEntitys.GetInteger() == 2 ) {
-		common->Printf( "view entities: " );
+		idStr numbers;
 		for ( ; vModels ; vModels = vModels->next ) {
-			common->Printf( "%i ", vModels->entityDef->index );
+			numbers += va( "%i ", vModels->entityDef->index );
 		}
-		common->Printf( "\n" );
+		common->ShowDebugStat( "View entities", "numbers", "%s", numbers.c_str() );
 		return;
 	}
 
@@ -1141,7 +1141,7 @@ static void RB_ShowEdges( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 RB_ShowLights
 
 Visualize all light volumes used in the current scene
-r_showLights 1	: just print volumes numbers, highlighting ones covering the view
+r_showLights 1	: just show volumes numbers in the debug overlay, with brackets around ones covering the view
 r_showLights 2	: also draw planes of each volume
 r_showLights 3	: also draw edges of each volume
 ==============
@@ -1166,8 +1166,7 @@ void RB_ShowLights( void ) {
 	DD_SetDepthTest( false );
 
 
-	common->Printf( "volumes: " );	// FIXME: not in back end!
-
+	idStr volumes;
 	count = 0;
 	for ( vLight = backEnd.viewDef->viewLights ; vLight ; vLight = vLight->next ) {
 		light = vLight->lightDef;
@@ -1196,9 +1195,9 @@ void RB_ShowLights( void ) {
 		index = backEnd.viewDef->renderWorld->lightDefs.FindIndex( vLight->lightDef );
 		if ( vLight->viewInsideLight ) {
 			// view is in this volume
-			common->Printf( "[%i] ", index );
+			volumes += va( "[%i] ", index );
 		} else {
-			common->Printf( "%i ", index );
+			volumes += va( "%i ", index );
 		}
 	}
 
@@ -1209,7 +1208,8 @@ void RB_ShowLights( void ) {
 	DD_State( GLS_DEFAULT );
 	DD_Cull( CT_FRONT_SIDED );
 
-	common->Printf( " = %i total\n", count );
+	common->ShowDebugStat( "Light volumes", "total", "%i", count );
+	common->ShowDebugStat( "Light volumes", "numbers", "%s", volumes.c_str() );
 }
 
 /*

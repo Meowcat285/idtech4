@@ -690,7 +690,7 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 #endif
 
 	if ( g_showcamerainfo.GetBool() ) {
-		gameLocal.Printf( "^5Frame: ^7%d/%d\n\n\n", frame + 1, camera.Num() );
+		common->ShowDebugStat( "Camera animation", "frame", "%d/%d", frame + 1, camera.Num() );
 	}
 }
 
