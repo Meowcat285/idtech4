@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/NetworkSystem.h"
 #include "framework/BuildVersion.h"
 #include "framework/DeclEntityDef.h"
+#include "framework/DeclSkin.h"
 #include "framework/FileSystem.h"
 #include "renderer/ModelManager.h"
 
@@ -76,6 +77,7 @@ idDeclManager *				declManager = NULL;
 idNavMeshManager *			navMeshManager = NULL;
 idCollisionModelManager *	collisionModelManager = NULL;
 idCVar *					idCVar::staticVars = NULL;
+idDeclTypeInfo *			idDeclTypeInfo::staticTypes = NULL;
 
 idCVar com_forceGenericSIMD( "com_forceGenericSIMD", "0", CVAR_BOOL|CVAR_SYSTEM, "force generic platform independent SIMD" );
 
@@ -292,16 +294,13 @@ void idGameLocal::Init( void ) {
 	Printf( "gamename: %s\n", GAME_VERSION );
 	Printf( "gamedate: %s\n", ID__DATE__ );
 
-	// register game specific decl types
-	declManager->RegisterDeclType( "model",				DECL_MODELDEF,		idDeclAllocator<idDeclModelDef>, "def" );
-	declManager->RegisterDeclType( "export",			DECL_MODELEXPORT,	idDeclAllocator<idDecl> );
-	declManager->RegisterDeclType( "damage",			DECL_DAMAGE,		idDeclAllocator<idDeclDamage>, "decls/damage" );
+#ifdef GAME_DLL
+	idDeclTypeInfo::RegisterStaticTypes();
+#endif
 
 	// the types of the scripts come later
 	declManager->LoadNewTypes( false );
 
-	cmdSystem->AddCommand( "listModelDefs", idListDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "lists model defs" );
-	cmdSystem->AddCommand( "printModelDefs", idPrintDecls_f<DECL_MODELDEF>, CMD_FL_SYSTEM|CMD_FL_GAME, "prints a model def", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
 
 	Clear();
 
@@ -316,9 +315,9 @@ void idGameLocal::Init( void ) {
 	smokeParticles = new idSmokeParticles;
 
 	// one navigation mesh for each size of characters
-	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
+	for ( int i = 0; i < declManager->GetNumDecls( idDeclNavigation::DeclType() ); i++ ) {
 		navMeshes.Append( navMeshManager->AllocNavMesh() );
-		navTypes.Append( declManager->DeclByIndex( DECL_NAVIGATION, i, false )->GetName() );
+		navTypes.Append( declManager->DeclByIndex( idDeclNavigation::DeclType(), i, false )->GetName() );
 	}
 
 	gamestate = GAMESTATE_NOMAP;
@@ -1473,8 +1472,8 @@ void idGameLocal::DumpOggSounds( void ) {
 	const soundShaderParms_t *parms;
 	idStr soundName;
 
-	for ( i = 0; i < declManager->GetNumDecls( DECL_SOUND ); i++ ) {
-		soundShader = static_cast<const idSoundShader *>(declManager->DeclByIndex( DECL_SOUND, i, false ));
+	for ( i = 0; i < declManager->GetNumDecls( idSoundShader::DeclType() ); i++ ) {
+		soundShader = static_cast<const idSoundShader *>(declManager->DeclByIndex( idSoundShader::DeclType(), i, false ));
 		parms = soundShader->GetParms();
 
 		if ( soundShader->EverReferenced() && soundShader->GetState() != DS_DEFAULTED ) {
@@ -1611,7 +1610,7 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 		if ( kv->GetValue().Length() ) {
 			declManager->MediaPrint( "Precaching model %s\n", kv->GetValue().c_str() );
 			// precache model/animations
-			if ( declManager->FindType( DECL_MODELDEF, kv->GetValue(), false ) == NULL ) {
+			if ( declManager->FindType( idDeclModelDef::DeclType(), kv->GetValue(), false ) == NULL ) {
 				// precache the render model
 				renderModelManager->FindModel( kv->GetValue() );
 				// precache .cm files only
@@ -1623,13 +1622,13 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 
 	kv = dict->FindKey( "s_shader" );
 	if ( kv && kv->GetValue().Length() ) {
-		declManager->FindType( DECL_SOUND, kv->GetValue() );
+		declManager->FindType( idSoundShader::DeclType(), kv->GetValue() );
 	}
 
 	kv = dict->MatchPrefix( "snd", NULL );
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_SOUND, kv->GetValue() );
+			declManager->FindType( idSoundShader::DeclType(), kv->GetValue() );
 		}
 		kv = dict->MatchPrefix( "snd", kv );
 	}
@@ -1655,13 +1654,13 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 
 	kv = dict->FindKey( "texture" );
 	if ( kv && kv->GetValue().Length() ) {
-		declManager->FindType( DECL_MATERIAL, kv->GetValue() );
+		declManager->FindType( idMaterial::DeclType(), kv->GetValue() );
 	}
 
 	kv = dict->MatchPrefix( "mtr", NULL );
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_MATERIAL, kv->GetValue() );
+			declManager->FindType( idMaterial::DeclType(), kv->GetValue() );
 		}
 		kv = dict->MatchPrefix( "mtr", kv );
 	}
@@ -1670,7 +1669,7 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 	kv = dict->MatchPrefix( "inv_icon", NULL );
 	while ( kv ) {
 		if ( kv->GetValue().Length() ) {
-			declManager->FindType( DECL_MATERIAL, kv->GetValue() );
+			declManager->FindType( idMaterial::DeclType(), kv->GetValue() );
 		}
 		kv = dict->MatchPrefix( "inv_icon", kv );
 	}
@@ -1681,14 +1680,14 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 	if ( kv && kv->GetValue().Length() ) {
 		int teleportType = atoi( kv->GetValue() );
 		const char *p = ( teleportType ) ? va( "fx/teleporter%i.fx", teleportType ) : "fx/teleporter.fx";
-		declManager->FindType( DECL_FX, p );
+		declManager->FindType( idDeclFX::DeclType(), p );
 	}
 
 	kv = dict->MatchPrefix( "fx", NULL );
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
 			declManager->MediaPrint( "Precaching fx %s\n", kv->GetValue().c_str() );
-			declManager->FindType( DECL_FX, kv->GetValue() );
+			declManager->FindType( idDeclFX::DeclType(), kv->GetValue() );
 		}
 		kv = dict->MatchPrefix( "fx", kv );
 	}
@@ -1701,7 +1700,7 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 			if ( dash > 0 ) {
 				prtName = prtName.Left( dash );
 			}
-			declManager->FindType( DECL_PARTICLE, prtName );
+			declManager->FindType( idDeclParticle::DeclType(), prtName );
 		}
 		kv = dict->MatchPrefix( "smoke", kv );
 	}
@@ -1710,7 +1709,7 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 	while( kv ) {
 		if ( kv->GetValue().Length() ) {
 			declManager->MediaPrint( "Precaching skin %s\n", kv->GetValue().c_str() );
-			declManager->FindType( DECL_SKIN, kv->GetValue() );
+			declManager->FindType( idDeclSkin::DeclType(), kv->GetValue() );
 		}
 		kv = dict->MatchPrefix( "skin", kv );
 	}
@@ -3069,10 +3068,10 @@ idGameLocal::FindEntityDef
 const idDeclEntityDef *idGameLocal::FindEntityDef( const char *name, bool makeDefault ) const {
 	const idDecl *decl = NULL;
 	if ( isMultiplayer ) {
-		decl = declManager->FindType( DECL_ENTITYDEF, va( "%s_mp", name ), false );
+		decl = declManager->FindType( idDeclEntityDef::DeclType(), va( "%s_mp", name ), false );
 	}
 	if ( !decl ) {
-		decl = declManager->FindType( DECL_ENTITYDEF, name, makeDefault );
+		decl = declManager->FindType( idDeclEntityDef::DeclType(), name, makeDefault );
 	}
 	return static_cast<const idDeclEntityDef *>( decl );
 }
@@ -3096,10 +3095,10 @@ const idDeclDamage *idGameLocal::FindDamage( const char *name, bool warn ) const
 	const idDecl *decl = NULL;
 
 	if ( isMultiplayer ) {
-		decl = declManager->FindType( DECL_DAMAGE, va( "%s_mp", name ), false );
+		decl = declManager->FindType( idDeclDamage::DeclType(), va( "%s_mp", name ), false );
 	}
 	if ( !decl ) {
-		decl = declManager->FindType( DECL_DAMAGE, name, false );
+		decl = declManager->FindType( idDeclDamage::DeclType(), name, false );
 	}
 	if ( !decl && warn ) {
 		Warning( "there is no damage '%s'", name );

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/math/Vector.h"
 #include "framework/Common.h"
+#include "framework/DeclEntityDef.h"
 #include "renderer/ModelManager.h"
 
 #include "framework/DeclFX.h"
@@ -106,6 +107,8 @@ static const struct {
 };
 
 static const int numFXActionTypes = sizeof( fxActionTypes ) / sizeof( fxActionTypes[0] );
+
+DECL_DECLARATION( idDeclFX );
 
 /*
 =================
@@ -299,7 +302,7 @@ void idDeclFX::ParseAction( const idDeclBlock &block, idFXSingleAction &action )
 			renderModelManager->FindModel( action.data );
 			break;
 		case FX_LAUNCH:
-			declManager->FindType( DECL_ENTITYDEF, action.data );
+			declManager->FindType( idDeclEntityDef::DeclType(), action.data );
 			break;
 		case FX_SOUND:
 			declManager->FindSound( action.data );

@@ -33,6 +33,9 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclEntityDef.h"
 #include "framework/Session.h"
 
+DECL_DECLARATION( idDeclEntityDef );
+DECL_DECLARATION( idDeclMapDef );
+
 /*
 =================
 idDeclEntityDef::Size
@@ -59,7 +62,7 @@ The keys depend on the class that the entity has.
 ================
 */
 bool idDeclEntityDef::GetBlockFields( const char *blockType, idFieldList &fields ) const {
-	return !blockType[0] && GetType() == DECL_ENTITYDEF && gameEdit->GetEntityFields( GetName(), fields );
+	return !blockType[0] && GetType() == idDeclEntityDef::DeclType() && gameEdit->GetEntityFields( GetName(), fields );
 }
 
 /*
@@ -106,7 +109,7 @@ bool idDeclEntityDef::Parse( const char *text, const int textLength ) {
 			break;
 		}
 
-		const idDeclEntityDef *copy = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, kv->GetValue(), false ) );
+		const idDeclEntityDef *copy = static_cast<const idDeclEntityDef *>( declManager->FindType( idDeclEntityDef::DeclType(), kv->GetValue(), false ) );
 		if ( !copy ) {
 			common->Warning( "Unknown entityDef '%s' inherited by '%s'", kv->GetValue().c_str(), GetName() );
 		} else {

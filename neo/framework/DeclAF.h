@@ -144,6 +144,8 @@ public:
 
 class idDeclAF : public idDecl {
 public:
+	DECL_PROTOTYPE( "articulatedFigure", "af" )
+
 							idDeclAF( void );
 	virtual					~idDeclAF( void );
 

@@ -272,7 +272,7 @@ void idLight::Spawn( void ) {
 
 	// make sure the demonic shader is cached
 	if ( spawnArgs.GetString( "mat_demonic", NULL, &demonic_shader ) ) {
-		declManager->FindType( DECL_MATERIAL, demonic_shader );
+		declManager->FindType( idMaterial::DeclType(), demonic_shader );
 	}
 
 	// game specific functionality, not mirrored in

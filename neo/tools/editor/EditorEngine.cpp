@@ -526,7 +526,7 @@ idEditorEngineLocal::ParseDecl
 bool idEditorEngineLocal::ParseDecl( const char *type, const char *text, idDeclVisitor &visitor ) {
 	idDeclBlock block;
 
-	if ( declManager->GetDeclTypeFromName( type ) == DECL_MATERIAL ) {
+	if ( declManager->GetDeclTypeFromName( type ) == idMaterial::DeclType() ) {
 		error = "Materials have a format of their own.";
 		return false;
 	}
@@ -559,7 +559,7 @@ const idDeclEntityDef *idEditorEngineLocal::InheritedEntityDef( const idDeclBloc
 	inherited.Write( text );
 
 	// it isn't in any file, so no list shows it
-	idDecl *decl = const_cast<idDecl *>( declManager->FindType( DECL_ENTITYDEF, "_editor", true ) );
+	idDecl *decl = const_cast<idDecl *>( declManager->FindType( idDeclEntityDef::DeclType(), "_editor", true ) );
 	decl->FreeData();
 	decl->Parse( text, text.Length() );
 	return static_cast<const idDeclEntityDef *>( decl );
@@ -578,11 +578,11 @@ bool idEditorEngineLocal::GetDeclFields( const char *type, const char *name, con
 	int				i, j;
 
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
-	if ( declType == DECL_MAX_TYPES || declType == DECL_MATERIAL ) {
+	if ( declType == DECL_MAX_TYPES || declType == idMaterial::DeclType() ) {
 		return false;
 	}
 	try {
-		if ( declType == DECL_ENTITYDEF ) {
+		if ( declType == idDeclEntityDef::DeclType() ) {
 			if ( blockPath[0] || !ParseBlock( text, block ) ) {
 				return false;
 			}
@@ -670,11 +670,7 @@ idEditorEngineLocal::GetDeclFolder
 const char *idEditorEngineLocal::GetDeclFolder( const char *type ) {
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
 
-	// the decl manager skips the exports of the old model formats
-	if ( declType == DECL_MAX_TYPES || declType == DECL_MODELEXPORT ) {
-		return NULL;
-	}
-	return declManager->GetDeclFolder( declType );
+	return ( declType == DECL_MAX_TYPES ) ? NULL : declManager->GetDeclFolder( declType );
 }
 
 /*

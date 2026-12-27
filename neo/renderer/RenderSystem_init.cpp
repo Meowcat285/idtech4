@@ -207,7 +207,7 @@ idCVar r_debugLineDepthTest( "r_debugLineDepthTest", "0", CVAR_RENDERER | CVAR_A
 idCVar r_debugArrowStep( "r_debugArrowStep", "120", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "step size of arrow cone line rotation in degrees", 0, 120 );
 idCVar r_debugPolygonFilled( "r_debugPolygonFilled", "1", CVAR_RENDERER | CVAR_BOOL, "draw a filled polygon" );
 
-idCVar r_materialOverride( "r_materialOverride", "", CVAR_RENDERER, "overrides all materials", idCmdSystem::ArgCompletion_Decl<DECL_MATERIAL> );
+idCVar r_materialOverride( "r_materialOverride", "", CVAR_RENDERER, "overrides all materials", idCmdSystem::ArgCompletion_Decl<idMaterial> );
 
 
 idCVar r_screenshotFormat("r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "Screenshot format. 0 = TGA (default), 1 = BMP, 2 = PNG, 3 = JPG");
@@ -634,11 +634,11 @@ void R_ReportSurfaceAreas_f( const idCmdArgs &args ) {
 	int		i, count;
 	idMaterial	**list;
 
-	count = declManager->GetNumDecls( DECL_MATERIAL );
+	count = declManager->GetNumDecls( idMaterial::DeclType() );
 	list = (idMaterial **)_alloca( count * sizeof( *list ) );
 
 	for ( i = 0 ; i < count ; i++ ) {
-		list[i] = (idMaterial *)declManager->DeclByIndex( DECL_MATERIAL, i, false );
+		list[i] = (idMaterial *)declManager->DeclByIndex( idMaterial::DeclType(), i, false );
 	}
 
 	qsort( list, count, sizeof( list[0] ), R_QsortSurfaceAreas );

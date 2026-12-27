@@ -82,6 +82,8 @@ const int		SOUND_MAX_CLASSES		= 4;
 // details here, but that doesn't fit easily with the decl manager at the moment.
 class idSoundShader : public idDecl {
 public:
+	DECL_PROTOTYPE( "sound", "sound" )
+
 							idSoundShader( void );
 	virtual					~idSoundShader( void );
 

@@ -110,6 +110,8 @@ static const damageValue_t damageValues[] = {
 
 static const int NUM_DAMAGE_VALUES = sizeof( damageValues ) / sizeof( damageValues[ 0 ] );
 
+DECL_DECLARATION( idDeclDamage );
+
 /*
 ================
 idDeclDamage::idDeclDamage
@@ -273,7 +275,7 @@ void idDeclDamage::CacheMedia( void ) const {
 			declManager->FindSound( surface.sound );
 		}
 		if ( surface.particle.Length() ) {
-			declManager->FindType( DECL_PARTICLE, surface.particle );
+			declManager->FindType( idDeclParticle::DeclType(), surface.particle );
 		}
 		for( j = 0; j < surface.wounds.Num(); j++ ) {
 			declManager->FindMaterial( surface.wounds[ j ] );

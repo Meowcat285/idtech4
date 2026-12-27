@@ -332,6 +332,7 @@ private:
 	int						threadCount;
 	idList<scriptSignal_t>	signals;
 	unsigned int			nextFileCheck;		// real time
+	int						numNativeDeclTypes;	// scripts registered the types after these
 
 	void					FindFiles( idList<scriptFile_t> &list ) const;
 	bool					FilesChanged( void ) const;
