@@ -130,6 +130,10 @@ public:
 							// these return false if the user has to do something first
 	bool					Save( idDeclEditor *editor );
 	bool					SaveAll();
+							// saves everything after asking, because files are about to change
+	bool					SaveBeforeChanges();
+							// for a decl that was renamed or deleted
+	void					Forget( const asset_t &asset );
 	bool					Close( idDeclEditor *editor );
 							// asks about everything that isn't saved
 	bool					CanClose();

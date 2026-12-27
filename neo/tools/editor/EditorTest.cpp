@@ -35,11 +35,13 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QPushButton>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeWidget>
 
 #include <cstdio>
 
+#include "tools/editor/AssetDialogs.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
@@ -472,6 +474,92 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 
 /*
 ================
+TestReferences
+================
+*/
+static void TestReferences( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QDir	project( content + "/.." );
+	QString		newName;
+	int			places = -1;
+	int			unchecked = -1;
+
+	window.references.trash = []( const QString &path ) { return QFile::remove( path ); };
+	window.runDialog = [&]( idAssetDialog &dialog ) {
+		places = dialog.list->topLevelItemCount();
+		if ( dialog.name ) {
+			dialog.name->setText( newName );
+			if ( unchecked >= 0 ) {
+				dialog.list->topLevelItem( unchecked )->setCheckState( 0, Qt::Unchecked );
+			}
+		}
+		dialog.show();
+		Wait( 100 );
+		dialog.grab().save( pictures.filePath( dialog.name ? "rename.png" : "delete.png" ) );
+		if ( !dialog.okButton->isEnabled() ) {
+			return (int)QDialog::Rejected;
+		}
+		dialog.okButton->click();
+		return dialog.result();
+	};
+	const auto find = [&window]( const QString &type, const QString &name ) {
+		const asset_t *asset = FindAsset( window.assets, type, name );
+		Check( qPrintable( QString( "there is a %1 %2" ).arg( type, name ) ), asset != NULL );
+		return asset ? *asset : asset_t();
+	};
+
+	// the name is in a comment, a longer name, code, a header, and three times where it counts
+	WriteFile( content + "/decls/sword.decl", "WeaponDef sword {\n}\n" );
+	WriteFile( content + "/decls/users.decl", "// sword\nWeaponDef users {\n\tother\t\"sword\" // sword\n\tmore\tsword2\n}\n\nWeaponDef last {\n\tother\tSWORD\n}\n" );
+	WriteFile( content + "/script/Sword.as", "int sword = 1;\nvoid UseSword() {\n\tFindDecl( \"WeaponDef\", \"sword\" );\n}\n" );
+	window.Refresh();
+	Check( "places with the name", window.references.Find( find( "WeaponDef", "sword" ) ).size() == 3 );
+
+	newName = "pistol";
+	window.RenameAsset( find( "WeaponDef", "sword" ) );
+	Check( "a name that exists isn't possible", FindAsset( window.assets, "WeaponDef", "sword" ) != NULL );
+	newName = "blades/katana";
+	window.decls->Open( find( "WeaponDef", "sword" ) );
+	window.RenameAsset( find( "WeaponDef", "sword" ) );
+	Check( "rename a decl and its file", places == 3 && ReadFile( content + "/decls/blades/katana.decl" ) == "WeaponDef blades/katana {\n}\n" && !QFile::exists( content + "/decls/sword.decl" ) );
+	Check( "the places are renamed", ReadFile( content + "/decls/users.decl" ) == "// sword\nWeaponDef users {\n\tother\t\"blades/katana\" // sword\n\tmore\tsword2\n}\n\nWeaponDef last {\n\tother\tblades/katana\n}\n"
+			&& ReadFile( content + "/script/Sword.as" ).contains( "int sword = 1;" ) && ReadFile( content + "/script/Sword.as" ).contains( "\"blades/katana\"" ) );
+	Check( "the engine and the browser have the new name", !FindAsset( window.assets, "WeaponDef", "sword" ) && window.browser->Selected() && window.browser->Selected()->name == "blades/katana" );
+	newName = "axe";
+	unchecked = 0;
+	window.RenameAsset( find( "WeaponDef", "blades/katana" ) );
+	Check( "a place that isn't checked stays", ReadFile( content + "/decls/users.decl" ).contains( "\"blades/katana\"" ) && ReadFile( content + "/decls/users.decl" ).contains( "\taxe\n" ) );
+	unchecked = -1;
+
+	// a material and its image have the same name
+	const asset_t	wall = find( "material", "textures/relay/wall" );
+	const int		faces = ReadFile( content + "/maps/relay.map" ).count( "\"textures/relay/wall\"" );
+	newName = "textures/relay/brick";
+	window.RenameAsset( wall );
+	Check( "rename a material in a map, but not its image", faces > 0 && places == faces && ReadFile( content + "/maps/relay.map" ).count( "\"textures/relay/brick\"" ) == faces
+			&& QByteArray( editorEngine->GetDeclText( "material", "textures/relay/brick" ) ).contains( "textures/relay/wall.tga" ) );
+	newName = "textures/relay/stone";
+	window.RenameAsset( find( "Image", "wall.tga" ) );
+	Check( "rename an image in its material", QFile::exists( content + "/textures/relay/stone.tga" ) && QByteArray( editorEngine->GetDeclText( "material", "textures/relay/brick" ) ).contains( "textures/relay/stone.tga" ) );
+	newName = "sound/stone";
+	window.RenameAsset( find( "Image", "stone.tga" ) );
+	Check( "an image stays in textures", QFile::exists( content + "/textures/relay/stone.tga" ) );
+
+	newName = "maps/station";
+	window.RenameAsset( find( "Map", "relay.map" ) );
+	Check( "rename a map with its compiled files", QFile::exists( content + "/maps/station.map" ) && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
+	Check( "the project starts with the renamed map", ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"startMap\"\t\t\"station\"" )
+			&& ReadFile( project.filePath( "Relay.idproject" ) ).contains( "\"Relay\"" ) );
+
+	Check( "a word in a sentence stays", ReadFile( content + "/guis/hud.gui" ).contains( "\"Relay online\"" ) );
+
+	window.DeleteAsset( find( "WeaponDef", "users" ) );
+	Check( "delete one of two decls in a file", ReadFile( content + "/decls/users.decl" ).startsWith( "WeaponDef last {" ) && !FindAsset( window.assets, "WeaponDef", "users" ) && FindAsset( window.assets, "WeaponDef", "last" ) );
+	window.DeleteAsset( find( "WeaponDef", "last" ) );
+	Check( "delete the last decl with its file", !QFile::exists( content + "/decls/users.decl" ) && !FindAsset( window.assets, "WeaponDef", "last" ) );
+}
+
+/*
+================
 TestEditor
 ================
 */
@@ -488,6 +576,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	window.Refresh();
 	TestBrowser( window, pictures );
 	TestNewDecls( window, content, pictures );
+	TestReferences( window, content, pictures );
 
 	window.console->input->setText( "listCvars com_engineHz" );
 	QMetaObject::invokeMethod( window.console->input, "returnPressed" );
