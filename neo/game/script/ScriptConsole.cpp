@@ -459,12 +459,24 @@ void idScriptConsole::CVarCompletion( const idCmdArgs &args, void(*callback)( co
 ===============================================================================
 */
 
+SCRIPT_REFERENCE_TYPE( idScriptCVar, idCVar )
+SCRIPT_REFERENCE_TYPE( idScriptCommand, idCommand )
+
+SCRIPT_TYPE( idCmdArgs )
+END_SCRIPT_TYPE( idCmdArgs )
+
+SCRIPT_FUNCDEF( void, cmdFunction_t, ( const idCmdArgs &args ) )
+
+SCRIPT_ENUM( cvarFlags_t, CVAR_BOOL, CVAR_INTEGER, CVAR_FLOAT, CVAR_USERINFO, CVAR_SERVERINFO, CVAR_NETWORKSYNC,
+	CVAR_NOCHEAT, CVAR_INIT, CVAR_ROM, CVAR_ARCHIVE )
+SCRIPT_ENUM( cmdFlags_t, CMD_FL_CHEAT, CMD_FL_GAME )
+
 /*
 ================
-CVar_Declare
+idCVar
 ================
 */
-static idScriptCVar *CVar_Declare( const idStr &name, const idStr &value, int flags, const idStr &description ) {
+SCRIPT_FACTORY( idScriptCVar, ( const idStr &name, const idStr &value, int flags, const idStr &description ) ) {
 	scriptCVarDecl_t decl;
 
 	decl.value = value;
@@ -477,10 +489,10 @@ static idScriptCVar *CVar_Declare( const idStr &name, const idStr &value, int fl
 
 /*
 ================
-CVar_DeclareRange
+idCVar
 ================
 */
-static idScriptCVar *CVar_DeclareRange( const idStr &name, const idStr &value, int flags, const idStr &description, float valueMin, float valueMax ) {
+SCRIPT_FACTORY( idScriptCVar, ( const idStr &name, const idStr &value, int flags, const idStr &description, float valueMin, float valueMax ) ) {
 	scriptCVarDecl_t decl;
 
 	if ( valueMin >= valueMax ) {
@@ -496,10 +508,10 @@ static idScriptCVar *CVar_DeclareRange( const idStr &name, const idStr &value, i
 
 /*
 ================
-CVar_DeclareStrings
+idCVar
 ================
 */
-static idScriptCVar *CVar_DeclareStrings( const idStr &name, const idStr &value, int flags, const idStr &description, const CScriptArray &valueStrings ) {
+SCRIPT_FACTORY( idScriptCVar, ( const idStr &name, const idStr &value, int flags, const idStr &description, const SCRIPT_ARRAY( idStr ) &valueStrings ) ) {
 	asUINT				i;
 	scriptCVarDecl_t	decl;
 
@@ -519,15 +531,11 @@ static idScriptCVar *CVar_DeclareStrings( const idStr &name, const idStr &value,
 
 /*
 ================
-Command_Declare
+idCommand
 ================
 */
-static void Command_Declare( asIScriptGeneric *gen ) {
-	const idStr &name = *static_cast<idStr *>( gen->GetArgAddress( 0 ) );
-	asIScriptFunction *function = static_cast<asIScriptFunction *>( gen->GetArgAddress( 1 ) );
-	const idStr &description = *static_cast<idStr *>( gen->GetArgAddress( 3 ) );
-
-	gen->SetReturnAddress( gameLocal.scriptSystem.GetConsole().DeclareCommand( name, function, gen->GetArgDWord( 2 ), description ) );
+SCRIPT_FACTORY( idScriptCommand, ( const idStr &name, SCRIPT_CALLBACK( cmdFunction_t ) *function, int flags, const idStr &description ) ) {
+	return gameLocal.scriptSystem.GetConsole().DeclareCommand( name, function, flags, description );
 }
 
 /*
@@ -555,66 +563,11 @@ SCRIPT_METHOD( void, idCVar, SetFloat, ( idScriptCVar &self, float value ) ) { N
 SCRIPT_METHOD( bool, idCVar, IsModified, ( const idScriptCVar &self ) ) { return NeedCVar( self ).IsModified(); }
 SCRIPT_METHOD( void, idCVar, ClearModified, ( idScriptCVar &self ) ) { NeedCVar( self ).ClearModified(); }
 
-static idScriptCVar *FindCVar( const idStr &name ) { return gameLocal.scriptSystem.GetConsole().FindCVar( name ); }
+SCRIPT_FUNCTION( idScriptCVar *, FindCVar, ( const idStr &name ) ) { return gameLocal.scriptSystem.GetConsole().FindCVar( name ); }
 
 // the command runs later, because it could end the map that the script belongs to
 SCRIPT_FUNCTION( void, ExecuteCommand, ( const idStr &text ) ) { cmdSystem->BufferCommandText( CMD_EXEC_APPEND, text + "\n" ); }
 
-// the arguments point into the object, so they can't just be copied
-static void		CmdArgs_Copy( asIScriptGeneric *gen ) {
-	idCmdArgs *args = new( gen->GetObject() ) idCmdArgs;
-	*args = *static_cast<const idCmdArgs *>( gen->GetArgAddress( 0 ) );
-}
-SCRIPT_METHOD( idCmdArgs &, idCmdArgs, opAssign, ( idCmdArgs &self, const idCmdArgs &args ) ) { self = args; return self; }
 SCRIPT_METHOD( int, idCmdArgs, Argc, ( const idCmdArgs &self ) ) { return self.Argc(); }
 SCRIPT_METHOD( idStr, idCmdArgs, Argv, ( const idCmdArgs &self, int arg ) ) { return self.Argv( arg ); }
 SCRIPT_METHOD( idStr, idCmdArgs, Args, ( const idCmdArgs &self, int start DEFAULT( 1 ), int end DEFAULT( -1 ) ) ) { return self.Args( idMath::ClampInt( 0, self.Argc(), start ), end ); }
-
-#define FACTORY( type, decl, function )	Script_CheckResult( engine->RegisterObjectBehaviour( type, asBEHAVE_FACTORY, decl, function, asCALL_GENERIC ), decl )
-#define FLAG( type, name )				Script_CheckResult( engine->RegisterEnumValue( type, #name, name ), #name )
-
-/*
-================
-Script_RegisterConsoleTypes
-================
-*/
-void Script_RegisterConsoleTypes( asIScriptEngine *engine ) {
-	Script_CheckResult( engine->RegisterObjectType( "idCVar", 0, asOBJ_REF | asOBJ_NOCOUNT ), "idCVar" );
-	Script_CheckResult( engine->RegisterObjectType( "idCommand", 0, asOBJ_REF | asOBJ_NOCOUNT ), "idCommand" );
-	Script_CheckResult( engine->RegisterObjectType( "idCmdArgs", sizeof( idCmdArgs ), asOBJ_VALUE | asGetTypeTraits<idCmdArgs>() ), "idCmdArgs" );
-
-	Script_CheckResult( engine->RegisterEnum( "cvarFlags_t" ), "cvarFlags_t" );
-	FLAG( "cvarFlags_t", CVAR_BOOL );
-	FLAG( "cvarFlags_t", CVAR_INTEGER );
-	FLAG( "cvarFlags_t", CVAR_FLOAT );
-	FLAG( "cvarFlags_t", CVAR_USERINFO );
-	FLAG( "cvarFlags_t", CVAR_SERVERINFO );
-	FLAG( "cvarFlags_t", CVAR_NETWORKSYNC );
-	FLAG( "cvarFlags_t", CVAR_NOCHEAT );
-	FLAG( "cvarFlags_t", CVAR_INIT );
-	FLAG( "cvarFlags_t", CVAR_ROM );
-	FLAG( "cvarFlags_t", CVAR_ARCHIVE );
-
-	Script_CheckResult( engine->RegisterEnum( "cmdFlags_t" ), "cmdFlags_t" );
-	FLAG( "cmdFlags_t", CMD_FL_CHEAT );
-	FLAG( "cmdFlags_t", CMD_FL_GAME );
-}
-
-/*
-================
-Script_RegisterConsoleApi
-================
-*/
-void Script_RegisterConsoleApi( asIScriptEngine *engine ) {
-	Script_CheckResult( engine->RegisterObjectBehaviour( "idCmdArgs", asBEHAVE_CONSTRUCT, "void f()", SCRIPT_CONSTRUCTOR( idCmdArgs ), asCALL_GENERIC ), "idCmdArgs" );
-	Script_CheckResult( engine->RegisterObjectBehaviour( "idCmdArgs", asBEHAVE_CONSTRUCT, "void f( const idCmdArgs &in )", asFUNCTION( CmdArgs_Copy ), asCALL_GENERIC ), "idCmdArgs" );
-	Script_CheckResult( engine->RegisterObjectBehaviour( "idCmdArgs", asBEHAVE_DESTRUCT, "void f()", SCRIPT_DESTRUCTOR( idCmdArgs ), asCALL_GENERIC ), "idCmdArgs" );
-
-	FACTORY( "idCVar", "idCVar @f( const idStr &in name, const idStr &in value, int flags, const idStr &in description )", SCRIPT_WRAP( CVar_Declare ) );
-	FACTORY( "idCVar", "idCVar @f( const idStr &in name, const idStr &in value, int flags, const idStr &in description, float valueMin, float valueMax )", SCRIPT_WRAP( CVar_DeclareRange ) );
-	FACTORY( "idCVar", "idCVar @f( const idStr &in name, const idStr &in value, int flags, const idStr &in description, const array<idStr> &in valueStrings )", SCRIPT_WRAP( CVar_DeclareStrings ) );
-	Script_CheckResult( engine->RegisterGlobalFunction( "idCVar @FindCVar( const idStr &in name )", SCRIPT_WRAP( FindCVar ), asCALL_GENERIC ), "FindCVar" );
-
-	Script_CheckResult( engine->RegisterFuncdef( "void cmdFunction_t( const idCmdArgs &in args )" ), "cmdFunction_t" );
-	FACTORY( "idCommand", "idCommand @f( const idStr &in name, cmdFunction_t @+function, int flags, const idStr &in description )", asFUNCTION( Command_Declare ) );
-}
