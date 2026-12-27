@@ -102,7 +102,7 @@ static bool InitRenderBackend() {
 #if defined( __APPLE__ )
 	metalView = SDL_Metal_CreateView( window );
 	renderWindow.handle = SDL_Metal_GetLayer( metalView );
-	// macOS has no Vulkan driver, so the app has one. If it isn't there, the system is searched
+	// macOS has no Vulkan driver, so the app has one. If it isn't there, this uses Homebrew's or searches the system
 	const char *basePath = SDL_GetBasePath();
 	static idStr library, driver;
 	library = va( "%s../Frameworks/libvulkan.1.dylib", basePath ? basePath : "" );
@@ -110,6 +110,9 @@ static bool InitRenderBackend() {
 	if ( SDL_GetPathInfo( library, NULL ) && SDL_GetPathInfo( driver, NULL ) ) {
 		renderWindow.vulkanLibrary = library;
 		SDL_setenv_unsafe( "VK_DRIVER_FILES", driver, 1 );
+	} else if ( SDL_GetPathInfo( "/opt/homebrew/lib/libvulkan.1.dylib", NULL ) ) {
+		// it finds Homebrew's drivers by itself
+		renderWindow.vulkanLibrary = "/opt/homebrew/lib/libvulkan.1.dylib";
 	}
 #elif defined( _WIN32 )
 	renderWindow.handle = SDL_GetPointerProperty( SDL_GetWindowProperties( window ), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL );
