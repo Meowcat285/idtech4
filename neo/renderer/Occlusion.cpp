@@ -163,6 +163,7 @@ idOcclusionBuffer::idOcclusionBuffer( void ) {
 	height = 0;
 	numClipPlanes = 0;
 	numDrawnTriangles = 0;
+	farthest = 0.0f;
 	visibleClusters.SetGranularity( 256 );
 }
 
@@ -177,6 +178,7 @@ void idOcclusionBuffer::Begin( const viewDef_t *viewDef ) {
 
 	active = false;
 	numDrawnTriangles = 0;
+	farthest = 0.0f;
 	visibleClusters.SetNum( 0, false );
 
 	if ( viewWidth <= 0 || viewHeight <= 0 ) {
@@ -291,6 +293,26 @@ void idOcclusionBuffer::UpdateTile( int tileX, int tileY ) const {
 
 /*
 ===============
+idOcclusionBuffer::UpdateFarthest
+
+Whatever is farther away than all of the buffer is hidden, wherever it is
+===============
+*/
+void idOcclusionBuffer::UpdateFarthest( void ) {
+	farthest = idMath::INFINITY;
+	for ( int y = 0; y < height / TILE_SIZE; y++ ) {
+		for ( int x = 0; x < width / TILE_SIZE; x++ ) {
+			const int tile = y * ( MAX_WIDTH / TILE_SIZE ) + x;
+			if ( tileChanged[tile] ) {
+				UpdateTile( x, y );
+			}
+			farthest = Min( farthest, tileDepth[tile] );
+		}
+	}
+}
+
+/*
+===============
 idOcclusionBuffer::IsAreaHidden
 ===============
 */
@@ -351,18 +373,34 @@ bool idOcclusionBuffer::IsHidden( const idVec3 *points, int numPoints ) const {
 
 /*
 ===============
-BoundsToPoints
+idOcclusionBuffer::LocalToClip
 ===============
 */
-static void BoundsToPoints( const idBounds &bounds, const float modelMatrix[16], idVec3 points[8] ) {
-	for ( int i = 0; i < 8; i++ ) {
-		const idVec3 local( bounds[i & 1][0], bounds[( i >> 1 ) & 1][1], bounds[( i >> 2 ) & 1][2] );
-		if ( modelMatrix ) {
-			R_LocalPointToGlobal( modelMatrix, local, points[i] );
-		} else {
-			points[i] = local;
+void idOcclusionBuffer::LocalToClip( const float modelMatrix[16], float localToClip[3][4] ) const {
+	for ( int i = 0; i < 3; i++ ) {
+		const float *row = worldToClip[i];
+		for ( int j = 0; j < 4; j++ ) {
+			localToClip[i][j] = row[0] * modelMatrix[j * 4 + 0] + row[1] * modelMatrix[j * 4 + 1] + row[2] * modelMatrix[j * 4 + 2];
 		}
+		localToClip[i][3] += row[3];
 	}
+}
+
+/*
+===============
+idOcclusionBuffer::NearestInBounds
+
+Returns 1 / distance of the nearest corner
+===============
+*/
+float idOcclusionBuffer::NearestInBounds( const idBounds &bounds, const float localToClip[3][4] ) const {
+	const float *row = localToClip[2];
+	float w = row[3];
+
+	for ( int i = 0; i < 3; i++ ) {
+		w += Min( row[i] * bounds[0][i], row[i] * bounds[1][i] );
+	}
+	return 1.0f / Max( w, zNear );
 }
 
 /*
@@ -371,13 +409,44 @@ idOcclusionBuffer::IsHidden
 ===============
 */
 bool idOcclusionBuffer::IsHidden( const idBounds &bounds, const float modelMatrix[16] ) const {
-	idVec3 points[8];
+	float localToClip[3][4];
 
 	if ( !active || numDrawnTriangles == 0 ) {
 		return false;
 	}
-	BoundsToPoints( bounds, modelMatrix, points );
-	return IsHidden( points, 8 );
+	LocalToClip( modelMatrix, localToClip );
+	return IsHidden( bounds, localToClip );
+}
+
+/*
+===============
+idOcclusionBuffer::IsHidden
+===============
+*/
+bool idOcclusionBuffer::IsHidden( const idBounds &bounds, const float localToClip[3][4] ) const {
+	const float nearest = NearestInBounds( bounds, localToClip );
+	float mins[2] = { idMath::INFINITY, idMath::INFINITY };
+	float maxs[2] = { -idMath::INFINITY, -idMath::INFINITY };
+
+	if ( nearest >= 1.0f / zNear ) {
+		return false;		// too near or partly behind the view
+	}
+	if ( farthest > nearest * OCCLUSION_EPSILON ) {
+		return true;
+	}
+	for ( int i = 0; i < 8; i++ ) {
+		const float x = bounds[i & 1][0];
+		const float y = bounds[( i >> 1 ) & 1][1];
+		const float z = bounds[( i >> 2 ) & 1][2];
+		const float inverse = 1.0f / ( localToClip[2][0] * x + localToClip[2][1] * y + localToClip[2][2] * z + localToClip[2][3] );
+
+		for ( int j = 0; j < 2; j++ ) {
+			const float v = ( localToClip[j][0] * x + localToClip[j][1] * y + localToClip[j][2] * z + localToClip[j][3] ) * inverse;
+			mins[j] = Min( mins[j], v );
+			maxs[j] = Max( maxs[j], v );
+		}
+	}
+	return IsAreaHidden( mins, maxs, nearest );
 }
 
 /*
@@ -386,27 +455,26 @@ idOcclusionBuffer::AddOccluder
 ===============
 */
 void idOcclusionBuffer::AddOccluder( const idOccluderMesh *mesh, const float modelMatrix[16] ) {
+	float localToClip[3][4];
+
 	if ( !active ) {
 		return;
 	}
+	LocalToClip( modelMatrix, localToClip );
+
 	for ( int i = 0; i < mesh->clusters.Num(); i++ ) {
 		const occluderCluster_t &cluster = mesh->clusters[i];
-		float mins[2], maxs[2], nearest;
-		idVec3 points[8];
 
-		if ( R_CullLocalBox( cluster.bounds, modelMatrix, 5, frustum ) ) {
+		// the caller has checked the whole model already
+		if ( mesh->clusters.Num() > 1 && R_CullLocalBox( cluster.bounds, modelMatrix, 5, frustum ) ) {
 			continue;
-		}
-		BoundsToPoints( cluster.bounds, modelMatrix, points );
-		if ( !Project( points, 8, mins, maxs, nearest ) ) {
-			nearest = 1.0f / zNear;
 		}
 
 		visibleCluster_t &visible = visibleClusters.Alloc();
 		visible.mesh = mesh;
 		visible.modelMatrix = modelMatrix;
 		visible.cluster = &cluster;
-		visible.nearest = nearest;
+		visible.nearest = NearestInBounds( cluster.bounds, localToClip );
 	}
 }
 
@@ -433,6 +501,12 @@ void idOcclusionBuffer::DrawOccluders( int maxTriangles ) {
 		const visibleCluster_t &visible = visibleClusters[i];
 		idVec3 localOrigin;
 
+		if ( ( i & 31 ) == 31 ) {
+			UpdateFarthest();
+			if ( farthest > visible.nearest * OCCLUSION_EPSILON ) {
+				break;		// the rest is even farther away
+			}
+		}
 		if ( IsHidden( visible.cluster->bounds, visible.modelMatrix ) ) {
 			continue;
 		}
@@ -451,6 +525,7 @@ void idOcclusionBuffer::DrawOccluders( int maxTriangles ) {
 			DrawTriangle( verts );
 		}
 	}
+	UpdateFarthest();
 }
 
 /*
