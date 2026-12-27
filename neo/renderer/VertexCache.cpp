@@ -268,6 +268,7 @@ void idVertexCache::Alloc( void *data, int size, vertCache_t **buffer, bool inde
 	block->size = size;
 	block->offset = 0;
 	block->tag = TAG_USED;
+	block->uploadGeneration = 0;
 
 	// save data for debugging
 	staticAllocThisFrame += block->size;

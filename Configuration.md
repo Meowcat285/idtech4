@@ -174,8 +174,8 @@ Configs and the `bind` command use these names:
 - `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
   `"allow_nospecular" "1"` in their worldspawn (default).
 - `r_graphicsApi`: `opengl` (default), `vulkan`, or `d3d12` for DirectX 12 on Windows. The last two are the new renderer,
-  which is in development. It only draws the console, menus and HUD so far, and the 3D view stays black. It needs a
-  `vid_restart`. If it can't start, the engine prints why and uses OpenGL.
+  which is in development. It doesn't draw shadows, fog, soft particles or debug lines yet. It needs a `vid_restart`. If
+  it can't start, the engine prints why and uses OpenGL.
 - `r_graphicsValidation`: `1` checks how the new renderer uses Vulkan or DirectX 12 and prints mistakes. That needs the
   Vulkan SDK, or the "Graphics Tools" of Windows.
 - `r_glDebugContext`: `1` prints warnings and errors of the graphics driver. It needs a `vid_restart`, or has to be set
