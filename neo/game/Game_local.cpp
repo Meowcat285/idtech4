@@ -3500,15 +3500,15 @@ void idGameLocal::KillBox( idEntity *ent, bool catch_teleport ) {
 idGameLocal::RequirementMet
 ================
 */
-bool idGameLocal::RequirementMet( idEntity *activator, const idStr &requires, int removeItem ) {
-	if ( requires.Length() ) {
+bool idGameLocal::RequirementMet( idEntity *activator, const idStr &requiredItem, int removeItem ) {
+	if ( requiredItem.Length() ) {
 		if ( activator->IsType( idPlayer::Type ) ) {
 			idPlayer *player = static_cast<idPlayer *>(activator);
-			if ( player->GetItemCount( requires ) <= 0 ) {
+			if ( player->GetItemCount( requiredItem ) <= 0 ) {
 				return false;
 			}
 			if ( removeItem ) {
-				player->RemoveItem( requires, 1 );
+				player->RemoveItem( requiredItem, 1 );
 			}
 		}
 	}

@@ -35,8 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 	Boundary between the engine and the Qt host of the viewport prototype.
 
 	Neither side includes the other's headers: idlib redefines common names
-	(strcmp, Min, Max, ...) that Qt also uses, and the engine is built as C++11
-	while Qt 6 needs C++17. So only plain types are allowed in here.
+	(strcmp, Min, Max, ...) that Qt also uses. So only plain types are allowed in here.
 
 ===============================================================================
 */

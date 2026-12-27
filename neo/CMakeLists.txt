@@ -65,7 +65,7 @@ option(GAME			"Build the game framework library" ON)
 option(DEDICATED	"Build the dedicated server" OFF)
 option(EDITOR		"Build the editor and the project launcher (requires Qt 6). The game never uses Qt" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
-option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
+option(IMGUI		"Build with Dear ImGui integration" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
 
 
@@ -186,7 +186,10 @@ else()
 	add_definitions(-DIMGUI_DISABLE)
 endif()
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# nothing uses modules, and CMake would run another program for every C++20 file to look for them
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 if(TRACY)
 	add_definitions(-DTRACY_ENABLE=1)
@@ -352,13 +355,6 @@ if(D3_COMPILER_IS_GCC_OR_CLANG)
 	CHECK_CXX_COMPILER_FLAG("-Wno-class-memaccess" cxx_has_Wno-class-memaccess)
 	if(cxx_has_Wno-class-memaccess)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-class-memaccess")
-	endif()
-
-	# ignore warnings about variables named "requires" for now (in C++20 it's a keyword,
-	#  but currently we barely use C++11 features)
-	CHECK_CXX_COMPILER_FLAG("-Wno-c++20-compat" cxx_has_Wno-cpp20-compat)
-	if(cxx_has_Wno-cpp20-compat)
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c++20-compat")
 	endif()
 
 	if(APPLE)
@@ -936,13 +932,11 @@ endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
-# Everything that includes Jolt's headers is in a library of its own, because they need C++17
-# and the rest of the engine is C++11
+# Everything that includes Jolt's headers is in a library of its own, because Jolt uses infinity and
+# the rest of the engine is built without it
 add_library(physics STATIC ${src_physics})
-set_target_properties(physics PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_link_libraries(physics idlib Jolt)
 if(D3_COMPILER_IS_GCC_OR_CLANG)
-	# Jolt uses infinity
 	target_compile_options(physics PRIVATE -fno-finite-math-only)
 endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_physics})
