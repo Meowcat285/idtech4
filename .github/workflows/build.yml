@@ -1,7 +1,8 @@
 name: Build
 
-# Builds and packages every platform. For pull requests, this also runs the tests in
-# editor.yml and rendertest.yml if something that they cover has changed. Pushing a tag like v1.2.3 also publishes
+# Builds and packages every platform. For pull requests and master, this also runs the tests in
+# editor.yml and rendertest.yml if something that they cover has changed. On master that also saves the
+# compiler caches that the tests of pull requests start from. Pushing a tag like v1.2.3 also publishes
 # the packages as a GitHub release, v1.2.3-beta1 publishes a prerelease.
 on:
   push:
@@ -36,7 +37,7 @@ env:
 jobs:
   changes:
     name: Find out what changed
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     outputs:
       editor: ${{ steps.changes.outputs.editor }}
@@ -44,9 +45,9 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
-        # GitHub's merge of the pull request, and the commit it is merged into
+        # the merge of the pull request, and the commit it is merged into
         fetch-depth: 2
-    - name: Compare with the target branch
+    - name: Compare with the commit before the merge
       id: changes
       run: |
         # prints true if one of the paths has changed
