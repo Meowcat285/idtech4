@@ -65,8 +65,8 @@ static struct debugDraw_t {
 
 	vertexArray_t				vertexes;
 	vertexArray_t				texCoords;
-	idVec4						color;
-	idVec2						texCoord;
+	idVec4						color = idVec4( 1.0f, 1.0f, 1.0f, 1.0f );
+	idVec2						texCoord = idVec2( 0.0f, 0.0f );
 	int							rasterPos[2] = {};	// in pixels, from the bottom left corner
 
 	GLenum						primitive = 0;		// of the current glBegin
@@ -95,8 +95,6 @@ static void RB_ResetDebugDrawing( const float *modelView, const float *projectio
 	memcpy( dd.modelView[0].data(), modelView, sizeof( matrix_t ) );
 	memcpy( dd.projection[0].data(), projection, sizeof( matrix_t ) );
 	dd.depthRange[1] = 1.0f;
-	dd.color.Set( 1.0f, 1.0f, 1.0f, 1.0f );
-	dd.texCoord.Zero();
 	dd.scissorTest = r_useScissor.GetBool();
 	dd.scissor = nvrhi::Rect( rb->picture->getDesc().width, rb->picture->getDesc().height );
 	dd.viewport = nvrhi::Viewport( (float)rb->picture->getDesc().width, (float)rb->picture->getDesc().height );

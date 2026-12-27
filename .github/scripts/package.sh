@@ -96,6 +96,16 @@ case "$os" in
 			echo "the package needs the Homebrew libraries above" >&2
 			exit 1
 		fi
+		# a newer Xcode or Homebrew library must not raise this by accident
+		oldest="$(sed -n 's/^set(CMAKE_OSX_DEPLOYMENT_TARGET \([0-9.]*\) .*/\1/p' neo/CMakeLists.txt)"
+		for file in "$app/Contents/MacOS/dhewm3" "$pkg/mapcompiler"; do
+			needs="$(otool -l "$file" | sed -n 's/^ *minos //p')"
+			echo "$(basename "$file") needs macOS $needs"
+			if [ "$needs" != "$oldest" ]; then
+				echo "it should run on macOS $oldest" >&2
+				exit 1
+			fi
+		done
 		ditto -c -k --keepParent "$pkg" "$packages/$name.zip"
 		;;
 	windows)
