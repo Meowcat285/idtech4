@@ -629,6 +629,30 @@ bool idAssetBrowser::ShowAsset( const QString &key ) {
 
 /*
 ================
+idAssetBrowser::ShowType
+================
+*/
+void idAssetBrowser::ShowType( const QString &type, const QString &key ) {
+	assetRoot_t	root = NUM_ASSETROOTS;
+
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( assets[ i ].type == type && ( assets[ i ].Key() == key || ( root != ROOT_PROJECT && key.isEmpty() ) ) ) {
+			root = assets[ i ].root;
+		}
+	}
+	if ( root == NUM_ASSETROOTS ) {
+		return;
+	}
+	{
+		const QSignalBlocker blocker( typeBox );
+		typeBox->setCurrentIndex( qMax( 0, typeBox->findData( type ) ) );
+	}
+	OpenFolder( root, QString() );
+	Update( key );
+}
+
+/*
+================
 idAssetBrowser::Selected
 ================
 */

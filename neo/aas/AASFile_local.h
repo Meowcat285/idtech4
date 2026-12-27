@@ -78,6 +78,9 @@ public:
 	void						DeleteClusters( void );
 
 private:
+	unsigned int				buildChecksum;		// of everything that the file is made from
+
+private:
 	bool						ParseIndex( idLexer &src, idList<aasIndex_t> &indexes );
 	bool						ParsePlanes( idLexer &src );
 	bool						ParseVertices( idLexer &src );

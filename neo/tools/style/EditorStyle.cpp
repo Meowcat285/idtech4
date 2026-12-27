@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include <QtCore/QtMath>
+#include <QtGui/QMouseEvent>
 #include <QtGui/QIconEngine>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
@@ -299,6 +300,40 @@ void idEditorIconEngine::AddLines( QPainterPath &path ) const {
 			path.addRect( 9.5, 2.5, 4, 4 );
 			path.addRect( 2.5, 9.5, 4, 4 );
 			path.addRect( 9.5, 9.5, 4, 4 );
+			break;
+		case ICON_SAVE_ALL:
+			line( { { 5.5, 2.5 }, { 12.5, 2.5 }, { 13.5, 3.5 }, { 13.5, 10.5 }, { 5.5, 10.5 }, { 5.5, 2.5 } } );
+			line( { { 7.5, 2.5 }, { 7.5, 5 }, { 11.5, 5 }, { 11.5, 2.5 } } );
+			line( { { 2.5, 5.5 }, { 2.5, 13.5 }, { 10.5, 13.5 } } );
+			break;
+		case ICON_BROWSER:
+			// a window with a tree and an asset
+			path.addRect( 2, 2.5, 12, 11 );
+			line( { { 6, 2.5 }, { 6, 13.5 } } );
+			path.addRect( 8.5, 5.5, 3, 3 );
+			line( { { 8.5, 11 }, { 11.5, 11 } } );
+			break;
+		case ICON_LOCKED:
+		case ICON_UNLOCKED:
+			path.addRect( 3.5, 7.5, 9, 6 );
+			path.moveTo( 5.5, 7.5 );
+			path.lineTo( 5.5, 5 );
+			path.arcTo( QRectF( 5.5, 2.5, 5, 5 ), 180, icon == ICON_LOCKED ? -180 : -140 );
+			if ( icon == ICON_LOCKED ) {
+				path.lineTo( 10.5, 7.5 );
+			}
+			break;
+		case ICON_MENU:
+			for ( int y = 4; y <= 12; y += 4 ) {
+				line( { { 2.5, (qreal)y }, { 13.5, (qreal)y } } );
+			}
+			break;
+		case ICON_FAVORITE:
+			path.moveTo( 8, 13.5 );
+			path.cubicTo( 1, 8.5, 1.5, 3, 5, 3 );
+			path.cubicTo( 6.7, 3, 7.6, 4, 8, 5 );
+			path.cubicTo( 8.4, 4, 9.3, 3, 11, 3 );
+			path.cubicTo( 14.5, 3, 15, 8.5, 8, 13.5 );
 			break;
 		default:
 			break;
@@ -939,7 +974,7 @@ QIcon idEditorStyle::standardIcon( StandardPixmap standardIcon, const QStyleOpti
 idPropertyLabel::idPropertyLabel
 ================
 */
-idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ) {
+idPropertyLabel::idPropertyLabel( const QString &text, QWidget *parent ) : QLabel( text, parent ), dotted( true ), favorite( false ), arrow( false ), expanded( true ) {
 	setTextFormat( Qt::PlainText );
 }
 
@@ -959,12 +994,73 @@ void idPropertyLabel::SetModified( bool modified ) {
 
 /*
 ================
+idPropertyLabel::SetIndent
+================
+*/
+void idPropertyLabel::SetIndent( int indent ) {
+	if ( layoutDirection() == Qt::RightToLeft ) {
+		setContentsMargins( 0, 0, indent, 0 );
+	} else {
+		setContentsMargins( indent, 0, 0, 0 );
+	}
+}
+
+/*
+================
+idPropertyLabel::SetDotted
+================
+*/
+void idPropertyLabel::SetDotted( bool newDotted ) {
+	dotted = newDotted;
+	update();
+}
+
+/*
+================
+idPropertyLabel::SetFavorite
+================
+*/
+void idPropertyLabel::SetFavorite( bool newFavorite ) {
+	favorite = newFavorite;
+	update();
+}
+
+/*
+================
+idPropertyLabel::SetArrow
+================
+*/
+void idPropertyLabel::SetArrow( bool visible, bool newExpanded ) {
+	arrow = visible;
+	expanded = newExpanded;
+	setCursor( visible ? Qt::PointingHandCursor : Qt::ArrowCursor );
+	update();
+}
+
+/*
+================
+idPropertyLabel::mousePressEvent
+================
+*/
+void idPropertyLabel::mousePressEvent( QMouseEvent *event ) {
+	if ( event->button() == Qt::LeftButton && onClick ) {
+		// this can delete the label
+		const std::function<void()> click = onClick;
+		event->accept();
+		click();
+		return;
+	}
+	QLabel::mousePressEvent( event );
+}
+
+/*
+================
 idPropertyLabel::sizeHint
 ================
 */
 QSize idPropertyLabel::sizeHint() const {
 	// room for a few dots after the longest name
-	return QLabel::sizeHint() + QSize( 24, 0 );
+	return QLabel::sizeHint() + QSize( dotted ? 24 : 0, 0 );
 }
 
 /*
@@ -975,12 +1071,35 @@ idPropertyLabel::paintEvent
 void idPropertyLabel::paintEvent( QPaintEvent *event ) {
 	QLabel::paintEvent( event );
 
-	const int	textWidth = fontMetrics().horizontalAdvance( text() ) + 4;
-	const int	y = ( height() + fontMetrics().ascent() ) / 2;
 	const bool	rightToLeft = layoutDirection() == Qt::RightToLeft;
+	const int	indent = rightToLeft ? contentsMargins().right() : contentsMargins().left();
+	const int	textWidth = indent + fontMetrics().horizontalAdvance( text() ) + 4;
+	const int	y = ( height() + fontMetrics().ascent() ) / 2;
 	QPainter	painter( this );
 	QColor		color = idEditorStyle::Color( COLOR_TEXT_FAINT );
 
+	if ( arrow ) {
+		QPolygonF		triangle;
+		const QPointF	center( rightToLeft ? width() - indent + 8 : indent - 8, height() * 0.5 );
+		const qreal		side = rightToLeft ? -1.0 : 1.0;
+		if ( expanded ) {
+			triangle << center + QPointF( -4, -2 ) << center + QPointF( 4, -2 ) << center + QPointF( 0, 2.5 );
+		} else {
+			triangle << center + QPointF( -2 * side, -4 ) << center + QPointF( 2.5 * side, 0 ) << center + QPointF( -2 * side, 4 );
+		}
+		painter.setRenderHint( QPainter::Antialiasing );
+		painter.setPen( Qt::NoPen );
+		painter.setBrush( palette().color( QPalette::WindowText ) );
+		painter.drawPolygon( triangle );
+		painter.setRenderHint( QPainter::Antialiasing, false );
+	}
+	if ( favorite ) {
+		const int size = 13;
+		idEditorStyle::Icon( ICON_FAVORITE ).paint( &painter, rightToLeft ? width() - size - 1 : 1, ( height() - size ) / 2, size, size );
+	}
+	if ( !dotted ) {
+		return;
+	}
 	color.setAlphaF( 0.75f );
 	for ( int x = ( textWidth + 3 ) & ~3; x < width(); x += 4 ) {
 		painter.fillRect( rightToLeft ? width() - 1 - x : x, y, 1, 1, color );

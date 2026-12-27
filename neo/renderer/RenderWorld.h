@@ -48,7 +48,7 @@ class idRenderModel;
 */
 
 #define PROC_FILE_EXT				"proc"
-#define	PROC_FILE_ID				"mapProcFile003"
+#define	PROC_FILE_ID				"mapProcFile004"
 
 // shader parms
 const int MAX_GLOBAL_SHADER_PARMS	= 12;

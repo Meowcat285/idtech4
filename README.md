@@ -55,7 +55,8 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender
 - [docs/Physics.md](./docs/Physics.md) describes physics and objects that can be moved
 - [docs/GUIs.md](./docs/GUIs.md) describes the GUI system
-- [samples/relay](./samples/relay) is a small sample project, [samples/physics](./samples/physics) shows and tests physics
+- [samples/relay](./samples/relay) is a small sample project, [samples/physics](./samples/physics) shows and tests physics,
+  and [samples/arena](./samples/arena) is a small multiplayer game
 - `./build.py launcher` starts the [project launcher](./neo/tools/launcher/README.md), which creates and opens projects
 
 | Folder | |
@@ -153,6 +154,9 @@ is, set `net_verbose 1` on both sides and compare the `content:` lines in the co
 Players connect to UDP port 27666, or the one in `net_port`. The search for servers uses the port 10 above it, 27676. Both
 have to be open in the server's firewall. `net_forceDrop 10` loses 10% of the packets and `net_forceLatency 50` delays them by
 50 milliseconds, to test how a game plays on a bad connection.
+
+The rules of a multiplayer game are scripts. The engine comes with [default ones](./docs/Scripting.md#default-rules) for
+scores, teams, chat and votes, and [samples/arena](./samples/arena) shows them.
 
 ## Credits
 

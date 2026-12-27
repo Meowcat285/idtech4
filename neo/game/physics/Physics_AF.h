@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/math/Lcp.h"
 
 #include "physics/Physics_Base.h"
+#include "physics/RigidBodySimulation.h"
 
 /*
 ===================================================================================
@@ -40,6 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	Employs a constraint force based dynamic simulation using a lagrangian
 	multiplier method to solve for the constraint forces.
+
+	With SetSimulated, the figure is moved by Jolt instead, see RigidBodySimulation.h.
 
 ===================================================================================
 */
@@ -98,6 +101,7 @@ class idAFConstraint {
 
 	friend class idPhysics_AF;
 	friend class idAFTree;
+	friend class idRigidBodySimulation;
 
 public:
 							idAFConstraint( void );
@@ -147,9 +151,13 @@ protected:
 		bool				isZero				: 1;	// true if 's' is zero during calculations
 	} fl;
 
+	simJoint_t				sim;						// if Jolt moves the figure
+
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+							// describes the constraint for Jolt, returns false if it doesn't hold anything
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 	void					InitSize( int size );
 };
 
@@ -177,6 +185,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 	void					InitOffset( void );
 };
 
@@ -215,6 +224,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 };
 
 // ball and socket joint friction
@@ -276,6 +286,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 };
 
 // universal joint friction
@@ -355,6 +366,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 };
 
 // hinge joint friction
@@ -383,6 +395,7 @@ public:
 	void					Setup( idAFConstraint_Hinge *cc );
 	void					SetSteerAngle( const float degrees ) { steerAngle = degrees; }
 	void					SetSteerSpeed( const float speed ) { steerSpeed = speed; }
+	float					GetSteerSpeed( float angle, float timeStep ) const;		// degrees per second
 	void					SetEpsilon( const float e ) { epsilon = e; }
 	bool					Add( idPhysics_AF *phys, float invTimeStep );
 	virtual void			Translate( const idVec3 &translation );
@@ -424,6 +437,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 };
 
 // line constraint which allows 4 degrees of freedom
@@ -495,6 +509,7 @@ protected:
 protected:
 	virtual void			Evaluate( float invTimeStep );
 	virtual void			ApplyFriction( float invTimeStep );
+	virtual bool			GetJoint( simJoint_t &joint, float timeStep ) const;
 };
 
 // constrains body1 to either be in contact with or move away from body2
@@ -549,6 +564,7 @@ public:
 	void					SetBody1Axis( const idVec3 &body1Axis );
 	void					SetEpsilon( const float e ) { epsilon = e; }
 	bool					Add( idPhysics_AF *phys, float invTimeStep );
+	void					GetLimit( physicsJoint_t &joint ) const;
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
@@ -581,6 +597,7 @@ public:
 	void					SetBody1Axis( const idVec3 &body1Axis );
 	void					SetEpsilon( const float e ) { epsilon = e; }
 	bool					Add( idPhysics_AF *phys, float invTimeStep );
+	void					GetLimit( physicsJoint_t &joint ) const;
 	virtual void			DebugDraw( void );
 	virtual void			Translate( const idVec3 &translation );
 	virtual void			Rotate( const idRotation &rotation );
@@ -662,6 +679,7 @@ class idAFBody {
 
 	friend class idPhysics_AF;
 	friend class idAFTree;
+	friend class idRigidBodySimulation;
 
 public:
 							idAFBody( void );
@@ -705,6 +723,7 @@ public:
 
 	void					AddForce( const idVec3 &point, const idVec3 &force );
 	void					InverseWorldSpatialInertiaMultiply( idVecX &dst, const float *v ) const;
+	simBody_t &				GetSim( void ) { return sim; }
 	idVec6 &				GetResponseForce( int index ) { return reinterpret_cast<idVec6 &>(response[ index * 8 ]); }
 
 	void					Save( idSaveGame *saveFile );
@@ -743,6 +762,9 @@ private:
 	AFBodyPState_t			saved;						// saved physics state
 	idVec3					atRestOrigin;				// origin at rest
 	idMat3					atRestAxis;					// axis at rest
+
+	simBody_t				sim;						// if Jolt moves the figure
+	AFBodyPState_t			simLast;					// what the simulation has, for finding changes made by the game
 
 							// simulation variables used during calculations
 	idMatX					inverseWorldSpatialInertia;	// inverse spatial inertia in world space
@@ -814,6 +836,8 @@ typedef struct AFCollision_s {
 
 
 class idPhysics_AF : public idPhysics_Base {
+
+	friend class idRigidBodySimulation;
 
 public:
 	CLASS_PROTOTYPE( idPhysics_AF );
@@ -890,6 +914,9 @@ public:
 	void					LockWorldConstraints( const bool lock ) { worldConstraintsLocked = lock; }
 							// set force pushable
 	void					SetForcePushable( const bool enable ) { forcePushable = enable; }
+							// Let Jolt move the figure together with other bodies. Figures with suspensions or
+							// bodies with a motor or a direction for their friction, like vehicles, aren't
+	void					SetSimulated( bool simulate );
 							// update the clip model positions
 	void					UpdateClipModels( void );
 
@@ -1020,7 +1047,17 @@ private:
 	idAFBody *				masterBody;						// master body
 	idLCP *					lcp;							// linear complementarity problem solver
 
+	bool					simulated;						// see SetSimulated
+	bool					simFailed;						// true if the shape of a body can't be simulated
+	bool					simulating;						// true if the bodies are in the physics world
+	bool					simAtRest;						// what the simulation was told about it
+	bool					simMoved;						// true if there is something new for Evaluate
+
 private:
+	bool					IsSimulated( void ) const;
+	void					EvaluateSimulated( float timeStep );
+	float					GetTimeStep( int timeStepMSec, int endTimeMSec ) const;
+	void					UpdateFrictionDents( int endTimeMSec );
 	void					BuildTrees( void );
 	bool					IsClosedLoop( const idAFBody *body1, const idAFBody *body2 ) const;
 	void					PrimaryFactor( void );

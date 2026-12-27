@@ -280,6 +280,7 @@ static const compilerOption_t compilerOptions[] = {
 	{ "v",					false,	true,	true },
 	{ "noAAS",				false,	false,	true },
 	{ "noCM",				false,	false,	true },
+	{ "force",				false,	true,	true },
 	{ "noCurves",			false,	false,	true },
 	{ "noModels",			false,	false,	true },
 	{ "noFlood",			false,	false,	true },
@@ -309,7 +310,8 @@ typedef struct compilerArgs_s {
 } compilerArgs_t;
 
 static const char *usage =
-	"Compiles maps, which has to be done after every change to their geometry or lights.\n"
+	"Compiles maps, so that they draw faster and have AI navigation. Only the files that\n"
+	"aren't up to date are made again.\n"
 	"\n"
 	"usage: mapcompiler [options] <project> <map> [<map> ...]\n"
 	"       mapcompiler -import <file.map> <project> <map>\n"
@@ -318,6 +320,7 @@ static const char *usage =
 	"  <map>              name of a map in the project's content/maps folder\n"
 	"\n"
 	"  -v                 print more about each step\n"
+	"  -force             also make the files again that are up to date\n"
 	"  -noAAS             don't create the files for AI navigation\n"
 	"  -onlyAAS           only create the files for AI navigation\n"
 	"  -noCM              don't create the collision map\n"
@@ -333,8 +336,8 @@ static const char *usage =
 	"  -import <file.map> make a new level from a .map file of another editor, without compiling it\n"
 	"  +set <name> <value>  set a console variable, for example fs_basepath\n"
 	"\n"
-	"The exit code is 0 if all maps were compiled, and 1 if anything failed.\n"
-	"A map with a leak also counts as failed.\n";
+	"A map that isn't closed is compiled with a warning, and a .lin file shows the way out.\n"
+	"The exit code is 0 if all maps were compiled, and 1 if anything failed.\n";
 
 /*
 ================

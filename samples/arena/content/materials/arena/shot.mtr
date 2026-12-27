@@ -1,0 +1,8 @@
+// glows in the color that the script sets
+material arena/shot {
+	noshadows
+	{
+		map		_white
+		colored
+	}
+}

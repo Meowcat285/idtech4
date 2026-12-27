@@ -46,6 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <cstdio>
 
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/ClassBox.h"
 #include "tools/editor/CommandSearch.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
@@ -324,9 +325,22 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	form.search->setText( "health" );
 	Check( "the search also finds descriptions", form.NumVisible() == 1 );
 	form.search->clear();
-	form.changedButton->setChecked( true );
+	form.changedAction->setChecked( true );
 	Check( "only what is set", form.NumVisible() == 2 );
-	form.changedButton->setChecked( false );
+	form.changedAction->setChecked( false );
+
+	Check( "readable names", idDeclForm::DisplayName( "light_radius" ) == "Light Radius" && idDeclForm::DisplayName( "highlightDecl" ) == "Highlight Decl" && idDeclForm::DisplayName( "_color" ) == "Color"
+			&& idDeclForm::DisplayName( "pm_*" ) == "Pm" && idDeclForm::DisplayName( "FXName" ) == "FX Name" );
+	const QStringList order = form.VisibleKeys();
+	Check( "add a favorite", form.ClickMenu( "automatic", "Add to Favorites" ) && order.first() != "automatic" && form.VisibleKeys().first() == "automatic" && form.VisibleKeys().size() == order.size() );
+	Check( "remove a favorite", form.ClickMenu( "automatic", "Remove from Favorites" ) && form.VisibleKeys() == order );
+	form.sortAction->trigger();
+	QStringList sorted = form.VisibleKeys();
+	Check( "sort by name", sorted != order && sorted.size() == order.size() );
+	form.sortAction->trigger();
+	Check( "and back", form.VisibleKeys() == order );
+	Check( "revert with the menu", form.ClickMenu( "damage", "Revert to Default" ) && !form.IsSet( "damage" ) && !form.ClickMenu( "damage", "Revert to Default" ) );
+	window.undoAction->trigger();
 
 	editor->SelectBlock( { 0 } );
 	Check( "the form of a block", edit( "time" )->Value() == "2" && !form.FindEdit( "damage" ) );
@@ -448,6 +462,44 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	const auto value = [&form]( const QString &key ) { return form.FindEdit( key ) ? form.FindEdit( key )->Value() : QString( "none" ); };
 	Check( "inherited values", value( "light_radius" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idLight" && !form.IsSet( "light_radius" ) );
 	Check( "its own values", value( "_color" ) == "1 0 0" && form.IsSet( "_color" ) );
+
+	// the list of classes
+	const auto classBox = [&form]() { return form.FindEdit( "spawnclass" )->ClassBox(); };
+	const auto openClasses = [&]( const QString &search ) {
+		classBox()->showPopup();
+		idListPopup *popup = classBox()->popup;
+		popup->search->setText( search );
+		return popup;
+	};
+	const auto isListed = []( const idListPopup *popup, const QString &name, const QString &made ) {
+		const QList<QTreeWidgetItem *> found = popup->list->findItems( name, Qt::MatchExactly | Qt::MatchCaseSensitive );
+		return found.size() == 1 && found.first()->text( 2 ) == made;
+	};
+	idListPopup *popup = openClasses( "" );
+	Check( "the classes of the engine and of scripts are listed", isListed( popup, "idMover", "C++" ) && isListed( popup, "RelayCore", "Script" ) && popup->list->topLevelItem( 0 )->text( 2 ) == "Script" );
+	Check( "classes that can't be an entity aren't", popup->list->findItems( "idEntity", Qt::MatchExactly ).isEmpty() && popup->list->findItems( "idPhysics", Qt::MatchStartsWith ).isEmpty()
+			&& popup->list->findItems( "WeaponDef", Qt::MatchExactly ).isEmpty() );
+	Check( "the current class is selected", popup->list->currentItem() != NULL );
+	popup->search->setText( "relaycore" );
+	Wait( 100 );
+	popup->grab().save( pictures.filePath( "classes.png" ) );
+	popup->PickCurrent();
+	Check( "a class from the list is set, with its fields", value( "spawnclass" ) == "RelayCore" && form.IsSet( "spawnclass" ) && form.FindEdit( "pickupDistance" ) );
+	window.undoAction->trigger();
+	Check( "undo the class", value( "spawnclass" ) == "idLight" && !form.IsSet( "spawnclass" ) && classBox()->IsKnown() );
+	window.decls->Current()->document.AddValue( {}, "spawnclass", "idNothing" );
+	Check( "an unknown class stays and is marked", value( "spawnclass" ) == "idNothing" && !classBox()->IsKnown() );
+	window.undoAction->trigger();
+
+	const int unfolded = form.NumVisible();
+	form.Fold( "idLight" );
+	Check( "fold a class", form.NumVisible() < unfolded && !form.VisibleKeys().contains( "light_radius" ) );
+	form.search->setText( "light radius" );
+	Check( "the search looks into it", form.VisibleKeys() == QStringList( { "light_radius" } ) );
+	form.search->clear();
+	form.Fold( "idLight" );
+	Check( "unfold it", form.NumVisible() == unfolded );
+
 	form.FindEdit( "inherit" )->Enter( "" );
 	Check( "without inherit the fields are different", !form.FindEdit( "light_radius" ) );
 	window.undoAction->trigger();
@@ -473,6 +525,27 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		const asset_t *now = FindAsset( window.assets, "entityDef", engine.name );
 		Check( "it belongs to the project now", now && now->root == ROOT_PROJECT );
 	}
+
+	// opening from the list, and in place of the one in front
+	const auto pick = [&window]( const QString &name ) {
+		window.decls->OpenWithList();
+		window.decls->popup->search->setText( name );
+		window.decls->popup->PickCurrent();
+		return window.decls->Current() && window.decls->Current()->document.Asset().name == name;
+	};
+	const int open = window.decls->NumOpen();
+	Check( "open from the list", pick( "pistol" ) && window.decls->NumOpen() == open + 1 );
+	window.decls->SetLocked( false );
+	Check( "unlocked, a decl takes the place of the one in front", pick( "relay_core" ) && window.decls->NumOpen() == open + 1 );
+	window.decls->Current()->document.AddValue( {}, "my_key", "1" );
+	int asked = 0;
+	window.decls->ask = [&asked]( const QString &, QMessageBox::StandardButtons ) {
+		asked++;
+		return QMessageBox::Cancel;
+	};
+	Check( "but only if the user agrees to lose changes", !pick( "pistol" ) && asked == 1 && window.decls->Current()->document.IsModified() );
+	window.decls->Current()->document.undo.undo();
+	window.decls->SetLocked( true );
 
 	window.decls->ask = noQuestions;
 }

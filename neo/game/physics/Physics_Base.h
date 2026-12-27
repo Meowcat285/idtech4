@@ -158,7 +158,7 @@ protected:
 							// add contact entity links to contact entities
 	void					AddContactEntitiesForContacts( void );
 							// active all contact entities
-	void					ActivateContactEntities( void );
+	void					ActivateContactEntities( bool skipSimulated = false );
 							// returns true if the whole physics object is outside the world bounds
 	bool					IsOutsideWorld( void ) const;
 							// draw linear and angular velocity

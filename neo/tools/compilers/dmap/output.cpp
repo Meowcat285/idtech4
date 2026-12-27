@@ -578,9 +578,9 @@ static void WriteOutputPortals( uEntity_t *e ) {
 	idWinding			*w;
 
 	procFile->WriteFloatString( "interAreaPortals { /* numAreas = */ %i /* numIAP = */ %i\n\n",
-		e->numAreas, numInterAreaPortals );
+		e->numAreas, interAreaPortals.Num() );
 	procFile->WriteFloatString( "/* interAreaPortal format is: numPoints positiveSideArea negativeSideArea ( point) ... */\n" );
-	for ( i = 0 ; i < numInterAreaPortals ; i++ ) {
+	for ( i = 0 ; i < interAreaPortals.Num() ; i++ ) {
 		iap = &interAreaPortals[i];
 		w = iap->side->winding;
 		procFile->WriteFloatString("/* iap %i */ %i %i %i ", i, w->GetNumPoints(), iap->area0, iap->area1 );
@@ -649,7 +649,7 @@ void WriteOutputFile( void ) {
 		common->Error( "Error opening %s", qpath.c_str() );
 	}
 
-	procFile->WriteFloatString( "%s\n\n", PROC_FILE_ID );
+	LevelBuild_WriteProcHeader( procFile, dmapGlobals.checksums );
 
 	// write the entity models and information, writing entities first
 	for ( i=dmapGlobals.num_entities - 1 ; i >= 0 ; i-- ) {
@@ -669,7 +669,7 @@ void WriteOutputFile( void ) {
 			continue;
 		}
 
-		procFile->WriteFloatString( "shadowModel { /* name = */ \"_prelight_%s\"\n\n", light->name );
+		procFile->WriteFloatString( "shadowModel { /* name = */ \"_prelight_%s\" /* light = */ %u\n\n", light->name, light->checksum );
 		WriteShadowTriangles( light->shadowTris );
 		procFile->WriteFloatString( "}\n\n" );
 

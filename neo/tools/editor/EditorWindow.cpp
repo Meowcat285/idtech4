@@ -76,6 +76,7 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	previewDock->setWidget( preview );
 	addDockWidget( Qt::RightDockWidgetArea, previewDock );
 
+	idDeclForm::LoadOptions();
 	decls = new idDeclPanel( assets, this );
 	decls->SetProjectContent( projectContent );
 	declDock = new QDockWidget( "Decl Editor", this );
@@ -133,6 +134,7 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	connect( refreshTimer, &QTimer::timeout, this, [this]() { Refresh(); } );
 
 	const QSettings settings;
+	decls->SetLocked( settings.value( "declEditor/locked", true ).toBool() );
 	restoreGeometry( settings.value( "window/geometry" ).toByteArray() );
 	restoreState( settings.value( "window/state" ).toByteArray() );
 	browser->LoadSettings();
@@ -385,6 +387,7 @@ void idEditorWindow::closeEvent( QCloseEvent *event ) {
 
 	settings.setValue( "window/geometry", saveGeometry() );
 	settings.setValue( "window/state", saveState() );
+	settings.setValue( "declEditor/locked", decls->IsLocked() );
 	browser->SaveSettings();
 	QMainWindow::closeEvent( event );
 }
@@ -468,17 +471,72 @@ QString idEditorWindow::PickAsset( const fieldInfo_t &field ) {
 
 /*
 ================
+idEditorWindow::FindAsset
+
+Tells the user if there is none
+================
+*/
+const asset_t *idEditorWindow::FindAsset( const fieldInfo_t &field, const QString &value ) {
+	for ( int i = 0; i < assets.Num(); i++ ) {
+		if ( AssetValue( field, assets[ i ] ).compare( value, Qt::CaseInsensitive ) == 0 ) {
+			return &assets[ i ];
+		}
+	}
+	statusBar()->showMessage( QString( "The project has no asset with the name %1" ).arg( value ), 8000 );
+	return NULL;
+}
+
+/*
+================
 idEditorWindow::ShowAsset
 ================
 */
 void idEditorWindow::ShowAsset( const fieldInfo_t &field, const QString &value ) {
+	if ( const asset_t *asset = FindAsset( field, value ) ) {
+		browser->ShowAsset( asset->Key() );
+	}
+}
+
+/*
+================
+idEditorWindow::ShowAssetFile
+================
+*/
+void idEditorWindow::ShowAssetFile( const fieldInfo_t &field, const QString &value ) {
+	if ( const asset_t *asset = FindAsset( field, value ) ) {
+		idAssetBrowser::ShowInFileManager( asset->path );
+	}
+}
+
+/*
+================
+idEditorWindow::BrowseAssets
+
+With the type of the current value if there are several, and otherwise the first one that the project has
+================
+*/
+void idEditorWindow::BrowseAssets( const fieldInfo_t &field, const QString &value ) {
+	const asset_t *best = NULL;
+
 	for ( int i = 0; i < assets.Num(); i++ ) {
-		if ( AssetValue( field, assets[ i ] ).compare( value, Qt::CaseInsensitive ) == 0 ) {
-			browser->ShowAsset( assets[ i ].Key() );
+		const QString found = AssetValue( field, assets[ i ] );
+		if ( found.isEmpty() ) {
+			continue;
+		}
+		if ( found.compare( value, Qt::CaseInsensitive ) == 0 ) {
+			browser->ShowType( assets[ i ].type, assets[ i ].Key() );
 			return;
 		}
+		if ( !best || ( best->root != ROOT_PROJECT && assets[ i ].root == ROOT_PROJECT ) ) {
+			best = &assets[ i ];
+		}
 	}
-	statusBar()->showMessage( QString( "The project has no asset with the name %1" ).arg( value ), 8000 );
+	if ( best ) {
+		browser->ShowType( QString( best->type ), QString() );
+		statusBar()->showMessage( "Select an asset, then click the arrow beside the field", 8000 );
+	} else {
+		statusBar()->showMessage( "The project has no asset that fits", 8000 );
+	}
 }
 
 /*

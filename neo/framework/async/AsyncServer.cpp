@@ -916,7 +916,7 @@ idAsyncServer::EnterGame
 The client has loaded the map
 ==================
 */
-void idAsyncServer::EnterGame( int clientNum ) {
+void idAsyncServer::EnterGame( int clientNum, const idDict &userInfo ) {
 	int			i;
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
@@ -936,6 +936,12 @@ void idAsyncServer::EnterGame( int clientNum ) {
 	msg.Init( msgBuf, sizeof( msgBuf ) );
 	msg.WriteByte( SERVER_RELIABLE_MESSAGE_ENTERGAME );
 	SendReliableMessage( clientNum, msg );
+
+	// also to the client itself, because the game may have changed it
+	SendUserInfoBroadcast( clientNum, userInfo, true );
+	if ( clients[clientNum].clientState != SCS_INGAME ) {
+		return;
+	}
 
 	// get the client running in the game
 	game->ServerClientBegin( clientNum );
@@ -1019,6 +1025,27 @@ void idAsyncServer::ProcessUnreliableClientMessage( int clientNum, const idBitMs
 
 /*
 ==================
+idAsyncServer::ReadUserInfo
+
+Drops the client and returns false if it sent too much
+==================
+*/
+bool idAsyncServer::ReadUserInfo( int clientNum, const idBitMsg &msg, const idDict *base, idDict &info ) {
+	int size = 0;
+
+	msg.ReadDeltaDict( info, base );
+	for ( int i = 0; i < info.GetNumKeyVals(); i++ ) {
+		size += info.GetKeyVal( i )->GetKey().Length() + info.GetKeyVal( i )->GetValue().Length() + 2;
+	}
+	if ( size > MAX_USERINFO_SIZE ) {
+		DropClient( clientNum, "#str_07139" );
+		return false;
+	}
+	return true;
+}
+
+/*
+==================
 idAsyncServer::ProcessReliableClientMessage
 ==================
 */
@@ -1028,7 +1055,10 @@ void idAsyncServer::ProcessReliableClientMessage( int clientNum, const idBitMsg 
 	if ( id == CLIENT_RELIABLE_MESSAGE_READY ) {
 		// it may be for the map before this one
 		if ( msg.ReadInt() == gameInitId && clients[clientNum].clientState == SCS_CONNECTED ) {
-			EnterGame( clientNum );
+			idDict info;
+			if ( ReadUserInfo( clientNum, msg, NULL, info ) ) {
+				EnterGame( clientNum, info );
+			}
 		}
 		return;
 	}
@@ -1041,16 +1071,9 @@ void idAsyncServer::ProcessReliableClientMessage( int clientNum, const idBitMsg 
 	switch( id ) {
 		case CLIENT_RELIABLE_MESSAGE_CLIENTINFO: {
 			idDict info;
-			int size = 0;
-			msg.ReadDeltaDict( info, &sessLocal.mapSpawnData.userInfo[clientNum] );
-			for ( int i = 0; i < info.GetNumKeyVals(); i++ ) {
-				size += info.GetKeyVal( i )->GetKey().Length() + info.GetKeyVal( i )->GetValue().Length() + 2;
+			if ( ReadUserInfo( clientNum, msg, &sessLocal.mapSpawnData.userInfo[clientNum], info ) ) {
+				SendUserInfoBroadcast( clientNum, info );
 			}
-			if ( size > MAX_USERINFO_SIZE ) {
-				DropClient( clientNum, "#str_07139" );
-				break;
-			}
-			SendUserInfoBroadcast( clientNum, info );
 			break;
 		}
 		case CLIENT_RELIABLE_MESSAGE_GAME: {

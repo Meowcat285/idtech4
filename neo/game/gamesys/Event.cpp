@@ -264,9 +264,9 @@ idEvent *idEvent::Alloc( const idEventDef *evdef, int numargs, va_list args ) {
 	format = evdef->GetArgFormat();
 	for( i = 0; i < numargs; i++ ) {
 		arg = va_arg( args, idEventArg * );
-		if ( format[ i ] != arg->type ) {
+		if ( format[ i ] != arg->type && !( format[ i ] == D_EVENT_ENTITY_NULL && arg->type == D_EVENT_ENTITY ) ) {
 			// when NULL is passed in for an entity, it gets cast as an integer 0, so don't give an error when it happens
-			if ( !( ( ( format[ i ] == D_EVENT_TRACE ) || ( format[ i ] == D_EVENT_ENTITY ) ) && ( arg->type == 'd' ) && ( arg->value == 0 ) ) ) {
+			if ( !( ( ( format[ i ] == D_EVENT_TRACE ) || ( format[ i ] == D_EVENT_ENTITY ) || ( format[ i ] == D_EVENT_ENTITY_NULL ) ) && ( arg->type == 'd' ) && ( arg->value == 0 ) ) ) {
 				gameLocal.Error( "idEvent::Alloc : Wrong type passed in for arg # %d on '%s' event.", i, evdef->GetName() );
 			}
 		}
@@ -339,9 +339,9 @@ void idEvent::CopyArgs( const idEventDef *evdef, int numargs, va_list args, intp
 
 	for( i = 0; i < numargs; i++ ) {
 		arg = va_arg( args, idEventArg * );
-		if ( format[ i ] != arg->type ) {
+		if ( format[ i ] != arg->type && !( format[ i ] == D_EVENT_ENTITY_NULL && arg->type == D_EVENT_ENTITY ) ) {
 			// when NULL is passed in for an entity, it gets cast as an integer 0, so don't give an error when it happens
-			if ( !( ( ( format[ i ] == D_EVENT_TRACE ) || ( format[ i ] == D_EVENT_ENTITY ) ) && ( arg->type == 'd' ) && ( arg->value == 0 ) ) ) {
+			if ( !( ( ( format[ i ] == D_EVENT_TRACE ) || ( format[ i ] == D_EVENT_ENTITY ) || ( format[ i ] == D_EVENT_ENTITY_NULL ) ) && ( arg->type == 'd' ) && ( arg->value == 0 ) ) ) {
 				gameLocal.Error( "idEvent::CopyArgs : Wrong type passed in for arg # %d on '%s' event.", i, evdef->GetName() );
 			}
 		}

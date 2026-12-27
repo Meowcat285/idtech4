@@ -171,7 +171,8 @@ private:
 
 	void				SendReliableMessage( int clientNum, const idBitMsg &msg );				// checks for overflow and disconnects the faulty client
 	int					UpdateTime( int clamp );
-	void				EnterGame( int clientNum );
+	void				EnterGame( int clientNum, const idDict &userInfo );
+	bool				ReadUserInfo( int clientNum, const idBitMsg &msg, const idDict *base, idDict &info );
 };
 
 #endif /* !__ASYNCSERVER_H__ */

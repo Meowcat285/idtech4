@@ -42,7 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #define AAS_FILEID					"DewmAAS"
-#define AAS_FILEVERSION				"1.07"
+#define AAS_FILEVERSION				"1.08"
 
 // travel flags
 #define TFL_INVALID					BIT(0)		// not valid

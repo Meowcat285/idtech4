@@ -71,6 +71,7 @@ public:
 	virtual bool			CheckDeclText( const char *type, const char *name, const char *text );
 	virtual bool			ParseDecl( const char *type, const char *text, idDeclVisitor &visitor );
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor );
+	virtual bool			GetEntityClass( int index, editorClass_t &entityClass );
 	virtual const char *	FormatWord( const char *word, bool isValue );
 	virtual bool			GetDeclFolder( const char *type, const char *&folder, const char *&extension );
 	virtual void			ReloadDeclFile( const char *fileName );
@@ -633,6 +634,23 @@ bool idEditorEngineLocal::GetDeclFields( const char *type, const char *name, con
 		visitor.BlockType( types[ i ] );
 	}
 	return found || types.Num() > 0;
+}
+
+/*
+================
+idEditorEngineLocal::GetEntityClass
+================
+*/
+bool idEditorEngineLocal::GetEntityClass( int index, editorClass_t &entityClass ) {
+	entityClass_t found;
+
+	if ( !gameEdit->GetEntityClass( index, found ) ) {
+		return false;
+	}
+	entityClass.name		= found.name;
+	entityClass.baseName	= found.baseName;
+	entityClass.isScript	= found.isScript;
+	return true;
 }
 
 /*

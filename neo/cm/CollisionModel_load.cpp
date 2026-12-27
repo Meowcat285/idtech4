@@ -48,6 +48,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/Timer.h"
 #include "idlib/GLTF.h"
+#include "framework/LevelBuild.h"
 #include "renderer/Model.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld.h"
@@ -113,28 +114,31 @@ void idCollisionModelManagerLocal::ParseProcNodes( idLexer *src ) {
 ================
 idCollisionModelManagerLocal::LoadProcBSP
 
+  returns false if there is no .proc file for the level as it is now
+
   FIXME: if the nodes would be at the start of the .proc file it would speed things up considerably
 ================
 */
-void idCollisionModelManagerLocal::LoadProcBSP( const char *name ) {
+bool idCollisionModelManagerLocal::LoadProcBSP( const idMapFile *mapFile ) {
+	levelChecksums_t level, proc;
 	idStr filename;
 	idToken token;
 	idLexer *src;
 
 	// load it
-	filename = name;
+	filename = mapFile->GetName();
 	filename.SetFileExtension( PROC_FILE_EXT );
 	src = new idLexer( filename, LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE );
 	if ( !src->IsLoaded() ) {
-		common->Warning( "idCollisionModelManagerLocal::LoadProcBSP: couldn't load %s", filename.c_str() );
 		delete src;
-		return;
+		return false;
 	}
 
-	if ( !src->ReadToken( &token ) || token.Icmp( PROC_FILE_ID ) ) {
-		common->Warning( "idCollisionModelManagerLocal::LoadProcBSP: bad id '%s' instead of '%s'", token.c_str(), PROC_FILE_ID );
+	// with the tree of another version of the level, there would be holes in the collision models
+	LevelBuild_GetChecksums( *mapFile, level );
+	if ( !LevelBuild_ParseProcHeader( *src, proc ) || proc.geometry != level.geometry ) {
 		delete src;
-		return;
+		return false;
 	}
 
 	// parse the file
@@ -167,6 +171,7 @@ void idCollisionModelManagerLocal::LoadProcBSP( const char *name ) {
 	}
 
 	delete src;
+	return true;
 }
 
 /*
@@ -3476,7 +3481,7 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
 		}
 
 		// load the .proc file bsp for data optimisation
-		LoadProcBSP( mapFile->GetName() );
+		const bool compiled = LoadProcBSP( mapFile );
 
 		// convert brushes and patches to collision data
 		for ( i = 0; i < mapFile->GetNumEntities(); i++ ) {
@@ -3496,8 +3501,10 @@ void idCollisionModelManagerLocal::BuildModels( const idMapFile *mapFile ) {
 		Mem_Free( procNodes );
 		procNodes = NULL;
 
-		// write the collision models to a file
-		WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
+		// write the collision models to a file, but not those of a level that isn't compiled
+		if ( compiled ) {
+			WriteCollisionModelsToFile( mapFile->GetName(), 0, numModels, mapFile->GetGeometryCRC() );
+		}
 	}
 
 	timer.Stop();
