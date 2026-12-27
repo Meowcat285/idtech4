@@ -301,121 +301,6 @@ idMapPatch *idMapPatch::Parse( idLexer &src, const idVec3 &origin, bool patchDef
 }
 
 /*
-============
-idMapPatch::FromBlock
-============
-*/
-idMapPatch *idMapPatch::FromBlock( const idDeclBlock &block, const char *fileName ) {
-	float	size[2], subdivisions[2], v[5];
-	int		numVerts = 0;
-
-	if ( block.GetFloats( "size", size, 2 ) != 2 || size[0] < 1.0f || size[1] < 1.0f || size[0] > 1024.0f || size[1] > 1024.0f ) {
-		MapFile_BlockWarning( fileName, block.GetLine(), "a patch needs a valid size" );
-		return NULL;
-	}
-
-	idMapPatch *patch = new idMapPatch( (int)size[0], (int)size[1] );
-	patch->SetSize( (int)size[0], (int)size[1] );
-
-	for ( int i = 0; i < block.NumValues(); i++ ) {
-		const declValue_t &value = block.GetValue( i );
-
-		if ( !value.key.Icmp( "vertex" ) ) {
-			if ( numVerts >= patch->GetNumVertices() || !MapFile_ParseFloats( value.value, v, 5 ) ) {
-				MapFile_BlockWarning( fileName, value.line, "too many vertices for the size of the patch, or not five numbers" );
-				delete patch;
-				return NULL;
-			}
-			idDrawVert &vert = (*patch)[ numVerts++ ];
-			vert.xyz.Set( v[0], v[1], v[2] );
-			vert.st.Set( v[3], v[4] );
-		} else if ( !value.key.Icmp( "id" ) ) {
-			patch->id = value.value;
-		} else if ( !value.key.Icmp( "material" ) ) {
-			patch->SetMaterial( value.value );
-		} else if ( value.key.Icmp( "size" ) != 0 && value.key.Icmp( "subdivisions" ) != 0 ) {
-			patch->epairs.Set( value.key, value.value );
-		}
-	}
-	if ( numVerts != patch->GetNumVertices() ) {
-		MapFile_BlockWarning( fileName, block.GetLine(), "not enough vertices for the size of the patch" );
-		delete patch;
-		return NULL;
-	}
-	if ( block.GetFloats( "subdivisions", subdivisions, 2 ) == 2 ) {
-		patch->SetHorzSubdivisions( (int)subdivisions[0] );
-		patch->SetVertSubdivisions( (int)subdivisions[1] );
-		patch->SetExplicitlySubdivided( true );
-	}
-	return patch;
-}
-
-/*
-============
-idMapPatch::ToBlock
-============
-*/
-void idMapPatch::ToBlock( idDeclBlock &block ) const {
-	block.AddValue( "id", id );
-	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
-		block.AddValue( epairs.GetKeyVal( i )->GetKey(), epairs.GetKeyVal( i )->GetValue() );
-	}
-	block.AddValue( "material", GetMaterial() );
-	block.AddValue( "size", va( "%d %d", GetWidth(), GetHeight() ) );
-	if ( GetExplicitlySubdivided() ) {
-		block.AddValue( "subdivisions", va( "%d %d", GetHorzSubdivisions(), GetVertSubdivisions() ) );
-	}
-	for ( int i = 0; i < verts.Num(); i++ ) {
-		idStr text;
-		MapFile_AppendFloats( text, verts[i].xyz.ToFloatPtr(), 3 );
-		MapFile_AppendFloats( text, verts[i].st.ToFloatPtr(), 2 );
-		block.AddValue( "vertex", text );
-	}
-}
-
-/*
-============
-idMapPatch::Translate
-============
-*/
-void idMapPatch::Translate( const idVec3 &translation ) {
-	for ( int i = 0; i < verts.Num(); i++ ) {
-		verts[i].xyz += translation;
-	}
-}
-
-/*
-============
-idMapPatch::Rotate
-============
-*/
-void idMapPatch::Rotate( const idMat3 &rotation ) {
-	for ( int i = 0; i < verts.Num(); i++ ) {
-		verts[i].xyz *= rotation;
-	}
-}
-
-/*
-===============
-idMapPatch::GetGeometryCRC
-===============
-*/
-unsigned int idMapPatch::GetGeometryCRC( void ) const {
-	const int info[4] = { GetWidth(), GetHeight(), GetHorzSubdivisions(), GetVertSubdivisions() };
-	unsigned int crc;
-
-	CRC32_InitChecksum( crc );
-	CRC32_UpdateChecksum( crc, info, sizeof( info ) );
-	for ( int i = 0; i < verts.Num(); i++ ) {
-		CRC32_UpdateChecksum( crc, verts[i].xyz.ToFloatPtr(), sizeof( idVec3 ) );
-	}
-	CRC32_UpdateChecksum( crc, GetMaterial(), strlen( GetMaterial() ) );
-	CRC32_FinishChecksum( crc );
-
-	return crc;
-}
-
-/*
 =================
 idMapBrush::Parse
 =================
@@ -628,44 +513,7 @@ idMapBrush *idMapBrush::ParseQ3( idLexer &src, const idVec3 &origin ) {
 idMapBrush::FromBlock
 ============
 */
-idMapBrush *idMapBrush::FromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName ) {
-	float v[10];
-
-	idMapBrush *brush = new idMapBrush();
-
-	for ( int i = 0; i < block.NumValues(); i++ ) {
-		const declValue_t &value = block.GetValue( i );
-
-		if ( !value.key.Icmp( "side" ) ) {
-			const char *material = MapFile_ParseFloats( value.value, v, 10 );
-			if ( !material || !material[0] ) {
-				MapFile_BlockWarning( fileName, value.line, "the side of a brush needs ten numbers and a material" );
-				delete brush;
-				return NULL;
-			}
-			idMapBrushSide *side = new idMapBrushSide();
-			side->plane.SetNormal( idVec3( v[0], v[1], v[2] ) );
-			side->plane[3] = v[3];
-			side->texMat[0].Set( v[4], v[5], v[6] );
-			side->texMat[1].Set( v[7], v[8], v[9] );
-			side->material = material;
-			side->origin = textureOrigin;
-			brush->AddSide( side );
-		} else if ( !value.key.Icmp( "id" ) ) {
-			brush->id = value.value;
-		} else {
-			brush->epairs.Set( value.key, value.value );
-		}
-	}
-	return brush;
-}
-
-/*
-============
-idMapBrush::VolumeFromBlock
-============
-*/
-idMapBrush *idMapBrush::VolumeFromBlock( const idDeclBlock &block, const char *fileName ) {
+idMapBrush *idMapBrush::FromBlock( const idDeclBlock &block, const char *fileName ) {
 	const char *material = block.GetString( "material" );
 	idMapBrush *brush = new idMapBrush();
 	float v[4];
@@ -702,10 +550,11 @@ idMapBrush *idMapBrush::VolumeFromBlock( const idDeclBlock &block, const char *f
 /*
 ============
 idMapBrush::SetVolume
+
+Without the textures, which only the brushes of an imported map have
 ============
 */
 void idMapBrush::SetVolume( const char *material ) {
-	volume = true;
 	for ( int i = 0; i < GetNumSides(); i++ ) {
 		idMapBrushSide *side = GetSide( i );
 
@@ -726,25 +575,11 @@ void idMapBrush::ToBlock( idDeclBlock &block ) const {
 	for ( int i = 0; i < epairs.GetNumKeyVals(); i++ ) {
 		block.AddValue( epairs.GetKeyVal( i )->GetKey(), epairs.GetKeyVal( i )->GetValue() );
 	}
-	if ( volume ) {
-		block.AddValue( "material", GetNumSides() ? GetSide( 0 )->GetMaterial() : "" );
-		for ( int i = 0; i < GetNumSides(); i++ ) {
-			idStr text;
-
-			MapFile_AppendFloats( text, GetSide( i )->plane.ToFloatPtr(), 4 );
-			block.AddValue( "side", text );
-		}
-		return;
-	}
+	block.AddValue( "material", GetNumSides() ? GetSide( 0 )->GetMaterial() : "" );
 	for ( int i = 0; i < GetNumSides(); i++ ) {
-		const idMapBrushSide *side = GetSide( i );
 		idStr text;
 
-		MapFile_AppendFloats( text, side->plane.ToFloatPtr(), 4 );
-		MapFile_AppendFloats( text, side->texMat[0].ToFloatPtr(), 3 );
-		MapFile_AppendFloats( text, side->texMat[1].ToFloatPtr(), 3 );
-		text += " ";
-		text += side->material;
+		MapFile_AppendFloats( text, GetSide( i )->plane.ToFloatPtr(), 4 );
 		block.AddValue( "side", text );
 	}
 }
@@ -752,8 +587,6 @@ void idMapBrush::ToBlock( idDeclBlock &block ) const {
 /*
 ============
 idMapBrush::Translate
-
-The textures move with the brush
 ============
 */
 void idMapBrush::Translate( const idVec3 &translation ) {
@@ -761,36 +594,20 @@ void idMapBrush::Translate( const idVec3 &translation ) {
 		idMapBrushSide *side = GetSide( i );
 
 		side->plane[3] -= side->plane.Normal() * translation;
-		side->origin -= translation;
 	}
 }
 
 /*
 ============
 idMapBrush::Rotate
-
-The textures turn with the brush
 ============
 */
 void idMapBrush::Rotate( const idMat3 &rotation ) {
 	for ( int i = 0; i < GetNumSides(); i++ ) {
 		idMapBrushSide *side = GetSide( i );
-		idVec3 texX, texY, vectors[2];
-
-		ComputeAxisBase( side->plane.Normal(), texX, texY );
-		for ( int j = 0; j < 2; j++ ) {
-			vectors[j] = ( texX * side->texMat[j][0] + texY * side->texMat[j][1] ) * rotation;
-		}
 
 		// turning it around the origin doesn't change the distance
 		side->plane.SetNormal( side->plane.Normal() * rotation );
-		side->origin *= rotation;
-
-		ComputeAxisBase( side->plane.Normal(), texX, texY );
-		for ( int j = 0; j < 2; j++ ) {
-			side->texMat[j][0] = vectors[j] * texX;
-			side->texMat[j][1] = vectors[j] * texY;
-		}
 	}
 }
 
@@ -928,15 +745,11 @@ PrimitiveFromBlock
 Returns false if the block is something else. The primitive is NULL if it isn't valid
 ============
 */
-static bool PrimitiveFromBlock( const idDeclBlock &block, const idVec3 &textureOrigin, const char *fileName, idMapPrimitive *&primitive ) {
+static bool PrimitiveFromBlock( const idDeclBlock &block, const char *fileName, idMapPrimitive *&primitive ) {
 	if ( !idStr::Icmp( block.GetType(), "mesh" ) ) {
 		primitive = idMapMesh::FromBlock( block, fileName );
 	} else if ( !idStr::Icmp( block.GetType(), "volume" ) ) {
-		primitive = idMapBrush::VolumeFromBlock( block, fileName );
-	} else if ( !idStr::Icmp( block.GetType(), "brush" ) ) {
-		primitive = idMapBrush::FromBlock( block, textureOrigin, fileName );
-	} else if ( !idStr::Icmp( block.GetType(), "patch" ) ) {
-		primitive = idMapPatch::FromBlock( block, fileName );
+		primitive = idMapBrush::FromBlock( block, fileName );
 	} else {
 		return false;
 	}
@@ -964,13 +777,11 @@ idMapEntity *idMapEntity::FromBlock( const idDeclBlock &block, const char *fileN
 		}
 	}
 
-	const idVec3 origin = mapEnt->epairs.GetVector( "origin" );
-
 	for ( int i = 0; i < block.NumBlocks(); i++ ) {
 		const idDeclBlock &child = block.GetBlock( i );
 		idMapPrimitive *primitive = NULL;
 
-		if ( !PrimitiveFromBlock( child, origin, fileName, primitive ) ) {
+		if ( !PrimitiveFromBlock( child, fileName, primitive ) ) {
 			MapFile_BlockWarning( fileName, child.GetLine(), va( "an entity can't have a block '%s'", child.GetType() ) );
 		}
 		if ( !primitive ) {
@@ -985,18 +796,17 @@ idMapEntity *idMapEntity::FromBlock( const idDeclBlock &block, const char *fileN
 /*
 ============
 PrimitiveToBlock
+
+The brushes and patches of an imported map have to be converted first
 ============
 */
 static void PrimitiveToBlock( const idMapPrimitive *primitive, idDeclBlock &parent ) {
 	switch( primitive->GetType() ) {
 		case idMapPrimitive::TYPE_BRUSH:
-			static_cast<const idMapBrush *>( primitive )->ToBlock( parent.AddBlock( static_cast<const idMapBrush *>( primitive )->IsVolume() ? "volume" : "brush", "" ) );
+			static_cast<const idMapBrush *>( primitive )->ToBlock( parent.AddBlock( "volume", "" ) );
 			break;
 		case idMapPrimitive::TYPE_MESH:
 			static_cast<const idMapMesh *>( primitive )->ToBlock( parent.AddBlock( "mesh", "" ) );
-			break;
-		case idMapPrimitive::TYPE_PATCH:
-			static_cast<const idMapPatch *>( primitive )->ToBlock( parent.AddBlock( "patch", "" ) );
 			break;
 	}
 }
@@ -1077,7 +887,7 @@ void idMapEntity::Translate( const idVec3 &translation ) {
 ============
 idMapEntity::Rotate
 
-The brushes and patches turn with the entity while the game runs. "angle" keeps its value, because it
+The meshes and volumes turn with the entity while the game runs. "angle" keeps its value, because it
 is the direction that a door without a "movedir" opens to. Doors turn that with "prefab_rotation".
 ============
 */
@@ -1132,9 +942,6 @@ unsigned int idMapEntity::GetGeometryCRC( void ) const {
 		switch( mapPrim->GetType() ) {
 			case idMapPrimitive::TYPE_BRUSH:
 				primitiveCRC = static_cast<const idMapBrush *>( mapPrim )->GetGeometryCRC();
-				break;
-			case idMapPrimitive::TYPE_PATCH:
-				primitiveCRC = static_cast<const idMapPatch *>( mapPrim )->GetGeometryCRC();
 				break;
 			case idMapPrimitive::TYPE_MESH:
 				primitiveCRC = static_cast<const idMapMesh *>( mapPrim )->GetGeometryCRC();
@@ -1399,7 +1206,7 @@ bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int
 		}
 	}
 
-	// the brushes and patches of the world are always there, so those that can be removed get an entity
+	// the geometry of the world is always there, so those that can be removed get an entity
 	if ( prefab.switchable && range.firstPrimitive < entities[0]->GetNumPrimitives() ) {
 		idMapEntity *geometry = new idMapEntity();
 		idStr geometryName = name + "/geometry";
@@ -1431,9 +1238,6 @@ bool idMapFile::ParsePrefab( const idDeclBlock &block, const char *fileName, int
 		} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
 			static_cast<idMapMesh *>( primitive )->Rotate( prefab.axis );
 			static_cast<idMapMesh *>( primitive )->Translate( prefab.origin );
-		} else {
-			static_cast<idMapPatch *>( primitive )->Rotate( prefab.axis );
-			static_cast<idMapPatch *>( primitive )->Translate( prefab.origin );
 		}
 	}
 	for ( int i = range.firstEntity; i < entities.Num(); i++ ) {
@@ -1483,7 +1287,7 @@ bool idMapFile::ParseFile( const char *fileName, int prefab, idStrList &openFile
 			for ( int j = 0; j < child.NumValues() && prefab == -1; j++ ) {
 				entities[0]->epairs.Set( child.GetValue( j ).key, child.GetValue( j ).value );
 			}
-		} else if ( PrimitiveFromBlock( child, vec3_origin, fileName, primitive ) ) {
+		} else if ( PrimitiveFromBlock( child, fileName, primitive ) ) {
 			if ( !primitive ) {
 				return false;
 			}
@@ -1499,7 +1303,7 @@ bool idMapFile::ParseFile( const char *fileName, int prefab, idStrList &openFile
 			if ( isModel ) {
 				models.Append( mapEnt );
 				if ( !mapEnt->epairs.GetString( "model" )[0] || mapEnt->GetNumPrimitives() ) {
-					MapFile_BlockWarning( fileName, child.GetLine(), "a placed model needs a model file, and can't have brushes or patches" );
+					MapFile_BlockWarning( fileName, child.GetLine(), "a placed model needs a model file, and can't have meshes or volumes" );
 					return false;
 				}
 			} else {
@@ -1561,10 +1365,6 @@ void idMapFile::ApplyWorldSettings( void ) {
 							for ( k = 0; k < mapBrush->GetNumSides(); k++ ) {
 								mapBrush->GetSide( k )->SetMaterial( material );
 							}
-							break;
-						}
-						case idMapPrimitive::TYPE_PATCH: {
-							static_cast<idMapPatch *>(mapPrimitive)->SetMaterial( material );
 							break;
 						}
 						case idMapPrimitive::TYPE_MESH: {

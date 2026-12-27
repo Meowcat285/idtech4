@@ -2450,90 +2450,16 @@ void idCollisionModelManagerLocal::PolygonFromWinding( cm_model_t *model, idFixe
 
 /*
 =================
-idCollisionModelManagerLocal::CreatePatchPolygons
-=================
-*/
-void idCollisionModelManagerLocal::CreatePatchPolygons( cm_model_t *model, idSurface_Patch &mesh, const idMaterial *material, int primitiveNum ) {
-	int i, j;
-	float dot;
-	int v1, v2, v3, v4;
-	idFixedWinding w;
-	idPlane plane;
-	idVec3 d1, d2;
-
-	for ( i = 0; i < mesh.GetWidth() - 1; i++ ) {
-		for ( j = 0; j < mesh.GetHeight() - 1; j++ ) {
-
-			v1 = j * mesh.GetWidth() + i;
-			v2 = v1 + 1;
-			v3 = v1 + mesh.GetWidth() + 1;
-			v4 = v1 + mesh.GetWidth();
-
-			d1 = mesh[v2].xyz - mesh[v1].xyz;
-			d2 = mesh[v3].xyz - mesh[v1].xyz;
-			plane.SetNormal( d1.Cross(d2) );
-			if ( plane.Normalize() != 0.0f ) {
-				plane.FitThroughPoint( mesh[v1].xyz );
-				dot = plane.Distance( mesh[v4].xyz );
-				// if we can turn it into a quad
-				if ( idMath::Fabs(dot) < 0.1f ) {
-					w.Clear();
-					w += mesh[v1].xyz;
-					w += mesh[v2].xyz;
-					w += mesh[v3].xyz;
-					w += mesh[v4].xyz;
-
-					PolygonFromWinding( model, &w, plane, material, -primitiveNum );
-					continue;
-				}
-				else {
-					// create one of the triangles
-					w.Clear();
-					w += mesh[v1].xyz;
-					w += mesh[v2].xyz;
-					w += mesh[v3].xyz;
-
-					PolygonFromWinding( model, &w, plane, material, -primitiveNum );
-				}
-			}
-			// create the other triangle
-			d1 = mesh[v3].xyz - mesh[v1].xyz;
-			d2 = mesh[v4].xyz - mesh[v1].xyz;
-			plane.SetNormal( d1.Cross(d2) );
-			if ( plane.Normalize() != 0.0f ) {
-				plane.FitThroughPoint( mesh[v1].xyz );
-
-				w.Clear();
-				w += mesh[v1].xyz;
-				w += mesh[v3].xyz;
-				w += mesh[v4].xyz;
-
-				PolygonFromWinding( model, &w, plane, material, -primitiveNum );
-			}
-		}
-	}
-}
-
-/*
-=================
 CM_EstimateVertsAndEdges
 =================
 */
 static void CM_EstimateVertsAndEdges( const idMapEntity *mapEnt, int *numVerts, int *numEdges ) {
-	int j, width, height;
+	int j;
 
 	*numVerts = *numEdges = 0;
 	for ( j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
 		const idMapPrimitive *mapPrim;
 		mapPrim = mapEnt->GetPrimitive(j);
-		if ( mapPrim->GetType() == idMapPrimitive::TYPE_PATCH ) {
-			// assume maximum tesselation without adding verts
-			width = static_cast<const idMapPatch*>(mapPrim)->GetWidth();
-			height = static_cast<const idMapPatch*>(mapPrim)->GetHeight();
-			*numVerts += width * height;
-			*numEdges += (width-1) * height + width * (height-1) + (width-1) * (height-1);
-			continue;
-		}
 		if ( mapPrim->GetType() == idMapPrimitive::TYPE_BRUSH ) {
 			// assume cylinder with a polygon with (numSides - 2) edges ontop and on the bottom
 			*numVerts += (static_cast<const idMapBrush*>(mapPrim)->GetNumSides() - 2) * 2;
@@ -2553,40 +2479,10 @@ static void CM_EstimateVertsAndEdges( const idMapEntity *mapEnt, int *numVerts, 
 }
 
 /*
-=================
-idCollisionModelManagerLocal::ConverPatch
-=================
-*/
-void idCollisionModelManagerLocal::ConvertPatch( cm_model_t *model, const idMapPatch *patch, int primitiveNum ) {
-	const idMaterial *material;
-	idSurface_Patch *cp;
-
-	material = declManager->FindMaterial( patch->GetMaterial() );
-	if ( !( material->GetContentFlags() & CONTENTS_REMOVE_UTIL ) ) {
-		return;
-	}
-
-	// copy the patch
-	cp = new idSurface_Patch( *patch );
-
-	// if the patch has an explicit number of subdivisions use it to avoid cracks
-	if ( patch->GetExplicitlySubdivided() ) {
-		cp->SubdivideExplicit( patch->GetHorzSubdivisions(), patch->GetVertSubdivisions(), false, true );
-	} else {
-		cp->Subdivide( DEFAULT_CURVE_MAX_ERROR_CD, DEFAULT_CURVE_MAX_ERROR_CD, DEFAULT_CURVE_MAX_LENGTH_CD, false );
-	}
-
-	// create collision polygons for the patch
-	CreatePatchPolygons( model, *cp, material, primitiveNum );
-
-	delete cp;
-}
-
-/*
 ================
 idCollisionModelManagerLocal::ConvertMeshFaces
 
-  The faces of a mesh that isn't solid have no inside, like a patch
+  The faces of a mesh that isn't solid have no inside
 ================
 */
 void idCollisionModelManagerLocal::ConvertMeshFaces( cm_model_t *model, const idMapMesh *mesh, int primitiveNum ) {
@@ -3122,7 +3018,7 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 	idList<idMapBrush *> solids;
 	solids.AssureSize( mapEnt->GetNumPrimitives(), NULL );
 
-	// convert brushes
+	// convert volumes and solid meshes
 	for ( i = 0; i < mapEnt->GetNumPrimitives(); i++ ) {
 		idMapPrimitive	*mapPrim;
 
@@ -3159,15 +3055,11 @@ cm_model_t *idCollisionModelManagerLocal::CollisionModelForMapEntity( const idMa
 	// different models do not share edges and vertices with each other, so clear the hash
 	ClearHash( bounds );
 
-	// create polygons from patches and brushes
+	// create polygons
 	for ( i = 0; i < mapEnt->GetNumPrimitives(); i++ ) {
 		idMapPrimitive	*mapPrim;
 
 		mapPrim = mapEnt->GetPrimitive(i);
-		if ( mapPrim->GetType() == idMapPrimitive::TYPE_PATCH ) {
-			ConvertPatch( model, static_cast<idMapPatch*>(mapPrim), i );
-			continue;
-		}
 		if ( mapPrim->GetType() == idMapPrimitive::TYPE_BRUSH ) {
 			ConvertBrushSides( model, static_cast<idMapBrush*>(mapPrim), i );
 			continue;

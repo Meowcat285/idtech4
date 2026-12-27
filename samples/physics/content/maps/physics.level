@@ -5,82 +5,82 @@ level {
 	}
 	prefab room {
 		id	f5d06f222a7dfebb
-		source	maps/physics/room
 		origin	0 0 0
+		source	maps/physics/room
 	}
 	prefab ramp {
 		id	bc951ee5eb9837a8
-		source	maps/physics/ramp
 		origin	-608 304 0
+		source	maps/physics/ramp
 	}
 	prefab tower {
 		id	bd0ca9904e2a560c
-		source	maps/physics/tower
 		origin	-340 300 0
+		source	maps/physics/tower
 	}
 	prefab wall {
 		id	e7c05b010bac2c9e
-		source	maps/physics/wall
 		origin	0 300 0
+		source	maps/physics/wall
 	}
 	prefab bounce {
 		id	e3c8870fa1c21c09
-		source	maps/physics/bounce
 		origin	260 400 0
+		source	maps/physics/bounce
 	}
 	prefab dominoes {
 		id	b88253e7ea3183c5
-		source	maps/physics/dominoes
 		origin	400 180 0
+		source	maps/physics/dominoes
 	}
 	prefab bullet {
 		id	a034ed537bd9b135
-		source	maps/physics/bullet
 		origin	460 0 0
+		source	maps/physics/bullet
 	}
 	prefab lift {
 		id	ef9e3dce43765c12
-		source	maps/physics/lift
 		origin	-600 -100 0
+		source	maps/physics/lift
 	}
 	prefab window {
 		id	e58b04cb0813d450
-		source	maps/physics/window
 		origin	480 -264 0
+		source	maps/physics/window
 	}
 	prefab stairs {
 		id	b1d694f9f1c4f37a
-		source	maps/physics/stairs
 		origin	-380 60 0
+		source	maps/physics/stairs
 	}
 	prefab pile {
 		id	f2017f1bbae7fd51
-		source	maps/physics/pile
 		origin	-240 -40 0
+		source	maps/physics/pile
 	}
 	prefab chain {
 		id	e05b065c52dea050
-		source	maps/physics/chain
 		origin	-150 -100 0
+		source	maps/physics/chain
 	}
 	prefab playground {
 		id	eea6febf3dd6d8ec
-		source	maps/physics/playground
 		origin	0 -300 0
+		source	maps/physics/playground
 	}
 	prefab pool {
 		id	a8abeabea0524b33
-		source	maps/physics/pool
 		origin	684 368 0
+		source	maps/physics/pool
 	}
 	prefab patrol {
 		id	f1fca2075ee8cc16
-		source	maps/physics/patrol
 		origin	-400 -440 0
+		source	maps/physics/patrol
 	}
 	prefab track {
 		id	e1910ae6b0170eea
-		source	maps/physics/track
 		origin	0 -620 0
+		source	maps/physics/track
 	}
 }

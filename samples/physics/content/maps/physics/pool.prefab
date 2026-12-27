@@ -1,66 +1,140 @@
 prefab pool {
 	version	1
-	brush {
-		id	e4ddddb9732728ca
-		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	a932af1842df7675
+		origin	-72 -128 0
+		material	1 textures/dev/dark
+		material	2 textures/dev/gray
+		vertex	1 144 12 112
+		vertex	2 144 12 0
+		vertex	3 144 0 112
+		vertex	4 144 0 0
+		vertex	5 0 12 112
+		vertex	6 0 12 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.4375 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.4375 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.5625 8 6 2 4
 	}
-	brush {
-		id	fb444e9162684c0c
-		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	f938af6a1515f712
+		origin	-72 116 0
+		material	1 textures/dev/dark
+		material	2 textures/dev/gray
+		vertex	1 144 12 112
+		vertex	2 144 12 0
+		vertex	3 144 0 112
+		vertex	4 144 0 0
+		vertex	5 0 12 112
+		vertex	6 0 12 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.90625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.09375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.4375 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.90625 0.0078125 0 0 0.4375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.90625 -0.0078125 0 0 0.5625 8 6 2 4
 	}
-	brush {
-		id	a64e9b46aed6ec97
-		side	1 0 0 60 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	b474070a14815f39
+		origin	-72 -116 0
+		material	1 textures/dev/dark
+		material	2 textures/dev/gray
+		vertex	1 12 232 112
+		vertex	2 12 232 0
+		vertex	3 12 0 112
+		vertex	4 12 0 0
+		vertex	5 0 232 112
+		vertex	6 0 232 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.4375 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.09375 0.0078125 0 0 0.4375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.5625 8 6 2 4
 	}
-	brush {
-		id	fa1c647aee4dfd7a
-		side	1 0 0 -72 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 60 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	f238af44e6d64bfa
+		origin	60 -116 0
+		material	1 textures/dev/dark
+		material	2 textures/dev/gray
+		vertex	1 12 232 112
+		vertex	2 12 232 0
+		vertex	3 12 0 112
+		vertex	4 12 0 0
+		vertex	5 0 232 112
+		vertex	6 0 232 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.09375 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.53125 8 6 2 4
 	}
-	brush {
-		id	eb0ffb56cc782bdc
-		side	1 0 0 -60 0.0078125 0 0 0 0.0078125 0 textures/physics/water
-		side	-1 0 0 -60 0.0078125 0 0 0 0.0078125 0 textures/physics/water
-		side	0 1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/water
-		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/water
-		side	0 0 1 -100 0.0078125 0 0 0 0.0078125 0 textures/physics/water
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/water
+	mesh {
+		id	a2c2c141bf52c2c5
+		origin	-60 -116 0
+		material	1 textures/physics/water
+		vertex	1 120 232 100
+		vertex	2 120 232 0
+		vertex	3 120 0 100
+		vertex	4 120 0 0
+		vertex	5 0 232 100
+		vertex	6 0 232 0
+		vertex	7 0 0 100
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.46875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.53125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.09375 0.0078125 0 0 0.53125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.46875 8 6 2 4
 	}
-	brush {
-		id	f76febcdefa43522
-		side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 1 0 128 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 -1 0 -132 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+	mesh {
+		id	a6af39c4c5677b0a
+		origin	-20 -132 0
+		material	1 textures/physics/ladder
+		vertex	1 40 4 112
+		vertex	2 40 4 0
+		vertex	3 40 0 112
+		vertex	4 40 0 0
+		vertex	5 0 4 112
+		vertex	6 0 4 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.96875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.03125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.15625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.84375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.96875 0.0078125 0 0 0.84375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.96875 -0.0078125 0 0 0.15625 8 6 2 4
 	}
-	brush {
-		id	a78f232c40cb60d1
-		side	1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	-1 0 0 -20 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 1 0 112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 -1 0 -116 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 0 1 -112 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/physics/ladder
+	mesh {
+		id	ac0f39c913e7099b
+		origin	-20 -116 0
+		material	1 textures/physics/ladder
+		vertex	1 40 4 112
+		vertex	2 40 4 0
+		vertex	3 40 0 112
+		vertex	4 40 0 0
+		vertex	5 0 4 112
+		vertex	6 0 4 0
+		vertex	7 0 0 112
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.15625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.84375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.09375 0.0078125 0 0 0.84375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.15625 8 6 2 4
 	}
 }

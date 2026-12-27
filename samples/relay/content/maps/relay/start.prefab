@@ -1,126 +1,259 @@
 prefab start {
 	version	1
-	brush {
-		id	af23d10e6643d951
-		side	1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/floor
-		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	ba1f5a157c491271
+		origin	-272 -272 -16
+		material	1 textures/common/nodraw
+		material	2 textures/relay/floor
+		vertex	1 544 544 16
+		vertex	2 544 544 0
+		vertex	3 544 0 16
+		vertex	4 544 0 0
+		vertex	5 0 544 16
+		vertex	6 0 544 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.125 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.125 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.125 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.125 8 4 3 7
+		face	5 2 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	e6a4700370ff63f6
-		side	1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -208 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 192 0.0078125 0 0 0 0.0078125 0 textures/relay/ceiling
+	mesh {
+		id	e2e8cc801f7a72f8
+		origin	-272 -272 192
+		material	1 textures/common/nodraw
+		material	2 textures/relay/ceiling
+		vertex	1 544 544 16
+		vertex	2 544 544 0
+		vertex	3 544 0 16
+		vertex	4 544 0 0
+		vertex	5 0 544 16
+		vertex	6 0 544 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.5 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.5 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.5 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.5 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	be7ff772d05e9330
-		side	1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	-1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	e8915a6e4b9ff852
+		origin	-272 -256 0
+		material	1 textures/relay/wall
+		material	2 textures/common/nodraw
+		vertex	1 16 512 192
+		vertex	2 16 512 0
+		vertex	3 16 0 192
+		vertex	4 16 0 0
+		vertex	5 0 512 192
+		vertex	6 0 512 0
+		vertex	7 0 0 192
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 2 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	eead35c848b03e11
-		side	1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	0 1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	a2ac8b9d4208049b
+		origin	256 -256 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		vertex	1 16 512 192
+		vertex	2 16 512 0
+		vertex	3 16 0 192
+		vertex	4 16 0 0
+		vertex	5 0 512 192
+		vertex	6 0 512 0
+		vertex	7 0 0 192
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
 	}
-	brush {
-		id	a63d7162cea3eb14
-		side	1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	ba180014c97ab369
+		origin	-272 256 0
+		material	1 textures/relay/metal
+		material	2 textures/common/nodraw
+		material	3 textures/relay/wall
+		vertex	1 224 16 192
+		vertex	2 224 16 0
+		vertex	3 224 0 192
+		vertex	4 224 0 0
+		vertex	5 0 16 192
+		vertex	6 0 16 0
+		vertex	7 0 0 192
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 3 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	e2ff59da4210aecb
-		side	1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	ec957103ab5827ef
+		origin	48 256 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/metal
+		material	3 textures/relay/wall
+		vertex	1 224 16 192
+		vertex	2 224 16 0
+		vertex	3 224 0 192
+		vertex	4 224 0 0
+		vertex	5 0 16 192
+		vertex	6 0 16 0
+		vertex	7 0 0 192
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.625 0 0 -0.0078125 0 2 6 5 1
+		face	4 3 0.0078125 0 0 0.375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.375 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.625 8 6 2 4
 	}
-	brush {
-		id	ab40f6a1392be261
-		side	1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -48 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	mesh {
+		id	bd06d7764d0c2f89
+		origin	-48 256 112
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		material	3 textures/relay/metal
+		vertex	1 96 16 80
+		vertex	2 96 16 0
+		vertex	3 96 0 80
+		vertex	4 96 0 0
+		vertex	5 0 16 80
+		vertex	6 0 16 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0.125 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0.125 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0.125 2 6 5 1
+		face	4 2 0.0078125 0 0 0.625 0 0 -0.0078125 0.125 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.625 3 1 5 7
+		face	6 3 0 0.0078125 0 0 -0.0078125 0 0 0.375 8 6 2 4
 	}
-	brush {
-		id	b7b9c639fcae26ed
-		side	1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 256 0.0078125 0 0 0 0.0078125 0 textures/relay/wall
-		side	0 -1 0 -272 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	fd9e901b0cb29ab5
+		origin	-272 -272 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		vertex	1 544 16 192
+		vertex	2 544 16 0
+		vertex	3 544 0 192
+		vertex	4 544 0 0
+		vertex	5 0 16 192
+		vertex	6 0 16 0
+		vertex	7 0 0 192
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	ed065de586b665e1
-		side	1 0 0 152 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -216 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -104 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 40 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -64 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	mesh {
+		id	ffbd40e6247110bc
+		origin	-216 40 0
+		material	1 textures/relay/metal
+		vertex	1 64 64 64
+		vertex	2 64 64 0
+		vertex	3 64 0 64
+		vertex	4 64 0 0
+		vertex	5 0 64 64
+		vertex	6 0 64 0
+		vertex	7 0 0 64
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.3125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.6875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.6875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.3125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.3125 0.0078125 0 0 0.3125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.3125 -0.0078125 0 0 0.6875 8 6 2 4
 	}
-	brush {
-		id	aa23af3f1b6f0e23
-		side	1 0 0 168 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -216 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -160 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 112 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -48 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	mesh {
+		id	e04e6c8f554cb68e
+		origin	-216 112 0
+		material	1 textures/relay/metal
+		vertex	1 48 48 48
+		vertex	2 48 48 0
+		vertex	3 48 0 48
+		vertex	4 48 0 0
+		vertex	5 0 48 48
+		vertex	6 0 48 0
+		vertex	7 0 0 48
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.6875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.3125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.3125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.6875 8 6 2 4
 	}
-	brush {
-		id	f71b9191c9a1810b
-		side	1 0 0 104 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -144 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 56 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -40 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
+	mesh {
+		id	e7c059dc202a0faf
+		origin	-144 56 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.4375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.5625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.4375 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.4375 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	e4eb081081e9488e
-		side	1 0 0 -32 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	-1 0 0 -32 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 1 0 -32 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 -1 0 -32 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/relay/metal
-		side	0 0 -1 184 0.0078125 0 0 0 0.0078125 0 textures/relay/lamp
+	mesh {
+		id	a763b037c1e08f52
+		origin	-32 -32 184
+		material	1 textures/relay/metal
+		material	2 textures/relay/lamp
+		vertex	1 64 64 8
+		vertex	2 64 64 0
+		vertex	3 64 0 8
+		vertex	4 64 0 0
+		vertex	5 0 64 8
+		vertex	6 0 64 0
+		vertex	7 0 0 8
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0.5625 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0.5625 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0.5625 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0.5625 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.75 3 1 5 7
+		face	6 2 0 0.0078125 0 0.75 -0.0078125 0 0 0.25 8 6 2 4
 	}
 	entity room {
 		id	e48120391574c2db
 		classname	room
 		origin	0 0 0
 		location	Storage
-		brush {
-			id	f3f3a2b1b6dfeb1d
-			side	1 0 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
-			side	-1 0 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
-			side	0 1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
-			side	0 -1 0 -256 0.0078125 0 0 0 0.0078125 0 textures/editor/room
-			side	0 0 1 -192 0.0078125 0 0 0 0.0078125 0 textures/editor/room
-			side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/editor/room
+		volume {
+			id	fbc02b702926c49e
+			material	textures/editor/room
+			side	1 0 0 -256
+			side	-1 0 0 -256
+			side	0 1 0 -256
+			side	0 -1 0 -256
+			side	0 0 1 -192
+			side	0 0 -1 0
 		}
 	}
 	entity start {

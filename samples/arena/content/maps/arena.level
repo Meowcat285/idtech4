@@ -5,194 +5,419 @@ level {
 		scoreLimit	10
 		timeLimit	10
 	}
-	brush {
-		id	b9271e0a40d1d36f
-		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 -16 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	e9be4b45c2d9b34d
+		origin	-656 -656 -16
+		material	1 textures/common/nodraw
+		material	2 textures/dev/gray
+		vertex	1 1312 1312 16
+		vertex	2 1312 1312 0
+		vertex	3 1312 0 16
+		vertex	4 1312 0 0
+		vertex	5 0 1312 16
+		vertex	6 0 1312 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.125 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.125 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.125 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.125 8 4 3 7
+		face	5 2 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	f432bca3f3918824
-		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -304 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 288 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	fa95790b2a6a5b4d
+		origin	-656 -656 288
+		material	1 textures/common/nodraw
+		material	2 textures/dev/dark
+		vertex	1 1312 1312 16
+		vertex	2 1312 1312 0
+		vertex	3 1312 0 16
+		vertex	4 1312 0 0
+		vertex	5 0 1312 16
+		vertex	6 0 1312 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.75 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.75 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.75 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.75 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	a34a7f8b213da294
-		side	1 0 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	b6e7db6a1d1e9200
+		origin	-656 -640 0
+		material	1 textures/dev/dark
+		material	2 textures/common/nodraw
+		vertex	1 16 1280 288
+		vertex	2 16 1280 0
+		vertex	3 16 0 288
+		vertex	4 16 0 0
+		vertex	5 0 1280 288
+		vertex	6 0 1280 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 2 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	f28a75d1ad56eb8a
-		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 -640 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	fb3673332a5dc2aa
+		origin	640 -640 0
+		material	1 textures/common/nodraw
+		material	2 textures/dev/dark
+		vertex	1 16 1280 288
+		vertex	2 16 1280 0
+		vertex	3 16 0 288
+		vertex	4 16 0 0
+		vertex	5 0 1280 288
+		vertex	6 0 1280 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
 	}
-	brush {
-		id	a514556b007f185e
-		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 -1 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	edcbec97aa73cbc4
+		origin	-656 640 0
+		material	1 textures/common/nodraw
+		material	2 textures/dev/dark
+		vertex	1 1312 16 288
+		vertex	2 1312 16 0
+		vertex	3 1312 0 288
+		vertex	4 1312 0 0
+		vertex	5 0 16 288
+		vertex	6 0 16 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 2 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	fc843100f680b7a3
-		side	1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	-1 0 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 1 0 640 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -656 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+	mesh {
+		id	a94b7a908f74745f
+		origin	-656 -656 0
+		material	1 textures/common/nodraw
+		material	2 textures/dev/dark
+		vertex	1 1312 16 288
+		vertex	2 1312 16 0
+		vertex	3 1312 0 288
+		vertex	4 1312 0 0
+		vertex	5 0 16 288
+		vertex	6 0 16 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
 	}
-	brush {
-		id	e1cdb353734bbbf4
-		side	1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	bc387e11a5f256ce
+		origin	-128 -128 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 256 256 64
+		vertex	2 256 256 0
+		vertex	3 256 0 64
+		vertex	4 256 0 0
+		vertex	5 0 256 64
+		vertex	6 0 256 0
+		vertex	7 0 0 64
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
 	}
-	brush {
-		id	b3e25e804e9319cd
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -52 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	f464966eb0248ed8
+		origin	-64 128 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 52
+		vertex	2 128 24 0
+		vertex	3 128 0 52
+		vertex	4 128 0 0
+		vertex	5 0 24 52
+		vertex	6 0 24 0
+		vertex	7 0 0 52
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	aa1f7dc6f79e1a3c
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 128 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -52 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	ef7250656ab3aeda
+		origin	-64 -152 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 52
+		vertex	2 128 24 0
+		vertex	3 128 0 52
+		vertex	4 128 0 0
+		vertex	5 0 24 52
+		vertex	6 0 24 0
+		vertex	7 0 0 52
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.8125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.1875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.8125 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.8125 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	b871ba48afd41f79
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -39 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	b9a279f71f1af7ed
+		origin	-64 152 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 39
+		vertex	2 128 24 0
+		vertex	3 128 0 39
+		vertex	4 128 0 0
+		vertex	5 0 24 39
+		vertex	6 0 24 0
+		vertex	7 0 0 39
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.1875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.8125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.1875 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.1875 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	e96801257d4d959b
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 152 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -39 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	e597e2dff0340fb0
+		origin	-64 -176 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 39
+		vertex	2 128 24 0
+		vertex	3 128 0 39
+		vertex	4 128 0 0
+		vertex	5 0 24 39
+		vertex	6 0 24 0
+		vertex	7 0 0 39
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.625 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	e3fe44d35a6646f8
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -26 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	a4fb880b117c0946
+		origin	-64 176 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 26
+		vertex	2 128 24 0
+		vertex	3 128 0 26
+		vertex	4 128 0 0
+		vertex	5 0 24 26
+		vertex	6 0 24 0
+		vertex	7 0 0 26
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.375 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.375 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	af4b3937bcf7dc00
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 176 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -26 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	aee2f3bc21fc90a7
+		origin	-64 -200 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 26
+		vertex	2 128 24 0
+		vertex	3 128 0 26
+		vertex	4 128 0 0
+		vertex	5 0 24 26
+		vertex	6 0 24 0
+		vertex	7 0 0 26
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.4375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.5625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.4375 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.4375 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	adac1587fa670a10
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -224 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -13 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	ac4b54b05d9bbc72
+		origin	-64 200 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 13
+		vertex	2 128 24 0
+		vertex	3 128 0 13
+		vertex	4 128 0 0
+		vertex	5 0 24 13
+		vertex	6 0 24 0
+		vertex	7 0 0 13
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.5625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.4375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.5625 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.5625 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	fca03b345fb1d146
-		side	1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -64 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 200 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -224 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -13 0.0078125 0 0 0 0.0078125 0 textures/dev/gray
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	e6f560e125f1d609
+		origin	-64 -224 0
+		material	1 textures/dev/orange
+		material	2 textures/dev/gray
+		vertex	1 128 24 13
+		vertex	2 128 24 0
+		vertex	3 128 0 13
+		vertex	4 128 0 0
+		vertex	5 0 24 13
+		vertex	6 0 24 0
+		vertex	7 0 0 13
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.25 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.75 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0.25 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.25 -0.0078125 0 0 0.5 8 6 2 4
 	}
-	brush {
-		id	e0122d306c7ddbf2
-		side	1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	ec4b7d65a1d054ec
+		origin	-372 -372 0
+		material	1 textures/dev/orange
+		vertex	1 64 64 288
+		vertex	2 64 64 0
+		vertex	3 64 0 288
+		vertex	4 64 0 0
+		vertex	5 0 64 288
+		vertex	6 0 64 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.90625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.09375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.09375 0.0078125 0 0 0.09375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.90625 8 6 2 4
 	}
-	brush {
-		id	f8e2baf165a6c989
-		side	1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	ab8e4e5a3269d1b5
+		origin	-372 308 0
+		material	1 textures/dev/orange
+		vertex	1 64 64 288
+		vertex	2 64 64 0
+		vertex	3 64 0 288
+		vertex	4 64 0 0
+		vertex	5 0 64 288
+		vertex	6 0 64 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.40625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.59375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.90625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.09375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.40625 0.0078125 0 0 0.09375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.40625 -0.0078125 0 0 0.90625 8 6 2 4
 	}
-	brush {
-		id	be43b140b5edfd0f
-		side	1 0 0 304 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 -336 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -56 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	e08055b3b03b2cd9
+		origin	-336 -96 0
+		material	1 textures/dev/orange
+		vertex	1 32 192 56
+		vertex	2 32 192 0
+		vertex	3 32 0 56
+		vertex	4 32 0 0
+		vertex	5 0 192 56
+		vertex	6 0 192 0
+		vertex	7 0 0 56
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.25 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.75 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.25 0.0078125 0 0 0.375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.25 -0.0078125 0 0 0.625 8 6 2 4
 	}
-	brush {
-		id	aa8b79d23325d979
-		side	1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	a22fdc010974440e
+		origin	308 -372 0
+		material	1 textures/dev/orange
+		vertex	1 64 64 288
+		vertex	2 64 64 0
+		vertex	3 64 0 288
+		vertex	4 64 0 0
+		vertex	5 0 64 288
+		vertex	6 0 64 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.09375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.90625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.59375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.40625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.09375 0.0078125 0 0 0.40625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.09375 -0.0078125 0 0 0.59375 8 6 2 4
 	}
-	brush {
-		id	a0b471f6b884f700
-		side	1 0 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -372 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 308 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -288 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	b9201fed4dd43fbe
+		origin	308 308 0
+		material	1 textures/dev/orange
+		vertex	1 64 64 288
+		vertex	2 64 64 0
+		vertex	3 64 0 288
+		vertex	4 64 0 0
+		vertex	5 0 64 288
+		vertex	6 0 64 0
+		vertex	7 0 0 288
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.40625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.59375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.59375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.40625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.40625 0.0078125 0 0 0.40625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.40625 -0.0078125 0 0 0.59375 8 6 2 4
 	}
-	brush {
-		id	f2499f4fefbc7f7b
-		side	1 0 0 -336 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	-1 0 0 304 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 -1 0 -96 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 1 -56 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/orange
+	mesh {
+		id	b6a8777eeed534c7
+		origin	304 -96 0
+		material	1 textures/dev/orange
+		vertex	1 32 192 56
+		vertex	2 32 192 0
+		vertex	3 32 0 56
+		vertex	4 32 0 0
+		vertex	5 0 192 56
+		vertex	6 0 192 0
+		vertex	7 0 0 56
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.25 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.75 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.25 0.0078125 0 0 0.375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.25 -0.0078125 0 0 0.625 8 6 2 4
 	}
 	entity start {
 		id	af2e1b2a18561b61

@@ -1,22 +1,42 @@
 prefab window {
 	version	1
-	brush {
-		id	a9144d49f16b4536
-		side	1 0 0 64 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 -80 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -144 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	f9c2674943f20532
+		origin	-80 -8 0
+		material	1 textures/dev/dark
+		vertex	1 16 16 144
+		vertex	2 16 16 0
+		vertex	3 16 0 144
+		vertex	4 16 0 0
+		vertex	5 0 16 144
+		vertex	6 0 16 0
+		vertex	7 0 0 144
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.9375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.0625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.9375 0.0078125 0 0 0.375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.9375 -0.0078125 0 0 0.625 8 6 2 4
 	}
-	brush {
-		id	b8b576c66be55025
-		side	1 0 0 -80 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	-1 0 0 64 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 -1 0 -8 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 1 -144 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
-		side	0 0 -1 0 0.0078125 0 0 0 0.0078125 0 textures/dev/dark
+	mesh {
+		id	bc91e662c2caabd7
+		origin	64 -8 0
+		material	1 textures/dev/dark
+		vertex	1 16 16 144
+		vertex	2 16 16 0
+		vertex	3 16 0 144
+		vertex	4 16 0 0
+		vertex	5 0 16 144
+		vertex	6 0 16 0
+		vertex	7 0 0 144
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.9375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.0625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.9375 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.9375 -0.0078125 0 0 0.5 8 6 2 4
 	}
 	entity bomb {
 		id	b9b7158a6c46b354
@@ -34,20 +54,42 @@ prefab window {
 		def_debris5	physics_debris
 		def_debris6	physics_debris
 		def_debris7	physics_debris
-		brush {
-			id	fee6058a7494ab0c
-			side	0 0 1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0 0 -1 -24 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	1 0 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0.809017 0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0.309017 0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-0.309017 0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-0.809017 0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-1 1.224647e-16 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-0.809017 -0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-0.309017 -0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0.309017 -0.9510565 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0.809017 -0.5877853 0 -14 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		mesh {
+			id	ea15a3a730382481
+			origin	-14 -14.720471 -24
+			material	1 textures/dev/green
+			vertex	1 28 19.269347 48
+			vertex	2 28 10.171595 48
+			vertex	3 22.652476 26.629582 48
+			vertex	4 14 29.440942 48
+			vertex	5 5.347524 26.629582 48
+			vertex	6 0 19.269347 48
+			vertex	7 0 10.171595 48
+			vertex	8 5.347524 2.81136 48
+			vertex	9 14 0 48
+			vertex	10 22.652476 2.81136 48
+			vertex	11 28 19.269347 0
+			vertex	12 28 10.171595 0
+			vertex	13 22.652476 26.629582 0
+			vertex	14 14 29.440942 0
+			vertex	15 5.347524 26.629582 0
+			vertex	16 0 19.269347 0
+			vertex	17 0 10.171595 0
+			vertex	18 5.347524 2.81136 0
+			vertex	19 14 0 0
+			vertex	20 22.652476 2.81136 0
+			face	1 1 0 0.0078125 0 0.369371319 0.0078125 0 0 0.890625 10 2 1 3 4 5 6 7 8 9
+			face	2 1 0 0.0078125 0 0.369371319 -0.0078125 0 0 0.109375 19 18 17 16 15 14 13 11 12 20
+			face	3 1 0 0.0078125 0 0.369371319 0 0 -0.0078125 0.998046875 12 11 1 2
+			face	4 1 -0.00459207228 0.00632044527 0 0.554099692 0 0 -0.0078125 0.998046875 11 13 3 1
+			face	5 1 -0.00743012903 0.00241419527 0 0.909146827 0 0 -0.0078125 0.998046875 13 14 4 3
+			face	6 1 -0.00743012903 -0.00241419527 0 0.298896786 0 0 -0.0078125 0.998046875 14 15 5 4
+			face	7 1 -0.00459207228 -0.00632044527 0 0.574478332 0 0 -0.0078125 0.998046875 15 16 6 5
+			face	8 1 -9.56755312e-19 -0.0078125 0 0.630628681 0 0 -0.0078125 0.998046875 16 17 7 6
+			face	9 1 0.00459207228 -0.00632044527 0 0.445900308 0 0 -0.0078125 0.998046875 17 18 8 7
+			face	10 1 0.00743012903 -0.00241419527 0 0.090853173 0 0 -0.0078125 0.998046875 18 19 9 8
+			face	11 1 0.00743012903 0.00241419527 0 0.701103214 0 0 -0.0078125 0.998046875 19 20 10 9
+			face	12 1 0.00459207228 0.00632044527 0 0.425521668 0 0 -0.0078125 0.998046875 20 12 2 10
 		}
 	}
 	entity glass {
@@ -57,14 +99,25 @@ prefab window {
 		model	glass
 		spawnclass	idBrittleFracture
 		friction	0.5
-		brush {
-			id	b84617e5dfd9aa48
-			side	1 0 0 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-			side	-1 0 0 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-			side	0 1 0 -0.5 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-			side	0 -1 0 -0.5 0.0078125 0 0 0 0.0078125 0 textures/physics/glass
-			side	0 0 1 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
-			side	0 0 -1 -63 0.0078125 0 0 0 0.0078125 0 textures/common/nodraw
+		mesh {
+			id	bddd14b00ecd038f
+			origin	-63 -0.5 -63
+			material	1 textures/common/nodraw
+			material	2 textures/physics/glass
+			vertex	1 126 1 126
+			vertex	2 126 1 0
+			vertex	3 126 0 126
+			vertex	4 126 0 0
+			vertex	5 0 1 126
+			vertex	6 0 1 0
+			vertex	7 0 0 126
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.99609375 0 0 -0.0078125 0.8671875 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.00390625 0 0 -0.0078125 0.8671875 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.4921875 0 0 -0.0078125 0.8671875 2 6 5 1
+			face	4 2 0.0078125 0 0 0.5078125 0 0 -0.0078125 0.8671875 8 4 3 7
+			face	5 1 0 0.0078125 0 0.99609375 0.0078125 0 0 0.5078125 3 1 5 7
+			face	6 1 0 0.0078125 0 0.99609375 -0.0078125 0 0 0.4921875 8 6 2 4
 		}
 	}
 	entity debris_model {
@@ -73,14 +126,24 @@ prefab window {
 		origin	0 40 4
 		model	debris_model
 		hide	1
-		brush {
-			id	ec6e676c3664cf12
-			side	1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	-1 0 0 -4 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0 1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0 -1 0 -6 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0 0 1 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
-			side	0 0 -1 -2 0.0078125 0 0 0 0.0078125 0 textures/dev/green
+		mesh {
+			id	a347c058dac2f958
+			origin	-4 -6 -2
+			material	1 textures/dev/green
+			vertex	1 8 12 4
+			vertex	2 8 12 0
+			vertex	3 8 0 4
+			vertex	4 8 0 0
+			vertex	5 0 12 4
+			vertex	6 0 12 0
+			vertex	7 0 0 4
+			vertex	8 0 0 0
+			face	1 1 0 0.0078125 0 0.265625 0 0 -0.0078125 0.984375 4 2 1 3
+			face	2 1 0 -0.0078125 0 0.734375 0 0 -0.0078125 0.984375 6 8 7 5
+			face	3 1 -0.0078125 0 0 0.03125 0 0 -0.0078125 0.984375 2 6 5 1
+			face	4 1 0.0078125 0 0 0.96875 0 0 -0.0078125 0.984375 8 4 3 7
+			face	5 1 0 0.0078125 0 0.265625 0.0078125 0 0 0.96875 3 1 5 7
+			face	6 1 0 0.0078125 0 0.265625 -0.0078125 0 0 0.03125 8 6 2 4
 		}
 	}
 }

@@ -76,8 +76,6 @@ class idLevelModel {
 public:
 							idLevelModel( void );
 
-	void					AddBrush( const idMapBrush &brush );
-	void					AddPatch( const idMapPatch &patch );
 	void					AddMesh( const idMapMesh &mesh );
 
 							// splits the faces into chunks
@@ -106,8 +104,6 @@ private:
 /*
 ================
 IsVisible
-
-The same surfaces that the map compiler keeps
 ================
 */
 static bool IsVisible( const idMaterial *material ) {
@@ -325,111 +321,6 @@ void idLevelModel::Split( void ) {
 
 /*
 ================
-idLevelModel::AddBrush
-================
-*/
-void idLevelModel::AddBrush( const idMapBrush &brush ) {
-	idList<idPlane> planes;
-
-	for ( int i = 0; i < brush.GetNumSides(); i++ ) {
-		idPlane plane = brush.GetSide( i )->GetPlane();
-		plane.FixDegeneracies( 0.01f );
-		planes.Append( plane );
-	}
-
-	for ( int i = 0; i < planes.Num(); i++ ) {
-		const idMapBrushSide *side = brush.GetSide( i );
-		const idMaterial *material = declManager->FindMaterial( side->GetMaterial() );
-
-		if ( !IsVisible( material ) ) {
-			continue;
-		}
-
-		idWinding *w = new idWinding( planes[i] );
-		for ( int j = 0; j < planes.Num() && w; j++ ) {
-			if ( i == j ) {
-				continue;
-			}
-			if ( planes[j].Compare( planes[i], 0.00001f, 0.01f ) ) {
-				// the same side twice, only the first one counts
-				if ( j < i ) {
-					delete w;
-					w = NULL;
-				}
-				continue;
-			}
-			w = w->Clip( -planes[j], 0.0f );
-		}
-		if ( !w ) {
-			continue;
-		}
-		if ( w->GetNumPoints() >= 3 ) {
-			idVec4 texVec[2];
-			side->GetTextureVectors( texVec );
-
-			// keep the numbers small, they lose precision on large levels
-			texVec[0][3] -= idMath::Floor( texVec[0][3] );
-			texVec[1][3] -= idMath::Floor( texVec[1][3] );
-
-			const int firstVert = verts.Num();
-			BeginFace( material );
-
-			for ( int j = 0; j < w->GetNumPoints(); j++ ) {
-				idDrawVert vert;
-				vert.Clear();
-				vert.xyz = ( *w )[j].ToVec3();
-				vert.st[0] = vert.xyz * texVec[0].ToVec3() + texVec[0][3];
-				vert.st[1] = vert.xyz * texVec[1].ToVec3() + texVec[1][3];
-				vert.normal = planes[i].Normal();
-				verts.Append( vert );
-			}
-			for ( int j = 2; j < w->GetNumPoints(); j++ ) {
-				indexes.Append( firstVert );
-				indexes.Append( firstVert + j - 1 );
-				indexes.Append( firstVert + j );
-			}
-			EndFace();
-		}
-		delete w;
-	}
-}
-
-/*
-================
-idLevelModel::AddPatch
-================
-*/
-void idLevelModel::AddPatch( const idMapPatch &patch ) {
-	const idMaterial *material = declManager->FindMaterial( patch.GetMaterial() );
-
-	if ( !IsVisible( material ) ) {
-		return;
-	}
-
-	// with the same subdivisions as the map compiler
-	idSurface_Patch mesh( patch );
-	if ( patch.GetExplicitlySubdivided() ) {
-		mesh.SubdivideExplicit( patch.GetHorzSubdivisions(), patch.GetVertSubdivisions(), true );
-	} else {
-		mesh.Subdivide( DEFAULT_CURVE_MAX_ERROR, DEFAULT_CURVE_MAX_ERROR, DEFAULT_CURVE_MAX_LENGTH, true );
-	}
-	if ( mesh.GetNumIndexes() == 0 ) {
-		return;
-	}
-
-	const int firstVert = verts.Num();
-	BeginFace( material );
-	for ( int i = 0; i < mesh.GetNumVertices(); i++ ) {
-		verts.Append( mesh[i] );
-	}
-	for ( int i = 0; i < mesh.GetNumIndexes(); i++ ) {
-		indexes.Append( firstVert + mesh.GetIndexes()[i] );
-	}
-	EndFace();
-}
-
-/*
-================
 idLevelModel::AddMesh
 ================
 */
@@ -569,36 +460,7 @@ UpdatePrimitive
 ================
 */
 static void UpdatePrimitive( unsigned int &crc, const idMapPrimitive *primitive ) {
-	if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
-		const idMapBrush *brush = static_cast<const idMapBrush *>( primitive );
-
-		for ( int i = 0; i < brush->GetNumSides(); i++ ) {
-			const idMapBrushSide *side = brush->GetSide( i );
-			idVec4 texVec[2];
-
-			side->GetTextureVectors( texVec );
-			CRC32_UpdateChecksum( crc, side->GetPlane().ToFloatPtr(), 4 * sizeof( float ) );
-			CRC32_UpdateChecksum( crc, texVec[0].ToFloatPtr(), 4 * sizeof( float ) );
-			CRC32_UpdateChecksum( crc, texVec[1].ToFloatPtr(), 4 * sizeof( float ) );
-			UpdateMaterial( crc, side->GetMaterial() );
-		}
-	} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
-		const idMapPatch *patch = static_cast<const idMapPatch *>( primitive );
-		const int info[] = {
-			patch->GetWidth(),
-			patch->GetHeight(),
-			patch->GetExplicitlySubdivided(),
-			patch->GetHorzSubdivisions(),
-			patch->GetVertSubdivisions()
-		};
-
-		CRC32_UpdateChecksum( crc, info, sizeof( info ) );
-		for ( int i = 0; i < patch->GetWidth() * patch->GetHeight(); i++ ) {
-			CRC32_UpdateChecksum( crc, ( *patch )[i].xyz.ToFloatPtr(), sizeof( idVec3 ) );
-			CRC32_UpdateChecksum( crc, ( *patch )[i].st.ToFloatPtr(), sizeof( idVec2 ) );
-		}
-		UpdateMaterial( crc, patch->GetMaterial() );
-	} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+	if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
 		const idMapMesh *mesh = static_cast<const idMapMesh *>( primitive );
 		const unsigned int meshCRC = mesh->GetDrawCRC();
 
@@ -662,11 +524,8 @@ void idRenderWorldLocal::BuildFromLevel( const idMapFile &mapFile ) {
 		for ( int j = 0; j < mapEnt->GetNumPrimitives(); j++ ) {
 			const idMapPrimitive *primitive = mapEnt->GetPrimitive( j );
 
-			if ( primitive->GetType() == idMapPrimitive::TYPE_BRUSH ) {
-				levelModel.AddBrush( *static_cast<const idMapBrush *>( primitive ) );
-			} else if ( primitive->GetType() == idMapPrimitive::TYPE_PATCH ) {
-				levelModel.AddPatch( *static_cast<const idMapPatch *>( primitive ) );
-			} else if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
+			// volumes can't be seen
+			if ( primitive->GetType() == idMapPrimitive::TYPE_MESH ) {
 				levelModel.AddMesh( *static_cast<const idMapMesh *>( primitive ) );
 			}
 		}
