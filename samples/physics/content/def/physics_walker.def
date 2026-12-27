@@ -1,0 +1,31 @@
+// The figure of the ragdolls as a character that walks around, see script/PhysicsWalker.as
+
+model physics_walker {
+	mesh	models/ragdoll.gltf
+
+	// everything moves with the legs, the origin has to be in there
+	channel legs {
+		joints	*origin
+	}
+
+	anim stand {
+		file	models/ragdoll.gltf:stand
+	}
+	anim walk {
+		file	models/ragdoll.gltf:walk
+	}
+	anim af_pose {
+		file	models/ragdoll.gltf:idle
+	}
+}
+
+entityDef physics_walker {
+	"spawnclass"				"PhysicsWalker"
+	"model"						"physics_walker"
+	"ragdoll"					"physics_ragdoll"
+	"use_aas"					"aas_humanoid"
+	"mins"						"-16 -16 0"
+	"maxs"						"16 16 72"
+	"health"					"100"
+	"turn_rate"					"270"
+}

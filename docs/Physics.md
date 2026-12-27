@@ -63,12 +63,14 @@ In multiplayer, the server doesn't send ragdolls in the map to the clients. That
 
 ## Players and AI
 
-Walking, stairs, slopes, jumping and falling work as before, with the same settings: `pm_stepsize`, `pm_jumpheight` and
-the others for players, and the keys of the AI for monsters. Two things are different:
+Walking, stairs, slopes, jumping, swimming and ladders work as before, with the same settings: `pm_stepsize`, `pm_jumpheight` and
+the others for players, and the keys of the AI for monsters. Three things are different:
 
 - Players push `idMoveable` entities with limited strength. Light ones move along, a crate of 150 kilograms is pushed a bit
   slower than before, and one of 1000 kilograms stays where it is. `PM_PUSHFORCE` in `Physics_Player.cpp` is the limit.
 - Monsters walk up ramps at the same speed at every update rate. At 250 updates per second, they ran up much faster before.
+- Players always notice when they are in water. The original code misses it in some places, depending on how the level was
+  divided when it was compiled.
 
 In multiplayer, clients predict the movement of their player with the same code as the server.
 
