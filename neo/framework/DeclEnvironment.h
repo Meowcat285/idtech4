@@ -62,7 +62,7 @@ typedef struct environment_s {
 
 class idDeclEnvironment : public idDecl {
 public:
-	DECL_PROTOTYPE( "environment", "environments" )
+	DECL_PROTOTYPE( "environment", "environments", "how the picture of a level looks: brightness, glow and colors" )
 
 							idDeclEnvironment( void );
 

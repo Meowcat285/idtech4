@@ -44,14 +44,14 @@ set(src_editor
 	tools/editor/AssetPicker.h
 	tools/editor/BlockTree.cpp
 	tools/editor/BlockTree.h
-	tools/editor/ClassBox.cpp
-	tools/editor/ClassBox.h
 	tools/editor/FlagsBox.cpp
 	tools/editor/FlagsBox.h
 	tools/editor/CommandSearch.cpp
 	tools/editor/CommandSearch.h
 	tools/editor/ListPopup.cpp
 	tools/editor/ListPopup.h
+	tools/editor/PickBox.cpp
+	tools/editor/PickBox.h
 	tools/editor/CurveView.cpp
 	tools/editor/CurveView.h
 	tools/editor/ConsolePanel.cpp

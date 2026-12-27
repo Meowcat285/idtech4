@@ -88,6 +88,7 @@ public:
 	declType_t					type;
 	idDecl *					(*allocator)( void );
 	idStr						folder;					// for new files
+	idStr						description;			// for the editor
 };
 
 static const char *	DECL_FILE_EXTENSION		= ".decl";
@@ -226,7 +227,7 @@ public:
 	virtual void				Reload( bool force );
 	virtual void				BeginLevelLoad();
 	virtual void				EndLevelLoad();
-	virtual declType_t			RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls" );
+	virtual declType_t			RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls", const char *description = "" );
 	virtual void				LoadNewTypes( bool allRegistered );
 	virtual int					GetChecksum( void ) const;
 	virtual int					GetNumDeclTypes( void ) const;
@@ -255,6 +256,7 @@ public:
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true );
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true );
 	virtual const char *		GetDeclFolder( declType_t type ) const;
+	virtual const char *		GetDeclTypeDescription( declType_t type ) const;
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
@@ -1154,6 +1156,20 @@ const char *idDeclManagerLocal::GetDeclFolder( declType_t type ) const {
 
 /*
 ===================
+idDeclManagerLocal::GetDeclTypeDescription
+===================
+*/
+const char *idDeclManagerLocal::GetDeclTypeDescription( declType_t type ) const {
+	int typeIndex = (int)type;
+
+	if ( typeIndex < 0 || typeIndex >= declTypes.Num() || declTypes[typeIndex] == NULL ) {
+		common->FatalError( "idDeclManager::GetDeclTypeDescription: bad type: %i", typeIndex );
+	}
+	return declTypes[typeIndex]->description;
+}
+
+/*
+===================
 idDeclManagerLocal::FindLoadedFile
 ===================
 */
@@ -1256,7 +1272,7 @@ void idDeclManagerLocal::EndLevelLoad() {
 idDeclManagerLocal::RegisterDeclType
 ===================
 */
-declType_t idDeclManagerLocal::RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder ) {
+declType_t idDeclManagerLocal::RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder, const char *description ) {
 	idDeclType *declType;
 
 	if ( GetDeclTypeFromName( typeName ) != DECL_MAX_TYPES ) {
@@ -1273,6 +1289,7 @@ declType_t idDeclManagerLocal::RegisterDeclType( const char *typeName, idDecl *(
 	declType->type = declTypes.Num();
 	declType->allocator = allocator;
 	declType->folder = folder;
+	declType->description = description;
 	return declTypes.Append( declType );
 }
 

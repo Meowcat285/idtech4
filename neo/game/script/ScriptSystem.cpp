@@ -532,6 +532,18 @@ asITypeInfo *idScriptSystem::FindDeclClass( const char *declType ) const {
 
 /*
 ================
+idScriptSystem::GetDeclDescription
+================
+*/
+const char *idScriptSystem::GetDeclDescription( const char *declType ) const {
+	const asITypeInfo *type = FindDeclClass( declType );
+
+	// a class can also only add fields to a type of the engine
+	return ( type && idStr::Icmp( type->GetName(), declType ) == 0 ) ? fields.GetDeclDescription( type->GetName() ) : NULL;
+}
+
+/*
+================
 idScriptSystem::FindDeclType
 ================
 */

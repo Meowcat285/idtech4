@@ -48,7 +48,7 @@ A [decl](./Decls.md) type is declared in its class, and no other file has to kno
 // in the header
 class idDeclWeapon : public idDecl {
 public:
-	DECL_PROTOTYPE( "weapon", "decls/weapons" )
+	DECL_PROTOTYPE( "weapon", "decls/weapons", "what a weapon fires, and how" )
 
 	virtual size_t		Size( void ) const;
 	virtual const char *DefaultDefinition( void ) const;
@@ -60,8 +60,8 @@ public:
 DECL_DECLARATION( idDeclWeapon );
 ```
 
-The first name is the type in the text of the decls, and the second one is the folder that the editor suggests for new
-files. `DeclType()` returns the number of the type:
+The first text is the type in the decls, the second one the folder that the editor suggests for new files, and the third
+one says what the type is for in the editor's list of types. `DeclType()` returns the number of the type:
 
 ```
 const idDeclWeapon *weapon = static_cast<const idDeclWeapon *>( declManager->FindType( idDeclWeapon::DeclType(), "rocketlauncher" ) );

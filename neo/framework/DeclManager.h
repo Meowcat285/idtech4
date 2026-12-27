@@ -278,8 +278,8 @@ public:
 
 							// Registers a new decl type and returns its number, or DECL_MAX_TYPES if that isn't possible.
 							// Classes do that with DECL_DECLARATION. The decls can be in .decl files in any folder. The
-							// editor suggests the given one for new files.
-	virtual declType_t		RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls" ) = 0;
+							// editor suggests the given one for new files, and shows the description in its list of types.
+	virtual declType_t		RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls", const char *description = "" ) = 0;
 
 							// Loads the decls that were skipped because their type is registered only now. After the
 							// last types of the game, allRegistered has to be true, so there are warnings about the others.
@@ -339,6 +339,8 @@ public:
 
 									// Returns the usual folder for new files with decls of a type.
 	virtual const char *			GetDeclFolder( declType_t type ) const = 0;
+									// Returns what a type is for. Empty for types from scripts, the game knows theirs.
+	virtual const char *			GetDeclTypeDescription( declType_t type ) const = 0;
 };
 
 extern idDeclManager *		declManager;
@@ -350,7 +352,8 @@ extern idDeclManager *		declManager;
 	A decl type is declared together with its class, and nowhere else.
 
 	DECL_PROTOTYPE goes into the definition of the class, with the name of the
-	type in the text of decls and the usual folder for new files. It adds
+	type in the text of decls, the usual folder for new files and what the type
+	is for, which the editor shows in its list of types. It adds
 	DeclType(), which returns the number of the type.
 
 	DECL_DECLARATION goes into the source file of the class and registers it.
@@ -363,7 +366,7 @@ extern idDeclManager *		declManager;
 
 class idDeclTypeInfo {
 public:
-							idDeclTypeInfo( const char *typeName, const char *folder, idDecl *(*allocator)( void ) );
+							idDeclTypeInfo( const char *typeName, const char *folder, const char *description, idDecl *(*allocator)( void ) );
 
 							// Registers all types of the engine or of the game library
 	static void				RegisterStaticTypes( void );
@@ -371,15 +374,17 @@ public:
 private:
 	const char *			typeName;
 	const char *			folder;
+	const char *			description;
 	idDecl *				(*allocator)( void );
 	idDeclTypeInfo *		next;
 
 	static idDeclTypeInfo *	staticTypes;
 };
 
-#define DECL_PROTOTYPE( typeName, folder )															\
+#define DECL_PROTOTYPE( typeName, folder, description )												\
 	static const char *		DeclTypeName( void ) { return typeName; }								\
 	static const char *		DeclFolder( void ) { return folder; }									\
+	static const char *		DeclDescription( void ) { return description; }							\
 	static declType_t		DeclType( void ) {														\
 								static declType_t type = DECL_MAX_TYPES;							\
 								if ( type == DECL_MAX_TYPES ) {										\
@@ -389,13 +394,14 @@ private:
 							}
 
 #define DECL_DECLARATION( nameofclass )																\
-	static idDeclTypeInfo nameofclass##_TypeInfo( nameofclass::DeclTypeName(), nameofclass::DeclFolder(), idDeclAllocator<nameofclass> )
+	static idDeclTypeInfo nameofclass##_TypeInfo( nameofclass::DeclTypeName(), nameofclass::DeclFolder(), nameofclass::DeclDescription(), idDeclAllocator<nameofclass> )
 
-ID_INLINE idDeclTypeInfo::idDeclTypeInfo( const char *typeName, const char *folder, idDecl *(*allocator)( void ) ) {
+ID_INLINE idDeclTypeInfo::idDeclTypeInfo( const char *typeName, const char *folder, const char *description, idDecl *(*allocator)( void ) ) {
 	idDeclTypeInfo **insert;
 
 	this->typeName = typeName;
 	this->folder = folder;
+	this->description = description;
 	this->allocator = allocator;
 
 	// the order of the source files is up to the linker
@@ -407,7 +413,7 @@ ID_INLINE idDeclTypeInfo::idDeclTypeInfo( const char *typeName, const char *fold
 
 ID_INLINE void idDeclTypeInfo::RegisterStaticTypes( void ) {
 	for ( const idDeclTypeInfo *info = staticTypes; info; info = info->next ) {
-		declManager->RegisterDeclType( info->typeName, info->allocator, info->folder );
+		declManager->RegisterDeclType( info->typeName, info->allocator, info->folder, info->description );
 	}
 }
 

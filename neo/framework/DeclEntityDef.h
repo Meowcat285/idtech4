@@ -42,7 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class idDeclEntityDef : public idDecl {
 public:
-	DECL_PROTOTYPE( "entityDef", "def" )
+	DECL_PROTOTYPE( "entityDef", "def", "a kind of entity, with its class and settings" )
 
 	idDict					dict;
 
@@ -57,7 +57,7 @@ public:
 // what the engine shows about a map, such as its name and its loading screen
 class idDeclMapDef : public idDeclEntityDef {
 public:
-	DECL_PROTOTYPE( "mapDef", "def" )
+	DECL_PROTOTYPE( "mapDef", "def", "a map with its settings" )
 };
 
 #endif /* !__DECLENTITYDEF_H__ */

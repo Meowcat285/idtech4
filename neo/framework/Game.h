@@ -319,6 +319,8 @@ public:
 								// Goes through the classes that an entityDef can have as its spawnclass, first the ones
 								// from scripts. Start with 0. Returns false after the last one
 	virtual bool				GetEntityClass( int index, entityClass_t &entityClass ) const;
+								// what a decl type from a script is for, which can be empty. NULL if it isn't from a script
+	virtual const char *		GetScriptDeclDescription( const char *typeName ) const;
 };
 
 extern idGameEdit *				gameEdit;

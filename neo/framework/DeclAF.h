@@ -144,7 +144,7 @@ public:
 
 class idDeclAF : public idDecl {
 public:
-	DECL_PROTOTYPE( "articulatedFigure", "af" )
+	DECL_PROTOTYPE( "articulatedFigure", "af", "the bodies and joints of a ragdoll or another physics figure" )
 
 							idDeclAF( void );
 	virtual					~idDeclAF( void );

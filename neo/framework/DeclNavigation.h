@@ -54,7 +54,7 @@ typedef struct navSettings_s {
 
 class idDeclNavigation : public idDecl {
 public:
-	DECL_PROTOTYPE( "navigation", "navigation" )
+	DECL_PROTOTYPE( "navigation", "navigation", "how large characters are and how high they can climb" )
 
 							idDeclNavigation( void );
 
