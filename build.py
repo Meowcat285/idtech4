@@ -335,8 +335,8 @@ def build(args, targets, editor=False, project=None):
 	options = compiler_options()
 	if editor:
 		options += qt_options(args)
-	if MACOS and not editor:
-		# only for Vulkan, OpenGL works without it
+	if MACOS:
+		# the game can also use OpenGL, and only the rendered view of the editor needs it
 		vulkan = find_vulkan()
 		if vulkan:
 			options += [f"-DVULKAN_LOADER={vulkan[0]}", f"-DKOSMICKRISP_DRIVER={vulkan[1]}"]

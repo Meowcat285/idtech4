@@ -27,11 +27,10 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 /*
-	Prototype of the engine's rendered view inside a Qt window.
+	Test of the engine's rendered view inside a Qt window.
 
-	One OpenGL context is shared by every viewport. Each viewport is a native child window
-	(a QWindow inside QWidget::createWindowContainer), so the renderer keeps drawing to
-	GL_BACK of a real window, as it does in the game.
+	The engine starts one graphics device without any window. Each viewport is a native child window
+	(a QWindow inside QWidget::createWindowContainer) with a swap chain of its own.
 */
 
 #include <QtCore/QCommandLineParser>
@@ -42,9 +41,6 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QTimer>
 #include <QtGui/QExposeEvent>
 #include <QtGui/QMouseEvent>
-#include <QtGui/QOffscreenSurface>
-#include <QtGui/QOpenGLContext>
-#include <QtGui/QOpenGLFunctions>
 #include <QtGui/QScreen>
 #include <QtGui/QWheelEvent>
 #include <QtGui/QWindow>
@@ -71,102 +67,14 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/style/EditorStyle.h"
 #include "tools/style/StyleGallery.h"
 
-/*
-===============================================================================
+#if !defined( Q_OS_WIN ) && !defined( Q_OS_MACOS )
+#define VIEWPORT_QT_VULKAN
+#include <QtGui/QVulkanInstance>
+#endif
 
-	idQtViewportHost
-
-===============================================================================
-*/
-
-class idQtViewportHost : public idViewportHost {
-public:
-							idQtViewportHost() : surface( NULL ), wantCapture( false ) {}
-
-	bool					Create( QSurface *firstSurface );
-							// the size is in real pixels, QSurface::size() isn't on scaled desktops
-	bool					SetSurface( QSurface *newSurface, const QSize &pixels );
-							// the next frame is copied before it's shown
-	void					RequestCapture() { capture = QImage(); wantCapture = true; }
-	const QImage &			GetCapture() const { return capture; }
-
-	virtual void *			GetProcAddress( const char *name ) override;
-	virtual void			ActivateContext() override { context.makeCurrent( surface ); }
-	virtual void			DeactivateContext() override { context.doneCurrent(); }
-	virtual void			SwapBuffers() override;
-	virtual void			GetFormat( viewportFormat_t &format ) const override;
-
-private:
-	QOpenGLContext			context;
-	QSurface *				surface;
-	QSize					surfaceSize;
-	QImage					capture;
-	bool					wantCapture;
-};
-
-/*
-================
-idQtViewportHost::Create
-================
-*/
-bool idQtViewportHost::Create( QSurface *firstSurface ) {
-	context.setFormat( QSurfaceFormat::defaultFormat() );
-	return context.create() && SetSurface( firstSurface, firstSurface->size() );
-}
-
-/*
-================
-idQtViewportHost::SetSurface
-================
-*/
-bool idQtViewportHost::SetSurface( QSurface *newSurface, const QSize &pixels ) {
-	surface = newSurface;
-	surfaceSize = pixels;
-	return context.makeCurrent( surface );
-}
-
-/*
-================
-idQtViewportHost::GetProcAddress
-================
-*/
-void *idQtViewportHost::GetProcAddress( const char *name ) {
-	return reinterpret_cast<void *>( context.getProcAddress( name ) );
-}
-
-/*
-================
-idQtViewportHost::SwapBuffers
-================
-*/
-void idQtViewportHost::SwapBuffers() {
-	if ( wantCapture ) {
-		QImage image( surfaceSize, QImage::Format_RGBA8888 );
-		context.functions()->glReadPixels( 0, 0, surfaceSize.width(), surfaceSize.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits() );
-		// OpenGL starts at the bottom
-		capture = image.transformed( QTransform::fromScale( 1.0, -1.0 ) );
-		wantCapture = false;
-	}
-	context.swapBuffers( surface );
-}
-
-/*
-================
-idQtViewportHost::GetFormat
-================
-*/
-void idQtViewportHost::GetFormat( viewportFormat_t &format ) const {
-	const QSurfaceFormat f = context.format();
-
-	format.width = surfaceSize.width();
-	format.height = surfaceSize.height();
-	format.colorBits = f.redBufferSize() + f.greenBufferSize() + f.blueBufferSize();
-	format.alphaBits = f.alphaBufferSize();
-	format.depthBits = f.depthBufferSize();
-	format.stencilBits = f.stencilBufferSize();
-	format.multiSamples = f.samples() > 0 ? f.samples() : 0;
-	format.displayHz = QGuiApplication::primaryScreen()->refreshRate();
-}
+#ifdef Q_OS_MACOS
+void *		Sys_GetMetalLayer( void *view );		// in renderer/NVRHI/MetalLayer.mm
+#endif
 
 /*
 ===============================================================================
@@ -178,7 +86,8 @@ void idQtViewportHost::GetFormat( viewportFormat_t &format ) const {
 
 class idViewportWindow : public QWindow {
 public:
-							idViewportWindow( idQtViewportHost &viewportHost, const viewportCamera_t &startCamera );
+							idViewportWindow( const viewportCamera_t &startCamera );
+	virtual					~idViewportWindow() override { RemoveWindow(); }
 
 	bool					Render( int time );
 	QSize					PixelSize() const { return size() * devicePixelRatio(); }
@@ -186,6 +95,7 @@ public:
 	std::function<void( const char * )>	onSelect;
 
 protected:
+	virtual bool			event( QEvent *event ) override;
 	virtual void			exposeEvent( QExposeEvent *event ) override;
 	virtual void			mousePressEvent( QMouseEvent *event ) override;
 	virtual void			mouseMoveEvent( QMouseEvent *event ) override;
@@ -193,11 +103,17 @@ protected:
 	virtual void			wheelEvent( QWheelEvent *event ) override;
 
 private:
-	idQtViewportHost &		host;
 	viewportCamera_t		camera;
 	QPointF					lastMouse;
 	bool					dragged;
 	int						lastTime;
+	int						number;				// for the engine, or -1
+
+	bool					AddWindow();
+	void					RemoveWindow();
+#ifdef VIEWPORT_QT_VULKAN
+	static unsigned long long	CreateVulkanSurface( void *vulkanInstance, void *owner );
+#endif
 };
 
 /*
@@ -205,9 +121,82 @@ private:
 idViewportWindow::idViewportWindow
 ================
 */
-idViewportWindow::idViewportWindow( idQtViewportHost &viewportHost, const viewportCamera_t &startCamera ) : host( viewportHost ), camera( startCamera ), dragged( false ), lastTime( 1 ) {
-	setSurfaceType( QSurface::OpenGLSurface );
-	setFormat( QSurfaceFormat::defaultFormat() );
+idViewportWindow::idViewportWindow( const viewportCamera_t &startCamera ) : camera( startCamera ), dragged( false ), lastTime( 1 ), number( -1 ) {
+#if defined( Q_OS_WIN )
+	setSurfaceType( QSurface::Direct3DSurface );
+#elif defined( Q_OS_MACOS )
+	setSurfaceType( QSurface::MetalSurface );
+#else
+	setSurfaceType( QSurface::VulkanSurface );
+#endif
+}
+
+#ifdef VIEWPORT_QT_VULKAN
+/*
+================
+idViewportWindow::CreateVulkanSurface
+================
+*/
+unsigned long long idViewportWindow::CreateVulkanSurface( void *vulkanInstance, void *owner ) {
+	// Qt needs an object for the engine's instance. It outlives the windows, which use it until they are deleted
+	static QVulkanInstance	instance;
+	idViewportWindow *		window = static_cast<idViewportWindow *>( owner );
+
+	if ( !instance.isValid() ) {
+		instance.setVkInstance( (VkInstance)vulkanInstance );
+		if ( !instance.create() ) {
+			return 0;
+		}
+	}
+	window->setVulkanInstance( &instance );
+	return (unsigned long long)QVulkanInstance::surfaceForWindow( window );
+}
+#endif
+
+/*
+================
+idViewportWindow::AddWindow
+================
+*/
+bool idViewportWindow::AddWindow() {
+	viewportWindow_t window = {};
+
+#if defined( Q_OS_WIN )
+	window.handle = (void *)winId();
+#elif defined( Q_OS_MACOS )
+	window.handle = Sys_GetMetalLayer( (void *)winId() );
+#else
+	window.createVulkanSurface = CreateVulkanSurface;
+	window.owner = this;
+#endif
+	number = viewportEngine->AddWindow( window );
+	return number >= 0;
+}
+
+/*
+================
+idViewportWindow::RemoveWindow
+================
+*/
+void idViewportWindow::RemoveWindow() {
+	if ( number >= 0 ) {
+		viewportEngine->RemoveWindow( number );
+		number = -1;
+	}
+}
+
+/*
+================
+idViewportWindow::event
+================
+*/
+bool idViewportWindow::event( QEvent *event ) {
+	// docking and undocking can replace the window of the system
+	if ( event->type() == QEvent::PlatformSurface
+			&& static_cast<QPlatformSurfaceEvent *>( event )->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed ) {
+		RemoveWindow();
+	}
+	return QWindow::event( event );
 }
 
 /*
@@ -217,15 +206,15 @@ idViewportWindow::Render
 */
 bool idViewportWindow::Render( int time ) {
 	// a hidden window has nothing to draw to
-	if ( !isExposed() ) {
+	const QSize pixels = PixelSize();
+	if ( !isExposed() || pixels.isEmpty() || *viewportEngine->GetError() != '\0' ) {
 		return false;
 	}
-	const QSize pixels = PixelSize();
-	if ( !host.SetSurface( this, pixels ) ) {
+	if ( number < 0 && !AddWindow() ) {
 		return false;
 	}
 	lastTime = time;
-	viewportEngine->RenderView( camera, pixels.width(), pixels.height(), time );
+	viewportEngine->RenderView( number, camera, pixels.width(), pixels.height(), time );
 	return true;
 }
 
@@ -235,8 +224,12 @@ idViewportWindow::exposeEvent
 ================
 */
 void idViewportWindow::exposeEvent( QExposeEvent *event ) {
-	// draw right away, so that resizing doesn't show old or empty contents until the next frame
+#ifndef Q_OS_MACOS
+	// Draw right away, so that resizing doesn't show old or empty contents until the next frame.
+	// On macOS this happens in the middle of a Core Animation transaction, where a driver that waits
+	// for an image would stop the whole program. There the timer draws the next frame
 	Render( lastTime );
+#endif
 }
 
 /*
@@ -304,7 +297,7 @@ void idViewportWindow::wheelEvent( QWheelEvent *event ) {
 
 class idViewportMainWindow : public QMainWindow {
 public:
-							idViewportMainWindow( idQtViewportHost &viewportHost );
+							idViewportMainWindow();
 
 	void					Frame();
 	void					SetLight( const QColor &color, int radius );
@@ -335,7 +328,7 @@ private:
 idViewportMainWindow::idViewportMainWindow
 ================
 */
-idViewportMainWindow::idViewportMainWindow( idQtViewportHost &viewportHost ) : lightColor( Qt::white ), speedStart( 0 ), renderTime( 0 ), speedFrames( 0 ) {
+idViewportMainWindow::idViewportMainWindow() : lightColor( Qt::white ), speedStart( 0 ), renderTime( 0 ), speedFrames( 0 ) {
 	const viewportCamera_t perspectiveCamera = { { 0.0f, 0.0f, 60.0f }, 480.0f, 24.0f, 60.0f, 75.0f };
 	const viewportCamera_t topCamera = { { 0.0f, 0.0f, 0.0f }, 700.0f, 89.0f, 90.0f, 60.0f };
 
@@ -343,13 +336,13 @@ idViewportMainWindow::idViewportMainWindow( idQtViewportHost &viewportHost ) : l
 	resize( 1280, 760 );
 	menuBar()->addMenu( "&File" )->addAction( "&Quit", QKeySequence::Quit, this, &QWidget::close );
 
-	perspective = new idViewportWindow( viewportHost, perspectiveCamera );
+	perspective = new idViewportWindow( perspectiveCamera );
 	perspective->onSelect = [this]( const char *name ) { Selected( name ); };
 	QWidget *container = QWidget::createWindowContainer( perspective, this );
 	container->setMinimumSize( 320, 240 );
 	setCentralWidget( container );
 
-	top = new idViewportWindow( viewportHost, topCamera );
+	top = new idViewportWindow( topCamera );
 	top->onSelect = perspective->onSelect;
 	container = QWidget::createWindowContainer( top );
 	container->setMinimumSize( 240, 180 );
@@ -412,7 +405,7 @@ QWidget *idViewportMainWindow::CreateSettings() {
 	sizeLabel = new QLabel;
 	form->AddProperty( "View size", sizeLabel );
 
-	QLabel *label = new QLabel( QString( "%1\n%2\nQt %3, %4" ).arg( viewportEngine->GetRenderer(), viewportEngine->GetVersion(),
+	QLabel *label = new QLabel( QString( "%1\n%2\nQt %3, %4" ).arg( viewportEngine->GetRenderer(), viewportEngine->GetApi(),
 										qVersion(), QGuiApplication::platformName() ) );
 	label->setWordWrap( true );
 	label->setTextInteractionFlags( Qt::TextSelectableByMouse );
@@ -450,6 +443,10 @@ void idViewportMainWindow::Frame() {
 	const int		time = (int)clock.elapsed() + 1;
 	QElapsedTimer	timer;
 
+	if ( *viewportEngine->GetError() != '\0' ) {
+		statusBar()->showMessage( viewportEngine->GetError() );
+		return;
+	}
 	timer.start();
 	perspective->Render( time );
 	top->Render( time );
@@ -479,12 +476,11 @@ void idViewportMainWindow::Frame() {
 
 class idSelfTest {
 public:
-							idSelfTest( idQtViewportHost &viewportHost, idViewportMainWindow &mainWindow, const QString &directory );
+							idSelfTest( idViewportMainWindow &mainWindow, const QString &directory );
 
 	bool					Run();
 
 private:
-	idQtViewportHost &		host;
 	idViewportMainWindow &	window;
 	QDir					dir;
 	bool					passed;
@@ -495,6 +491,7 @@ private:
 	void					Click( idViewportWindow *view, float x, float y ) const;
 	QImage					Capture( idViewportWindow *view, const char *name );
 	static bool				HasScene( const QImage &image );
+	static bool				HasColor( const QImage &image, const std::function<bool( const QColor & )> &matches );
 	static double			RedToBlue( const QImage &image );
 };
 
@@ -503,7 +500,7 @@ private:
 idSelfTest::idSelfTest
 ================
 */
-idSelfTest::idSelfTest( idQtViewportHost &viewportHost, idViewportMainWindow &mainWindow, const QString &directory ) : host( viewportHost ), window( mainWindow ), dir( directory ), passed( true ) {
+idSelfTest::idSelfTest( idViewportMainWindow &mainWindow, const QString &directory ) : window( mainWindow ), dir( directory ), passed( true ) {
 	dir.mkpath( "." );
 }
 
@@ -570,11 +567,14 @@ idSelfTest::Capture
 ================
 */
 QImage idSelfTest::Capture( idViewportWindow *view, const char *name ) {
-	host.RequestCapture();
+	const QSize pixels = view->PixelSize();
 	if ( !view->Render( 1500 ) ) {
 		return QImage();
 	}
-	const QImage image = host.GetCapture();
+	QImage picture( pixels, QImage::Format_RGBX8888 );
+	viewportEngine->ReadPicture( pixels.width(), pixels.height(), picture.bits() );
+	// it starts at the bottom
+	const QImage image = picture.transformed( QTransform::fromScale( 1.0, -1.0 ) );
 	image.convertToFormat( QImage::Format_RGB32 ).save( dir.filePath( QString( name ) + ".png" ) );
 	return image;
 }
@@ -583,24 +583,40 @@ QImage idSelfTest::Capture( idViewportWindow *view, const char *name ) {
 ================
 idSelfTest::HasScene
 
-True if a good part of the image is lit and it's opaque everywhere
+True if a good part of the image is lit
 ================
 */
 bool idSelfTest::HasScene( const QImage &image ) {
 	int lit = 0;
-	int transparent = 0;
 	int total = 0;
 
 	for ( int y = 0; y < image.height(); y += 4 ) {
 		for ( int x = 0; x < image.width(); x += 4 ) {
 			const QColor color = image.pixelColor( x, y );
 			lit += ( color.value() > 60 );
-			transparent += ( color.alpha() != 255 );
 			total++;
 		}
 	}
-	printf( "selftest: %d x %d, %d of %d samples lit, %d not opaque\n", image.width(), image.height(), lit, total, transparent );
-	return total > 0 && lit > total / 8 && transparent == 0;
+	printf( "selftest: %d x %d, %d of %d samples lit\n", image.width(), image.height(), lit, total );
+	return total > 0 && lit > total / 8;
+}
+
+/*
+================
+idSelfTest::HasColor
+
+True if it isn't only a few pixels
+================
+*/
+bool idSelfTest::HasColor( const QImage &image, const std::function<bool( const QColor & )> &matches ) {
+	int found = 0;
+
+	for ( int y = 0; y < image.height(); y += 4 ) {
+		for ( int x = 0; x < image.width(); x += 4 ) {
+			found += matches( image.pixelColor( x, y ) );
+		}
+	}
+	return found > 100;
 }
 
 /*
@@ -629,8 +645,13 @@ idSelfTest::Run
 bool idSelfTest::Run() {
 	CheckStyle();
 	Wait( 1500 );
-	Check( "main view renders", HasScene( Capture( window.perspective, "main" ) ) );
-	Check( "second view renders with the same context", HasScene( Capture( window.top, "top" ) ) );
+	const QImage first = Capture( window.perspective, "main" );
+	Check( "main view renders", HasScene( first ) );
+	Check( "the crates are orange", HasColor( first, []( const QColor &c ) { return c.red() > 60 && c.red() > c.green() * 3 / 2 && c.green() > c.blue(); } ) );
+	Check( "the pillars are blue", HasColor( first, []( const QColor &c ) { return c.blue() > 60 && c.blue() > c.red() * 3 / 2 && c.blue() > c.green(); } ) );
+	Check( "the ring is green", HasColor( first, []( const QColor &c ) { return c.green() > 60 && c.green() > c.red() * 3 / 2 && c.green() > c.blue() * 3 / 2; } ) );
+	Check( "the background has the color from r_clear", first.pixelColor( first.width() / 2, 4 ) == QColor( 33, 36, 41 ) );
+	Check( "second view renders with the same device", HasScene( Capture( window.top, "top" ) ) );
 
 	window.screen()->grabWindow( 0 ).save( dir.filePath( "desktop.png" ) );
 
@@ -695,22 +716,10 @@ ViewportTest
 ================
 */
 int ViewportTest( int argc, char **argv ) {
-	// The renderer uses fixed function OpenGL and ARB assembly programs. Only a context without
-	// a core profile has those, and on macOS that means exactly version 2.1.
-	QSurfaceFormat format;
-	format.setRenderableType( QSurfaceFormat::OpenGL );
-	format.setProfile( QSurfaceFormat::NoProfile );
-	format.setVersion( 2, 1 );
-	format.setRedBufferSize( 8 );
-	format.setGreenBufferSize( 8 );
-	format.setBlueBufferSize( 8 );
-	format.setAlphaBufferSize( 8 );
-	format.setDepthBufferSize( 24 );
-	format.setStencilBufferSize( 8 );
-	// waiting for vsync in every viewport would divide the frame rate by their number
-	format.setSwapInterval( 0 );
-	QSurfaceFormat::setDefaultFormat( format );
-
+#ifdef Q_OS_MACOS
+	// Qt can hold back images until its own drawing is done, which a Vulkan driver doesn't know about
+	qputenv( "QT_MTL_NO_TRANSACTION", "1" );
+#endif
 	QApplication app( argc, argv );
 	app.setApplicationName( "idtech4-viewport" );
 	idEditorStyle::Apply( app );
@@ -722,24 +731,39 @@ int ViewportTest( int argc, char **argv ) {
 	QCommandLineOption selfTestOption( "selftest", "Check the viewports, save pictures to <directory> and quit.", "directory" );
 	parser.addHelpOption();
 	parser.addOption( selfTestOption );
+	QCommandLineOption apiOption( "api", "The graphics system: vulkan, or d3d12 on Windows.", "name", "vulkan" );
+	QCommandLineOption softwareOption( "software", "Use Microsoft's software renderer for DirectX 12." );
+	QCommandLineOption validationOption( "validation", "Report wrong use of the graphics system. Vulkan needs its validation layers for this." );
+	parser.addOption( apiOption );
+	parser.addOption( softwareOption );
+	parser.addOption( validationOption );
 	parser.addOption( QCommandLineOption( "viewport", "Show this test instead of the editor." ) );
 	parser.process( app );
 
-	idQtViewportHost	host;
-	QOffscreenSurface	startSurface;
-
-	// the engine starts before any viewport exists
-	startSurface.setFormat( format );
-	startSurface.create();
+	const QByteArray	api = parser.value( apiOption ).toUtf8();
+	viewportGraphics_t	graphics = {};
+	graphics.api = api;
+	graphics.software = parser.isSet( softwareOption );
+	graphics.validation = parser.isSet( validationOption );
+#if defined( Q_OS_MACOS )
+	// macOS has no Vulkan driver, so the app has one
+	const QString		contents = QDir::cleanPath( QCoreApplication::applicationDirPath() + "/.." );
+	const QByteArray	library = ( contents + "/Frameworks/libvulkan.1.dylib" ).toUtf8();
+	const QByteArray	driver = ( contents + "/Resources/vulkan/icd.d/libkosmickrisp_icd.json" ).toUtf8();
+	if ( QFileInfo::exists( library ) && QFileInfo::exists( driver ) ) {
+		graphics.vulkanLibrary = library;
+		qputenv( "VK_DRIVER_FILES", driver );
+	}
+#elif !defined( Q_OS_WIN )
+	graphics.vulkanExtension = QGuiApplication::platformName() == "wayland" ? "VK_KHR_wayland_surface" : "VK_KHR_xcb_surface";
+#endif
 
 	const QString savePath = QStandardPaths::writableLocation( QStandardPaths::AppDataLocation );
 	QString error;
 	if ( FindBasePath().isEmpty() ) {
 		error = "Can't find the base folder of the test.";
-	} else if ( !host.Create( &startSurface ) ) {
-		error = "Can't create an OpenGL 2.1 context.";
-	} else if ( !viewportEngine->Init( &host, FindBasePath().toUtf8(), savePath.toUtf8() ) ) {
-		error = "The engine couldn't start its renderer. The terminal output says why.";
+	} else if ( !viewportEngine->Init( graphics, FindBasePath().toUtf8(), savePath.toUtf8() ) ) {
+		error = viewportEngine->GetError();
 	}
 	if ( !error.isEmpty() ) {
 		fprintf( stderr, "%s\n", qPrintable( error ) );
@@ -751,7 +775,7 @@ int ViewportTest( int argc, char **argv ) {
 
 	int result = 0;
 	{
-		idViewportMainWindow	window( host );
+		idViewportMainWindow	window;
 		QTimer					timer;
 
 		window.show();
@@ -760,15 +784,14 @@ int ViewportTest( int argc, char **argv ) {
 		timer.start( 16 );
 
 		if ( parser.isSet( selfTestOption ) ) {
-			idSelfTest test( host, window, parser.value( selfTestOption ) );
+			idSelfTest test( window, parser.value( selfTestOption ) );
 			result = test.Run() ? 0 : 1;
 		} else {
 			result = app.exec();
 		}
 
-		// the windows go away before the context does
+		// the windows go away before the engine's graphics device does
 		timer.stop();
-		host.SetSurface( &startSurface, startSurface.size() );
 	}
 
 	viewportEngine->Shutdown();

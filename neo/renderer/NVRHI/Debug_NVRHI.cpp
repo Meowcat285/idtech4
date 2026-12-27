@@ -96,8 +96,8 @@ static void RB_ResetDebugDrawing( const float *modelView, const float *projectio
 	memcpy( dd.projection[0].data(), projection, sizeof( matrix_t ) );
 	dd.depthRange[1] = 1.0f;
 	dd.scissorTest = r_useScissor.GetBool();
-	dd.scissor = nvrhi::Rect( rb->picture->getDesc().width, rb->picture->getDesc().height );
-	dd.viewport = nvrhi::Viewport( (float)rb->picture->getDesc().width, (float)rb->picture->getDesc().height );
+	dd.scissor = nvrhi::Rect( rb->target->picture->getDesc().width, rb->target->picture->getDesc().height );
+	dd.viewport = nvrhi::Viewport( (float)rb->target->picture->getDesc().width, (float)rb->target->picture->getDesc().height );
 
 	RB_UnbindImages();
 	backEnd.glState.tmu[backEnd.glState.currenttmu].textureType = TT_DISABLED;
@@ -242,7 +242,7 @@ static void RB_AddDebugGeometry( const std::vector<idDrawVert> &points, const st
 	draw.viewport = dd.viewport;
 	draw.viewport.minZ = dd.depthRange[0];
 	draw.viewport.maxZ = dd.depthRange[1];
-	draw.scissor = dd.scissorTest ? dd.scissor : nvrhi::Rect( rb->picture->getDesc().width, rb->picture->getDesc().height );
+	draw.scissor = dd.scissorTest ? dd.scissor : nvrhi::Rect( rb->target->picture->getDesc().width, rb->target->picture->getDesc().height );
 	if ( draw.scissor.minX >= draw.scissor.maxX || draw.scissor.minY >= draw.scissor.maxY ) {
 		return;
 	}
@@ -604,8 +604,8 @@ GL_Viewport
 ================
 */
 static void APIENTRY GL_Viewport( GLint x, GLint y, GLsizei width, GLsizei height ) {
-	if ( rb != NULL && rb->picture ) {
-		const float top = (float)rb->picture->getDesc().height - y - height;
+	if ( rb != NULL && rb->target->picture ) {
+		const float top = (float)rb->target->picture->getDesc().height - y - height;
 		dd.viewport = nvrhi::Viewport( (float)x, (float)( x + width ), top, top + height, 0.0f, 1.0f );
 	}
 }
@@ -616,7 +616,7 @@ GL_Scissor
 ================
 */
 static void APIENTRY GL_Scissor( GLint x, GLint y, GLsizei width, GLsizei height ) {
-	if ( rb != NULL && rb->picture ) {
+	if ( rb != NULL && rb->target->picture ) {
 		dd.scissor = RB_Rectangle( x, y, width, height );
 	}
 }
@@ -687,8 +687,8 @@ static void APIENTRY GL_RasterPos2f( GLfloat x, GLfloat y ) {
 	myGlMultMatrix( dd.modelView.back().data(), dd.projection.back().data(), mvp.data() );
 	const float clipX = x * mvp[0] + y * mvp[4] + mvp[12];
 	const float clipY = x * mvp[1] + y * mvp[5] + mvp[13];
-	dd.rasterPos[0] = (int)( ( clipX * 0.5f + 0.5f ) * rb->picture->getDesc().width );
-	dd.rasterPos[1] = (int)( ( clipY * 0.5f + 0.5f ) * rb->picture->getDesc().height );
+	dd.rasterPos[0] = (int)( ( clipX * 0.5f + 0.5f ) * rb->target->picture->getDesc().width );
+	dd.rasterPos[1] = (int)( ( clipY * 0.5f + 0.5f ) * rb->target->picture->getDesc().height );
 }
 
 /*
@@ -711,8 +711,8 @@ static void APIENTRY GL_DrawPixels( GLsizei width, GLsizei height, GLenum format
 	qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 	qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 
-	const float pictureWidth = (float)rb->picture->getDesc().width;
-	const float pictureHeight = (float)rb->picture->getDesc().height;
+	const float pictureWidth = (float)rb->target->picture->getDesc().width;
+	const float pictureHeight = (float)rb->target->picture->getDesc().height;
 	const int oldCulling = backEnd.glState.faceCulling;
 	backEnd.glState.faceCulling = CT_TWO_SIDED;
 	dd.textured = true;
@@ -858,7 +858,7 @@ r_showImages
 ================
 */
 void RB_DrawAllImages() {
-	if ( r_showImages.GetInteger() == 0 || !rb->picture ) {
+	if ( r_showImages.GetInteger() == 0 || !rb->target->picture ) {
 		return;
 	}
 	RB_ResetDebugDrawing( mat4_identity.ToFloatPtr(), mat4_identity.ToFloatPtr() );

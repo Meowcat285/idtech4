@@ -35,7 +35,7 @@ add_executable(rendertest MACOSX_BUNDLE
 if(WIN32)
 	target_compile_definitions(rendertest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 elseif(APPLE)
-	target_sources(rendertest PRIVATE MetalLayer.mm)
+	target_sources(rendertest PRIVATE "${device_dir}/MetalLayer.mm")
 	target_link_libraries(rendertest PRIVATE "-framework AppKit" "-framework Metal" "-framework QuartzCore")
 endif()
 target_compile_definitions(rendertest PRIVATE QT_NO_KEYWORDS RENDERTEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

@@ -110,39 +110,22 @@ own.
 
 ## The rendered view
 
-- Qt owns one OpenGL context, which every viewport shares. The engine's textures and buffers don't depend on any window.
-- Each viewport is a native child window (`QWindow` with `QWidget::createWindowContainer`), so the renderer draws to
-  `GL_BACK` as usual. `QOpenGLWidget` would redirect it to a framebuffer object, which the renderer's
-  `glDrawBuffer( GL_BACK )` and `glReadBuffer( GL_BACK )` calls don't support, and it loses its context when a dock
-  is moved to another window.
-- The context has to be OpenGL 2.1 without a core profile, because the renderer uses fixed functions and ARB programs.
+- The engine starts one graphics device without a window, and all viewports share it. Each viewport adds its own window
+  with `idViewportEngine::AddWindow` and removes it before Qt destroys it, which also happens when a dock moves.
+- Each viewport is a native child window (`QWindow` with `QWidget::createWindowContainer`). The engine draws a picture of
+  the same size and copies it there.
+- It uses Vulkan. `--api d3d12` chooses DirectX 12 on Windows, `--software` Microsoft's software renderer for it, and
+  `--validation` reports wrong use of the graphics system.
+- On macOS, views are only drawn by a timer and never in the expose event. That one comes in the middle of a Core
+  Animation transaction, where a driver that waits for an image stops the whole program.
 - SDL is only used for threads and timers. Its video part is never started.
 
-### Results
-
-The viewport works on all three systems. A real graphics card has only been tested on macOS.
+### Where it was tested
 
 | System | Graphics | How |
 |---|---|---|
-| Mac with M5 Pro | Apple's driver, OpenGL 2.1 on Metal | started several times by hand with Homebrew's Qt 6.12.1: 62 fps, 5.9 ms per frame for both views, at 2x scaling |
-| macOS 15, Apple silicon | Apple Software Renderer, OpenGL 2.1 | self test on GitHub's build machine |
-| Ubuntu 24.04, x86-64 | Mesa 25.2 llvmpipe (software) | self test on a cloud machine, also at 2x scaling and with real mouse events |
-| Windows Server 2025, x86-64 | Mesa 11.2 llvmpipe (software), which comes with Qt | self test on GitHub's build machine |
+| Ubuntu 24.04, x86-64 | Vulkan with Mesa's llvmpipe (software) | self test on a cloud machine and on GitHub's |
+| Windows Server 2025, x86-64 | DirectX 12 with WARP and Vulkan with SwiftShader (both software) | self test on GitHub's build machine |
 
-The frame rate is limited by the 16 ms timer that starts each frame.
-
-- Apple's software renderer left out parts of the floor in some runs while it was two large triangles that passed the
-  camera. The M5 Pro and Mesa didn't. It draws the floor completely now that it's made of tiles. The exact fault in that
-  renderer wasn't found.
-- The ring's shadow on itself has jagged edges on every system. The engine's stencil shadows start at the edges of
-  triangles, so round objects show them.
-- Not tested: real graphics cards on Windows and Linux, Intel Macs, Wayland, screens with different scaling, keyboard
-  input, and Qt widgets on top of a viewport, which native child windows generally don't allow.
-
-### Advice for the map editor
-
-- Keep this design: Qt owns the windows and one shared context, viewports are native child windows, and the renderer
-  only sees the host interface.
-- Draw viewport overlays with the renderer, not with Qt widgets.
-- OpenGL is fast enough to start with on macOS. Apple has deprecated it, so plan to replace the renderer's OpenGL code later.
-  A Metal or Vulkan renderer can draw to the same kind of child window.
+It hasn't run on a real graphics card or on a Mac yet. GitHub's Macs have no Vulkan, so there the self test only checks
+that the viewport ends with an error.

@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Common.h"
 #include "framework/DeclManager.h"
 #include "renderer/ModelManager.h"
+#include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/RenderSystem.h"
 #include "renderer/RenderWorld.h"
 #include "renderer/tr_local.h"
@@ -48,17 +49,21 @@ class idViewportEngineLocal : public idViewportEngine {
 public:
 							idViewportEngineLocal();
 
-	virtual bool			Init( idViewportHost *host, const char *basePath, const char *savePath );
+	virtual bool			Init( const viewportGraphics_t &graphics, const char *basePath, const char *savePath );
 	virtual void			Shutdown();
-	virtual void			RenderView( const viewportCamera_t &camera, int width, int height, int time );
+	virtual const char *	GetError() const { return error; }
+	virtual int				AddWindow( const viewportWindow_t &window );
+	virtual void			RemoveWindow( int window );
+	virtual void			ReadPicture( int width, int height, unsigned char *pixels );
+	virtual void			RenderView( int window, const viewportCamera_t &camera, int width, int height, int time );
 	virtual const char *	Select( const viewportCamera_t &camera, int width, int height, float x, float y );
 	virtual void			SetLight( float red, float green, float blue, float radius );
 	virtual void			SetShadows( bool enable );
-	virtual const char *	GetVendor() const { return glConfig.vendor_string; }
+	virtual const char *	GetApi() const { return renderBackend.GetApiName(); }
 	virtual const char *	GetRenderer() const { return glConfig.renderer_string; }
-	virtual const char *	GetVersion() const { return glConfig.version_string; }
 
 private:
+	idStr					error;
 	idRenderWorld *			world;
 	idList<sceneObject_t>	objects;
 	int						selected;			// index into objects or -1
@@ -237,11 +242,11 @@ static idRenderModel *CreateTorus( const char *name, const char *material, float
 			const int a = i * ( TUBE + 1 ) + j;
 			const int b = a + TUBE + 1;
 			indexes.Append( a );
-			indexes.Append( a + 1 );
-			indexes.Append( b );
 			indexes.Append( b );
 			indexes.Append( a + 1 );
+			indexes.Append( b );
 			indexes.Append( b + 1 );
+			indexes.Append( a + 1 );
 		}
 	}
 	return FinishModel( name, material, verts, indexes );
@@ -273,23 +278,21 @@ idViewportEngineLocal::idViewportEngineLocal() {
 idViewportEngineLocal::Init
 ================
 */
-bool idViewportEngineLocal::Init( idViewportHost *host, const char *basePath, const char *savePath ) {
-	GLimp_SetHost( host );
+bool idViewportEngineLocal::Init( const viewportGraphics_t &graphics, const char *basePath, const char *savePath ) {
+	GLimp_SetGraphics( graphics );
 
 	try {
 		Editor_InitSystems( basePath, savePath, "" );
 		cvarSystem->SetCVarBool( "r_gammaInShader", true );
-		cvarSystem->SetCVarInteger( "r_multiSamples", 0 );
+		cvarSystem->SetCVarString( "r_graphicsApi", graphics.api );
+		cvarSystem->SetCVarBool( "r_graphicsSoftware", graphics.software );
+		cvarSystem->SetCVarBool( "r_graphicsValidation", graphics.validation );
 		cvarSystem->SetCVarString( "r_clear", "0.13 0.14 0.16" );
 		renderSystem->InitOpenGL();
-		if ( !renderSystem->IsOpenGLRunning() || !glConfig.allowARB2Path ) {
-			common->Printf( "The renderer can't use this OpenGL context\n" );
-			return false;
-		}
 		BuildScene();
 	}
 	catch( idException &e ) {
-		common->Printf( "Couldn't start the engine: %s\n", e.error );
+		error = e.error;
 		return false;
 	}
 	return true;
@@ -307,8 +310,39 @@ void idViewportEngineLocal::Shutdown() {
 	}
 	objects.Clear();
 
+	// it can't outlive the string memory of idLib
+	error.Clear();
 	Editor_ShutdownSystems();
-	GLimp_SetHost( NULL );
+}
+
+/*
+================
+idViewportEngineLocal::AddWindow
+================
+*/
+int idViewportEngineLocal::AddWindow( const viewportWindow_t &window ) {
+	renderWindow_t renderWindow = {};
+
+	renderWindow.handle = window.handle;
+	renderWindow.createVulkanSurface = window.createVulkanSurface;
+	renderWindow.owner = window.owner;
+	renderWindow.keepVulkanSurface = true;
+	try {
+		return renderBackend.AddWindow( renderWindow );
+	}
+	catch( idException &e ) {
+		error = e.error;
+	}
+	return -1;
+}
+
+/*
+================
+idViewportEngineLocal::RemoveWindow
+================
+*/
+void idViewportEngineLocal::RemoveWindow( int window ) {
+	renderBackend.RemoveWindow( window );
 }
 
 /*
@@ -413,10 +447,10 @@ void idViewportEngineLocal::SetupView( const viewportCamera_t &camera, int width
 idViewportEngineLocal::RenderView
 ================
 */
-void idViewportEngineLocal::RenderView( const viewportCamera_t &camera, int width, int height, int time ) {
+void idViewportEngineLocal::RenderView( int window, const viewportCamera_t &camera, int width, int height, int time ) {
 	renderView_t view;
 
-	if ( !world || width <= 0 || height <= 0 ) {
+	if ( !world || width <= 0 || height <= 0 || !error.IsEmpty() ) {
 		return;
 	}
 
@@ -433,6 +467,7 @@ void idViewportEngineLocal::RenderView( const viewportCamera_t &camera, int widt
 			world->DebugBox( colorYellow, idBox( object.entity.bounds.Expand( 1.0f ), object.entity.origin, object.entity.axis ) );
 		}
 
+		renderBackend.UseWindow( window );
 		renderSystem->BeginFrame( width, height );
 		world->RenderScene( &view );
 		renderSystem->EndFrame( NULL, NULL );
@@ -440,7 +475,21 @@ void idViewportEngineLocal::RenderView( const viewportCamera_t &camera, int widt
 		world->DebugClearLines( time );
 	}
 	catch( idException &e ) {
-		common->Printf( "RenderView: %s\n", e.error );
+		error = e.error;
+	}
+}
+
+/*
+================
+idViewportEngineLocal::ReadPicture
+================
+*/
+void idViewportEngineLocal::ReadPicture( int width, int height, unsigned char *pixels ) {
+	try {
+		qglReadPixels( 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels );
+	}
+	catch( idException &e ) {
+		error = e.error;
 	}
 }
 
