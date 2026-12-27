@@ -38,9 +38,9 @@ import common;
 import surface;
 
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				source : register( t0, space1 );
+Texture2D<float4>				source;
 [[vk::binding( 128, 1 )]]
-SamplerState					sourceSampler : register( s0, space1 );
+SamplerState					sourceSampler;
 
 float3 Read( float2 texCoord, float2 offset, drawParms_t parms ) {
 	let position = clamp( texCoord + offset * parms.viewOrigin.xy, parms.modelMatrix[0].xy, parms.modelMatrix[0].zw );

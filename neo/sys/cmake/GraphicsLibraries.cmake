@@ -1,4 +1,4 @@
-# The libraries for drawing with Vulkan and DirectX 12, and for compiling shaders. They are always
+# The libraries for drawing with Vulkan, and for compiling shaders. They are always
 # downloaded, because Linux distributions don't have NVRHI or Slang.
 #
 # Afterwards graphicsdevice can be linked, which is the code in renderer/NVRHI that doesn't need the
@@ -25,28 +25,12 @@ elseif(WIN32)
 	target_compile_definitions(Vulkan-Headers INTERFACE VK_USE_PLATFORM_WIN32_KHR)
 endif()
 
-if(WIN32)
-	declare_download(directx_headers
-		URL https://github.com/microsoft/DirectX-Headers/archive/v1.717.0-preview.tar.gz
-		URL_HASH SHA256=8df9e5543bdf21456ddc9afe55cc576cf903c286e7bdb78390d703467f76d61b
-	)
-	set(DXHEADERS_BUILD_TEST OFF CACHE BOOL "" FORCE)
-	set(DXHEADERS_BUILD_GOOGLE_TEST OFF CACHE BOOL "" FORCE)
-	FetchContent_MakeAvailable(directx_headers)
-	# without it Slang can't make shaders for DirectX 12
-	declare_download(dxc
-		URL https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/1.9.2609.5/microsoft.direct3d.dxc.1.9.2609.5.nupkg
-		URL_HASH SHA256=73cfa082245918c2cc1ec6740250eb7377e83a757b3b3a3e16e0d71535bfbfc3
-		DOWNLOAD_NAME dxc.zip
-	)
-	FetchContent_MakeAvailable(dxc)
-endif()
-
 declare_download(nvrhi
 	URL https://github.com/NVIDIA-RTX/NVRHI/archive/648f745142a929a1a61c91799a3be1f6969bbcf8.tar.gz
 	URL_HASH SHA256=acde87c5a72199eae1335df8c2e421c3ca59cebbf240dd86282274d0e758a9ce
 )
 set(NVRHI_INSTALL OFF CACHE BOOL "" FORCE)
+set(NVRHI_WITH_DX12 OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(nvrhi)
 
 # Slang, as the compiled release: building it from source takes much longer than everything else here
@@ -75,8 +59,6 @@ if(WIN32)
 	set(slang_libraries
 		"${slang_SOURCE_DIR}/bin/slang-compiler.dll"
 		"${slang_SOURCE_DIR}/bin/slang-glslang.dll"
-		"${dxc_SOURCE_DIR}/build/native/bin/x64/dxcompiler.dll"
-		"${dxc_SOURCE_DIR}/build/native/bin/x64/dxil.dll"
 	)
 elseif(APPLE)
 	set(slang_libraries
@@ -105,9 +87,7 @@ target_include_directories(graphicsdevice PUBLIC "${device_dir}")
 target_compile_definitions(graphicsdevice PRIVATE $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:NDEBUG>)
 target_link_libraries(graphicsdevice PUBLIC nvrhi_vk nvrhi Vulkan::Headers ${CMAKE_DL_LIBS})
 if(WIN32)
-	target_sources(graphicsdevice PRIVATE "${device_dir}/GraphicsDevice_DX12.cpp")
 	target_compile_definitions(graphicsdevice PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-	target_link_libraries(graphicsdevice PUBLIC nvrhi_d3d12 d3d12 dxgi dxguid)
 endif()
 if(MSVC)
 	target_compile_options(graphicsdevice PRIVATE /W3 /permissive- /Zc:__cplusplus)

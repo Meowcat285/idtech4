@@ -35,13 +35,13 @@ import common;
 import surface;
 
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				scene : register( t0, space1 );
+Texture2D<float4>				scene;
 [[vk::binding( 128, 1 )]]
-SamplerState					sceneSampler : register( s0, space1 );
+SamplerState					sceneSampler;
 [[vk::binding( 1, 1 )]]
-Texture2D<float4>				bloom : register( t1, space1 );
+Texture2D<float4>				bloom;
 [[vk::binding( 129, 1 )]]
-SamplerState					bloomSampler : register( s1, space1 );
+SamplerState					bloomSampler;
 
 // the same as toneMapping_t
 static const uint TONEMAP_NONE = 0;

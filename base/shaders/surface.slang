@@ -35,11 +35,11 @@ module surface;
 import common;
 
 [[vk::binding( 0, 1 )]]
-Texture2D<float4>				image : register( t0, space1 );
+Texture2D<float4>				image;
 [[vk::binding( 128, 1 )]]
-SamplerState					imageSampler : register( s0, space1 );
+SamplerState					imageSampler;
 [[vk::binding( 1, 1 )]]
-Texture2D<float>				sceneDepth : register( t1, space1 );	// only for the shaders that need distances
+Texture2D<float>				sceneDepth;	// only for the shaders that need distances
 
 public struct interpolated_t {
 	public float4				position : SV_Position;

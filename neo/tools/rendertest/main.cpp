@@ -36,7 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileSystemWatcher>
-#include <QtCore/QProcess>
 #include <QtCore/QSysInfo>
 #include <QtCore/QTimer>
 #include <QtGui/QClipboard>
@@ -372,10 +371,8 @@ public:
 	idRenderWindow *			perspective;
 	idRenderWindow *			top;
 	QDockWidget *				topDock;
-	QString						otherApi;			// for a comparison, empty if there is no other one
 	QString						shaderError;
 	QString						viewportErrors;
-	bool						animate = true;
 
 private:
 	struct step_t {
@@ -423,7 +420,7 @@ private:
 	QWidget *					CreateSettings();
 	void						CreateFields();
 	void						SpeedTick( qint64 now );
-	void						MeasureAndCompare();
+	void						MeasureAndReport();
 	void						ShowReport( const QString &text );
 };
 
@@ -520,7 +517,7 @@ QWidget *idRenderTestWindow::CreateSettings() {
 	CreateFields();
 
 	measureButton = new QPushButton( "Measure and copy report" );
-	connect( measureButton, &QPushButton::clicked, this, [this]() { MeasureAndCompare(); } );
+	connect( measureButton, &QPushButton::clicked, this, [this]() { MeasureAndReport(); } );
 	layout->addWidget( measureButton );
 
 	reportText = new QPlainTextEdit;
@@ -594,9 +591,7 @@ void idRenderTestWindow::Frame() {
 	}
 	inFrame = true;
 	const qint64 now = clock.nsecsElapsed();
-	if ( animate ) {
-		sceneTime += qMin( ( now - lastFrame ) * 1e-6, 100.0 );
-	}
+	sceneTime += qMin( ( now - lastFrame ) * 1e-6, 100.0 );
 	lastFrame = now;
 
 	const bool measuring = currentStep < steps.size();
@@ -719,48 +714,21 @@ void idRenderTestWindow::Measure( std::function<void( const QString & )> done ) 
 
 /*
 ================
-idRenderTestWindow::MeasureAndCompare
-
-On Windows it starts the program again with the other graphics system
+idRenderTestWindow::MeasureAndReport
 ================
 */
-void idRenderTestWindow::MeasureAndCompare() {
+void idRenderTestWindow::MeasureAndReport() {
 	measureButton->setEnabled( false );
 	measureButton->setText( "Measuring..." );
 	Measure( [this]( const QString &text ) {
 		const QString report = GetSystemReport() + text;
-		auto finish = [this]( const QString &complete ) {
-			ShowReport( complete );
-			QGuiApplication::clipboard()->setText( complete );
-			printf( "%s\n", qPrintable( complete ) );
-			fflush( stdout );
-			measureButton->setEnabled( true );
-			measureButton->setText( "Measure and copy report" );
-			speedLabel->setText( "The report is in the clipboard" );
-		};
-		if ( otherApi.isEmpty() ) {
-			finish( report );
-			return;
-		}
-		measureButton->setText( "Measuring " + otherApi + " in another window..." );
-		// this one would slow it down
-		animate = false;
-		QProcess *process = new QProcess( this );
-		auto ended = [this, process, report, finish]() {
-			const QString other = QString::fromUtf8( process->readAllStandardOutput() );
-			finish( report + "\n" + ( other.isEmpty() ? otherApi + " didn't work: " + QString::fromUtf8( process->readAllStandardError() ) : other ) );
-			process->deleteLater();
-			animate = true;
-			show();
-		};
-		connect( process, &QProcess::finished, this, ended );
-		connect( process, &QProcess::errorOccurred, this, [ended]( QProcess::ProcessError error ) {
-			if ( error == QProcess::FailedToStart ) {
-				ended();
-			}
-		} );
-		hide();
-		process->start( QCoreApplication::applicationFilePath(), { "--api", otherApi, "--measure" } );
+		ShowReport( report );
+		QGuiApplication::clipboard()->setText( report );
+		printf( "%s\n", qPrintable( report ) );
+		fflush( stdout );
+		measureButton->setEnabled( true );
+		measureButton->setText( "Measure and copy report" );
+		speedLabel->setText( "The report is in the clipboard" );
 	} );
 }
 
@@ -977,19 +945,12 @@ int main( int argc, char **argv ) {
 	QCommandLineParser parser;
 	parser.setApplicationDescription( "Prototype for the new renderer" );
 	parser.addHelpOption();
-#ifdef _WIN32
-	const QString defaultApi = "d3d12";
-#else
-	const QString defaultApi = "vulkan";
-#endif
-	const QCommandLineOption apiOption( "api", "Graphics system: vulkan or d3d12.", "name", defaultApi );
-	const QCommandLineOption softwareOption( "software", "Use Microsoft's software renderer for d3d12." );
 	const QCommandLineOption validationOption( "validation", "Check every graphics call, which is slower." );
 	const QCommandLineOption measureOption( "measure", "Measure the speed, print a report and quit." );
 	const QCommandLineOption selfTestOption( "selftest", "Test everything, save pictures in this directory and quit.", "directory" );
 	const QCommandLineOption simulateOption( "simulate", "Behave like a broken driver: no-timings, gpu-hang, device-lost or stuck-call.", "problem" );
 	const QCommandLineOption shadersOption( "shaders", "Directory with the shaders.", "directory" );
-	parser.addOptions( { apiOption, softwareOption, validationOption, measureOption, selfTestOption, simulateOption, shadersOption } );
+	parser.addOptions( { validationOption, measureOption, selfTestOption, simulateOption, shadersOption } );
 #ifdef __APPLE__
 	const QCommandLineOption layerTestOption( "layertest", "Test if Metal can draw to two docked windows, without Vulkan, and quit." );
 	parser.addOption( layerTestOption );
@@ -998,8 +959,6 @@ int main( int argc, char **argv ) {
 
 	const QString program = QCoreApplication::applicationDirPath();
 	graphicsDeviceParms_t parms;
-	parms.d3d12 = parser.value( apiOption ) == "d3d12";
-	parms.software = parser.isSet( softwareOption );
 	parms.validation = parser.isSet( validationOption );
 	parms.simulate = parser.value( simulateOption ).toStdString();
 
@@ -1047,7 +1006,7 @@ int main( int argc, char **argv ) {
 		if ( device ) {
 			const bool working = device->Guard( [&]() {
 				idWatchedStep shaderStep( "compile the shaders and load the scene", 60 );
-				if ( !compiler.Init( ( shaders + "/engine" ).toStdString(), ( shaders + "/project" ).toStdString(), parms.d3d12, error ) ) {
+				if ( !compiler.Init( ( shaders + "/engine" ).toStdString(), ( shaders + "/project" ).toStdString(), error ) ) {
 					return;
 				}
 				started = scene.Init( *device, compiler, error );
@@ -1069,9 +1028,6 @@ int main( int argc, char **argv ) {
 	int result = 0;
 	{
 		idRenderTestWindow window( *device, scene, compiler, shaders + "/project/stripes.slang" );
-#ifdef _WIN32
-		window.otherApi = parms.d3d12 ? "vulkan" : "d3d12";
-#endif
 		window.show();
 
 		QTimer timer;

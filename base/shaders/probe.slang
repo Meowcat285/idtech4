@@ -45,13 +45,13 @@ public struct probeParms_t {
 };
 
 [[vk::binding( 4, 0 )]]
-StructuredBuffer<probeParms_t>	probes : register( t4, space0 );
+StructuredBuffer<probeParms_t>	probes;
 [[vk::binding( 5, 0 )]]
-TextureCubeArray<float4>		probeReflections : register( t5, space0 );	// smaller levels are for rougher surfaces
+TextureCubeArray<float4>		probeReflections;	// smaller levels are for rougher surfaces
 [[vk::binding( 6, 0 )]]
-TextureCubeArray<float4>		probeLight : register( t6, space0 );		// from the whole half in front of a surface
+TextureCubeArray<float4>		probeLight;		// from the whole half in front of a surface
 [[vk::binding( 129, 0 )]]
-SamplerState					probeSampler : register( s1, space0 );
+SamplerState					probeSampler;
 
 // the same as NUM_PROBE_LEVELS in Probe_NVRHI.cpp
 static const float LAST_LEVEL = 5.0;

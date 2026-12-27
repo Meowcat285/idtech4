@@ -34,13 +34,13 @@ module cube;
 import common;
 
 [[vk::binding( 0, 1 )]]
-TextureCube<float4>				cubeMap : register( t0, space1 );
+TextureCube<float4>				cubeMap;
 [[vk::binding( 128, 1 )]]
-SamplerState					cubeSampler : register( s0, space1 );
+SamplerState					cubeSampler;
 [[vk::binding( 1, 1 )]]
-Texture2D<float4>				bumpMap : register( t1, space1 );
+Texture2D<float4>				bumpMap;
 [[vk::binding( 129, 1 )]]
-SamplerState					bumpSampler : register( s1, space1 );
+SamplerState					bumpSampler;
 
 struct cubeInterpolated_t {
 	float4						position : SV_Position;

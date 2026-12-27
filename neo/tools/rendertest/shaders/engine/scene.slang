@@ -43,7 +43,7 @@ public static const int NUM_LIGHTS = 2;
 static const uint NO_NUMBER = 0xffffffff;
 
 [[vk::binding( 256 )]]
-cbuffer view_t : register( b0 ) {
+cbuffer view_t {
 	float4x4				viewProjection;
 	float4x4				lightProjection[NUM_LIGHTS];
 	float4					lightPosition[NUM_LIGHTS];		// w: 1 / shadow map size
@@ -59,19 +59,19 @@ struct object_t {
 
 // written for every draw call, like the render parms of RBDOOM-3-BFG
 [[vk::binding( 257 )]]
-cbuffer draw_t : register( b1 ) {
+cbuffer draw_t {
 	object_t				drawObject;
 };
 
 [[vk::binding( 0 )]]
-StructuredBuffer<float4>	joints : register( t0 );		// three rows for each joint
+StructuredBuffer<float4>	joints;		// three rows for each joint
 [[vk::binding( 1 )]]
-Texture2DArray<float>		shadowMaps : register( t1 );
+Texture2DArray<float>		shadowMaps;
 // written once for all draw calls, like the engine does it
 [[vk::binding( 2 )]]
-StructuredBuffer<object_t>	objects : register( t2 );
+StructuredBuffer<object_t>	objects;
 [[vk::binding( 128 )]]
-SamplerComparisonState		shadowSampler : register( s0 );
+SamplerComparisonState		shadowSampler;
 
 public struct vertex_t {
 	public float3			position : POSITION;
