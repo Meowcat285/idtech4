@@ -1,0 +1,31 @@
+windowDef Desktop {
+	rect		0, 0, 640, 480
+	nocursor	1
+
+	windowDef Title {
+		rect		20, 18, 500, 24
+		anchorx		left
+		anchory		top
+		text		"gui::title"
+		textscale	0.3
+		forecolor	1, 1, 1, 1
+	}
+
+	windowDef Help {
+		rect		20, 40, 600, 20
+		anchorx		left
+		anchory		top
+		text		"gui::help"
+		textscale	0.2
+		forecolor	1, 0.7, 0.3, 1
+	}
+
+	windowDef Result {
+		rect		20, 62, 600, 160
+		anchorx		left
+		anchory		top
+		text		"gui::result"
+		textscale	0.2
+		forecolor	0.6, 0.9, 1, 1
+	}
+}

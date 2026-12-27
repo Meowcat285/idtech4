@@ -25,6 +25,7 @@ set_target_properties(mapcompiler PROPERTIES
 # it only needs OpenAL's headers, the functions are in the stub
 target_include_directories(mapcompiler PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
 target_link_libraries(mapcompiler
+	physics
 	idlib
 	SDL3::SDL3
 	GameNetworkingSockets::static

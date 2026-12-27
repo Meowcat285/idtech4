@@ -138,6 +138,11 @@ public:
 								const idTraceModel *trm, const idMat3 &trmAxis, int contentMask,
 								cmHandle_t model, const idVec3 &modelOrigin, const idMat3 &modelAxis ) = 0;
 
+	// Gets the geometry of a model for idPhysicsWorld, NULL if there is no such model or physics_jolt is off.
+	virtual const struct joltModel_s *GetPhysicsModel( cmHandle_t model ) = 0;
+	// Creates a world without any bodies. Delete it before the models that it uses are freed.
+	virtual class idPhysicsWorld *AllocPhysicsWorld( void ) = 0;
+
 	// Tests collision detection.
 	virtual void			DebugOutput( const idVec3 &origin ) = 0;
 	// Draws a model.
@@ -152,5 +157,8 @@ public:
 };
 
 extern idCollisionModelManager *		collisionModelManager;
+
+// compares the original code with Jolt, see CollisionModel_debug.cpp
+void CompareCollision_f( const class idCmdArgs &args );
 
 #endif /* !__COLLISIONMODELMANAGER_H__ */

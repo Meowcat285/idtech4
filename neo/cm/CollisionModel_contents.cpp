@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 
 #include "cm/CollisionModel_local.h"
+#include "cm/CollisionModel_jolt.h"
 
 /*
 ===============================================================================
@@ -634,6 +635,11 @@ int idCollisionModelManagerLocal::Contents( const idVec3 &start,
 	if ( !idCollisionModelManagerLocal::models || !idCollisionModelManagerLocal::models[model] ) {
 		common->Printf("idCollisionModelManagerLocal::Contents: invalid model\n");
 		return 0;
+	}
+
+	joltTarget_t joltTarget;
+	if ( SetupJoltTarget( model, modelOrigin, modelAxis, joltTarget ) ) {
+		return Jolt_Contents( &results, start, trm, trmAxis, contentMask, joltTarget );
 	}
 
 	return ContentsTrm( &results, start, trm, trmAxis, contentMask, model, modelOrigin, modelAxis );

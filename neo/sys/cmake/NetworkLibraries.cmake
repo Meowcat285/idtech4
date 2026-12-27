@@ -10,27 +10,6 @@ FetchContent_Declare(protobuf
 	URL https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protobuf-cpp-3.21.12.tar.gz
 	URL_HASH SHA256=4eab9b524aa5913c6fffb20b2a8abf5ef7f95a80bc0701f3a6dbb4c607f73460
 )
-# Its compiler turns descriptions of packets into C++ files. Building that one would take longer than everything else here
-set(protoc_url https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protoc-21.12)
-set(protoc_host "${CMAKE_HOST_SYSTEM_NAME}-${CMAKE_HOST_SYSTEM_PROCESSOR}")
-if(protoc_host MATCHES "^Linux-(x86_64|amd64)$")
-	set(protoc_download "${protoc_url}-linux-x86_64.zip" 3a4c1e5f2516c639d3079b1586e703fc7bcfa2136d58bda24d1d54f949c315e8)
-elseif(protoc_host MATCHES "^Linux-(aarch64|arm64)$")
-	set(protoc_download "${protoc_url}-linux-aarch_64.zip" 2dd17f75d66a682640b136e31848da9fb2eefe68d55303baf8b32617374f6711)
-elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-	set(protoc_download "${protoc_url}-osx-universal_binary.zip" 1acab3d1f774d120d5a38bccb78fd379d35226b254dc258978bc45593478ca4c)
-elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-	# also runs on ARM
-	set(protoc_download "${protoc_url}-win64.zip" 71852a30cf62975358edfcbbff93086e8857a079c8e4d6904881aa968d65c7f9)
-else()
-	# no download for this system, so it gets built
-	set(protoc_download "")
-endif()
-if(protoc_download)
-	list(GET protoc_download 0 url)
-	list(GET protoc_download 1 hash)
-	FetchContent_Declare(protoc URL ${url} URL_HASH SHA256=${hash} SOURCE_SUBDIR only-download)
-endif()
 
 # SOURCE_SUBDIR doesn't exist, so this is only downloaded. See build_sodium()
 FetchContent_Declare(sodium
@@ -108,39 +87,34 @@ function(build_gamenetworkingsockets)
 	set(protobuf_BUILD_SHARED_LIBS OFF)
 	# use the same C++ runtime as everything else
 	set(protobuf_MSVC_STATIC_RUNTIME OFF)
-	if(protoc_download)
-		FetchContent_MakeAvailable(protoc)
-		FetchContent_GetProperties(protoc SOURCE_DIR protoc_dir)
-		find_program(PROTOC_EXECUTABLE protoc PATHS "${protoc_dir}/bin" NO_DEFAULT_PATH REQUIRED)
-		mark_as_advanced(PROTOC_EXECUTABLE)
-		add_executable(protobuf::protoc IMPORTED GLOBAL)
-		set_target_properties(protobuf::protoc PROPERTIES IMPORTED_LOCATION "${PROTOC_EXECUTABLE}")
-		set(protobuf_BUILD_PROTOC_BINARIES OFF)
-		set(protobuf_BUILD_LIBPROTOC OFF)
-	endif()
+	# The compiler for descriptions of packets isn't needed, because what it makes is in libs/gamenetworkingsockets.
+	# GameNetworkingSockets stops if there is none, so this only looks like one. Nothing runs it
+	set(protobuf_BUILD_PROTOC_BINARIES OFF)
+	set(protobuf_BUILD_LIBPROTOC OFF)
+	add_executable(protobuf::protoc IMPORTED GLOBAL)
 	FetchContent_MakeAvailable(protobuf)
 	hide_warnings(libprotobuf libprotobuf-lite)
-	if(NOT protoc_download)
-		hide_warnings(libprotoc protoc)
-	endif()
 
 	# It looks for both libraries with find_package(), so these tell it to use the ones from here
 	set(find_dir "${CMAKE_BINARY_DIR}/network-libraries")
 	set(Protobuf_DIR "${find_dir}")
+	set(network_packets_dir "${CMAKE_CURRENT_SOURCE_DIR}/libs/gamenetworkingsockets")
+	set(steamnetworkingsockets_messages_sha256 b9b2a425488b7c1ad597edfa3927789e3a58665aa4144992e66f52c6e16c4ac5)
+	set(steamnetworkingsockets_messages_certs_sha256 d9e6b01442fed77ebdebdae586ea34aad1cd0192bc41c3077905cf5e5829b9a4)
+	set(steamnetworkingsockets_messages_udp_sha256 d55e04235c48331b89238788d46d761775f4c15bdbd25be35c9985d44278fea7)
 	file(WRITE "${find_dir}/protobuf-config.cmake" [[
 set(Protobuf_FOUND TRUE)
 function(protobuf_generate_cpp sources headers)
 	foreach(proto ${ARGN})
 		get_filename_component(proto "${proto}" ABSOLUTE)
-		get_filename_component(dir "${proto}" DIRECTORY)
 		get_filename_component(name "${proto}" NAME_WE)
+		file(SHA256 "${proto}" hash)
+		if(NOT hash STREQUAL "${${name}_sha256}")
+			message(FATAL_ERROR "${name}.pb.cc and .h in ${network_packets_dir} are for another version of GameNetworkingSockets. See the README.md there")
+		endif()
 		set(out "${CMAKE_CURRENT_BINARY_DIR}/${name}.pb")
-		add_custom_command(
-			OUTPUT "${out}.cc" "${out}.h"
-			COMMAND protobuf::protoc "--cpp_out=${CMAKE_CURRENT_BINARY_DIR}" "-I${dir}" "${proto}"
-			DEPENDS "${proto}" protobuf::protoc
-			VERBATIM
-		)
+		configure_file("${network_packets_dir}/${name}.pb.cc" "${out}.cc" COPYONLY)
+		configure_file("${network_packets_dir}/${name}.pb.h" "${out}.h" COPYONLY)
 		list(APPEND source_list "${out}.cc")
 		list(APPEND header_list "${out}.h")
 	endforeach()
