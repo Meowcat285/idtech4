@@ -41,8 +41,8 @@ If you have questions concerning this license or the applicable additional terms
 	on with convex polygons, which are called areas here. It is made from the
 	collision geometry of a level by Recast, and Detour finds the paths on it.
 
-	The sizes are the entityDefs that nav_types lists. mapcompiler makes a file
-	for each of them. If that is missing or doesn't fit the level anymore, the
+	The sizes are decls of the type navigation. mapcompiler makes a file for
+	each of them that a level needs. If that is missing or doesn't fit the level anymore, the
 	mesh is built while the level is loaded.
 
 	Area numbers stay valid as long as the level is loaded, and in savegames.
@@ -51,20 +51,13 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+#include "framework/DeclNavigation.h"
+
 class idMapFile;
 class idNavMesh;
 
 const int MAX_NAV_CORNERS			= 16;
 const int MAX_NAV_AREA_VERTS		= 6;
-
-typedef struct navSettings_s {
-	idBounds				bounds;			// of the largest character
-	float					maxStepHeight;
-	float					minFloorCos;	// of the steepest slope
-	float					ledgeDistance;	// how close the middle of a character may get to a drop
-	float					cellSize;		// details that are smaller than this can get lost
-	float					tileSize;		// the mesh consists of squares with this size, no area is larger
-} navSettings_t;
 
 typedef struct navPath_s {
 	idVec3					moveGoal;		// where to walk now
@@ -140,7 +133,7 @@ public:
 	virtual idNavMesh *		AllocNavMesh( void ) = 0;
 	virtual void			FreeNavMesh( idNavMesh *navMesh ) = 0;
 
-							// Makes the files for all types in nav_types that the level has characters of.
+							// Makes the files for all sizes that the level has characters of.
 							// Without force it keeps those that still fit the level.
 	virtual bool			CompileLevel( const idMapFile *mapFile, bool force ) = 0;
 };

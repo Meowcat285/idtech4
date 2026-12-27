@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/MapFile.h"
 #include "idlib/Timer.h"
 #include "framework/Common.h"
-#include "framework/DeclEntityDef.h"
 #include "framework/DeclManager.h"
 #include "framework/File.h"
 #include "framework/FileSystem.h"
@@ -54,11 +53,20 @@ const float		TARGET_AVOIDANCE		= 3.0f;
 /*
 ================
 GetFileName
+
+The tools recognize these files by the start of their extension
 ================
 */
 static idStr GetFileName( const idMapFile *mapFile, const char *type ) {
+	idStr extension = va( "nav_%s", type );
 	idStr fileName = mapFile->GetName();
-	fileName.SetFileExtension( type );
+
+	for ( int i = 0; i < extension.Length(); i++ ) {
+		if ( extension[i] == '/' ) {
+			extension[i] = '_';
+		}
+	}
+	fileName.SetFileExtension( extension );
 	return fileName;
 }
 
@@ -247,14 +255,17 @@ idNavMeshLocal::Init
 ================
 */
 bool idNavMeshLocal::Init( const idMapFile *mapFile, const char *_type, bool force ) {
+	const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->FindType( DECL_NAVIGATION, _type, false ) );
 	navMeshData_t data;
 
 	Shutdown();
 
-	type = _type;
-	if ( !NavMesh_GetSettings( type, settings ) ) {
+	if ( !decl ) {
+		common->Warning( "there is no navigation '%s'", _type );
 		return false;
 	}
+	type = _type;
+	settings = decl->GetSettings();
 	if ( !force && !NavMesh_LevelHasCharacters( mapFile, type ) ) {
 		return false;
 	}
@@ -869,25 +880,16 @@ idNavMeshManagerLocal::CompileLevel
 ================
 */
 bool idNavMeshManagerLocal::CompileLevel( const idMapFile *mapFile, bool force ) {
-	const idDeclEntityDef *types = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "nav_types", false ) );
 	bool succeeded = true;
 	bool loaded = false;
 
-	if ( !types ) {
-		common->Warning( "there is no entityDef 'nav_types'" );
-		return false;
-	}
-
-	for ( const idKeyValue *kv = types->dict.MatchPrefix( "type" ); kv; kv = types->dict.MatchPrefix( "type", kv ) ) {
-		const char *type = kv->GetValue();
+	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
+		const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->DeclByIndex( DECL_NAVIGATION, i ) );
+		const char *type = decl->GetName();
 		const idStr fileName = GetFileName( mapFile, type );
-		navSettings_t settings;
+		const navSettings_t &settings = decl->GetSettings();
 		navMeshData_t data;
 
-		if ( !NavMesh_GetSettings( type, settings ) ) {
-			succeeded = false;
-			continue;
-		}
 		if ( !NavMesh_LevelHasCharacters( mapFile, type ) ) {
 			common->Printf( "no characters use %s\n", type );
 			continue;

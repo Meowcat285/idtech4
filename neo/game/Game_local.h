@@ -369,6 +369,7 @@ public:
 	int						NumNavMeshes( void ) const;
 							// Returns NULL if the level has no mesh of this type.
 	idNavMesh *				GetNavMesh( int num ) const;
+	idNavMesh *				FindLoadedNavMesh( const char *type ) const;	// returns NULL if the level has none
 							// Builds the mesh if the level has none of this type.
 	idNavMesh *				FindNavMesh( const char *type );
 							// Closes the areas in the bounds for AI, or opens them again.

@@ -221,6 +221,27 @@ bool idAssetList::Refresh() {
 
 /*
 ================
+idAssetList::Filter
+================
+*/
+void idAssetList::Filter( const idAssetList &all, const std::function<bool( const asset_t &asset )> &fits ) {
+	assets.clear();
+	for ( QSet<QString> &set : folders ) {
+		set.clear();
+	}
+	for ( const asset_t &asset : all.assets ) {
+		if ( !fits( asset ) ) {
+			continue;
+		}
+		assets.append( asset );
+		for ( QString folder = asset.Folder(); !folder.isEmpty(); folder = folder.contains( '/' ) ? folder.section( '/', 0, -2 ) : QString() ) {
+			folders[ asset.root ].insert( folder );
+		}
+	}
+}
+
+/*
+================
 idAssetList::Types
 ================
 */

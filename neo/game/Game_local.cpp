@@ -268,7 +268,6 @@ idGameLocal::Init
 ============
 */
 void idGameLocal::Init( void ) {
-	const idDict *dict;
 
 #ifndef GAME_DLL
 
@@ -317,16 +316,9 @@ void idGameLocal::Init( void ) {
 	smokeParticles = new idSmokeParticles;
 
 	// one navigation mesh for each size of characters
-	dict = FindEntityDefDict( "nav_types" );
-	if ( !dict ) {
-		Error( "Unable to find entityDef for 'nav_types'" );
-	}
-
-	const idKeyValue *kv = dict->MatchPrefix( "type" );
-	while( kv != NULL ) {
+	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
 		navMeshes.Append( navMeshManager->AllocNavMesh() );
-		navTypes.Append( kv->GetValue() );
-		kv = dict->MatchPrefix( "type", kv );
+		navTypes.Append( declManager->DeclByIndex( DECL_NAVIGATION, i, false )->GetName() );
 	}
 
 	gamestate = GAMESTATE_NOMAP;
@@ -2723,11 +2715,11 @@ void idGameLocal::RunDebugInfo( void ) {
 		velocity.x = cos( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
 		velocity.y = sin( DEG2RAD( player->viewAngles.yaw ) ) * 100.0f;
 		velocity.z = 0.0f;
-		idAI::PredictPath( player, GetNavMesh( nav_type.GetInteger() ), origin, velocity, 1000, 100, SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA, path );
+		idAI::PredictPath( player, FindLoadedNavMesh( nav_type.GetString() ), origin, velocity, 1000, 100, SE_ENTER_OBSTACLE | SE_BLOCKED | SE_ENTER_LEDGE_AREA, path );
 	}
 
 	if ( ai_showObstacleAvoidance.GetInteger() == 2 ) {
-		idNavMesh *navMesh = GetNavMesh( nav_type.GetInteger() );
+		idNavMesh *navMesh = FindLoadedNavMesh( nav_type.GetString() );
 		if ( navMesh ) {
 			idVec3 seekPos;
 			obstaclePath_t path;
@@ -2766,6 +2758,15 @@ idNavMesh *idGameLocal::GetNavMesh( int num ) const {
 
 /*
 ==================
+idGameLocal::FindLoadedNavMesh
+==================
+*/
+idNavMesh *idGameLocal::FindLoadedNavMesh( const char *type ) const {
+	return GetNavMesh( navTypes.FindIndex( type ) );
+}
+
+/*
+==================
 idGameLocal::FindNavMesh
 ==================
 */
@@ -2794,7 +2795,7 @@ idGameLocal::DrawNavigation
 ==================
 */
 void idGameLocal::DrawNavigation( const idVec3 &origin ) const {
-	const idNavMesh *navMesh = GetNavMesh( nav_type.GetInteger() );
+	const idNavMesh *navMesh = FindLoadedNavMesh( nav_type.GetString() );
 	const idBounds bounds = idBounds( origin ).Expand( g_maxShowDistance.GetFloat() * 4.0f );
 	int areaNums[ 1024 ];
 

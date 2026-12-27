@@ -86,7 +86,6 @@ typedef struct navMeshData_s {
 } navMeshData_t;
 
 							// returns false if there is no such type
-bool						NavMesh_GetSettings( const char *type, navSettings_t &settings );
 bool						NavMesh_LevelHasCharacters( const idMapFile *mapFile, const char *type );
 							// of everything that changes the mesh
 unsigned int				NavMesh_GetChecksum( const idMapFile *mapFile, const navSettings_t &settings );

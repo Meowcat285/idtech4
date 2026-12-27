@@ -34,7 +34,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
@@ -52,6 +55,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/EditorWindow.h"
+#include "tools/style/EditorStyle.h"
 
 static const char *weaponScript =
 	"class WeaponStage {\n"
@@ -326,7 +330,7 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	Check( "the search also finds descriptions", form.NumVisible() == 1 );
 	form.search->clear();
 	form.changedAction->setChecked( true );
-	Check( "only what is set", form.NumVisible() == 2 );
+	Check( "only what is set, also in blocks", form.NumVisible() == 3 );
 	form.changedAction->setChecked( false );
 
 	Check( "readable names", idDeclForm::DisplayName( "light_radius" ) == "Light Radius" && idDeclForm::DisplayName( "highlightDecl" ) == "Highlight Decl" && idDeclForm::DisplayName( "_color" ) == "Color"
@@ -337,25 +341,79 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	form.sortAction->trigger();
 	QStringList sorted = form.VisibleKeys();
 	Check( "sort by name", sorted != order && sorted.size() == order.size() );
-	form.sortAction->trigger();
+	form.declarationAction->trigger();
 	Check( "and back", form.VisibleKeys() == order );
 	Check( "revert with the menu", form.ClickMenu( "damage", "Revert to Default" ) && !form.IsSet( "damage" ) && !form.ClickMenu( "damage", "Revert to Default" ) );
 	window.undoAction->trigger();
 
-	editor->SelectBlock( { 0 } );
-	Check( "the form of a block", edit( "time" )->Value() == "2" && !form.FindEdit( "damage" ) );
-	document.DuplicateBlock( { 0 } );
-	document.RenameBlock( { 1 }, "two" );
-	editor->SelectBlock( { 1 } );
-	edit( "time" )->Enter( "5" );
-	Check( "a copy of a block", document.Root().blocks.size() == 2 && document.Block( { 1 } )->name == "two" && document.Block( { 0 } )->values[ 0 ].value == "2" && document.Block( { 1 } )->values[ 0 ].value == "5" );
-	document.MoveBlock( { 0 }, 1 );
-	Check( "blocks change places with their comments", document.Block( { 0 } )->name == "two" && document.Text().indexOf( "// fast" ) > document.Text().indexOf( "two" ) );
-	document.RemoveBlock( { 0 } );
-	document.AddBlock( {}, "stage", "three" );
-	Check( "remove and add blocks", document.Root().blocks.size() == 2 && document.Block( { 0 } )->name == "one" && document.Block( { 1 } )->name == "three" && editor->tree->topLevelItem( 0 )->childCount() == 2 );
-	document.RemoveBlock( { 1 } );
-	editor->SelectBlock( {} );
+	// blocks
+	const auto names = [&document]() {
+		QStringList all;
+		for ( const docBlock_t &block : document.Root().blocks ) {
+			all.append( block.name );
+		}
+		return all.join( ' ' );
+	};
+	Check( "a block is closed at first", form.FindEdit( "stage[0]" ) && form.FindEdit( "stage[0]" )->Value() == "one" && !form.FindEdit( "stage[0].time" ) );
+	form.search->setText( "time" );
+	Check( "the search looks into closed blocks", form.VisibleKeys() == QStringList( { "stage", "stage[0]", "stage[0].time" } ) );
+	form.search->clear();
+	Check( "and they are closed again", !form.FindEdit( "stage[0].time" ) );
+	form.Fold( "stage[0]" );
+	Check( "open a block", edit( "stage[0].time" )->Value() == "2" && edit( "damage" )->Value() == "45" );
+	Check( "duplicate a block", form.ClickMenu( "stage[0]", "Duplicate" ) && names() == "one one" );
+	edit( "stage[1]" )->Enter( "two" );
+	form.Fold( "stage[1]" );
+	edit( "stage[1].time" )->Enter( "5" );
+	Check( "a copy of a block", names() == "one two" && document.Block( { 0 } )->values[ 0 ].value == "2" && document.Block( { 1 } )->values[ 0 ].value == "5" );
+	form.Fold( "stage[0]" );
+	form.MoveItems( "stage", { 1 }, 0 );
+	Check( "blocks change places with their comments", names() == "two one" && document.Text().indexOf( "// fast" ) > document.Text().indexOf( "two" ) );
+	Check( "a block stays open when it moves", edit( "stage[0].time" )->Value() == "5" && !form.FindEdit( "stage[1].time" ) );
+	form.Reset( "stage" );
+	form.Reset( "stage" );
+	edit( "stage[2]" )->Enter( "three" );
+	edit( "stage[3]" )->Enter( "four" );
+	Check( "add blocks", names() == "two one three four" );
+	form.MoveItems( "stage", { 0, 2 }, 4 );
+	Check( "move several blocks", names() == "one four two three" );
+	window.undoAction->trigger();
+	Check( "undo moving them", names() == "two one three four" );
+	form.SelectItems( "stage", { 0, 2, 3 } );
+	const int steps = document.undo.index();
+	Check( "remove several blocks in one step", form.ClickMenu( "stage[2]", "Remove" ) && names() == "one" && document.undo.index() == steps + 1 );
+	form.SetCount( "stage", 3 );
+	Check( "more items with the count", document.Root().blocks.size() == 3 );
+	bool sure = false;
+	int questions = 0;
+	const auto oldAsk = form.ask;
+	form.ask = [&]( const QString & ) { questions++; return sure; };
+	form.SetCount( "stage", 0 );
+	Check( "removing all asks first", questions == 1 && document.Root().blocks.size() == 3 );
+	sure = true;
+	form.SetCount( "stage", 0 );
+	Check( "then all are gone", questions == 2 && document.Root().blocks.empty() );
+	form.ask = oldAsk;
+	window.undoAction->trigger();
+	form.SetCount( "stage", 1 );
+	Check( "fewer items", names() == "one" );
+	Check( "insert a block", form.ClickMenu( "stage[0]", "Insert Above" ) && names() == " one" );
+
+	// with the mouse
+	Wait( 200 );
+	idPropertyLabel *label = form.FindLabel( "stage[1]" );
+	const auto mouse = []( QWidget *widget, QEvent::Type type, const QPoint &position ) {
+		QMouseEvent event( type, widget->mapFromGlobal( position ), position, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier );
+		QApplication::sendEvent( widget, &event );
+	};
+	const QPoint from = label->mapToGlobal( label->rect().center() );
+	const QPoint to = form.FindLabel( "stage[0]" )->mapToGlobal( QPoint( 40, 2 ) );
+	mouse( label, QEvent::MouseButtonPress, from );
+	mouse( label, QEvent::MouseMove, ( from + to ) / 2 );
+	mouse( label, QEvent::MouseMove, to );
+	mouse( label, QEvent::MouseButtonRelease, to );
+	Check( "drag a block", names() == "one " );
+	Check( "remove the empty one", form.ClickMenu( "stage[1]", "Remove" ) && names() == "one" );
 
 	Check( "nothing is written before saving", ReadFile( rifle ) == start );
 	Check( "save", window.decls->Save( editor ) && !document.IsModified() );
@@ -449,6 +507,29 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	while ( window.decls->NumOpen() > 0 && window.decls->Close( window.decls->Current() ) ) {
 	}
 
+	Check( "the file for a new decl", idDeclPanel::FileForDecl( "WeaponDef", "bow", "decls/weapons" ) == "decls/weapons/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "weapons/bow", "decls/weapons" ) == "decls/weapons/bow.decl"
+			&& idDeclPanel::FileForDecl( "WeaponDef", "bow", "maps" ) == "decls/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "bow", "declsother" ) == "decls/bow.decl" );
+	// nothing is chosen for the user
+	bool askedType = false;
+	QTimer::singleShot( 0, &window, [&]() {
+		QWidget *dialog = QApplication::activeModalWidget();
+		if ( !dialog ) {
+			return;
+		}
+		QComboBox *types = dialog->findChild<QComboBox *>();
+		QPushButton *create = dialog->findChild<QDialogButtonBox *>()->button( QDialogButtonBox::Ok );
+		const QList<QLineEdit *> edits = dialog->findChildren<QLineEdit *>();
+		edits[ 0 ]->setText( "bow" );
+		askedType = types->currentIndex() < 0 && !create->isEnabled();
+		types->setCurrentText( "WeaponDef" );
+		askedType &= create->isEnabled() && edits[ 1 ]->text() == "decls/bow.decl";
+		Wait( 100 );
+		dialog->grab().save( pictures.filePath( "new_decl.png" ) );
+		dialog->close();
+	} );
+	window.decls->CreateWithDialog( "maps", NULL );
+	Check( "a new decl asks for its type", askedType );
+
 	Check( "duplicate", window.decls->Create( "WeaponDef", "pistol2", "decls/pistol2.decl", editorEngine->GetDeclText( "WeaponDef", "pistol" ), error )
 			&& ReadFile( content + "/decls/pistol2.decl" ) == "WeaponDef pistol2 {\n\tdamage 25\n}\n" );
 
@@ -490,6 +571,60 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	window.decls->Current()->document.AddValue( {}, "spawnclass", "idNothing" );
 	Check( "an unknown class stays and is marked", value( "spawnclass" ) == "idNothing" && !classBox()->IsKnown() );
 	window.undoAction->trigger();
+
+	// choosing an asset
+	const auto buttonFor = [&form]( const QString &key, const QString &tip ) {
+		for ( QToolButton *b : form.FindEdit( key )->findChildren<QToolButton *>() ) {
+			if ( b->toolTip() == tip ) {
+				return b;
+			}
+		}
+		Check( qPrintable( QString( "%1 has the button %2" ).arg( key, tip ) ), false );
+		return new QToolButton;
+	};
+	const auto oldPicker = window.runPicker;
+	bool onlyFitting = true;
+	window.runPicker = [&]( idAssetPickDialog &dialog ) {
+		for ( int row = 0; row < dialog.browser->model.rowCount(); row++ ) {
+			const asset_t *found = dialog.browser->model.Asset( dialog.browser->model.index( row, 0 ) );
+			onlyFitting &= !found || found->type == "entityDef";
+		}
+		const asset_t *relay = FindAsset( window.assets, "entityDef", "relay_core" );
+		return relay && dialog.browser->ShowAsset( relay->Key() ) ? QDialog::Accepted : QDialog::Rejected;
+	};
+	buttonFor( "inherit", "Choose an asset" )->click();
+	Check( "choose an asset, with only those that fit", onlyFitting && value( "inherit" ) == "relay_core" );
+	window.undoAction->trigger();
+	window.runPicker = []( idAssetPickDialog & ) { return (int)QDialog::Rejected; };
+	buttonFor( "inherit", "Choose an asset" )->click();
+	Check( "cancel choosing", value( "inherit" ) == "test_lamp" );
+	window.runPicker = oldPicker;
+	buttonFor( "inherit", "Clear parent decl" )->click();
+	Check( "clear the parent", value( "inherit" ).isEmpty() );
+	window.undoAction->trigger();
+
+	QString selected;
+	const auto oldSelect = form.onSelect;
+	form.onSelect = [&]( const QString &key, const QString &path ) { selected = key + ' ' + path; };
+	form.Select( "light_radius" );
+	Check( "select a property", selected == "light_radius light_radius" );
+	form.onSelect = oldSelect;
+
+	// a list of values
+	QUndoStack &undo = window.decls->Current()->document.undo;
+	const int before = undo.index();
+	form.Reset( "target*" );
+	form.Reset( "target*" );
+	form.Reset( "target*" );
+	for ( const char *key : { "target", "target1", "target2" } ) {
+		form.FindEdit( key )->Enter( QString( "%1_value" ).arg( key ) );
+	}
+	form.MoveItems( "target*", { 2 }, 0 );
+	Check( "the values of a list change places", value( "target" ) == "target2_value" && value( "target1" ) == "target_value" && value( "target2" ) == "target1_value" );
+	Check( "duplicate a value", form.ClickMenu( "target", "Duplicate" ) && value( "target1" ) == "target2_value" && value( "target3" ) == "target1_value" );
+	form.SelectItems( "target*", { 0, 1, 2, 3 } );
+	Check( "remove several values", form.ClickMenu( "target", "Remove" ) && !form.IsSet( "target" ) && !form.IsSet( "target3" ) );
+	undo.setIndex( before );
 
 	const int unfolded = form.NumVisible();
 	form.Fold( "idLight" );
