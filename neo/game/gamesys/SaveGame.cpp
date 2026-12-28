@@ -220,7 +220,7 @@ void idSaveGame::WriteMembers( const idTypeInfo *cls, const idClass *obj ) {
 		WriteInt( lengths[ i ] );
 	}
 	file->Seek( start, FS_SEEK_SET );
-	WriteInt( end );
+	WriteInt( end - start );
 	file->Seek( 0, FS_SEEK_END );
 }
 
@@ -1048,9 +1048,10 @@ void idRestoreGame::ReadMembers( const idTypeInfo *cls, idClass *obj ) {
 	}
 
 	const idList<const typeMember_t *> &members = savedClasses[ index ].members;
+	const int start = file->Tell();
 	ReadInt( lengthsOffset );
 	int offset = file->Tell();
-	file->Seek( lengthsOffset, FS_SEEK_SET );
+	file->Seek( start + lengthsOffset, FS_SEEK_SET );
 	lengths.SetNum( members.Num() );
 	for( i = 0; i < lengths.Num(); i++ ) {
 		ReadInt( lengths[ i ] );
