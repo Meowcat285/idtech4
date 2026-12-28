@@ -140,7 +140,7 @@ bool idEngineLevelLocal::GetResizeBox( idBounds &box, idLevelObject **found ) co
 		box = resizedBounds;
 		return true;
 	}
-	if ( creating || moving || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
+	if ( creating || moving || IsOverriding() || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
 		return false;
 	}
 	object = selection[0].object;
@@ -1586,7 +1586,7 @@ idEngineLevelLocal::GetSelectedBlock
 ================
 */
 bool idEngineLevelLocal::GetSelectedBlock( levelBlock_t &block ) {
-	if ( selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
+	if ( IsOverriding() || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
 		return false;
 	}
 	const idDeclBlock &selected = *selection[0].object->block;

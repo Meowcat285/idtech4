@@ -248,6 +248,7 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	creating = false;
 	insideInstance = 0;
 	insideObject = NULL;
+	overriding = false;
 	createKind = CREATE_MESH;
 	createEntityKind = ENTITY_POINT;
 	hasCreateBox = false;
@@ -645,6 +646,17 @@ void idEngineLevelLocal::AddInstance( int fileNum, int parent, idLevelObject *pr
 
 /*
 ================
+idEngineLevelLocal::DragOf
+
+All copies move while something in a prefab is dragged, but not if only one of them will change
+================
+*/
+idVec3 idEngineLevelLocal::DragOf( int instance, const idLevelObject &object ) const {
+	return IsOverriding() && instance != openInstance ? vec3_origin : object.drag;
+}
+
+/*
+================
 idEngineLevelLocal::PlaceInstances
 ================
 */
@@ -654,7 +666,7 @@ void idEngineLevelLocal::PlaceInstances( void ) {
 		levelInstance_t &		instance = instances[i];
 		const levelInstance_t &	parent = instances[ instance.parent ];
 
-		instance.origin = ( instance.prefab->origin + instance.prefab->drag ) * parent.axis + parent.origin;
+		instance.origin = ( instance.prefab->origin + DragOf( instance.parent, *instance.prefab ) ) * parent.axis + parent.origin;
 		instance.axis = instance.prefab->axis * parent.axis;
 	}
 }
@@ -682,6 +694,7 @@ void idEngineLevelLocal::Update( void ) {
 		openInstance = j;
 	}
 	instances[ openInstance ].isOpen = true;
+	overriding &= ( openInstance != 0 );
 	for ( int i = openInstance + 1; i < instances.Num(); i++ ) {
 		instances[i].selectable = ( instances[i].parent == openInstance ) ? instances[i].prefab : instances[ instances[i].parent ].selectable;
 	}
@@ -1074,7 +1087,7 @@ Puts it where it is in the level, and into the render world
 void idEngineLevelLocal::PlaceItem( levelItem_t &item ) {
 	const levelInstance_t &	instance = instances[ item.instance ];
 	const idLevelObject &	object = *item.object;
-	const idVec3			drag = object.drag + ( object.parent ? object.parent->drag : vec3_origin );
+	const idVec3			drag = DragOf( item.instance, object ) + ( object.parent ? DragOf( item.instance, *object.parent ) : vec3_origin );
 
 	item.origin = ( item.fileOrigin + drag ) * instance.axis + instance.origin;
 	item.axis = item.fileAxis * instance.axis;

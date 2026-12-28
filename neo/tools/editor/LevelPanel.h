@@ -190,6 +190,7 @@ public:
 	idValueEdit *			collisionEdit;
 	QComboBox *				switchBox;
 	QPushButton *			rebuildButton;
+	QPushButton *			enterButton;
 	QPushButton *			resetButton;		// for what one copy of a prefab changes
 	QLabel *				message;
 

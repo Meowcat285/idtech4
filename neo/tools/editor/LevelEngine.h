@@ -203,15 +203,14 @@ public:
 	virtual void			Item( const levelTreeItem_t &item ) = 0;
 };
 
-// Something in a prefab that was selected from outside. Changing it only changes this copy of the prefab
+// something in a placed prefab, as it is in this copy
 typedef struct levelInside_s {
 	const char *			type;
 	const char *			name;				// what the prefab in the open file calls it, like post/bulb
 	const char *			prefab;				// name of that prefab
 	const char *			text;				// What this copy changes, as the text of a block. Another block in it has the values
-												// from the prefab. Empty if it can't be changed from outside
+												// from the prefab. Empty if it can't be different in one copy
 	bool					changed;
-	int						numCopies;			// how often that prefab's file is in the level
 } levelInside_t;
 
 typedef struct levelOverride_s {
@@ -241,6 +240,8 @@ public:
 							// one can be selected
 	virtual int				NumOpenPrefabs() const = 0;
 	virtual const char *	GetOpenPrefab( int index ) const = 0;
+							// the file of the last one, see GetFileName
+	virtual int				GetOpenFile() const = 0;
 							// how often the file of the last one is in the level
 	virtual int				NumCopies() const = 0;
 							// goes into the prefab under the mouse. Returns false if there is none
@@ -302,7 +303,8 @@ public:
 							// Names the selected entity, model or prefab. Keys of entities in the same file that have its name change too
 	virtual bool			Rename( const char *name, idLevelEditVisitor &visitor ) = 0;
 
-							// the text of the selection. Returns false if it isn't exactly one mesh, volume or object
+							// the text of the selection. Returns false if it isn't exactly one mesh, volume or object, or if
+							// changes are for one copy
 	virtual bool			GetSelectedBlock( levelBlock_t &block ) = 0;
 							// makes the selected mesh again with other settings, which are the text of its shape block
 	virtual bool			ChangeShape( const char *shape, idLevelEditVisitor &visitor ) = 0;
@@ -324,10 +326,21 @@ public:
 	virtual bool			HideSelection() = 0;
 	virtual void			ShowAll() = 0;
 
-							// returns false if nothing inside of a prefab is selected
+							// what was selected from outside of its prefab. It can't be changed there. Returns false if there is none
 	virtual bool			GetInside( levelInside_t &info ) = 0;
+
+							// What is changed in an open prefab can also stay in this one copy of it. Only the keys of entities
+							// and models with a name can be different, so nothing can be added or removed then. This ends when
+							// all prefabs are left
+	virtual void			SetOverriding( bool enable ) = 0;
+	virtual bool			IsOverriding() const = 0;
+							// The selected thing in the open prefab, as it is in this copy. Without a text, it can't be different.
+							// Returns false if it isn't exactly one, or if no prefab is open
+	virtual bool			GetCopy( levelInside_t &info ) = 0;
 							// the values that are different in this copy, as a block. Without any, it's like in the prefab again
-	virtual bool			ChangeInside( const char *text, idLevelEditVisitor &visitor ) = 0;
+	virtual bool			ChangeCopy( const char *text, idLevelEditVisitor &visitor ) = 0;
+							// if all that is selected can be different in one copy
+	virtual bool			CanOverride() const = 0;
 							// What the selected prefab changes in it. Start with 0. Returns false after the last one
 	virtual bool			GetOverride( int index, levelOverride_t &override ) = 0;
 							// removes one of them, or all with NULL

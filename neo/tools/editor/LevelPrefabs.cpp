@@ -632,16 +632,15 @@ bool idEngineLevelLocal::IsInside( const levelItem_t &item ) const {
 ================
 idEngineLevelLocal::OverrideName
 
-What the prefab in the open file calls it, or an empty text if it has no name. outermost is the instance of that prefab
+What the outermost prefab calls it, or an empty text if it has no name. outermost is the instance of that prefab
 ================
 */
 idStr idEngineLevelLocal::OverrideName( int instance, const idLevelObject &object, int &outermost ) const {
 	idStr name = object.block->GetName();
 
-	for ( outermost = instance; instances[ outermost ].parent != openInstance; outermost = instances[ outermost ].parent ) {
-		if ( name.Length() ) {
-			name = idStr( instances[ outermost ].prefab->block->GetName() ) + "/" + name;
-		}
+	for ( outermost = instance; instances[ outermost ].parent > 0; outermost = instances[ outermost ].parent ) {
+		const char *prefab = instances[ outermost ].prefab->block->GetName();
+		name = name.Length() && prefab[0] ? idStr( prefab ) + "/" + name : idStr();
 	}
 	return name;
 }
@@ -652,34 +651,96 @@ idEngineLevelLocal::GetInside
 ================
 */
 bool idEngineLevelLocal::GetInside( levelInside_t &info ) {
+	if ( !insideObject ) {
+		return false;
+	}
+	insideName = insideObject->block->GetName();
+	insidePrefab = instances[ insideInstance ].prefab->block->GetName();
+	info.type = insideObject->block->GetType();
+	info.name = insideName.Length() ? insideName.c_str() : info.type;
+	info.prefab = insidePrefab;
+	info.text = "";
+	info.changed = false;
+	return true;
+}
+
+/*
+===============================================================================
+
+	Changes in one copy
+
+	They are in the file that was opened, so exactly the copy on the screen changes,
+	also if it's in several prefabs.
+
+===============================================================================
+*/
+
+/*
+================
+idEngineLevelLocal::SetOverriding
+================
+*/
+void idEngineLevelLocal::SetOverriding( bool enable ) {
+	CancelMove();
+	if ( enable && openInstance != 0 ) {
+		// corners, edges and faces can't be different
+		SetSelectMode( SELECT_OBJECTS );
+	}
+	overriding = enable && openInstance != 0;
+}
+
+/*
+================
+idEngineLevelLocal::CanOverride
+
+Also true if the changes aren't for one copy
+================
+*/
+bool idEngineLevelLocal::CanOverride() const {
+	int outermost;
+
+	for ( int i = 0; i < selection.Num() && IsOverriding(); i++ ) {
+		const idLevelObject &object = *selection[i].object;
+		if ( ( object.type != LEVELOBJECT_ENTITY && object.type != LEVELOBJECT_MODEL ) || !OverrideName( openInstance, object, outermost ).Length() ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
+idEngineLevelLocal::GetCopy
+================
+*/
+bool idEngineLevelLocal::GetCopy( levelInside_t &info ) {
 	idDeclBlock	block;
 	idDict		args;
 	int			outermost;
 
-	if ( !insideObject ) {
+	if ( openInstance == 0 || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
 		return false;
 	}
-	insideName = OverrideName( insideInstance, *insideObject, outermost );
-	const idDeclBlock &prefab = *instances[ outermost ].prefab->block;
-	insidePrefab = prefab.GetName();
+	const idLevelObject &	object = *selection[0].object;
+	const idStr				name = OverrideName( openInstance, object, outermost );
+	const idDeclBlock &		prefab = *instances[ outermost ].prefab->block;
+
+	insideName = object.block->GetName();
+	insidePrefab = instances[ openInstance ].prefab->block->GetName();
 	insideText = "";
 	info.changed = false;
-	info.numCopies = 0;
-	for ( int i = 0; i < instances.Num(); i++ ) {
-		info.numCopies += ( instances[i].file == instances[ outermost ].file );
-	}
-	if ( insideName.Length() && ( insideObject->type == LEVELOBJECT_ENTITY || insideObject->type == LEVELOBJECT_MODEL ) ) {
+	if ( name.Length() && ( object.type == LEVELOBJECT_ENTITY || object.type == LEVELOBJECT_MODEL ) ) {
 		block.SetType( "override" );
-		block.SetName( insideName );
+		block.SetName( name );
 		for ( int i = 0; i < prefab.NumBlocks(); i++ ) {
 			const idDeclBlock &override = prefab.GetBlock( i );
-			for ( int j = 0; j < override.NumValues() && insideName.Icmp( override.GetName() ) == 0; j++ ) {
+			for ( int j = 0; j < override.NumValues() && name.Icmp( override.GetName() ) == 0; j++ ) {
 				block.SetValue( override.GetValue( j ).key, override.GetValue( j ).value );
 				info.changed = true;
 			}
 		}
-		GetOwnKeys( insideInstance, *insideObject, args, outermost );
-		idDeclBlock &values = block.AddBlock( insideObject->block->GetType(), "" );
+		GetOwnKeys( openInstance, object, args, outermost );
+		idDeclBlock &values = block.AddBlock( object.block->GetType(), "" );
 		for ( int i = 0; i < args.GetNumKeyVals(); i++ ) {
 			const idKeyValue *kv = args.GetKeyVal( i );
 			if ( kv->GetKey().Icmp( "name" ) != 0 && kv->GetKey().Icmp( "id" ) != 0 ) {
@@ -688,8 +749,8 @@ bool idEngineLevelLocal::GetInside( levelInside_t &info ) {
 		}
 		block.Write( insideText );
 	}
-	info.type = insideObject->block->GetType();
-	info.name = insideName.Length() ? insideName.c_str() : insideObject->block->GetType();
+	info.type = object.block->GetType();
+	info.name = insideName.Length() ? insideName.c_str() : info.type;
 	info.prefab = insidePrefab;
 	info.text = insideText;
 	return true;
@@ -697,11 +758,11 @@ bool idEngineLevelLocal::GetInside( levelInside_t &info ) {
 
 /*
 ================
-idEngineLevelLocal::ChangeInside
+idEngineLevelLocal::ChangeCopy
 ================
 */
-bool idEngineLevelLocal::ChangeInside( const char *text, idLevelEditVisitor &visitor ) {
-	const levelFile_t &		file = *files[ instances[ openInstance ].file ];
+bool idEngineLevelLocal::ChangeCopy( const char *text, idLevelEditVisitor &visitor ) {
+	const levelFile_t &		file = *files[0];
 	idList<levelTextEdit_t>	edits;
 	idHashIndex				hash;
 	idStrList				ids;
@@ -711,15 +772,15 @@ bool idEngineLevelLocal::ChangeInside( const char *text, idLevelEditVisitor &vis
 	bool					found = false;
 
 	CancelMove();
-	if ( !insideObject || !values.ParseDecl( text, idStr::Length( text ), "override", 1 ) ) {
+	if ( !IsOverriding() || selection.Num() != 1 || !values.ParseDecl( text, idStr::Length( text ), "override", 1 ) ) {
 		return false;
 	}
-	const idStr			name = OverrideName( insideInstance, *insideObject, outermost );
+	if ( !CanOverride() ) {
+		error = "Only entities and models with a name can be different in one copy.";
+		return false;
+	}
+	const idStr			name = OverrideName( openInstance, *selection[0].object, outermost );
 	const idDeclBlock &	prefab = *instances[ outermost ].prefab->block;
-	if ( !name.Length() || insideObject->mesh || insideObject->type == LEVELOBJECT_PREFAB ) {
-		error = "Only entities and models with a name can be changed from outside.";
-		return false;
-	}
 	block.SetType( "override" );
 	block.SetName( name );
 	for ( int i = 0; i < values.NumValues(); i++ ) {
@@ -760,7 +821,75 @@ bool idEngineLevelLocal::ChangeInside( const char *text, idLevelEditVisitor &vis
 		// the closing brace stays in its own line
 		AddBlocksEdit( edits, file.text, prefab, indent + "\t" + added + "\n" );
 	}
-	return VisitEdits( edits, instances[ openInstance ].file, visitor );
+	return VisitEdits( edits, 0, visitor );
+}
+
+/*
+================
+idEngineLevelLocal::MakeOverrideEdits
+
+After entities and models were moved in one copy. The keys are still relative to the prefab
+================
+*/
+void idEngineLevelLocal::MakeOverrideEdits( idList<levelTextEdit_t> &edits ) const {
+	const levelFile_t &	file = *files[0];
+	idHashIndex			hash;
+	idStrList			ids;
+	idStr				blocks, text, indent;
+	const idDeclBlock *	prefab = NULL;
+
+	AddIdEdits( edits, file.text, *file.block, hash, ids );
+	for ( int i = 0; i < selection.Num(); i++ ) {
+		const idLevelObject &	object = *selection[i].object;
+		idMapEntity				moved;
+		idDict					oldKeys;
+		idDeclBlock				added;
+		int						outermost;
+		const idStr				name = OverrideName( openInstance, object, outermost );
+		const idDeclBlock *		existing = NULL;
+
+		prefab = instances[ outermost ].prefab->block;
+		for ( int j = 0; j < prefab->NumBlocks(); j++ ) {
+			if ( name.Icmp( prefab->GetBlock( j ).GetName() ) == 0 ) {
+				existing = &prefab->GetBlock( j );		// the last one counts
+			}
+		}
+
+		GetOwnKeys( openInstance, object, oldKeys, -1 );
+		const idVec3 oldOrigin = oldKeys.GetVector( "origin" );
+		const idVec3 origin = SnapWhole( oldOrigin + ToEntity( object, moveDistance ) );
+		moved.epairs = oldKeys;
+		moved.Translate( origin - oldOrigin );
+		text = "";
+		MapFile_AppendFloats( text, origin.ToFloatPtr(), 3 );
+		moved.epairs.Set( "origin", text );
+
+		added.SetType( "override" );
+		added.SetName( name );
+		for ( int j = 0; j < moved.epairs.GetNumKeyVals(); j++ ) {
+			const idKeyValue *	kv = moved.epairs.GetKeyVal( j );
+			const idKeyValue *	old = oldKeys.FindKey( kv->GetKey() );
+			if ( old && old->GetValue() == kv->GetValue() ) {
+				continue;
+			}
+			if ( existing ) {
+				AddValueEdit( edits, file.text, *existing, kv->GetKey(), kv->GetValue() );
+			} else {
+				added.AddValue( kv->GetKey(), kv->GetValue() );
+			}
+		}
+		if ( added.NumValues() ) {
+			LineIndent( file.text, prefab->GetStart(), indent );
+			text = "";
+			added.Write( text );
+			text.StripTrailing( "\n" );
+			text.Replace( "\n", "\n" + indent + "\t" );
+			blocks += indent + "\t" + text + "\n";
+		}
+	}
+	if ( blocks.Length() ) {
+		AddBlocksEdit( edits, file.text, *prefab, blocks );
+	}
 }
 
 /*

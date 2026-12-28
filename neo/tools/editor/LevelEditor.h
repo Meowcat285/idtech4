@@ -116,6 +116,8 @@ public:
 							// what the tree does
 	bool					SelectPaths( const QList<QByteArray> &paths );
 	void					OpenPath( const QByteArray &path );
+							// the selected prefab, or the one that something was selected in from outside
+	void					EnterSelected();
 	void					SetTreeState( const QByteArray &path, int flag, bool enable );
 	void					HideSelection();
 	void					ShowAll();
@@ -138,8 +140,10 @@ public:
 	bool					ReplaceBlock( QByteArray text, const QString &action );
 	bool					ChangeShape( const QByteArray &shape );
 	bool					Rename( const QString &name );
-							// changes something in one copy of a prefab
-	bool					ChangeInside( const QByteArray &values );
+							// changes the selection in one copy of a prefab
+	bool					ChangeCopy( const QByteArray &values );
+							// if changes in the open prefab are for all copies or for one
+	void					SetOverriding( bool enable );
 	QByteArray				Text( int file ) const;
 
 							// for the command that is in the list of steps
@@ -163,6 +167,9 @@ public:
 	idCreatePanel *			create;
 	idLevelProperties *		properties;
 	QList<QToolButton *>	path;				// the prefabs that are open
+	QToolButton *			editButton;			// beside them, for which copies changes are
+	QToolButton *			overrideButton;
+	idLevelPane *			panes[NUM_LEVELVIEWS];
 
 private:
 	typedef struct levelFileState_s {
@@ -186,12 +193,10 @@ private:
 	QToolButton *			undoButton;
 	QToolButton *			redoButton;
 	QHBoxLayout *			pathLayout;
-	QLabel *				copies;
 	QSplitter *				rows[2];
 	QSplitter *				sides;				// the views, and the panel beside them
 	QSplitter *				column;				// the tree above the panels
 	QStackedWidget *		panels;
-	QWidget *				panes[NUM_LEVELVIEWS];
 	QString					pathText;
 
 	QWidget *				CreateToolBar();
@@ -201,6 +206,8 @@ private:
 	void					FindFiles();
 							// Does something that makes edits as one step. Without a hint, the engine says why it didn't work
 	bool					Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
+							// the same without a check if changes are only for one copy
+	bool					MakeChange( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
 							// why the selection can't be deleted or duplicated
 	QString					FailHint( const QString &action ) const;
 	void					UpdateModeButtons();

@@ -536,13 +536,15 @@ idLevelProperties::idLevelProperties( idLevelEditor &levelEditor, idAssetPicker 
 	resetButton = new QPushButton( "Reset All Changes" );
 	resetButton->setToolTip( "Makes this copy like the file of the prefab again" );
 	connect( resetButton, &QPushButton::clicked, this, [this]() {
-		levelInside_t inside;
-		if ( editor.level->GetInside( inside ) ) {
-			editor.ChangeInside( "override values {\n}" );
+		if ( editor.level->IsOverriding() ) {
+			editor.ChangeCopy( "override values {\n}" );
 		} else {
 			editor.ResetOverrides();
 		}
 	} );
+	enterButton = new QPushButton( "Enter Prefab" );
+	enterButton->setToolTip( "Opens the prefab, so that what is in it can be changed" );
+	connect( enterButton, &QPushButton::clicked, this, [this]() { editor.EnterSelected(); } );
 	message = new QLabel;
 	message->setWordWrap( true );
 	message->setTextFormat( Qt::PlainText );
@@ -558,6 +560,7 @@ idLevelProperties::idLevelProperties( idLevelEditor &levelEditor, idAssetPicker 
 	layout->addWidget( title );
 	layout->addLayout( rows );
 	layout->addWidget( message );
+	layout->addWidget( enterButton );
 	layout->addWidget( resetButton );
 	layout->addStretch( 0 );
 	layout->addWidget( rebuildButton );
@@ -592,7 +595,7 @@ void idLevelProperties::SetForm( const QString &type ) {
 		if ( formType == "levelShape" ) {
 			ShapeEdited( text );
 		} else if ( formType == "levelInside" ) {
-			if ( !editor.ChangeInside( text ) ) {
+			if ( !editor.ChangeCopy( text ) ) {
 				Update( true );
 			}
 		} else {
@@ -611,9 +614,11 @@ idLevelProperties::Update
 void idLevelProperties::Update( bool always ) {
 	levelBlock_t		block;
 	levelSelection_t	info;
-	levelInside_t		inside;
+	levelInside_t		inside, copy;
 	levelOverride_t		override;
 	const bool			isInside = editor.level->GetInside( inside );
+	const bool			hasCopy = !isInside && editor.level->GetCopy( copy );
+	const bool			isOverride = hasCopy && editor.level->IsOverriding();
 	const bool			found = !isInside && editor.level->GetSelectedBlock( block );
 	const QString		type = found ? QString::fromUtf8( block.type ).toLower() : QString();
 	QByteArray			text;
@@ -629,7 +634,7 @@ void idLevelProperties::Update( bool always ) {
 	QString words;
 
 	title->setText( type.isEmpty() ? QString() : type.left( 1 ).toUpper() + type.mid( 1 ) );
-	title->setVisible( found || isInside );
+	title->setVisible( found || isInside || isOverride );
 	rows->setRowVisible( nameEdit, isEntity || isPrefab || type == "model" );
 	rows->setRowVisible( classBox, isEntity );
 	rows->setRowVisible( collisionEdit, isMesh );
@@ -654,15 +659,15 @@ void idLevelProperties::Update( bool always ) {
 			}
 		}
 	} else if ( isInside ) {
-		const QString prefab = QString::fromUtf8( inside.prefab );
-		title->setText( QString( "%1 in %2" ).arg( QString::fromUtf8( inside.name ), prefab ) );
-		text = inside.text;
+		title->setText( QString( "%1 in %2" ).arg( QString::fromUtf8( inside.name ), QString::fromUtf8( inside.prefab ) ) );
+		words = "Enter the prefab to change it.";
+	} else if ( isOverride ) {
+		title->setText( QString( "%1, only in this copy" ).arg( QString::fromUtf8( copy.name ) ) );
+		text = copy.text;
 		if ( text.isEmpty() ) {
-			words = "Only entities and models with a name can be different in one copy of a prefab. Double-click it in the tree to change it in all copies.";
+			words = "Only entities and models with a name can be different in one copy of a prefab.";
 		} else {
 			formFor = "levelInside";
-			words = inside.numCopies > 1 ? QString( "Changes here only apply to %1, which is one of %2 copies of the prefab. Double-click the entity in the tree to change all of them." ).arg( prefab ).arg( inside.numCopies )
-					: QString( "Changes here only apply to %1 and not to the file of the prefab. Double-click the entity in the tree to change that." ).arg( prefab );
 		}
 	} else if ( isPrefab ) {
 		QStringList changed, missing;
@@ -680,9 +685,13 @@ void idLevelProperties::Update( bool always ) {
 		words = info.num == 0 ? "Select something to see its properties, or press B to create something new."
 				: editor.level->GetSelectMode() < SELECT_MESHES ? "Properties are for whole meshes (4) and objects (5)." : "More than one thing is selected.";
 	}
+	if ( hasCopy && !isOverride && copy.changed ) {
+		words += QString( "%1This copy overrides some of these values, so changes to them can only be seen in other copies." ).arg( words.isEmpty() ? "" : " " );
+	}
 	rebuildButton->setVisible( hasShape );
-	resetButton->setVisible( isInside ? inside.changed : isPrefab && !words.isEmpty() );
-	resetButton->setText( isInside ? "Reset Changes" : "Reset All Changes" );
+	enterButton->setVisible( isInside || isPrefab );
+	resetButton->setVisible( isOverride ? copy.changed : isPrefab && !words.isEmpty() );
+	resetButton->setText( isOverride ? "Reset Changes" : "Reset All Changes" );
 
 	SetForm( formFor );
 	if ( form && text == formText && words == formWords && !always ) {

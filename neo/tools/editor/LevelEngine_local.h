@@ -210,6 +210,7 @@ public:
 	virtual void			Refresh();
 	virtual int				NumOpenPrefabs() const { return openPrefabs.Num() + 1; }
 	virtual const char *	GetOpenPrefab( int index ) const;
+	virtual int				GetOpenFile() const { return instances[ openInstance ].file; }
 	virtual int				NumCopies() const;
 	virtual bool			EnterPrefab( const levelView_t &view, float x, float y );
 	virtual void			LeavePrefabs( int index );
@@ -253,7 +254,11 @@ public:
 	virtual bool			HideSelection();
 	virtual void			ShowAll();
 	virtual bool			GetInside( levelInside_t &info );
-	virtual bool			ChangeInside( const char *text, idLevelEditVisitor &visitor );
+	virtual void			SetOverriding( bool enable );
+	virtual bool			IsOverriding() const { return overriding && openInstance != 0; }
+	virtual bool			GetCopy( levelInside_t &info );
+	virtual bool			ChangeCopy( const char *text, idLevelEditVisitor &visitor );
+	virtual bool			CanOverride() const;
 	virtual bool			GetOverride( int index, levelOverride_t &override );
 	virtual bool			ResetOverrides( const char *name, idLevelEditVisitor &visitor );
 	virtual bool			MakePrefab( const char *fileName, float grid, idLevelEditVisitor &visitor );
@@ -275,6 +280,7 @@ private:
 	idList<levelItem_t *>	items;
 	idList<idLevelObject *>	openPrefabs;		// each one is in the file of the one before it
 	int						openInstance;
+	bool					overriding;			// changes are for one copy, if a prefab is open
 
 	selectMode_t			mode;
 	idList<levelElement_t>	selection;
@@ -339,6 +345,7 @@ private:
 	void					FreeObject( idLevelObject *object );
 	void					AddInstance( int fileNum, int parent, idLevelObject *prefab );
 	void					PlaceInstances( void );
+	idVec3					DragOf( int instance, const idLevelObject &object ) const;
 	void					Update( void );
 
 	// what is drawn, in LevelEngine.cpp
@@ -452,6 +459,7 @@ private:
 	void					ClearInside( void );
 	bool					IsInside( const levelItem_t &item ) const;
 	idStr					OverrideName( int instance, const idLevelObject &object, int &outermost ) const;
+	void					MakeOverrideEdits( idList<levelTextEdit_t> &edits ) const;
 	void					AddPlaceEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idLevelObject &object, const idDeclBlock &prefab, const idMat3 &rotation, const idVec3 &translation );
 	void					GetSwitchableBoxes( idList<idBounds> &boxes ) const;
 

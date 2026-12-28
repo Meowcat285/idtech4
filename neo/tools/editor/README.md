@@ -151,6 +151,7 @@ materials on single faces will come later.
 | Arrow keys, `Page Up`, `Page Down` | move the selection by one step of the grid |
 | `[`, `]` | make the grid smaller or larger |
 | `F` | show the selection |
+| `O` | inside a prefab, change all of its copies or only this one |
 | `H`, `Shift + H` | hide the selection, or show everything that is hidden |
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
@@ -178,10 +179,18 @@ The tree on the right lists everything in the level, including what is inside it
 the right button has everything else. The buttons in each row hide something or lock it, so that it can't be selected. Only
 the editor knows about both, and they are forgotten when the level is closed.
 
-- **All copies:** double-click a prefab, or something in it, and the change applies to every copy.
-- **One copy:** select an entity or a model in a prefab with a single click in the tree, and change its properties. The level then
-  stores an [override](../../../docs/Levels.md#placing-prefabs) for this copy. It needs a name for that. The tree shows changed things in
-  orange, and *Reset Changes* makes them like the prefab again. Meshes can't be different in one copy.
+To change what is in a prefab, enter it with a double-click. While you are inside, all views have a colored outline with the
+name of the prefab, and `Escape` leaves it again. There are two modes, and `O` switches between them:
+
+- **Edit** (blue) changes the prefab, and with it every copy. The outline says how many this level has. It always starts with
+  this one.
+- **Override** (orange) changes only the copy that you entered. You can move its entities and models, and change their
+  properties. They need a name for that, and so does the prefab. Meshes can't be different in one copy, and nothing can be added
+  or deleted. The level stores this as an [override](../../../docs/Levels.md#placing-prefabs). The tree shows changed things in
+  orange, and *Reset Changes* makes them like the prefab again.
+
+More about prefabs:
+
 - **Red** prefabs have a file that can't be read, or change something that isn't in the file anymore. These changes stay
   until you reset them, because the entity may come back.
 - *Make Prefab* (`+`) moves the selection to a file of its own, and puts a prefab in its place. The file is written when you

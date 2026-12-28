@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QTimer>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
+#include <QtWidgets/QButtonGroup>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QHBoxLayout>
@@ -119,8 +120,8 @@ private:
 idLevelEditor::idLevelEditor
 ================
 */
-idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(),
-		asset( levelAsset ), content( projectContent ), flyTime( 0 ), picker( *this, assetPicker ), panes() {
+idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(), panes(),
+		asset( levelAsset ), content( projectContent ), flyTime( 0 ), picker( *this, assetPicker ) {
 	status = new QLabel;
 	status->setTextFormat( Qt::PlainText );
 	hint = new QLabel;
@@ -169,8 +170,22 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 	pathLayout = new QHBoxLayout;
 	pathLayout->setContentsMargins( 4, 0, 4, 4 );
 	pathLayout->setSpacing( 3 );
-	copies = new QLabel;
-	pathLayout->addWidget( copies );
+	QButtonGroup *copyButtons = new QButtonGroup( this );
+	const auto copyButton = [this, copyButtons]( const QString &text, const QString &tip, bool isOverride ) {
+		QToolButton *b = new QToolButton;
+		b->setText( text );
+		b->setToolTip( tip );
+		b->setCheckable( true );
+		b->setFocusPolicy( Qt::NoFocus );
+		b->hide();
+		copyButtons->addButton( b );
+		pathLayout->addWidget( b );
+		connect( b, &QToolButton::clicked, this, [this, isOverride]() { SetOverriding( isOverride ); } );
+		return b;
+	};
+	pathLayout->addSpacing( 8 );
+	editButton = copyButton( "Edit", "Change the prefab, and with it all of its copies (O)", false );
+	overrideButton = copyButton( "Override", "Change only this copy (O)", true );
 	pathLayout->addStretch( 1 );
 	layout->addLayout( pathLayout );
 	layout->addWidget( sides, 1 );
@@ -341,25 +356,27 @@ idLevelEditor::CreateViews
 */
 void idLevelEditor::CreateViews() {
 	const QStringList	shown = QSettings().value( "levelEditor/views", "3D" ).toString().split( ',' );
+	QWidget *			widgets[NUM_LEVELVIEWS];
 	bool				anyView = false;
 
 	if ( StartGraphics() ) {
 		window = new idLevelWindow( *this );
 		views[ LEVELVIEW_3D ] = window;
-		panes[ LEVELVIEW_3D ] = window->Widget();
+		widgets[ LEVELVIEW_3D ] = window->Widget();
 	} else {
 		QLabel *label = new QLabel( QString( "The 3D view needs a graphics card with Vulkan.\n\n%1" ).arg( QString::fromUtf8( levelEngine->GetGraphicsError() ).trimmed() ) );
 		label->setTextFormat( Qt::PlainText );
 		label->setWordWrap( true );
 		label->setAlignment( Qt::AlignCenter );
 		label->setMinimumSize( 120, 90 );
-		panes[ LEVELVIEW_3D ] = label;
+		widgets[ LEVELVIEW_3D ] = label;
 	}
 	for ( int i = LEVELVIEW_TOP; i < NUM_LEVELVIEWS; i++ ) {
 		views[i] = new idLevelFlatView( *this, (levelViewType_t)i );
-		panes[i] = views[i]->Widget();
+		widgets[i] = views[i]->Widget();
 	}
 	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		panes[i] = new idLevelPane( viewNames[i], widgets[i] );
 		rows[ i / 2 ]->addWidget( panes[i] );
 		viewButtons[i]->setChecked( shown.contains( viewNames[i] ) );
 		anyView |= viewButtons[i]->isChecked() && views[i];
@@ -606,6 +623,19 @@ idLevelEditor::Change
 ================
 */
 bool idLevelEditor::Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint ) {
+	if ( level->IsOverriding() ) {
+		ShowHint( "One copy can only have other properties and positions. Press O to change the prefab in all copies" );
+		return false;
+	}
+	return MakeChange( make, action, failHint );
+}
+
+/*
+================
+idLevelEditor::MakeChange
+================
+*/
+bool idLevelEditor::MakeChange( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint ) {
 	idChangeList list( *level );
 
 	if ( !make( list ) || list.changes.isEmpty() ) {
@@ -677,11 +707,26 @@ bool idLevelEditor::Rename( const QString &name ) {
 
 /*
 ================
-idLevelEditor::ChangeInside
+idLevelEditor::ChangeCopy
 ================
 */
-bool idLevelEditor::ChangeInside( const QByteArray &values ) {
-	return Change( [this, &values]( idLevelEditVisitor &visitor ) { return level->ChangeInside( values, visitor ); }, "Change one copy" );
+bool idLevelEditor::ChangeCopy( const QByteArray &values ) {
+	return MakeChange( [this, &values]( idLevelEditVisitor &visitor ) { return level->ChangeCopy( values, visitor ); }, "Change one copy" );
+}
+
+/*
+================
+idLevelEditor::SetOverriding
+================
+*/
+void idLevelEditor::SetOverriding( bool enable ) {
+	if ( HasCreateTool() ) {
+		SetCreating( false );
+	}
+	level->SetOverriding( enable );
+	ShowHint( enable && !level->IsOverriding() ? "Double-click a prefab to enter it first" : QString() );
+	UpdateModeButtons();
+	SelectionChanged();
 }
 
 /*
@@ -726,6 +771,20 @@ void idLevelEditor::OpenPath( const QByteArray &path ) {
 	ShowHint( level->OpenPath( path ) ? QString() : QString::fromUtf8( level->GetError() ) );
 	UpdateModeButtons();
 	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::EnterSelected
+================
+*/
+void idLevelEditor::EnterSelected() {
+	for ( const treeItem_t &item : tree->model->Items() ) {
+		if ( item.flags & LEVELTREE_SELECTED ) {
+			OpenPath( QByteArray( item.path ) );
+			return;
+		}
+	}
 }
 
 /*
@@ -811,6 +870,11 @@ idLevelEditor::SetCreating
 ================
 */
 void idLevelEditor::SetCreating( bool creating ) {
+	if ( creating && level->IsOverriding() ) {
+		createButton->setChecked( false );
+		ShowHint( "Nothing can be added to only one copy. Press O to change the prefab in all copies" );
+		return;
+	}
 	onPicked = NULL;
 	createButton->setChecked( creating );
 	panels->setCurrentWidget( creating ? static_cast<QWidget *>( create ) : properties );
@@ -874,7 +938,7 @@ idLevelEditor::FailHint
 QString idLevelEditor::FailHint( const QString &action ) const {
 	levelInside_t inside;
 
-	return level->GetInside( inside ) ? QString( "It's in a prefab. Double-click the prefab first, then it can be %1 in all copies" ).arg( action )
+	return level->GetInside( inside ) ? QString( "It's in a prefab, which has to be entered before it can be %1. Double-click it in the tree" ).arg( action )
 			: QString( "Only whole meshes (4) and objects (5) can be %1" ).arg( action );
 }
 
@@ -1098,14 +1162,30 @@ idLevelEditor::UpdatePath
 ================
 */
 void idLevelEditor::UpdatePath() {
+	const bool	isOverriding = level->IsOverriding();
+	const bool	isOpen = level->NumOpenPrefabs() > 1;
 	QStringList	names = { Name() };
+	QString		outline;
 
 	for ( int i = 1; i < level->NumOpenPrefabs(); i++ ) {
 		const QString name = QString::fromUtf8( level->GetOpenPrefab( i ) );
 		names.append( name.isEmpty() ? QString( "prefab" ) : name );
 	}
-	const int num = level->NumOpenPrefabs() > 1 ? level->NumCopies() : 1;
-	copies->setText( num > 1 ? QString( "Changes here apply to all %1 copies" ).arg( num ) : QString() );
+	if ( isOpen ) {
+		const int		num = level->NumCopies();
+		const QString	file = QString::fromUtf8( level->GetFileName( level->GetOpenFile() ) ).section( '/', -1 ).section( '.', 0, 0 );
+		outline = isOverriding ? QString( "Overriding this copy of %1" ).arg( file ) + ( file == names.last() ? QString() : " (" + names.last() + ")" )
+				: QString( "Editing %1, %2 %3" ).arg( file ).arg( num ).arg( num == 1 ? "copy" : "copies" );
+	}
+	for ( idLevelPane *pane : panes ) {
+		pane->SetOutline( outline, idLevelView::OutlineColor( isOverriding ) );
+	}
+	editButton->setVisible( isOpen );
+	overrideButton->setVisible( isOpen );
+	( isOverriding ? overrideButton : editButton )->setChecked( true );
+	for ( int i = 0; i < SELECT_OBJECTS; i++ ) {
+		modeButtons[i]->setEnabled( !isOverriding );
+	}
 	if ( names.join( '\n' ) == pathText ) {
 		return;
 	}
@@ -1157,7 +1237,7 @@ void idLevelEditor::DoubleClick( const levelView_t &view, float x, float y ) {
 	if ( level->GetSelectMode() == SELECT_EDGES && info.num > 0 ) {
 		level->SelectLoop();
 	} else if ( level->EnterPrefab( view, x, y ) ) {
-		ShowHint( "Escape goes back" );
+		ShowHint( "Escape goes back, O changes only this copy" );
 	}
 	SelectionChanged();
 }
@@ -1170,6 +1250,11 @@ idLevelEditor::SetMode
 void idLevelEditor::SetMode( selectMode_t mode ) {
 	if ( HasCreateTool() ) {
 		SetCreating( false );
+	}
+	if ( mode != SELECT_OBJECTS && level->IsOverriding() ) {
+		ShowHint( "Only whole objects can be different in one copy" );
+		UpdateModeButtons();
+		return;
 	}
 	level->SetSelectMode( mode );
 	UpdateModeButtons();
@@ -1246,6 +1331,8 @@ void idLevelEditor::Move( const float distance[3] ) {
 
 	if ( level->GetInside( inside ) ) {
 		ShowHint( FailHint( "moved" ) );
+	} else if ( !level->CanOverride() ) {
+		ShowHint( "Only entities and models with a name can be moved in one copy" );
 	} else if ( level->Move( distance, list ) ) {
 		Push( list.changes, "Move" );
 	}

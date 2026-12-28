@@ -1625,7 +1625,7 @@ static void TestLevelCreate( idEditorWindow &window, const QString &content, con
 		// a box on the floor
 		editor->SetCreating( true );
 		editor->create->SetKind( CREATE_MESH );
-		dragTo( LEVELVIEW_3D, place( LEVELVIEW_3D, -120, -120, 0 ), place( LEVELVIEW_3D, -40, -40, 0 ) );
+		dragTo( LEVELVIEW_3D, place( LEVELVIEW_3D, -114, -114, 0 ), place( LEVELVIEW_3D, -34, -34, 0 ) );
 		Check( "drag a box in the 3D view", editor->level->GetCreateBox( mins, maxs ) && mins[2] == 0.0f && maxs[0] - mins[0] == 80.0f );
 		const float before = maxs[2];
 		const QPointF top = place( LEVELVIEW_3D, ( mins[0] + maxs[0] ) * 0.5f, ( mins[1] + maxs[1] ) * 0.5f, maxs[2] );
@@ -1793,18 +1793,34 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 	// one copy of a prefab
 	tree->Click( "post_1" );
 	Check( "a prefab lists its changes", editor->properties->message->text().contains( "lamp/bulb" ) && editor->properties->message->text().contains( "gone" ) && editor->properties->resetButton->isVisible() );
-	tree->Click( "post_1/lamp/bulb" );
-	Check( "something in a prefab", selected().num == 1 && ( flags( "post_1/lamp/bulb" ) & LEVELTREE_SELECTED ) && edit( "health" ) && edit( "health" )->Value() == "5" );
+	// from outside
 	tree->Click( "post/stand" );
-	Check( "has the values of the prefab", edit( "health" ) && edit( "health" )->Value() == "3" && !editor->properties->form->form->IsSet( "health" ) && !editor->properties->resetButton->isVisible() );
-	Check( "and says how many copies there are", editor->properties->message->text().contains( "2 copies" ) );
+	Check( "something in a prefab can't be changed from outside", ( flags( "post/stand" ) & LEVELTREE_SELECTED ) && !editor->properties->form && editor->properties->enterButton->isVisible() );
+	key( Qt::Key_Right );
+	key( Qt::Key_Delete );
+	Check( "or moved or deleted", text() == levelText && post() == postText && editor->hint->text().contains( "entered" ) );
+	key( Qt::Key_O );
+	Check( "there is no override mode outside", !editor->level->IsOverriding() && !editor->overrideButton->isVisible() && editor->panes[ LEVELVIEW_3D ]->OutlineText().isEmpty() );
+
+	// one copy
+	const auto outline = [editor]() { return editor->panes[ LEVELVIEW_TOP ]->OutlineText(); };
+	const int viewHeight = editor->views[ LEVELVIEW_TOP ]->ViewSize().height();
+	editor->properties->enterButton->click();
+	Check( "enter the prefab", ( flags( "post" ) & LEVELTREE_ACTIVE ) && ( flags( "post/stand" ) & LEVELTREE_SELECTED ) && selected().num == 1 );
+	Check( "it starts in edit mode", !editor->level->IsOverriding() && editor->editButton->isChecked() && outline() == "Editing editorpost, 2 copies" && editor->panes[ LEVELVIEW_3D ]->OutlineText() == outline() );
+	Check( "the views keep their size", editor->views[ LEVELVIEW_TOP ]->ViewSize().height() == viewHeight );
 	Wait( 100 );
-	levelWindow->grab().save( pictures.filePath( "level_override.png" ) );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_edit.png" ) );
+	key( Qt::Key_O );
+	Check( "override mode", editor->level->IsOverriding() && editor->overrideButton->isChecked() && outline() == "Overriding this copy of editorpost (post)" && selected().num == 1 );
+	Check( "it has the values of the prefab", edit( "health" ) && edit( "health" )->Value() == "3" && !editor->properties->form->form->IsSet( "health" ) && !editor->properties->resetButton->isVisible() );
 	if ( edit( "health" ) ) {
 		edit( "health" )->Enter( "7" );
 	}
 	Check( "change one copy", text().contains( "\t\toverride stand {\n\t\t\thealth\t7\n\t\t}\n\t}\n" ) && post() == postText && ( flags( "post/stand" ) & LEVELTREE_CHANGED ) && !( flags( "post_1/stand" ) & LEVELTREE_CHANGED ) );
 	Check( "it stays selected", edit( "health" ) && edit( "health" )->Value() == "7" && editor->properties->resetButton->isVisible() );
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_override.png" ) );
 	if ( edit( "health" ) ) {
 		edit( "health" )->Enter( "8" );
 	}
@@ -1815,11 +1831,57 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 	Check( "undo the reset", text().contains( "health\t8" ) );
 	undo();
 	undo();
-	Check( "undo the changes", text() == levelText );
-	key( Qt::Key_Right );
-	Check( "a part of a copy can't be moved", text() == levelText && editor->hint->text().contains( "all copies" ) );
+	Check( "undo the changes", text() == levelText && editor->level->IsOverriding() );
+
+	// this prefab is turned by 90 degrees, so its X axis is the Y axis of the level
+	const levelSelection_t still = selected();
+	const float distance[3] = { 0.0f, 16.0f, 0.0f };
+	editor->Move( distance );
+	const levelSelection_t moved = selected();
+	Check( "move one copy", text().contains( "\t\toverride stand {\n\t\t\torigin\t16 0 0\n\t\t}\n" ) && post() == postText );
+	Check( "it moves in the right direction", qAbs( moved.mins[1] - still.mins[1] - 16.0f ) < 0.01f && qAbs( moved.mins[0] - still.mins[0] ) < 0.01f );
+	editor->Move( distance );
+	Check( "move it again", text().count( "override stand" ) == 1 && text().contains( "origin\t32 0 0" ) );
+	const auto itemMins = [editor, tree]( const char *names ) {
+		// from outside, which leaves the prefab
+		levelSelection_t info;
+		editor->SelectPaths( { tree->model->Item( tree->Find( names ) ).path } );
+		editor->level->GetSelection( info );
+		return info.mins[0];
+	};
+	const float other = itemMins( "post_1/stand" );
+	Check( "leaving the prefab ends the mode", !editor->level->IsOverriding() && outline().isEmpty() );
+	undo();
+	undo();
+	Check( "the other copy stays where it is", text() == levelText && itemMins( "post_1/stand" ) == other );
+
+	// what one copy can't have
+	editor->OpenPath( tree->model->Item( tree->Find( "post/stand" ) ).path );
+	key( Qt::Key_O );
 	key( Qt::Key_Delete );
-	Check( "a part of a copy can't be deleted", text() == levelText && post() == postText && editor->hint->text().contains( "all copies" ) );
+	key( Qt::Key_D, Qt::ControlModifier );
+	Check( "nothing can be deleted or duplicated in one copy", text() == levelText && post() == postText && editor->hint->text().contains( "all copies" ) );
+	Check( "or renamed", !editor->Rename( "pole" ) && post() == postText );
+	key( Qt::Key_B );
+	Check( "or created", !editor->HasCreateTool() );
+	key( Qt::Key_1 );
+	Check( "only objects can be selected", editor->level->GetSelectMode() == SELECT_OBJECTS );
+	tree->Click( "post/lamp" );
+	key( Qt::Key_Right );
+	Check( "a prefab in it can't be moved in one copy", text() == levelText && post() == postText && !editor->properties->form );
+
+	// in a prefab in the prefab, the level still has the change
+	editor->OpenPath( tree->model->Item( tree->Find( "post/lamp/bulb" ) ).path );
+	Check( "a prefab in it keeps the mode", editor->level->IsOverriding() && outline() == "Overriding this copy of editorbulb (lamp)" );
+	if ( edit( "health" ) ) {
+		edit( "health" )->Enter( "6" );
+	}
+	Check( "change something further inside", text().contains( "\t\toverride lamp/bulb {\n\t\t\thealth\t6\n" ) && post() == postText && bulb() == bulbText );
+	key( Qt::Key_O );
+	Check( "edit mode mentions what the copy overrides", !editor->level->IsOverriding() && editor->properties->message->text().contains( "overrides" ) && edit( "health" ) && edit( "health" )->Value() == "2" );
+	undo();
+	Check( "undo it", text() == levelText );
+	tree->Click( "button" );
 	tree->Click( "post_1" );
 	editor->properties->resetButton->click();
 	Check( "reset a whole prefab", !text().contains( "override" ) && !( flags( "post_1" ) & ( LEVELTREE_CHANGED | LEVELTREE_MISSING ) ) );
@@ -1888,6 +1950,7 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 		}
 		return enabled;
 	};
+	Check( "the menu enters a prefab", menuText( "post_1" ).contains( "Enter Prefab" ) && menuText( "post_1/stand" ).contains( "Override in This Copy" ) && !menuText( "button" ).contains( "Enter Prefab" ) );
 	Check( "the menu of a prefab", menuText( "post_1" ).contains( "Replace with Its Contents" ) && menuText( "post_1" ).contains( "Reset All Changes in This Copy" ) && menuText( "post_1" ).contains( "Rename" ) );
 	tree->Click( "post_1/stand" );
 	Check( "the menu of something in it", !menuText( "post_1/stand" ).contains( "Rename" ) && menuText( "post_1/stand" ).contains( "Hide" ) );

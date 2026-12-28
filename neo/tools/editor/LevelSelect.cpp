@@ -1312,7 +1312,7 @@ idEngineLevelLocal::GetHandles
 ================
 */
 bool idEngineLevelLocal::GetHandles( const levelView_t &view, idVec3 &origin, float &size ) const {
-	const idBounds	bounds = !creating ? GetElementBounds( selection ) : hasCreateBox ? createBox : bounds_zero;
+	const idBounds	bounds = !creating ? GetElementBounds( insideObject || !CanOverride() ? idList<levelElement_t>() : selection ) : hasCreateBox ? createBox : bounds_zero;
 	idVec2			position;
 	float			depth;
 
@@ -1459,6 +1459,11 @@ void idEngineLevelLocal::StartMove( void ) {
 		const levelInstance_t &	instance = instances[ openInstance ];
 		const idVec3			origin = object->type == LEVELOBJECT_PREFAB ? object->origin : object->entity->epairs.GetVector( "origin" );
 		moveReference = origin * instance.axis + instance.origin;
+		if ( IsOverriding() ) {
+			idDict args;
+			GetOwnKeys( openInstance, *object, args, -1 );
+			moveReference = args.GetVector( "origin" ) * instance.axis + instance.origin;
+		}
 	}
 
 	draggedMeshes.Clear();
@@ -1556,7 +1561,7 @@ void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, i
 		moving = BeginBoxMove( view, x, y, axes );
 		return;
 	}
-	if ( selection.Num() == 0 ) {
+	if ( selection.Num() == 0 || !CanOverride() ) {
 		return;
 	}
 	StartMove();
@@ -1630,6 +1635,10 @@ bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
 	}
 	if ( resized ) {
 		MakeResizeEdits( edits );
+	} else if ( IsOverriding() ) {
+		MakeOverrideEdits( edits );
+		CancelMove();
+		return VisitEdits( edits, 0, visitor );
 	} else {
 		MakeMoveEdits( edits );
 	}
@@ -1644,7 +1653,7 @@ idEngineLevelLocal::Move
 */
 bool idEngineLevelLocal::Move( const float distance[3], idLevelEditVisitor &visitor ) {
 	CancelMove();
-	if ( selection.Num() == 0 ) {
+	if ( selection.Num() == 0 || !CanOverride() ) {
 		return false;
 	}
 	StartMove();
