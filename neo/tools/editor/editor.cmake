@@ -25,6 +25,7 @@ add_library(engine_editor OBJECT
 	tools/editor/LevelEngine.cpp
 	tools/editor/LevelEngine.h
 	tools/editor/LevelEngine_local.h
+	tools/editor/LevelLights.cpp
 	tools/editor/LevelPrefabs.cpp
 	tools/editor/LevelSelect.cpp
 	tools/editor/ViewportEngine.h

@@ -181,6 +181,19 @@ switch that shows them, and `T` does the same. The 3D view draws their editor im
 on them. The other views fill them with the color of that image. While they are shown in the 3D view, a click selects them,
 and `Alt` and click what is behind them. From inside a volume you don't see its sides. Models from files aren't included.
 
+### Lights
+
+A selected light shows how far it shines, and has handles for its keys. While you drag one, the 3D view shows the new light
+and the line at the bottom the new value.
+
+- **Radius**: the handles on its outline.
+- **Cone of a `light_spot`**: the outer handles are for `outer_angle`, and the ones closer to the light for `inner_angle`.
+- **Size of a `light_rect`, `light_capsule` or `light_volume`**: the handles at its sides. The middle stays where it is.
+- **Direction**: the arrow. In the 3D view, drag it to the place that the light should shine at. The other views turn the light
+  in steps of 5 degrees, or freely without *Snap*. If a light points away from you there, the arrow is at its side.
+
+The other keys, like `brightness`, are in the [properties](#properties). [Lights](../../../docs/Lights.md) explains all of them.
+
 ### The tree and prefabs
 
 The tree on the right lists everything in the level, including what is inside its prefabs. A click selects, `F2` renames, and

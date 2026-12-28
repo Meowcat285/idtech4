@@ -2130,6 +2130,135 @@ static void TestLevelSpecial( idEditorWindow &window, const QString &content, co
 
 /*
 ================
+TestLevelLights
+================
+*/
+static void TestLevelLights( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString levelFile = content + "/maps/editorlights.level";
+
+	WriteFile( content + "/prefabs/editorlamp.prefab", "prefab {\n\tversion\t1\n\tentity bulb {\n\t\tid\ta000000000000041\n\t\tclassname\tlight_point\n\t\torigin\t0 0 64\n\t\tradius\t96\n\t}\n}\n" );
+	WriteFile( levelFile, "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelBox( "\t\tid\ta000000000000030\n\t\torigin\t-512 -512 -16\n\t\tmaterial\t1 textures/dev/gray\n", 1024, 1024, 16 )
+			+ "\tentity point {\n\t\tid\ta000000000000031\n\t\tclassname\tlight_point\n\t\torigin\t-256 0 64\n\t\tradius\t128 // small\n\t}\n"
+			"\tentity spot {\n\t\tid\ta000000000000032\n\t\tclassname\tlight_spot\n\t\torigin\t0 0 128\n\t\tradius\t256\n\t}\n"
+			"\tentity panel {\n\t\tid\ta000000000000033\n\t\tclassname\tlight_rect\n\t\torigin\t0 256 128\n\t\twidth\t192\n\t\theight\t64\n\t\tradius\t128\n\t\trotation\t0 0 -1 0 1 0 1 0 0\n\t}\n"
+			"\tentity tube {\n\t\tid\ta000000000000034\n\t\tclassname\tlight_capsule\n\t\torigin\t0 -256 64\n\t\tlength\t96\n\t\tradius\t128\n\t}\n"
+			"\tprefab lamp {\n\t\tid\ta000000000000035\n\t\torigin\t256 -256 0\n\t\tangle\t90\n\t\tsource\tprefabs/editorlamp\n\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorlights.level" );
+	Check( "open a level with lights", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	editor->SetMode( SELECT_OBJECTS );
+	Wait( 300 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = -400.0f;
+	camera.origin[1] = -500.0f;
+	camera.origin[2] = 500.0f;
+	camera.pitch = 38.0f;
+	camera.yaw = 52.0f;
+
+	const auto text = [editor]() {
+		int length;
+		const char *data = editor->level->GetFileText( 0, length );
+		return QString::fromUtf8( data, length );
+	};
+	const auto select = [editor]( const char *names ) {
+		editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( names ) ).path } );
+	};
+	// presses the button at one place in the world and releases it at another. Returns the text that the drag shows
+	const auto drag = [editor]( int type, float x1, float y1, float z1, float x2, float y2, float z2, float grid ) {
+		const levelView_t	view = type == LEVELVIEW_3D ? editor->window->View() : editor->views[ type ]->View();
+		const float			from[3] = { x1, y1, z1 };
+		const float			to[3] = { x2, y2, z2 };
+		float				x = 0.0f, y = 0.0f;
+		QString				result;
+
+		editor->level->GetViewPosition( view, from, x, y );
+		const int axes = editor->level->FindMove( view, x, y );
+		if ( !( axes & MOVE_LIGHT ) ) {
+			return QString( "no handle" );
+		}
+		editor->level->BeginMove( view, x, y, axes );
+		editor->level->GetViewPosition( view, to, x, y );
+		editor->level->DragMove( view, x, y, grid );
+		result = editor->level->GetMoveText();
+		editor->EndMove();
+		return result;
+	};
+	QString result;
+
+	select( "point" );
+	const QString before = text();
+	result = drag( LEVELVIEW_TOP, -256 + 128, 0, 64, -256 + 199, 0, 64, 16 );
+	Check( "drag the radius of a light", result == "radius 192" && text() == QString( before ).replace( "128 // small", "192 // small" ) );
+	levelWindow->undoAction->trigger();
+	Check( "undo it", text() == before );
+	result = drag( LEVELVIEW_3D, -256, 0, 64 + 128, -256, 0, 64 + 160, 16 );
+	Check( "and in the 3D view", result == "radius 160" && text().contains( "radius\t160 // small" ) );
+	levelWindow->undoAction->trigger();
+
+	select( "spot" );
+	const float side = 256.0f * qSin( qDegreesToRadians( 45.0f ) );
+	result = drag( LEVELVIEW_TOP, side, side, 128, 256.0f * qCos( qDegreesToRadians( 60.0f ) ), 256.0f * qSin( qDegreesToRadians( 60.0f ) ), 128, 16 );
+	Check( "drag the cone of a spot light", result == "outer angle 60 degrees" && text().contains( "outer_angle\t60" ) );
+	levelWindow->undoAction->trigger();
+	// where the arrow ends depends on the zoom
+	const float arrow = 120.0f / editor->views[ LEVELVIEW_TOP ]->View().scale;
+	result = drag( LEVELVIEW_TOP, arrow, 0, 128, 0, 200, 128, 16 );
+	Check( "turn it", result == "pitch 0, yaw 90" && text().contains( "rotation\t0 1 0 -1 0 0 0 0 1\n" ) );
+	select( "spot" );
+	const levelView_t view = editor->window->View();
+	float x = 0.0f, y = 0.0f;
+	int handle = 0;
+	// the arrow points along Y
+	for ( int i = 1; i < 800 && handle != MOVE_LIGHT; i++ ) {
+		const float point[3] = { 0.0f, (float)i, 128.0f };
+		editor->level->GetViewPosition( view, point, x, y );
+		handle = editor->level->FindMove( view, x, y );		// the first one of a light, without any other bits
+	}
+	const float floorPoint[3] = { 0.0f, 0.0f, 0.0f };
+	editor->level->BeginMove( view, x, y, handle );
+	editor->level->GetViewPosition( view, floorPoint, x, y );
+	editor->level->DragMove( view, x, y, 16 );
+	result = editor->level->GetMoveText();
+	editor->window->DrawNow();
+	editor->EndMove();
+	Check( "aim it at the floor in the 3D view", result.startsWith( "pitch 90" ) && text().contains( QRegularExpression( "rotation\\t0 0 -1 [-0-9. ]+ 0\\n" ) ) );
+	editor->window->DrawNow();
+	Wait( 200 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_lights.png" ) );
+
+	select( "panel" );
+	result = drag( LEVELVIEW_TOP, 0, 256 + 96, 128, 0, 256 + 128, 128, 16 );
+	Check( "drag the side of a rect", result == "width 256" && text().contains( "width\t256" ) );
+	select( "tube" );
+	result = drag( LEVELVIEW_TOP, 48, -256, 64, 80, -256, 64, 16 );
+	Check( "and the end of a capsule", result == "length 160" && text().contains( "length\t160" ) );
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_lights2.png" ) );
+
+	editor->OpenPath( editor->tree->model->Item( editor->tree->Find( "lamp/bulb" ) ).path );
+	result = drag( LEVELVIEW_TOP, 256 + 96, -256, 64, 256 + 128, -256, 64, 16 );
+	Check( "drag a light in one copy of a prefab", result == "radius 128" && text().contains( QRegularExpression( "override bulb \\{\\s+radius\\s+128\\s+\\}" ) ) );
+	result = drag( LEVELVIEW_TOP, 256 + 128, -256, 64, 256 + 160, -256, 64, 16 );
+	Check( "again", result == "radius 160" && text().contains( QRegularExpression( "override bulb \\{\\s+radius\\s+160\\s+\\}" ) ) );
+	editor->level->LeavePrefabs( 0 );
+	for ( int i = 0; i < 20 && levelWindow->undoAction->isEnabled(); i++ ) {
+		levelWindow->undoAction->trigger();
+	}
+	Check( "undo everything", text() == before );
+}
+
+/*
+================
 TestLevels
 ================
 */
@@ -2467,6 +2596,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelCreate( window, content, pictures );
 	TestLevelPrefabs( window, content, pictures );
 	TestLevelSpecial( window, content, pictures );
+	TestLevelLights( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

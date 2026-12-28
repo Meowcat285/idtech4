@@ -846,6 +846,47 @@ bool idEngineLevelLocal::ChangeCopy( const char *text, idLevelEditVisitor &visit
 
 /*
 ================
+idEngineLevelLocal::AddOverrideEdits
+
+Gives an object other keys in one copy. What needs a new block is added to the text of blocks, which has to be put
+into the prefab
+================
+*/
+void idEngineLevelLocal::AddOverrideEdits( idList<levelTextEdit_t> &edits, const idLevelObject &object, const idDict &keys, const idDeclBlock *&prefab, idStr &blocks ) const {
+	const levelFile_t &	file = *files[0];
+	const idDeclBlock *	existing = NULL;
+	idDeclBlock			added;
+	idStr				text, indent;
+	int					outermost;
+	const idStr			name = OverrideName( openInstance, object, outermost );
+
+	prefab = instances[ outermost ].prefab->block;
+	for ( int i = 0; i < prefab->NumBlocks(); i++ ) {
+		if ( name.Icmp( prefab->GetBlock( i ).GetName() ) == 0 ) {
+			existing = &prefab->GetBlock( i );		// the last one counts
+		}
+	}
+	added.SetType( "override" );
+	added.SetName( name );
+	for ( int i = 0; i < keys.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = keys.GetKeyVal( i );
+		if ( existing ) {
+			AddValueEdit( edits, file.text, *existing, kv->GetKey(), kv->GetValue() );
+		} else {
+			added.AddValue( kv->GetKey(), kv->GetValue() );
+		}
+	}
+	if ( added.NumValues() ) {
+		LineIndent( file.text, prefab->GetStart(), indent );
+		added.Write( text );
+		text.StripTrailing( "\n" );
+		text.Replace( "\n", "\n" + indent + "\t" );
+		blocks += indent + "\t" + text + "\n";
+	}
+}
+
+/*
+================
 idEngineLevelLocal::MakeOverrideEdits
 
 After entities and models were moved in one copy. The keys are still relative to the prefab
@@ -855,57 +896,32 @@ void idEngineLevelLocal::MakeOverrideEdits( idList<levelTextEdit_t> &edits ) con
 	const levelFile_t &	file = *files[0];
 	idHashIndex			hash;
 	idStrList			ids;
-	idStr				blocks, text, indent;
+	idStr				blocks;
 	const idDeclBlock *	prefab = NULL;
 
 	AddIdEdits( edits, file.text, *file.block, hash, ids );
 	for ( int i = 0; i < selection.Num(); i++ ) {
 		const idLevelObject &	object = *selection[i].object;
 		idMapEntity				moved;
-		idDict					oldKeys;
-		idDeclBlock				added;
-		int						outermost;
-		const idStr				name = OverrideName( openInstance, object, outermost );
-		const idDeclBlock *		existing = NULL;
-
-		prefab = instances[ outermost ].prefab->block;
-		for ( int j = 0; j < prefab->NumBlocks(); j++ ) {
-			if ( name.Icmp( prefab->GetBlock( j ).GetName() ) == 0 ) {
-				existing = &prefab->GetBlock( j );		// the last one counts
-			}
-		}
+		idDict					oldKeys, newKeys;
+		idStr					text;
 
 		GetOwnKeys( openInstance, object, oldKeys, -1 );
 		const idVec3 oldOrigin = oldKeys.GetVector( "origin" );
 		const idVec3 origin = SnapWhole( oldOrigin + ToEntity( object, moveDistance ) );
 		moved.epairs = oldKeys;
 		moved.Translate( origin - oldOrigin );
-		text = "";
 		MapFile_AppendFloats( text, origin.ToFloatPtr(), 3 );
 		moved.epairs.Set( "origin", text );
 
-		added.SetType( "override" );
-		added.SetName( name );
 		for ( int j = 0; j < moved.epairs.GetNumKeyVals(); j++ ) {
 			const idKeyValue *	kv = moved.epairs.GetKeyVal( j );
 			const idKeyValue *	old = oldKeys.FindKey( kv->GetKey() );
-			if ( old && old->GetValue() == kv->GetValue() ) {
-				continue;
-			}
-			if ( existing ) {
-				AddValueEdit( edits, file.text, *existing, kv->GetKey(), kv->GetValue() );
-			} else {
-				added.AddValue( kv->GetKey(), kv->GetValue() );
+			if ( !old || old->GetValue() != kv->GetValue() ) {
+				newKeys.Set( kv->GetKey(), kv->GetValue() );
 			}
 		}
-		if ( added.NumValues() ) {
-			LineIndent( file.text, prefab->GetStart(), indent );
-			text = "";
-			added.Write( text );
-			text.StripTrailing( "\n" );
-			text.Replace( "\n", "\n" + indent + "\t" );
-			blocks += indent + "\t" + text + "\n";
-		}
+		AddOverrideEdits( edits, object, newKeys, prefab, blocks );
 	}
 	if ( blocks.Length() ) {
 		AddBlocksEdit( edits, file.text, *prefab, blocks );
