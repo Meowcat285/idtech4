@@ -124,6 +124,10 @@ add_custom_command(TARGET editor POST_BUILD
 if(WIN32)
 	# copies Qt next to the program, so that it can be started without build.py
 	find_program(WINDEPLOYQT windeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" REQUIRED)
+	# The launcher copies it into the same folder. windeployqt fails if another one makes a folder at the same time, so
+	# only one of the two programs is linked at a time
+	set_property(GLOBAL APPEND PROPERTY JOB_POOLS windeployqt=1)
+	set_target_properties(editor PROPERTIES JOB_POOL_LINK windeployqt)
 	add_custom_command(TARGET editor POST_BUILD
 		COMMAND "${WINDEPLOYQT}" --verbose 0 --no-translations --no-opengl-sw --no-compiler-runtime "$<TARGET_FILE:editor>"
 	)

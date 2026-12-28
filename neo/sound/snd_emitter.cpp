@@ -33,7 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sound/snd_local.h"
 
 // a sound that is in no room belongs to the one that is this close, in Doom units
-static const float SOUND_ROOM_DISTANCE = 8.0f;
+static const float SOUND_VOLUME_DISTANCE = 8.0f;
 
 /*
 ===================
@@ -552,7 +552,7 @@ void idSoundEmitterLocal::Spatialize( idVec3 listenerPos, int listenerArea, idRe
 	if ( rw ) {
 		// we have a valid renderWorld
 		// speakers are often in or on a wall
-		const int soundInArea = rw->Rooms().PointNearRoom( origin, SOUND_ROOM_DISTANCE );
+		const int soundInArea = rw->SoundVolumes().PointInSpace( origin, SOUND_VOLUME_DISTANCE );
 		if ( soundInArea == listenerArea ) {
 			distance = realDistance;
 			spatializedOrigin = origin;			// sound is in our area

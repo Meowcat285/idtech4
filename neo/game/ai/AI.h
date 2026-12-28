@@ -207,13 +207,11 @@ public:
 class idNavFindCover : public idNavGoalCallback {
 public:
 						idNavFindCover( const idVec3 &hideFromPos );
-						~idNavFindCover();
 
 	virtual bool		TestArea( const idNavMesh *navMesh, int areaNum );
 
 private:
-	pvsHandle_t			hidePVS;
-	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
+	idVec3				hideFromPos;
 };
 
 class idNavFindAreaOutOfRange : public idNavGoalCallback {
@@ -232,7 +230,6 @@ class idAI;
 class idNavFindAttackPosition : public idNavGoalCallback {
 public:
 						idNavFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset );
-						~idNavFindAttackPosition();
 
 	virtual bool		TestArea( const idNavMesh *navMesh, int areaNum );
 
@@ -243,8 +240,6 @@ private:
 	idVec3				targetPos;
 	idVec3				fireOffset;
 	idMat3				gravityAxis;
-	pvsHandle_t			targetPVS;
-	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
 };
 
 SAVE_MEMBERS

@@ -140,42 +140,28 @@ idNavFindCover::idNavFindCover
 ============
 */
 idNavFindCover::idNavFindCover( const idVec3 &hideFromPos ) {
-	int			numPVSAreas;
-	idBounds	bounds( hideFromPos - idVec3( 16, 16, 0 ), hideFromPos + idVec3( 16, 16, 64 ) );
-
-	// setup PVS
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( bounds, PVSAreas, idEntity::MAX_PVS_AREAS );
-	hidePVS		= gameLocal.pvs.SetupCurrentPVS( PVSAreas, numPVSAreas );
-}
-
-/*
-============
-idNavFindCover::~idNavFindCover
-============
-*/
-idNavFindCover::~idNavFindCover() {
-	gameLocal.pvs.FreeCurrentPVS( hidePVS );
+	this->hideFromPos = hideFromPos;
 }
 
 /*
 ============
 idNavFindCover::TestArea
+
+An area is covered if neither the feet nor the head of someone there can be seen
 ============
 */
 bool idNavFindCover::TestArea( const idNavMesh *navMesh, int areaNum ) {
-	idVec3	areaCenter;
-	int		numPVSAreas;
-	int		PVSAreas[ idEntity::MAX_PVS_AREAS ];
+	const float height = navMesh->GetSettings()->maxs.z;
+	trace_t	trace;
 
-	areaCenter = navMesh->AreaCenter( areaNum );
-	areaCenter[ 2 ] += 1.0f;
-
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( areaCenter ).Expand( 16.0f ), PVSAreas, idEntity::MAX_PVS_AREAS );
-	if ( !gameLocal.pvs.InCurrentPVS( hidePVS, PVSAreas, numPVSAreas ) ) {
-		return true;
+	for ( int i = 0; i < 2; i++ ) {
+		const idVec3 point = navMesh->AreaCenter( areaNum ) + idVec3( 0.0f, 0.0f, i ? height : 1.0f );
+		gameLocal.clip.TracePoint( trace, hideFromPos, point, MASK_OPAQUE, NULL );
+		if ( trace.fraction >= 1.0f ) {
+			return false;
+		}
 	}
-
-	return false;
+	return true;
 }
 
 /*
@@ -218,8 +204,6 @@ idNavFindAttackPosition::idNavFindAttackPosition
 ============
 */
 idNavFindAttackPosition::idNavFindAttackPosition( const idAI *self, const idMat3 &gravityAxis, idEntity *target, const idVec3 &targetPos, const idVec3 &fireOffset ) {
-	int	numPVSAreas;
-
 	this->target		= target;
 	this->targetPos		= targetPos;
 	this->fireOffset	= fireOffset;
@@ -228,20 +212,6 @@ idNavFindAttackPosition::idNavFindAttackPosition( const idAI *self, const idMat3
 
 	excludeBounds		= idBounds( idVec3( -64.0, -64.0f, -8.0f ), idVec3( 64.0, 64.0f, 64.0f ) );
 	excludeBounds.TranslateSelf( self->GetPhysics()->GetOrigin() );
-
-	// setup PVS
-	idBounds bounds( targetPos - idVec3( 16, 16, 0 ), targetPos + idVec3( 16, 16, 64 ) );
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( bounds, PVSAreas, idEntity::MAX_PVS_AREAS );
-	targetPVS	= gameLocal.pvs.SetupCurrentPVS( PVSAreas, numPVSAreas );
-}
-
-/*
-============
-idNavFindAttackPosition::~idNavFindAttackPosition
-============
-*/
-idNavFindAttackPosition::~idNavFindAttackPosition() {
-	gameLocal.pvs.FreeCurrentPVS( targetPVS );
 }
 
 /*
@@ -255,19 +225,12 @@ bool idNavFindAttackPosition::TestArea( const idNavMesh *navMesh, int areaNum ) 
 	idVec3	fromPos;
 	idMat3	axis;
 	idVec3	areaCenter;
-	int		numPVSAreas;
-	int		PVSAreas[ idEntity::MAX_PVS_AREAS ];
 
 	areaCenter = navMesh->AreaCenter( areaNum );
 	areaCenter[ 2 ] += 1.0f;
 
 	if ( excludeBounds.ContainsPoint( areaCenter ) ) {
 		// too close to where we already are
-		return false;
-	}
-
-	numPVSAreas = gameLocal.pvs.GetPVSAreas( idBounds( areaCenter ).Expand( 16.0f ), PVSAreas, idEntity::MAX_PVS_AREAS );
-	if ( !gameLocal.pvs.InCurrentPVS( targetPVS, PVSAreas, numPVSAreas ) ) {
 		return false;
 	}
 
@@ -2038,16 +2001,6 @@ idAI::EntityCanSeePos
 bool idAI::EntityCanSeePos( idActor *actor, const idVec3 &actorOrigin, const idVec3 &pos ) {
 	idVec3 eye, point;
 	trace_t results;
-	pvsHandle_t handle;
-
-	handle = gameLocal.pvs.SetupCurrentPVS( actor->GetPVSAreas(), actor->GetNumPVSAreas() );
-
-	if ( !gameLocal.pvs.InCurrentPVS( handle, GetPVSAreas(), GetNumPVSAreas() ) ) {
-		gameLocal.pvs.FreeCurrentPVS( handle );
-		return false;
-	}
-
-	gameLocal.pvs.FreeCurrentPVS( handle );
 
 	eye = actorOrigin + actor->EyeOffset();
 
@@ -3626,11 +3579,11 @@ void idAI::CalculateAttackOffsets( void ) {
 		missileLaunchOffset[ i ].Zero();
 		anim = modelDef->GetAnim( i );
 		if ( anim ) {
-			frame = anim->FindFrameForFrameCommand( FC_LAUNCHMISSILE, &command );
+			frame = anim->FindFrameForFrameCommand( "launch_missile", &command );
 			if ( frame >= 0 ) {
-				joint = animator.GetJointHandle( command->string->c_str() );
+				joint = animator.GetJointHandle( command->string );
 				if ( joint == INVALID_JOINT ) {
-					gameLocal.Error( "Invalid joint '%s' on 'launch_missile' frame command on frame %d of model '%s'", command->string->c_str(), frame, modelDef->GetName() );
+					gameLocal.Error( "Invalid joint '%s' on 'launch_missile' frame command on frame %d of model '%s'", command->string.c_str(), frame, modelDef->GetName() );
 				}
 				GetJointTransformForAnim( joint, i, FRAME2MS( frame ), missileLaunchOffset[ i ], axis );
 			}

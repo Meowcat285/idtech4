@@ -1,6 +1,0 @@
-// for the brushes of doorway entities
-material textures/editor/doorway {
-	qer_editorimage	textures/editor/doorway.tga
-	noshadows
-	nonsolid
-}

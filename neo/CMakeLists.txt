@@ -533,6 +533,7 @@ set(src_framework
 	framework/Common.cpp
 	framework/Compressor.cpp
 	framework/Console.cpp
+	framework/DebugOverlay.cpp
 	framework/DemoFile.cpp
 	framework/DeclAF.cpp
 	framework/DeclEntityDef.cpp
@@ -662,8 +663,9 @@ set(src_idlib
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
 	idlib/geometry/BoundsTree.cpp
-	idlib/geometry/RoomMap.cpp
+	idlib/geometry/SoundVolumes.cpp
 	idlib/geometry/DrawVert.cpp
+	idlib/geometry/VolumeShape.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp
 	idlib/geometry/Winding.cpp
@@ -760,7 +762,6 @@ set(src_game
 	game/Player.cpp
 	game/PlayerView.cpp
 	game/Projectile.cpp
-	game/Pvs.cpp
 	game/SmokeParticles.cpp
 	game/Sound.cpp
 	game/Target.cpp
@@ -778,6 +779,7 @@ set(src_game
 	game/anim/Anim.cpp
 	game/anim/Anim_Blend.cpp
 	game/anim/Anim_Testmodel.cpp
+	game/anim/FrameCommand.cpp
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
 	game/script/ScriptConsole.cpp

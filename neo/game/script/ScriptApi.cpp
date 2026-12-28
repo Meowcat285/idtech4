@@ -278,6 +278,7 @@ SCRIPT_METHOD( void, idDict, Delete, ( idDict &self, const idStr &key ) ) { self
 */
 
 SCRIPT_FUNCTION( void, Print, ( const idStr &text ) ) { gameLocal.Printf( "%s\n", text.c_str() ); }
+SCRIPT_FUNCTION( void, ShowDebugStat, ( const idStr &section, const idStr &name, const idStr &value ) ) { common->ShowDebugStat( section, name, "%s", value.c_str() ); }
 SCRIPT_FUNCTION( void, Warning, ( const idStr &text ) ) { common->Warning( "%s", text.c_str() ); }
 SCRIPT_FUNCTION( void, Error, ( const idStr &text ) ) { throw idScriptException( text ); }
 SCRIPT_FUNCTION( float, GetTime, ( void ) ) { return MS2SEC( gameLocal.time ); }

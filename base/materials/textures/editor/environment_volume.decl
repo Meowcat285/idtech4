@@ -1,0 +1,6 @@
+// for the volumes of environment_volume entities
+material textures/editor/environment_volume {
+	qer_editorimage	textures/editor/environment_volume.tga
+	noshadows
+	nonsolid
+}

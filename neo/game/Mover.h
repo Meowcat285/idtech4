@@ -81,7 +81,7 @@ public:
 	virtual void			Hide( void );
 	virtual void			Show( void );
 
-	void					SetDoorwayState( bool open );
+	void					SetSoundOpeningClosed( bool closed );
 
 protected:
 	typedef enum {
@@ -122,8 +122,8 @@ protected:
 
 	idPhysics_Parametric	physicsObj;
 
-	void					Event_OpenDoorway( void );
-	void					Event_CloseDoorway( void );
+	void					Event_OpenSoundOpening( void );
+	void					Event_CloseSoundOpening( void );
 	void					Event_PartBlocked( idEntity *blockingEntity );
 
 	void					MoveToPos( const idVec3 &pos);
@@ -161,7 +161,7 @@ private:
 	float					damage;				// damage to things that block it
 	int						lastCrushTic;		// see CrushEntity
 
-	int						doorway;		// 0 = none
+	int						soundOpening;		// 0 = none
 
 	idList< idEntityPtr<idEntity> >	guiTargets;
 
@@ -329,7 +329,7 @@ public:
 	virtual void			WriteToSnapshot( idBitMsgDelta &msg ) const;
 	virtual void			ReadFromSnapshot( const idBitMsgDelta &msg );
 
-	void					SetDoorwayState( bool open );
+	void					SetSoundOpeningClosed( bool closed );
 
 protected:
 	idVec3					pos1;
@@ -359,7 +359,7 @@ protected:
 	int						updateStatus;		// shows its lock on screens and lights, 1 when it is locked and unlocked, 2 also when it opens
 	idStrList				buddies;
 	idPhysics_Parametric	physicsObj;
-	int						doorway;			// 0 = none
+	int						soundOpening;			// 0 = none
 	bool					blocked;
 	idList< idEntityPtr<idEntity> >	guiTargets;
 
@@ -379,8 +379,8 @@ protected:
 	void					Event_MatchActivateTeam( moverState_t newstate, int time );
 	void					Event_Enable( void );
 	void					Event_Disable( void );
-	void					Event_OpenDoorway( void );
-	void					Event_CloseDoorway( void );
+	void					Event_OpenSoundOpening( void );
+	void					Event_CloseSoundOpening( void );
 	void					Event_FindGuiTargets( void );
 	void					Event_InitGuiTargets( void );
 
@@ -455,8 +455,8 @@ private:
 	void					Event_Lock( int f );
 	void					Event_IsOpen( void );
 	void					Event_Locked( void );
-	void					Event_OpenDoorway( void );
-	void					Event_CloseDoorway( void );
+	void					Event_OpenSoundOpening( void );
+	void					Event_CloseSoundOpening( void );
 };
 
 SAVE_MEMBERS

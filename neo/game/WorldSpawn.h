@@ -63,11 +63,16 @@ public:
 	float			SendDistance( void ) const { return sendDistance; }
 	float			WakeDistance( void ) const { return wakeDistance; }
 
+					// for every place without an environment_volume, NULL for the engine's defaults
+	const idDeclEnvironment *	Environment( void ) const { return environment; }
+
 private:
 	KEY( "sendDistance", "0" )
 	float			sendDistance;	// in multiplayer, players don't get what is farther away than this. 0 = no limit
 	KEY( "wakeDistance", "0" )
 	float			wakeDistance;	// AI and other expensive entities rest while no player is this close. 0 = no limit
+	NOT_SAVED
+	const idDeclEnvironment *	environment;
 
 	void			ReadSettings( void );
 

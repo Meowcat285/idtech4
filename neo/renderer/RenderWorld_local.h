@@ -60,7 +60,7 @@ public:
 	virtual	void			UpdateProbeDef( qhandle_t probeHandle, const renderProbe_t *rprobe );
 	virtual	void			FreeProbeDef( qhandle_t probeHandle );
 
-	virtual	void			SetEnvironment( const idDeclEnvironment *environment );
+	virtual	void			SetEnvironment( const idDeclEnvironment *environment, int fadeTime );
 
 	virtual	void			GenerateAllInteractions();
 	virtual void			RegenerateWorld();
@@ -73,9 +73,9 @@ public:
 	virtual void			SetRenderView( const renderView_t *renderView );
 	virtual	void			RenderScene( const renderView_t *renderView );
 
-	virtual const idRoomMap &Rooms( void ) const { return rooms; }
-	virtual void			SetDoorwayState( int doorway, int blockingBits );
-	virtual void			DebugRoom( int room, const idVec4 &color );
+	virtual const idSoundVolumeMap &SoundVolumes( void ) const { return soundVolumes; }
+	virtual void			SetSoundOpeningClosed( int opening, bool closed );
+	virtual void			DebugSoundVolumes( const idVec3 &point );
 
 	virtual	guiPoint_t		GuiTrace( qhandle_t entityHandle, const idVec3 start, const idVec3 end ) const;
 	virtual bool			ModelTrace( modelTrace_t &trace, qhandle_t entityHandle, const idVec3 &start, const idVec3 &end, const float radius ) const;
@@ -104,7 +104,7 @@ public:
 	idStr					mapName;				// ie: maps/tim_dm2, written to demoFile
 	unsigned int			mapGeometry;			// checksum of its geometry, for fast reloads of the same level
 
-	idRoomMap				rooms;
+	idSoundVolumeMap		soundVolumes;
 
 	idList<idRenderModel *>	localModels;
 
@@ -112,6 +112,12 @@ public:
 	idList<idRenderLightLocal*>		lightDefs;
 	idList<renderProbeLocal_t*>		probeDefs;
 	const idDeclEnvironment *		environment;
+	environment_t					shownEnvironment;		// of the last view
+	environment_t					fadeEnvironment;		// shown when the fade started
+	int								environmentFadeStart;	// -1 until the next view is drawn
+	int								environmentFadeTime;	// 0 if there is no fade
+
+	void							UpdateEnvironment( int time );
 
 	// everything in the world by its bounds. The values are indexes of entityDefs and lightDefs.
 	idBoundsTree			entityTree;

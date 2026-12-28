@@ -237,6 +237,13 @@ public:
 							// functions without parameters of the script class of an entity
 	bool					HasEntityFunction( const idEntity *ent, const char *name ) const;
 	bool					StartEntityFunction( idEntity *ent, const char *name, bool now = false );
+							// Functions of entity classes that are frame commands. Returns NULL if at least one class
+							// has such a command and these are possible arguments for it, otherwise an error
+	const char *			CheckFrameCommand( const char *name, const idStrList &args ) const;
+	void					StartFrameCommand( idEntity *ent, const char *name, const idStrList &args );
+							// adds a line of text for each command
+	void					GetFrameCommands( idStrList &lines ) const;
+
 							// for states of actors. The thread only runs when RunThread is called. Returns
 							// the number of the thread, or 0 if there is no such function
 	int						StartState( idEntity *ent, const char *name );

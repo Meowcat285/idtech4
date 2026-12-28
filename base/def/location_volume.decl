@@ -1,0 +1,8 @@
+entityDef location_volume {
+	"editor_color"				"0.55 0.35 0.7"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"Gives a place a name, which the player sees."
+
+	"spawnclass"				"idLocationVolume"
+}

@@ -361,11 +361,11 @@ prefab hall {
 	}
 	entity from_start {
 		id	ecd5ac8651101b4b
-		classname	doorway
+		classname	sound_opening
 		origin	0 0 0
 		volume {
 			id	f79ccf37bab60ea1
-			material	textures/editor/doorway
+			material	textures/editor/sound_opening
 			side	1 0 0 -48
 			side	-1 0 0 -48
 			side	0 1 0 -288
@@ -376,11 +376,11 @@ prefab hall {
 	}
 	entity to_relay {
 		id	b18fcd0e394a723b
-		classname	doorway
+		classname	sound_opening
 		origin	0 0 0
 		volume {
 			id	fbeed8d2c7b3ff37
-			material	textures/editor/doorway
+			material	textures/editor/sound_opening
 			side	1 0 0 -48
 			side	-1 0 0 -48
 			side	0 1 0 -960
@@ -389,14 +389,29 @@ prefab hall {
 			side	0 0 -1 0
 		}
 	}
-	entity room {
-		id	f31836230e6b867c
-		classname	room
+	entity sound {
+		id	a52c65fda639ea95
+		classname	sound_volume
+		origin	0 0 0
+		volume {
+			id	ec2bda05adc936fe
+			material	textures/editor/sound_volume
+			side	1 0 0 -384
+			side	-1 0 0 -384
+			side	0 1 0 -928
+			side	0 -1 0 288
+			side	0 0 1 -288
+			side	0 0 -1 0
+		}
+	}
+	entity location {
+		id	e133958380595813
+		classname	location_volume
 		origin	0 0 0
 		location	Generator hall
 		volume {
-			id	e371ca55253b5cc0
-			material	textures/editor/room
+			id	bc8ca1a92739ab22
+			material	textures/editor/location_volume
 			side	1 0 0 -384
 			side	-1 0 0 -384
 			side	0 1 0 -928

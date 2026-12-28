@@ -165,6 +165,32 @@ const idEventDef AI_CanReachEntity( "canReachEntity", "E", 'b' );
 const idEventDef AI_CanReachEnemy( "canReachEnemy", NULL, 'b' );
 const idEventDef AI_GetReachableEntityPosition( "getReachableEntityPosition", "e", 'v' );
 
+/*
+================
+FrameCommand_DirectDamage
+================
+*/
+static void FrameCommand_DirectDamage( idEntity *ent, const frameCommand_t &command, const idAnim *anim, int frame ) {
+	if ( ent->IsType( idAI::Type ) && static_cast<idAI *>( ent )->GetEnemy() ) {
+		ent->ProcessEvent( &AI_DirectDamage, static_cast<idAI *>( ent )->GetEnemy(), command.string.c_str() );
+	}
+}
+
+static idFrameCommand frameCommand_melee( "melee", AI_AttackMelee, FRAMEARG_DAMAGE, "hits the enemy if it is close enough" );
+static idFrameCommand frameCommand_directDamage( "direct_damage", FrameCommand_DirectDamage, FRAMEARG_DAMAGE, "hurts the enemy, no matter where it is" );
+static idFrameCommand frameCommand_attackBegin( "attack_begin", AI_BeginAttack, FRAMEARG_DAMAGE, "starts to hurt what the character touches" );
+static idFrameCommand frameCommand_attackEnd( "attack_end", AI_EndAttack, FRAMEARG_NONE, "ends attack_begin" );
+static idFrameCommand frameCommand_muzzleFlash( "muzzle_flash", AI_MuzzleFlash, FRAMEARG_OPTIONAL_JOINT, "shows the muzzle flash" );
+static idFrameCommand frameCommand_createMissile( "create_missile", AI_CreateMissile, FRAMEARG_JOINT, "creates a projectile that stays at the joint" );
+static idFrameCommand frameCommand_launchMissile( "launch_missile", AI_AttackMissile, FRAMEARG_JOINT, "fires a projectile at the enemy" );
+static idFrameCommand frameCommand_fireMissileAtTarget( "fire_missile_at_target", AI_FireMissileAtTarget, FRAMEARG_JOINT_AND_STRING, "fires a projectile at an entity" );
+static idFrameCommand frameCommand_triggerSmokeParticle( "triggerSmokeParticle", AI_TriggerParticles, FRAMEARG_STRING, "starts a particle effect of the character again" );
+static idFrameCommand frameCommand_disableGravity( "disableGravity", AI_DisableGravity, FRAMEARG_NONE, "turns gravity off for the character" );
+static idFrameCommand frameCommand_enableGravity( "enableGravity", AI_EnableGravity, FRAMEARG_NONE, "turns gravity on again" );
+static idFrameCommand frameCommand_jump( "jump", AI_JumpFrame, FRAMEARG_NONE, "the character leaves the ground, if it jumps" );
+static idFrameCommand frameCommand_enableClip( "enableClip", AI_EnableClip, FRAMEARG_NONE, "turns collision on again" );
+static idFrameCommand frameCommand_disableClip( "disableClip", AI_DisableClip, FRAMEARG_NONE, "turns collision off for the character" );
+
 FIELD_TABLE( idAI )
 	FIELD(			"team",									FIELD_INT,		"1",			"characters of other teams are enemies" )
 	FIELD_OPTIONS(	"navigation",							FIELD_DECL,		"",				"size of the character for finding its way. It walks straight to its goal without one", "navigation" )
@@ -368,23 +394,21 @@ void idAI::Event_FindEnemy( int useFOV ) {
 	idEntity	*ent;
 	idActor		*actor;
 
-	if ( gameLocal.InPlayerPVS( this ) ) {
-		for ( i = 0; i < gameLocal.numClients ; i++ ) {
-			ent = gameLocal.entities[ i ];
+	for ( i = 0; i < gameLocal.numClients ; i++ ) {
+		ent = gameLocal.entities[ i ];
 
-			if ( !ent || !ent->IsType( idActor::Type ) ) {
-				continue;
-			}
+		if ( !ent || !ent->IsType( idActor::Type ) ) {
+			continue;
+		}
 
-			actor = static_cast<idActor *>( ent );
-			if ( ( actor->health <= 0 ) || !( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) {
-				continue;
-			}
+		actor = static_cast<idActor *>( ent );
+		if ( ( actor->health <= 0 ) || !( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) {
+			continue;
+		}
 
-			if ( CanSee( actor, useFOV != 0 ) ) {
-				idScriptSystem::ReturnEntity( actor );
-				return;
-			}
+		if ( CanSee( actor, useFOV != 0 ) ) {
+			idScriptSystem::ReturnEntity( actor );
+			return;
 		}
 	}
 
@@ -403,9 +427,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 	float		bestDist;
 	float		dist;
 	idVec3		delta;
-	pvsHandle_t pvs;
-
-	pvs = gameLocal.pvs.SetupCurrentPVS( GetPVSAreas(), GetNumPVSAreas() );
 
 	bestDist = idMath::INFINITY;
 	bestEnemy = NULL;
@@ -419,10 +440,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 			continue;
 		}
 
-		if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
-			continue;
-		}
-
 		delta = physicsObj.GetOrigin() - actor->GetPhysics()->GetOrigin();
 		dist = delta.LengthSqr();
 		if ( ( dist < bestDist ) && CanSee( actor, useFOV != 0 ) ) {
@@ -431,7 +448,6 @@ void idAI::Event_FindEnemyAI( int useFOV ) {
 		}
 	}
 
-	gameLocal.pvs.FreeCurrentPVS( pvs );
 	idScriptSystem::ReturnEntity( bestEnemy );
 }
 
@@ -446,12 +462,6 @@ void idAI::Event_FindEnemyInCombatNodes( void ) {
 	idEntity		*ent;
 	idEntity		*targetEnt;
 	idActor			*actor;
-
-	if ( !gameLocal.InPlayerPVS( this ) ) {
-		// don't locate the player when we're not in his PVS
-		idScriptSystem::ReturnEntity( NULL );
-		return;
-	}
 
 	for ( i = 0; i < gameLocal.numClients ; i++ ) {
 		ent = gameLocal.entities[ i ];
@@ -536,7 +546,7 @@ idAI::Event_HeardSound
 void idAI::Event_HeardSound( int ignore_team ) {
 	// check if we heard any sounds in the last frame
 	idActor	*actor = gameLocal.GetAlertEntity();
-	if ( actor && ( !ignore_team || ( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) && gameLocal.InPlayerPVS( this ) ) {
+	if ( actor && ( !ignore_team || ( ReactionTo( actor ) & ATTACK_ON_SIGHT ) ) ) {
 		idVec3 pos = actor->GetPhysics()->GetOrigin();
 		idVec3 org = physicsObj.GetOrigin();
 		float dist = ( pos - org ).LengthSqr();
@@ -1004,7 +1014,7 @@ void idAI::Event_MoveToCover( void ) {
 	idActor *enemyEnt = enemy.GetEntity();
 
 	StopMove( MOVE_STATUS_DEST_NOT_FOUND );
-	if ( !enemyEnt || !MoveToCover( enemyEnt, lastVisibleEnemyPos ) ) {
+	if ( !enemyEnt || !MoveToCover( enemyEnt, lastVisibleEnemyPos + lastVisibleEnemyEyeOffset ) ) {
 		return;
 	}
 }
@@ -2035,7 +2045,7 @@ void idAI::Event_RestoreMove( void ) {
 		break;
 
 	case MOVE_TO_COVER :
-		MoveToCover( savedMove.goalEntity.GetEntity(), lastVisibleEnemyPos );
+		MoveToCover( savedMove.goalEntity.GetEntity(), lastVisibleEnemyPos + lastVisibleEnemyEyeOffset );
 		break;
 
 	case MOVE_TO_POSITION :

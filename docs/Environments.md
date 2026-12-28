@@ -22,7 +22,8 @@ level {
 }
 ```
 
-A level without one gets the defaults. The HUD and menus are drawn later, so they don't change.
+A level without one gets the defaults. An [`environment_volume`](./Levels.md#brightness-and-colors) selects another one
+for a part of the level. The HUD and menus are drawn later, so they don't change.
 
 | Key | Default | Meaning |
 |-----|---------|---------|

@@ -62,9 +62,9 @@ void		idRenderWorldLocal::StartWritingDemo( idDemoFile *demo ) {
 
 	WriteLoadMap();
 
-	// write the state of the doorways
-	for ( i = 1 ; i <= rooms.NumDoorways() ; i++ ) {
-		SetDoorwayState( i, rooms.GetDoorwayState( i ) );
+	// write the state of the sound openings
+	for ( i = 1 ; i <= soundVolumes.NumOpenings() ; i++ ) {
+		SetSoundOpeningClosed( i, soundVolumes.IsOpeningClosed( i ) );
 	}
 
 	// clear the archive counter on all defs
@@ -250,14 +250,14 @@ bool		idRenderWorldLocal::ProcessDemoCommand( idDemoFile *readDemo, renderView_t
 		}
 		break;
 		}
-	case DC_SET_DOORWAY_STATE:
+	case DC_SET_SOUND_OPENING_CLOSED:
 		{
 			int		data[2];
 			readDemo->ReadInt( data[0] );
 			readDemo->ReadInt( data[1] );
-			SetDoorwayState( data[0], data[1] );
+			SetSoundOpeningClosed( data[0], data[1] != 0 );
 			if ( r_showDemo.GetBool() ) {
-				common->Printf( "DC_SET_DOORWAY_STATE: %i %i\n", data[0], data[1] );
+				common->Printf( "DC_SET_SOUND_OPENING_CLOSED: %i %i\n", data[0], data[1] );
 			}
 		}
 

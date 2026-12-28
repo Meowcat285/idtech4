@@ -87,7 +87,7 @@ typedef enum {
 	DC_CAPTURE_RENDER,
 	DC_END_FRAME,
 	DC_DEFINE_MODEL,
-	DC_SET_DOORWAY_STATE,
+	DC_SET_SOUND_OPENING_CLOSED,
 	DC_UPDATE_SOUNDOCCLUSION,
 	DC_GUI_MODEL
 } demoCommand_t;
@@ -567,7 +567,6 @@ const idMaterial *R_RemapShaderBySkin( const idMaterial *shader, const idDeclSki
 ** performanceCounters_t
 */
 typedef struct {
-	int		c_sphere_cull_in, c_sphere_cull_clip, c_sphere_cull_out;
 	int		c_box_cull_in, c_box_cull_out;
 	int		c_createInteractions;	// number of calls to idInteraction::CreateInteraction
 	int		c_createLightTris;
@@ -601,13 +600,6 @@ typedef struct {
 
 	int		c_drawElements;
 	int		c_drawIndexes;
-	int		c_drawVertexes;
-	int		c_drawRefIndexes;
-	int		c_drawRefVertexes;
-
-	int		c_shadowElements;
-	int		c_shadowIndexes;
-	int		c_shadowVertexes;
 
 	float	c_overDraw;
 

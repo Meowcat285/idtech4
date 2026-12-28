@@ -2658,7 +2658,7 @@ void idSessionLocal::Frame() {
 	// create client commands, which will be sent directly
 	// to the game
 	if ( com_showTics.GetBool() ) {
-		common->Printf( "%i ", latchedTicNumber - lastGameTic );
+		common->ShowDebugStat( "Game tics", "in this frame", "%i", latchedTicNumber - lastGameTic );
 	}
 
 	int	gameTicsToRun = latchedTicNumber - lastGameTic;

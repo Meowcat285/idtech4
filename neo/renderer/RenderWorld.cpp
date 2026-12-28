@@ -119,7 +119,7 @@ idRenderWorldLocal::idRenderWorldLocal() {
 	interactionTableWidth = 0;
 	interactionTableHeight = 0;
 
-	environment = NULL;
+	SetEnvironment( NULL, 0 );
 }
 
 /*
@@ -142,8 +142,41 @@ idRenderWorldLocal::~idRenderWorldLocal() {
 idRenderWorldLocal::SetEnvironment
 ===================
 */
-void idRenderWorldLocal::SetEnvironment( const idDeclEnvironment *environment ) {
+void idRenderWorldLocal::SetEnvironment( const idDeclEnvironment *environment, int fadeTime ) {
 	this->environment = environment;
+	if ( fadeTime <= 0 ) {
+		idDeclEnvironment::SetDefaults( shownEnvironment );
+	}
+	fadeEnvironment = shownEnvironment;
+	environmentFadeStart = -1;
+	environmentFadeTime = Max( fadeTime, 0 );
+}
+
+/*
+===================
+idRenderWorldLocal::UpdateEnvironment
+
+The settings are read from the decl each time, so that changes to it show in the running game
+===================
+*/
+void idRenderWorldLocal::UpdateEnvironment( int time ) {
+	if ( environment != NULL ) {
+		shownEnvironment = environment->settings;
+	} else {
+		idDeclEnvironment::SetDefaults( shownEnvironment );
+	}
+	if ( environmentFadeTime == 0 ) {
+		return;
+	}
+	if ( environmentFadeStart == -1 ) {
+		environmentFadeStart = time;
+	}
+	const float fraction = (float)( time - environmentFadeStart ) / environmentFadeTime;
+	if ( fraction >= 1.0f ) {
+		environmentFadeTime = 0;
+		return;
+	}
+	shownEnvironment.Lerp( fadeEnvironment, shownEnvironment, Max( fraction, 0.0f ) );
 }
 
 /*
@@ -737,11 +770,8 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 	}
 
 
-	if ( environment != NULL ) {
-		parms->environment = environment->settings;
-	} else {
-		idDeclEnvironment::SetDefaults( parms->environment );
-	}
+	UpdateEnvironment( renderView->time );
+	parms->environment = shownEnvironment;
 	AddViewProbes( parms );
 	ShowProbes();
 

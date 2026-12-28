@@ -1,8 +1,0 @@
-entityDef room {
-	"editor_color"				"0.2 0.4 0.75"
-	"editor_mins"				"?"
-	"editor_maxs"				"?"
-	"editor_usage"				"The inside of a room. Together with doorways it decides what is heard, sent to players and awake."
-
-	"spawnclass"				"idRoom"
-}

@@ -997,7 +997,7 @@ idPlayer::UpdateLocation
 */
 void idPlayer::UpdateLocation( void ) {
 	if ( hud ) {
-		hud->SetStateString( "location", gameRenderWorld->Rooms().LocationName( GetEyePosition() ) );
+		hud->SetStateString( "location", gameLocal.LocationName( GetEyePosition() ) );
 	}
 }
 
@@ -2700,7 +2700,8 @@ void idPlayer::CalculateRenderView( void ) {
 	}
 
 	if ( g_showviewpos.GetBool() ) {
-		gameLocal.Printf( "%s : %s\n", renderView->vieworg.ToString(), renderView->viewaxis.ToAngles().ToString() );
+		common->ShowDebugStat( "View", "position", "%s", renderView->vieworg.ToString() );
+		common->ShowDebugStat( "View", "angles", "%s", renderView->viewaxis.ToAngles().ToString() );
 	}
 }
 
@@ -3031,6 +3032,7 @@ void idPlayer::ClientPredictionThink( void ) {
 	// this may use firstPersonView, or a thirdPerson / camera view
 	CalculateRenderView();
 
+	UpdateLocation();
 	UpdateHud();
 
 	UpdateShadowSuppression();
