@@ -117,7 +117,7 @@ static void ParseParm( idStr text, bool hasName, scriptParm_t &parm ) {
 		text = text.Mid( 16, text.Length() - 17 );
 		text.Strip( ' ' );
 	}
-	parm.type = idScriptTypeDef::GetScriptName( text );
+	parm.type = idScriptReferenceType::GetScriptName( text );
 	parm.isEntity = ( ( parm.isReference || parm.isPointer ) && IsEntityClass( text ) );
 }
 
@@ -355,7 +355,7 @@ void idScriptFunctionDef::Register( asIScriptEngine *engine ) {
 		const idStr decl = def.GetDecl();
 		if ( def.kind != SCRIPT_DEF_FUNCTION ) {
 			const asEBehaviours behaviour = ( def.kind == SCRIPT_DEF_FACTORY ) ? asBEHAVE_FACTORY : asBEHAVE_CONSTRUCT;
-			const char *name = idScriptTypeDef::GetScriptName( def.className );
+			const char *name = idScriptReferenceType::GetScriptName( def.className );
 			Script_CheckResult( engine->RegisterObjectBehaviour( name, behaviour, decl, function, asCALL_GENERIC ), va( "%s: %s", name, decl.c_str() ) );
 			continue;
 		}

@@ -47,7 +47,6 @@ void R_ListRenderLightDefs_f( const idCmdArgs &args ) {
 		return;
 	}
 	int active = 0;
-	int	totalRef = 0;
 	int	totalIntr = 0;
 
 	for ( i = 0 ; i < tr.primaryWorld->lightDefs.Num() ; i++ ) {
@@ -64,18 +63,11 @@ void R_ListRenderLightDefs_f( const idCmdArgs &args ) {
 		}
 		totalIntr += iCount;
 
-		// count up the references
-		int	rCount = 0;
-		for ( areaReference_t *ref = ldef->references ; ref ; ref = ref->ownerNext ) {
-			rCount++;
-		}
-		totalRef += rCount;
-
-		common->Printf( "%4i: %3i intr %2i refs %s\n", i, iCount, rCount, ldef->lightShader->GetName());
+		common->Printf( "%4i: %3i intr %s\n", i, iCount, ldef->lightShader->GetName());
 		active++;
 	}
 
-	common->Printf( "%i lightDefs, %i interactions, %i areaRefs\n", active, totalIntr, totalRef );
+	common->Printf( "%i lightDefs, %i interactions\n", active, totalIntr );
 }
 
 /*
@@ -105,13 +97,7 @@ void R_ListRenderEntityDefs_f( const idCmdArgs &args ) {
 			iCount++;
 		}
 
-		// count up the references
-		int	rCount = 0;
-		for ( areaReference_t *ref = mdef->entityRefs ; ref ; ref = ref->ownerNext ) {
-			rCount++;
-		}
-
-		common->Printf( "%4i: %3i intr %2i refs %s\n", i, iCount, rCount, mdef->parms.hModel->Name());
+		common->Printf( "%4i: %3i intr %s\n", i, iCount, mdef->parms.hModel->Name());
 		active++;
 	}
 
@@ -125,18 +111,9 @@ idRenderWorldLocal::idRenderWorldLocal
 */
 idRenderWorldLocal::idRenderWorldLocal() {
 	mapName.Clear();
-	mapTimeStamp = FILE_NOT_FOUND_TIMESTAMP;
+	mapGeometry = 0;
 
 	generateAllInteractionsCalled = false;
-
-	areaNodes = NULL;
-	numAreaNodes = 0;
-
-	portalAreas = NULL;
-	numPortalAreas = 0;
-
-	doublePortals = NULL;
-	numInterAreaPortals = 0;
 
 	interactionTable = 0;
 	interactionTableWidth = 0;
@@ -151,7 +128,7 @@ idRenderWorldLocal::~idRenderWorldLocal
 ===================
 */
 idRenderWorldLocal::~idRenderWorldLocal() {
-	// free all the entityDefs, lightDefs, portals, etc
+	// free all the entityDefs, lightDefs, etc
 	FreeWorld();
 
 	// free up the debug lines, polys, and text
@@ -416,11 +393,9 @@ void idRenderWorldLocal::UpdateLightDef( qhandle_t lightHandle, const renderLigh
 			 rlight->parallel == light->parms.parallel && rlight->pointLight == light->parms.pointLight &&
 			 rlight->right == light->parms.right && rlight->start == light->parms.start &&
 			 rlight->target == light->parms.target && rlight->up == light->parms.up &&
-			 rlight->shader == light->lightShader && rlight->prelightModel == light->parms.prelightModel ) {
+			 rlight->shader == light->lightShader ) {
 			justUpdate = true;
 		} else {
-			// if we are updating shadows, the prelight model is no longer valid
-			light->lightHasMoved = true;
 			R_FreeLightDefDerivedData( light );
 		}
 	} else {
@@ -439,14 +414,9 @@ void idRenderWorldLocal::UpdateLightDef( qhandle_t lightHandle, const renderLigh
 		light->archived = false;
 	}
 
-	if ( light->lightHasMoved ) {
-		light->parms.prelightModel = NULL;
-	}
-
 	if (!justUpdate) {
 		R_DeriveLightData( light );
 		R_CreateLightRefs( light );
-		R_CreateLightDefFogPortals( light );
 	}
 }
 
@@ -724,7 +694,6 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 
 
 	parms->isSubview = false;
-	parms->initialViewAreaOrigin = renderView->vieworg;
 	parms->floatTime = parms->renderView.time * 0.001f;
 	parms->renderWorld = this;
 
@@ -761,7 +730,6 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 		parms->maxDrawSurfs = origParms->maxDrawSurfs;
 		parms->viewLights = origParms->viewLights;
 		parms->viewEntitys = origParms->viewEntitys;
-		parms->connectedAreas = origParms->connectedAreas;
 
 	} else {
 		// save current viewDef so it can be used if we enable r_lockSurfaces in the next frame
@@ -815,122 +783,6 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView ) {
 	// prepare for any 2D drawing after this
 	tr.guiModel->Clear();
 #endif
-}
-
-/*
-===============
-PointInAreaNum
-
-Will return -1 if the point is not in an area, otherwise
-it will return 0 <= value < tr.world->numPortalAreas
-===============
-*/
-int idRenderWorldLocal::PointInArea( const idVec3 &point ) const {
-	areaNode_t	*node;
-	int			nodeNum;
-	float		d;
-
-	node = areaNodes;
-	if ( !node ) {
-		return -1;
-	}
-	while( 1 ) {
-		d = point * node->plane.Normal() + node->plane[3];
-		if (d > 0) {
-			nodeNum = node->children[0];
-		} else {
-			nodeNum = node->children[1];
-		}
-		if ( nodeNum == 0 ) {
-			return -1;		// in solid
-		}
-		if ( nodeNum < 0 ) {
-			nodeNum = -1 - nodeNum;
-			if ( nodeNum >= numPortalAreas ) {
-				common->Error( "idRenderWorld::PointInArea: area out of range" );
-			}
-			return nodeNum;
-		}
-		node = areaNodes + nodeNum;
-	}
-
-	return -1;
-}
-
-/*
-===================
-BoundsInAreas_r
-===================
-*/
-void idRenderWorldLocal::BoundsInAreas_r( int nodeNum, const idBounds &bounds, int *areas, int *numAreas, int maxAreas ) const {
-	int side, i;
-	areaNode_t *node;
-
-	do {
-		if ( nodeNum < 0 ) {
-			nodeNum = -1 - nodeNum;
-
-			for ( i = 0; i < (*numAreas); i++ ) {
-				if ( areas[i] == nodeNum ) {
-					break;
-				}
-			}
-			if ( i >= (*numAreas) && (*numAreas) < maxAreas ) {
-				areas[(*numAreas)++] = nodeNum;
-			}
-			return;
-		}
-
-		node = areaNodes + nodeNum;
-
-		side = bounds.PlaneSide( node->plane );
-		if ( side == PLANESIDE_FRONT ) {
-			nodeNum = node->children[0];
-		}
-		else if ( side == PLANESIDE_BACK ) {
-			nodeNum = node->children[1];
-		}
-		else {
-			if ( node->children[1] != 0 ) {
-				BoundsInAreas_r( node->children[1], bounds, areas, numAreas, maxAreas );
-				if ( (*numAreas) >= maxAreas ) {
-					return;
-				}
-			}
-			nodeNum = node->children[0];
-		}
-	} while( nodeNum != 0 );
-
-	return;
-}
-
-/*
-===================
-BoundsInAreas
-
-  fills the *areas array with the number of the areas the bounds are in
-  returns the total number of areas the bounds are in
-===================
-*/
-int idRenderWorldLocal::BoundsInAreas( const idBounds &bounds, int *areas, int maxAreas ) const {
-	int numAreas = 0;
-
-	assert( areas );
-	//assert( bounds[0][0] <= bounds[1][0] && bounds[0][1] <= bounds[1][1] && bounds[0][2] <= bounds[1][2] );
-	// DG: apparently this happens sometimes.. handle it more gracefully than an assertion.
-	if ( bounds[0][0] > bounds[1][0] || bounds[0][1] > bounds[1][1] || bounds[0][2] > bounds[1][2] ) {
-		common->Warning( "idRenderWorld::BoundsInAreas() called with invalid bounds: { { %f %f %f }, { %f %f %f } } !",
-		                 bounds[0][0], bounds[0][1], bounds[0][2], bounds[1][0], bounds[1][1], bounds[1][2] );
-		return numAreas;
-	}
-
-	assert( bounds[1][0] - bounds[0][0] < 1e4f && bounds[1][1] - bounds[0][1] < 1e4f && bounds[1][2] - bounds[0][2] < 1e4f );
-
-	if ( !areaNodes ) {
-		return numAreas;
-	}
-	BoundsInAreas_r( 0, bounds, areas, &numAreas, maxAreas );
-	return numAreas;
 }
 
 /*
@@ -1204,139 +1056,12 @@ bool idRenderWorldLocal::Trace( modelTrace_t &trace, const idVec3 &start, const 
 }
 
 /*
-==================
-idRenderWorldLocal::RecurseProcBSP
-==================
-*/
-void idRenderWorldLocal::RecurseProcBSP_r( modelTrace_t *results, int parentNodeNum, int nodeNum, float p1f, float p2f, const idVec3 &p1, const idVec3 &p2 ) const {
-	float		t1, t2;
-	float		frac;
-	idVec3		mid;
-	int			side;
-	float		midf;
-	areaNode_t *node;
-
-	if ( results->fraction <= p1f) {
-		return;		// already hit something nearer
-	}
-	// empty leaf
-	if ( nodeNum < 0 ) {
-		return;
-	}
-	// if solid leaf node
-	if ( nodeNum == 0 ) {
-		if ( parentNodeNum != -1 ) {
-
-			results->fraction = p1f;
-			results->point = p1;
-			node = &areaNodes[parentNodeNum];
-			results->normal = node->plane.Normal();
-			return;
-		}
-	}
-	node = &areaNodes[nodeNum];
-
-	// distance from plane for trace start and end
-	t1 = node->plane.Normal() * p1 + node->plane[3];
-	t2 = node->plane.Normal() * p2 + node->plane[3];
-
-	if ( t1 >= 0.0f && t2 >= 0.0f ) {
-		RecurseProcBSP_r( results, nodeNum, node->children[0], p1f, p2f, p1, p2 );
-		return;
-	}
-	if ( t1 < 0.0f && t2 < 0.0f ) {
-		RecurseProcBSP_r( results, nodeNum, node->children[1], p1f, p2f, p1, p2 );
-		return;
-	}
-	side = t1 < t2;
-	frac = t1 / (t1 - t2);
-	midf = p1f + frac*(p2f - p1f);
-	mid[0] = p1[0] + frac*(p2[0] - p1[0]);
-	mid[1] = p1[1] + frac*(p2[1] - p1[1]);
-	mid[2] = p1[2] + frac*(p2[2] - p1[2]);
-	RecurseProcBSP_r( results, nodeNum, node->children[side], p1f, midf, p1, mid );
-	RecurseProcBSP_r( results, nodeNum, node->children[side^1], midf, p2f, mid, p2 );
-}
-
-/*
-==================
-idRenderWorldLocal::FastWorldTrace
-==================
-*/
-bool idRenderWorldLocal::FastWorldTrace( modelTrace_t &results, const idVec3 &start, const idVec3 &end ) const {
-	memset( &results, 0, sizeof( modelTrace_t ) );
-	results.fraction = 1.0f;
-	if ( areaNodes != NULL ) {
-		RecurseProcBSP_r( &results, -1, 0, 0.0f, 1.0f, start, end );
-		return ( results.fraction < 1.0f );
-	}
-	return false;
-}
-
-/*
 =================================================================================
 
 CREATE MODEL REFS
 
 =================================================================================
 */
-
-/*
-=================
-AddEntityRefToArea
-
-This is called by R_PushVolumeIntoTree and also directly
-for the world model references that are precalculated.
-=================
-*/
-void idRenderWorldLocal::AddEntityRefToArea( idRenderEntityLocal *def, portalArea_t *area ) {
-	areaReference_t	*ref;
-
-	if ( !def ) {
-		common->Error( "idRenderWorldLocal::AddEntityRefToArea: NULL def" );
-	}
-
-	ref = areaReferenceAllocator.Alloc();
-
-	tr.pc.c_entityReferences++;
-
-	ref->entity = def;
-
-	// link to entityDef
-	ref->ownerNext = def->entityRefs;
-	def->entityRefs = ref;
-
-	// link to end of area list
-	ref->area = area;
-	ref->areaNext = &area->entityRefs;
-	ref->areaPrev = area->entityRefs.areaPrev;
-	ref->areaNext->areaPrev = ref;
-	ref->areaPrev->areaNext = ref;
-}
-
-/*
-===================
-AddLightRefToArea
-
-===================
-*/
-void idRenderWorldLocal::AddLightRefToArea( idRenderLightLocal *light, portalArea_t *area ) {
-	areaReference_t	*lref;
-
-	// add a lightref to this area
-	lref = areaReferenceAllocator.Alloc();
-	lref->light = light;
-	lref->area = area;
-	lref->ownerNext = light->references;
-	light->references = lref;
-	tr.pc.c_lightReferences++;
-
-	// doubly linked list so we can free them easily later
-	area->lightRefs.areaNext->areaPrev = lref;
-	lref->areaNext = area->lightRefs.areaNext;
-	lref->areaPrev = &area->lightRefs;
-	area->lightRefs.areaNext = lref;
-}
 
 /*
 ===================
@@ -1430,196 +1155,6 @@ void idRenderWorldLocal::FreeInteractions() {
 			def->firstInteraction->UnlinkAndFree();
 		}
 	}
-}
-
-/*
-==================
-PushVolumeIntoTree
-
-Used for both light volumes and model volumes.
-
-This does not clip the points by the planes, so some slop
-occurs.
-
-tr.viewCount should be bumped before calling, allowing it
-to prevent double checking areas.
-
-We might alternatively choose to do this with an area flow.
-==================
-*/
-void idRenderWorldLocal::PushVolumeIntoTree_r( idRenderEntityLocal *def, idRenderLightLocal *light, const idSphere *sphere, int numPoints, const idVec3 (*points),
-								 int nodeNum ) {
-	int			i;
-	areaNode_t	*node;
-	bool	front, back;
-
-	if ( nodeNum < 0 ) {
-		portalArea_t	*area;
-		int		areaNum = -1 - nodeNum;
-
-		area = &portalAreas[ areaNum ];
-		if ( area->viewCount == tr.viewCount ) {
-			return;	// already added a reference here
-		}
-		area->viewCount = tr.viewCount;
-
-		if ( def ) {
-			AddEntityRefToArea( def, area );
-		}
-		if ( light ) {
-			AddLightRefToArea( light, area );
-		}
-
-		return;
-	}
-
-	node = areaNodes + nodeNum;
-
-	// if we know that all possible children nodes only touch an area
-	// we have already marked, we can early out
-	if ( r_useNodeCommonChildren.GetBool() &&
-		node->commonChildrenArea != CHILDREN_HAVE_MULTIPLE_AREAS ) {
-		// note that we do NOT try to set a reference in this area
-		// yet, because the test volume may yet wind up being in the
-		// solid part, which would cause bounds slightly poked into
-		// a wall to show up in the next room
-		if ( portalAreas[ node->commonChildrenArea ].viewCount == tr.viewCount ) {
-			return;
-		}
-	}
-
-	// if the bounding sphere is completely on one side, don't
-	// bother checking the individual points
-	float sd = node->plane.Distance( sphere->GetOrigin() );
-	if ( sd >= sphere->GetRadius() ) {
-		nodeNum = node->children[0];
-		if ( nodeNum ) {	// 0 = solid
-			PushVolumeIntoTree_r( def, light, sphere, numPoints, points, nodeNum );
-		}
-		return;
-	}
-	if ( sd <= -sphere->GetRadius() ) {
-		nodeNum = node->children[1];
-		if ( nodeNum ) {	// 0 = solid
-			PushVolumeIntoTree_r( def, light, sphere, numPoints, points, nodeNum );
-		}
-		return;
-	}
-
-	// exact check all the points against the node plane
-	front = back = false;
-#ifdef MACOS_X	//loop unrolling & pre-fetching for performance
-	const idVec3 norm = node->plane.Normal();
-	const float plane3 = node->plane[3];
-	float D0, D1, D2, D3;
-
-	for ( i = 0 ; i < numPoints - 4; i+=4 ) {
-		D0 = points[i+0] * norm + plane3;
-		D1 = points[i+1] * norm + plane3;
-		if ( !front && D0 >= 0.0f ) {
-			front = true;
-		} else if ( !back && D0 <= 0.0f ) {
-			back = true;
-		}
-		D2 = points[i+1] * norm + plane3;
-		if ( !front && D1 >= 0.0f ) {
-			front = true;
-		} else if ( !back && D1 <= 0.0f ) {
-			back = true;
-		}
-		D3 = points[i+1] * norm + plane3;
-		if ( !front && D2 >= 0.0f ) {
-			front = true;
-		} else if ( !back && D2 <= 0.0f ) {
-			back = true;
-		}
-
-		if ( !front && D3 >= 0.0f ) {
-			front = true;
-		} else if ( !back && D3 <= 0.0f ) {
-			back = true;
-		}
-		if ( back && front ) {
-			break;
-		}
-	}
-	if(!(back && front)) {
-		for (; i < numPoints ; i++ ) {
-			float d;
-			d = points[i] * node->plane.Normal() + node->plane[3];
-			if ( d >= 0.0f ) {
-				front = true;
-			} else if ( d <= 0.0f ) {
-				back = true;
-			}
-			if ( back && front ) {
-				break;
-			}
-		}
-	}
-#else
-	for ( i = 0 ; i < numPoints ; i++ ) {
-		float d;
-
-		d = points[i] * node->plane.Normal() + node->plane[3];
-		if ( d >= 0.0f ) {
-			front = true;
-		} else if ( d <= 0.0f ) {
-			back = true;
-		}
-		if ( back && front ) {
-			break;
-		}
-	}
-#endif
-	if ( front ) {
-		nodeNum = node->children[0];
-		if ( nodeNum ) {	// 0 = solid
-			PushVolumeIntoTree_r( def, light, sphere, numPoints, points, nodeNum );
-		}
-	}
-	if ( back ) {
-		nodeNum = node->children[1];
-		if ( nodeNum ) {	// 0 = solid
-			PushVolumeIntoTree_r( def, light, sphere, numPoints, points, nodeNum );
-		}
-	}
-}
-
-/*
-==============
-PushVolumeIntoTree
-==============
-*/
-void idRenderWorldLocal::PushVolumeIntoTree( idRenderEntityLocal *def, idRenderLightLocal *light, int numPoints, const idVec3 (*points) ) {
-	int i;
-	float radSquared, lr;
-	idVec3 mid, dir;
-
-	if ( areaNodes == NULL ) {
-		return;
-	}
-
-	// calculate a bounding sphere for the points
-	mid.Zero();
-	for ( i = 0; i < numPoints; i++ ) {
-		mid += points[i];
-	}
-	mid *= ( 1.0f / numPoints );
-
-	radSquared = 0;
-
-	for ( i = 0; i < numPoints; i++ ) {
-		dir = points[i] - mid;
-		lr = dir * dir;
-		if ( lr > radSquared ) {
-			radSquared = lr;
-		}
-	}
-
-	idSphere sphere( mid, sqrt( radSquared ) );
-
-	PushVolumeIntoTree_r( def, light, &sphere, numPoints, points, 0 );
 }
 
 //===================================================================

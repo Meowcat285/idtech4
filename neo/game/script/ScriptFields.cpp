@@ -50,7 +50,7 @@ class idFieldReader {
 public:
 							idFieldReader( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network, idList<scriptFrameCommand_t> &frameCommands );
 
-	bool					Read( idList<scriptField_t> &fields );
+	bool					Read( idList<scriptField_t> &fields, idList<scriptDeclType_t> &declTypes );
 
 private:
 	asIScriptEngine *		engine;
@@ -75,6 +75,7 @@ private:
 	bool					ReadNumber( float &value );
 	void					Blank( int first, int last );
 	void					ReadAttribute( const char *className, idList<scriptField_t> &fields );
+	void					ReadDeclType( idList<scriptDeclType_t> &declTypes );
 	void					ReadField( scriptField_t &field, bool &replicated );
 	bool					ReadMember( idStr &name );
 	bool					ReadFunction( idStr &name );
@@ -454,15 +455,61 @@ void idFieldReader::ReadAttribute( const char *className, idList<scriptField_t> 
 
 /*
 ================
+idFieldReader::ReadDeclType
+
+Reads the description of a decl type, and leaves the class that follows
+================
+*/
+void idFieldReader::ReadDeclType( idList<scriptDeclType_t> &declTypes ) {
+	const int			first = start;
+	scriptDeclType_t	declType;
+
+	declType.fileName = fileName;
+	Position( start, declType.line, declType.column );
+
+	ReadToken();
+	if ( token != "decl" || isString ) {
+		Error( "expected 'decl'" );
+		return;
+	}
+	ReadToken();
+	if ( !isString ) {
+		Error( "expected a description in quotes" );
+		return;
+	}
+	declType.description = token;
+	ReadToken();
+	if ( token != "]" || isString ) {
+		Error( "expected ']'" );
+		return;
+	}
+	Blank( first, next );
+
+	const int declaration = next;
+	do {
+		ReadToken();
+	} while( token == "shared" || token == "abstract" || token == "final" );
+	if ( token != "class" || isString ) {
+		Error( "expected a class after its description" );
+		return;
+	}
+	ReadToken();
+	declType.className = token;
+	declTypes.Append( declType );
+	next = declaration;
+}
+
+/*
+================
 idFieldReader::Read
 ================
 */
-bool idFieldReader::Read( idList<scriptField_t> &fields ) {
+bool idFieldReader::Read( idList<scriptField_t> &fields, idList<scriptDeclType_t> &declTypes ) {
 	int		i;
 	int		depth = 0;
 	int		classDepth = -1;		// depth of the members of the class
 	bool	inHeader = false;		// between the name of a class and its opening brace
-	bool	newStatement = false;
+	bool	newStatement = true;
 	idStr	className;
 
 	while( !failed && ReadToken() ) {
@@ -475,6 +522,10 @@ bool idFieldReader::Read( idList<scriptField_t> &fields ) {
 		if ( token == "[" && !isString && newStatement && depth == classDepth ) {
 			ReadAttribute( className, fields );
 			newStatement = false;
+			continue;
+		}
+		if ( token == "[" && !isString && newStatement && depth == 0 ) {
+			ReadDeclType( declTypes );
 			continue;
 		}
 
@@ -701,7 +752,23 @@ idScriptFields::ReadFile
 bool idScriptFields::ReadFile( asIScriptEngine *engine, const char *fileName, idStr &text, idScriptNetwork &network ) {
 	idFieldReader reader( engine, fileName, text, network, frameCommands );
 
-	return reader.Read( fields );
+	return reader.Read( fields, declTypes );
+}
+
+/*
+================
+idScriptFields::GetDeclDescription
+================
+*/
+const char *idScriptFields::GetDeclDescription( const char *className ) const {
+	int i;
+
+	for( i = 0; i < declTypes.Num(); i++ ) {
+		if ( declTypes[ i ].className == className ) {
+			return declTypes[ i ].description;
+		}
+	}
+	return "";
 }
 
 /*
@@ -715,6 +782,15 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 	bool	ok = true;
 	int		i, j, typeId;
 	asUINT	k;
+
+	for( i = 0; i < declTypes.Num(); i++ ) {
+		const scriptDeclType_t &declType = declTypes[ i ];
+		const asITypeInfo *type = module->GetTypeInfoByName( declType.className );
+		if ( !type || !Fields_InheritsFrom( type, "idDecl" ) ) {
+			engine->WriteMessage( declType.fileName, declType.line, declType.column, asMSGTYPE_ERROR, va( "'%s' isn't a decl type, because it doesn't inherit from idDecl", declType.className.c_str() ) );
+			ok = false;
+		}
+	}
 
 	for( i = 0; i < fields.Num(); i++ ) {
 		scriptField_t &field = fields[ i ];

@@ -1213,31 +1213,6 @@ void RB_ShowLights( void ) {
 }
 
 /*
-=====================
-RB_ShowPortals
-
-Debugging tool, won't work correctly with SMP or when mirrors are present
-=====================
-*/
-void RB_ShowPortals( void ) {
-	if ( !r_showPortals.GetBool() ) {
-		return;
-	}
-
-	// all portals are expressed in world coordinates
-	RB_SimpleWorldSetup();
-
-	globalImages->BindNull();
-	DD_SetDepthTest( false );
-
-	DD_State( GLS_DEFAULT );
-
-	((idRenderWorldLocal *)backEnd.viewDef->renderWorld)->ShowPortals();
-
-	DD_SetDepthTest( true );
-}
-
-/*
 ================
 RB_ClearDebugText
 ================
@@ -1898,7 +1873,6 @@ void RB_RenderDebugTools( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 		RB_TestGammaBias();
 	}
 	RB_TestImage();
-	RB_ShowPortals();
 	RB_ShowIntensity();
 	RB_ShowDebugLines();
 	RB_ShowDebugText();

@@ -47,6 +47,7 @@ extern const idEventDef EV_World_PlayerKilled;
 extern const idEventDef EV_World_CanDamagePlayer;
 extern const idEventDef EV_World_SelectSpawnPoint;
 
+SAVE_MEMBERS
 class idWorldspawn : public idEntity {
 public:
 	CLASS_PROTOTYPE( idWorldspawn );
@@ -56,7 +57,6 @@ public:
 
 	void			Spawn( void );
 
-	void			Save( idRestoreGame *savefile );
 	void			Restore( idRestoreGame *savefile );
 
 					// 0 if there is no limit
@@ -64,8 +64,10 @@ public:
 	float			WakeDistance( void ) const { return wakeDistance; }
 
 private:
-	float			sendDistance;		// clients only get what is closer to them than this
-	float			wakeDistance;		// entities rest if no player is this close
+	KEY( "sendDistance", "0" )
+	float			sendDistance;	// in multiplayer, players don't get what is farther away than this. 0 = no limit
+	KEY( "wakeDistance", "0" )
+	float			wakeDistance;	// AI and other expensive entities rest while no player is this close. 0 = no limit
 
 	void			ReadSettings( void );
 

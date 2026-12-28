@@ -155,11 +155,10 @@ hide something, and only if their material is opaque and has no `if` in its stag
 too. `r_showOcclusion 1` prints what was in view, what was skipped and how long that took, and `r_useOcclusionCulling 0`
 turns it off.
 
-A level can be played right after a change. If it isn't compiled, or its geometry changed since then, the
-engine makes a simpler version of it while loading and says so in the console. That version takes longer to draw. It
-also builds the [navigation for AI](./Navigation.md) again, which makes loading slower.
+A level can be played right after a change. The meshes that are drawn are made while it loads. The files for collision
+and for the [navigation of AI](./Navigation.md) are too if they are missing or out of date, which makes loading slower.
 
-`mapcompiler` compiles levels, which should be done before others play them:
+`mapcompiler` makes these files before. The launcher does that when it [exports a game](../neo/tools/launcher/README.md#exporting-a-game):
 
 `mapcompiler /path/to/MyGame start`
 
@@ -173,12 +172,7 @@ For `maps/start.level` it writes these files next to it:
 
 | File | |
 | --- | --- |
-| `start.proc` | geometry and precomputed shadows |
 | `start.cm` | collision |
 | `start.nav_*` | [navigation for AI](./Navigation.md), only if the level has characters that use it |
-| `start.lin` | the way out of the level if it has a leak |
-
-A level has a leak if there is a way from one of its entities to the space outside. It can be played like that, and
-`mapcompiler` prints a warning.
 
 The exit code is 0 if all levels were compiled. A missing level or any other error makes it 1.

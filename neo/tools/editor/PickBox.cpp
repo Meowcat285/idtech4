@@ -28,11 +28,91 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtGui/QWheelEvent>
 
-#include "tools/editor/ClassBox.h"
 #include "tools/editor/EditorEngine.h"
+#include "tools/editor/PickBox.h"
 #include "tools/style/EditorStyle.h"
 
 #include <algorithm>
+
+static const char *	MADE_IN_SCRIPT	= "Script";
+static const char *	MADE_IN_CPP		= "C++";
+
+/*
+================
+SortRows
+
+The ones from scripts first. The last column says where they are from
+================
+*/
+static void SortRows( QList<QStringList> &rows ) {
+	std::sort( rows.begin(), rows.end(), []( const QStringList &a, const QStringList &b ) {
+		return a.last() != b.last() ? a.last() == MADE_IN_SCRIPT : a.first().compare( b.first(), Qt::CaseInsensitive ) < 0;
+	} );
+}
+
+/*
+================
+idPickBox::idPickBox
+================
+*/
+idPickBox::idPickBox() {
+	setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
+	setFocusPolicy( Qt::StrongFocus );
+	addItem( QString() );
+	setCurrentIndex( -1 );
+}
+
+/*
+================
+idPickBox::SetName
+================
+*/
+void idPickBox::SetName( const QString &name ) {
+	setItemText( 0, name );
+	// without a name it shows the placeholder
+	setCurrentIndex( name.isEmpty() ? -1 : 0 );
+}
+
+/*
+================
+idPickBox::showPopup
+================
+*/
+void idPickBox::showPopup() {
+	if ( popup ) {
+		return;
+	}
+	popup = CreateList();
+	popup->onPick = [this]( const QStringList &columns ) {
+		if ( onPick ) {
+			onPick( columns[ 0 ] );
+		}
+	};
+	popup->Select( Name() );
+	popup->ShowAt( this );
+}
+
+/*
+================
+idPickBox::hidePopup
+================
+*/
+void idPickBox::hidePopup() {
+	if ( popup ) {
+		popup->close();
+	}
+	QComboBox::hidePopup();
+}
+
+/*
+================
+idPickBox::wheelEvent
+================
+*/
+void idPickBox::wheelEvent( QWheelEvent *event ) {
+	// scrolls the form
+	event->ignore();
+}
 
 /*
 ================
@@ -40,9 +120,6 @@ idClassBox::idClassBox
 ================
 */
 idClassBox::idClassBox() : known( true ) {
-	setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
-	setFocusPolicy( Qt::StrongFocus );
-	addItem( QString() );
 }
 
 /*
@@ -57,7 +134,7 @@ void idClassBox::SetClass( const QString &name ) {
 	for ( int i = 0; !known && editorEngine->GetEntityClass( i, entityClass ); i++ ) {
 		known = ( name == QString::fromUtf8( entityClass.name ) );
 	}
-	setItemText( 0, name );
+	SetName( name );
 
 	QPalette red;
 	if ( !known ) {
@@ -70,51 +147,43 @@ void idClassBox::SetClass( const QString &name ) {
 
 /*
 ================
-idClassBox::showPopup
+idClassBox::CreateList
 ================
 */
-void idClassBox::showPopup() {
+idListPopup *idClassBox::CreateList() {
 	editorClass_t		entityClass;
-	QList<QStringList>	classes;
+	QList<QStringList>	rows;
 
-	if ( popup ) {
-		return;
-	}
 	for ( int i = 0; editorEngine->GetEntityClass( i, entityClass ); i++ ) {
-		classes.append( { QString::fromUtf8( entityClass.name ), QString::fromUtf8( entityClass.baseName ), entityClass.isScript ? "Script" : "C++" } );
+		rows.append( { QString::fromUtf8( entityClass.name ), QString::fromUtf8( entityClass.baseName ), entityClass.isScript ? MADE_IN_SCRIPT : MADE_IN_CPP } );
 	}
-	std::sort( classes.begin(), classes.end(), []( const QStringList &a, const QStringList &b ) {
-		// the ones from scripts first
-		return a[2] != b[2] ? a[2] > b[2] : a[0].compare( b[0], Qt::CaseInsensitive ) < 0;
-	} );
-	popup = new idListPopup( "Search classes", { "Class", "Inherits from", "Made in" }, { 185, 150 }, classes, this );
-	popup->onPick = [this]( const QStringList &columns ) {
-		if ( onPick ) {
-			onPick( columns[0] );
+	SortRows( rows );
+	return new idListPopup( "Search classes", { "Class", "Inherits from", "Made in" }, { 185, 150 }, rows, this );
+}
+
+/*
+================
+idDeclTypeBox::idDeclTypeBox
+================
+*/
+idDeclTypeBox::idDeclTypeBox() {
+	setPlaceholderText( "Choose a type" );
+}
+
+/*
+================
+idDeclTypeBox::CreateList
+================
+*/
+idListPopup *idDeclTypeBox::CreateList() {
+	QList<QStringList> rows;
+
+	for ( int i = 0; i < editorEngine->NumDeclTypes(); i++ ) {
+		const char *type = editorEngine->GetDeclTypeName( i );
+		if ( editorEngine->GetDeclFolder( type ) ) {
+			rows.append( { QString::fromUtf8( type ), QString::fromUtf8( editorEngine->GetDeclTypeDescription( i ) ), editorEngine->IsScriptDeclType( i ) ? MADE_IN_SCRIPT : MADE_IN_CPP } );
 		}
-	};
-	popup->Select( itemText( 0 ) );
-	popup->ShowAt( this );
-}
-
-/*
-================
-idClassBox::hidePopup
-================
-*/
-void idClassBox::hidePopup() {
-	if ( popup ) {
-		popup->close();
 	}
-	QComboBox::hidePopup();
-}
-
-/*
-================
-idClassBox::wheelEvent
-================
-*/
-void idClassBox::wheelEvent( QWheelEvent *event ) {
-	// scrolls the form
-	event->ignore();
+	SortRows( rows );
+	return new idListPopup( "Search types", { "Type", "Description", "Made in" }, { 130, 400 }, rows, this );
 }

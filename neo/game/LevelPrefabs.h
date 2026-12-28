@@ -34,8 +34,10 @@ If you have questions concerning this license or the applicable additional terms
 
 	idLevelPrefabs
 
-	Keeps track of what is in the prefabs of a level, so that a game can enable
-	and disable each of them, and of the models that are placed without an entity.
+	Keeps track of what is in the prefabs that a game can enable and disable,
+	and of the models that are placed without an entity. Those are the prefabs
+	that are placed with "enabled" or "load script". Everything else is collapsed
+	into the level, or into the switchable prefab around it.
 
 	A thing is there while its prefab and all of those around it are enabled.
 	When a prefab is disabled, its entities are removed. They spawn again from
@@ -58,7 +60,7 @@ public:
 	void					Clear( void );
 
 							// spawns an entity of the map file, unless its prefab isn't enabled
-							// returns false if the entity isn't in a prefab
+							// returns false if the entity isn't in a prefab that can be disabled
 	bool					SpawnEntity( int mapEntityNum );
 							// adds the models of enabled prefabs and removes the others, needs the world entity
 	void					UpdateModels( void );
@@ -90,7 +92,7 @@ private:
 		int					parent;
 		bool				enabled;
 		bool				touched;		// the game enabled or disabled it
-		bool				fixedGeometry;	// brushes that are a part of the world, so they can't be removed
+		bool				switchable;		// otherwise it is always enabled
 	} levelPrefab_t;
 
 	typedef struct prefabEntity_s {
@@ -107,10 +109,11 @@ private:
 		qhandle_t			modelDefHandle;
 		idClipModel *		clipModel;		// NULL if nothing collides with it
 		bool				linked;
+		bool				merged;			// drawn as a part of the world
 	} placedModel_t;
 
 	idList<levelPrefab_t>	prefabs;		// same indexes as in the map file
-	idList<prefabEntity_t *> entities;		// same indexes as in the map file, NULL if it isn't in a prefab
+	idList<prefabEntity_t *> entities;		// same indexes as in the map file, NULL if it's always there
 	idList<placedModel_t *>	models;
 	bool					changed;
 

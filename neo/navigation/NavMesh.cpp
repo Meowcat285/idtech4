@@ -255,7 +255,7 @@ idNavMeshLocal::Init
 ================
 */
 bool idNavMeshLocal::Init( const idMapFile *mapFile, const char *_type, bool force ) {
-	const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->FindType( DECL_NAVIGATION, _type, false ) );
+	const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->FindType( idDeclNavigation::DeclType(), _type, false ) );
 	navMeshData_t data;
 
 	Shutdown();
@@ -524,7 +524,7 @@ void idNavMeshLocal::SetAreasClosed( const idBounds &bounds, bool closed ) {
 	}
 
 	// as large as in idNavTileBuilder::MarkClosable()
-	const idBounds expanded( bounds[0] - settings.bounds[1], bounds[1] - settings.bounds[0] );
+	const idBounds expanded( bounds[0] - settings.maxs, bounds[1] - settings.mins );
 	const int numAreas = GetAreas( expanded, areaNums, sizeof( areaNums ) / sizeof( areaNums[0] ) );
 	for ( int i = 0; i < numAreas; i++ ) {
 		const dtMeshTile *tile;
@@ -536,7 +536,7 @@ void idNavMeshLocal::SetAreasClosed( const idBounds &bounds, bool closed ) {
 		const idVec3 center = AreaCenter( areaNums[i] );
 		unsigned short flags = NAV_WALK;
 		for ( int j = 0; j < closedBounds.Num(); j++ ) {
-			const idBounds other( closedBounds[j][0] - settings.bounds[1], closedBounds[j][1] - settings.bounds[0] );
+			const idBounds other( closedBounds[j][0] - settings.maxs, closedBounds[j][1] - settings.mins );
 
 			if ( other.Expand( settings.cellSize ).ContainsPoint( center ) ) {
 				flags |= NAV_CLOSED;
@@ -690,7 +690,7 @@ bool idNavMeshLocal::FindNearestGoal( navGoal_t &goal, int areaNum, const idVec3
 		return true;
 	}
 
-	const idBounds expanded( obstacle[0] - settings.bounds[1], obstacle[1] - settings.bounds[0] );
+	const idBounds expanded( obstacle[0] - settings.maxs, obstacle[1] - settings.mins );
 
 	nodes.SetGranularity( 256 );
 	heap.SetGranularity( 256 );
@@ -883,8 +883,8 @@ bool idNavMeshManagerLocal::CompileLevel( const idMapFile *mapFile, bool force )
 	bool succeeded = true;
 	bool loaded = false;
 
-	for ( int i = 0; i < declManager->GetNumDecls( DECL_NAVIGATION ); i++ ) {
-		const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->DeclByIndex( DECL_NAVIGATION, i ) );
+	for ( int i = 0; i < declManager->GetNumDecls( idDeclNavigation::DeclType() ); i++ ) {
+		const idDeclNavigation *decl = static_cast<const idDeclNavigation *>( declManager->DeclByIndex( idDeclNavigation::DeclType(), i ) );
 		const char *type = decl->GetName();
 		const idStr fileName = GetFileName( mapFile, type );
 		const navSettings_t &settings = decl->GetSettings();

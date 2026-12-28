@@ -466,16 +466,12 @@ void	idRenderWorldLocal::WriteRenderLight( qhandle_t handle, const renderLight_t
 	session->writeDemo->WriteVec3( light->up );
 	session->writeDemo->WriteVec3( light->start );
 	session->writeDemo->WriteVec3( light->end );
-	session->writeDemo->WriteInt( light->prelightModel ? 1 : 0 );
 	session->writeDemo->WriteInt( light->lightId );
 	session->writeDemo->WriteInt( light->shader ? 1 : 0);
 	for ( int i = 0; i < MAX_ENTITY_SHADER_PARMS; i++)
 		session->writeDemo->WriteFloat( light->shaderParms[i] );
 	session->writeDemo->WriteInt( light->referenceSound ? 1 : 0 );
 
-	if ( light->prelightModel ) {
-		session->writeDemo->WriteHashString( light->prelightModel->Name() );
-	}
 	if ( light->shader ) {
 		session->writeDemo->WriteHashString( light->shader->GetName() );
 	}
@@ -497,7 +493,7 @@ ReadRenderLight
 void	idRenderWorldLocal::ReadRenderLight( ) {
 	renderLight_t	light;
 	int				index, i;
-	int				prelightModel, shader, referenceSound;
+	int				shader, referenceSound;
 
 	session->readDemo->ReadInt( index );
 	if ( index < 0 ) {
@@ -519,16 +515,11 @@ void	idRenderWorldLocal::ReadRenderLight( ) {
 	session->readDemo->ReadVec3( light.up );
 	session->readDemo->ReadVec3( light.start );
 	session->readDemo->ReadVec3( light.end );
-	session->readDemo->ReadInt( prelightModel );
 	session->readDemo->ReadInt( light.lightId );
 	session->readDemo->ReadInt( shader );
 	for ( i = 0; i < MAX_ENTITY_SHADER_PARMS; i++)
 		session->readDemo->ReadFloat( light.shaderParms[i] );
 	session->readDemo->ReadInt( referenceSound );
-	if ( prelightModel )
-		light.prelightModel = renderModelManager->FindModel( session->readDemo->ReadHashString() );
-	else
-		light.prelightModel = NULL;
 	if ( shader )
 		light.shader = declManager->FindMaterial( session->readDemo->ReadHashString() );
 	else

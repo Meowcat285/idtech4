@@ -85,10 +85,9 @@ void R_CalcInteractionFacing( const idRenderEntityLocal *ent, const srfTriangles
 =====================
 R_CalcInteractionCullBits
 
-We want to cull a little on the sloppy side, because the pre-clipping
-of geometry to the lights in dmap will give many cases that are right
-at the border we throw things out on the border, because if any one
-vertex is clearly inside, the entire triangle will be accepted.
+We want to cull a little on the sloppy side. Things on the border are thrown
+out, because if any one vertex is clearly inside, the entire triangle will be
+accepted.
 =====================
 */
 void R_CalcInteractionCullBits( const idRenderEntityLocal *ent, const srfTriangles_t *tri, const idRenderLightLocal *light, srfCullInfo_t &cullInfo ) {
@@ -443,7 +442,6 @@ idInteraction::idInteraction( void ) {
 	entityPrev				= NULL;
 	dynamicModelFrameCount	= 0;
 	frustumState			= FRUSTUM_UNINITIALIZED;
-	frustumAreas			= NULL;
 }
 
 /*
@@ -470,7 +468,6 @@ idInteraction *idInteraction::AllocAndLink( idRenderEntityLocal *edef, idRenderL
 	interaction->surfaces = NULL;
 
 	interaction->frustumState = idInteraction::FRUSTUM_UNINITIALIZED;
-	interaction->frustumAreas = NULL;
 
 	// link at the start of the entity's list
 	interaction->lightNext = ldef->firstInteraction;
@@ -597,13 +594,6 @@ void idInteraction::UnlinkAndFree( void ) {
 
 	FreeSurfaces();
 
-	// free the interaction area references
-	areaNumRef_t *area, *nextArea;
-	for ( area = frustumAreas; area; area = nextArea ) {
-		nextArea = area->next;
-		renderWorld->areaNumRefAllocator.Free( area );
-	}
-
 	// put it back on the free list
 	renderWorld->interactionAllocator.Free( this );
 }
@@ -680,7 +670,6 @@ idInteraction::CalcInteractionScissorRectangle
 */
 idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &viewFrustum ) {
 	idBounds		projectionBounds;
-	idScreenRect	portalRect;
 	idScreenRect	scissorRect;
 
 	if ( r_useInteractionScissors.GetInteger() == 0 ) {
@@ -699,36 +688,6 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 		return lightDef->viewLight->scissorRect;
 	}
 
-	// calculate scissors for the portals through which the interaction is visible
-	if ( r_useInteractionScissors.GetInteger() > 1 && r_usePortals.GetBool() ) {
-		areaNumRef_t *area;
-
-		if ( frustumState == idInteraction::FRUSTUM_VALID ) {
-			// retrieve all the areas the interaction frustum touches
-			for ( areaReference_t *ref = entityDef->entityRefs; ref; ref = ref->ownerNext ) {
-				area = entityDef->world->areaNumRefAllocator.Alloc();
-				area->areaNum = ref->area->areaNum;
-				area->next = frustumAreas;
-				frustumAreas = area;
-			}
-			frustumAreas = tr.viewDef->renderWorld->FloodFrustumAreas( frustum, frustumAreas );
-			frustumState = idInteraction::FRUSTUM_VALIDAREAS;
-		}
-
-		portalRect.Clear();
-		for ( area = frustumAreas; area; area = area->next ) {
-			portalRect.Union( entityDef->world->GetAreaScreenRect( area->areaNum ) );
-		}
-		portalRect.Intersect( lightDef->viewLight->scissorRect );
-	} else {
-		portalRect = lightDef->viewLight->scissorRect;
-	}
-
-	// early out if the interaction is not visible through any portals
-	if ( portalRect.IsEmpty() ) {
-		return portalRect;
-	}
-
 	// calculate bounds of the interaction frustum projected into the view frustum
 	if ( lightDef->parms.pointLight ) {
 		viewFrustum.ClippedProjectionBounds( frustum, idBox( lightDef->parms.origin, lightDef->parms.lightRadius, lightDef->parms.axis ), projectionBounds );
@@ -737,14 +696,13 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 	}
 
 	if ( projectionBounds.IsCleared() ) {
-		return portalRect;
+		return lightDef->viewLight->scissorRect;
 	}
 
 	// derive a scissor rectangle from the projection bounds
 	scissorRect = R_ScreenRectFromViewFrustumBounds( projectionBounds );
 
-	// intersect with the portal crossing scissor rectangle
-	scissorRect.Intersect( portalRect );
+	scissorRect.Intersect( lightDef->viewLight->scissorRect );
 
 	if ( r_showInteractionScissors.GetInteger() > 0 ) {
 		R_ShowColoredScreenRect( scissorRect, lightDef->index );
@@ -805,8 +763,7 @@ bool idInteraction::CullInteractionByViewFrustum( const idFrustum &viewFrustum )
 ====================
 idInteraction::CreateInteraction
 
-Called when a entityDef and a lightDef are both present in a
-portalArea, and might be visible.  Performs cull checking before doing the expensive
+Called when an entityDef touches a lightDef, and might be visible.  Performs cull checking before doing the expensive
 computations.
 
 References tr.viewCount so lighting surfaces will only be created if the ambient surface is visible,
@@ -908,22 +865,18 @@ void idInteraction::CreateInteraction( const idRenderModel *model ) {
 		// if the interaction has shadows and this surface casts a shadow
 		} else if ( HasShadows() && shader->SurfaceCastsShadow() && tri->silEdges != NULL ) {
 
-			// if the light has an optimized shadow volume, don't create shadows for any models that are part of the base areas
-			if ( lightDef->parms.prelightModel == NULL || !model->IsStaticWorldModel() || !r_useOptimizedShadows.GetBool() ) {
-
-				// this is the only place during gameplay (outside the utilities) that R_CreateShadowVolume() is called
-				sint->shadowTris = R_CreateShadowVolume( entityDef, tri, lightDef, shadowGen, sint->cullInfo );
-				if ( sint->shadowTris ) {
-					if ( shader->Coverage() != MC_OPAQUE || ( !r_skipSuppress.GetBool() && entityDef->parms.suppressSurfaceInViewID ) ) {
-						// if any surface is a shadow-casting perforated or translucent surface, or the
-						// base surface is suppressed in the view (world weapon shadows) we can't use
-						// the external shadow optimizations because we can see through some of the faces
-						sint->shadowTris->numShadowIndexesNoCaps = sint->shadowTris->numIndexes;
-						sint->shadowTris->numShadowIndexesNoFrontCaps = sint->shadowTris->numIndexes;
-					}
+			// this is the only place during gameplay (outside the utilities) that R_CreateShadowVolume() is called
+			sint->shadowTris = R_CreateShadowVolume( entityDef, tri, lightDef, shadowGen, sint->cullInfo );
+			if ( sint->shadowTris ) {
+				if ( shader->Coverage() != MC_OPAQUE || ( !r_skipSuppress.GetBool() && entityDef->parms.suppressSurfaceInViewID ) ) {
+					// if any surface is a shadow-casting perforated or translucent surface, or the
+					// base surface is suppressed in the view (world weapon shadows) we can't use
+					// the external shadow optimizations because we can see through some of the faces
+					sint->shadowTris->numShadowIndexesNoCaps = sint->shadowTris->numIndexes;
+					sint->shadowTris->numShadowIndexesNoFrontCaps = sint->shadowTris->numIndexes;
 				}
-				interactionGenerated = true;
 			}
+			interactionGenerated = true;
 		}
 
 		// free the cull information when it's no longer needed

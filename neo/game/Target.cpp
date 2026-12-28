@@ -146,7 +146,7 @@ void idTarget_Damage::Event_Activate( idEntity *activator ) {
 	const char *damage;
 	idEntity *	ent;
 
-	damage = spawnArgs.GetString( "def_damage", "generic" );
+	damage = GetKeyString( "def_damage" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
 		if ( ent ) {
@@ -178,7 +178,7 @@ idTarget_SessionCommand::Event_Activate
 ================
 */
 void idTarget_SessionCommand::Event_Activate( idEntity *activator ) {
-	gameLocal.sessionCommand = spawnArgs.GetString( "command" );
+	gameLocal.sessionCommand = GetKeyString( "command" );
 }
 
 
@@ -194,6 +194,7 @@ Just a modified form of idTarget_SessionCommand
 FIELD_TABLE( idTarget_EndLevel )
 	FIELD(			"nextMap",		FIELD_STRING,	"",				"map that comes next" )
 	FIELD(			"endOfGame",	FIELD_BOOL,		"0",			"goes back to the main menu instead" )
+	FIELD(			"devmap",		FIELD_BOOL,		"0",			"starts the next map like the command devmap" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idTarget, idTarget_EndLevel )
@@ -208,7 +209,7 @@ idTarget_EndLevel::Event_Activate
 void idTarget_EndLevel::Event_Activate( idEntity *activator ) {
 	idStr nextMap;
 
-	if ( spawnArgs.GetBool( "endOfGame" ) ) {
+	if ( GetKeyBool( "endOfGame" ) ) {
 		gameLocal.sessionCommand = "disconnect";
 		return;
 	}
@@ -218,7 +219,7 @@ void idTarget_EndLevel::Event_Activate( idEntity *activator ) {
 		return;
 	}
 
-	if ( spawnArgs.GetInt( "devmap", "0" ) ) {
+	if ( GetKeyBool( "devmap" ) ) {
 		gameLocal.sessionCommand = "devmap ";	// only for special demos
 	} else {
 		gameLocal.sessionCommand = "map ";
@@ -298,7 +299,7 @@ idTarget_SetGlobalShaderTime::Event_Activate
 ================
 */
 void idTarget_SetGlobalShaderTime::Event_Activate( idEntity *activator ) {
-	int parm = spawnArgs.GetInt( "globalParm" );
+	int parm = GetKeyInt( "globalParm" );
 	float time = -MS2SEC( gameLocal.time );
 	if ( parm >= 0 && parm < MAX_GLOBAL_SHADER_PARMS ) {
 		gameLocal.globalShaderParms[parm] = time;
@@ -352,7 +353,7 @@ void idTarget_SetShaderParm::Event_Activate( idEntity *activator ) {
 					ent->SetShaderParm( parmnum, value );
 				}
 			}
-			if (spawnArgs.GetBool("toggle") && (value == 0 || value == 1)) {
+			if (GetKeyBool( "toggle" ) && (value == 0 || value == 1)) {
 				int val = value;
 				val ^= 1;
 				value = val;
@@ -426,28 +427,6 @@ idTarget_FadeEntity::idTarget_FadeEntity( void ) {
 
 /*
 ================
-idTarget_FadeEntity::Save
-================
-*/
-void idTarget_FadeEntity::Save( idSaveGame *savefile ) const {
-	savefile->WriteVec4( fadeFrom );
-	savefile->WriteInt( fadeStart );
-	savefile->WriteInt( fadeEnd );
-}
-
-/*
-================
-idTarget_FadeEntity::Restore
-================
-*/
-void idTarget_FadeEntity::Restore( idRestoreGame *savefile ) {
-	savefile->ReadVec4( fadeFrom );
-	savefile->ReadInt( fadeStart );
-	savefile->ReadInt( fadeEnd );
-}
-
-/*
-================
 idTarget_FadeEntity::Event_Activate
 ================
 */
@@ -473,7 +452,7 @@ void idTarget_FadeEntity::Event_Activate( idEntity *activator ) {
 	}
 
 	fadeStart = gameLocal.time;
-	fadeEnd = gameLocal.time + SEC2MS( spawnArgs.GetFloat( "fadetime" ) );
+	fadeEnd = gameLocal.time + SEC2MS( GetKeyFloat( "fadetime" ) );
 }
 
 /*
@@ -541,7 +520,7 @@ void idTarget_LightFadeIn::Event_Activate( idEntity *activator ) {
 		return;
 	}
 
-	time = spawnArgs.GetFloat( "fadetime" );
+	time = GetKeyFloat( "fadetime" );
 	ent = this;
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
@@ -588,7 +567,7 @@ void idTarget_LightFadeOut::Event_Activate( idEntity *activator ) {
 		return;
 	}
 
-	time = spawnArgs.GetFloat( "fadetime" );
+	time = GetKeyFloat( "fadetime" );
 	ent = this;
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
@@ -628,7 +607,7 @@ idTarget_Give::Spawn
 ================
 */
 void idTarget_Give::Spawn( void ) {
-	if ( spawnArgs.GetBool( "onSpawn" ) ) {
+	if ( GetKeyBool( "onSpawn" ) ) {
 		PostEventMS( &EV_Activate, 50 );
 	}
 }
@@ -656,8 +635,8 @@ void idTarget_Give::Event_Activate( idEntity *activator ) {
 		player->GiveItem( kv->GetKey().c_str() + 4, atoi( kv->GetValue() ) );
 		kv = spawnArgs.MatchPrefix( "inv_", kv );
 	}
-	if ( spawnArgs.GetInt( "health" ) > 0 ) {
-		player->GiveHealth( spawnArgs.GetInt( "health" ) );
+	if ( GetKeyInt( "health" ) > 0 ) {
+		player->GiveHealth( GetKeyInt( "health" ) );
 	}
 }
 
@@ -685,8 +664,8 @@ idTarget_SetModel::Spawn
 void idTarget_SetModel::Spawn( void ) {
 	const char *model;
 
-	model = spawnArgs.GetString( "newmodel" );
-	if ( declManager->FindType( DECL_MODELDEF, model, false ) == NULL ) {
+	model = GetKeyString( "newmodel" );
+	if ( declManager->FindType( idDeclModelDef::DeclType(), model, false ) == NULL ) {
 		// precache the render model
 		renderModelManager->FindModel( model );
 		// precache .cm files only
@@ -703,7 +682,7 @@ void idTarget_SetModel::Event_Activate( idEntity *activator ) {
 	for( int i = 0; i < targets.Num(); i++ ) {
 		idEntity *ent = targets[ i ].GetEntity();
 		if ( ent ) {
-			ent->SetModel( spawnArgs.GetString( "newmodel" ) );
+			ent->SetModel( GetKeyString( "newmodel" ) );
 		}
 	}
 }
@@ -785,39 +764,6 @@ END_CLASS
 
 /*
 ================
-idTarget_SetFov::Save
-================
-*/
-void idTarget_SetFov::Save( idSaveGame *savefile ) const {
-
-	savefile->WriteFloat( fovSetting.GetStartTime() );
-	savefile->WriteFloat( fovSetting.GetDuration() );
-	savefile->WriteFloat( fovSetting.GetStartValue() );
-	savefile->WriteFloat( fovSetting.GetEndValue() );
-}
-
-/*
-================
-idTarget_SetFov::Restore
-================
-*/
-void idTarget_SetFov::Restore( idRestoreGame *savefile ) {
-	float setting;
-
-	savefile->ReadFloat( setting );
-	fovSetting.SetStartTime( setting );
-	savefile->ReadFloat( setting );
-	fovSetting.SetDuration( setting );
-	savefile->ReadFloat( setting );
-	fovSetting.SetStartValue( setting );
-	savefile->ReadFloat( setting );
-	fovSetting.SetEndValue( setting );
-
-	fovSetting.GetCurrentValue( gameLocal.time );
-}
-
-/*
-================
 idTarget_SetFov::Event_Activate
 ================
 */
@@ -826,7 +772,7 @@ void idTarget_SetFov::Event_Activate( idEntity *activator ) {
 	cinematic = true;
 
 	idPlayer *player = gameLocal.GetLocalPlayer();
-	fovSetting.Init( gameLocal.time, SEC2MS( spawnArgs.GetFloat( "time" ) ), player ? player->DefaultFov() : g_fov.GetFloat(), spawnArgs.GetFloat( "fov" ) );
+	fovSetting.Init( gameLocal.time, SEC2MS( GetKeyFloat( "time" ) ), player ? player->DefaultFov() : g_fov.GetFloat(), GetKeyFloat( "fov" ) );
 	BecomeActive( TH_THINK );
 }
 
@@ -875,7 +821,7 @@ void idTarget_LockDoor::Event_Activate( idEntity *activator ) {
 	idEntity *ent;
 	int lock;
 
-	lock = spawnArgs.GetInt( "locked", "1" );
+	lock = GetKeyInt( "locked" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
 		if ( ent && ent->IsType( idDoor::Type ) ) {
@@ -913,7 +859,7 @@ void idTarget_CallObjectFunction::Event_Activate( idEntity *activator ) {
 	int			i;
 	idEntity *	ent;
 
-	const char *functionName = spawnArgs.GetString( "call" );
+	const char *functionName = GetKeyString( "call" );
 	for( i = 0; i < targets.Num(); i++ ) {
 		ent = targets[ i ].GetEntity();
 		if ( ent && !gameLocal.scriptSystem.StartEntityFunction( ent, functionName ) ) {
@@ -951,13 +897,13 @@ idTarget_FadeSoundClass::Event_Activate
 ================
 */
 void idTarget_FadeSoundClass::Event_Activate( idEntity *activator ) {
-	float fadeTime = spawnArgs.GetFloat( "fadeTime" );
-	float fadeDB = spawnArgs.GetFloat( "fadeDB" );
-	float fadeDuration = spawnArgs.GetFloat( "fadeDuration" );
-	int fadeClass = spawnArgs.GetInt( "fadeClass" );
+	float fadeTime = GetKeyFloat( "fadeTime" );
+	float fadeDB = GetKeyFloat( "fadeDB" );
+	float fadeDuration = GetKeyFloat( "fadeDuration" );
+	int fadeClass = GetKeyInt( "fadeClass" );
 	// start any sound fading now
 	if ( fadeTime ) {
-		gameSoundWorld->FadeSoundClasses( fadeClass, spawnArgs.GetBool( "fadeIn" ) ? fadeDB : 0.0f - fadeDB, fadeTime );
+		gameSoundWorld->FadeSoundClasses( fadeClass, GetKeyBool( "fadeIn" ) ? fadeDB : 0.0f - fadeDB, fadeTime );
 		if ( fadeDuration ) {
 			PostEventSec( &EV_RestoreVolume, fadeDuration );
 		}
@@ -970,8 +916,8 @@ idTarget_FadeSoundClass::Event_RestoreVolume
 ================
 */
 void idTarget_FadeSoundClass::Event_RestoreVolume() {
-	float fadeTime = spawnArgs.GetFloat( "fadeTime" );
-	float fadeDB = spawnArgs.GetFloat( "fadeDB" );
+	float fadeTime = GetKeyFloat( "fadeTime" );
+	float fadeDB = GetKeyFloat( "fadeDB" );
 	// restore volume
 	gameSoundWorld->FadeSoundClasses( 0, fadeDB, fadeTime );
 }

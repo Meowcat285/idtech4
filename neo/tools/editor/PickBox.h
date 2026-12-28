@@ -26,8 +26,8 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-#ifndef __CLASSBOX_H__
-#define __CLASSBOX_H__
+#ifndef __PICKBOX_H__
+#define __PICKBOX_H__
 
 #include <QtCore/QPointer>
 #include <QtWidgets/QComboBox>
@@ -39,31 +39,73 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Shows the class of an entityDef, and opens a list of all classes that it can have
-	when it's clicked. Classes from scripts come first.
+	Shows one name, and opens a list with a search and more about each name when it's
+	clicked. For names that a plain list doesn't explain, or that are too many for it.
 
 ===============================================================================
 */
 
-class idClassBox : public QComboBox {
+class idPickBox : public QComboBox {
 public:
-							idClassBox();
+							idPickBox();
 
-	void					SetClass( const QString &name );
+							// can be a name that isn't in the list
+	void					SetName( const QString &name );
+	QString					Name() const { return currentText(); }
 	virtual void			showPopup() override;
 	virtual void			hidePopup() override;
 
 	std::function<void( const QString &name )>	onPick;
 
 	// for the self test
-	bool					IsKnown() const { return known; }
 	QPointer<idListPopup>	popup;
 
 protected:
+							// makes the list each time it's opened
+	virtual idListPopup *	CreateList() = 0;
 	virtual void			wheelEvent( QWheelEvent *event ) override;
+};
+
+/*
+===============================================================================
+
+	Shows the class of an entityDef, and lists all classes that it can have. Classes
+	from scripts come first.
+
+===============================================================================
+*/
+
+class idClassBox : public idPickBox {
+public:
+							idClassBox();
+
+	void					SetClass( const QString &name );
+
+	// for the self test
+	bool					IsKnown() const { return known; }
+
+protected:
+	virtual idListPopup *	CreateList() override;
 
 private:
 	bool					known;
 };
 
-#endif /* !__CLASSBOX_H__ */
+/*
+===============================================================================
+
+	Shows the type of a new decl, and lists all types that new decls can have, with
+	what they are for. Types from scripts come first.
+
+===============================================================================
+*/
+
+class idDeclTypeBox : public idPickBox {
+public:
+							idDeclTypeBox();
+
+protected:
+	virtual idListPopup *	CreateList() override;
+};
+
+#endif /* !__PICKBOX_H__ */

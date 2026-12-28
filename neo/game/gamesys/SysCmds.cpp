@@ -29,10 +29,12 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/LangDict.h"
 #include "framework/async/NetworkSystem.h"
+#include "framework/DeclEntityDef.h"
+#include "framework/DeclSkin.h"
 #include "framework/FileSystem.h"
 
-#include "gamesys/TypeInfo.h"
 #include "gamesys/SysCvar.h"
+#include "DeclDamage.h"
 #include "Light.h"
 #include "ai/AI.h"
 #include "anim/Anim_Testmodel.h"
@@ -470,7 +472,7 @@ void Cmd_PlayerModel_f( const idCmdArgs &args ) {
 	player->SpawnToPoint( pos, ang );
 }
 
-static idCommand command_playerModel( "playerModel", Cmd_PlayerModel_f, CMD_FL_CHEAT, "sets the given model on the player", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
+static idCommand command_playerModel( "playerModel", Cmd_PlayerModel_f, CMD_FL_CHEAT, "sets the given model on the player", idCmdSystem::ArgCompletion_Decl<idDeclModelDef> );
 
 /*
 ==================
@@ -651,7 +653,7 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 	}
 	if ( args.Argc() == 3 || !gameEdit->GetEntityFields( args.Argv( 1 ), fields ) ) {
 		const declType_t declType = declManager->GetDeclTypeFromName( args.Argv( 1 ) );
-		if ( declType == DECL_MAX_TYPES || declType == DECL_ENTITYDEF ) {
+		if ( declType == DECL_MAX_TYPES || declType == idDeclEntityDef::DeclType() ) {
 			gameLocal.Printf( "there is no entityDef or decl type '%s'\n", args.Argv( 1 ) );
 			return;
 		}
@@ -692,7 +694,7 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%d fields\n", fields.Num() );
 }
 
-static idCommand command_listFields( "listFields", Cmd_ListFields_f, 0, "lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+static idCommand command_listFields( "listFields", Cmd_ListFields_f, 0, "lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<idDeclEntityDef> );
 
 /*
 ===================
@@ -737,7 +739,7 @@ void Cmd_Spawn_f( const idCmdArgs &args ) {
 	gameLocal.SpawnEntityDef( dict );
 }
 
-static idCommand command_spawn( "spawn", Cmd_Spawn_f, CMD_FL_CHEAT, "spawns a game entity", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+static idCommand command_spawn( "spawn", Cmd_Spawn_f, CMD_FL_CHEAT, "spawns a game entity", idCmdSystem::ArgCompletion_Decl<idDeclEntityDef> );
 
 /*
 ==================
@@ -1022,7 +1024,7 @@ void Cmd_TestFx_f( const idCmdArgs &args ) {
 	gameLocal.testFx = ( idEntityFx * )gameLocal.SpawnEntityType( idEntityFx::Type, &dict );
 }
 
-static idCommand command_testFx( "testFx", Cmd_TestFx_f, CMD_FL_CHEAT, "tests an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
+static idCommand command_testFx( "testFx", Cmd_TestFx_f, CMD_FL_CHEAT, "tests an FX system", idCmdSystem::ArgCompletion_Decl<idDeclFX> );
 
 #define MAX_DEBUGLINES	128
 
@@ -1408,7 +1410,7 @@ static void Cmd_TestDamage_f( const idCmdArgs &args ) {
 	player->health = player->maxHealth;
 }
 
-static idCommand command_testDamage( "testDamage", Cmd_TestDamage_f, CMD_FL_CHEAT, "hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );
+static idCommand command_testDamage( "testDamage", Cmd_TestDamage_f, CMD_FL_CHEAT, "hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<idDeclDamage> );
 
 /*
 ==================
@@ -1435,7 +1437,7 @@ static void Cmd_TestBoneFx_f( const idCmdArgs &args ) {
 	player->StartFxOnBone( fx, bone );
 }
 
-static idCommand command_testBoneFx( "testBoneFx", Cmd_TestBoneFx_f, CMD_FL_CHEAT, "tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
+static idCommand command_testBoneFx( "testBoneFx", Cmd_TestBoneFx_f, CMD_FL_CHEAT, "tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<idDeclFX> );
 
 /*
 ==================
@@ -1825,6 +1827,78 @@ static void Cmd_TestSave_f( const idCmdArgs &args ) {
 }
 
 static idCommand command_testSave( "testSave", Cmd_TestSave_f, CMD_FL_CHEAT, "writes out a test savegame" );
+static idList<savePlace_t>	testSavePlaces[ 2 ];
+
+/*
+==================
+Cmd_TestSaveLoad_f
+
+Saves, loads and saves again. Both files have to be the same
+==================
+*/
+static void Cmd_TestSaveLoad_f( const idCmdArgs &args ) {
+	// the engine loads savegames, so every step has to be a command
+	cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "testSaveLoadStep 0; saveGame test_save_1; testSaveLoadStep 1; loadGame test_save_1; saveGame test_save_2; testSaveLoadStep 2\n" );
+}
+
+static idCommand command_testSaveLoad( "testSaveLoad", Cmd_TestSaveLoad_f, CMD_FL_CHEAT, "saves, loads and saves again, and lists what is different after loading" );
+
+/*
+==================
+Cmd_TestSaveLoadStep_f
+==================
+*/
+static void Cmd_TestSaveLoadStep_f( const idCmdArgs &args ) {
+	const int	step = atoi( args.Argv( 1 ) );
+	byte *		files[ 2 ];
+	int			lengths[ 2 ];
+	int			i, j, num;
+
+	if ( step < 2 ) {
+		testSavePlaces[ step ].Clear();
+		idSaveGame::RecordPlaces( &testSavePlaces[ step ] );
+		return;
+	}
+	idSaveGame::RecordPlaces( NULL );
+
+	for( i = 0; i < 2; i++ ) {
+		lengths[ i ] = fileSystem->ReadFile( va( "savegames/test_save_%d.save", i + 1 ), reinterpret_cast<void **>( &files[ i ] ) );
+	}
+	if ( lengths[ 0 ] <= 0 || lengths[ 1 ] <= 0 || !testSavePlaces[ 0 ].Num() || !testSavePlaces[ 1 ].Num() ) {
+		gameLocal.Warning( "testSaveLoad: the game couldn't be saved twice" );
+	} else {
+		const idList<savePlace_t> &a = testSavePlaces[ 0 ];
+		const idList<savePlace_t> &b = testSavePlaces[ 1 ];
+
+		num = 0;
+		for( i = 0; i < a.Num() && i < b.Num(); i++ ) {
+			if ( a[ i ].name != b[ i ].name ) {
+				gameLocal.Printf( "'%s' is where '%s' was\n", b[ i ].name.c_str(), a[ i ].name.c_str() );
+				num++;
+				break;
+			}
+			const int lengthA = ( i + 1 < a.Num() ? a[ i + 1 ].offset : lengths[ 0 ] ) - a[ i ].offset;
+			const int lengthB = ( i + 1 < b.Num() ? b[ i + 1 ].offset : lengths[ 1 ] ) - b[ i ].offset;
+			const byte *dataA = files[ 0 ] + a[ i ].offset;
+			const byte *dataB = files[ 1 ] + b[ i ].offset;
+			for( j = 0; j < lengthA && j < lengthB && dataA[ j ] == dataB[ j ]; j++ ) {
+			}
+			if ( j < lengthA || j < lengthB ) {
+				gameLocal.Printf( "%s: byte %d of %d\n", a[ i ].name.c_str(), j, lengthA );
+				num++;
+			}
+		}
+		gameLocal.Printf( "testSaveLoad: %d of %d parts are different after loading\n", num, a.Num() );
+	}
+	for( i = 0; i < 2; i++ ) {
+		if ( lengths[ i ] > 0 ) {
+			fileSystem->FreeFile( files[ i ] );
+		}
+		testSavePlaces[ i ].Clear();
+	}
+}
+
+static idCommand command_testSaveLoadStep( "testSaveLoadStep", Cmd_TestSaveLoadStep_f, CMD_FL_CHEAT, "used by testSaveLoad" );
 
 /*
 ==================

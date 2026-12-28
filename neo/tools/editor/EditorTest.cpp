@@ -57,7 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/AssetDialogs.h"
 #include "tools/editor/BlockTree.h"
-#include "tools/editor/ClassBox.h"
+#include "tools/editor/PickBox.h"
 #include "tools/editor/CommandSearch.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
@@ -78,6 +78,7 @@ static const char *weaponScript =
 	"\t[field]\n"
 	"\tfloat\ttime = 1;\n"
 	"}\n"
+	"[decl \"a weapon for the test\"]\n"
 	"class WeaponDef : idDecl {\n"
 	"\t[field \"health that a hit takes\" min 0]\n"
 	"\tint\t\tdamage = 10;\n"
@@ -139,7 +140,7 @@ CreateTestProject
 QString CreateTestProject( const QString &engine, const QString &folder ) {
 	const QDir source( engine + "/samples/relay" );
 
-	QDirIterator it( source.path(), { "*.idproject", "*.decl", "*.gui", "*.level", "*.prefab", "*.gltf", "*.proc", "*.cm", "*.as", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
+	QDirIterator it( source.path(), { "*.idproject", "*.decl", "*.gui", "*.level", "*.prefab", "*.gltf", "*.cm", "*.as", "*.wav", "*.ogg", "*.tga" }, QDir::Files, QDirIterator::Subdirectories );
 	while ( it.hasNext() ) {
 		const QString target = folder + '/' + source.relativeFilePath( it.next() );
 		QDir().mkpath( QFileInfo( target ).path() );
@@ -183,6 +184,10 @@ static void TestScripts( idEditorWindow &window, const QString &content ) {
 	Check( "a corrected script adds its decl type", pistol && pistol->line == 3 && pistol->file == "decls/weapons/pistol.decl" );
 	Check( "the type can be chosen", window.browser->typeBox->findData( "WeaponDef" ) >= 0 );
 
+	window.console->Clear();
+	WriteFile( script, QByteArray( weaponScript ).replace( ": idDecl", "" ) );
+	window.Refresh();
+	Check( "only decl types can have a description", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0 );
 	window.console->Clear();
 	WriteFile( script, "class WeaponDef : idDecl {\n" );
 	window.Refresh();
@@ -577,13 +582,31 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		if ( !dialog ) {
 			return;
 		}
-		QComboBox *types = dialog->findChild<QComboBox *>();
+		// its boxes have no Q_OBJECT, so they can only be found as what they inherit from
+		idPickBox *types = static_cast<idPickBox *>( dialog->findChild<QComboBox *>() );
 		QPushButton *create = dialog->findChild<QDialogButtonBox *>()->button( QDialogButtonBox::Ok );
 		const QList<QLineEdit *> edits = dialog->findChildren<QLineEdit *>();
+		Check( "the open folder is shown before anything is chosen", edits[ 1 ]->text().isEmpty() && edits[ 1 ]->placeholderText() == "maps/name.decl" && edits[ 1 ]->isEnabled() );
 		edits[ 0 ]->setText( "bow" );
-		askedType = types->currentIndex() < 0 && !create->isEnabled();
-		types->setCurrentText( "WeaponDef" );
-		askedType &= create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
+		askedType = types->Name().isEmpty() && !create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
+		types->showPopup();
+		idListPopup *popup = types->popup;
+		const auto row = [popup]( const QString &type ) {
+			const QList<QTreeWidgetItem *> found = popup->list->findItems( type, Qt::MatchExactly | Qt::MatchCaseSensitive );
+			return found.size() == 1 ? found.first() : new QTreeWidgetItem;
+		};
+		Check( "the types of the engine and of scripts are listed", row( "WeaponDef" )->text( 2 ) == "Script" && row( "material" )->text( 2 ) == "C++" && row( "damage" )->text( 2 ) == "C++"
+				&& popup->list->topLevelItem( 0 )->text( 2 ) == "Script" );
+		Check( "a type from a script has its description", row( "WeaponDef" )->text( 1 ) == "a weapon for the test" );
+		for ( int i = 0; i < popup->list->topLevelItemCount(); i++ ) {
+			const QTreeWidgetItem *type = popup->list->topLevelItem( i );
+			Check( qPrintable( QString( "%1 has a description" ).arg( type->text( 0 ) ) ), type->text( 2 ) == "Script" || !type->text( 1 ).isEmpty() );
+		}
+		Wait( 100 );
+		popup->grab().save( pictures.filePath( "decl_types.png" ) );
+		popup->search->setText( "for the test" );
+		popup->PickCurrent();
+		askedType &= types->Name() == "WeaponDef" && create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
 		Wait( 100 );
 		dialog->grab().save( pictures.filePath( "new_decl.png" ) );
 		dialog->close();
@@ -941,7 +964,7 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 	newName = "maps/station";
 	window.RenameAsset( find( "Level", "relay.level" ) );
-	Check( "rename a level with its prefabs and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.prefab" ) && ReadFile( content + "/maps/station.level" ).count( "maps/station/" ) == 4 && QFile::exists( content + "/maps/station.proc" ) && !QFile::exists( content + "/maps/relay.cm" ) );
+	Check( "rename a level with its prefabs and compiled files", QFile::exists( content + "/maps/station.level" ) && QFile::exists( content + "/maps/station/hall.prefab" ) && ReadFile( content + "/maps/station.level" ).count( "maps/station/" ) == 4 && QFile::exists( content + "/maps/station.cm" ) && !QFile::exists( content + "/maps/relay.cm" ) );
 	newName = "prefabs/lamps/ceiling";
 	window.RenameAsset( find( "Prefab", "hall_lamp.prefab" ) );
 	Check( "rename a prefab where it is placed", places == 4 && QFile::exists( content + "/prefabs/lamps/ceiling.prefab" ) && ReadFile( content + "/maps/station/hall.prefab" ).replace( "\r\n", "\n" ).count( "source\tprefabs/lamps/ceiling\n" ) == 4 );

@@ -121,10 +121,6 @@ const idEventDef EV_DistanceToPoint( "distanceToPoint", "v", 'f' );
 const idEventDef EV_StartFx( "startFx", "s" );
 const idEventDef EV_SetNeverDormant( "setNeverDormant", "d" );
 
-SCRIPT_VARS( idEntity )
-	SCRIPT_VAR( health )
-END_SCRIPT_VARS( idEntity )
-
 SCRIPT_MIXIN( idEntity )
 
 FIELD_TABLE( idEntity )
@@ -138,7 +134,6 @@ FIELD_TABLE( idEntity )
 	FIELD(			"mins",						FIELD_VECTOR,	"",				"smallest corner of the box that things collide with, together with maxs" )
 	FIELD(			"maxs",						FIELD_VECTOR,	"",				"largest corner of the box that things collide with, together with mins" )
 	FIELD(			"size",						FIELD_VECTOR,	"",				"size of the box that things collide with, used if there are no mins and maxs" )
-	FIELD(			"health",					FIELD_INT,		"0",			"damage that it takes until it is killed or activated, 0 if it can't be damaged" )
 	FIELD_OPTIONS(	"target*",					FIELD_ENTITY,	"",				"entity that it activates, or that it works on", "idEntity" )
 	FIELD_OPTIONS(	"bind",						FIELD_ENTITY,	"",				"entity that it moves with", "idEntity" )
 	FIELD(			"bindToJoint",				FIELD_STRING,	"",				"joint of the other entity that it is attached to" )
@@ -146,7 +141,6 @@ FIELD_TABLE( idEntity )
 	FIELD(			"bindOrientated",			FIELD_BOOL,		"1",			"also turns with the entity that it moves with" )
 	FIELD(			"hide",						FIELD_BOOL,		"0",			"starts hidden" )
 	FIELD(			"neverDormant",				FIELD_BOOL,		"0",			"keeps running when no player is near" )
-	FIELD(			"cinematic",				FIELD_BOOL,		"0",			"keeps running while a camera sequence plays" )
 	FIELD(			"solidForTeam",				FIELD_BOOL,		"0",			"stays solid for the entities that move with it" )
 	FIELD_OPTIONS(	"cameraTarget",				FIELD_ENTITY,	"",				"camera that cameras and mirrors in its material show", "idEntity" )
 	FIELD(			"_color",					FIELD_COLOR,	"1 1 1",		"color for materials that use it" )
@@ -272,7 +266,7 @@ idGameEdit::ParseSpawnArgsToRenderEntity
 
 parse the static model parameters
 this is the canonical renderEntity parm parsing,
-which should be used by dmap and the editor
+which should be used by the editor
 ================
 */
 void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_t *renderEntity ) {
@@ -288,7 +282,7 @@ void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_
 
 	modelDef = NULL;
 	if ( temp[0] != '\0' ) {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, temp, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), temp, false ) );
 		if ( modelDef ) {
 			renderEntity->hModel = modelDef->ModelHandle();
 		}
@@ -367,7 +361,7 @@ idGameEdit::ParseSpawnArgsToRefSound
 
 parse the sound parameters
 this is the canonical refSound parm parsing,
-which should be used by dmap and the editor
+which should be used by the editor
 ================
 */
 void idGameEdit::ParseSpawnArgsToRefSound( const idDict *args, refSound_t *refSound ) {
@@ -444,6 +438,46 @@ void idEntity::UpdateChangeableSpawnArgs( const idDict *source ) {
 
 /*
 ================
+idEntity::entityFlags_s::Save
+================
+*/
+void idEntity::entityFlags_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteBool( notarget );
+	savefile->WriteBool( noknockback );
+	savefile->WriteBool( takedamage );
+	savefile->WriteBool( hidden );
+	savefile->WriteBool( bindOrientated );
+	savefile->WriteBool( solidForTeam );
+	savefile->WriteBool( forcePhysicsUpdate );
+	savefile->WriteBool( selected );
+	savefile->WriteBool( neverDormant );
+	savefile->WriteBool( isDormant );
+	savefile->WriteBool( hasAwakened );
+	savefile->WriteBool( networkSync );
+}
+
+/*
+================
+idEntity::entityFlags_s::Restore
+================
+*/
+void idEntity::entityFlags_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadBool( notarget );
+	savefile->ReadBool( noknockback );
+	savefile->ReadBool( takedamage );
+	savefile->ReadBool( hidden );
+	savefile->ReadBool( bindOrientated );
+	savefile->ReadBool( solidForTeam );
+	savefile->ReadBool( forcePhysicsUpdate );
+	savefile->ReadBool( selected );
+	savefile->ReadBool( neverDormant );
+	savefile->ReadBool( isDormant );
+	savefile->ReadBool( hasAwakened );
+	savefile->ReadBool( networkSync );
+}
+
+/*
+================
 idEntity::idEntity
 ================
 */
@@ -506,6 +540,85 @@ void idEntity::FixupLocalizedStrings() {
 
 /*
 ================
+idEntity::SetKeyMembers
+================
+*/
+void idEntity::SetKeyMembers( void ) {
+	for( const idTypeInfo *type = GetType(); type; type = type->super ) {
+		if ( !type->description ) {
+			continue;
+		}
+		for( const typeMember_t *member = type->description->members; member->name; member++ ) {
+			if ( member->key ) {
+				Type_SetMember( static_cast<idClass *>( this ), *member, spawnArgs.GetString( member->key->name, member->key->defaultValue ) );
+			}
+		}
+	}
+}
+
+/*
+================
+idEntity::GetKeyDefault
+================
+*/
+const char *idEntity::GetKeyDefault( const char *key ) const {
+	for( const idTypeInfo *type = GetType(); type; type = type->super ) {
+		const fieldDef_t *def = Type_FindKey( type->classname, key );
+		if ( def ) {
+			return def->defaultValue;
+		}
+	}
+	gameLocal.Warning( "class '%s' reads the key '%s', but doesn't describe it", GetClassname(), key );
+	return "";
+}
+
+/*
+================
+idEntity::GetKeyBool
+================
+*/
+bool idEntity::GetKeyBool( const char *key ) const {
+	return spawnArgs.GetBool( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyInt
+================
+*/
+int idEntity::GetKeyInt( const char *key ) const {
+	return spawnArgs.GetInt( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyFloat
+================
+*/
+float idEntity::GetKeyFloat( const char *key ) const {
+	return spawnArgs.GetFloat( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyVector
+================
+*/
+idVec3 idEntity::GetKeyVector( const char *key ) const {
+	return spawnArgs.GetVector( key, GetKeyDefault( key ) );
+}
+
+/*
+================
+idEntity::GetKeyString
+================
+*/
+const char *idEntity::GetKeyString( const char *key ) const {
+	return spawnArgs.GetString( key, GetKeyDefault( key ) );
+}
+
+/*
+================
 idEntity::Spawn
 ================
 */
@@ -526,6 +639,7 @@ void idEntity::Spawn( void ) {
 	}
 
 	FixupLocalizedStrings();
+	SetKeyMembers();
 
 	// parse static models the same way the editor display does
 	gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &renderEntity );
@@ -538,7 +652,7 @@ void idEntity::Spawn( void ) {
 	origin = renderEntity.origin;
 	axis = renderEntity.axis;
 
-	// do the audio parsing the same way dmap and the editor do
+	// do the audio parsing the same way the editor does
 	gameEdit->ParseSpawnArgsToRefSound( &spawnArgs, &refSound );
 
 	// only play SCHANNEL_PRIVATE when sndworld->PlaceListener() is called with this listenerId
@@ -546,7 +660,7 @@ void idEntity::Spawn( void ) {
 	refSound.listenerId = entityNumber + 1;
 
 	cameraTarget = NULL;
-	temp = spawnArgs.GetString( "cameraTarget" );
+	temp = GetKeyString( "cameraTarget" );
 	if ( temp && temp[0] ) {
 		// update the camera taget
 		PostEventMS( &EV_UpdateCameraTarget, 0 );
@@ -556,14 +670,13 @@ void idEntity::Spawn( void ) {
 		UpdateGuiParms( renderEntity.gui[ i ], &spawnArgs );
 	}
 
-	fl.solidForTeam = spawnArgs.GetBool( "solidForTeam", "0" );
-	fl.neverDormant = spawnArgs.GetBool( "neverDormant", "0" );
-	fl.hidden = spawnArgs.GetBool( "hide", "0" );
+	fl.solidForTeam = GetKeyBool( "solidForTeam" );
+	fl.neverDormant = GetKeyBool( "neverDormant" );
+	fl.hidden = GetKeyBool( "hide" );
 	if ( fl.hidden ) {
 		// make sure we're hidden, since a spawn function might not set it up right
 		PostEventMS( &EV_Hide, 0 );
 	}
-	cinematic = spawnArgs.GetBool( "cinematic", "0" );
 
 	networkSync = spawnArgs.FindKey( "networkSync" );
 	if ( networkSync ) {
@@ -593,14 +706,13 @@ void idEntity::Spawn( void ) {
 		}
 	}
 
-	health = spawnArgs.GetInt( "health" );
 
 	InitDefaultPhysics( origin, axis );
 
 	SetOrigin( origin );
 	SetAxis( axis );
 
-	temp = spawnArgs.GetString( "model" );
+	temp = GetKeyString( "model" );
 	if ( temp && *temp ) {
 		SetModel( temp );
 	}
@@ -669,120 +781,14 @@ idEntity::~idEntity( void ) {
 
 /*
 ================
-idEntity::Save
-================
-*/
-void idEntity::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteInt( entityNumber );
-	savefile->WriteInt( entityDefNumber );
-
-	// spawnNode and activeNode are restored by gameLocal
-
-	savefile->WriteInt( snapshotSequence );
-	savefile->WriteInt( snapshotBits );
-
-	savefile->WriteDict( &spawnArgs );
-	savefile->WriteString( name );
-
-	savefile->WriteInt( thinkFlags );
-	savefile->WriteInt( dormantStart );
-	savefile->WriteBool( cinematic );
-
-	savefile->WriteObject( cameraTarget );
-
-	savefile->WriteInt( health );
-
-	savefile->WriteInt( targets.Num() );
-	for( i = 0; i < targets.Num(); i++ ) {
-		targets[ i ].Save( savefile );
-	}
-
-	entityFlags_s flags = fl;
-	LittleBitField( &flags, sizeof( flags ) );
-	savefile->Write( &flags, sizeof( flags ) );
-
-	savefile->WriteRenderEntity( renderEntity );
-	savefile->WriteInt( modelDefHandle );
-	savefile->WriteRefSound( refSound );
-
-	savefile->WriteObject( bindMaster );
-	savefile->WriteJoint( bindJoint );
-	savefile->WriteInt( bindBody );
-	savefile->WriteObject( teamMaster );
-	savefile->WriteObject( teamChain );
-
-	savefile->WriteStaticObject( defaultPhysicsObj );
-
-	savefile->WriteInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->WriteInt( PVSAreas[ i ] );
-	}
-
-	savefile->WriteInt( mpGUIState );
-	savefile->WriteInt( owningPlayer );
-}
-
-/*
-================
 idEntity::Restore
 ================
 */
 void idEntity::Restore( idRestoreGame *savefile ) {
-	int			i;
-	int			num;
-
-	savefile->ReadInt( entityNumber );
-	savefile->ReadInt( entityDefNumber );
-
-	// spawnNode and activeNode are restored by gameLocal
-
-	savefile->ReadInt( snapshotSequence );
-	savefile->ReadInt( snapshotBits );
-
-	savefile->ReadDict( &spawnArgs );
-	savefile->ReadString( name );
+	// adds it to the names that gameLocal finds
 	SetName( name );
 
-	savefile->ReadInt( thinkFlags );
-	savefile->ReadInt( dormantStart );
-	savefile->ReadBool( cinematic );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( cameraTarget ) );
-
-	savefile->ReadInt( health );
-
-	targets.Clear();
-	savefile->ReadInt( num );
-	targets.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		targets[ i ].Restore( savefile );
-	}
-
-	savefile->Read( &fl, sizeof( fl ) );
-	LittleBitField( &fl, sizeof( fl ) );
-
-	savefile->ReadRenderEntity( renderEntity );
-	savefile->ReadInt( modelDefHandle );
-	savefile->ReadRefSound( refSound );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( bindMaster ) );
-	savefile->ReadJoint( bindJoint );
-	savefile->ReadInt( bindBody );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( teamMaster ) );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( teamChain ) );
-
-	savefile->ReadStaticObject( defaultPhysicsObj );
 	RestorePhysics( &defaultPhysicsObj );
-
-	savefile->ReadInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->ReadInt( PVSAreas[ i ] );
-	}
-
-	savefile->ReadInt( mpGUIState );
-	savefile->ReadInt( owningPlayer );
 
 	// restore must retrieve modelDefHandle from the renderer
 	if ( modelDefHandle != -1 ) {
@@ -799,7 +805,7 @@ const char * idEntity::GetEntityDefName( void ) const {
 	if ( entityDefNumber < 0 ) {
 		return "*unknown*";
 	}
-	return declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false )->GetName();
+	return declManager->DeclByIndex( idDeclEntityDef::DeclType(), entityDefNumber, false )->GetName();
 }
 
 /*
@@ -1643,7 +1649,7 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
 
 		msg.Init( msgBuf, sizeof( msgBuf ) );
 		msg.BeginWriting();
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_SOUND, shader->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idSoundShader::DeclType(), shader->Index() ) );
 		msg.WriteByte( channel );
 		ServerSendEvent( EVENT_STARTSOUNDSHADER, &msg, false, -1 );
 	}
@@ -2477,7 +2483,7 @@ void idEntity::InitDefaultPhysics( const idVec3 &origin, const idMat3 &axis ) {
 		}
 	}
 
-	if ( !spawnArgs.GetBool( "noclipmodel", "0" ) ) {
+	if ( !GetKeyBool( "noclipmodel" ) ) {
 
 		// check if mins/maxs or size key/value pairs are set
 		if ( !clipModel ) {
@@ -2517,7 +2523,7 @@ void idEntity::InitDefaultPhysics( const idVec3 &origin, const idMat3 &axis ) {
 
 		// check if the visual model can be used as collision model
 		if ( !clipModel ) {
-			temp = spawnArgs.GetString( "model" );
+			temp = GetKeyString( "model" );
 			if ( ( temp != NULL ) && ( *temp != 0 ) ) {
 				if ( idClipModel::CheckModel( temp ) ) {
 					clipModel = new idClipModel( temp );
@@ -3701,7 +3707,7 @@ void idEntity::Event_SpawnBind( void ) {
 		} else {
 			parent = gameLocal.FindEntity( bind );
 		}
-		bindOrientated = spawnArgs.GetBool( "bindOrientated", "1" );
+		bindOrientated = GetKeyBool( "bindOrientated" );
 		if ( parent ) {
 			// bind to a joint of the skeletal model of the parent
 			if ( spawnArgs.GetString( "bindToJoint", "", &joint ) && *joint ) {
@@ -4221,14 +4227,14 @@ void idEntity::Event_RestorePosition( void ) {
 	idMat3		axis;
 	idEntity *	part;
 
-	spawnArgs.GetVector( "origin", "0 0 0", org );
+	org = GetKeyVector( "origin" );
 
 	// get the rotation matrix in either full form, or single angle form
 	if ( spawnArgs.GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", axis ) ) {
 		angles = axis.ToAngles();
 	} else {
 		angles[ 0 ] = 0;
-		angles[ 1 ] = spawnArgs.GetFloat( "angle" );
+		angles[ 1 ] = GetKeyFloat( "angle" );
 		angles[ 2 ] = 0;
 	}
 
@@ -4261,7 +4267,7 @@ void idEntity::Event_UpdateCameraTarget( void ) {
 	const idKeyValue *kv;
 	idVec3 dir;
 
-	target = spawnArgs.GetString( "cameraTarget" );
+	target = GetKeyString( "cameraTarget" );
 
 	cameraTarget = gameLocal.FindEntity( target );
 
@@ -4636,8 +4642,8 @@ bool idEntity::ClientReceiveEvent( int event, int time, const idBitMsg &msg ) {
 				common->DPrintf( "ent 0x%x: start sound shader too old (%d ms)\n", entityNumber, gameLocal.realClientTime - time );
 				return true;
 			}
-			index = gameLocal.ClientRemapDecl( DECL_SOUND, msg.ReadInt() );
-			if ( index >= 0 && index < declManager->GetNumDecls( DECL_SOUND ) ) {
+			index = gameLocal.ClientRemapDecl( idSoundShader::DeclType(), msg.ReadInt() );
+			if ( index >= 0 && index < declManager->GetNumDecls( idSoundShader::DeclType() ) ) {
 				shader = declManager->SoundByIndex( index, false );
 				channel = (s_channelType)msg.ReadByte();
 				StartSoundShader( shader, channel, 0, false, NULL );
@@ -4710,28 +4716,12 @@ idAnimatedEntity::~idAnimatedEntity() {
 
 /*
 ================
-idAnimatedEntity::Save
-
-archives object for save game file
-================
-*/
-void idAnimatedEntity::Save( idSaveGame *savefile ) const {
-	animator.Save( savefile );
-
-	// Wounds are very temporary, ignored at this time
-	//damageEffect_t			*damageEffects;
-}
-
-/*
-================
 idAnimatedEntity::Restore
 
 unarchives object from save game file
 ================
 */
 void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
-	animator.Restore( savefile );
-
 	// check if the entity has an MD5 model
 	if ( animator.ModelHandle() ) {
 		// set the callback to update the joints
@@ -4938,8 +4928,8 @@ void idAnimatedEntity::AddDamageEffect( const trace_t &collision, const idVec3 &
 		msg.WriteFloat( localOrigin[2] );
 		msg.WriteDir( localNormal, 24 );
 		msg.WriteDir( localDir, 24 );
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, def->Index() ) );
-		msg.WriteInt( gameLocal.ServerRemapDecl( -1, DECL_MATERIAL, collision.c.material->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idDeclDamage::DeclType(), def->Index() ) );
+		msg.WriteInt( gameLocal.ServerRemapDecl( -1, idMaterial::DeclType(), collision.c.material->Index() ) );
 		ServerSendEvent( EVENT_ADD_DAMAGE_EFFECT, &msg, false, -1 );
 	}
 }
@@ -5020,7 +5010,7 @@ void idAnimatedEntity::AddLocalDamageEffect( jointHandle_t jointNum, const idVec
 		de->jointNum = jointNum;
 		de->localOrigin = localOrigin;
 		de->localNormal = localNormal;
-		de->type = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, bleed ) );
+		de->type = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), bleed ) );
 		de->time = gameLocal.time;
 	}
 }
@@ -5083,10 +5073,10 @@ bool idAnimatedEntity::ClientReceiveEvent( int event, int time, const idBitMsg &
 			localOrigin[2] = msg.ReadFloat();
 			localNormal = msg.ReadDir( 24 );
 			localDir = msg.ReadDir( 24 );
-			damageDefIndex = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadInt() );
-			materialIndex = gameLocal.ClientRemapDecl( DECL_MATERIAL, msg.ReadInt() );
-			const idDeclDamage *damageDef = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, damageDefIndex ) );
-			const idMaterial *collisionMaterial = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, materialIndex ) );
+			damageDefIndex = gameLocal.ClientRemapDecl( idDeclDamage::DeclType(), msg.ReadInt() );
+			materialIndex = gameLocal.ClientRemapDecl( idMaterial::DeclType(), msg.ReadInt() );
+			const idDeclDamage *damageDef = static_cast<const idDeclDamage *>( declManager->DeclByIndex( idDeclDamage::DeclType(), damageDefIndex ) );
+			const idMaterial *collisionMaterial = static_cast<const idMaterial *>( declManager->DeclByIndex( idMaterial::DeclType(), materialIndex ) );
 			AddLocalDamageEffect( jointNum, localOrigin, localNormal, localDir, damageDef, collisionMaterial );
 			return true;
 		}

@@ -1,4 +1,4 @@
-// splits a map into areas. Put one into every doorway
+// for the maps of older engines, where it was in every doorway. mapcompiler leaves it out when it imports one
 material textures/editor/visportal {
 	qer_editorimage	textures/editor/visportal.tga
 	areaportal

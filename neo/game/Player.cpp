@@ -88,7 +88,6 @@ const idEventDef EV_Player_ExitTeleporter( "exitTeleporter" );
 
 FIELD_TABLE( idPlayer )
 	FIELD(			"health",			FIELD_INT,		"100",			"health at the start" )
-	FIELD(			"maxhealth",		FIELD_INT,		"100",			"most health that the player can have" )
 	FIELD(			"mass",				FIELD_FLOAT,	"100",			"mass in kilograms" )
 	FIELD_OPTIONS(	"hud",				FIELD_FILE,		"",				"display that is always on the screen", "gui" )
 	FIELD_OPTIONS(	"cursor",			FIELD_FILE,		"",				"crosshair", "gui" )
@@ -119,56 +118,26 @@ CLASS_DECLARATION( idActor, idPlayer )
 	EVENT( EV_Player_ExitTeleporter,		idPlayer::Event_ExitTeleporter )
 END_CLASS
 
-/*
-==============
-WriteInterpolate
-==============
-*/
-static void WriteInterpolate( idSaveGame *savefile, const idInterpolate<float> &interpolate ) {
-	savefile->WriteFloat( interpolate.GetStartTime() );
-	savefile->WriteFloat( interpolate.GetDuration() );
-	savefile->WriteFloat( interpolate.GetStartValue() );
-	savefile->WriteFloat( interpolate.GetEndValue() );
-}
-
-/*
-==============
-ReadInterpolate
-==============
-*/
-static void ReadInterpolate( idRestoreGame *savefile, idInterpolate<float> &interpolate ) {
-	float set;
-
-	savefile->ReadFloat( set );
-	interpolate.SetStartTime( set );
-	savefile->ReadFloat( set );
-	interpolate.SetDuration( set );
-	savefile->ReadFloat( set );
-	interpolate.SetStartValue( set );
-	savefile->ReadFloat( set );
-	interpolate.SetEndValue( set );
-}
-
 // variables that scripts can use
-SCRIPT_VARS( idPlayer )
-	SCRIPT_VAR( AI_FORWARD )
-	SCRIPT_VAR( AI_BACKWARD )
-	SCRIPT_VAR( AI_STRAFE_LEFT )
-	SCRIPT_VAR( AI_STRAFE_RIGHT )
-	SCRIPT_VAR( AI_ATTACK_HELD )
-	SCRIPT_VAR( AI_JUMP )
-	SCRIPT_VAR( AI_CROUCH )
-	SCRIPT_VAR( AI_ONGROUND )
-	SCRIPT_VAR( AI_ONLADDER )
-	SCRIPT_VAR( AI_DEAD )
-	SCRIPT_VAR( AI_RUN )
-	SCRIPT_VAR( AI_PAIN )
-	SCRIPT_VAR( AI_HARDLANDING )
-	SCRIPT_VAR( AI_SOFTLANDING )
-	SCRIPT_VAR( AI_TELEPORT )
-	SCRIPT_VAR( AI_TURN_LEFT )
-	SCRIPT_VAR( AI_TURN_RIGHT )
-END_SCRIPT_VARS( idPlayer )
+/*
+================
+navLocation_s::Save
+================
+*/
+void navLocation_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteInt( areaNum );
+	savefile->WriteVec3( pos );
+}
+
+/*
+================
+navLocation_s::Restore
+================
+*/
+void navLocation_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadInt( areaNum );
+	savefile->ReadVec3( pos );
+}
 
 /*
 ==============
@@ -367,7 +336,7 @@ void idPlayer::Init( void ) {
 	viewBobAngles.Zero();
 	viewBob.Zero();
 
-	value = spawnArgs.GetString( "model" );
+	value = GetKeyString( "model" );
 	if ( value && ( *value != 0 ) ) {
 		SetModel( value );
 	}
@@ -420,7 +389,7 @@ void idPlayer::Spawn( void ) {
 	// set our collision model
 	physicsObj.SetSelf( this );
 	SetClipModel();
-	physicsObj.SetMass( spawnArgs.GetFloat( "mass", "100" ) );
+	physicsObj.SetMass( GetKeyFloat( "mass" ) );
 	physicsObj.SetContents( CONTENTS_BODY );
 	physicsObj.SetClipMask( MASK_PLAYERSOLID );
 	SetPhysics( &physicsObj );
@@ -503,93 +472,6 @@ idPlayer::Save
 ==============
 */
 void idPlayer::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteUsercmd( usercmd );
-	playerView.Save( savefile );
-
-	savefile->WriteBool( noclip );
-	savefile->WriteBool( godmode );
-
-	// don't save spawnAnglesSet, since we'll have to reset them after loading the savegame
-	savefile->WriteAngles( spawnAngles );
-	savefile->WriteAngles( viewAngles );
-	savefile->WriteAngles( cmdAngles );
-
-	idScriptVarTable::Save( scriptVars, this, savefile );
-
-	savefile->WriteInt( buttonMask );
-	savefile->WriteInt( oldButtons );
-	savefile->WriteInt( oldFlags );
-
-	savefile->WriteUserInterface( hud, false );
-	savefile->WriteUserInterface( cursor, false );
-
-	savefile->WriteInt( maxHealth );
-	savefile->WriteDict( &inventory );
-	savefile->WriteInt( lastDmgTime );
-	savefile->WriteBool( respawning );
-	savefile->WriteBool( forceRespawn );
-	savefile->WriteInt( minRespawnTime );
-	savefile->WriteInt( maxRespawnTime );
-
-	teleportEntity.Save( savefile );
-	savefile->WriteInt( teleportKiller );
-
-	savefile->WriteVec3( firstPersonViewOrigin );
-	savefile->WriteMat3( firstPersonViewAxis );
-
-	// don't bother saving dragEntity, since it's a dev tool
-
-	savefile->WriteJoint( hipJoint );
-	savefile->WriteJoint( chestJoint );
-	savefile->WriteJoint( headJoint );
-
-	savefile->WriteStaticObject( physicsObj );
-
-	savefile->WriteInt( navLocation.Num() );
-	for( i = 0; i < navLocation.Num(); i++ ) {
-		savefile->WriteInt( navLocation[ i ].areaNum );
-		savefile->WriteVec3( navLocation[ i ].pos );
-	}
-
-	savefile->WriteInt( bobFoot );
-	savefile->WriteFloat( bobFrac );
-	savefile->WriteFloat( bobfracsin );
-	savefile->WriteInt( bobCycle );
-	savefile->WriteFloat( xyspeed );
-	savefile->WriteInt( stepUpTime );
-	savefile->WriteFloat( stepUpDelta );
-	savefile->WriteFloat( idealLegsYaw );
-	savefile->WriteFloat( legsYaw );
-	savefile->WriteBool( legsForward );
-	savefile->WriteFloat( oldViewYaw );
-	savefile->WriteAngles( viewBobAngles );
-	savefile->WriteVec3( viewBob );
-	savefile->WriteInt( landChange );
-	savefile->WriteInt( landTime );
-
-	savefile->WriteSkin( skin );
-
-	WriteInterpolate( savefile, zoomFov );
-	savefile->WriteFloat( fovOverride );
-	WriteInterpolate( savefile, centerView );
-
-	savefile->WriteObject( privateCameraView );
-
-	savefile->WriteObject( focusGUIent );
-	// can't save focusUI
-	savefile->WriteInt( focusTime );
-	savefile->WriteObject( focusVehicle );
-
-	savefile->WriteInt( lastDamageDef );
-	savefile->WriteVec3( lastDamageDir );
-	savefile->WriteInt( lastDamageLocation );
-	savefile->WriteInt( smoothedFrame );
-	savefile->WriteBool( smoothedOriginUpdated );
-	savefile->WriteVec3( smoothedOrigin );
-	savefile->WriteAngles( smoothedAngles );
-
 	savefile->WriteFloat( pm_deadviewheight.GetFloat() );
 	savefile->WriteFloat( pm_crouchviewheight.GetFloat() );
 	savefile->WriteFloat( pm_normalviewheight.GetFloat() );
@@ -601,104 +483,16 @@ idPlayer::Restore
 ==============
 */
 void idPlayer::Restore( idRestoreGame *savefile ) {
-	int		i, num;
-	float	set;
-
-	savefile->ReadUsercmd( usercmd );
-	playerView.Restore( savefile );
-
-	savefile->ReadBool( noclip );
-	savefile->ReadBool( godmode );
-
-	savefile->ReadAngles( spawnAngles );
-	savefile->ReadAngles( viewAngles );
-	savefile->ReadAngles( cmdAngles );
+	float set;
 
 	memset( usercmd.angles, 0, sizeof( usercmd.angles ) );
 	SetViewAngles( viewAngles );
 	spawnAnglesSet = true;
 
-	idScriptVarTable::Restore( scriptVars, this, savefile );
-
-	savefile->ReadInt( buttonMask );
-	savefile->ReadInt( oldButtons );
-	savefile->ReadInt( oldFlags );
-
 	usercmd.flags = 0;
 	oldFlags = 0;
 
-	savefile->ReadUserInterface( hud );
-	savefile->ReadUserInterface( cursor );
-
-	savefile->ReadInt( maxHealth );
-	savefile->ReadDict( &inventory );
-	savefile->ReadInt( lastDmgTime );
-	savefile->ReadBool( respawning );
-	savefile->ReadBool( forceRespawn );
-	savefile->ReadInt( minRespawnTime );
-	savefile->ReadInt( maxRespawnTime );
-
-	teleportEntity.Restore( savefile );
-	savefile->ReadInt( teleportKiller );
-
-	savefile->ReadVec3( firstPersonViewOrigin );
-	savefile->ReadMat3( firstPersonViewAxis );
-
-	// don't bother saving dragEntity, since it's a dev tool
-	dragEntity.Clear();
-
-	savefile->ReadJoint( hipJoint );
-	savefile->ReadJoint( chestJoint );
-	savefile->ReadJoint( headJoint );
-
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
-
-	savefile->ReadInt( num );
-	navLocation.SetGranularity( 1 );
-	navLocation.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		savefile->ReadInt( navLocation[ i ].areaNum );
-		savefile->ReadVec3( navLocation[ i ].pos );
-	}
-
-	savefile->ReadInt( bobFoot );
-	savefile->ReadFloat( bobFrac );
-	savefile->ReadFloat( bobfracsin );
-	savefile->ReadInt( bobCycle );
-	savefile->ReadFloat( xyspeed );
-	savefile->ReadInt( stepUpTime );
-	savefile->ReadFloat( stepUpDelta );
-	savefile->ReadFloat( idealLegsYaw );
-	savefile->ReadFloat( legsYaw );
-	savefile->ReadBool( legsForward );
-	savefile->ReadFloat( oldViewYaw );
-	savefile->ReadAngles( viewBobAngles );
-	savefile->ReadVec3( viewBob );
-	savefile->ReadInt( landChange );
-	savefile->ReadInt( landTime );
-
-	savefile->ReadSkin( skin );
-
-	ReadInterpolate( savefile, zoomFov );
-	savefile->ReadFloat( fovOverride );
-	ReadInterpolate( savefile, centerView );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( privateCameraView ) );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( focusGUIent ) );
-	// can't save focusUI
-	focusUI = NULL;
-	savefile->ReadInt( focusTime );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( focusVehicle ) );
-
-	savefile->ReadInt( lastDamageDef );
-	savefile->ReadVec3( lastDamageDir );
-	savefile->ReadInt( lastDamageLocation );
-	savefile->ReadInt( smoothedFrame );
-	savefile->ReadBool( smoothedOriginUpdated );
-	savefile->ReadVec3( smoothedOrigin );
-	savefile->ReadAngles( smoothedAngles );
 
 	savefile->ReadFloat( set );
 	pm_deadviewheight.SetFloat( set );
@@ -922,8 +716,8 @@ void idPlayer::RestorePersistantInfo( void ) {
 
 	spawnArgs.Copy( gameLocal.persistentPlayerInfo[entityNumber] );
 
-	maxHealth = spawnArgs.GetInt( "maxhealth", "100" );
-	health = spawnArgs.GetInt( "health", "100" );
+	maxHealth = GetKeyInt( "maxhealth" );
+	health = GetKeyInt( "health" );
 
 	inventory.Clear();
 	for ( kv = spawnArgs.MatchPrefix( PERSISTENT_ITEM_PREFIX, NULL ); kv != NULL; kv = spawnArgs.MatchPrefix( PERSISTENT_ITEM_PREFIX, kv ) ) {
@@ -2397,7 +2191,7 @@ void idPlayer::Killed( idEntity *inflictor, idEntity *attacker, int damage, cons
 		minRespawnTime = gameLocal.time + RAGDOLL_DEATH_TIME;
 	} else {
 		// don't allow respawn until the death anim is done
-		delay = spawnArgs.GetFloat( "respawn_delay", "1" );
+		delay = GetKeyFloat( "respawn_delay" );
 		minRespawnTime = gameLocal.time + SEC2MS( delay );
 	}
 	maxRespawnTime = minRespawnTime + MAX_RESPAWN_TIME;
@@ -2664,7 +2458,7 @@ idPlayer::ZoomFov
 ==============
 */
 float idPlayer::ZoomFov( void ) const {
-	return spawnArgs.GetFloat( "zoomFov", "45" );
+	return GetKeyFloat( "zoomFov" );
 }
 
 /*
@@ -3343,7 +3137,7 @@ void idPlayer::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	msg.WriteDeltaFloat( 0.0f, deltaViewAngles[2] );
 	msg.WriteShort( health );
 	msg.WriteShort( team );
-	msg.WriteBits( gameLocal.ServerRemapDecl( -1, DECL_DAMAGE, lastDamageDef ), gameLocal.damageBits );
+	msg.WriteBits( gameLocal.ServerRemapDecl( -1, idDeclDamage::DeclType(), lastDamageDef ), gameLocal.damageBits );
 	msg.WriteDir( lastDamageDir, 9 );
 	msg.WriteShort( lastDamageLocation );
 	msg.WriteBits( isLagged, 1 );
@@ -3370,7 +3164,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	deltaViewAngles[2] = msg.ReadDeltaFloat( 0.0f );
 	health = msg.ReadShort();
 	team = msg.ReadShort();
-	lastDamageDef = gameLocal.ClientRemapDecl( DECL_DAMAGE, msg.ReadBits( gameLocal.damageBits ) );
+	lastDamageDef = gameLocal.ClientRemapDecl( idDeclDamage::DeclType(), msg.ReadBits( gameLocal.damageBits ) );
 	lastDamageDir = msg.ReadDir( 9 );
 	lastDamageLocation = msg.ReadShort();
 	isLagged = msg.ReadBits( 1 ) != 0;
@@ -3401,7 +3195,7 @@ void idPlayer::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		lastDmgTime = gameLocal.time;
 		if ( !stateHitch ) {
 			// damage feedback
-			const idDeclDamage *def = static_cast<const idDeclDamage *>( declManager->DeclByIndex( DECL_DAMAGE, lastDamageDef ) );
+			const idDeclDamage *def = static_cast<const idDeclDamage *>( declManager->DeclByIndex( idDeclDamage::DeclType(), lastDamageDef ) );
 			if ( def ) {
 				playerView.DamageImpulse( lastDamageDir * viewAxis.Transpose(), def );
 				AI_PAIN = Pain( NULL, NULL, oldHealth - health, lastDamageDir, lastDamageLocation );

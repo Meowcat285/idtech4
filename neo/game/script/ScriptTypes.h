@@ -29,40 +29,28 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SCRIPTTYPES_H__
 #define __SCRIPTTYPES_H__
 
-#include <angelscript.h>
-#include <new>
-#include <type_traits>
+#include "idlib/Reflection.h"
 
-#include "script/ScriptVars.h"
+class asIScriptEngine;
 
 /*
 ===============================================================================
 
 	Types and values of C++ that scripts can use
 
-	A class or struct is listed once, with the variables that scripts can use:
-
-		SCRIPT_TYPE( trace_t )
-			SCRIPT_MEMBER( fraction, fraction )
-			SCRIPT_MEMBER( point, c.point )
-		END_SCRIPT_TYPE( trace_t )
-
-	The default constructor, the copy constructor, the assignment and the destructor
-	come from C++. SCRIPT_CONSTRUCTOR in ScriptWrapper.h adds other constructors, or
-	replaces the default constructor.
+	Classes, structs and enums are marked in their headers, see idlib/ReflectionMarks.h.
+	This is for what the marks can't describe.
 
 	SCRIPT_REFERENCE_TYPE( idScriptCVar, idCVar ) is for objects that scripts only get
 	pointers to. The engine keeps them, and scripts know them by the second name.
 
-	Values are listed by their names, which scripts use too:
+	Values that aren't in an enum are listed by their names, which scripts use too. The
+	second macro gives a value another name:
 
-		SCRIPT_ENUM( connectionError_t, CONNECTION_OK, CONNECTION_LOST )
-		SCRIPT_CONSTANTS( SIG_TOUCH, SIG_USE )
+		SCRIPT_CONSTANTS( BUTTON_ATTACK, BUTTON_RUN )
 		SCRIPT_CONSTANT( MAX_PLAYERS, MAX_CLIENTS )
 
-	An enum is a type of its own in scripts. Constants are ints, and can come from an
-	enum, a const int or a define. C++ can't list what an enum contains, and scripts
-	shouldn't get everything, like the number of values at the end.
+	Constants are ints, and can come from a const int or a define.
 
 ===============================================================================
 */
@@ -70,69 +58,41 @@ If you have questions concerning this license or the applicable additional terms
 #define SCRIPT_UNIQUE_NAME2( name, line )	name##line
 #define SCRIPT_UNIQUE_NAME( name, line )	SCRIPT_UNIQUE_NAME2( name, line )
 
-typedef struct scriptMember_s {
-	const char *			name;
-	scriptVarType_t			type;
-	int						offset;
-} scriptMember_t;
-
-typedef void ( *scriptGeneric_t )( asIScriptGeneric *gen );
-
-typedef struct scriptTypeInfo_s {
-	int						size;
-	asDWORD					flags;
-	scriptGeneric_t			construct;			// these are NULL if C++ doesn't have it or scripts don't need it
-	scriptGeneric_t			copy;
-	scriptGeneric_t			assign;
-	scriptGeneric_t			destruct;
-} scriptTypeInfo_t;
-
-// registers a type while the program starts
-class idScriptTypeDef {
+// registers a reference type while the program starts
+class idScriptReferenceType {
 public:
-							// info is NULL for a reference type
-							idScriptTypeDef( const char *className, const char *scriptName, const scriptMember_t *members, const scriptTypeInfo_t *info );
+							idScriptReferenceType( const char *className, const char *scriptName );
 
-							// all types have to exist before anything uses them
-	static void				RegisterTypes( asIScriptEngine *engine );
-	static void				RegisterMembers( asIScriptEngine *engine );
+	static void				Register( asIScriptEngine *engine );
 							// the name in scripts. Returns the same name if it isn't the class of a reference type
 	static const char *		GetScriptName( const char *className );
 
 private:
 	const char *			className;
 	const char *			scriptName;
-	const scriptMember_t *	members;			// ends with an entry without a name
-	const scriptTypeInfo_t *info;
-	const idScriptTypeDef *	next;
+	const idScriptReferenceType *next;
 
-	static const idScriptTypeDef *types;
-
-	static void				GetSorted( idList<const idScriptTypeDef *> &list );
-	static int				Compare( const idScriptTypeDef * const *a, const idScriptTypeDef * const *b );
+	static const idScriptReferenceType *types;
 };
 
-// registers an enum or a list of constants while the program starts
-class idScriptValueDef {
+// registers a list of constants while the program starts
+class idScriptConstants {
 public:
-							// the names are separated by commas. enumName is NULL for constants
-							idScriptValueDef( const char *enumName, const char *names, const int *values, int numValues );
+							// the names are separated by commas
+							idScriptConstants( const char *names, const int *values, int numValues );
 
-	static void				RegisterEnums( asIScriptEngine *engine );
-							// adds the constants to the source of the script classes
-	static void				GenerateConstants( idStr &source );
+							// adds the constants to the source of the script classes, together with those of enums
+	static void				Generate( idStr &source );
 
 private:
-	const char *			enumName;
 	const char *			names;
 	const int *				values;
 	int						numValues;
-	const idScriptValueDef *next;
+	const idScriptConstants *next;
 
-	static const idScriptValueDef *defs;
+	static const idScriptConstants *lists;
 
-	static void				GetSorted( idList<const idScriptValueDef *> &list );
-	static int				Compare( const idScriptValueDef * const *a, const idScriptValueDef * const *b );
+	static int				Compare( const idScriptConstants * const *a, const idScriptConstants * const *b );
 	void					GetNames( idStrList &list ) const;
 };
 
@@ -145,79 +105,19 @@ struct idScriptValues {
 template< int... values >
 const int idScriptValues< values... >::list[] = { values... };
 
-// The functions that every C++ class has. The bool says if it has this one
-template< class type, bool exists >
-struct idScriptDefaultConstructor {
-	static scriptGeneric_t	Get( void ) { return NULL; }
-};
-
-template< class type >
-struct idScriptDefaultConstructor< type, true > {
-	static void				Function( asIScriptGeneric *gen ) { new( gen->GetObject() ) type(); }
-	static scriptGeneric_t	Get( void ) { return Function; }
-};
-
-template< class type, bool exists >
-struct idScriptCopy {
-	static scriptGeneric_t	GetConstructor( void ) { return NULL; }
-	static scriptGeneric_t	GetAssign( void ) { return NULL; }
-	static scriptGeneric_t	GetDestructor( void ) { return NULL; }
-};
-
-template< class type >
-struct idScriptCopy< type, true > {
-	static void				Construct( asIScriptGeneric *gen ) { new( gen->GetObject() ) type( *static_cast<const type *>( gen->GetArgAddress( 0 ) ) ); }
-	static void				Assign( asIScriptGeneric *gen ) {
-		type *self = static_cast<type *>( gen->GetObject() );
-		*self = *static_cast<const type *>( gen->GetArgAddress( 0 ) );
-		gen->SetReturnAddress( self );
-	}
-	static void				Destruct( asIScriptGeneric *gen ) { static_cast<type *>( gen->GetObject() )->~type(); }
-	static scriptGeneric_t	GetConstructor( void ) { return Construct; }
-	static scriptGeneric_t	GetAssign( void ) { return Assign; }
-	static scriptGeneric_t	GetDestructor( void ) { return Destruct; }
-};
-
-template< class type >
-const scriptTypeInfo_t *Script_GetTypeInfo( void ) {
-	// plain data is copied by AngelScript and needs no destructor
-	static const bool PLAIN = std::is_trivially_copyable< type >::value;
-	static const scriptTypeInfo_t info = {
-		sizeof( type ),
-		asOBJ_VALUE | asGetTypeTraits< type >() | ( PLAIN ? asOBJ_POD : 0 ),
-		idScriptDefaultConstructor< type, std::is_default_constructible< type >::value >::Get(),
-		idScriptCopy< type, !PLAIN >::GetConstructor(),
-		idScriptCopy< type, !PLAIN >::GetAssign(),
-		idScriptCopy< type, !PLAIN >::GetDestructor()
-	};
-	return &info;
-}
-
-#define SCRIPT_TYPE( nameofclass )													\
-	struct nameofclass##_scriptMembers {											\
-		typedef nameofclass			scriptType_t;									\
-		static const scriptMember_t	list[];											\
-	};																				\
-	const scriptMember_t nameofclass##_scriptMembers::list[] = {
-
-#define SCRIPT_MEMBER( name, member )												\
-		{ #name, idScriptVarType< decltype( static_cast<scriptType_t *>( NULL )->member ) >::TYPE, asOFFSET( scriptType_t, member ) },
-
-#define END_SCRIPT_TYPE( nameofclass )												\
-		{ NULL, SCRIPT_VAR_BOOL, 0 }												\
-	};																				\
-	static idScriptTypeDef nameofclass##_scriptType( #nameofclass, #nameofclass, nameofclass##_scriptMembers::list, Script_GetTypeInfo< nameofclass >() );
+// All types have to exist before anything uses them
+void						Script_RegisterTypes( asIScriptEngine *engine );
+void						Script_RegisterEnums( asIScriptEngine *engine );
+							// constructors, variables and what else a type has
+void						Script_RegisterMembers( asIScriptEngine *engine );
 
 #define SCRIPT_REFERENCE_TYPE( nameofclass, scriptName )							\
-	static idScriptTypeDef nameofclass##_scriptType( #nameofclass, #scriptName, NULL, NULL );
-
-#define SCRIPT_ENUM( nameofenum, ... )												\
-	static idScriptValueDef nameofenum##_scriptEnum( #nameofenum, #__VA_ARGS__, idScriptValues< __VA_ARGS__ >::list, idScriptValues< __VA_ARGS__ >::NUM );
+	static idScriptReferenceType nameofclass##_scriptType( #nameofclass, #scriptName );
 
 #define SCRIPT_CONSTANTS( ... )														\
-	static idScriptValueDef SCRIPT_UNIQUE_NAME( scriptConstants_, __LINE__ )( NULL, #__VA_ARGS__, idScriptValues< __VA_ARGS__ >::list, idScriptValues< __VA_ARGS__ >::NUM );
+	static idScriptConstants SCRIPT_UNIQUE_NAME( scriptConstants_, __LINE__ )( #__VA_ARGS__, idScriptValues< __VA_ARGS__ >::list, idScriptValues< __VA_ARGS__ >::NUM );
 
 #define SCRIPT_CONSTANT( name, value )												\
-	static idScriptValueDef name##_scriptConstant( NULL, #name, idScriptValues< value >::list, 1 );
+	static idScriptConstants name##_scriptConstant( #name, idScriptValues< value >::list, 1 );
 
 #endif /* !__SCRIPTTYPES_H__ */

@@ -10,9 +10,10 @@ if(APPLE)
 	set(src_editor_sys sys/osx/DOOMController.mm sys/osx/macosx_misc.mm)
 endif()
 
-# A library of its own, because the engine is built as C++11 and Qt needs C++17
+# A library of its own, because Qt's headers can't be used together with the engine's
 add_library(engine_editor OBJECT
 	${src_core}
+	${src_core_generated}
 	${src_mapcompiler}
 	${src_sys_base}
 	${src_editor_sys}
@@ -26,6 +27,8 @@ add_library(engine_editor OBJECT
 	tools/editor/glimp_host.cpp
 )
 set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_EDITOR")
+# it needs GameApiVersion.h, but doesn't link to idlib
+add_dependencies(engine_editor game_api_version)
 # only their headers are used here, the libraries get linked below
 target_link_libraries(engine_editor PRIVATE SDL3::Headers OpenAL::OpenAL GameNetworkingSockets::static)
 
@@ -44,14 +47,14 @@ set(src_editor
 	tools/editor/AssetPicker.h
 	tools/editor/BlockTree.cpp
 	tools/editor/BlockTree.h
-	tools/editor/ClassBox.cpp
-	tools/editor/ClassBox.h
 	tools/editor/FlagsBox.cpp
 	tools/editor/FlagsBox.h
 	tools/editor/CommandSearch.cpp
 	tools/editor/CommandSearch.h
 	tools/editor/ListPopup.cpp
 	tools/editor/ListPopup.h
+	tools/editor/PickBox.cpp
+	tools/editor/PickBox.h
 	tools/editor/CurveView.cpp
 	tools/editor/CurveView.h
 	tools/editor/ConsolePanel.cpp
@@ -81,8 +84,6 @@ set(src_editor
 
 add_executable(editor MACOSX_BUNDLE ${src_editor} $<TARGET_OBJECTS:engine_editor>)
 set_target_properties(editor PROPERTIES
-	CXX_STANDARD 17
-	CXX_STANDARD_REQUIRED ON
 	LINK_FLAGS "${ldflags}"
 	MACOSX_BUNDLE_INFO_PLIST "${editor_dir}/Info.plist"
 )

@@ -30,11 +30,13 @@ If you have questions concerning this license or the applicable additional terms
 #define __SYS_CLASS_H__
 
 #include "idlib/containers/Hierarchy.h"
+#include "idlib/ReflectionMarks.h"
 
 #include "gamesys/Event.h"
 
 class idClass;
 class idTypeInfo;
+class idTypeDescription;
 
 /*
 
@@ -96,6 +98,7 @@ Use this on single inheritance concrete classes only.
 */
 #define CLASS_PROTOTYPE( nameofclass )									\
 public:																	\
+	TYPE_MEMBERS_FRIEND;													\
 	static	idTypeInfo						Type;						\
 	static	idClass							*CreateInstance( void );	\
 	virtual	idTypeInfo						*GetType( void ) const;		\
@@ -142,6 +145,7 @@ Use this on single inheritance abstract classes only.
 */
 #define ABSTRACT_PROTOTYPE( nameofclass )								\
 public:																	\
+	TYPE_MEMBERS_FRIEND;													\
 	static	idTypeInfo						Type;						\
 	static	idClass							*CreateInstance( void );	\
 	virtual	idTypeInfo						*GetType( void ) const;		\
@@ -295,6 +299,8 @@ public:
 	idTypeInfo *				next;
 	bool						freeEventMap;
 	bool						isAbstract;		// there are no objects of this class itself
+	const idTypeDescription *	description;	// can be NULL, only set by Init
+	bool						savesMembers;	// savegames have the variables of the description
 	int							typeNum;
 	int							lastChild;
 

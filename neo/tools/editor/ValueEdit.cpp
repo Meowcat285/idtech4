@@ -41,9 +41,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QToolButton>
 
-#include "tools/editor/ClassBox.h"
 #include "tools/editor/AssetBrowser.h"
 #include "tools/editor/FlagsBox.h"
+#include "tools/editor/PickBox.h"
 #include "tools/editor/ValueEdit.h"
 #include "tools/style/EditorStyle.h"
 

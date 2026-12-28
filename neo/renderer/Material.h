@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/containers/List.h"
 #include "idlib/Lexer.h"
+#include "idlib/ReflectionMarks.h"
 #include "framework/DeclManager.h"
 
 /*
@@ -250,34 +251,34 @@ typedef enum {
 	MF_NOSHADOWS				= BIT(2),
 	MF_FORCESHADOWS				= BIT(3),
 	MF_NOSELFSHADOW				= BIT(4),
-	MF_NOPORTALFOG				= BIT(5),	// this fog volume won't ever consider a portal fogged out
 	MF_EDITOR_VISIBLE			= BIT(6)	// in use (visible) per editor
 } materialFlags_t;
 
-// contents flags. Game_local.cpp lists the ones that scripts can use
+// contents flags
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
-	CONTENTS_SOLID				= BIT(0),	// an eye is never valid in a solid
-	CONTENTS_OPAQUE				= BIT(1),	// blocks visibility (for ai)
-	CONTENTS_WATER				= BIT(2),	// used for water
-	CONTENTS_PLAYERCLIP			= BIT(3),	// solid to players
-	CONTENTS_MONSTERCLIP		= BIT(4),	// solid to monsters
-	CONTENTS_MOVEABLECLIP		= BIT(5),	// solid to moveable entities
-	CONTENTS_IKCLIP				= BIT(6),	// solid to IK
-	CONTENTS_BLOOD				= BIT(7),	// used to detect blood decals
-	CONTENTS_BODY				= BIT(8),	// used for actors
-	CONTENTS_PROJECTILE			= BIT(9),	// used for projectiles
-	CONTENTS_CORPSE				= BIT(10),	// used for dead bodies
-	CONTENTS_RENDERMODEL		= BIT(11),	// used for render models for collision detection
-	CONTENTS_TRIGGER			= BIT(12),	// used for triggers
-	CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
-	CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
-	CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
+	CONTENTS_SOLID								= BIT(0),	// an eye is never valid in a solid
+	CONTENTS_OPAQUE								= BIT(1),	// blocks visibility (for ai)
+	CONTENTS_WATER								= BIT(2),	// used for water
+	CONTENTS_PLAYERCLIP							= BIT(3),	// solid to players
+	CONTENTS_MONSTERCLIP						= BIT(4),	// solid to monsters
+	CONTENTS_MOVEABLECLIP						= BIT(5),	// solid to moveable entities
+	CONTENTS_IKCLIP								= BIT(6),	// solid to IK
+	NOT_IN_SCRIPTS CONTENTS_BLOOD				= BIT(7),	// used to detect blood decals
+	CONTENTS_BODY								= BIT(8),	// used for actors
+	CONTENTS_PROJECTILE							= BIT(9),	// used for projectiles
+	CONTENTS_CORPSE								= BIT(10),	// used for dead bodies
+	CONTENTS_RENDERMODEL						= BIT(11),	// used for render models for collision detection
+	CONTENTS_TRIGGER							= BIT(12),	// used for triggers
+	NOT_IN_SCRIPTS CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
+	NOT_IN_SCRIPTS CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
+	NOT_IN_SCRIPTS CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
 
 	// contents used by utils
-	CONTENTS_AREAPORTAL			= BIT(20),	// portal separating renderer areas
-	CONTENTS_NOCSG				= BIT(21),	// don't cut this brush with CSG operations in the editor
+	NOT_IN_SCRIPTS CONTENTS_AREAPORTAL			= BIT(20),	// brushes in maps of older engines that separated areas, left out by the importer
+	NOT_IN_SCRIPTS CONTENTS_NOCSG				= BIT(21),	// don't cut this brush with CSG operations in the editor
 
-	CONTENTS_REMOVE_UTIL		= ~(CONTENTS_AREAPORTAL|CONTENTS_NOCSG)
+	NOT_IN_SCRIPTS CONTENTS_REMOVE_UTIL			= ~(CONTENTS_AREAPORTAL|CONTENTS_NOCSG)
 } contentsFlags_t;
 
 // surface types
@@ -318,7 +319,6 @@ typedef enum {
 	SURF_NOIMPACT				= BIT(8),	// don't make missile explosions
 	SURF_NOSTEPS				= BIT(9),	// no footstep sounds
 	SURF_DISCRETE				= BIT(10),	// not clipped or merged by utilities
-	SURF_NOFRAGMENT				= BIT(11),	// dmap won't cut surface at each bsp boundary
 	SURF_NULLNORMAL				= BIT(12)	// renderbump will draw this surface as 0x80 0x80 0x80, which
 											// won't collect light from any angle
 } surfaceFlags_t;
@@ -327,6 +327,8 @@ class idSoundEmitter;
 
 class idMaterial : public idDecl {
 public:
+	DECL_PROTOTYPE( "material", "materials", "how a surface looks and what it does" )
+
 						idMaterial();
 	virtual				~idMaterial();
 
@@ -421,8 +423,7 @@ public:
 						// This will always return false for translucent surfaces
 	bool				AllowOverlays( void ) const { return allowOverlays; }
 
-						// MC_OPAQUE, MC_PERFORATED, or MC_TRANSLUCENT, for interaction list linking and
-						// dmap flood filling
+						// MC_OPAQUE, MC_PERFORATED, or MC_TRANSLUCENT, for interaction list linking
 						// The depth buffer will not be filled for MC_TRANSLUCENT surfaces
 						// FIXME: what do nodraw surfaces return?
 	materialCoverage_t	Coverage( void ) const { return coverage; }
@@ -434,22 +435,12 @@ public:
 						// returns a idUserInterface if it has a global gui, or NULL if no gui
 	idUserInterface	*	GlobalGui( void ) const { return gui; }
 
-						// a discrete surface will never be merged with other surfaces by dmap, which is
+						// a discrete surface will never be merged with other surfaces of the level, which is
 						// necessary to prevent mutliple gui surfaces, mirrors, autosprites, and some other
 						// special effects from being combined into a single surface
 						// guis, merging sprites or other effects, mirrors and remote views are always discrete
 	bool				IsDiscrete( void ) const { return ( entityGui || gui || deform != DFRM_NONE || (int)sort == SS_SUBVIEW ||
 												( surfaceFlags & SURF_DISCRETE ) != 0 ); }
-
-						// Normally, dmap chops each surface by every BSP boundary, then reoptimizes.
-						// For gigantic polygons like sky boxes, this can cause a huge number of planar
-						// triangles that make the optimizer take forever to turn back into a single
-						// triangle.  The "noFragment" option causes dmap to only break the polygons at
-						// area boundaries, instead of every BSP boundary.  This has the negative effect
-						// of not automatically fixing up interpenetrations, so when this is used, you
-						// should manually make the edges of your sky box exactly meet, instead of poking
-						// into each other.
-	bool				NoFragment( void ) const { return ( surfaceFlags & SURF_NOFRAGMENT ) != 0; }
 
 	//------------------------------------------------------------------
 	// light shader specific functions, only called for light entities
@@ -584,7 +575,6 @@ public:
 	const float *		ConstantRegisters() const;
 
 	bool				SuppressInSubview() const				{ return suppressInSubview; };
-	bool				IsPortalSky() const						{ return portalSky; };
 	void				AddReference();
 
 private:
@@ -691,7 +681,6 @@ private:
 	float				editorAlpha;
 
 	bool				suppressInSubview;
-	bool				portalSky;
 	int					refCount;
 };
 

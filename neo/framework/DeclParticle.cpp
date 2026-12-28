@@ -108,6 +108,8 @@ FIELD_TABLE( idParticleStage )
 	FIELD(			"boundsExpansion",		FIELD_FLOAT,	"0",		"makes the bounds larger if particles disappear at the edge of the screen" )
 END_FIELD_TABLE
 
+DECL_DECLARATION( idDeclParticle );
+
 /*
 =================
 idDeclParticle::Size
@@ -225,7 +227,7 @@ void idDeclParticle::ParseParametric( const idDeclBlock &block, const char *key,
 	parm->table = NULL;
 	parm->from = parm->to = strtod( text, &end );
 	if ( end == text ) {
-		parm->table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, text, false ) );
+		parm->table = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), text, false ) );
 		if ( !parm->table ) {
 			common->Warning( "particle '%s': '%s' in %s isn't a number or a table", GetName(), text, key );
 		}

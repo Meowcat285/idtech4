@@ -114,7 +114,7 @@ static void TestProjects( const QString &location ) {
 	const projectInfo_t info = LoadProjectInfo( file );
 	Check( "create a project", error.isEmpty() && file == QDir( location ).filePath( "Space Game/Space Game.idproject" ) );
 	Check( "the new project has its name and nothing from the template", info.error.isEmpty() && info.name == "Space Game" && info.description.isEmpty() );
-	Check( "the new project has content", QFileInfo::exists( location + "/Space Game/content/maps/start.proc" ) && QFileInfo::exists( location + "/Space Game/content/maps/start/main.prefab" ) );
+	Check( "the new project has content", QFileInfo::exists( location + "/Space Game/content/maps/start.cm" ) && QFileInfo::exists( location + "/Space Game/content/maps/start/main.prefab" ) );
 	Check( "nothing else is left in the location", QDir( location ).entryList( QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot ).size() == 1 );
 	Check( "an existing folder isn't overwritten", CreateProject( templates[ 0 ], "Space Game", location, error ).isEmpty() && !error.isEmpty() );
 
@@ -259,7 +259,7 @@ HasCompiledShaders
 ================
 */
 static bool HasCompiledShaders( const exportJob_t &job ) {
-	const QDir shaders( job.target + "/" + job.content + "/shadercache" );
+	const QDir shaders( job.target + "/" + job.contentTarget + "/shadercache" );
 
 	printf( "%s", job.warnings.isEmpty() ? "" : qPrintable( job.warnings.join( '\n' ) + "\n" ) );
 	return shaders.exists( "engine.bin" ) && shaders.exists( "materials/pbr.bin" ) && shaders.exists( "materials/unlit.bin" );
@@ -288,17 +288,19 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	// things that don't belong into an export
 	WriteFile( location + "/Space Game/content/.hidden", "x" );
 	WriteFile( location + "/Space Game/content/maps/start.level.bak", "x" );
-	WriteFile( location + "/Space Game/content/maps/other.level", "x" );
+	WriteFile( location + "/Space Game/content/maps/other.level", "level {\n\tversion\t1\n}\n" );
+	QFile::remove( location + "/Space Game/content/maps/start.cm" );
 	WriteFile( file, "project 1 {\n\t\"name\" \"Space Game\"\n\t\"startMap\" \"start\"\n\t\"shippingHidden\" \"god noc*\"\n}\n" );
 
 	Check( "no export into the project", !PrepareExport( file, program, location + "/Space Game/export", EXPORT_SHIPPING, job, error ) );
 	Check( "no export without an engine", !PrepareExport( file, QString(), exports, EXPORT_SHIPPING, job, error ) );
 
 	bool ok = PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error );
-	Check( "a map that isn't compiled is reported", ok && job.warnings.join( ' ' ).contains( "other" ) );
+	Check( "all levels are found", ok && job.levels == QStringList( { "other", "start" } ) && !job.compiler.isEmpty() );
 	ok = ok && RunExport( job, filesDone, cancel, error );
 	printf( "%s", error.isEmpty() ? "" : qPrintable( error + "\n" ) );
 	Check( "export for shipping", ok && IsOldExport( job.target ) );
+	Check( "the levels are built for the export", ok && QFileInfo::exists( job.target + "/" + job.contentTarget + "/maps/start.cm" ) );
 	Check( "the exported game has a shader compiler", ok && HasShaderCompiler( job.target ) );
 	Check( "the exported game has compiled shaders", ok && HasCompiledShaders( job ) );
 	Check( "the exported game finds its project and hides a command", ok && StartsWithProject( job, "Space Game", true ) );
@@ -320,8 +322,11 @@ static void TestExport( const QString &location, const QDir &pictures ) {
 	cancel = false;
 	QDir().mkpath( exports + "/other/Space Game" );
 	Check( "a folder that isn't an export isn't replaced", !PrepareExport( file, program, exports + "/other", EXPORT_SHIPPING, job, error ) );
-	QFile::remove( location + "/Space Game/content/maps/start.proc" );
-	Check( "the start map has to be compiled", !PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error ) );
+	WriteFile( location + "/Space Game/content/maps/other.level", "x" );
+	Check( "a level with an error stops the export", PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error )
+			&& !RunExport( job, filesDone, cancel, error ) && error.contains( "other" ) );
+	QFile::remove( location + "/Space Game/content/maps/start.level" );
+	Check( "the start map has to exist", !PrepareExport( file, program, exports, EXPORT_SHIPPING, job, error ) );
 }
 
 /*

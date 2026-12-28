@@ -75,7 +75,7 @@ to the current directory, but it can be overridden with "+set fs_cdpath g:\doom"
 command line.
 
 The "dev path" is the path to an alternate hierarchy where the editors and tools used
-during development (Radiant, AF editor, dmap) will write files to. It defaults to
+during development (the editors, mapcompiler) will write files to. It defaults to
 the cd path, but can be overridden with a "+set fs_devpath c:\doom" on the command line.
 
 If a user runs the game directly from a CD, the base path would be on the CD. This
@@ -2957,7 +2957,7 @@ account for actual decls and for addon maps
 int idFileSystemLocal::GetNumMaps() {
 	int				i;
 	searchpath_t	*search = NULL;
-	int				ret = declManager->GetNumDecls( DECL_MAPDEF );
+	int				ret = declManager->GetNumDecls( idDeclMapDef::DeclType() );
 
 	// add to this all addon decls - coming from all addon packs ( searched or not )
 	for ( i = 0; i < 2; i++ ) {
@@ -2986,11 +2986,11 @@ const idDict * idFileSystemLocal::GetMapDecl( int idecl ) {
 	int						i;
 	const idDecl			*mapDecl;
 	const idDeclEntityDef	*mapDef;
-	int						numdecls = declManager->GetNumDecls( DECL_MAPDEF );
+	int						numdecls = declManager->GetNumDecls( idDeclMapDef::DeclType() );
 	searchpath_t			*search = NULL;
 
 	if ( idecl < numdecls ) {
-		mapDecl = declManager->DeclByIndex( DECL_MAPDEF, idecl );
+		mapDecl = declManager->DeclByIndex( idDeclMapDef::DeclType(), idecl );
 		mapDef = static_cast<const idDeclEntityDef *>( mapDecl );
 		if ( !mapDef ) {
 			common->Error( "idFileSystemLocal::GetMapDecl %d: not found\n", idecl );

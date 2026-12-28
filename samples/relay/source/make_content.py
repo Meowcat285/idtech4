@@ -11,16 +11,20 @@ Compile the map again afterwards, see the README of the sample.
 """
 
 import base64
-import hashlib
 import json
 import os
 import struct
+import sys
 import wave
 
 import numpy as np
 from PIL import Image
 
-CONTENT = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content" )
+SOURCE = os.path.dirname( os.path.abspath( __file__ ) )
+CONTENT = os.path.join( SOURCE, "..", "content" )
+
+sys.path.append( os.path.join( SOURCE, "..", ".." ) )
+from levels import Entity, Placement, World, WriteLevel, WritePrefab
 
 FLOOR	= "textures/relay/floor"
 WALL	= "textures/relay/wall"
@@ -29,7 +33,6 @@ METAL	= "textures/relay/metal"
 CORE	= "textures/relay/core"
 LAMP	= "textures/relay/lamp"
 NODRAW	= "textures/common/nodraw"
-PORTAL	= "textures/editor/visportal"
 ROOM	= "textures/editor/room"
 DOORWAY	= "textures/editor/doorway"
 TRIGGER	= "textures/common/trigger"
@@ -144,81 +147,6 @@ def MakeSounds():
 # map
 #
 
-class Entity:
-	def __init__( self, classname, name=None, origin=None, **keys ):
-		self.keys = { "classname": classname }
-		if name:
-			self.keys[ "name" ] = name
-		self.origin = origin
-		if origin:
-			self.keys[ "origin" ] = "%g %g %g" % tuple( origin )
-		self.keys.update( { key: str( value ) for key, value in keys.items() } )
-		self.brushes = []
-
-	def Box( self, mins, maxs, material, **faces ):
-		"""
-		An axis aligned brush in world coordinates. The faces are east, west,
-		north, south, top and bottom and can have their own material.
-		"""
-		o = self.origin or ( 0, 0, 0 )
-		lines = []
-		for axis, sign, name in ( ( 0, 1, "east" ), ( 0, -1, "west" ), ( 1, 1, "north" ), ( 1, -1, "south" ), ( 2, 1, "top" ), ( 2, -1, "bottom" ) ):
-			assert mins[ axis ] < maxs[ axis ]
-			normal = [ 0, 0, 0 ]
-			normal[ axis ] = sign
-			dist = -( maxs[ axis ] - o[ axis ] ) if sign > 0 else ( mins[ axis ] - o[ axis ] )
-			lines.append( "%d %d %d %g 0.0078125 0 0 0 0.0078125 0 %s" % ( *normal, dist, faces.get( name, material ) ) )
-		self.brushes.append( lines )
-
-	def WriteBrushes( self, f, path, indent ):
-		for i, lines in enumerate( self.brushes ):
-			f.write( indent + "brush {\n" )
-			f.write( indent + "\tid\t%s\n" % MakeId( path, "brush", i ) )
-			for line in lines:
-				f.write( indent + "\tside\t%s\n" % line )
-			f.write( indent + "}\n" )
-
-	def Write( self, f, path ):
-		name = self.keys[ "name" ]
-		f.write( "\tentity %s {\n" % name )
-		f.write( "\t\tid\t%s\n" % MakeId( path, name ) )
-		for key, value in self.keys.items():
-			if key != "name":
-				f.write( "\t\t%s\t%s\n" % ( key, value ) )
-		self.WriteBrushes( f, path + "/" + name, "\t\t" )
-		f.write( "\t}\n" )
-
-
-def MakeId( *names ):
-	"""the ids stay the same when the script runs again, and start with a letter so they are never read as a number"""
-	number = int( hashlib.md5( "/".join( str( name ) for name in names ).encode() ).hexdigest()[ :16 ], 16 )
-	return "%016x" % ( number | 0xa << 60 )
-
-
-class Placement:
-	"""a prefab, or a model without an entity"""
-	def __init__( self, kind, name, origin, **keys ):
-		self.kind = kind
-		self.name = name
-		self.keys = { "origin": "%g %g %g" % tuple( origin ) }
-		self.keys.update( { key: str( value ) for key, value in keys.items() } )
-
-	def Write( self, f, path ):
-		f.write( "\t%s %s {\n\t\tid\t%s\n" % ( self.kind, self.name, MakeId( path, self.name ) ) )
-		for key, value in self.keys.items():
-			f.write( "\t\t%s\t%s\n" % ( key, value ) )
-		f.write( "\t}\n" )
-
-
-def WritePrefab( folder, name, world, entities ):
-	with open( Path( "%s/%s.prefab" % ( folder, name ) ), "w", newline="\n" ) as f:
-		f.write( "prefab %s {\n\tversion\t1\n" % name )
-		world.WriteBrushes( f, name, "\t" )
-		for entity in entities:
-			entity.Write( f, name )
-		f.write( "}\n" )
-
-
 def Room( world, mins, maxs, doorNorth=False, doorSouth=False ):
 	"""a closed room, the doors are 96 wide and 112 high in the middle of a wall"""
 	t = 16
@@ -241,7 +169,7 @@ def Room( world, mins, maxs, doorNorth=False, doorSouth=False ):
 def Volume( classname, name, mins, maxs, material, **keys ):
 	"""a room or a doorway"""
 	volume = Entity( classname, name, ( 0, 0, 0 ), **keys )
-	volume.Box( mins, maxs, material )
+	volume.Volume( mins, maxs, material )
 	return volume
 
 
@@ -264,13 +192,13 @@ def MakePrefabs():
 	core = Entity( "relay_core", "core", ( 0, 0, 0 ), model="core", glow="light" )
 	core.Box( ( -10, -10, -10 ), ( 10, 10, 10 ), CORE )
 	light = Light( "light", ( 0, 0, 14 ), ( 140, 140, 140 ), "1 0.55 0.2", noshadows=1 )
-	WritePrefab( "prefabs", "core", Entity( "worldspawn" ), [ core, light ] )
+	WritePrefab( Path( "prefabs/core.prefab" ), "core", World(), [ core, light ] )
 
 	# a lamp for the ceiling of the hall, which is at the origin
-	world = Entity( "worldspawn" )
+	world = World()
 	world.Box( ( -24, -24, -8 ), ( 24, 24, 0 ), METAL, bottom=LAMP )
 	light = Light( "light", ( 0, 0, -48 ), ( 360, 360, 340 ), "0.36 0.43 0.54" )
-	WritePrefab( "prefabs", "hall_lamp", world, [ light ] )
+	WritePrefab( Path( "prefabs/hall_lamp.prefab" ), "hall_lamp", world, [ light ] )
 
 
 def MakeModels():
@@ -323,12 +251,11 @@ def MakeModels():
 def MakeMap():
 	# every room is a prefab in the folder of the level
 	# the rooms touch at their walls, so both walls together are 32 thick
-	def Portal( world, entities, name, y ):
-		world.Box( ( -48, y - 2, 0 ), ( 48, y + 2, 112 ), NODRAW, south=PORTAL )
+	def Doorway( entities, name, y ):
 		entities.append( Volume( "doorway", name, ( -48, y - 16, 0 ), ( 48, y + 16, 112 ), DOORWAY ) )
 
 	# first room: crates and the first core behind them
-	world = Entity( "worldspawn" )
+	world = World()
 	entities = []
 	Room( world, ( -256, -256, 0 ), ( 256, 256, 192 ), doorNorth=True )
 	entities.append( Volume( "room", "room", ( -256, -256, 0 ), ( 256, 256, 192 ), ROOM, location="Storage" ) )
@@ -341,14 +268,14 @@ def MakeMap():
 	entities.append( Probe( "start_probe", ( -256, -256, 0 ), ( 256, 256, 192 ) ) )
 	world.Box( ( -32, -32, 184 ), ( 32, 32, 192 ), METAL, bottom=LAMP )
 
-	WritePrefab( "maps/relay", "start", world, entities )
+	WritePrefab( Path( "maps/relay/start.prefab" ), "start", world, entities )
 
 	# second room: steps to the second core
-	world = Entity( "worldspawn" )
+	world = World()
 	entities = []
 	Room( world, ( -384, 288, 0 ), ( 384, 928, 288 ), doorNorth=True, doorSouth=True )
-	Portal( world, entities, "from_start", 272 )
-	Portal( world, entities, "to_relay", 944 )
+	Doorway( entities, "from_start", 272 )
+	Doorway( entities, "to_relay", 944 )
 	entities.append( Volume( "room", "room", ( -384, 288, 0 ), ( 384, 928, 288 ), ROOM, location="Generator hall" ) )
 	for i in range( 5 ):
 		world.Box( ( 256, 400 + i * 72, 0 ), ( 384, 472 + i * 72, 16 + i * 16 ), METAL )
@@ -379,10 +306,10 @@ def MakeMap():
 
 	entities.append( Probe( "hall_probe", ( -384, 288, 0 ), ( 384, 928, 288 ) ) )
 
-	WritePrefab( "maps/relay", "hall", world, entities )
+	WritePrefab( Path( "maps/relay/hall.prefab" ), "hall", world, entities )
 
 	# last room: the relay
-	world = Entity( "worldspawn" )
+	world = World()
 	entities = []
 	Room( world, ( -192, 960, 0 ), ( 192, 1344, 256 ), doorSouth=True )
 	entities.append( Volume( "room", "room", ( -192, 960, 0 ), ( 192, 1344, 256 ), ROOM, location="Relay" ) )
@@ -397,23 +324,20 @@ def MakeMap():
 	entities.append( Probe( "relay_probe", ( -192, 960, 0 ), ( 192, 1344, 256 ), probe_center="0 -96 0" ) )
 	finish = Entity( "trigger_once", "finish", ( 0, 1184, 48 ), call="PowerUp" )
 	finish.keys[ "model" ] = "finish"
-	finish.Box( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )
+	finish.Volume( ( -112, 1072, 0 ), ( 112, 1296, 96 ), TRIGGER )
 	entities.append( finish )
 
-	WritePrefab( "maps/relay", "relay", world, entities )
+	WritePrefab( Path( "maps/relay/relay.prefab" ), "relay", world, entities )
 
 	# more light in the hall, which the script enables when the relay runs
 	entities = []
 	for i, y in enumerate( ( 400, 800 ) ):
 		entities.append( Light( "light_%d" % i, ( 0, y, 60 ), ( 380, 260, 200 ), "0.1 0.5 0.6" ) )
-	WritePrefab( "maps/relay", "powered", Entity( "worldspawn" ), entities )
+	WritePrefab( Path( "maps/relay/powered.prefab" ), "powered", World(), entities )
 
-	with open( Path( "maps/relay.level" ), "w", newline="\n" ) as f:
-		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tRelayMap\n\t}\n" )
-		for prefab in ( "start", "hall", "relay" ):
-			Placement( "prefab", prefab, ( 0, 0, 0 ), source="maps/relay/" + prefab ).Write( f, "level" )
-		Placement( "prefab", "powered", ( 0, 0, 0 ), source="maps/relay/powered", enabled=0 ).Write( f, "level" )
-		f.write( "}\n" )
+	prefabs = [ Placement( "prefab", name, ( 0, 0, 0 ), source="maps/relay/" + name ) for name in ( "start", "hall", "relay" ) ]
+	prefabs.append( Placement( "prefab", "powered", ( 0, 0, 0 ), source="maps/relay/powered", enabled=0 ) )
+	WriteLevel( Path( "maps/relay.level" ), { "spawnclass": "RelayMap" }, World(), prefabs )
 
 
 MakeTextures()

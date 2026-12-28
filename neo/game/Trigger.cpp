@@ -136,7 +136,7 @@ idTrigger::CallScript
 ================
 */
 void idTrigger::CallScript( void ) const {
-	const char *functionName = spawnArgs.GetString( "call" );
+	const char *functionName = GetKeyString( "call" );
 	if ( functionName[ 0 ] ) {
 		gameLocal.scriptSystem.StartFunction( functionName );
 	}
@@ -168,7 +168,7 @@ idTrigger::Spawn
 void idTrigger::Spawn( void ) {
 	GetPhysics()->SetContents( CONTENTS_TRIGGER );
 
-	const char *functionName = spawnArgs.GetString( "call" );
+	const char *functionName = GetKeyString( "call" );
 	if ( functionName[ 0 ] && !IsType( idTrigger_Touch::Type ) && !gameLocal.scriptSystem.HasFunction( functionName ) ) {
 		gameLocal.Warning( "trigger '%s' at (%s) calls unknown function '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), functionName );
 	}
@@ -186,15 +186,7 @@ void idTrigger::Spawn( void ) {
 const idEventDef EV_TriggerAction( "<triggerAction>", "e" );
 
 FIELD_TABLE( idTrigger_Multi )
-	FIELD(			"wait",					FIELD_FLOAT,	"0.5",			"seconds until it works again, -1 for only once" )
-	FIELD(			"random",				FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
-	FIELD(			"delay",				FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
-	FIELD(			"random_delay",			FIELD_FLOAT,	"0",			"random seconds that are added to delay or taken off" )
-	FIELD(			"requires",				FIELD_STRING,	"",				"item that the player needs" )
-	FIELD(			"removeItem",			FIELD_INT,		"0",			"takes the needed item away" )
-	FIELD(			"triggerFirst",			FIELD_BOOL,		"0",			"has to be activated once before touching it works" )
 	FIELD(			"toggleTriggerFirst",	FIELD_BOOL,		"0",			"activating it again turns touching it off, with triggerFirst" )
-	FIELD(			"triggerWithSelf",		FIELD_BOOL,		"0",			"the targets see this trigger as the one that activated them, not the player" )
 	FIELD(			"anyTouch",				FIELD_BOOL,		"0",			"everything that touches it activates it, not only players" )
 	FIELD(			"noTouch",				FIELD_BOOL,		"0",			"touching it does nothing" )
 	FIELD(			"noClient",				FIELD_BOOL,		"0",			"players don't activate it" )
@@ -230,44 +222,6 @@ idTrigger_Multi::idTrigger_Multi( void ) {
 
 /*
 ================
-idTrigger_Multi::Save
-================
-*/
-void idTrigger_Multi::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( wait );
-	savefile->WriteFloat( random );
-	savefile->WriteFloat( delay );
-	savefile->WriteFloat( random_delay );
-	savefile->WriteInt( nextTriggerTime );
-	savefile->WriteString( requires );
-	savefile->WriteInt( removeItem );
-	savefile->WriteBool( touchClient );
-	savefile->WriteBool( touchOther );
-	savefile->WriteBool( triggerFirst );
-	savefile->WriteBool( triggerWithSelf );
-}
-
-/*
-================
-idTrigger_Multi::Restore
-================
-*/
-void idTrigger_Multi::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( wait );
-	savefile->ReadFloat( random );
-	savefile->ReadFloat( delay );
-	savefile->ReadFloat( random_delay );
-	savefile->ReadInt( nextTriggerTime );
-	savefile->ReadString( requires );
-	savefile->ReadInt( removeItem );
-	savefile->ReadBool( touchClient );
-	savefile->ReadBool( touchOther );
-	savefile->ReadBool( triggerFirst );
-	savefile->ReadBool( triggerWithSelf );
-}
-
-/*
-================
 idTrigger_Multi::Spawn
 
 "wait" : Seconds between triggerings, 0.5 default, -1 = one time only.
@@ -279,10 +233,6 @@ so, the basic time between firing is a random time between
 ================
 */
 void idTrigger_Multi::Spawn( void ) {
-	spawnArgs.GetFloat( "wait", "0.5", wait );
-	spawnArgs.GetFloat( "random", "0", random );
-	spawnArgs.GetFloat( "delay", "0", delay );
-	spawnArgs.GetFloat( "random_delay", "0", random_delay );
 
 	if ( random && ( random >= wait ) && ( wait >= 0 ) ) {
 		random = wait - 1;
@@ -294,18 +244,14 @@ void idTrigger_Multi::Spawn( void ) {
 		gameLocal.Warning( "idTrigger_Multi '%s' at (%s) has random_delay >= delay", name.c_str(), GetPhysics()->GetOrigin().ToString(0) );
 	}
 
-	spawnArgs.GetString( "requires", "", requires );
-	spawnArgs.GetInt( "removeItem", "0", removeItem );
-	spawnArgs.GetBool( "triggerFirst", "0", triggerFirst );
-	spawnArgs.GetBool( "triggerWithSelf", "0", triggerWithSelf );
 
-	if ( spawnArgs.GetBool( "anyTouch" ) ) {
+	if ( GetKeyBool( "anyTouch" ) ) {
 		touchClient = true;
 		touchOther = true;
-	} else if ( spawnArgs.GetBool( "noTouch" ) ) {
+	} else if ( GetKeyBool( "noTouch" ) ) {
 		touchClient = false;
 		touchOther = false;
-	} else if ( spawnArgs.GetBool( "noClient" ) ) {
+	} else if ( GetKeyBool( "noClient" ) ) {
 		touchClient = false;
 		touchOther = true;
 	} else {
@@ -315,7 +261,7 @@ void idTrigger_Multi::Spawn( void ) {
 
 	nextTriggerTime = 0;
 
-	if ( spawnArgs.GetBool( "flashlight_trigger" ) ) {
+	if ( GetKeyBool( "flashlight_trigger" ) ) {
 		GetPhysics()->SetContents( CONTENTS_FLASHLIGHT_TRIGGER );
 	} else {
 		GetPhysics()->SetContents( CONTENTS_TRIGGER );
@@ -328,14 +274,14 @@ idTrigger_Multi::CheckFacing
 ================
 */
 bool idTrigger_Multi::CheckFacing( idEntity *activator ) {
-	if ( spawnArgs.GetBool( "facing" ) ) {
+	if ( GetKeyBool( "facing" ) ) {
 		if ( !activator->IsType( idPlayer::Type ) ) {
 			return true;
 		}
 		idPlayer *player = static_cast< idPlayer* >( activator );
 		float dot = player->viewAngles.ToForward() * GetPhysics()->GetAxis()[0];
 		float angle = RAD2DEG( idMath::ACos( dot ) );
-		if ( angle  > spawnArgs.GetFloat( "angleLimit", "30" ) ) {
+		if ( angle  > GetKeyFloat( "angleLimit" ) ) {
 			return false;
 		}
 	}
@@ -388,7 +334,7 @@ void idTrigger_Multi::Event_Trigger( idEntity *activator ) {
 	}
 
 	// see if this trigger requires an item
-	if ( !gameLocal.RequirementMet( activator, requires, removeItem ) ) {
+	if ( !gameLocal.RequirementMet( activator, requiredItem, removeItem ) ) {
 		return;
 	}
 
@@ -438,7 +384,7 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 	}
 
 	// see if this trigger requires an item
-	if ( !gameLocal.RequirementMet( other, requires, removeItem ) ) {
+	if ( !gameLocal.RequirementMet( other, requiredItem, removeItem ) ) {
 		return;
 	}
 
@@ -446,7 +392,7 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 		return;
 	}
 
-	if ( spawnArgs.GetBool( "toggleTriggerFirst" ) ) {
+	if ( GetKeyBool( "toggleTriggerFirst" ) ) {
 		triggerFirst = true;
 	}
 
@@ -469,12 +415,6 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 */
 
 FIELD_TABLE( idTrigger_EntityName )
-	FIELD(			"entityname",	FIELD_STRING,	"",				"name of the only entity that activates it" )
-	FIELD(			"wait",			FIELD_FLOAT,	"0.5",			"seconds until it works again, -1 for only once" )
-	FIELD(			"random",		FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
-	FIELD(			"delay",		FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
-	FIELD(			"random_delay",	FIELD_FLOAT,	"0",			"random seconds that are added to delay or taken off" )
-	FIELD(			"triggerFirst",	FIELD_BOOL,		"0",			"has to be activated once before touching it works" )
 	FIELD(			"noTouch",		FIELD_BOOL,		"0",			"touching it does nothing" )
 END_FIELD_TABLE
 
@@ -500,44 +440,10 @@ idTrigger_EntityName::idTrigger_EntityName( void ) {
 
 /*
 ================
-idTrigger_EntityName::Save
-================
-*/
-void idTrigger_EntityName::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( wait );
-	savefile->WriteFloat( random );
-	savefile->WriteFloat( delay );
-	savefile->WriteFloat( random_delay );
-	savefile->WriteInt( nextTriggerTime );
-	savefile->WriteBool( triggerFirst );
-	savefile->WriteString( entityName );
-}
-
-/*
-================
-idTrigger_EntityName::Restore
-================
-*/
-void idTrigger_EntityName::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( wait );
-	savefile->ReadFloat( random );
-	savefile->ReadFloat( delay );
-	savefile->ReadFloat( random_delay );
-	savefile->ReadInt( nextTriggerTime );
-	savefile->ReadBool( triggerFirst );
-	savefile->ReadString( entityName );
-}
-
-/*
-================
 idTrigger_EntityName::Spawn
 ================
 */
 void idTrigger_EntityName::Spawn( void ) {
-	spawnArgs.GetFloat( "wait", "0.5", wait );
-	spawnArgs.GetFloat( "random", "0", random );
-	spawnArgs.GetFloat( "delay", "0", delay );
-	spawnArgs.GetFloat( "random_delay", "0", random_delay );
 
 	if ( random && ( random >= wait ) && ( wait >= 0 ) ) {
 		random = wait - 1;
@@ -549,16 +455,14 @@ void idTrigger_EntityName::Spawn( void ) {
 		gameLocal.Warning( "idTrigger_EntityName '%s' at (%s) has random_delay >= delay", name.c_str(), GetPhysics()->GetOrigin().ToString(0) );
 	}
 
-	spawnArgs.GetBool( "triggerFirst", "0", triggerFirst );
 
-	entityName = spawnArgs.GetString( "entityname" );
 	if ( !entityName.Length() ) {
 		gameLocal.Error( "idTrigger_EntityName '%s' at (%s) doesn't have 'entityname' key specified", name.c_str(), GetPhysics()->GetOrigin().ToString(0) );
 	}
 
 	nextTriggerTime = 0;
 
-	if ( !spawnArgs.GetBool( "noTouch" ) ) {
+	if ( !GetKeyBool( "noTouch" ) ) {
 		GetPhysics()->SetContents( CONTENTS_TRIGGER );
 	}
 }
@@ -667,15 +571,6 @@ void idTrigger_EntityName::Event_Touch( idEntity *other, trace_t *trace ) {
 
 const idEventDef EV_Timer( "<timer>", NULL );
 
-FIELD_TABLE( idTrigger_Timer )
-	FIELD(			"wait",		FIELD_FLOAT,	"1",			"seconds between activations" )
-	FIELD(			"random",	FIELD_FLOAT,	"1",			"random seconds that are added to wait or taken off" )
-	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts turned on" )
-	FIELD(			"delay",	FIELD_FLOAT,	"0",			"seconds until it starts" )
-	FIELD(			"onName",	FIELD_STRING,	"",				"name of an entity that only turns it on" )
-	FIELD(			"offName",	FIELD_STRING,	"",				"name of an entity that only turns it off" )
-END_FIELD_TABLE
-
 CLASS_DECLARATION( idTrigger, idTrigger_Timer )
 	EVENT( EV_Timer,		idTrigger_Timer::Event_Timer )
 	EVENT( EV_Activate,		idTrigger_Timer::Event_Use )
@@ -695,34 +590,6 @@ idTrigger_Timer::idTrigger_Timer( void ) {
 
 /*
 ================
-idTrigger_Timer::Save
-================
-*/
-void idTrigger_Timer::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( random );
-	savefile->WriteFloat( wait );
-	savefile->WriteBool( on );
-	savefile->WriteFloat( delay );
-	savefile->WriteString( onName );
-	savefile->WriteString( offName );
-}
-
-/*
-================
-idTrigger_Timer::Restore
-================
-*/
-void idTrigger_Timer::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( random );
-	savefile->ReadFloat( wait );
-	savefile->ReadBool( on );
-	savefile->ReadFloat( delay );
-	savefile->ReadString( onName );
-	savefile->ReadString( offName );
-}
-
-/*
-================
 idTrigger_Timer::Spawn
 
 Repeatedly fires its targets.
@@ -730,12 +597,6 @@ Can be turned on or off by using.
 ================
 */
 void idTrigger_Timer::Spawn( void ) {
-	spawnArgs.GetFloat( "random", "1", random );
-	spawnArgs.GetFloat( "wait", "1", wait );
-	spawnArgs.GetBool( "start_on", "0", on );
-	spawnArgs.GetFloat( "delay", "0", delay );
-	onName = spawnArgs.GetString( "onName" );
-	offName = spawnArgs.GetString( "offName" );
 
 	if ( random >= wait && wait >= 0 ) {
 		random = wait - 0.001;
@@ -819,8 +680,6 @@ void idTrigger_Timer::Event_Use( idEntity *activator ) {
 */
 
 FIELD_TABLE( idTrigger_Count )
-	FIELD(			"count",	FIELD_INT,		"1",			"how often it has to be activated" )
-	FIELD(			"delay",	FIELD_FLOAT,	"0",			"seconds until it activates its targets" )
 	FIELD(			"repeat",	FIELD_BOOL,		"0",			"starts over afterwards" )
 END_FIELD_TABLE
 
@@ -842,34 +701,10 @@ idTrigger_Count::idTrigger_Count( void ) {
 
 /*
 ================
-idTrigger_Count::Save
-================
-*/
-void idTrigger_Count::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( goal );
-	savefile->WriteInt( count );
-	savefile->WriteFloat( delay );
-}
-
-/*
-================
-idTrigger_Count::Restore
-================
-*/
-void idTrigger_Count::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( goal );
-	savefile->ReadInt( count );
-	savefile->ReadFloat( delay );
-}
-
-/*
-================
 idTrigger_Count::Spawn
 ================
 */
 void idTrigger_Count::Spawn( void ) {
-	spawnArgs.GetInt( "count", "1", goal );
-	spawnArgs.GetFloat( "delay", "0", delay );
 	count = 0;
 }
 
@@ -883,7 +718,7 @@ void idTrigger_Count::Event_Trigger( idEntity *activator ) {
 	if (goal >= 0) {
 		count++;
 		if ( count >= goal ) {
-			if (spawnArgs.GetBool("repeat")) {
+			if (GetKeyBool( "repeat" )) {
 				count = 0;
 			} else {
 				goal = -1;
@@ -916,8 +751,6 @@ void idTrigger_Count::Event_TriggerAction( idEntity *activator ) {
 
 FIELD_TABLE( idTrigger_Hurt )
 	FIELD_OPTIONS(	"def_damage",	FIELD_DECL,		"painTrigger",	"damage that it does", "damage" )
-	FIELD(			"delay",		FIELD_FLOAT,	"1",			"seconds between hits" )
-	FIELD(			"on",			FIELD_BOOL,		"1",			"starts turned on" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idTrigger, idTrigger_Hurt )
@@ -939,28 +772,6 @@ idTrigger_Hurt::idTrigger_Hurt( void ) {
 
 /*
 ================
-idTrigger_Hurt::Save
-================
-*/
-void idTrigger_Hurt::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( on );
-	savefile->WriteFloat( delay );
-	savefile->WriteInt( nextTime );
-}
-
-/*
-================
-idTrigger_Hurt::Restore
-================
-*/
-void idTrigger_Hurt::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( on );
-	savefile->ReadFloat( delay );
-	savefile->ReadInt( nextTime );
-}
-
-/*
-================
 idTrigger_Hurt::Spawn
 
 	Damages activator
@@ -968,8 +779,6 @@ idTrigger_Hurt::Spawn
 ================
 */
 void idTrigger_Hurt::Spawn( void ) {
-	spawnArgs.GetBool( "on", "1", on );
-	spawnArgs.GetFloat( "delay", "1.0", delay );
 	nextTime = gameLocal.time;
 	Enable();
 }
@@ -983,7 +792,7 @@ void idTrigger_Hurt::Event_Touch( idEntity *other, trace_t *trace ) {
 	const char *damage;
 
 	if ( on && other && gameLocal.time >= nextTime ) {
-		damage = spawnArgs.GetString( "def_damage", "painTrigger" );
+		damage = GetKeyString( "def_damage" );
 		other->Damage( NULL, NULL, vec3_origin, damage, 1.0f, INVALID_JOINT );
 
 		ActivateTargets( other );
@@ -1033,7 +842,7 @@ void idTrigger_Fade::Event_Trigger( idEntity *activator ) {
 	player = gameLocal.GetLocalPlayer();
 	if ( player ) {
 		fadeColor = spawnArgs.GetVec4( "fadeColor", "0, 0, 0, 1" );
-		fadeTime = SEC2MS( spawnArgs.GetFloat( "fadeTime", "0.5" ) );
+		fadeTime = SEC2MS( GetKeyFloat( "fadeTime" ) );
 		player->playerView.Fade( fadeColor, fadeTime );
 		PostEventMS( &EV_ActivateTargets, fadeTime, activator );
 	}
@@ -1077,27 +886,9 @@ void idTrigger_Touch::Spawn( void ) {
 	// remove the collision model from the physics object
 	GetPhysics()->SetClipModel( NULL, 1.0f );
 
-	if ( spawnArgs.GetBool( "start_on" ) ) {
+	if ( GetKeyBool( "start_on" ) ) {
 		BecomeActive( TH_THINK );
 	}
-}
-
-/*
-================
-idTrigger_Touch::Save
-================
-*/
-void idTrigger_Touch::Save( idSaveGame *savefile ) {
-	savefile->WriteClipModel( clipModel );
-}
-
-/*
-================
-idTrigger_Touch::Restore
-================
-*/
-void idTrigger_Touch::Restore( idRestoreGame *savefile ) {
-	savefile->ReadClipModel( clipModel );
 }
 
 /*
@@ -1110,7 +901,7 @@ void idTrigger_Touch::TouchEntities( void ) {
 	idBounds bounds;
 	idClipModel *cm, *clipModelList[ MAX_GENTITIES ];
 
-	const char *functionName = spawnArgs.GetString( "call" );
+	const char *functionName = GetKeyString( "call" );
 	if ( clipModel == NULL || !functionName[ 0 ] ) {
 		return;
 	}

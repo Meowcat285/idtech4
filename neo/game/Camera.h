@@ -59,14 +59,11 @@ idCameraView
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idCameraView : public idCamera {
 public:
 	CLASS_PROTOTYPE( idCameraView );
 							idCameraView();
-
-	// save games
-	void					Save( idSaveGame *savefile ) const;				// archives object for save game file
-	void					Restore( idRestoreGame *savefile );				// unarchives object from save game file
 
 	void					Spawn( );
 	virtual void			GetViewParms( renderView_t *view );
@@ -76,7 +73,8 @@ protected:
 	void					Event_Activate( idEntity *activator );
 	void					Event_SetAttachments();
 	void					SetAttachment( idEntity **e, const char *p );
-	float					fov;
+	KEY_RANGE( "fov", "90", 1.0f, 179.0f )
+	float					fov;	// field of view in degrees
 	idEntity				*attachedTo;
 	idEntity				*attachedView;
 };
@@ -98,6 +96,7 @@ typedef struct {
 	bool				cut;				// first frame of a new shot
 } cameraFrame_t;
 
+SAVE_MEMBERS
 class idCameraAnim : public idCamera {
 public:
 	CLASS_PROTOTYPE( idCameraAnim );
@@ -106,7 +105,6 @@ public:
 							~idCameraAnim();
 
 	// save games
-	void					Save( idSaveGame *savefile ) const;				// archives object for save game file
 	void					Restore( idRestoreGame *savefile );				// unarchives object from save game file
 
 	void					Spawn( void );
@@ -117,7 +115,9 @@ private:
 	idVec3					offset;
 	int						frameRate;
 	int						starttime;
-	int						cycle;
+	KEY( "cycle", "1" )
+	int						cycle;	// how often it plays, -1 for forever
+	NOT_SAVED
 	idList<cameraFrame_t>	camera;
 	idEntityPtr<idEntity>	activator;
 
