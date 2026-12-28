@@ -367,10 +367,10 @@ void idEngineLevelLocal::GetItemLines( const levelItem_t &item, idList<idVec3> &
 ================
 idEngineLevelLocal::TraceItem
 
-Only what is drawn, from its front
+Only what is drawn, from its front. With special, also faces that aren't drawn in the game
 ================
 */
-bool idEngineLevelLocal::TraceItem( const levelItem_t &item, const idVec3 &start, const idVec3 &dir, float &distance, int &face ) const {
+bool idEngineLevelLocal::TraceItem( const levelItem_t &item, const idVec3 &start, const idVec3 &dir, bool special, float &distance, int &face ) const {
 	const idMat3	toLocal = item.axis.Transpose();
 	const idVec3	localStart = ( start - item.origin ) * toLocal;
 	const idVec3	localDir = dir * toLocal;
@@ -381,7 +381,7 @@ bool idEngineLevelLocal::TraceItem( const levelItem_t &item, const idVec3 &start
 		return false;
 	}
 	if ( item.object->mesh ) {
-		if ( !item.object->IsVisible() || !item.object->GetMeshBounds().Expand( 1.0f ).LineIntersection( localStart, localStart + localDir * ( FLAT_VIEW_DEPTH * 2.0f ) ) ) {
+		if ( ( !special && !item.object->IsVisible() ) || !item.object->GetMeshBounds().Expand( 1.0f ).LineIntersection( localStart, localStart + localDir * ( FLAT_VIEW_DEPTH * 2.0f ) ) ) {
 			return false;
 		}
 		const idMapMesh &mesh = *item.object->mesh;
@@ -391,7 +391,7 @@ bool idEngineLevelLocal::TraceItem( const levelItem_t &item, const idVec3 &start
 		for ( int i = 0; i < triangles.Num(); i++ ) {
 			const levelTriangle_t &triangle = triangles[i];
 
-			if ( !item.object->IsFaceVisible( triangle.face ) ) {
+			if ( !special && !item.object->IsFaceVisible( triangle.face ) ) {
 				continue;
 			}
 			const idVec3 a = mesh.GetVertex( triangle.verts[0] );
@@ -450,7 +450,7 @@ bool idEngineLevelLocal::IsHidden( const levelView_t &view, const idVec3 &positi
 		return false;
 	}
 	for ( int i = 0; i < items.Num(); i++ ) {
-		if ( TraceItem( *items[i], start, dir, distance, face ) && distance < length - Max( 0.5f, length * 0.002f ) ) {
+		if ( TraceItem( *items[i], start, dir, false, distance, face ) && distance < length - Max( 0.5f, length * 0.002f ) ) {
 			return true;
 		}
 	}
@@ -556,7 +556,7 @@ void idEngineLevelLocal::Pick( const levelView_t &view, float x, float y, idList
 		int		face;
 
 		// what is behind something that is locked can be selected
-		if ( items[i]->locked || !TraceItem( *items[i], start, dir, distance, face ) ) {
+		if ( items[i]->locked || !TraceItem( *items[i], start, dir, view.showSpecial, distance, face ) ) {
 			continue;
 		}
 		idLevelObject *	object = SelectableObject( *items[i] );
@@ -2354,6 +2354,53 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 	}
 	num = lines.Num();
 	return lines.Ptr();
+}
+
+/*
+================
+idEngineLevelLocal::GetFills
+================
+*/
+const levelTriangleFill_t *idEngineLevelLocal::GetFills( const levelView_t &view, int &num ) {
+	idVec3	forward, right, up;
+	float	depth;
+
+	fills.SetGranularity( 256 );
+	fills.SetNum( 0, false );
+	ViewAxis( view, forward, right, up );
+	for ( int i = 0; i < items.Num() && view.showSpecial; i++ ) {
+		const levelItem_t &	item = *items[i];
+		idLevelObject &		object = *item.object;
+
+		if ( !object.mesh ) {
+			continue;
+		}
+		const idList<levelTriangle_t> &triangles = object.GetTriangles();
+		for ( int j = 0; j < triangles.Num(); j++ ) {
+			idVec3 corners[3];
+
+			if ( object.IsFaceVisible( triangles[j].face ) ) {
+				continue;
+			}
+			for ( int k = 0; k < 3; k++ ) {
+				corners[k] = object.mesh->GetVertex( triangles[j].verts[k] ) * item.axis + item.origin;
+			}
+			// only from the front, so everything is there once
+			if ( ( corners[1] - corners[0] ).Cross( corners[2] - corners[0] ) * forward >= 0.0f ) {
+				continue;
+			}
+			levelTriangleFill_t &fill = fills.Alloc();
+			for ( int k = 0; k < 3; k++ ) {
+				idVec2 position;
+				ToView( view, corners[k], position, depth );
+				fill.x[k] = position.x;
+				fill.y[k] = position.y;
+			}
+			fill.color = GetSpecialColor( object.mesh->GetMaterial( object.mesh->GetFace( triangles[j].face ).material ) );
+		}
+	}
+	num = fills.Num();
+	return fills.Ptr();
 }
 
 /*

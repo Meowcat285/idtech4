@@ -34,6 +34,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QWheelEvent>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QToolButton>
+#include <QtWidgets/QVBoxLayout>
 
 #include <cmath>
 
@@ -554,6 +557,9 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		case Qt::Key_O:
 			editor.SetOverriding( !editor.level->IsOverriding() );
 			return true;
+		case Qt::Key_T:
+			editor.SetShowSpecial( view.type, !view.showSpecial );
+			return true;
 		case Qt::Key_Escape:
 			editor.Escape();
 			return true;
@@ -656,11 +662,26 @@ static const int PANE_BORDER = 3;
 idLevelPane::idLevelPane
 ================
 */
-idLevelPane::idLevelPane( const QString &viewName, QWidget *view ) : name( viewName ) {
+idLevelPane::idLevelPane( const QString &viewName, QWidget *view, QMenu *menu ) {
 	QVBoxLayout *layout = new QVBoxLayout( this );
 
-	layout->setContentsMargins( PANE_BORDER, fontMetrics().height() + 4, PANE_BORDER, PANE_BORDER );
-	layout->addWidget( view );
+	layout->setContentsMargins( PANE_BORDER, 0, PANE_BORDER, PANE_BORDER );
+	layout->setSpacing( 0 );
+	button = new QToolButton;
+	button->setObjectName( "viewMenu" );
+	button->setText( viewName );
+	button->setAutoRaise( true );
+	button->setFocusPolicy( Qt::NoFocus );
+	button->setFixedHeight( fontMetrics().height() + 6 );
+	if ( menu ) {
+		button->setMenu( menu );
+		button->setPopupMode( QToolButton::InstantPopup );
+		button->setToolTip( "What this view shows" );
+	} else {
+		button->setEnabled( false );
+	}
+	layout->addWidget( button, 0, Qt::AlignLeft );
+	layout->addWidget( view, 1 );
 }
 
 /*
@@ -684,18 +705,16 @@ idLevelPane::paintEvent
 */
 void idLevelPane::paintEvent( QPaintEvent * ) {
 	QPainter	painter( this );
-	const int	line = fontMetrics().height() + 4;
-	QRect		area( 6, 0, width() - 12, line );
+	QFont		bold = font();
+	QRect		area( button->geometry().right() + 8, 0, 0, button->height() );
 	const bool	isOpen = !text.isEmpty();
 
 	painter.fillRect( rect(), isOpen ? color : idEditorStyle::Color( COLOR_TITLE ) );
-	painter.setPen( isOpen ? QColor( Qt::white ) : idEditorStyle::Color( COLOR_TEXT_DISABLED ) );
-	painter.drawText( area, Qt::AlignLeft | Qt::AlignVCenter, name );
 	if ( isOpen ) {
-		QFont bold = font();
 		bold.setBold( true );
-		area.setLeft( area.left() + fontMetrics().horizontalAdvance( name ) + 12 );
+		area.setRight( width() - 6 );
 		painter.setFont( bold );
+		painter.setPen( Qt::white );
 		painter.drawText( area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText( text, Qt::ElideRight, area.width() ) );
 	}
 }
@@ -816,6 +835,17 @@ void idLevelFlatView::paintEvent( QPaintEvent * ) {
 	if ( editor.ShowsGrid() ) {
 		DrawGrid( painter );
 	}
+
+	const levelTriangleFill_t *fills = editor.level->GetFills( view, num );
+	painter.setPen( Qt::NoPen );
+	for ( int i = 0; i < num; i++ ) {
+		const QPointF corners[3] = { QPointF( fills[i].x[0], fills[i].y[0] ), QPointF( fills[i].x[1], fills[i].y[1] ), QPointF( fills[i].x[2], fills[i].y[2] ) };
+		QColor color( (QRgb)fills[i].color );
+		color.setAlpha( 90 );
+		painter.setBrush( color );
+		painter.drawPolygon( corners, 3 );
+	}
+	painter.setBrush( Qt::NoBrush );
 
 	// lines of the same color are next to each other
 	const levelLine_t *lines = editor.level->GetLines( view, num );
