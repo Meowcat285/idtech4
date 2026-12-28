@@ -1052,6 +1052,8 @@ void R_ReloadImages_f( const idCmdArgs &args ) {
 		gameCallbacks.reloadImagesCB(gameCallbacks.reloadImagesUserArg, args);
 	}
 
+	shadowCache.Clear();
+
 	// this probably isn't necessary...
 	globalImages->ChangeTextureFilter();
 

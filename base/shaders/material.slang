@@ -145,8 +145,6 @@ public struct surface_t {
 	public float4				custom = float4( 0.0 );		// for the model's own GetLight
 };
 
-public static const float PI = 3.14159265;
-
 /*
 ================
 StandardLight
@@ -155,12 +153,22 @@ GGX, as in the metallic and roughness materials of glTF. A white surface that fa
 returns 1, so the usual division by PI isn't there.
 
 A light with a size has the highlight of the point on it that is closest to the reflection, which is the method for spheres
-from "Real Shading in Unreal Engine 4" by Brian Karis
+from "Real Shading in Unreal Engine 4" by Brian Karis. See light.slang for those of rects and capsules
 ================
 */
 public float3 StandardLight( surface_t surface, light_t light, float3 toViewer ) {
 	// a surface that is too smooth would only have a highlight in some pixels
 	let a = max( surface.roughness * surface.roughness, 0.004 );
+	let f0 = lerp( float3( 0.04 ), surface.baseColor, surface.metallic );
+
+	// a transparent surface still has highlights
+	let diffuse = surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha;
+	if ( light.isArea ) {
+		let VdotH = saturate( dot( toViewer, normalize( light.direction + toViewer ) ) );
+		let fresnel = f0 + ( 1.0 - f0 ) * pow( 1.0 - VdotH, 5.0 );
+		return diffuse * ( 1.0 - fresnel ) * light.Cosine( surface.normal )
+				+ AreaHighlight( light, surface.normal, toViewer, sqrt( a ), f0 ) * light.highlights;
+	}
 
 	var toHighlight = light.direction;
 	var highlights = light.highlights;
@@ -183,12 +191,9 @@ public float3 StandardLight( surface_t surface, light_t light, float3 toViewer )
 	let d = NdotH * NdotH * ( a2 - 1.0 ) + 1.0;
 	let distribution = a2 / ( d * d );
 	let visibility = 0.5 / max( NdotL * sqrt( NdotV * NdotV * ( 1.0 - a2 ) + a2 ) + NdotV * sqrt( NdotL * NdotL * ( 1.0 - a2 ) + a2 ), 0.0001 );
-	let f0 = lerp( float3( 0.04 ), surface.baseColor, surface.metallic );
 	let fresnel = f0 + ( 1.0 - f0 ) * pow( 1.0 - VdotH, 5.0 );
 
-	// a transparent surface still has highlights
-	let diffuse = surface.baseColor * ( 1.0 - surface.metallic ) * ( 1.0 - fresnel ) * surface.alpha;
-	return diffuse * saturate( dot( surface.normal, light.direction ) ) + distribution * visibility * fresnel * highlights * NdotL;
+	return diffuse * ( 1.0 - fresnel ) * light.Cosine( surface.normal ) + distribution * visibility * fresnel * highlights * NdotL;
 }
 
 /*

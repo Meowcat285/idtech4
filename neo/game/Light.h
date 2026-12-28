@@ -167,4 +167,16 @@ public:
 	CLASS_PROTOTYPE( idVolumeLight );
 };
 
+// a panel that shines to one side, like a screen or a window
+class idRectLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idRectLight );
+};
+
+// a tube, like a neon light
+class idCapsuleLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idCapsuleLight );
+};
+
 #endif /* !__GAME_LIGHT_H__ */

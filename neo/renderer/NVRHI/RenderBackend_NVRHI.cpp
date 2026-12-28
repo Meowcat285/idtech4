@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "RenderBackend_local.h"
+#include "renderer/LTC/LtcTables.h"
 
 idRenderBackend renderBackend;
 
@@ -555,7 +556,7 @@ True if only the geometry and the parameters are different
 ================
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearTexture && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
+	return !b.clearDepth && !b.copyDepth && !b.clearTexture && b.copyShadowSize == 0 && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
 			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;
@@ -639,11 +640,16 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 6, rb->probeLight ),
 				nvrhi::BindingSetItem::Sampler( 1, rb->probeSampler ),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 7, rb->lightParmsBuffer ),
+				nvrhi::BindingSetItem::Texture_SRV( 8, rb->cachedShadows ),
+				nvrhi::BindingSetItem::Texture_SRV( 9, rb->areaMatrixTable ),
+				nvrhi::BindingSetItem::Texture_SRV( 10, rb->areaAmountTable ),
+				nvrhi::BindingSetItem::Sampler( 2, rb->tableSampler ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
 			desc.bindings[6] = nvrhi::BindingSetItem::Texture_SRV( 5, rb->noProbes );
 			desc.bindings[7] = nvrhi::BindingSetItem::Texture_SRV( 6, rb->noProbes );
+			desc.bindings[10] = nvrhi::BindingSetItem::Texture_SRV( 8, rb->noShadowAtlas );
 			rb->shadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 		}
 	}
@@ -666,6 +672,19 @@ static void RB_RecordDrawCalls() {
 			continue;
 		}
 
+		if ( draw.copyShadowSize > 0 ) {
+			nvrhi::TextureSlice from, to;
+			from.x = draw.copyFrom[0];
+			from.y = draw.copyFrom[1];
+			to.x = draw.copyTo[0];
+			to.y = draw.copyTo[1];
+			from.width = from.height = to.width = to.height = draw.copyShadowSize;
+			commandList->copyTexture( rb->shadowAtlas, to, rb->cachedShadows, from );
+			current = NULL;
+			i++;
+			continue;
+		}
+
 		if ( draw.clearTexture ) {
 			commandList->clearTextureFloat( draw.clearTexture, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
 			current = NULL;
@@ -679,7 +698,7 @@ static void RB_RecordDrawCalls() {
 		}
 
 		if ( current == NULL || !RB_HasSameState( *current, draw ) ) {
-			nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer
+			nvrhi::IFramebuffer *framebuffer = draw.framebuffer ? draw.framebuffer : draw.toShadowAtlas ? rb->shadowFramebuffer
 												: draw.toScene ? rb->target->sceneFramebuffer : rb->target->pictureFramebuffer;
 			nvrhi::GraphicsState state;
 			state.pipeline = RB_GetPipeline( draw, framebuffer );
@@ -1037,7 +1056,8 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1052,6 +1072,10 @@ static bool RB_CreateObjects( std::string &error ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
+
+	rb->areaMatrixTable = RB_CreateLookupImage( "Area light matrices", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcMatrixTable, sizeof( ltcMatrixTable ) );
+	rb->areaAmountTable = RB_CreateLookupImage( "Area light amounts", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcAmountTable, sizeof( ltcAmountTable ) );
+	rb->tableSampler = rb->device->createSampler( nvrhi::SamplerDesc().setAllFilters( true ).setMipFilter( false ).setAllAddressModes( nvrhi::SamplerAddressMode::Clamp ) );
 
 	const uint32_t stride = sizeof( idDrawVert );
 	const nvrhi::VertexAttributeDesc attributes[] = {

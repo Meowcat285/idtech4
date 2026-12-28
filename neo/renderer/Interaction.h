@@ -145,6 +145,9 @@ public:
 	// calls R_LinkLightSurf() for each one
 	void					AddActiveInteraction( void );
 
+	// the light's cached shadow maps are drawn again
+	void					ClearShadowCache( void ) { inShadowCache = hasOtherShadows = false; }
+
 private:
 	enum {
 		FRUSTUM_UNINITIALIZED,
@@ -154,6 +157,9 @@ private:
 	idFrustum				frustum;				// frustum which contains the interaction
 
 	int						dynamicModelFrameCount;	// so we can tell if a callback model animated
+
+	bool					inShadowCache;			// the light's cached shadow maps have the surfaces that they can have
+	bool					hasOtherShadows;		// there are also surfaces that they can't have
 
 private:
 	// actually create the interaction
@@ -173,8 +179,11 @@ private:
 	// true if this view or this light must not show the shadow of the entity
 	bool					IsShadowSuppressed( void ) const;
 
-	// adds a surface that will be drawn to the shadow maps of the light
-	void					AddShadowMapSurface( surfaceInteraction_t *sint );
+	// true if the entity looks the same in all views, and will probably stay where it is
+	bool					CanCacheShadows( void ) const;
+
+	// adds a surface that will be drawn to the shadow maps of the light, or to its cached ones
+	void					AddShadowMapSurface( surfaceInteraction_t *sint, bool canCache );
 };
 
 

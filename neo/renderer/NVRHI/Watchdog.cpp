@@ -36,7 +36,9 @@ If you have questions concerning this license or the applicable additional terms
 
 static const int							WARN_SECONDS = 3;
 
-static std::mutex							watchMutex;
+// Never destroyed, because WatchdogThread still runs while the program ends. macOS throws an exception for a lock on
+// a destroyed one
+static std::mutex &							watchMutex = *new std::mutex;
 static const char *							stepName = NULL;
 static int									stepMaxSeconds = 0;
 static std::chrono::steady_clock::time_point	stepStart;
