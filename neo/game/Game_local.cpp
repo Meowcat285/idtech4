@@ -2132,12 +2132,19 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 		timer_think.Start();
 
 		// continue the scripts that aren't waiting
-		scriptSystem.RunFrame();
+		{
+			idProfileScope profileScope( "Scripts" );
+			scriptSystem.RunFrame();
+		}
 
 		// move the rigid bodies before their entities think
-		rigidBodySimulation.RunFrame();
+		{
+			idProfileScope profileScope( "Rigid bodies" );
+			rigidBodySimulation.RunFrame();
+		}
 
 		// let entities think
+		common->BeginProfileScope( "Entities", PROFILE_WORK );
 		if ( g_timeentities.GetFloat() ) {
 			num = 0;
 			for( ent = activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() ) {
@@ -2186,13 +2193,17 @@ gameReturn_t idGameLocal::RunFrame( const usercmd_t *clientCmds ) {
 			}
 			numEntitiesToDeactivate = 0;
 		}
+		common->EndProfileScope();
 
 		timer_think.Stop();
 		timer_events.Clear();
 		timer_events.Start();
 
 		// service any pending events
-		idEvent::ServiceEvents();
+		{
+			idProfileScope profileScope( "Events" );
+			idEvent::ServiceEvents();
+		}
 
 		timer_events.Stop();
 

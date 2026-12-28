@@ -99,6 +99,8 @@ public:
 	virtual bool				SetCallback( CallbackType cbt, FunctionPointer cb, void *userArg ) { return false; }
 	virtual int					GetEngineHz( void ) const { return USERCMD_HZ; }
 	virtual void				ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) id_attribute((format(printf,4,5))) {}
+	virtual void				BeginProfileScope( const char *name, profileWait_t wait ) {}
+	virtual void				EndProfileScope( void ) {}
 
 	void						SetQuiet( bool set ) { quiet = set; }
 

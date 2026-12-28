@@ -166,6 +166,7 @@ void RB_CaptureProbe( int slot, int side, int size ) {
 	drawParms_t parms;
 	RB_InitParms( parms );
 	parms.opaque = 1;
+	RB_BeginPass( "Light probes" );
 	drawCall_t draw;
 	draw.toProbe = true;
 	draw.framebuffer = captureFramebuffers[0][side];

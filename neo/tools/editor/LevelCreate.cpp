@@ -278,7 +278,7 @@ bool idEngineLevelLocal::TraceSurface( const levelView_t &view, float x, float y
 		int		face;
 		idPlane	plane;
 
-		if ( !TraceItem( *items[i], start, dir, distance, face ) || distance >= nearest ) {
+		if ( !TraceItem( *items[i], start, dir, false, distance, face ) || distance >= nearest ) {
 			continue;
 		}
 		nearest = distance;
@@ -1707,7 +1707,7 @@ const char *idEngineLevelLocal::GetEntityName( const levelView_t &view, float x,
 		int		face;
 
 		if ( view.type == LEVELVIEW_3D && !IsWire( *items[i] ) ) {
-			if ( !TraceItem( *items[i], start, dir, distance, face ) ) {
+			if ( !TraceItem( *items[i], start, dir, false, distance, face ) ) {
 				continue;
 			}
 		} else {

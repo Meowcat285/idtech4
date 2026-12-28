@@ -582,6 +582,21 @@ static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
 
 /*
 ================
+RB_BeginPass
+================
+*/
+void RB_BeginPass( const char *name ) {
+	if ( !frameProfiler.IsEnabled() ) {
+		return;
+	}
+	if ( !rb->passes.empty() && rb->passes.back().firstDrawCall == rb->drawCalls.size() ) {
+		rb->passes.pop_back();		// nothing was drawn in it
+	}
+	rb->passes.push_back( { name, rb->drawCalls.size() } );
+}
+
+/*
+================
 RB_RecordDrawCalls
 
 Everything since the last time, to the open command list
@@ -589,6 +604,12 @@ Everything since the last time, to the open command list
 */
 static void RB_RecordDrawCalls() {
 	nvrhi::ICommandList *commandList = rb->commandList;
+	size_t nextPass = 0;
+
+	if ( !rb->passes.empty() ) {
+		rb->graphics->StartTimes( commandList, frameProfiler.GetFrame() );
+		rb->graphics->MarkTime( commandList, "Uploads" );
+	}
 
 	for ( const imageUpload_t &upload : rb->uploads ) {
 		const nvrhi::TextureDesc &desc = upload.texture->getDesc();
@@ -673,6 +694,12 @@ static void RB_RecordDrawCalls() {
 	// ends it
 	const drawCall_t *current = NULL;
 	for ( size_t i = 0; i < rb->drawCalls.size(); ) {
+		if ( nextPass < rb->passes.size() && rb->passes[nextPass].firstDrawCall == i ) {
+			rb->graphics->MarkTime( commandList, rb->passes[nextPass].name );
+			nextPass++;
+			current = NULL;
+		}
+		const size_t passEnd = nextPass < rb->passes.size() ? rb->passes[nextPass].firstDrawCall : rb->drawCalls.size();
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
 			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->target->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
@@ -708,7 +735,7 @@ static void RB_RecordDrawCalls() {
 		}
 
 		size_t numInstances = 1;
-		while ( i + numInstances < rb->drawCalls.size() && RB_CanDrawTogether( draw, rb->drawCalls[i + numInstances] ) ) {
+		while ( i + numInstances < passEnd && RB_CanDrawTogether( draw, rb->drawCalls[i + numInstances] ) ) {
 			numInstances++;
 		}
 
@@ -744,6 +771,11 @@ static void RB_RecordDrawCalls() {
 		backEnd.pc.c_drawElements++;		// for r_showPrimitives
 		backEnd.pc.c_drawIndexes += draw.geometry.numIndexes * (int)numInstances;
 		i += numInstances;
+	}
+
+	if ( !rb->passes.empty() ) {
+		rb->graphics->MarkTime( commandList, NULL );
+		rb->passes.clear();
 	}
 
 	rb->vertexes.clear();
@@ -859,6 +891,7 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 		return;
 	}
 	const int pictureHeight = rb->target->picture->getDesc().height;
+	RB_BeginPass( "ImGui windows" );
 
 	drawParms_t parms;
 	RB_InitParms( parms );
@@ -911,6 +944,46 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 
 /*
 ================
+RB_UpdateProfiler
+
+After a frame was shown
+================
+*/
+static void RB_UpdateProfiler() {
+	static const struct {
+		const char *	step;				// the names of idWatchedStep
+		const char *	name;
+		profileWait_t	wait;
+	} steps[] = {
+		{ "wait for the GPU", "Wait for the graphics card", PROFILE_WAIT_GPU },
+		{ "next image", "Wait for the window", PROFILE_WAIT_DISPLAY },
+		{ "record the frame", "Record commands", PROFILE_WORK },
+		{ "submit", "Submit", PROFILE_WORK },
+		{ "present", "Present", PROFILE_WAIT_DISPLAY },
+	};
+	static bool wasEnabled = false;
+
+	if ( frameProfiler.IsEnabled() ) {
+		for ( const auto &step : steps ) {
+			const double milliseconds = Watchdog_TakeTime( step.step );
+			// the first ones are from the whole time before
+			if ( wasEnabled ) {
+				frameProfiler.AddTime( step.name, step.wait, milliseconds );
+			}
+		}
+		int frame = 0;
+		std::vector<idGraphicsDevice::gpuTime_t> times;
+		while ( !rb->graphics->HasFailed() && rb->graphics->ReadTimes( frame, times ) ) {
+			for ( const idGraphicsDevice::gpuTime_t &time : times ) {
+				frameProfiler.AddGpuTime( frame, time.name, time.milliseconds );
+			}
+		}
+	}
+	wasEnabled = frameProfiler.IsEnabled();
+}
+
+/*
+================
 RB_ShowPicture
 
 Ends the frame
@@ -937,6 +1010,7 @@ static void RB_ShowPicture() {
 			draw.images = rb->target->pictureBindings;
 			draw.viewport = info.getViewport();
 			draw.scissor = nvrhi::Rect( info.width, info.height );
+			RB_BeginPass( "Copy to the window" );
 			RB_CopyRectangle( draw, parms, 0.0f, 0.0f, 1.0f, 1.0f );
 		}
 		{
@@ -955,6 +1029,7 @@ static void RB_ShowPicture() {
 		}
 	} );
 	RB_CheckDevice();
+	RB_UpdateProfiler();
 	rb->pictureStarted = false;
 	rb->pictureUsed = false;
 	RB_CreatePicture();

@@ -214,6 +214,21 @@ explain the rest, like objects that scripts only get pointers to.
 
 Events that return a bool have the return type `'b'`, as in `idEventDef EV_IsHigh( "isHigh", NULL, 'b' )`.
 
+## Measuring time
+
+An `idProfileScope` adds a row to the [profiler](../Configuration.md#profiler), with the time until the end of the block.
+The row is under the scope around it, for example *Entities* for code in `Think`:
+
+```
+void idWaypoint::Think( void ) {
+	idProfileScope profileScope( "Waypoints" );
+	...
+}
+```
+
+It's only for the main thread. If it runs several times per frame, the times are added up. While the profiler isn't
+shown, it costs almost nothing.
+
 ## More libraries
 
 If there is a file `source/project.cmake`, CMake includes it. It can change the target `project_game`:

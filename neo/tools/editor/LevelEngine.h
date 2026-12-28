@@ -83,6 +83,8 @@ typedef struct levelView_s {
 	float					scale;				// size of a unit in a flat view
 	float					width;				// mouse positions have the same units
 	float					height;
+	bool					showSpecial;		// Shows faces that aren't drawn in the game with the image their material has for editors,
+												// like clips and triggers. They can be clicked then
 } levelView_t;
 
 // what a flat view shows, in the coordinates of the view
@@ -96,6 +98,13 @@ typedef struct levelPoint_s {
 	float					x, y;
 	unsigned int			color;
 } levelPoint_t;
+
+// a part of a face with a special material
+typedef struct levelTriangleFill_s {
+	float					x[3];
+	float					y[3];
+	unsigned int			color;				// 0xRRGGBB
+} levelTriangleFill_t;
 
 // Replaces a part of a file. Several ones are in the order of the text, and all positions are those before the change
 typedef struct levelEdit_s {
@@ -366,6 +375,8 @@ public:
 							// for the flat views
 	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num ) = 0;
 	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num ) = 0;
+							// under the lines, none without showSpecial
+	virtual const levelTriangleFill_t *	GetFills( const levelView_t &view, int &num ) = 0;
 							// where a place in the world is in the view. Returns false if it's behind the camera
 	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const = 0;
 

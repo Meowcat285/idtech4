@@ -99,6 +99,15 @@ struct MemInfo_t {
 
 class idLangDict;
 
+// what a part of a frame waits for, see idProfileScope
+enum profileWait_t {
+	PROFILE_WORK,			// it doesn't wait
+	PROFILE_WAIT_LIMIT,		// for the time of the next frame
+	PROFILE_WAIT_GPU,
+	PROFILE_WAIT_DISPLAY,
+	NUM_PROFILE_WAITS
+};
+
 class idCommon {
 public:
 	virtual						~idCommon( void ) {}
@@ -245,8 +254,23 @@ public:
 								// Shows a value in the debug overlay, below others with the same section. It has to be called
 								// again in every frame, and the last value counts if the game runs more than once in it. Use this instead of Printf for statistics that change all the time.
 	virtual void				ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) id_attribute((format(printf,4,5))) = 0;
+
+								// for idProfileScope
+	virtual void				BeginProfileScope( const char *name, profileWait_t wait ) = 0;
+	virtual void				EndProfileScope( void ) = 0;
 };
 
 extern idCommon *		common;
+
+// The time while it exists is shown under that name by com_showProfiler, inside of the scope around it.
+// Only for the main thread. The same scope can be used several times per frame, then the times are added up.
+class idProfileScope {
+public:
+	explicit			idProfileScope( const char *name, profileWait_t wait = PROFILE_WORK ) { common->BeginProfileScope( name, wait ); }
+						~idProfileScope() { common->EndProfileScope(); }
+
+						idProfileScope( const idProfileScope & ) = delete;
+	idProfileScope &	operator=( const idProfileScope & ) = delete;
+};
 
 #endif /* !__COMMON_H__ */

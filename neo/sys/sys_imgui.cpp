@@ -22,6 +22,7 @@
 
 #include "framework/Common.h"
 #include "framework/DebugOverlay.h"
+#include "framework/FrameProfiler.h"
 #include "framework/KeyInput.h"
 #include "framework/Session_local.h" // sessLocal.GetActiveMenu()
 #include "renderer/tr_local.h" // glconfig
@@ -346,7 +347,7 @@ void NewFrame()
 	// so ImGui also recognizes internally that all windows are closed
 	// and e.g. ImGuiCond_Appearing works as intended
 	static int framesAfterAllWindowsClosed = 0;
-	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() ) {
+	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() && !frameProfiler.IsEnabled() ) {
 		if ( framesAfterAllWindowsClosed > 1 )
 			return;
 		else
@@ -528,7 +529,7 @@ void EndFrame()
 	if ( !IsImguiEnabled() ) {
 		return;
 	}
-	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() && !haveNewFrame ) {
+	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() && !frameProfiler.IsEnabled() && !haveNewFrame ) {
 		return;
 	}
 
@@ -539,7 +540,7 @@ void EndFrame()
 	haveNewFrame = false;
 
 	// here instead of in NewFrame(), so it has the values of this frame
-	debugOverlay.DrawImGui();
+	frameProfiler.DrawImGui( debugOverlay.DrawImGui() );
 	ImGui::Render();
 
 	ImDrawData* drawData = ImGui::GetDrawData();

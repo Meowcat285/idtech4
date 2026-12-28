@@ -54,6 +54,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/VertexCache.h"
 #include "renderer/MaterialModel.h"
+#include "framework/FrameProfiler.h"
 
 #include "RenderBackend.h"
 
@@ -231,6 +232,12 @@ struct drawCall_t {
 	int							parms = 0;				// index in the parms of this shader
 };
 
+// a part of the draw calls, for the profiler
+struct renderPass_t {
+	const char *				name;
+	size_t						firstDrawCall;
+};
+
 typedef std::vector<byte> imageLevel_t;
 
 // what an idImage has on the graphics card
@@ -379,6 +386,7 @@ struct renderBackendState_t {
 	std::vector<shadowView_t>			shadowViews;
 	std::vector<probeParms_t>			probeParms;
 	std::vector<drawCall_t>				drawCalls;
+	std::vector<renderPass_t>			passes;				// empty if the profiler isn't shown
 
 	// where vertexes and indexes of this frame already are, by their address
 	std::unordered_map<const void *, int>	vertexesInFrame;
@@ -520,6 +528,9 @@ void					RB_DrawDebugTools( const viewDef_t *viewDef );
 void					RB_DrawAllImages();
 
 // RenderBackend_NVRHI.cpp
+						// The next draw calls are shown under this name in the profiler, until there is another one.
+						// The name isn't copied
+void					RB_BeginPass( const char *name );
 void					RB_CopyPicture( backendImage_t &image, int imageX, int imageY, int x, int y, int width, int height );
 void					RB_ReadPicture( int x, int y, int width, int height, int bytesPerPixel, byte *pixels );
 						// changes a rectangle that starts at the bottom to one that starts at the top and is inside of the picture
