@@ -36,7 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "SmokeParticles.h"
 
 #include "Projectile.h"
-#include "script/ScriptTypes.h"
 
 /*
 ===============================================================================
@@ -49,8 +48,6 @@ If you have questions concerning this license or the applicable additional terms
 
 static const float BOUNCE_SOUND_MIN_VELOCITY	= 200.0f;
 static const float BOUNCE_SOUND_MAX_VELOCITY	= 400.0f;
-
-SCRIPT_CONSTANTS( PROJECTILE_SPAWNED, PROJECTILE_CREATED, PROJECTILE_LAUNCHED, PROJECTILE_FIZZLED, PROJECTILE_EXPLODED )
 
 const idEventDef EV_Explode( "<explode>", NULL );
 const idEventDef EV_Fizzle( "<fizzle>", NULL );
@@ -71,11 +68,10 @@ FIELD_TABLE( idProjectile )
 	FIELD(			"fuse",						FIELD_FLOAT,	"0",			"seconds until it is gone, or explodes with detonate_on_fuse" )
 	FIELD(			"detonate_on_fuse",			FIELD_BOOL,		"0",			"explodes at the end of fuse" )
 	FIELD(			"detonate_on_death",		FIELD_BOOL,		"0",			"explodes when it is destroyed" )
-	FIELD(			"detonate_on_world",		FIELD_BOOL,		"0",			"explodes when it hits the map" )
-	FIELD(			"detonate_on_actor",		FIELD_BOOL,		"0",			"explodes when it hits a character" )
 	FIELD(			"detonate_on_trigger",		FIELD_BOOL,		"0",			"explodes when it is activated" )
 	FIELD_OPTIONS(	"def_damage",				FIELD_DECL,		"",				"damage to what it hits", "damage" )
 	FIELD_OPTIONS(	"def_splash_damage",		FIELD_DECL,		"",				"damage to everything around the explosion", "damage" )
+	FIELD(			"impact_damage_effect",		FIELD_BOOL,		"0",			"leaves the marks and particles of its damage on what it hits" )
 	FIELD(			"delay_splash",				FIELD_FLOAT,	"0",			"seconds until the explosion does its damage" )
 	FIELD(			"push",						FIELD_FLOAT,	"0",			"how hard it pushes what it hits" )
 	FIELD(			"bindOnImpact",				FIELD_BOOL,		"0",			"sticks to what it hits" )
@@ -93,7 +89,6 @@ FIELD_TABLE( idProjectile )
 	FIELD_OPTIONS(	"mtr_light_shader",			FIELD_DECL,		"",				"material of its light", "material" )
 	FIELD(			"light_radius",				FIELD_FLOAT,	"0",			"radius of its light" )
 	FIELD(			"light_color",				FIELD_COLOR,	"1 1 1",		"color of its light" )
-	FIELD(			"light_offset",				FIELD_VECTOR,	"0 0 0",		"position of its light" )
 	FIELD_OPTIONS(	"mtr_explode_light_shader",	FIELD_DECL,		"",				"material of the explosion's light", "material" )
 	FIELD(			"explode_light_radius",		FIELD_FLOAT,	"0",			"radius of the explosion's light" )
 	FIELD(			"explode_light_color",		FIELD_COLOR,	"1 1 1",		"color of the explosion's light" )
@@ -127,7 +122,11 @@ idProjectile::idProjectile( void ) {
 	lightColor			= vec3_zero;
 	state				= PROJECTILE_SPAWNED;
 	damagePower			= 1.0f;
-	memset( &projectileFlags, 0, sizeof( projectileFlags ) );
+	detonateOnWorld		= false;
+	detonateOnActor		= false;
+	randomShaderSpin	= false;
+	isTracer			= false;
+	noSplashDamage		= false;
 	memset( &renderLight, 0, sizeof( renderLight ) );
 
 	// note: for net_instanthit projectiles, we will force this back to false at spawn time
@@ -152,82 +151,19 @@ void idProjectile::Spawn( void ) {
 
 /*
 ================
-idProjectile::Save
-================
-*/
-void idProjectile::Save( idSaveGame *savefile ) const {
-
-	owner.Save( savefile );
-
-	projectileFlags_s flags = projectileFlags;
-	LittleBitField( &flags, sizeof( flags ) );
-	savefile->Write( &flags, sizeof( flags ) );
-
-	savefile->WriteFloat( thrust );
-	savefile->WriteInt( thrust_end );
-
-	savefile->WriteRenderLight( renderLight );
-	savefile->WriteInt( (int)lightDefHandle );
-	savefile->WriteVec3( lightOffset );
-	savefile->WriteInt( lightStartTime );
-	savefile->WriteInt( lightEndTime );
-	savefile->WriteVec3( lightColor );
-
-	savefile->WriteParticle( smokeFly );
-	savefile->WriteInt( smokeFlyTime );
-
-	savefile->WriteInt( (int)state );
-
-	savefile->WriteFloat( damagePower );
-
-	savefile->WriteStaticObject( physicsObj );
-	savefile->WriteStaticObject( thruster );
-}
-
-/*
-================
 idProjectile::Restore
 ================
 */
 void idProjectile::Restore( idRestoreGame *savefile ) {
-
-	owner.Restore( savefile );
-
-	savefile->Read( &projectileFlags, sizeof( projectileFlags ) );
-	LittleBitField( &projectileFlags, sizeof( projectileFlags ) );
-
-	savefile->ReadFloat( thrust );
-	savefile->ReadInt( thrust_end );
-
-	savefile->ReadRenderLight( renderLight );
-	savefile->ReadInt( (int &)lightDefHandle );
 	// DG: enforce getting fresh handle, else this may be tied to an unrelated light!
 	if ( lightDefHandle != -1 ) {
 		lightDefHandle = gameRenderWorld->AddLightDef( &renderLight );
 	}
 
-	savefile->ReadVec3( lightOffset );
-	savefile->ReadInt( lightStartTime );
-	savefile->ReadInt( lightEndTime );
-	savefile->ReadVec3( lightColor );
-
-	savefile->ReadParticle( smokeFly );
-	savefile->ReadInt( smokeFlyTime );
-
-	savefile->ReadInt( (int &)state );
-
-	savefile->ReadFloat( damagePower );
-
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
-
-	savefile->ReadStaticObject( thruster );
 	thruster.SetPhysics( &physicsObj );
 
 	if ( smokeFly != NULL ) {
-		idVec3 dir;
-		dir = physicsObj.GetLinearVelocity();
-		dir.NormalizeFast();
 		gameLocal.smokeParticles->EmitSmoke( smokeFly, gameLocal.time, gameLocal.random.RandomFloat(), GetPhysics()->GetOrigin(), GetPhysics()->GetAxis() );
 	}
 }
@@ -270,21 +206,19 @@ void idProjectile::Create( idEntity *owner, const idVec3 &start, const idVec3 &d
 	this->owner = owner;
 
 	memset( &renderLight, 0, sizeof( renderLight ) );
-	shaderName = spawnArgs.GetString( "mtr_light_shader" );
+	shaderName = GetKeyString( "mtr_light_shader" );
 	if ( *(const char *)shaderName ) {
 		renderLight.shader = declManager->FindMaterial( shaderName, false );
 		renderLight.pointLight = true;
 		renderLight.lightRadius[0] =
 		renderLight.lightRadius[1] =
-		renderLight.lightRadius[2] = spawnArgs.GetFloat( "light_radius" );
-		spawnArgs.GetVector( "light_color", "1 1 1", light_color );
+		renderLight.lightRadius[2] = GetKeyFloat( "light_radius" );
+		light_color = GetKeyVector( "light_color" );
 		renderLight.shaderParms[0] = light_color[0];
 		renderLight.shaderParms[1] = light_color[1];
 		renderLight.shaderParms[2] = light_color[2];
 		renderLight.shaderParms[3] = 1.0f;
 	}
-
-	spawnArgs.GetVector( "light_offset", "0 0 0", lightOffset );
 
 	lightStartTime = 0;
 	lightEndTime = 0;
@@ -353,10 +287,10 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 		cinematic = false;
 	}
 
-	thrust				= spawnArgs.GetFloat( "thrust" );
-	endthrust			= spawnArgs.GetFloat( "thrust_end" );
+	thrust				= GetKeyFloat( "thrust" );
+	endthrust			= GetKeyFloat( "thrust_end" );
 
-	spawnArgs.GetVector( "velocity", "0 0 0", velocity );
+	velocity = GetKeyVector( "velocity" );
 
 	speed = velocity.Length() * launchPower;
 
@@ -364,17 +298,14 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 
 	spawnArgs.GetAngles( "angular_velocity", "0 0 0", angular_velocity );
 
-	linear_friction		= spawnArgs.GetFloat( "linear_friction" );
-	angular_friction	= spawnArgs.GetFloat( "angular_friction" );
-	contact_friction	= spawnArgs.GetFloat( "contact_friction" );
-	bounce				= spawnArgs.GetFloat( "bounce" );
-	mass				= spawnArgs.GetFloat( "mass" );
-	gravity				= spawnArgs.GetFloat( "gravity" );
-	fuse				= spawnArgs.GetFloat( "fuse" );
+	linear_friction		= GetKeyFloat( "linear_friction" );
+	angular_friction	= GetKeyFloat( "angular_friction" );
+	contact_friction	= GetKeyFloat( "contact_friction" );
+	bounce				= GetKeyFloat( "bounce" );
+	mass				= GetKeyFloat( "mass" );
+	gravity				= GetKeyFloat( "gravity" );
+	fuse				= GetKeyFloat( "fuse" );
 
-	projectileFlags.detonate_on_world	= spawnArgs.GetBool( "detonate_on_world" );
-	projectileFlags.detonate_on_actor	= spawnArgs.GetBool( "detonate_on_actor" );
-	projectileFlags.randomShaderSpin	= spawnArgs.GetBool( "random_shader_spin" );
 
 	if ( mass <= 0 ) {
 		gameLocal.Error( "Invalid mass on '%s'\n", GetEntityDefName() );
@@ -403,18 +334,18 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 
 	contents = 0;
 	clipMask = MASK_SHOT_RENDERMODEL;
-	if ( spawnArgs.GetBool( "detonate_on_trigger" ) ) {
+	if ( GetKeyBool( "detonate_on_trigger" ) ) {
 		contents |= CONTENTS_TRIGGER;
 	}
-	if ( !spawnArgs.GetBool( "no_contents" ) ) {
+	if ( !GetKeyBool( "no_contents" ) ) {
 		contents |= CONTENTS_PROJECTILE;
 		clipMask |= CONTENTS_PROJECTILE;
 	}
 
 	// don't do tracers on client, we don't know origin and direction
-	if ( spawnArgs.GetBool( "tracers" ) && gameLocal.random.RandomFloat() > 0.5f ) {
-		SetModel( spawnArgs.GetString( "model_tracer" ) );
-		projectileFlags.isTracer = true;
+	if ( GetKeyBool( "tracers" ) && gameLocal.random.RandomFloat() > 0.5f ) {
+		SetModel( GetKeyString( "model_tracer" ) );
+		isTracer = true;
 	}
 
 	physicsObj.SetMass( mass );
@@ -437,8 +368,8 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 		if ( fuse <= 0 ) {
 			// run physics for 1 second
 			RunPhysics();
-			PostEventMS( &EV_Remove, spawnArgs.GetInt( "remove_time", "1500" ) );
-		} else if ( spawnArgs.GetBool( "detonate_on_fuse" ) ) {
+			PostEventMS( &EV_Remove, GetKeyInt( "remove_time" ) );
+		} else if ( GetKeyBool( "detonate_on_fuse" ) ) {
 			fuse -= timeSinceFire;
 			if ( fuse < 0.0f ) {
 				fuse = 0.0f;
@@ -453,21 +384,21 @@ void idProjectile::Launch( const idVec3 &start, const idVec3 &dir, const idVec3 
 		}
 	}
 
-	if ( projectileFlags.isTracer ) {
+	if ( isTracer ) {
 		StartSound( "snd_tracer", SND_CHANNEL_BODY, 0, false, NULL );
 	} else {
 		StartSound( "snd_fly", SND_CHANNEL_BODY, 0, false, NULL );
 	}
 
 	smokeFlyTime = 0;
-	const char *smokeName = spawnArgs.GetString( "smoke_fly" );
+	const char *smokeName = GetKeyString( "smoke_fly" );
 	if ( *smokeName != '\0' ) {
-		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 		smokeFlyTime = gameLocal.time;
 	}
 
 	// useful to give every shot a different random look
-	if ( projectileFlags.randomShaderSpin ) {
+	if ( randomShaderSpin ) {
 		float f = gameLocal.random.RandomFloat();
 		f *= 0.5f;
 		renderEntity.shaderParms[SHADERPARM_DIVERSITY] = f;
@@ -585,11 +516,11 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	}
 
 	if ( ent->IsType( idActor::Type ) || ( ent->IsType( idAFAttachment::Type ) && static_cast<const idAFAttachment*>(ent)->GetBody()->IsType( idActor::Type ) ) ) {
-		if ( !projectileFlags.detonate_on_actor ) {
+		if ( !detonateOnActor ) {
 			return false;
 		}
 	} else {
-		if ( !projectileFlags.detonate_on_world ) {
+		if ( !detonateOnWorld ) {
 			if ( !StartSound( "snd_ricochet", SND_CHANNEL_ITEM, 0, true, NULL ) ) {
 				float len = velocity.Length();
 				if ( len > BOUNCE_SOUND_MIN_VELOCITY ) {
@@ -607,7 +538,7 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	// unlink the clip model because we no longer need it
 	GetPhysics()->UnlinkClip();
 
-	damageDefName = spawnArgs.GetString( "def_damage" );
+	damageDefName = GetKeyString( "def_damage" );
 
 	ignore = NULL;
 
@@ -626,7 +557,7 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	}
 
 	// if the projectile causes a damage effect
-	if ( spawnArgs.GetBool( "impact_damage_effect" ) ) {
+	if ( GetKeyBool( "impact_damage_effect" ) ) {
 		// if the hit entity has a special damage effect
 		if ( ent->spawnArgs.GetBool( "bleed" ) ) {
 			ent->AddDamageEffect( collision, velocity, damageDefName );
@@ -706,7 +637,7 @@ void idProjectile::AddDefaultDamageEffect( const trace_t &collision, const idVec
 		msg.WriteFloat( collision.c.point[1] );
 		msg.WriteFloat( collision.c.point[2] );
 		msg.WriteDir( collision.c.normal, 24 );
-		msg.WriteInt( ( collision.c.material != NULL ) ? gameLocal.ServerRemapDecl( -1, DECL_MATERIAL, collision.c.material->Index() ) : -1 );
+		msg.WriteInt( ( collision.c.material != NULL ) ? gameLocal.ServerRemapDecl( -1, idMaterial::DeclType(), collision.c.material->Index() ) : -1 );
 		msg.WriteFloat( velocity[0], 5, 10 );
 		msg.WriteFloat( velocity[1], 5, 10 );
 		msg.WriteFloat( velocity[2], 5, 10 );
@@ -720,7 +651,7 @@ idProjectile::Killed
 ================
 */
 void idProjectile::Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location ) {
-	if ( spawnArgs.GetBool( "detonate_on_death" ) ) {
+	if ( GetKeyBool( "detonate_on_death" ) ) {
 		trace_t collision;
 
 		memset( &collision, 0, sizeof( collision ) );
@@ -751,7 +682,7 @@ void idProjectile::Fizzle( void ) {
 	StartSound( "snd_fizzle", SND_CHANNEL_BODY, 0, false, NULL );
 
 	// fizzle FX
-	const char *psystem = spawnArgs.GetString( "smoke_fuse" );
+	const char *psystem = GetKeyString( "smoke_fuse" );
 	if ( psystem && *psystem ) {
 //FIXME:SMOKE		gameLocal.particles->SpawnParticles( GetPhysics()->GetOrigin(), vec3_origin, psystem );
 	}
@@ -777,7 +708,7 @@ void idProjectile::Fizzle( void ) {
 	}
 
 	CancelEvents( &EV_Fizzle );
-	PostEventMS( &EV_Remove, spawnArgs.GetInt( "remove_time", "1500" ) );
+	PostEventMS( &EV_Remove, GetKeyInt( "remove_time" ) );
 }
 
 /*
@@ -786,7 +717,7 @@ idProjectile::Event_RadiusDamage
 ================
 */
 void idProjectile::Event_RadiusDamage( idEntity *ignore ) {
-	const char *splash_damage = spawnArgs.GetString( "def_splash_damage" );
+	const char *splash_damage = GetKeyString( "def_splash_damage" );
 	if ( splash_damage[0] != '\0' ) {
 		gameLocal.RadiusDamage( physicsObj.GetOrigin(), this, owner.GetEntity(), ignore, this, splash_damage, damagePower );
 	}
@@ -843,24 +774,24 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	GetPhysics()->SetOrigin( collision.endpos + 2.0f * collision.c.normal );
 
 	// default remove time
-	removeTime = spawnArgs.GetInt( "remove_time", "1500" );
+	removeTime = GetKeyInt( "remove_time" );
 
 	// change the model, usually to a PRT
 	fxname = NULL;
 	if ( g_testParticle.GetInteger() == TEST_PARTICLE_IMPACT ) {
 		fxname = g_testParticleName.GetString();
 	} else {
-		fxname = spawnArgs.GetString( "model_detonate" );
+		fxname = GetKeyString( "model_detonate" );
 	}
 
 	int surfaceType = collision.c.material != NULL ? collision.c.material->GetSurfaceType() : SURFTYPE_METAL;
 	if ( !( fxname && *fxname ) ) {
 		if ( ( surfaceType == SURFTYPE_NONE ) || ( surfaceType == SURFTYPE_METAL ) || ( surfaceType == SURFTYPE_STONE ) ) {
-			fxname = spawnArgs.GetString( "model_smokespark" );
+			fxname = GetKeyString( "model_smokespark" );
 		} else if ( surfaceType == SURFTYPE_RICOCHET ) {
-			fxname = spawnArgs.GetString( "model_ricochet" );
+			fxname = GetKeyString( "model_ricochet" );
 		} else {
-			fxname = spawnArgs.GetString( "model_smoke" );
+			fxname = GetKeyString( "model_smoke" );
 		}
 	}
 
@@ -877,20 +808,20 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	}
 
 	// explosion light
-	light_shader = spawnArgs.GetString( "mtr_explode_light_shader" );
+	light_shader = GetKeyString( "mtr_explode_light_shader" );
 	if ( *light_shader ) {
 		renderLight.shader = declManager->FindMaterial( light_shader, false );
 		renderLight.pointLight = true;
 		renderLight.lightRadius[0] =
 		renderLight.lightRadius[1] =
-		renderLight.lightRadius[2] = spawnArgs.GetFloat( "explode_light_radius" );
-		spawnArgs.GetVector( "explode_light_color", "1 1 1", lightColor );
+		renderLight.lightRadius[2] = GetKeyFloat( "explode_light_radius" );
+		lightColor = GetKeyVector( "explode_light_color" );
 		renderLight.shaderParms[SHADERPARM_RED] = lightColor.x;
 		renderLight.shaderParms[SHADERPARM_GREEN] = lightColor.y;
 		renderLight.shaderParms[SHADERPARM_BLUE] = lightColor.z;
 		renderLight.shaderParms[SHADERPARM_ALPHA] = 1.0f;
 		renderLight.shaderParms[SHADERPARM_TIMEOFFSET] = -MS2SEC( gameLocal.time );
-		light_fadetime = spawnArgs.GetFloat( "explode_light_fadetime", "0.5" );
+		light_fadetime = GetKeyFloat( "explode_light_fadetime" );
 		lightStartTime = gameLocal.time;
 		lightEndTime = gameLocal.time + SEC2MS( light_fadetime );
 		BecomeActive( TH_THINK );
@@ -910,13 +841,13 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	gameLocal.AlertAI( owner.GetEntity() );
 
 	// bind the projectile to the impact entity if necesary
-	if ( gameLocal.entities[collision.c.entityNum] && spawnArgs.GetBool( "bindOnImpact" ) ) {
+	if ( gameLocal.entities[collision.c.entityNum] && GetKeyBool( "bindOnImpact" ) ) {
 		Bind( gameLocal.entities[collision.c.entityNum], true );
 	}
 
 	// splash damage
-	if ( !projectileFlags.noSplashDamage ) {
-		float delay = spawnArgs.GetFloat( "delay_splash" );
+	if ( !noSplashDamage ) {
+		float delay = GetKeyFloat( "delay_splash" );
 		if ( delay ) {
 			if ( removeTime < delay * 1000 ) {
 				removeTime = ( delay + 0.10 ) * 1000;
@@ -928,7 +859,7 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	}
 
 	// spawn debris entities
-	int fxdebris = spawnArgs.GetInt( "debris_count" );
+	int fxdebris = GetKeyInt( "debris_count" );
 	if ( fxdebris ) {
 		const idDict *debris = gameLocal.FindEntityDefDict( "projectile_debris", false );
 		if ( debris ) {
@@ -1236,8 +1167,8 @@ bool idProjectile::ClientReceiveEvent( int event, int time, const idBitMsg &msg 
 			collision.c.point[1] = msg.ReadFloat();
 			collision.c.point[2] = msg.ReadFloat();
 			collision.c.normal = msg.ReadDir( 24 );
-			int index = gameLocal.ClientRemapDecl( DECL_MATERIAL, msg.ReadInt() );
-			collision.c.material = ( index != -1 ) ? static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, index ) ) : NULL;
+			int index = gameLocal.ClientRemapDecl( idMaterial::DeclType(), msg.ReadInt() );
+			collision.c.material = ( index != -1 ) ? static_cast<const idMaterial *>( declManager->DeclByIndex( idMaterial::DeclType(), index ) ) : NULL;
 			velocity[0] = msg.ReadFloat( 5, 10 );
 			velocity[1] = msg.ReadFloat( 5, 10 );
 			velocity[2] = msg.ReadFloat( 5, 10 );
@@ -1261,11 +1192,6 @@ bool idProjectile::ClientReceiveEvent( int event, int time, const idBitMsg &msg 
 
 FIELD_TABLE( idGuidedProjectile )
 	FIELD(			"turn_max",			FIELD_FLOAT,	"180",			"how fast it can turn, in degrees per second" )
-	FIELD(			"random",			FIELD_ANGLES,	"15 15 0",		"how much it wobbles, in degrees" )
-	FIELD(			"clamp_dist",		FIELD_FLOAT,	"256",			"distance to its target at which it wobbles less" )
-	FIELD(			"burstMode",		FIELD_BOOL,		"0",			"gets faster close to its target" )
-	FIELD(			"burstDist",		FIELD_FLOAT,	"64",			"distance at which it gets faster" )
-	FIELD(			"burstVelocity",	FIELD_FLOAT,	"1.25",			"how much faster it gets" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idProjectile, idGuidedProjectile )
@@ -1305,46 +1231,6 @@ idGuidedProjectile::Spawn
 ================
 */
 void idGuidedProjectile::Spawn( void ) {
-}
-
-/*
-================
-idGuidedProjectile::Save
-================
-*/
-void idGuidedProjectile::Save( idSaveGame *savefile ) const {
-	enemy.Save( savefile );
-	savefile->WriteFloat( speed );
-	savefile->WriteAngles( rndScale );
-	savefile->WriteAngles( rndAng );
-	savefile->WriteInt( rndUpdateTime );
-	savefile->WriteFloat( turn_max );
-	savefile->WriteFloat( clamp_dist );
-	savefile->WriteAngles( angles );
-	savefile->WriteBool( burstMode );
-	savefile->WriteBool( unGuided );
-	savefile->WriteFloat( burstDist );
-	savefile->WriteFloat( burstVelocity );
-}
-
-/*
-================
-idGuidedProjectile::Restore
-================
-*/
-void idGuidedProjectile::Restore( idRestoreGame *savefile ) {
-	enemy.Restore( savefile );
-	savefile->ReadFloat( speed );
-	savefile->ReadAngles( rndScale );
-	savefile->ReadAngles( rndAng );
-	savefile->ReadInt( rndUpdateTime );
-	savefile->ReadFloat( turn_max );
-	savefile->ReadFloat( clamp_dist );
-	savefile->ReadAngles( angles );
-	savefile->ReadBool( burstMode );
-	savefile->ReadBool( unGuided );
-	savefile->ReadFloat( burstDist );
-	savefile->ReadFloat( burstVelocity );
 }
 
 
@@ -1469,13 +1355,8 @@ void idGuidedProjectile::Launch( const idVec3 &start, const idVec3 &dir, const i
 	const idVec3 &vel = physicsObj.GetLinearVelocity();
 	angles = vel.ToAngles();
 	speed = vel.Length();
-	rndScale = spawnArgs.GetAngles( "random", "15 15 0" );
-	turn_max = spawnArgs.GetFloat( "turn_max", "180" ) / ( float )USERCMD_HZ;
-	clamp_dist = spawnArgs.GetFloat( "clamp_dist", "256" );
-	burstMode = spawnArgs.GetBool( "burstMode" );
+	turn_max = GetKeyFloat( "turn_max" ) / ( float )USERCMD_HZ;
 	unGuided = false;
-	burstDist = spawnArgs.GetFloat( "burstDist", "64" );
-	burstVelocity = spawnArgs.GetFloat( "burstVelocity", "1.25" );
 	UpdateVisuals();
 }
 
@@ -1490,6 +1371,7 @@ void idGuidedProjectile::Launch( const idVec3 &start, const idVec3 &dir, const i
 
 FIELD_TABLE( idDebris )
 	FIELD(			"velocity",				FIELD_VECTOR,	"0 0 0",		"speed relative to its direction, in units per second" )
+	FIELD(			"random_velocity",		FIELD_BOOL,		"0",			"changes the speed by a random amount" )
 	FIELD(			"angular_velocity",		FIELD_ANGLES,	"0 0 0",		"rotation in degrees per second" )
 	FIELD(			"gravity",				FIELD_FLOAT,	"0",			"gravity for it, in units per second squared" )
 	FIELD(			"mass",					FIELD_FLOAT,	"0",			"mass in kilograms, has to be set" )
@@ -1561,33 +1443,11 @@ idDebris::~idDebris( void ) {
 
 /*
 =================
-idDebris::Save
-=================
-*/
-void idDebris::Save( idSaveGame *savefile ) const {
-	owner.Save( savefile );
-
-	savefile->WriteStaticObject( physicsObj );
-
-	savefile->WriteParticle( smokeFly );
-	savefile->WriteInt( smokeFlyTime );
-	savefile->WriteSoundShader( sndBounce );
-}
-
-/*
-=================
 idDebris::Restore
 =================
 */
 void idDebris::Restore( idRestoreGame *savefile ) {
-	owner.Restore( savefile );
-
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
-
-	savefile->ReadParticle( smokeFly );
-	savefile->ReadInt( smokeFlyTime );
-	savefile->ReadSoundShader( sndBounce );
 }
 
 /*
@@ -1611,17 +1471,17 @@ void idDebris::Launch( void ) {
 
 	renderEntity.shaderParms[ SHADERPARM_TIMEOFFSET ] = -MS2SEC( gameLocal.time );
 
-	spawnArgs.GetVector( "velocity", "0 0 0", velocity );
+	velocity = GetKeyVector( "velocity" );
 	spawnArgs.GetAngles( "angular_velocity", "0 0 0", angular_velocity );
 
-	linear_friction		= spawnArgs.GetFloat( "linear_friction" );
-	angular_friction	= spawnArgs.GetFloat( "angular_friction" );
-	contact_friction	= spawnArgs.GetFloat( "contact_friction" );
-	bounce				= spawnArgs.GetFloat( "bounce" );
-	mass				= spawnArgs.GetFloat( "mass" );
-	gravity				= spawnArgs.GetFloat( "gravity" );
-	fuse				= spawnArgs.GetFloat( "fuse" );
-	randomVelocity		= spawnArgs.GetBool ( "random_velocity" );
+	linear_friction		= GetKeyFloat( "linear_friction" );
+	angular_friction	= GetKeyFloat( "angular_friction" );
+	contact_friction	= GetKeyFloat( "contact_friction" );
+	bounce				= GetKeyFloat( "bounce" );
+	mass				= GetKeyFloat( "mass" );
+	gravity				= GetKeyFloat( "gravity" );
+	fuse				= GetKeyFloat( "fuse" );
+	randomVelocity		= GetKeyBool( "random_velocity" );
 
 	if ( mass <= 0 ) {
 		gameLocal.Error( "Invalid mass on '%s'\n", GetEntityDefName() );
@@ -1650,9 +1510,9 @@ void idDebris::Launch( void ) {
 	const char *clipModelName;
 	idList<idTraceModel> pieces;
 	idStr problems;
-	spawnArgs.GetString( "clipmodel", "", &clipModelName );
+	clipModelName = GetKeyString( "clipmodel" );
 	if ( !clipModelName[0] ) {
-		clipModelName = spawnArgs.GetString( "model" );		// use the visual model
+		clipModelName = GetKeyString( "model" );		// use the visual model
 	}
 
 	// debris doesn't need an exact shape, so parts that aren't convex are boxes without a warning
@@ -1683,7 +1543,7 @@ void idDebris::Launch( void ) {
 			// run physics for 1 second
 			RunPhysics();
 			PostEventMS( &EV_Remove, 0 );
-		} else if ( spawnArgs.GetBool( "detonate_on_fuse" ) ) {
+		} else if ( GetKeyBool( "detonate_on_fuse" ) ) {
 			if ( fuse < 0.0f ) {
 				fuse = 0.0f;
 			}
@@ -1701,14 +1561,14 @@ void idDebris::Launch( void ) {
 
 	smokeFly = NULL;
 	smokeFlyTime = 0;
-	const char *smokeName = spawnArgs.GetString( "smoke_fly" );
+	const char *smokeName = GetKeyString( "smoke_fly" );
 	if ( *smokeName != '\0' ) {
-		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 		smokeFlyTime = gameLocal.time;
 		gameLocal.smokeParticles->EmitSmoke( smokeFly, smokeFlyTime, gameLocal.random.CRandomFloat(), GetPhysics()->GetOrigin(), GetPhysics()->GetAxis() );
 	}
 
-	const char *sndName = spawnArgs.GetString( "snd_bounce" );
+	const char *sndName = GetKeyString( "snd_bounce" );
 	if ( *sndName != '\0' ) {
 		sndBounce = declManager->FindSound( sndName );
 	}
@@ -1740,7 +1600,7 @@ idDebris::Killed
 ================
 */
 void idDebris::Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location ) {
-	if ( spawnArgs.GetBool( "detonate_on_death" ) ) {
+	if ( GetKeyBool( "detonate_on_death" ) ) {
 		Explode();
 	} else {
 		Fizzle();
@@ -1776,9 +1636,9 @@ void idDebris::Fizzle( void ) {
 	StartSound( "snd_fizzle", SND_CHANNEL_BODY, 0, false, NULL );
 
 	// fizzle FX
-	const char *smokeName = spawnArgs.GetString( "smoke_fuse" );
+	const char *smokeName = GetKeyString( "smoke_fuse" );
 	if ( *smokeName != '\0' ) {
-		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 		smokeFlyTime = gameLocal.time;
 		gameLocal.smokeParticles->EmitSmoke( smokeFly, smokeFlyTime, gameLocal.random.CRandomFloat(), GetPhysics()->GetOrigin(), GetPhysics()->GetAxis() );
 	}
@@ -1816,9 +1676,9 @@ void idDebris::Explode( void ) {
 	// these must not be "live forever" particle systems
 	smokeFly = NULL;
 	smokeFlyTime = 0;
-	const char *smokeName = spawnArgs.GetString( "smoke_detonate" );
+	const char *smokeName = GetKeyString( "smoke_detonate" );
 	if ( *smokeName != '\0' ) {
-		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smokeFly = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 		smokeFlyTime = gameLocal.time;
 		gameLocal.smokeParticles->EmitSmoke( smokeFly, smokeFlyTime, gameLocal.random.CRandomFloat(), GetPhysics()->GetOrigin(), GetPhysics()->GetAxis() );
 	}

@@ -53,42 +53,72 @@ If you have questions concerning this license or the applicable additional terms
 
 // effects on the kind of surface that is hit
 typedef struct damageSurface_s {
-	idStr					sound;
-	idStrList				wounds;			// materials of overlays on the model, one is picked at random
-	idStrList				splats;			// materials of decals on what is around it, one is picked at random
-	idStr					particle;		// comes out of the wound
+	KEY_OPTIONS( "sound", FIELD_DECL, "", "sound" )
+	idStr					sound;			// sound of the hit
+	KEY_OPTIONS( "wound", FIELD_DECL, "", "material" )
+	idStrList				wounds;			// material that is put on the model, one is picked at random
+	KEY_OPTIONS( "splat", FIELD_DECL, "", "material" )
+	idStrList				splats;			// material that is put on the walls and floor around it, one is picked at random
+	KEY_OPTIONS( "particle", FIELD_DECL, "", "particle" )
+	idStr					particle;		// particle that comes out of the wound
 } damageSurface_t;
 
 class idDeclDamage : public idDeclScript {
 public:
-	int						damage;
-	float					selfDamageScale;		// for a player who hurts themselves
+	DECL_PROTOTYPE( "damage", "decls/damage", "how much a hit or a fall hurts, and what else it does" )
+
+	KEY( "damage", "20" )
+	int						damage;					// health that it takes
+	KEY( "selfDamageScale", "1" )
+	float					selfDamageScale;		// factor for the damage if players hurt themselves
+	KEY( "noGod", "0" )
 	bool					noGod;					// also hurts players in god mode
-	bool					ignorePlayer;
-	int						knockback;				// speed that a player gets, not used for anything else
+	KEY( "ignorePlayer", "0" )
+	bool					ignorePlayer;			// doesn't hurt players
+	KEY( "knockback", "20" )
+	int						knockback;				// how hard it pushes players away
 
-	float					radius;					// 0 if it isn't an explosion
-	float					push;					// for physics objects, negative to use the damage
-	float					attackerDamageScale;	// for an attacker who is inside the radius
-	float					attackerPushScale;
+	KEY( "radius", "0" )
+	float					radius;					// how far it reaches as an explosion, 0 if it only hurts what it hits
+	KEY( "push", "-1" )
+	float					push;					// how hard an explosion pushes physics objects away, -1 for 100 times the damage
+	KEY( "attackerDamageScale", "0.5" )
+	float					attackerDamageScale;	// factor for the damage to an attacker inside the radius
+	KEY( "attackerPushScale", "0" )
+	float					attackerPushScale;		// factor for how hard it pushes the attacker away
 
-	bool					gib;
-	bool					gibNonSolid;
+	KEY( "gib", "0" )
+	bool					gib;					// tears characters apart if it takes them far below 0 health
+	KEY( "gibNonSolid", "0" )
+	bool					gibNonSolid;			// the parts of torn characters stay in place and touch nothing
 
-	idVec3					kickDir;				// for melee attacks of AI, relative to where it looks
-	idStr					hitSound;
-	idStr					missSound;
-	idStr					shatterSound;
+	KEY( "kickDir", "0 0 0" )
+	idVec3					kickDir;				// direction of the knockback of an AI's melee attack, relative to where it looks
+	KEY_OPTIONS( "hitSound", FIELD_DECL, "", "sound" )
+	idStr					hitSound;				// sound of an AI's melee attack that hits
+	KEY_OPTIONS( "missSound", FIELD_DECL, "", "sound" )
+	idStr					missSound;				// sound of an AI's melee attack that misses
+	KEY_OPTIONS( "shatterSound", FIELD_DECL, "", "sound" )
+	idStr					shatterSound;			// sound of glass that it hits, instead of the one that the glass has
 
-	float					doubleVisionTime;
-	float					kickTime;
-	float					kickAmplitude;
-	float					blobTime;
-	idStr					blobMaterial;
-	float					blobX;
-	float					blobY;
-	float					blobWidth;
-	float					blobHeight;
+	KEY( "doubleVisionTime", "0" )
+	float					doubleVisionTime;		// how long players see double, multiplied by g_dvTime
+	KEY( "kickTime", "0" )
+	float					kickTime;				// how long the view of players is turned by the hit, multiplied by g_kickTime
+	KEY( "kickAmplitude", "0" )
+	float					kickAmplitude;			// how far it turns the view, 0 for the default
+	KEY( "blobTime", "0" )
+	float					blobTime;				// how long players have a blob on their screen, multiplied by g_blobTime
+	KEY_OPTIONS( "blobMaterial", FIELD_DECL, "", "material" )
+	idStr					blobMaterial;			// material of the blob
+	KEY( "blobX", "0" )
+	float					blobX;					// left side of the blob on a screen with 640 by 480 units
+	KEY( "blobY", "0" )
+	float					blobY;					// top of the blob on a screen with 640 by 480 units
+	KEY( "blobWidth", "0" )
+	float					blobWidth;				// width of the blob
+	KEY( "blobHeight", "0" )
+	float					blobHeight;				// height of the blob
 
 							idDeclDamage( void );
 

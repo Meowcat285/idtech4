@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __NETWORKSYSTEM_H__
 
 #include "idlib/BitMsg.h"
+#include "idlib/ReflectionMarks.h"
 #include "sys/sys_public.h"
 #include "framework/BuildDefines.h"
 #include "framework/async/ServerScan.h"
@@ -43,6 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 // why the last connection to a server failed or ended
+SCRIPT_ENUM
 typedef enum {
 	CONNECTION_OK,
 	CONNECTION_BAD_ADDRESS,				// the address can't be found

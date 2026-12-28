@@ -38,6 +38,9 @@ there twice. Entity definitions can have any key, because scripts can read them.
 `listFields <type>` lists the keys and blocks of a type, for example `listFields particle` and then
 `listFields particle stage` for the keys in its `stage` blocks. The names of types are in the output of `listDecls`.
 
+`listDecls <type>` lists the decls of a type that the level uses, and with `all` behind it every one. `printDecl <type>
+<name>` prints one. The Tab key completes the types and names.
+
 `reloadDecls` reads the files that changed, are new or were deleted while the game runs.
 
 The [editor](../neo/tools/editor/README.md#decl-editor) shows the same keys as a form, with their descriptions and defaults.
@@ -110,7 +113,7 @@ The editor has a [table editor](../neo/tools/editor/README.md#table-editor) that
 ## Types of a game
 
 A script class that inherits from `idDecl` is a new type. [Scripting.md](./Scripting.md#decl-types) describes how to
-make one. Its decls usually go into `decls/`.
+make one. Its decls usually go into `decls/`. [C++ code](./Cpp.md#decl-types) can add types too.
 
 ## Old files
 

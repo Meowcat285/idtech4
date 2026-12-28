@@ -462,14 +462,7 @@ void idScriptConsole::CVarCompletion( const idCmdArgs &args, void(*callback)( co
 SCRIPT_REFERENCE_TYPE( idScriptCVar, idCVar )
 SCRIPT_REFERENCE_TYPE( idScriptCommand, idCommand )
 
-SCRIPT_TYPE( idCmdArgs )
-END_SCRIPT_TYPE( idCmdArgs )
-
 SCRIPT_FUNCDEF( void, cmdFunction_t, ( const idCmdArgs &args ) )
-
-SCRIPT_ENUM( cvarFlags_t, CVAR_BOOL, CVAR_INTEGER, CVAR_FLOAT, CVAR_USERINFO, CVAR_SERVERINFO, CVAR_NETWORKSYNC,
-	CVAR_NOCHEAT, CVAR_INIT, CVAR_ROM, CVAR_ARCHIVE )
-SCRIPT_ENUM( cmdFlags_t, CMD_FL_CHEAT, CMD_FL_GAME )
 
 /*
 ================

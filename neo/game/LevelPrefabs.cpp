@@ -75,17 +75,19 @@ void idLevelPrefabs::Init( const idMapFile *mapFile ) {
 		prefab.parent = mapPrefab.parent;
 		prefab.enabled = mapPrefab.enabled;
 		prefab.touched = false;
-		prefab.fixedGeometry = mapPrefab.fixedGeometry;
+		prefab.switchable = mapPrefab.switchable;
 	}
 
 	entities.SetNum( mapFile->GetNumEntities() );
 	for ( int i = 0; i < entities.Num(); i++ ) {
 		const idMapEntity *mapEnt = mapFile->GetEntity( i );
 
+		const int prefab = mapFile->GetSwitchablePrefab( mapEnt->prefab );
+
 		entities[i] = NULL;
-		if ( mapEnt->prefab != -1 ) {
+		if ( prefab != -1 ) {
 			prefabEntity_t *prefabEntity = new prefabEntity_t;
-			prefabEntity->prefab = mapEnt->prefab;
+			prefabEntity->prefab = prefab;
 			prefabEntity->args = mapEnt->epairs;
 			prefabEntity->spawned = false;
 			prefabEntity->removed = gameLocal.InhibitEntitySpawn( prefabEntity->args );
@@ -106,7 +108,9 @@ void idLevelPrefabs::Init( const idMapFile *mapFile ) {
 		models.Append( model );
 		gameEdit->ParseSpawnArgsToRenderEntity( &mapEnt->epairs, &model->renderEntity );
 		model->renderEntity.entityNum = ENTITYNUM_WORLD;
-		model->prefab = mapEnt->prefab;
+		model->prefab = mapFile->GetSwitchablePrefab( mapEnt->prefab );
+		model->merged = mapFile->IsMerged( mapEnt ) && model->renderEntity.hModel && model->renderEntity.hModel->IsDynamicModel() == DM_STATIC
+							&& !model->renderEntity.hModel->IsDefaultModel();
 		model->modelDefHandle = -1;
 		model->clipModel = NULL;
 		model->linked = false;
@@ -220,13 +224,17 @@ void idLevelPrefabs::UpdateModels( void ) {
 		}
 		model->linked = present;
 		if ( present ) {
-			model->modelDefHandle = gameRenderWorld->AddEntityDef( &model->renderEntity );
+			if ( !model->merged ) {
+				model->modelDefHandle = gameRenderWorld->AddEntityDef( &model->renderEntity );
+			}
 			if ( model->clipModel ) {
 				model->clipModel->Link( gameLocal.clip, gameLocal.world, 0, model->renderEntity.origin, model->renderEntity.axis );
 			}
 		} else {
-			gameRenderWorld->FreeEntityDef( model->modelDefHandle );
-			model->modelDefHandle = -1;
+			if ( model->modelDefHandle != -1 ) {
+				gameRenderWorld->FreeEntityDef( model->modelDefHandle );
+				model->modelDefHandle = -1;
+			}
 			if ( model->clipModel ) {
 				model->clipModel->Unlink();
 			}
@@ -282,8 +290,9 @@ void idLevelPrefabs::SetEnabled( const char *name, bool enabled ) {
 		if ( prefab.enabled == enabled ) {
 			continue;
 		}
-		if ( prefab.fixedGeometry && !enabled ) {
-			gameLocal.Warning( "the brushes of the prefab '%s' stay, because it is placed without the key 'enabled'", prefab.name.c_str() );
+		if ( !prefab.switchable ) {
+			gameLocal.Warning( "the prefab '%s' can't be disabled, because it is placed without the key 'enabled'", prefab.name.c_str() );
+			continue;
 		}
 		prefab.enabled = enabled;
 		prefab.touched = true;
@@ -420,7 +429,7 @@ void idLevelPrefabs::Restore( idRestoreGame *savefile ) {
 		savefile->ReadBool( state.enabled );
 		savefile->ReadBool( state.touched );
 		for ( index = hash.First( hash.GenerateKey( name, false ) ); index != -1; index = hash.Next( index ) ) {
-			if ( prefabs[ index ].name.Icmp( name ) == 0 ) {
+			if ( prefabs[ index ].name.Icmp( name ) == 0 && prefabs[ index ].switchable ) {
 				prefabs[ index ].enabled = state.enabled;
 				prefabs[ index ].touched = state.touched;
 				break;
@@ -571,14 +580,16 @@ idLevelPrefabs::List
 */
 void idLevelPrefabs::List( const char *filter ) const {
 	int numLinked = 0;
+	int numMerged = 0;
 
 	for ( int i = 0; i < prefabs.Num(); i++ ) {
 		if ( !filter[0] || MatchesName( filter, prefabs[i].name ) ) {
-			gameLocal.Printf( "%s %s\n", IsPresent( i ) ? "enabled " : "disabled", prefabs[i].name.c_str() );
+			gameLocal.Printf( "%s %s%s\n", IsPresent( i ) ? "enabled " : "disabled", prefabs[i].name.c_str(), prefabs[i].switchable ? "" : " (fixed)" );
 		}
 	}
 	for ( int i = 0; i < models.Num(); i++ ) {
 		numLinked += models[i]->linked;
+		numMerged += models[i]->merged;
 	}
-	gameLocal.Printf( "%d of %d placed models are there\n", numLinked, models.Num() );
+	gameLocal.Printf( "%d of %d placed models are there, %d are merged into the world\n", numLinked, models.Num(), numMerged );
 }

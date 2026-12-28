@@ -141,17 +141,6 @@ typedef struct {
 } shadowFrustum_t;
 
 
-// areas have references to hold all the lights and entities in them
-typedef struct areaReference_s {
-	struct areaReference_s *areaNext;				// chain in the area
-	struct areaReference_s *areaPrev;
-	struct areaReference_s *ownerNext;				// chain on either the entityDef or lightDef
-	idRenderEntityLocal *	entity;					// only one of entity / light will be non-NULL
-	idRenderLightLocal *	light;					// only one of entity / light will be non-NULL
-	struct portalArea_s	*	area;					// so owners can find all the areas they are in
-} areaReference_t;
-
-
 // idRenderLight should become the new public interface replacing the qhandle_t to light defs in the idRenderWorld interface
 class idRenderLight {
 public:
@@ -194,16 +183,10 @@ public:
 
 	renderLight_t			parms;					// specification
 
-	bool					lightHasMoved;			// the light has changed its position since it was
-													// first added, so the prelight model is not valid
-
 	float					modelMatrix[16];		// this is just a rearrangement of parms.axis and parms.origin
 
 	idRenderWorldLocal *	world;
 	int						index;					// in world lightdefs
-
-	int						areaNum;				// if not -1, we may be able to cull all the light's
-													// interactions if !viewDef->connectedAreas[areaNum]
 
 	int						lastModifiedFrameNum;	// to determine if it is constantly changing,
 													// and should go in the dynamic frame memory, or kept
@@ -231,11 +214,8 @@ public:
 	struct viewLight_s *	viewLight;
 
 	int						treeHandle;				// in the light tree of the world, -1 = not in it
-	areaReference_t *		references;				// each area the light is present in will have a lightRef
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
-
-	struct doublePortal_s *	foggedPortals;
 };
 
 
@@ -270,7 +250,7 @@ public:
 													// dynamicModel if this doesn't == tr.viewCount
 	idRenderModel *			cachedDynamicModel;
 
-	idBounds				referenceBounds;		// the local bounds used to place entityRefs, either from parms or a model
+	idBounds				referenceBounds;		// the local bounds used to place it in the tree, either from parms or a model
 
 	// a viewEntity_t is created whenever a idRenderEntityLocal is considered for inclusion
 	// in a given view, even if it turns out to not be visible
@@ -288,11 +268,8 @@ public:
 	idRenderModelOverlay *	overlay;				// blood overlays on animated models
 
 	int						treeHandle;				// in the entity tree of the world, -1 = not in it
-	areaReference_t *		entityRefs;				// chain of all references
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
-
-	bool					needsPortalSky;
 };
 
 
@@ -401,16 +378,6 @@ typedef struct viewDef_s {
 
 	float				floatTime;
 
-	idVec3				initialViewAreaOrigin;
-	// Used to find the portalArea that view flooding will take place from.
-	// for a normal view, the initialViewOrigin will be renderView.viewOrg,
-	// but a mirror may put the projection origin outside
-	// of any valid area, or in an unconnected area of the map, so the view
-	// area must be based on a point just off the surface of the mirror / subview.
-	// It may be possible to get a failed portal pass if the plane of the
-	// mirror intersects a portal, and the initialViewAreaOrigin is on
-	// a different side than the renderView.viewOrg is.
-
 	bool				isSubview;				// true if this view is not the main view
 	bool				isMirror;				// the portal is a mirror, invert the face culling
 	bool				isXraySubview;
@@ -446,13 +413,6 @@ typedef struct viewDef_s {
 
 	idPlane				frustum[5];				// positive sides face outward, [4] is the front clip plane
 	idFrustum			viewFrustum;
-
-	int					areaNum;				// -1 = not in a valid area
-
-	bool *				connectedAreas;
-	// An array in frame temporary memory that lists if an area can be reached without
-	// crossing a closed door.  This is used to avoid drawing interactions
-	// when the light is behind a closed door.
 
 	const viewProbe_t *	probes;					// the smallest one first
 	int					numProbes;
@@ -626,7 +586,7 @@ typedef struct {
 	int		c_deformedVerts;	// idMD5Mesh::GenerateSurface
 	int		c_deformedIndexes;	// idMD5Mesh::GenerateSurface
 	int		c_tangentIndexes;	// R_DeriveTangents()
-	int		c_entityUpdates, c_lightUpdates, c_entityReferences, c_lightReferences;
+	int		c_entityUpdates, c_lightUpdates;
 	int		c_guiSurfs;
 	int		frontEndMsec;		// sum of time in all RE_RenderScene's in a frame
 } performanceCounters_t;
@@ -840,11 +800,9 @@ extern idCVar r_brightness;				// changes gamma tables
 
 extern idCVar r_checkBounds;			// compare all surface bounds with precalculated ones
 
-extern idCVar r_useLightPortalFlow;		// 1 = do a more precise area reference determination
 extern idCVar r_useShadowSurfaceScissor;// 1 = scissor shadows by the scissor rect of the interaction surfaces
 extern idCVar r_useConstantMaterials;	// 1 = use pre-calculated material registers if possible
 extern idCVar r_useInteractionTable;	// create a full entityDefs * lightDefs table to make finding interactions faster
-extern idCVar r_useNodeCommonChildren;	// stop pushing reference bounds early when possible
 extern idCVar r_useSilRemap;			// 1 = consider verts with the same XYZ, but different ST the same for shadows
 extern idCVar r_useCulling;				// 0 = none, 1 = sphere, 2 = sphere + box
 extern idCVar r_useLightCulling;		// 0 = none, 1 = box, 2 = exact clip of polyhedron faces
@@ -864,14 +822,12 @@ extern idCVar r_useShadowCulling;		// try to cull shadows from partially visible
 extern idCVar r_usePreciseTriangleInteractions;	// 1 = do winding clipping to determine if each ambiguous tri should be lit
 extern idCVar r_useTurboShadow;			// 1 = use the infinite projection with W technique for dynamic shadows
 extern idCVar r_useExternalShadows;		// 1 = skip drawing caps when outside the light volume
-extern idCVar r_useOptimizedShadows;	// 1 = use the dmap generated static shadow volumes
 extern idCVar r_useShadowProjectedCull;	// 1 = discard triangles outside light volume before shadowing
 extern idCVar r_useDeferredTangents;	// 1 = don't always calc tangents after deform
 extern idCVar r_useCachedDynamicModels;	// 1 = cache snapshots of dynamic models
 extern idCVar r_useInfiniteFarZ;		// 1 = use the no-far-clip-plane trick
 extern idCVar r_useScissor;				// 1 = scissor clip as portals and lights are processed
 extern idCVar r_autoReloadShaders;		// 1 = load shaders again when their files change
-extern idCVar r_usePortals;				// 1 = use portals to perform area culling, otherwise draw everything
 extern idCVar r_useEntityCallbacks;		// if 0, issue the callback immediately at update time, rather than defering
 extern idCVar r_lightAllBackFaces;		// light all the back faces, even when they would be shadowed
 extern idCVar r_useDepthBoundsTest;     // use depth bounds test to reduce shadow fill
@@ -936,7 +892,6 @@ extern idCVar r_showCull;				// report sphere and box culling stats
 extern idCVar r_showInteractions;		// report interaction generation activity
 extern idCVar r_showSurfaces;			// report surface/light/shadow counts
 extern idCVar r_showPrimitives;			// report vertex/index/draw counts
-extern idCVar r_showPortals;			// draw portal outlines in color based on passed / not passed
 extern idCVar r_showAlloc;				// report alloc/free counts
 extern idCVar r_showSkel;				// draw the skeleton when model animates
 extern idCVar r_showOverDraw;			// show overdraw
@@ -950,7 +905,6 @@ extern idCVar r_testGammaBias;			// draw a grid pattern to test gamma levels
 
 extern idCVar r_singleLight;			// suppress all but one light
 extern idCVar r_singleEntity;			// suppress all but one entity
-extern idCVar r_singleArea;				// only draw the portal area the view is actually in
 extern idCVar r_singleSurface;			// suppress all but one surface on each entity
 
 extern idCVar r_jitter;					// randomly subpixel jitter the projection matrix
@@ -1181,7 +1135,6 @@ void R_FreeEntityDefDecals( idRenderEntityLocal *def );
 void R_FreeEntityDefOverlay( idRenderEntityLocal *def );
 void R_FreeEntityDefFadedDecals( idRenderEntityLocal *def, int time );
 
-void R_CreateLightDefFogPortals( idRenderLightLocal *ldef );
 
 /*
 ============================================================
@@ -1233,8 +1186,7 @@ void R_MakeShadowFrustums( idRenderLightLocal *def );
 
 typedef enum {
 	SG_DYNAMIC,		// use infinite projections
-	SG_STATIC,		// clip to bounds
-	SG_OFFLINE		// perform very time consuming optimizations
+	SG_STATIC		// clip to bounds
 } shadowGen_t;
 
 srfTriangles_t *R_CreateShadowVolume( const idRenderEntityLocal *ent,
@@ -1257,44 +1209,6 @@ calling this function may modify "facing" based on culling
 srfTriangles_t *R_CreateVertexProgramTurboShadowVolume( const idRenderEntityLocal *ent,
 									 const srfTriangles_t *tri, const idRenderLightLocal *light,
 									 srfCullInfo_t &cullInfo );
-
-/*
-============================================================
-
-util/shadowopt3
-
-dmap time optimization of shadow volumes, called from R_CreateShadowVolume.
-Only the map compiler has this code and sets R_shadowOptimizer.
-
-============================================================
-*/
-
-
-typedef struct {
-	idVec3	*verts;			// includes both front and back projections, caller should free
-	int		numVerts;
-	glIndex_t	*indexes;	// caller should free
-
-	// indexes must be sorted frontCap, rearCap, silPlanes so the caps can be removed
-	// when the viewer is in a position that they don't need to see them
-	int		numFrontCapIndexes;
-	int		numRearCapIndexes;
-	int		numSilPlaneIndexes;
-	int		totalIndexes;
-} optimizedShadow_t;
-
-optimizedShadow_t SuperOptimizeOccluders( idVec4 *verts, glIndex_t *indexes, int numIndexes,
-										 idPlane projectionPlane, idVec3 projectionOrigin );
-
-void CleanupOptimizedShadowTris( srfTriangles_t *tri );
-
-typedef struct {
-	optimizedShadow_t	(*optimizeOccluders)( idVec4 *verts, glIndex_t *indexes, int numIndexes,
-											  idPlane projectionPlane, idVec3 projectionOrigin );
-	void				(*cleanupTris)( srfTriangles_t *tri );
-} shadowOptimizer_t;
-
-extern const shadowOptimizer_t *	R_shadowOptimizer;	// NULL in the game, needed for SG_OFFLINE
 
 /*
 ============================================================
@@ -1338,7 +1252,7 @@ void				R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges );
 void				R_RemoveDegenerateTriangles( srfTriangles_t *tri );
 void				R_RemoveUnusedVerts( srfTriangles_t *tri );
 void				R_RangeCheckIndexes( const srfTriangles_t *tri );
-void				R_CreateVertexNormals( srfTriangles_t *tri );	// also called by dmap
+void				R_CreateVertexNormals( srfTriangles_t *tri );
 void				R_DeriveFacePlanes( srfTriangles_t *tri );		// also called by renderbump
 void				R_CleanupTriangles( srfTriangles_t *tri, bool createNormals, bool identifySilEdges, bool useUnsmoothedTangents );
 void				R_ReverseTriangles( srfTriangles_t *tri );

@@ -858,6 +858,15 @@ bool idGameEdit::GetEntityClass( int index, entityClass_t &entityClass ) const {
 
 /*
 ================
+idGameEdit::GetScriptDeclDescription
+================
+*/
+const char *idGameEdit::GetScriptDeclDescription( const char *typeName ) const {
+	return gameLocal.scriptSystem.GetDeclDescription( typeName );
+}
+
+/*
+================
 idGameEdit::SpawnEntityDef
 ================
 */

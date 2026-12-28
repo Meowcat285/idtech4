@@ -158,9 +158,6 @@ private:
 
 static idScriptStrings scriptStrings;
 
-SCRIPT_TYPE( idStr )
-END_SCRIPT_TYPE( idStr )
-
 SCRIPT_CONVERSION( idStr, ( int value ) ) { return idStr( value ); }
 SCRIPT_CONVERSION( idStr, ( float value ) ) { return idStr( value ); }
 SCRIPT_METHOD( idStr &, idStr, opAddAssign, ( idStr &self, const idStr &text ) ) { self += text; return self; }
@@ -204,12 +201,6 @@ SCRIPT_METHOD( float, idStr, ToFloat, ( const idStr &self ) ) { return atof( sel
 ===============================================================================
 */
 
-SCRIPT_TYPE( idVec3 )
-	SCRIPT_MEMBER( x, x )
-	SCRIPT_MEMBER( y, y )
-	SCRIPT_MEMBER( z, z )
-END_SCRIPT_TYPE( idVec3 )
-
 // C++ leaves vectors uninitialized, but scripts always start with zero
 SCRIPT_CONSTRUCTOR( idVec3, ( void ) ) { return idVec3( 0.0f, 0.0f, 0.0f ); }
 SCRIPT_CONSTRUCTOR( idVec3, ( float x, float y, float z ) ) { return idVec3( x, y, z ); }
@@ -233,12 +224,6 @@ SCRIPT_METHOD( float, idVec3, ToPitch, ( const idVec3 &a ) ) { return a.ToPitch(
 SCRIPT_METHOD( idAngles, idVec3, ToAngles, ( const idVec3 &a ) ) { return a.ToAngles(); }
 SCRIPT_METHOD( idStr, idVec3, ToString, ( const idVec3 &a ) ) { return a.ToString(); }
 
-SCRIPT_TYPE( idAngles )
-	SCRIPT_MEMBER( pitch, pitch )
-	SCRIPT_MEMBER( yaw, yaw )
-	SCRIPT_MEMBER( roll, roll )
-END_SCRIPT_TYPE( idAngles )
-
 SCRIPT_CONSTRUCTOR( idAngles, ( void ) ) { return idAngles( 0.0f, 0.0f, 0.0f ); }
 SCRIPT_CONSTRUCTOR( idAngles, ( float pitch, float yaw, float roll ) ) { return idAngles( pitch, yaw, roll ); }
 // events have no type for angles, they use vectors
@@ -253,14 +238,6 @@ SCRIPT_METHOD( idVec3, idAngles, ToForward, ( const idAngles &a ) ) { return a.T
 SCRIPT_METHOD( idVec3, idAngles, ToRight, ( const idAngles &a ) ) { idVec3 right; a.ToVectors( NULL, &right ); return right; }
 SCRIPT_METHOD( idVec3, idAngles, ToUp, ( const idAngles &a ) ) { idVec3 up; a.ToVectors( NULL, NULL, &up ); return up; }
 SCRIPT_METHOD( idVec3, idAngles, opImplConv, ( const idAngles &a ) ) { return idVec3( a.pitch, a.yaw, a.roll ); }
-
-SCRIPT_TYPE( trace_t )
-	SCRIPT_MEMBER( fraction, fraction )
-	SCRIPT_MEMBER( endpos, endpos )
-	SCRIPT_MEMBER( point, c.point )
-	SCRIPT_MEMBER( normal, c.normal )
-	SCRIPT_MEMBER( contents, c.contents )
-END_SCRIPT_TYPE( trace_t )
 
 SCRIPT_CONSTRUCTOR( trace_t, ( void ) ) {
 	trace_t trace;
@@ -278,9 +255,6 @@ SCRIPT_CONSTRUCTOR( trace_t, ( void ) ) {
 
 ===============================================================================
 */
-
-SCRIPT_TYPE( idDict )
-END_SCRIPT_TYPE( idDict )
 
 SCRIPT_METHOD( void, idDict, Set, ( idDict &self, const idStr &key, const idStr &value ) ) { self.Set( key, value ); }
 SCRIPT_METHOD( void, idDict, SetInt, ( idDict &self, const idStr &key, int value ) ) { self.SetInt( key, value ); }
@@ -326,7 +300,7 @@ SCRIPT_FUNCTION( float, Min, ( float a, float b ) ) { return a < b ? a : b; }
 SCRIPT_FUNCTION( float, Max, ( float a, float b ) ) { return a > b ? a : b; }
 SCRIPT_FUNCTION( float, Clamp, ( float value, float min, float max ) ) { return idMath::ClampFloat( min, max, value ); }
 SCRIPT_FUNCTION( float, TableLookup, ( const idStr &table, float input ) ) {
-	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, table, false ) );
+	const idDeclTable *decl = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), table, false ) );
 	if ( !decl ) {
 		throw idScriptException( va( "there is no table '%s'", table.c_str() ) );
 	}
@@ -446,7 +420,7 @@ Native_GetDamageValue
 */
 static void Native_GetDamageValue( asIScriptGeneric *gen ) {
 	const char *name = *static_cast<idStr *>( gen->GetArgAddress( 0 ) );
-	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( DECL_DAMAGE, name, false ) : NULL );
+	const idDeclDamage *decl = static_cast<const idDeclDamage *>( name[ 0 ] ? declManager->FindType( idDeclDamage::DeclType(), name, false ) : NULL );
 
 	if ( !decl ) {
 		throw idScriptException( "this damage isn't from a file" );
@@ -638,15 +612,15 @@ Script_RegisterApi
 */
 void Script_RegisterApi( asIScriptEngine *engine ) {
 	// all types first, because their functions use each other
-	idScriptTypeDef::RegisterTypes( engine );
+	Script_RegisterTypes( engine );
 	Script_CheckResult( engine->RegisterStringFactory( "idStr", &scriptStrings ), "string factory" );
 	RegisterScriptArray( engine, true );
-	idScriptValueDef::RegisterEnums( engine );
+	Script_RegisterEnums( engine );
 
-	idScriptTypeDef::RegisterMembers( engine );
+	Script_RegisterMembers( engine );
 	idScriptFunctionDef::RegisterFuncdefs( engine );
 	idScriptFunctionDef::Register( engine );
-	idScriptVarTable::Register( engine );
+	Script_RegisterVars( engine );
 	RegisterNativeFunctions( engine );
 }
 

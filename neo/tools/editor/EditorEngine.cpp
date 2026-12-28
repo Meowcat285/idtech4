@@ -74,6 +74,8 @@ public:
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor );
 	virtual bool			GetEntityClass( int index, editorClass_t &entityClass );
 	virtual const char *	FormatWord( const char *word, bool isValue );
+	virtual const char *	GetDeclTypeDescription( int type ) const;
+	virtual bool			IsScriptDeclType( int type ) const { return gameEdit->GetScriptDeclDescription( GetDeclTypeName( type ) ) != NULL; }
 	virtual const char *	GetDeclFolder( const char *type );
 	virtual void			ReloadDeclFile( const char *fileName );
 	virtual unsigned char *	ReadImage( const char *name, int &width, int &height );
@@ -528,7 +530,7 @@ idEditorEngineLocal::ParseDecl
 bool idEditorEngineLocal::ParseDecl( const char *type, const char *text, idDeclVisitor &visitor ) {
 	idDeclBlock block;
 
-	if ( declManager->GetDeclTypeFromName( type ) == DECL_MATERIAL ) {
+	if ( declManager->GetDeclTypeFromName( type ) == idMaterial::DeclType() ) {
 		error = "Materials have a format of their own.";
 		return false;
 	}
@@ -561,7 +563,7 @@ const idDeclEntityDef *idEditorEngineLocal::InheritedEntityDef( const idDeclBloc
 	inherited.Write( text );
 
 	// it isn't in any file, so no list shows it
-	idDecl *decl = const_cast<idDecl *>( declManager->FindType( DECL_ENTITYDEF, "_editor", true ) );
+	idDecl *decl = const_cast<idDecl *>( declManager->FindType( idDeclEntityDef::DeclType(), "_editor", true ) );
 	decl->FreeData();
 	decl->Parse( text, text.Length() );
 	return static_cast<const idDeclEntityDef *>( decl );
@@ -580,11 +582,11 @@ bool idEditorEngineLocal::GetDeclFields( const char *type, const char *name, con
 	int				i, j;
 
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
-	if ( declType == DECL_MAX_TYPES || declType == DECL_MATERIAL ) {
+	if ( declType == DECL_MAX_TYPES || declType == idMaterial::DeclType() ) {
 		return false;
 	}
 	try {
-		if ( declType == DECL_ENTITYDEF ) {
+		if ( declType == idDeclEntityDef::DeclType() ) {
 			if ( blockPath[0] || !ParseBlock( text, block ) ) {
 				return false;
 			}
@@ -666,17 +668,24 @@ const char *idEditorEngineLocal::FormatWord( const char *text, bool isValue ) {
 
 /*
 ================
+idEditorEngineLocal::GetDeclTypeDescription
+================
+*/
+const char *idEditorEngineLocal::GetDeclTypeDescription( int type ) const {
+	const char *description = gameEdit->GetScriptDeclDescription( GetDeclTypeName( type ) );
+
+	return description ? description : declManager->GetDeclTypeDescription( (declType_t)type );
+}
+
+/*
+================
 idEditorEngineLocal::GetDeclFolder
 ================
 */
 const char *idEditorEngineLocal::GetDeclFolder( const char *type ) {
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
 
-	// the decl manager skips the exports of the old model formats
-	if ( declType == DECL_MAX_TYPES || declType == DECL_MODELEXPORT ) {
-		return NULL;
-	}
-	return declManager->GetDeclFolder( declType );
+	return ( declType == DECL_MAX_TYPES ) ? NULL : declManager->GetDeclFolder( declType );
 }
 
 /*
@@ -753,9 +762,11 @@ idEditorEngineLocal::SampleCurve
 ================
 */
 void idEditorEngineLocal::SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num ) {
-	idTableCurve table;
+	idTableCurve	table;
+	idDeclBlock		block;
 
-	table.type = (tableType_t)Max( 0, idTableCurve::TypeForName( curve.type ) );
+	block.SetValue( "type", curve.type );
+	block.SetMembers( "idTableCurve", &table );
 	table.clamp = curve.clamp;
 	table.xMin = curve.xMin;
 	table.xMax = curve.xMax;

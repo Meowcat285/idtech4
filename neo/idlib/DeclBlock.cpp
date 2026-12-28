@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/Lexer.h"
 #include "idlib/Token.h"
 #include "idlib/DeclBlock.h"
+#include "idlib/Reflection.h"
 
 /*
 ================
@@ -470,6 +471,41 @@ int idDeclBlock::GetFloats( const char *key, float *floats, int maxFloats ) cons
 		}
 	}
 	return num;
+}
+
+/*
+================
+idDeclBlock::SetMembers
+
+What isn't in the block gets its default. With the name of the file, it warns about unknown values
+================
+*/
+void idDeclBlock::SetMembers( const char *className, void *object, const char *fileName ) const {
+	const idTypeDescription *type = idTypeDescription::Find( className );
+	if ( !type || !type->members ) {
+		return;
+	}
+	for( const typeMember_t *member = type->members; member->name; member++ ) {
+		if ( !member->key ) {
+			continue;
+		}
+		if ( member->type == MEMBER_STRING_LIST ) {
+			static_cast<idStrList *>( Type_GetMember( object, *member ) )->Clear();
+			for( int i = FindValue( member->key->name ); i != -1; i = FindValue( member->key->name, i ) ) {
+				Type_SetMember( object, *member, values[ i ].value );
+			}
+			continue;
+		}
+		const char *text = GetString( member->key->name, member->key->defaultValue );
+		// a key without a value switches something on
+		if ( !Type_SetMember( object, *member, ( member->type == MEMBER_BOOL && !text[ 0 ] ) ? "1" : text ) ) {
+			Type_SetMember( object, *member, member->key->defaultValue );
+			if ( fileName ) {
+				idLib::common->Warning( "file %s, line %d: '%s' can't be '%s', only one of %s", fileName,
+					values[ FindValue( member->key->name ) ].line, member->key->name, text, member->key->options );
+			}
+		}
+	}
 }
 
 /*

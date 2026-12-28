@@ -61,6 +61,7 @@ typedef enum {
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idMover : public idEntity {
 public:
 	CLASS_PROTOTYPE( idMover );
@@ -97,20 +98,26 @@ protected:
 		MOVER_SPLINE
 	} moverCommand_t;
 
-	typedef struct {
+	typedef struct moveState_s {
 		moveStage_t			stage;
 		int					acceleration;
 		int					movetime;
 		int					deceleration;
 		idVec3				dir;
+
+		void				Save( idSaveGame *savefile ) const;
+		void				Restore( idRestoreGame *savefile );
 	} moveState_t;
 
-	typedef struct {
+	typedef struct rotationState_s {
 		moveStage_t			stage;
 		int					acceleration;
 		int					movetime;
 		int					deceleration;
 		idAngles			rot;
+
+		void				Save( idSaveGame *savefile ) const;
+		void				Restore( idRestoreGame *savefile );
 	} rotationState_t;
 
 	idPhysics_Parametric	physicsObj;
@@ -141,7 +148,8 @@ private:
 	idAngles				angle_delta;
 	idVec3					dest_position;
 	idVec3					move_delta;
-	float					move_speed;
+	KEY( "move_speed", "0" )
+	float					move_speed;			// units per second, used instead of move_time
 	int						move_time;
 	int						deceltime;
 	int						acceltime;
@@ -149,7 +157,8 @@ private:
 	bool					useSplineAngles;
 	idEntityPtr<idEntity>	splineEnt;
 	moverCommand_t			lastCommand;
-	float					damage;
+	KEY( "damage", "0" )
+	float					damage;				// damage to things that block it
 	int						lastCrushTic;		// see CrushEntity
 
 	int						doorway;		// 0 = none
@@ -211,8 +220,12 @@ struct floorInfo_s {
 	idVec3					pos;
 	idStr					door;
 	int						floor;
+
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
 };
 
+SAVE_MEMBERS
 class idElevator : public idMover {
 public:
 	CLASS_PROTOTYPE( idElevator );
@@ -220,9 +233,6 @@ public:
 							idElevator( void );
 
 	void					Spawn();
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	virtual bool			HandleSingleGuiCommand( idEntity *entityGui, idLexer *src );
 	void					Event_GotoFloor( int floor );
@@ -245,11 +255,14 @@ private:
 	elevatorState_t			state;
 	idList<floorInfo_s>		floorInfo;
 	int						currentFloor;
-	int						pendingFloor;
+	KEY( "floor", "1" )
+	int						pendingFloor;	// floor that it starts on
 	int						lastFloor;
 	bool					controlsDisabled;
-	float					returnTime;
-	int						returnFloor;
+	KEY( "returnTime", "0" )
+	float					returnTime;		// seconds until it goes back
+	KEY( "returnFloor", "0" )
+	int						returnFloor;	// floor that it goes back to
 	int						lastTouchTime;
 
 	class idDoor *			GetDoor( const char *name );
@@ -282,6 +295,7 @@ typedef enum {
 	MOVER_2TO1
 } moverState_t;
 
+SAVE_MEMBERS
 class idMover_Binary : public idEntity {
 public:
 	CLASS_PROTOTYPE( idMover_Binary );
@@ -328,7 +342,8 @@ protected:
 	int						sound2to1;
 	int						soundPos2;
 	int						soundLoop;
-	float					wait;
+	KEY( "wait", "0" )
+	float					wait;				// seconds until it goes back, -1 to stay
 	float					damage;
 	int						lastCrushTic;		// see CrushEntity
 	int						duration;
@@ -336,10 +351,12 @@ protected:
 	int						decelTime;
 	idEntityPtr<idEntity>	activatedBy;
 	int						stateStartTime;
-	idStr					team;
+	KEY( "team", "" )
+	idStr					team;				// all movers with the same team move together
 	bool					enabled;
 	int						move_thread;
-	int						updateStatus;		// 1 = lock behaviour, 2 = open close status
+	KEY( "updateStatus", "0" )
+	int						updateStatus;		// shows its lock on screens and lights, 1 when it is locked and unlocked, 2 also when it opens
 	idStrList				buddies;
 	idPhysics_Parametric	physicsObj;
 	int						doorway;			// 0 = none
@@ -370,6 +387,7 @@ protected:
 	static void				GetMovedir( float dir, idVec3 &movedir );
 };
 
+SAVE_MEMBERS
 class idDoor : public idMover_Binary {
 public:
 	CLASS_PROTOTYPE( idDoor );
@@ -379,7 +397,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
@@ -398,9 +415,12 @@ public:
 	void					SetCompanion( idDoor *door );
 
 private:
-	float					triggersize;
-	bool					crusher;
-	bool					noTouch;
+	KEY( "triggersize", "120" )
+	float					triggersize;		// distance at which it opens
+	KEY( "crusher", "0" )
+	bool					crusher;			// doesn't open again when something blocks it
+	KEY( "no_touch", "0" )
+	bool					noTouch;			// only opens when it is activated
 	bool					navAreasClosed;		// AI can't go through
 	idBounds				navBounds;
 	idStr					buddyStr;
@@ -409,9 +429,12 @@ private:
 	int						nextSndTriggerTime;
 	idVec3					localTriggerOrigin;
 	idMat3					localTriggerAxis;
-	idStr					requires;
-	int						removeItem;
-	idStr					syncLock;
+	KEY( "requires", "" )
+	idStr					requiredItem;		// item that the player needs to open it
+	KEY( "removeItem", "0" )
+	int						removeItem;			// takes the needed item away
+	KEY_OPTIONS( "syncLock", FIELD_ENTITY, "", "idDoor" )
+	idStr					syncLock;			// other door that this one doesn't open together with
 	idDoor *				companionDoor;
 
 	void					SetNavAreasClosed( bool closed );
@@ -436,6 +459,7 @@ private:
 	void					Event_CloseDoorway( void );
 };
 
+SAVE_MEMBERS
 class idPlat : public idMover_Binary {
 public:
 	CLASS_PROTOTYPE( idPlat );
@@ -444,9 +468,6 @@ public:
 							~idPlat( void );
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
 	virtual void			PreBind( void );
@@ -474,6 +495,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idMover_Periodic : public idEntity {
 public:
 	CLASS_PROTOTYPE( idMover_Periodic );
@@ -482,7 +504,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
@@ -492,13 +513,15 @@ public:
 
 protected:
 	idPhysics_Parametric	physicsObj;
-	float					damage;
+	KEY( "damage", "0" )
+	float					damage;				// damage to things that block it
 	int						lastCrushTic;		// see CrushEntity
 
 	void					Event_TeamBlocked( idEntity *blockedEntity, idEntity *blockingEntity );
 	void					Event_PartBlocked( idEntity *blockingEntity );
 };
 
+SAVE_MEMBERS
 class idRotater : public idMover_Periodic {
 public:
 	CLASS_PROTOTYPE( idRotater );
@@ -506,9 +529,6 @@ public:
 							idRotater( void );
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 private:
 	idEntityPtr<idEntity>	activatedBy;

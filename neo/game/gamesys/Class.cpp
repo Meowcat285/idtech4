@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/Reflection.h"
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
 #include "Game_local.h"
@@ -79,6 +80,8 @@ idTypeInfo::idTypeInfo( const char *classname, const char *superclass, idEventFu
 	this->super				= idClass::GetClass( superclass );
 	this->freeEventMap		= false;
 	this->isAbstract		= isAbstract;
+	description				= NULL;
+	savesMembers			= false;
 	typeNum					= 0;
 	lastChild				= 0;
 
@@ -147,6 +150,11 @@ void idTypeInfo::Init( void ) {
 		node.ParentTo( classHierarchy );
 	}
 	node.SetOwner( this );
+
+	description = idTypeDescription::Find( classname );
+	for( i = 0; description && description->members[ i ].name; i++ ) {
+		savesMembers |= ( description->members[ i ].saved != NULL );
+	}
 
 	// keep track of the number of children below each class
 	for( c = super; c != NULL; c = c->super ) {
@@ -292,8 +300,18 @@ void idClass::FindUninitializedMemory( void ) {
 	size >>= 2;
 	for ( int i = 0; i < size; i++ ) {
 		if ( ptr[i] == 0xcdcdcdcd ) {
-			const char *varName = GetTypeVariableName( GetClassname(), i << 2 );
-			gameLocal.Warning( "type '%s' has uninitialized variable %s (offset %d)", GetClassname(), varName, i << 2 );
+			// the size is in front of the object
+			const int	offset = ( i - 1 ) << 2;
+			const char *varName = "unknown";
+
+			for ( const idTypeInfo *type = GetType(); type; type = type->super ) {
+				for ( const typeMember_t *member = type->description ? type->description->members : NULL; member && member->name; member++ ) {
+					if ( member->offset == offset ) {
+						varName = member->name;
+					}
+				}
+			}
+			gameLocal.Warning( "type '%s' has uninitialized variable %s (offset %d)", GetClassname(), varName, offset );
 		}
 	}
 #endif

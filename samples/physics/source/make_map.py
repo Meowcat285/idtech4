@@ -7,11 +7,15 @@ Makes the level of the physics test and its prefabs. The result is checked in, s
 Compile the level again afterwards, see the README of the sample.
 """
 
-import hashlib
 import math
 import os
+import sys
 
-CONTENT = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", "content" )
+SOURCE = os.path.dirname( os.path.abspath( __file__ ) )
+CONTENT = os.path.join( SOURCE, "..", "content" )
+
+sys.path.append( os.path.join( SOURCE, "..", ".." ) )
+from levels import Entity, Placement, World, WriteLevel, WritePrefab
 
 FLOOR	= "textures/dev/gray"
 WALL	= "textures/dev/dark"
@@ -23,91 +27,11 @@ LADDER	= "textures/physics/ladder"
 WATER	= "textures/physics/water"
 
 
-class Entity:
-	def __init__( self, classname, name=None, origin=None, **keys ):
-		self.keys = { "classname": classname }
-		if name:
-			self.keys[ "name" ] = name
-		self.origin = origin or ( 0, 0, 0 )
-		if origin:
-			self.keys[ "origin" ] = "%g %g %g" % tuple( origin )
-		self.keys.update( { key: str( value ) for key, value in keys.items() } )
-		self.brushes = []
-
-	def Brush( self, planes ):
-		"""planes are ( normal, distance from the origin of the prefab, material )"""
-		lines = []
-		for normal, dist, material in planes:
-			dist -= sum( n * o for n, o in zip( normal, self.origin ) )
-			lines.append( "%.7g %.7g %.7g %.7g 0.0078125 0 0 0 0.0078125 0 %s" % ( *normal, -dist, material ) )
-		self.brushes.append( lines )
-
-	def Box( self, mins, maxs, material, **faces ):
-		planes = []
-		for axis, sign, name in ( ( 0, 1, "east" ), ( 0, -1, "west" ), ( 1, 1, "north" ), ( 1, -1, "south" ), ( 2, 1, "top" ), ( 2, -1, "bottom" ) ):
-			assert mins[ axis ] < maxs[ axis ]
-			normal = [ 0, 0, 0 ]
-			normal[ axis ] = sign
-			planes.append( ( normal, maxs[ axis ] if sign > 0 else -mins[ axis ], faces.get( name, material ) ) )
-		self.Brush( planes )
-
-	def Cylinder( self, center, radius, height, sides, material ):
-		planes = [ ( ( 0, 0, 1 ), center[ 2 ] + height / 2, material ), ( ( 0, 0, -1 ), height / 2 - center[ 2 ], material ) ]
-		for i in range( sides ):
-			angle = 2 * math.pi * i / sides
-			normal = ( math.cos( angle ), math.sin( angle ), 0 )
-			planes.append( ( normal, radius + normal[ 0 ] * center[ 0 ] + normal[ 1 ] * center[ 1 ], material ) )
-		self.Brush( planes )
-
-	def WriteBrushes( self, f, path, indent ):
-		for i, lines in enumerate( self.brushes ):
-			f.write( indent + "brush {\n" )
-			f.write( indent + "\tid\t%s\n" % MakeId( path, "brush", i ) )
-			for line in lines:
-				f.write( indent + "\tside\t%s\n" % line )
-			f.write( indent + "}\n" )
-
-	def Write( self, f, path ):
-		name = self.keys[ "name" ]
-		f.write( "\tentity %s {\n" % name )
-		f.write( "\t\tid\t%s\n" % MakeId( path, name ) )
-		for key, value in self.keys.items():
-			if key != "name":
-				f.write( "\t\t%s\t%s\n" % ( key, value ) )
-		self.WriteBrushes( f, path + "/" + name, "\t\t" )
-		f.write( "\t}\n" )
-
-
-def MakeId( *names ):
-	"""the ids stay the same when the script runs again, and start with a letter so they are never read as a number"""
-	number = int( hashlib.md5( "/".join( str( name ) for name in names ).encode() ).hexdigest()[ :16 ], 16 )
-	return "%016x" % ( number | 0xa << 60 )
-
-
-class Placement:
-	"""a prefab in a level or in another prefab, overrides has the keys that are different for an entity in it"""
-	def __init__( self, name, source, origin, overrides=None ):
-		self.name = name
-		self.source = source
-		self.origin = origin
-		self.overrides = overrides or {}
-
-	def Write( self, f, path ):
-		f.write( "\tprefab %s {\n\t\tid\t%s\n" % ( self.name, MakeId( path, self.name ) ) )
-		f.write( "\t\tsource\t%s\n\t\torigin\t%g %g %g\n" % ( self.source, *self.origin ) )
-		for entity, keys in self.overrides.items():
-			f.write( "\t\toverride %s {\n" % entity )
-			for key, value in keys.items():
-				f.write( "\t\t\t%s\t%s\n" % ( key, value ) )
-			f.write( "\t\t}\n" )
-		f.write( "\t}\n" )
-
-
 class Prefab:
 	"""positions are relative to where the prefab is placed"""
 	def __init__( self, name ):
 		self.name = name
-		self.world = Entity( "worldspawn" )
+		self.world = World()
 		self.entities = []
 
 	def Add( self, classname, name, origin, **keys ):
@@ -120,16 +44,11 @@ class Prefab:
 		box.Box( [ c - s / 2 for c, s in zip( center, size ) ], [ c + s / 2 for c, s in zip( center, size ) ], CRATE )
 
 	def Crate( self, name, center, **keys ):
-		self.entities.append( Placement( name, "prefabs/crate", center, { "crate": keys } if keys else None ) )
+		self.entities.append( Placement( "prefab", name, center, { "crate": keys } if keys else None, source="prefabs/crate" ) )
 
 	def Write( self, folder ):
 		os.makedirs( os.path.join( CONTENT, folder ), exist_ok=True )
-		with open( os.path.join( CONTENT, folder, self.name + ".prefab" ), "w", newline="\n" ) as f:
-			f.write( "prefab %s {\n\tversion\t1\n" % self.name )
-			self.world.WriteBrushes( f, self.name, "\t" )
-			for entity in self.entities:
-				entity.Write( f, self.name )
-			f.write( "}\n" )
+		WritePrefab( os.path.join( CONTENT, folder, self.name + ".prefab" ), self.name, self.world, self.entities )
 
 
 def MakePrefabs():
@@ -166,7 +85,7 @@ def Ramp():
 	"""crates with different friction on a ramp, which rises by 1 for 2 units to the north"""
 	ramp = Prefab( "ramp" )
 	length = math.sqrt( 5 )
-	ramp.world.Brush( (
+	ramp.world.Convex( (
 		( ( -1, 0, 0 ), 128, WALL ), ( ( 1, 0, 0 ), 128, WALL ), ( ( 0, 1, 0 ), 192, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
 		( ( 0, -1 / length, 2 / length ), 192 / length, FLOOR ) ) )
 	for i, friction in enumerate( ( 0.1, 0.4, 0.9 ) ):
@@ -286,7 +205,7 @@ def Furniture():
 		# the planes go through the center of the arch, which is between its feet
 		def Plane( normal, dist, material ):
 			return ( normal, dist + normal[ 0 ] * -180 + normal[ 2 ] * top, material )
-		arch.Brush( (
+		arch.Convex( (
 			Plane( ( c, 0, s ), outer * flat, CRATE ), Plane( ( -c, 0, -s ), -inner * flat, CRATE ),
 			Plane( ( math.sin( a ), 0, -math.cos( a ) ), 0, MARK ), Plane( ( -math.sin( b ), 0, math.cos( b ) ), 0, MARK ),
 			( ( 0, 1, 0 ), 12, CRATE ), ( ( 0, -1, 0 ), 12, CRATE ) ) )
@@ -308,7 +227,7 @@ def Furniture():
 def Playground():
 	playground = Prefab( "playground" )
 	for i in range( 4 ):
-		playground.entities.append( Placement( "barrel_%d" % i, "prefabs/barrel", ( 80 + i * 50, 0, 24.25 ) ) )
+		playground.entities.append( Placement( "prefab", "barrel_%d" % i, ( 80 + i * 50, 0, 24.25 ), source="prefabs/barrel" ) )
 	for i in range( 4 ):
 		size = 24 + i * 8
 		playground.Box( "box_%d" % i, ( -200 + i * 50, 0, 12.25 + i * 4 ), ( size, size, size ), mass=10 + i * 20 )
@@ -337,7 +256,7 @@ def Patrol():
 		patrol.world.Box( ( -120 + i * 24, -48, 0 ), ( -96 + i * 24, 48, 16 + i * 16 ), WALL, top=FLOOR )
 	patrol.world.Box( ( -48, -48, 0 ), ( 32, 48, 48 ), WALL, top=FLOOR )
 	length = math.sqrt( 5 )
-	patrol.world.Brush( (
+	patrol.world.Convex( (
 		( ( -1, 0, 0 ), -32, WALL ), ( ( 0, 1, 0 ), 48, WALL ), ( ( 0, -1, 0 ), 48, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
 		( ( 1 / length, 0, 2 / length ), 128 / length, FLOOR ) ) )
 	for i, position in enumerate( ( ( -184, 0, 8 ), ( -8, 0, 56 ), ( 192, 0, 8 ) ) ):
@@ -356,7 +275,7 @@ def Track():
 	# both rise by 1 for 4 units to the east
 	length = math.sqrt( 17 )
 	for x, y in ( ( 0, 0 ), ( 560, -240 ) ):
-		track.world.Brush( (
+		track.world.Convex( (
 			( ( 1, 0, 0 ), x + 160, WALL ), ( ( 0, 1, 0 ), y + 48, WALL ), ( ( 0, -1, 0 ), 48 - y, WALL ), ( ( 0, 0, -1 ), 0, NODRAW ),
 			( ( -1 / length, 0, 4 / length ), -x / length, FLOOR ) ) )
 	track.Add( "physics_car", "car", ( -600, 0, 1 ) )
@@ -384,12 +303,11 @@ def MakeLevel():
 		( Patrol(), ( -400, -440, 0 ) ),
 		( Track(), ( 0, -620, 0 ) ),
 	)
-	with open( os.path.join( CONTENT, "maps", "physics.level" ), "w", newline="\n" ) as f:
-		f.write( "level {\n\tversion\t1\n\tsettings {\n\t\tspawnclass\tPhysicsMap\n\t}\n" )
-		for prefab, origin in parts:
-			prefab.Write( "maps/physics" )
-			Placement( prefab.name, "maps/physics/" + prefab.name, origin ).Write( f, "level" )
-		f.write( "}\n" )
+	prefabs = []
+	for prefab, origin in parts:
+		prefab.Write( "maps/physics" )
+		prefabs.append( Placement( "prefab", prefab.name, origin, source="maps/physics/" + prefab.name ) )
+	WriteLevel( os.path.join( CONTENT, "maps", "physics.level" ), { "spawnclass": "PhysicsMap" }, World(), prefabs )
 
 
 MakePrefabs()

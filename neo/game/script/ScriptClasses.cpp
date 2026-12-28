@@ -42,7 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 
 	Script classes for the C++ entity classes, generated from their events, from
-	their variables in SCRIPT_VARS and from the functions in SCRIPT_METHOD
+	their variables with the mark SCRIPT_VAR and from the functions in SCRIPT_METHOD
 
 ===============================================================================
 */
@@ -306,7 +306,7 @@ void Script_GenerateClasses( idStr &source ) {
 	int i;
 
 	source.Clear();
-	idScriptValueDef::GenerateConstants( source );
+	idScriptConstants::Generate( source );
 	idScriptFunctionDef::GenerateFunctions( source );
 	idDeclDamage::GenerateClass( source );
 
@@ -330,7 +330,7 @@ void Script_GenerateClasses( idStr &source ) {
 		}
 		source += " {\n";
 
-		idScriptVarTable::Generate( name, source );
+		Script_GenerateVars( name, source );
 		idScriptFunctionDef::GenerateMethods( name, source );
 		if ( type == &idEntity::Type ) {
 			GenerateEvents( &idClass::Type, source );

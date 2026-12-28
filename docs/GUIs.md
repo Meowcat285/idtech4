@@ -85,7 +85,7 @@ On this page, *screen* means the window of the engine if it isn't in fullscreen.
 
 ## Screens in the game world
 
-A material with `guiSurf entity` shows the GUI of the entity it's on. Put it on one face of a brush that belongs to an
+A material with `guiSurf entity` shows the GUI of the entity it's on. Put it on one face of a mesh that belongs to an
 entity, for example a `func_static`, and set the entity's `gui` key to the file, such as `guis/panel.gui`. An entity can
 have up to three GUIs: `guiSurf entity2` and `entity3` show the ones in the keys `gui2` and `gui3`.
 

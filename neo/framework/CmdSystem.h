@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/containers/StrList.h"
 #include "idlib/Str.h"
+#include "idlib/ReflectionMarks.h"
 
 /*
 ===============================================================================
@@ -48,14 +49,15 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 // command flags
+SCRIPT_ENUM
 typedef enum {
-	CMD_FL_ALL				= -1,
-	CMD_FL_CHEAT			= BIT(0),	// command is considered a cheat
-	CMD_FL_SYSTEM			= BIT(1),	// system command
-	CMD_FL_RENDERER			= BIT(2),	// renderer command
-	CMD_FL_SOUND			= BIT(3),	// sound command
-	CMD_FL_GAME				= BIT(4),	// game command
-	CMD_FL_TOOL				= BIT(5)	// tool command
+	NOT_IN_SCRIPTS CMD_FL_ALL		= -1,
+	CMD_FL_CHEAT					= BIT(0),	// command is considered a cheat
+	NOT_IN_SCRIPTS CMD_FL_SYSTEM	= BIT(1),	// system command
+	NOT_IN_SCRIPTS CMD_FL_RENDERER	= BIT(2),	// renderer command
+	NOT_IN_SCRIPTS CMD_FL_SOUND		= BIT(3),	// sound command
+	CMD_FL_GAME						= BIT(4),	// game command
+	NOT_IN_SCRIPTS CMD_FL_TOOL		= BIT(5)	// tool command
 } cmdFlags_t;
 
 // parameters for command buffer stuffing
@@ -128,7 +130,7 @@ public:
 	static void			ArgCompletion_Integer( const idCmdArgs &args, void(*callback)( const char *s ) );
 	template<const char **strings>
 	static void			ArgCompletion_String( const idCmdArgs &args, void(*callback)( const char *s ) );
-	template<int type>
+	template<class type>
 	static void			ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) );
 	static void			ArgCompletion_FileName( const idCmdArgs &args, void(*callback)( const char *s ) );
 	static void			ArgCompletion_MapName( const idCmdArgs &args, void(*callback)( const char *s ) );
@@ -161,8 +163,8 @@ template<const char **strings> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::Ar
 	}
 }
 
-template<int type> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) ) {
-	cmdSystem->ArgCompletion_DeclName( args, callback, type );
+template<class type> ID_STATIC_TEMPLATE ID_INLINE void idCmdSystem::ArgCompletion_Decl( const idCmdArgs &args, void(*callback)( const char *s ) ) {
+	cmdSystem->ArgCompletion_DeclName( args, callback, type::DeclType() );
 }
 
 ID_INLINE void idCmdSystem::ArgCompletion_FileName( const idCmdArgs &args, void(*callback)( const char *s ) ) {

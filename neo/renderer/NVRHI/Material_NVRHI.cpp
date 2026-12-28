@@ -465,7 +465,7 @@ bool RB_SetMaterial( const drawSurf_t *surf, modelPass_t pass, drawCall_t &draw 
 	if ( image == NULL || material == NULL || RB_GetModelShader( index, pass ) == NULL ) {
 		return false;
 	}
-	draw.shader = (shader_t)( SHADER_MATERIAL_DEPTH + pass );
+	draw.shader = (shader_t)( (int)SHADER_MATERIAL_DEPTH + (int)pass );
 	draw.model = index;
 	draw.material = material;
 	draw.images = RB_GetImageBindings( *image );		// lights have others

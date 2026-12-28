@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "framework/DeclFX.h"
 #include "framework/DeclSkin.h"
 
 #include "gamesys/Event.h"
@@ -212,7 +213,7 @@ const char *idFrameCommand::ParseArg( idLexer &src, const idDeclModelDef *modelD
 			break;
 
 		case FRAMEARG_FX:
-			if ( !declManager->FindType( DECL_FX, token ) ) {
+			if ( !declManager->FindType( idDeclFX::DeclType(), token ) ) {
 				return va( "fx '%s' not found", token.c_str() );
 			}
 			break;

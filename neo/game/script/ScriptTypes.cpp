@@ -38,116 +38,126 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Types that are declared with SCRIPT_TYPE and SCRIPT_REFERENCE_TYPE
+	Types that are marked with SCRIPT_TYPE and SCRIPT_ENUM
 
 ===============================================================================
 */
 
-const idScriptTypeDef *idScriptTypeDef::types = NULL;
-
 /*
 ================
-idScriptTypeDef::idScriptTypeDef
+Construct
+
+These call a function of C++, which is the auxiliary pointer
 ================
 */
-idScriptTypeDef::idScriptTypeDef( const char *className, const char *scriptName, const scriptMember_t *members, const scriptTypeInfo_t *info ) {
-	this->className = className;
-	this->scriptName = scriptName;
-	this->members = members;
-	this->info = info;
-	next = types;
-	types = this;
+static void Construct( asIScriptGeneric *gen ) {
+	const typeFunctions_t *functions = static_cast<const typeFunctions_t *>( gen->GetAuxiliary() );
+	functions->construct( gen->GetObject() );
 }
 
 /*
 ================
-idScriptTypeDef::Compare
+Copy
 ================
 */
-int idScriptTypeDef::Compare( const idScriptTypeDef * const *a, const idScriptTypeDef * const *b ) {
-	return idStr::Cmp( ( *a )->scriptName, ( *b )->scriptName );
+static void Copy( asIScriptGeneric *gen ) {
+	const typeFunctions_t *functions = static_cast<const typeFunctions_t *>( gen->GetAuxiliary() );
+	functions->copy( gen->GetObject(), gen->GetArgAddress( 0 ) );
 }
 
 /*
 ================
-idScriptTypeDef::GetSorted
-
-The order that they register in depends on the compiler
+Assign
 ================
 */
-void idScriptTypeDef::GetSorted( idList<const idScriptTypeDef *> &list ) {
-	list.Clear();
-	for( const idScriptTypeDef *def = types; def; def = def->next ) {
-		list.Append( def );
-	}
-	list.Sort( Compare );
+static void Assign( asIScriptGeneric *gen ) {
+	const typeFunctions_t *functions = static_cast<const typeFunctions_t *>( gen->GetAuxiliary() );
+	functions->assign( gen->GetObject(), gen->GetArgAddress( 0 ) );
+	gen->SetReturnAddress( gen->GetObject() );
 }
 
 /*
 ================
-idScriptTypeDef::GetScriptName
+Destruct
 ================
 */
-const char *idScriptTypeDef::GetScriptName( const char *className ) {
-	for( const idScriptTypeDef *def = types; def; def = def->next ) {
-		if ( idStr::Cmp( def->className, className ) == 0 ) {
-			return def->scriptName;
-		}
-	}
-	return className;
+static void Destruct( asIScriptGeneric *gen ) {
+	const typeFunctions_t *functions = static_cast<const typeFunctions_t *>( gen->GetAuxiliary() );
+	functions->destruct( gen->GetObject() );
 }
 
 /*
 ================
-idScriptTypeDef::RegisterTypes
+Script_RegisterTypes
 ================
 */
-void idScriptTypeDef::RegisterTypes( asIScriptEngine *engine ) {
+void Script_RegisterTypes( asIScriptEngine *engine ) {
 	int									i;
-	idList<const idScriptTypeDef *>		list;
+	idList<const idTypeDescription *>	types;
 
-	GetSorted( list );
-	for( i = 0; i < list.Num(); i++ ) {
-		const idScriptTypeDef &def = *list[ i ];
-		const int size = def.info ? def.info->size : 0;
-		const asDWORD flags = def.info ? def.info->flags : static_cast<asDWORD>( asOBJ_REF | asOBJ_NOCOUNT );
-		Script_CheckResult( engine->RegisterObjectType( def.scriptName, size, flags ), def.scriptName );
-	}
-}
-
-/*
-================
-idScriptTypeDef::RegisterMembers
-================
-*/
-void idScriptTypeDef::RegisterMembers( asIScriptEngine *engine ) {
-	int									i;
-	idList<const idScriptTypeDef *>		list;
-	idStr								decl;
-
-	GetSorted( list );
-	for( i = 0; i < list.Num(); i++ ) {
-		const char *name = list[ i ]->scriptName;
-		const scriptTypeInfo_t *info = list[ i ]->info;
-		if ( !info ) {
+	idTypeDescription::GetTypes( types );
+	for( i = 0; i < types.Num(); i++ ) {
+		if ( types[ i ]->use != TYPE_SCRIPT || types[ i ]->IsEnum() ) {
 			continue;
 		}
+		// plain data is copied by AngelScript and needs no destructor
+		const typeFunctions_t &functions = *types[ i ]->functions;
+		const asDWORD flags = asOBJ_VALUE | ( functions.isPlain ? asOBJ_POD : 0 );
+		Script_CheckResult( engine->RegisterObjectType( types[ i ]->name, functions.size, flags ), types[ i ]->name );
+	}
+	idScriptReferenceType::Register( engine );
+}
 
-		if ( info->construct && !idScriptFunctionDef::HasDefaultConstructor( name ) ) {
-			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( info->construct ), asCALL_GENERIC ), name );
+/*
+================
+Script_RegisterEnums
+================
+*/
+void Script_RegisterEnums( asIScriptEngine *engine ) {
+	int									i;
+	idList<const idTypeDescription *>	types;
+
+	idTypeDescription::GetTypes( types );
+	for( i = 0; i < types.Num(); i++ ) {
+		if ( types[ i ]->use != TYPE_SCRIPT || !types[ i ]->IsEnum() ) {
+			continue;
 		}
-		if ( info->copy ) {
+		Script_CheckResult( engine->RegisterEnum( types[ i ]->name ), types[ i ]->name );
+		for( const enumValue_t *value = types[ i ]->values; value->name; value++ ) {
+			Script_CheckResult( engine->RegisterEnumValue( types[ i ]->name, value->name, value->value ), value->name );
+		}
+	}
+}
+
+/*
+================
+Script_RegisterMembers
+================
+*/
+void Script_RegisterMembers( asIScriptEngine *engine ) {
+	int									i;
+	idList<const idTypeDescription *>	types;
+	idStr								decl;
+
+	idTypeDescription::GetTypes( types );
+	for( i = 0; i < types.Num(); i++ ) {
+		if ( types[ i ]->use != TYPE_SCRIPT || types[ i ]->IsEnum() ) {
+			continue;
+		}
+		const char *name = types[ i ]->name;
+		typeFunctions_t *functions = const_cast<typeFunctions_t *>( types[ i ]->functions );
+
+		if ( functions->construct && !idScriptFunctionDef::HasDefaultConstructor( name ) ) {
+			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_CONSTRUCT, "void f()", asFUNCTION( Construct ), asCALL_GENERIC, functions ), name );
+		}
+		if ( !functions->isPlain ) {
 			decl = va( "void f( const %s &in )", name );
-			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_CONSTRUCT, decl, asFUNCTION( info->copy ), asCALL_GENERIC ), name );
-		}
-		if ( info->assign ) {
+			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_CONSTRUCT, decl, asFUNCTION( Copy ), asCALL_GENERIC, functions ), name );
 			decl = va( "%s &opAssign( const %s &in )", name, name );
-			Script_CheckResult( engine->RegisterObjectMethod( name, decl, asFUNCTION( info->assign ), asCALL_GENERIC ), decl );
+			Script_CheckResult( engine->RegisterObjectMethod( name, decl, asFUNCTION( Assign ), asCALL_GENERIC, functions ), decl );
+			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_DESTRUCT, "void f()", asFUNCTION( Destruct ), asCALL_GENERIC, functions ), name );
 		}
-		if ( info->destruct ) {
-			Script_CheckResult( engine->RegisterObjectBehaviour( name, asBEHAVE_DESTRUCT, "void f()", asFUNCTION( info->destruct ), asCALL_GENERIC ), name );
-		}
-		for( const scriptMember_t *member = list[ i ]->members; member->name; member++ ) {
+		for( const typeMember_t *member = types[ i ]->members; member->name; member++ ) {
 			decl = va( "%s %s", Script_VarTypeName( member->type ), member->name );
 			Script_CheckResult( engine->RegisterObjectProperty( name, decl, member->offset ), decl );
 		}
@@ -157,57 +167,89 @@ void idScriptTypeDef::RegisterMembers( asIScriptEngine *engine ) {
 /*
 ===============================================================================
 
-	Values that are declared with SCRIPT_ENUM, SCRIPT_CONSTANTS and SCRIPT_CONSTANT
+	Types that are declared with SCRIPT_REFERENCE_TYPE
 
 ===============================================================================
 */
 
-const idScriptValueDef *idScriptValueDef::defs = NULL;
+const idScriptReferenceType *idScriptReferenceType::types = NULL;
 
 /*
 ================
-idScriptValueDef::idScriptValueDef
+idScriptReferenceType::idScriptReferenceType
 ================
 */
-idScriptValueDef::idScriptValueDef( const char *enumName, const char *names, const int *values, int numValues ) {
-	this->enumName = enumName;
-	this->names = names;
-	this->values = values;
-	this->numValues = numValues;
-	next = defs;
-	defs = this;
+idScriptReferenceType::idScriptReferenceType( const char *className, const char *scriptName ) {
+	this->className = className;
+	this->scriptName = scriptName;
+	next = types;
+	types = this;
 }
 
 /*
 ================
-idScriptValueDef::Compare
+idScriptReferenceType::GetScriptName
 ================
 */
-int idScriptValueDef::Compare( const idScriptValueDef * const *a, const idScriptValueDef * const *b ) {
+const char *idScriptReferenceType::GetScriptName( const char *className ) {
+	for( const idScriptReferenceType *type = types; type; type = type->next ) {
+		if ( idStr::Cmp( type->className, className ) == 0 ) {
+			return type->scriptName;
+		}
+	}
+	return className;
+}
+
+/*
+================
+idScriptReferenceType::Register
+================
+*/
+void idScriptReferenceType::Register( asIScriptEngine *engine ) {
+	for( const idScriptReferenceType *type = types; type; type = type->next ) {
+		Script_CheckResult( engine->RegisterObjectType( type->scriptName, 0, asOBJ_REF | asOBJ_NOCOUNT ), type->scriptName );
+	}
+}
+
+/*
+===============================================================================
+
+	Values that are declared with SCRIPT_CONSTANTS and SCRIPT_CONSTANT, or marked with
+	SCRIPT_ENUM_CONSTANTS
+
+===============================================================================
+*/
+
+const idScriptConstants *idScriptConstants::lists = NULL;
+
+/*
+================
+idScriptConstants::idScriptConstants
+================
+*/
+idScriptConstants::idScriptConstants( const char *names, const int *values, int numValues ) {
+	this->names = names;
+	this->values = values;
+	this->numValues = numValues;
+	next = lists;
+	lists = this;
+}
+
+/*
+================
+idScriptConstants::Compare
+================
+*/
+int idScriptConstants::Compare( const idScriptConstants * const *a, const idScriptConstants * const *b ) {
 	return idStr::Cmp( ( *a )->names, ( *b )->names );
 }
 
 /*
 ================
-idScriptValueDef::GetSorted
-
-The order that they register in depends on the compiler
+idScriptConstants::GetNames
 ================
 */
-void idScriptValueDef::GetSorted( idList<const idScriptValueDef *> &list ) {
-	list.Clear();
-	for( const idScriptValueDef *def = defs; def; def = def->next ) {
-		list.Append( def );
-	}
-	list.Sort( Compare );
-}
-
-/*
-================
-idScriptValueDef::GetNames
-================
-*/
-void idScriptValueDef::GetNames( idStrList &list ) const {
+void idScriptConstants::GetNames( idStrList &list ) const {
 	int			start, end;
 	const idStr	text = names;
 
@@ -224,52 +266,40 @@ void idScriptValueDef::GetNames( idStrList &list ) const {
 		list.Append( name );
 	}
 	if ( list.Num() != numValues ) {
-		common->Error( "The script values '%s' have to be names", names );
+		common->Error( "The script constants '%s' have to be names", names );
 	}
 }
 
 /*
 ================
-idScriptValueDef::RegisterEnums
+idScriptConstants::Generate
 ================
 */
-void idScriptValueDef::RegisterEnums( asIScriptEngine *engine ) {
+void idScriptConstants::Generate( idStr &source ) {
 	int									i, j;
-	idList<const idScriptValueDef *>	list;
+	idList<const idTypeDescription *>	types;
+	idList<const idScriptConstants *>	sorted;
 	idStrList							names;
 
-	GetSorted( list );
-	for( i = 0; i < list.Num(); i++ ) {
-		const idScriptValueDef &def = *list[ i ];
-		if ( !def.enumName ) {
+	idTypeDescription::GetTypes( types );
+	for( i = 0; i < types.Num(); i++ ) {
+		if ( types[ i ]->use != TYPE_SCRIPT_CONSTANTS ) {
 			continue;
 		}
-		def.GetNames( names );
-		Script_CheckResult( engine->RegisterEnum( def.enumName ), def.enumName );
-		for( j = 0; j < names.Num(); j++ ) {
-			Script_CheckResult( engine->RegisterEnumValue( def.enumName, names[ j ], def.values[ j ] ), names[ j ] );
+		for( const enumValue_t *value = types[ i ]->values; value->name; value++ ) {
+			source += va( "const int %s = %d;\n", value->name, value->value );
 		}
 	}
-}
 
-/*
-================
-idScriptValueDef::GenerateConstants
-================
-*/
-void idScriptValueDef::GenerateConstants( idStr &source ) {
-	int									i, j;
-	idList<const idScriptValueDef *>	list;
-	idStrList							names;
-
-	GetSorted( list );
-	for( i = 0; i < list.Num(); i++ ) {
-		if ( list[ i ]->enumName ) {
-			continue;
-		}
-		list[ i ]->GetNames( names );
+	// the order that they register in depends on the compiler
+	for( const idScriptConstants *list = lists; list; list = list->next ) {
+		sorted.Append( list );
+	}
+	sorted.Sort( Compare );
+	for( i = 0; i < sorted.Num(); i++ ) {
+		sorted[ i ]->GetNames( names );
 		for( j = 0; j < names.Num(); j++ ) {
-			source += va( "const int %s = %d;\n", names[ j ].c_str(), list[ i ]->values[ j ] );
+			source += va( "const int %s = %d;\n", names[ j ].c_str(), sorted[ i ]->values[ j ] );
 		}
 	}
 }

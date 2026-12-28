@@ -623,7 +623,6 @@ void RB_RestoreLockedView( viewDef_t *viewDef ) {
 	viewDef->maxDrawSurfs = locked.maxDrawSurfs;
 	viewDef->viewLights = locked.viewLights;
 	viewDef->viewEntitys = locked.viewEntitys;
-	viewDef->connectedAreas = locked.connectedAreas;
 
 	for ( viewEntity_t *model = viewDef->viewEntitys; model != NULL; model = model->next ) {
 		myGlMultMatrix( model->modelMatrix, viewDef->worldSpace.modelViewMatrix, model->modelViewMatrix );

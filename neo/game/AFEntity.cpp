@@ -184,7 +184,7 @@ void idChain::BuildChain( const idStr &name, const idVec3 &origin, float linkLen
 		physicsObj.AddBody( body );
 
 		// visual model for body
-		SetModelForId( physicsObj.GetBodyId( body ), spawnArgs.GetString( "model" ) );
+		SetModelForId( physicsObj.GetBodyId( body ), GetKeyString( "model" ) );
 
 		// add constraint
 		if ( bindToWorld ) {
@@ -229,11 +229,11 @@ void idChain::Spawn( void ) {
 	bool drop;
 	idVec3 origin;
 
-	spawnArgs.GetBool( "drop", "0", drop );
-	spawnArgs.GetInt( "links", "3", numLinks );
+	drop = GetKeyBool( "drop" );
+	numLinks = GetKeyInt( "links" );
 	spawnArgs.GetFloat( "length", idStr( numLinks * 32.0f ), length );
-	spawnArgs.GetFloat( "width", "8", linkWidth );
-	spawnArgs.GetFloat( "density", "0.2", density );
+	linkWidth = GetKeyFloat( "width" );
+	density = GetKeyFloat( "density" );
 	linkLength = length / numLinks;
 	origin = GetPhysics()->GetOrigin();
 
@@ -330,29 +330,12 @@ idEntity *idAFAttachment::GetBody( void ) const {
 
 /*
 ================
-idAFAttachment::Save
-
-archive object for savegame file
-================
-*/
-void idAFAttachment::Save( idSaveGame *savefile ) const {
-	savefile->WriteObject( body );
-	savefile->WriteInt( idleAnim );
-	savefile->WriteJoint( attachJoint );
-}
-
-/*
-================
 idAFAttachment::Restore
 
 unarchives object from save game file
 ================
 */
 void idAFAttachment::Restore( idRestoreGame *savefile ) {
-	savefile->ReadObject( reinterpret_cast<idClass *&>( body ) );
-	savefile->ReadInt( idleAnim );
-	savefile->ReadJoint( attachJoint );
-
 	SetCombatModel();
 	LinkCombat();
 }
@@ -565,32 +548,11 @@ idAFEntity_Base::~idAFEntity_Base( void ) {
 
 /*
 ================
-idAFEntity_Base::Save
-================
-*/
-void idAFEntity_Base::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( combatModelContents );
-	savefile->WriteClipModel( combatModel );
-	savefile->WriteVec3( spawnOrigin );
-	savefile->WriteMat3( spawnAxis );
-	savefile->WriteInt( nextSoundTime );
-	af.Save( savefile );
-}
-
-/*
-================
 idAFEntity_Base::Restore
 ================
 */
 void idAFEntity_Base::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( combatModelContents );
-	savefile->ReadClipModel( combatModel );
-	savefile->ReadVec3( spawnOrigin );
-	savefile->ReadMat3( spawnAxis );
-	savefile->ReadInt( nextSoundTime );
 	LinkCombat();
-
-	af.Restore( savefile );
 }
 
 /*
@@ -999,28 +961,13 @@ idAFEntity_Gibbable::~idAFEntity_Gibbable() {
 
 /*
 ================
-idAFEntity_Gibbable::Save
-================
-*/
-void idAFEntity_Gibbable::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( gibbed );
-	savefile->WriteBool( combatModel != NULL );
-}
-
-/*
-================
 idAFEntity_Gibbable::Restore
 ================
 */
 void idAFEntity_Gibbable::Restore( idRestoreGame *savefile ) {
-	bool hasCombatModel;
-
-	savefile->ReadBool( gibbed );
-	savefile->ReadBool( hasCombatModel );
-
 	InitSkeletonModel();
 
-	if ( hasCombatModel ) {
+	if ( combatModel ) {
 		SetCombatModel();
 		LinkCombat();
 	}
@@ -1049,11 +996,11 @@ void idAFEntity_Gibbable::InitSkeletonModel( void ) {
 	skeletonModel = NULL;
 	skeletonModelDefHandle = -1;
 
-	modelName = spawnArgs.GetString( "model_gib" );
+	modelName = GetKeyString( "model_gib" );
 
 	modelDef = NULL;
 	if ( modelName[0] != '\0' ) {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelName, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelName, false ) );
 		if ( modelDef ) {
 			skeletonModel = modelDef->ModelHandle();
 		} else {
@@ -1110,7 +1057,7 @@ void idAFEntity_Gibbable::Damage( idEntity *inflictor, idEntity *attacker, const
 		return;
 	}
 	idAFEntity_Base::Damage( inflictor, attacker, dir, damageDefName, damageScale, location );
-	if ( health < -20 && spawnArgs.GetBool( "gib" ) ) {
+	if ( health < -20 && GetKeyBool( "gib" ) ) {
 		Gib( dir, damageDefName );
 	}
 }
@@ -1252,24 +1199,6 @@ idAFEntity_Generic::~idAFEntity_Generic( void ) {
 
 /*
 ================
-idAFEntity_Generic::Save
-================
-*/
-void idAFEntity_Generic::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( keepRunningPhysics );
-}
-
-/*
-================
-idAFEntity_Generic::Restore
-================
-*/
-void idAFEntity_Generic::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( keepRunningPhysics );
-}
-
-/*
-================
 idAFEntity_Generic::Think
 ================
 */
@@ -1296,7 +1225,7 @@ void idAFEntity_Generic::Spawn( void ) {
 	SetPhysics( af.GetPhysics() );
 
 	af.GetPhysics()->PutToRest();
-	if ( !spawnArgs.GetBool( "nodrop", "0" ) ) {
+	if ( !GetKeyBool( "nodrop" ) ) {
 		af.GetPhysics()->Activate();
 	}
 
@@ -1317,17 +1246,17 @@ void idAFEntity_Generic::Event_Activate( idEntity *activator ) {
 	af.GetPhysics()->EnableImpact();
 	af.GetPhysics()->Activate();
 
-	spawnArgs.GetVector( "init_velocity", "0 0 0", init_velocity );
-	spawnArgs.GetVector( "init_avelocity", "0 0 0", init_avelocity );
+	init_velocity = GetKeyVector( "init_velocity" );
+	init_avelocity = GetKeyVector( "init_avelocity" );
 
-	delay = spawnArgs.GetFloat( "init_velocityDelay", "0" );
+	delay = GetKeyFloat( "init_velocityDelay" );
 	if ( delay == 0.0f ) {
 		af.GetPhysics()->SetLinearVelocity( init_velocity );
 	} else {
 		PostEventSec( &EV_SetLinearVelocity, delay, init_velocity );
 	}
 
-	delay = spawnArgs.GetFloat( "init_avelocityDelay", "0" );
+	delay = GetKeyFloat( "init_avelocityDelay" );
 	if ( delay == 0.0f ) {
 		af.GetPhysics()->SetAngularVelocity( init_avelocity );
 	} else {
@@ -1395,7 +1324,7 @@ void idAFEntity_WithAttachedHead::Spawn( void ) {
 	SetPhysics( af.GetPhysics() );
 
 	af.GetPhysics()->PutToRest();
-	if ( !spawnArgs.GetBool( "nodrop", "0" ) ) {
+	if ( !GetKeyBool( "nodrop" ) ) {
 		af.GetPhysics()->Activate();
 	}
 
@@ -1412,24 +1341,6 @@ void idAFEntity_WithAttachedHead::Spawn( void ) {
 
 /*
 ================
-idAFEntity_WithAttachedHead::Save
-================
-*/
-void idAFEntity_WithAttachedHead::Save( idSaveGame *savefile ) const {
-	head.Save( savefile );
-}
-
-/*
-================
-idAFEntity_WithAttachedHead::Restore
-================
-*/
-void idAFEntity_WithAttachedHead::Restore( idRestoreGame *savefile ) {
-	head.Restore( savefile );
-}
-
-/*
-================
 idAFEntity_WithAttachedHead::SetupHead
 ================
 */
@@ -1441,9 +1352,9 @@ void idAFEntity_WithAttachedHead::SetupHead( void ) {
 	idVec3				origin;
 	idMat3				axis;
 
-	headModel = spawnArgs.GetString( "def_head", "" );
+	headModel = GetKeyString( "def_head" );
 	if ( headModel[ 0 ] ) {
-		jointName = spawnArgs.GetString( "head_joint" );
+		jointName = GetKeyString( "head_joint" );
 		joint = animator.GetJointHandle( jointName );
 		if ( joint == INVALID_JOINT ) {
 			gameLocal.Error( "Joint '%s' not found for 'head_joint' on '%s'", jointName.c_str(), name.c_str() );
@@ -1589,17 +1500,17 @@ void idAFEntity_WithAttachedHead::Event_Activate( idEntity *activator ) {
 	af.GetPhysics()->EnableImpact();
 	af.GetPhysics()->Activate();
 
-	spawnArgs.GetVector( "init_velocity", "0 0 0", init_velocity );
-	spawnArgs.GetVector( "init_avelocity", "0 0 0", init_avelocity );
+	init_velocity = GetKeyVector( "init_velocity" );
+	init_avelocity = GetKeyVector( "init_avelocity" );
 
-	delay = spawnArgs.GetFloat( "init_velocityDelay", "0" );
+	delay = GetKeyFloat( "init_velocityDelay" );
 	if ( delay == 0.0f ) {
 		af.GetPhysics()->SetLinearVelocity( init_velocity );
 	} else {
 		PostEventSec( &EV_SetLinearVelocity, delay, init_velocity );
 	}
 
-	delay = spawnArgs.GetFloat( "init_avelocityDelay", "0" );
+	delay = GetKeyFloat( "init_avelocityDelay" );
 	if ( delay == 0.0f ) {
 		af.GetPhysics()->SetAngularVelocity( init_avelocity );
 	} else {
@@ -1647,6 +1558,33 @@ END_CLASS
 
 /*
 ================
+idAFEntity_Vehicle::vehicleWheel_s::Save
+================
+*/
+void idAFEntity_Vehicle::vehicleWheel_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteJoint( joint );
+	savefile->WriteVec3( origin );
+	savefile->WriteFloat( steering );
+	savefile->WriteBool( driven );
+	savefile->WriteFloat( angle );
+}
+
+/*
+================
+idAFEntity_Vehicle::vehicleWheel_s::Restore
+================
+*/
+void idAFEntity_Vehicle::vehicleWheel_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadJoint( joint );
+	savefile->ReadVec3( origin );
+	savefile->ReadFloat( steering );
+	savefile->ReadBool( driven );
+	savefile->ReadFloat( angle );
+	suspension = NULL;
+}
+
+/*
+================
 idAFEntity_Vehicle::idAFEntity_Vehicle
 ================
 */
@@ -1687,19 +1625,19 @@ void idAFEntity_Vehicle::Spawn( void ) {
 		gameLocal.Error( "idAFEntity_Vehicle '%s' has no articulated figure", name.c_str() );
 	}
 
-	eyesJoint = animator.GetJointHandle( spawnArgs.GetString( "eyesJoint", "eyes" ) );
-	if ( spawnArgs.GetString( "steeringWheelJoint" )[0] ) {
-		steeringWheelJoint = animator.GetJointHandle( spawnArgs.GetString( "steeringWheelJoint" ) );
+	eyesJoint = animator.GetJointHandle( GetKeyString( "eyesJoint" ) );
+	if ( GetKeyString( "steeringWheelJoint" )[0] ) {
+		steeringWheelJoint = animator.GetJointHandle( GetKeyString( "steeringWheelJoint" ) );
 	}
 
-	wheelRadius = Max( 1.0f, spawnArgs.GetFloat( "wheelRadius", "16" ) );
-	wheelWidth = Max( 1.0f, spawnArgs.GetFloat( "wheelWidth", "8" ) );
+	wheelRadius = Max( 1.0f, GetKeyFloat( "wheelRadius" ) );
+	wheelWidth = Max( 1.0f, GetKeyFloat( "wheelWidth" ) );
 
 	const idAFBody *body = af.GetPhysics()->GetBody( 0 );
 	const idMat3 toBody = body->GetWorldAxis().Transpose();
 	wheelAxis = renderEntity.axis * toBody;
 
-	animator.GetJointList( spawnArgs.GetString( "wheelJoints" ), joints );
+	animator.GetJointList( GetKeyString( "wheelJoints" ), joints );
 	for ( i = 0; i < joints.Num(); i++ ) {
 		vehicleWheel_t wheel;
 		wheel.joint = joints[i];
@@ -1715,15 +1653,15 @@ void idAFEntity_Vehicle::Spawn( void ) {
 		gameLocal.Error( "idAFEntity_Vehicle '%s' has no 'wheelJoints'", name.c_str() );
 	}
 
-	animator.GetJointList( spawnArgs.GetString( "steeringJoints" ), joints );
+	animator.GetJointList( GetKeyString( "steeringJoints" ), joints );
 	for ( i = 0; i < joints.Num(); i++ ) {
 		wheels[ FindWheel( joints[i], "steeringJoints" ) ].steering = 1.0f;
 	}
-	animator.GetJointList( spawnArgs.GetString( "rearSteeringJoints" ), joints );
+	animator.GetJointList( GetKeyString( "rearSteeringJoints" ), joints );
 	for ( i = 0; i < joints.Num(); i++ ) {
 		wheels[ FindWheel( joints[i], "rearSteeringJoints" ) ].steering = -1.0f;
 	}
-	animator.GetJointList( spawnArgs.GetString( "drivenJoints" ), joints );
+	animator.GetJointList( GetKeyString( "drivenJoints" ), joints );
 	for ( i = 0; i < joints.Num(); i++ ) {
 		wheels[ FindWheel( joints[i], "drivenJoints" ) ].driven = true;
 	}
@@ -1733,9 +1671,9 @@ void idAFEntity_Vehicle::Spawn( void ) {
 		}
 	}
 
-	const char *smokeName = spawnArgs.GetString( "smoke_vehicle_dust" );
+	const char *smokeName = GetKeyString( "smoke_vehicle_dust" );
 	if ( *smokeName != '\0' ) {
-		dustSmoke = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		dustSmoke = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 	}
 
 	AddSuspensions();
@@ -1745,64 +1683,10 @@ void idAFEntity_Vehicle::Spawn( void ) {
 
 /*
 ================
-idAFEntity_Vehicle::Save
-================
-*/
-void idAFEntity_Vehicle::Save( idSaveGame *savefile ) const {
-	int i;
-
-	player.Save( savefile );
-	savefile->WriteJoint( eyesJoint );
-	savefile->WriteJoint( steeringWheelJoint );
-	savefile->WriteMat3( wheelAxis );
-	savefile->WriteFloat( wheelRadius );
-	savefile->WriteFloat( wheelWidth );
-	savefile->WriteFloat( steerAngle );
-	savefile->WriteFloat( driveThrottle );
-	savefile->WriteFloat( driveSteering );
-	savefile->WriteFloat( stillTime );
-	savefile->WriteParticle( dustSmoke );
-
-	savefile->WriteInt( wheels.Num() );
-	for ( i = 0; i < wheels.Num(); i++ ) {
-		savefile->WriteJoint( wheels[i].joint );
-		savefile->WriteVec3( wheels[i].origin );
-		savefile->WriteFloat( wheels[i].steering );
-		savefile->WriteBool( wheels[i].driven );
-		savefile->WriteFloat( wheels[i].angle );
-	}
-}
-
-/*
-================
 idAFEntity_Vehicle::Restore
 ================
 */
 void idAFEntity_Vehicle::Restore( idRestoreGame *savefile ) {
-	int i, num;
-
-	player.Restore( savefile );
-	savefile->ReadJoint( eyesJoint );
-	savefile->ReadJoint( steeringWheelJoint );
-	savefile->ReadMat3( wheelAxis );
-	savefile->ReadFloat( wheelRadius );
-	savefile->ReadFloat( wheelWidth );
-	savefile->ReadFloat( steerAngle );
-	savefile->ReadFloat( driveThrottle );
-	savefile->ReadFloat( driveSteering );
-	savefile->ReadFloat( stillTime );
-	savefile->ReadParticle( dustSmoke );
-
-	savefile->ReadInt( num );
-	wheels.SetNum( num );
-	for ( i = 0; i < num; i++ ) {
-		savefile->ReadJoint( wheels[i].joint );
-		savefile->ReadVec3( wheels[i].origin );
-		savefile->ReadFloat( wheels[i].steering );
-		savefile->ReadBool( wheels[i].driven );
-		savefile->ReadFloat( wheels[i].angle );
-		wheels[i].suspension = NULL;
-	}
 	AddSuspensions();
 }
 
@@ -1831,17 +1715,17 @@ idAFEntity_Vehicle::AddSuspensions
 void idAFEntity_Vehicle::AddSuspensions( void ) {
 	int i;
 	idAFBody *body = af.GetPhysics()->GetBody( 0 );
-	const float up = Max( 0.0f, spawnArgs.GetFloat( "suspensionUp", "8" ) );
-	const float down = Max( 0.5f, spawnArgs.GetFloat( "suspensionDown", "10" ) );
+	const float up = Max( 0.0f, GetKeyFloat( "suspensionUp" ) );
+	const float down = Max( 0.5f, GetKeyFloat( "suspensionDown" ) );
 	const float massPerWheel = af.GetPhysics()->GetMass() / wheels.Num();
 	const float stiffness = massPerWheel * af.GetPhysics()->GetGravity().Length() / down;
-	const float damping = 2.0f * idMath::ClampFloat( 0.0f, 1.0f, spawnArgs.GetFloat( "suspensionDamping", "0.5" ) ) * idMath::Sqrt( stiffness * massPerWheel );
+	const float damping = 2.0f * idMath::ClampFloat( 0.0f, 1.0f, GetKeyFloat( "suspensionDamping" ) ) * idMath::Sqrt( stiffness * massPerWheel );
 
 	for ( i = 0; i < wheels.Num(); i++ ) {
 		idAFConstraint_Suspension *suspension = new idAFConstraint_Suspension();
 		suspension->Setup( va( "suspension%d", i ), body, body->GetWorldOrigin() + wheels[i].origin * body->GetWorldAxis(),
 							wheelAxis * body->GetWorldAxis(), wheelRadius, wheelWidth );
-		suspension->SetSuspension( up, down, stiffness, damping, spawnArgs.GetFloat( "wheelFriction", "1" ) );
+		suspension->SetSuspension( up, down, stiffness, damping, GetKeyFloat( "wheelFriction" ) );
 		af.GetPhysics()->AddConstraint( suspension );
 		wheels[i].suspension = suspension;
 	}
@@ -1976,16 +1860,16 @@ void idAFEntity_Vehicle::Think( void ) {
 		}
 
 		// turn the wheels
-		const float maxDelta = spawnArgs.GetFloat( "steerSpeed", "120" ) * MS2SEC( gameLocal.msec );
-		steerAngle += idMath::ClampFloat( -maxDelta, maxDelta, steering * spawnArgs.GetFloat( "maxSteerAngle", "30" ) - steerAngle );
+		const float maxDelta = GetKeyFloat( "steerSpeed" ) * MS2SEC( gameLocal.msec );
+		steerAngle += idMath::ClampFloat( -maxDelta, maxDelta, steering * GetKeyFloat( "maxSteerAngle" ) - steerAngle );
 
 		// The forces are for the whole vehicle, so its mass doesn't change how it drives
 		for ( i = 0; i < wheels.Num(); i++ ) {
 			numDriven += wheels[i].driven;
 		}
 		const float speed = GetSpeed();
-		const float motorForce = idMath::Fabs( throttle ) * spawnArgs.GetFloat( "acceleration", "300" ) * physics->GetMass() / Max( 1, numDriven );
-		float brakeForce = spawnArgs.GetFloat( "braking", "800" ) * physics->GetMass() / wheels.Num();
+		const float motorForce = idMath::Fabs( throttle ) * GetKeyFloat( "acceleration" ) * physics->GetMass() / Max( 1, numDriven );
+		float brakeForce = GetKeyFloat( "braking" ) * physics->GetMass() / wheels.Num();
 		if ( throttle != 0.0f && !handBrake && throttle * speed > -10.0f ) {
 			brakeForce = 0.0f;
 		} else if ( throttle == 0.0f && driver && !handBrake ) {
@@ -1996,7 +1880,7 @@ void idAFEntity_Vehicle::Think( void ) {
 			idAFConstraint_Suspension *suspension = wheels[i].suspension;
 			suspension->SetSteerAngle( steerAngle * wheels[i].steering );
 			suspension->EnableMotor( wheels[i].driven && throttle != 0.0f );
-			suspension->SetMotorVelocity( spawnArgs.GetFloat( "maxSpeed", "600" ) * ( throttle < 0.0f ? -1.0f : 1.0f ) );
+			suspension->SetMotorVelocity( GetKeyFloat( "maxSpeed" ) * ( throttle < 0.0f ? -1.0f : 1.0f ) );
 			suspension->SetMotorForce( motorForce );
 			suspension->SetBrakeForce( brakeForce );
 		}
@@ -2099,9 +1983,8 @@ void idAFEntity_Vehicle::Event_GetSpeed( void ) {
 */
 
 FIELD_TABLE( idAFEntity_SteamPipe )
+	FIELD(			"model_steam",	FIELD_MODEL,	"",				"model of the steam" )
 	FIELD(			"steamBody",	FIELD_STRING,	"",				"body that the steam pushes" )
-	FIELD(			"steamForce",	FIELD_FLOAT,	"2000",			"force of the steam" )
-	FIELD(			"steamUpForce",	FIELD_FLOAT,	"10",			"how much of the force goes up" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Base, idAFEntity_SteamPipe )
@@ -2134,14 +2017,6 @@ idAFEntity_SteamPipe::~idAFEntity_SteamPipe( void ) {
 
 /*
 ================
-idAFEntity_SteamPipe::Save
-================
-*/
-void idAFEntity_SteamPipe::Save( idSaveGame *savefile ) const {
-}
-
-/*
-================
 idAFEntity_SteamPipe::Restore
 ================
 */
@@ -2166,9 +2041,7 @@ void idAFEntity_SteamPipe::Spawn( void ) {
 
 	fl.takedamage = true;
 
-	steamBodyName = spawnArgs.GetString( "steamBody", "" );
-	steamForce = spawnArgs.GetFloat( "steamForce", "2000" );
-	steamUpForce = spawnArgs.GetFloat( "steamUpForce", "10" );
+	steamBodyName = GetKeyString( "steamBody" );
 	steamDir = af.GetPhysics()->GetAxis( steamBody )[2];
 	steamBody = af.GetPhysics()->GetBodyId( steamBodyName );
 	force.SetPosition( af.GetPhysics(), steamBody, af.GetPhysics()->GetOrigin( steamBody ) );
@@ -2193,10 +2066,10 @@ void idAFEntity_SteamPipe::InitSteamRenderEntity( void ) {
 	steamRenderEntity.shaderParms[ SHADERPARM_GREEN ]	= 1.0f;
 	steamRenderEntity.shaderParms[ SHADERPARM_BLUE ]	= 1.0f;
 	modelDef = NULL;
-	temp = spawnArgs.GetString ( "model_steam" );
+	temp = GetKeyString( "model_steam" );
 	if ( *temp != '\0' ) {
 		if ( !strstr( temp, "." ) ) {
-			modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, temp, false ) );
+			modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), temp, false ) );
 			if ( modelDef ) {
 				steamRenderEntity.hModel = modelDef->ModelHandle();
 			}
@@ -2388,7 +2261,7 @@ bool idGameEdit::AF_SpawnEntity( const char *fileName ) {
 		return false;
 	}
 
-	af = static_cast<const idDeclAF *>( declManager->FindType( DECL_AF, fileName ) );
+	af = static_cast<const idDeclAF *>( declManager->FindType( idDeclAF::DeclType(), fileName ) );
 	if ( !af ) {
 		return false;
 	}
@@ -2524,14 +2397,14 @@ idRenderModel *idGameEdit::AF_CreateMesh( const idDict &args, idVec3 &meshOrigin
 
 	// get the articulated figure
 	afName = GetArgString( args, defArgs, "articulatedFigure" );
-	af = static_cast<const idDeclAF *>( declManager->FindType( DECL_AF, afName ) );
+	af = static_cast<const idDeclAF *>( declManager->FindType( idDeclAF::DeclType(), afName ) );
 	if ( !af ) {
 		return NULL;
 	}
 
 	// get the md5 model
 	modelName = GetArgString( args, defArgs, "model" );
-	modelDef = static_cast< const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelName, false ) );
+	modelDef = static_cast< const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelName, false ) );
 	if ( !modelDef ) {
 		return NULL;
 	}

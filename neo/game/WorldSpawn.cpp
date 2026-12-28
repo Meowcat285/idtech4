@@ -52,8 +52,6 @@ Every map should have exactly one worldspawn.
 */
 FIELD_TABLE( idWorldspawn )
 	FIELD(			"gravity",			FIELD_FLOAT,	"1066",			"gravity of the map" )
-	FIELD(			"sendDistance",		FIELD_FLOAT,	"0",			"in multiplayer, players don't get what is farther away than this. 0 = no limit" )
-	FIELD(			"wakeDistance",		FIELD_FLOAT,	"0",			"AI and other expensive entities rest while no player is this close. 0 = no limit" )
 	FIELD_OPTIONS(	"environment",		FIELD_DECL,		"",				"brightness, bloom and colors of the picture", "environment" )
 	FIELD(			"inlineAllStatics",	FIELD_BOOL,		"0",			"the map compiler makes all static entities a part of the map" )
 END_FIELD_TABLE
@@ -85,12 +83,10 @@ idWorldspawn::ReadSettings
 ================
 */
 void idWorldspawn::ReadSettings( void ) {
-	g_gravity.SetFloat( spawnArgs.GetFloat( "gravity", va( "%f", DEFAULT_GRAVITY ) ) );
-	sendDistance = spawnArgs.GetFloat( "sendDistance" );
-	wakeDistance = spawnArgs.GetFloat( "wakeDistance" );
+	g_gravity.SetFloat( GetKeyFloat( "gravity" ) );
 
-	const char *environment = spawnArgs.GetString( "environment" );
-	gameRenderWorld->SetEnvironment( environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environment ) ) : NULL );
+	const char *environment = GetKeyString( "environment" );
+	gameRenderWorld->SetEnvironment( environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( idDeclEnvironment::DeclType(), environment ) ) : NULL );
 }
 
 /*
@@ -103,14 +99,6 @@ void idWorldspawn::Spawn( void ) {
 	gameLocal.world = this;
 
 	ReadSettings();
-}
-
-/*
-=================
-idWorldspawn::Save
-=================
-*/
-void idWorldspawn::Save( idRestoreGame *savefile ) {
 }
 
 /*

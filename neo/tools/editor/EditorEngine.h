@@ -35,9 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 	Boundary between the engine and the Qt side of the editor.
 
 	Neither side includes the other's headers: idlib redefines common names
-	(strcmp, Min, Max, ...) that Qt also uses, and the engine is built as C++11
-	while Qt 6 needs C++17. So only plain types are allowed in here. All text is
-	UTF-8, and pointers to text are valid until the next call.
+	(strcmp, Min, Max, ...) that Qt also uses. So only plain types are allowed in here.
+	All text is UTF-8, and pointers to text are valid until the next call.
 
 	The engine runs without a map, a session or a window. It loads the game
 	library of the project, which compiles the scripts and with them the decl
@@ -199,6 +198,9 @@ public:
 
 	virtual int				NumDeclTypes() const = 0;
 	virtual const char *	GetDeclTypeName( int type ) const = 0;
+							// what the type is for, can be empty
+	virtual const char *	GetDeclTypeDescription( int type ) const = 0;
+	virtual bool			IsScriptDeclType( int type ) const = 0;
 							// goes through all decls that are in a file. Start with an index of -1. Returns the next
 							// index and fills in the decl, or returns -1 after the last one
 	virtual int				NextDecl( int type, int index, editorDecl_t &decl ) = 0;

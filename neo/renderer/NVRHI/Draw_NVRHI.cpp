@@ -439,7 +439,7 @@ static void RB_DrawSurfaceDepth( const drawSurf_t *surf, drawCall_t &draw ) {
 
 	draw.cull = RB_CullMode( shader->GetModel() != NULL ? shader->GetCullType() : CT_FRONT_SIDED );
 	draw.stateBits = GLS_DEPTHFUNC_LESS;
-	if ( shader->GetSort() == SS_SUBVIEW ) {
+	if ( shader->GetSort() == (float)SS_SUBVIEW ) {
 		// what is seen through it has already been drawn
 		draw.stateBits |= GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
 		parms.color[0] = parms.color[1] = parms.color[2] = 1.0f;
@@ -476,7 +476,7 @@ static void RB_FillDepthBuffer( const viewDef_t *viewDef ) {
 	size_t first = rb->drawCalls.size();
 	for ( int i = 0; i < viewDef->numDrawSurfs; i++ ) {
 		RB_DrawSurfaceDepth( viewDef->drawSurfs[i], draw );
-		if ( viewDef->drawSurfs[i]->material->GetSort() == SS_SUBVIEW ) {
+		if ( viewDef->drawSurfs[i]->material->GetSort() == (float)SS_SUBVIEW ) {
 			first = rb->drawCalls.size();	// they are first, and have to stay there
 		}
 	}
@@ -609,7 +609,7 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 	const float *			regs = surf->shaderRegisters;
 	const viewDef_t *		viewDef = backEnd.viewDef;
 
-	if ( !shader->HasAmbient() || shader->IsPortalSky() || !tri->numIndexes || !tri->ambientCache ) {
+	if ( !shader->HasAmbient() || !tri->numIndexes || !tri->ambientCache ) {
 		return;
 	}
 
@@ -705,7 +705,7 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 		return viewDef->numDrawSurfs;
 	}
 
-	if ( viewDef->drawSurfs[first]->material->GetSort() >= SS_POST_PROCESS ) {
+	if ( viewDef->drawSurfs[first]->material->GetSort() >= (float)SS_POST_PROCESS ) {
 		if ( r_skipPostProcess.GetBool() ) {
 			return viewDef->numDrawSurfs;
 		}
@@ -726,7 +726,7 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 		if ( viewDef->isXraySubview && surf->space->entityDef && surf->space->entityDef->parms.xrayIndex != 2 ) {
 			continue;
 		}
-		if ( surf->material->GetSort() >= SS_POST_PROCESS && !backEnd.currentRenderCopied ) {
+		if ( surf->material->GetSort() >= (float)SS_POST_PROCESS && !backEnd.currentRenderCopied ) {
 			break;
 		}
 		RB_DrawSurface( surf, viewport );

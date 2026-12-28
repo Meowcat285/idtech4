@@ -29,10 +29,12 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "idlib/LangDict.h"
 #include "framework/async/NetworkSystem.h"
+#include "framework/DeclEntityDef.h"
+#include "framework/DeclSkin.h"
 #include "framework/FileSystem.h"
 
-#include "gamesys/TypeInfo.h"
 #include "gamesys/SysCvar.h"
+#include "DeclDamage.h"
 #include "Light.h"
 #include "ai/AI.h"
 #include "anim/Anim_Testmodel.h"
@@ -609,7 +611,7 @@ static void Cmd_ListFields_f( const idCmdArgs &args ) {
 	}
 	if ( args.Argc() == 3 || !gameEdit->GetEntityFields( args.Argv( 1 ), fields ) ) {
 		const declType_t declType = declManager->GetDeclTypeFromName( args.Argv( 1 ) );
-		if ( declType == DECL_MAX_TYPES || declType == DECL_ENTITYDEF ) {
+		if ( declType == DECL_MAX_TYPES || declType == idDeclEntityDef::DeclType() ) {
 			gameLocal.Printf( "there is no entityDef or decl type '%s'\n", args.Argv( 1 ) );
 			return;
 		}
@@ -1723,6 +1725,75 @@ static void Cmd_TestSave_f( const idCmdArgs &args ) {
 	fileSystem->CloseFile( f );
 }
 
+static idList<savePlace_t>	testSavePlaces[ 2 ];
+
+/*
+==================
+Cmd_TestSaveLoad_f
+
+Saves, loads and saves again. Both files have to be the same
+==================
+*/
+static void Cmd_TestSaveLoad_f( const idCmdArgs &args ) {
+	// the engine loads savegames, so every step has to be a command
+	cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "testSaveLoadStep 0; saveGame test_save_1; testSaveLoadStep 1; loadGame test_save_1; saveGame test_save_2; testSaveLoadStep 2\n" );
+}
+
+/*
+==================
+Cmd_TestSaveLoadStep_f
+==================
+*/
+static void Cmd_TestSaveLoadStep_f( const idCmdArgs &args ) {
+	const int	step = atoi( args.Argv( 1 ) );
+	byte *		files[ 2 ];
+	int			lengths[ 2 ];
+	int			i, j, num;
+
+	if ( step < 2 ) {
+		testSavePlaces[ step ].Clear();
+		idSaveGame::RecordPlaces( &testSavePlaces[ step ] );
+		return;
+	}
+	idSaveGame::RecordPlaces( NULL );
+
+	for( i = 0; i < 2; i++ ) {
+		lengths[ i ] = fileSystem->ReadFile( va( "savegames/test_save_%d.save", i + 1 ), reinterpret_cast<void **>( &files[ i ] ) );
+	}
+	if ( lengths[ 0 ] <= 0 || lengths[ 1 ] <= 0 || !testSavePlaces[ 0 ].Num() || !testSavePlaces[ 1 ].Num() ) {
+		gameLocal.Warning( "testSaveLoad: the game couldn't be saved twice" );
+	} else {
+		const idList<savePlace_t> &a = testSavePlaces[ 0 ];
+		const idList<savePlace_t> &b = testSavePlaces[ 1 ];
+
+		num = 0;
+		for( i = 0; i < a.Num() && i < b.Num(); i++ ) {
+			if ( a[ i ].name != b[ i ].name ) {
+				gameLocal.Printf( "'%s' is where '%s' was\n", b[ i ].name.c_str(), a[ i ].name.c_str() );
+				num++;
+				break;
+			}
+			const int lengthA = ( i + 1 < a.Num() ? a[ i + 1 ].offset : lengths[ 0 ] ) - a[ i ].offset;
+			const int lengthB = ( i + 1 < b.Num() ? b[ i + 1 ].offset : lengths[ 1 ] ) - b[ i ].offset;
+			const byte *dataA = files[ 0 ] + a[ i ].offset;
+			const byte *dataB = files[ 1 ] + b[ i ].offset;
+			for( j = 0; j < lengthA && j < lengthB && dataA[ j ] == dataB[ j ]; j++ ) {
+			}
+			if ( j < lengthA || j < lengthB ) {
+				gameLocal.Printf( "%s: byte %d of %d\n", a[ i ].name.c_str(), j, lengthA );
+				num++;
+			}
+		}
+		gameLocal.Printf( "testSaveLoad: %d of %d parts are different after loading\n", num, a.Num() );
+	}
+	for( i = 0; i < 2; i++ ) {
+		if ( lengths[ i ] > 0 ) {
+			fileSystem->FreeFile( files[ i ] );
+		}
+		testSavePlaces[ i ].Clear();
+	}
+}
+
 /*
 ==================
 Cmd_RecordViewNotes_f
@@ -2022,16 +2093,13 @@ so it can perform tab completion
 =================
 */
 void idGameLocal::InitConsoleCommands( void ) {
-	cmdSystem->AddCommand( "listTypeInfo",			ListTypeInfo_f,				CMD_FL_GAME,				"list type info" );
-	cmdSystem->AddCommand( "writeGameState",		WriteGameState_f,			CMD_FL_GAME,				"write game state" );
-	cmdSystem->AddCommand( "testSaveGame",			TestSaveGame_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"test a save game for a level" );
 	cmdSystem->AddCommand( "game_memory",			idClass::DisplayInfo_f,		CMD_FL_GAME,				"displays game class info" );
 	cmdSystem->AddCommand( "listClasses",			idClass::ListClasses_f,		CMD_FL_GAME,				"lists game classes" );
 	cmdSystem->AddCommand( "reloadScripts",			idScriptSystem::ReloadScripts_f, CMD_FL_GAME|CMD_FL_CHEAT,	"compiles the AngelScript files again and goes on with them" );
 	cmdSystem->AddCommand( "scriptExec",			idScriptSystem::ScriptExec_f, CMD_FL_GAME|CMD_FL_CHEAT,	"executes a line of AngelScript" );
 	cmdSystem->AddCommand( "listScriptThreads",		idScriptSystem::ListScriptThreads_f, CMD_FL_GAME,		"lists the threads of AngelScript code" );
 	cmdSystem->AddCommand( "listScriptClasses",		idScriptSystem::ListScriptClasses_f, CMD_FL_GAME,		"lists the entity classes that are written in AngelScript" );
-	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+	cmdSystem->AddCommand( "listFields",			Cmd_ListFields_f,			CMD_FL_GAME,				"lists the keys that an entity type or a decl type can have", idCmdSystem::ArgCompletion_Decl<idDeclEntityDef> );
 	cmdSystem->AddCommand( "writeScriptApi",		idScriptSystem::WriteScriptApi_f, CMD_FL_GAME,			"writes a list of everything that scripts can use to a text file" );
 	cmdSystem->AddCommand( "listPrefabs",			Cmd_ListPrefabs_f,			CMD_FL_GAME,				"lists the prefabs in the level and if they are enabled" );
 	cmdSystem->AddCommand( "enablePrefab",			Cmd_SetPrefabEnabled_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"adds what is in a prefab of the level" );
@@ -2052,7 +2120,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "setviewpos",			Cmd_SetViewpos_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"sets the current view position" );
 	cmdSystem->AddCommand( "teleport",				Cmd_Teleport_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"teleports the player to an entity location", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "trigger",				Cmd_Trigger_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"triggers an entity", idGameLocal::ArgCompletion_EntityName );
-	cmdSystem->AddCommand( "spawn",					Cmd_Spawn_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"spawns a game entity", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
+	cmdSystem->AddCommand( "spawn",					Cmd_Spawn_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"spawns a game entity", idCmdSystem::ArgCompletion_Decl<idDeclEntityDef> );
 	cmdSystem->AddCommand( "damage",				Cmd_Damage_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"apply damage to an entity", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "remove",				Cmd_Remove_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes an entity", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "killMonsters",			Cmd_KillMonsters_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all monsters" );
@@ -2063,15 +2131,17 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "removeline",			Cmd_RemoveDebugLine_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"removes a debug line" );
 	cmdSystem->AddCommand( "blinkline",				Cmd_BlinkDebugLine_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"blinks a debug line" );
 	cmdSystem->AddCommand( "listLines",				Cmd_ListDebugLines_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"lists all debug lines" );
-	cmdSystem->AddCommand( "playerModel",			Cmd_PlayerModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"sets the given model on the player", idCmdSystem::ArgCompletion_Decl<DECL_MODELDEF> );
-	cmdSystem->AddCommand( "testFx",				Cmd_TestFx_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
-	cmdSystem->AddCommand( "testBoneFx",			Cmd_TestBoneFx_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
+	cmdSystem->AddCommand( "playerModel",			Cmd_PlayerModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"sets the given model on the player", idCmdSystem::ArgCompletion_Decl<idDeclModelDef> );
+	cmdSystem->AddCommand( "testFx",				Cmd_TestFx_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system", idCmdSystem::ArgCompletion_Decl<idDeclFX> );
+	cmdSystem->AddCommand( "testBoneFx",			Cmd_TestBoneFx_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests an FX system bound to a joint", idCmdSystem::ArgCompletion_Decl<idDeclFX> );
 	cmdSystem->AddCommand( "testLight",				Cmd_TestLight_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a light" );
 	cmdSystem->AddCommand( "testPointLight",		Cmd_TestPointLight_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"tests a point light" );
 	cmdSystem->AddCommand( "popLight",				Cmd_PopLight_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes the last created light" );
 	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
+	cmdSystem->AddCommand( "testSaveLoad",			Cmd_TestSaveLoad_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves, loads and saves again, and lists what is different after loading" );
+	cmdSystem->AddCommand( "testSaveLoadStep",		Cmd_TestSaveLoadStep_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"used by testSaveLoad" );
 	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
-	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );
+	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<idDeclSkin> );
 	cmdSystem->AddCommand( "testShaderParm",		idTestModel::TestShaderParm_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"sets a shaderParm on an existing testModel" );
 	cmdSystem->AddCommand( "keepTestModel",			idTestModel::KeepTestModel_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"keeps the last test model in the game" );
 	cmdSystem->AddCommand( "testAnim",				idTestModel::TestAnim_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests an animation", idTestModel::ArgCompletion_TestAnim );
@@ -2087,7 +2157,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "listFrameCommands",		idFrameCommand::ListFrameCommands_f, CMD_FL_GAME,		"lists what the frames of an animation can do" );
 	cmdSystem->AddCommand( "listAnims",				Cmd_ListAnims_f,			CMD_FL_GAME,				"lists all animations" );
 	cmdSystem->AddCommand( "navStats",				Cmd_NavStats_f,				CMD_FL_GAME,				"shows the size of the navigation meshes" );
-	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<DECL_DAMAGE> );
+	cmdSystem->AddCommand( "testDamage",			Cmd_TestDamage_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"hurts the player with a damage decl", idCmdSystem::ArgCompletion_Decl<idDeclDamage> );
 	cmdSystem->AddCommand( "saveSelected",			Cmd_SaveSelected_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves the selected entity to the level" );
 	cmdSystem->AddCommand( "deleteSelected",		Cmd_DeleteSelected_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"deletes selected entity" );
 	cmdSystem->AddCommand( "saveMoveables",			Cmd_SaveMoveables_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"save all moveables to the level" );
