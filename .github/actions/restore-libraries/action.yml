@@ -1,0 +1,25 @@
+name: Restore libraries
+description: Gets the finished builds of SDL3 and OpenAL Soft from earlier runs, see neo/sys/cmake/BuildLibrary.cmake
+runs:
+  using: composite
+  steps:
+  - name: Find out which machine this is
+    id: machine
+    shell: bash
+    # GitHub sets ImageOS on its machines, for example to ubuntu22
+    run: echo "prefix=libraries-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+  - name: Restore
+    id: cache
+    uses: actions/cache/restore@v6
+    with:
+      path: build/libraries
+      # never exists, so this gets the newest one that starts with the prefix. CMake checks if it still fits
+      key: ${{ steps.machine.outputs.prefix }}newest
+      restore-keys: ${{ steps.machine.outputs.prefix }}
+  - name: Remember what was restored
+    shell: bash
+    run: |
+      echo "LIBRARIES_PREFIX=${{ steps.machine.outputs.prefix }}" >> "$GITHUB_ENV"
+      echo "LIBRARIES_RESTORED=${{ steps.cache.outputs.cache-matched-key }}" >> "$GITHUB_ENV"
+      # the build makes these again for everything that it uses
+      rm -f build/libraries/*/last-used

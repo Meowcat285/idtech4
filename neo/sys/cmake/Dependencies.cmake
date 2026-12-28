@@ -7,6 +7,7 @@
 # don't get used for the libraries.
 
 include("${CMAKE_CURRENT_LIST_DIR}/Downloads.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/BuildLibrary.cmake")
 
 # Linux distributions have most of these libraries and keep them up to date. On Windows and macOS
 # they are always built from source and become a part of the executable, so that it runs on other
@@ -30,49 +31,7 @@ function(hide_warnings)
 	endforeach()
 endfunction()
 
-# these are functions, so that the settings below only affect the library.
-# The log level hides the hundreds of lines that they print about what they detected
-
-function(build_sdl3)
-	declare_download(sdl3
-		URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
-		URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
-	)
-	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
-	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-	set(SDL_SHARED OFF)
-	set(SDL_STATIC ON)
-	set(SDL_TEST_LIBRARY OFF)
-	FetchContent_MakeAvailable(sdl3)
-	hide_warnings(SDL3-static)
-endfunction()
-
-function(build_openal)
-	declare_download(openal
-		URL https://openal-soft.org/openal-releases/openal-soft-1.25.2.tar.bz2
-		URL_HASH SHA256=1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089
-		PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_LIST_DIR}/PatchOpenAL.cmake"
-	)
-	set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
-	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-	set(LIBTYPE STATIC)
-	set(ALSOFT_UTILS OFF)
-	set(ALSOFT_EXAMPLES OFF)
-	set(ALSOFT_INSTALL OFF)
-	set(ALSOFT_INSTALL_CONFIG OFF)
-	set(ALSOFT_INSTALL_HRTF_DATA OFF)
-	set(ALSOFT_INSTALL_AMBDEC_PRESETS OFF)
-	set(ALSOFT_ENABLE_MODULES OFF)
-	set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
-	# it turns this warning into an error, and Clang 20 and newer have it for its CoreAudio code
-	set(HAVE_WFUNCTION_EFFECTS OFF)
-	if(APPLE)
-		# only useful on Linux, but it would use D-Bus from Homebrew
-		set(ALSOFT_RTKIT OFF)
-	endif()
-	FetchContent_MakeAvailable(openal)
-	hide_warnings(OpenAL alsoft.common alsoft.fmt)
-endfunction()
+# these are functions, so that the settings below only affect the library
 
 # Its own CMake project isn't used, because that needs an assembler on some platforms, for calling
 # C++ functions directly. With AS_MAX_PORTABILITY every call goes through a small wrapper function
@@ -169,8 +128,7 @@ endif()
 if(SDL3_FOUND)
 	message(STATUS "Using the system's SDL ${SDL3_VERSION}")
 else()
-	message(STATUS "SDL3 will be built from source")
-	build_sdl3()
+	build_library(sdl3 SDL3)
 endif()
 
 # OpenAL Soft
@@ -190,8 +148,7 @@ if(OPENAL_FOUND)
 		)
 	endif()
 else()
-	message(STATUS "OpenAL Soft will be built from source")
-	build_openal()
+	build_library(openal OpenAL)
 endif()
 
 # AngelScript, always built from source because Linux distributions have different versions of it

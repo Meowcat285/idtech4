@@ -139,7 +139,8 @@ CMake finds or builds the libraries by itself, see `neo/sys/cmake/Dependencies.c
 `build/downloads/`, so that every kind of build can use them. `DOWNLOADS_DIR` changes that:
 
 - SDL3 and OpenAL Soft are built from source on Windows and macOS, and become part of the program. On Linux the
-  installed ones are used, if there are any. `SYSTEM_LIBS` changes that.
+  installed ones are used, if there are any. `SYSTEM_LIBS` changes that. All kinds of build
+  share the finished libraries, which are kept in `build/libraries/`. `LIBRARIES_DIR` changes that.
 - GameNetworkingSockets and Protocol Buffers, which it needs, are always built from source and become part of the program.
   For encryption they use the installed OpenSSL on Linux, and libsodium, which is also built from source, on Windows and macOS.
 - Jolt Physics and Recast are always built from source and become part of the program.

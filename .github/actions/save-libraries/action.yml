@@ -1,0 +1,24 @@
+name: Save libraries
+description: Keeps the builds of SDL3 and OpenAL Soft for later runs, if this run had to build one of them
+runs:
+  using: composite
+  steps:
+  - name: Remove what this build didn't use
+    id: libraries
+    shell: bash
+    run: |
+      cd build/libraries
+      for directory in */; do
+        [ -e "$directory/last-used" ] || rm -r "$directory"
+      done
+      # the names of the directories contain a hash of everything that the libraries depend on
+      names="$(echo */ | tr -d '/' | tr ' ' '-')"
+      echo "key=$LIBRARIES_PREFIX$names" | tee -a "$GITHUB_OUTPUT"
+      du -sh */
+  - name: Save
+    # other branches can't read the caches of a tag
+    if: github.ref_type != 'tag' && steps.libraries.outputs.key != env.LIBRARIES_RESTORED
+    uses: actions/cache/save@v6
+    with:
+      path: build/libraries
+      key: ${{ steps.libraries.outputs.key }}
