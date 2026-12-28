@@ -437,6 +437,8 @@ bool idLevelEditor::Load() {
 	if ( window ) {
 		level->GetStart( window->view );
 	}
+	// its window gives it the keyboard, so the shortcuts work right away
+	setFocusProxy( views[ LEVELVIEW_TOP ]->Widget() );
 	SetMode( SELECT_OBJECTS );
 	Changed();
 	return true;
@@ -575,9 +577,7 @@ bool idLevelEditor::Replace( const QList<levelChange_t> &changes, bool forward )
 		moved[ change.file ] += change.after.size() - change.before.size();
 	}
 	const bool replaced = level->ReplaceText( edits.data(), (int)edits.size() );
-	if ( !replaced ) {
-		ShowHint( QString::fromUtf8( level->GetError() ) );
-	}
+	ShowHint( replaced ? QString() : QString::fromUtf8( level->GetError() ) );
 	FindFiles();
 	SelectionChanged();
 	return replaced;
@@ -1241,9 +1241,12 @@ idLevelEditor::Move
 ================
 */
 void idLevelEditor::Move( const float distance[3] ) {
-	idChangeList list( *level );
+	idChangeList	list( *level );
+	levelInside_t	inside;
 
-	if ( level->Move( distance, list ) ) {
+	if ( level->GetInside( inside ) ) {
+		ShowHint( FailHint( "moved" ) );
+	} else if ( level->Move( distance, list ) ) {
 		Push( list.changes, "Move" );
 	}
 }

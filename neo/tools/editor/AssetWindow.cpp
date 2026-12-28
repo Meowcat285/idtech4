@@ -67,6 +67,7 @@ idAssetWindow::idAssetWindow( idAssetEditor *assetEditor, const QString &project
 	add( game, idEditorStyle::Icon( ICON_PLAY ), "&Play", QKeySequence( Qt::Key_F5 ), &idAssetWindow::onPlay );
 
 	setCentralWidget( editor );
+	editor->setFocus();
 	resize( 1360, 820 );
 	// this also finds another monitor if the last one is gone
 	const QByteArray geometry = QSettings().value( SettingsKey() ).toByteArray();

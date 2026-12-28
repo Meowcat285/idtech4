@@ -169,7 +169,7 @@ QVariant idLevelTreeModel::data( const QModelIndex &index, int role ) const {
 				return item.Label();
 			}
 			if ( column == COLUMN_INFO ) {
-				return ( item.flags & LEVELTREE_MERGED ? "merged, " : item.flags & LEVELTREE_DISABLED ? "starts disabled, " : item.flags & LEVELTREE_SWITCHABLE ? "switchable, " : "" )
+				return ( item.flags & LEVELTREE_MERGED ? "merged, " : item.flags & LEVELTREE_DISABLED ? "disabled, " : item.flags & LEVELTREE_SWITCHABLE ? "switchable, " : "" )
 						+ ( item.type == "entity" ? item.info : item.info.section( '/', -1 ) );
 			}
 			return QVariant();
@@ -212,7 +212,8 @@ QVariant idLevelTreeModel::data( const QModelIndex &index, int role ) const {
 				lines.append( "Its file can't be read, or it changes something that isn't in there" );
 			}
 			if ( item.flags & LEVELTREE_SWITCHABLE ) {
-				lines.append( "Scripts can enable and disable it, so it's drawn separately from the level" );
+				lines.append( item.flags & LEVELTREE_DISABLED ? "It's disabled until a script enables it, and is drawn separately from the level"
+						: "Scripts can enable and disable it, so it's drawn separately from the level" );
 			}
 			if ( item.flags & LEVELTREE_MERGED ) {
 				lines.append( "It's drawn together with the meshes of the level" );

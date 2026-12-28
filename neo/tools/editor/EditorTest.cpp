@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QTimer>
 #include <QtCore/QMimeData>
 #include <QtGui/QClipboard>
@@ -47,6 +48,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QListWidget>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QScrollBar>
@@ -1710,6 +1712,248 @@ static void TestLevelCreate( idEditorWindow &window, const QString &content, con
 
 /*
 ================
+TestLevelPrefabs
+
+The tree of the level, and what can be done with whole prefabs
+================
+*/
+static void TestLevelPrefabs( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editorprefabs.level";
+	const QString		madeFile = content + "/maps/editorprefabs/corner.prefab";
+	const QByteArray	levelText = "level {\n\tversion\t1\n\tsettings {\n\t}\n" + TestLevelBox( "\t\tid\tb000000000000010\n\t\torigin\t-512 -512 -16\n\t\tmaterial\t1 textures/dev/gray\n", 1024, 1024, 16 )
+			+ "\tentity button {\n\t\tid\tb000000000000011\n\t\tclassname\ttarget_show\n\t\torigin\t-300 300 32\n\t\ttarget0\tpost/stand\n\t\ttarget1\tpost/lamp/bulb\n\t}\n"
+			"\tprefab post {\n\t\tid\tb000000000000012\n\t\tsource\tprefabs/editorpost\n\t\torigin\t200 100 0\n\t\tangle\t90\n\t}\n"
+			"\tprefab post_1 {\n\t\tid\tb000000000000013\n\t\tsource\tprefabs/editorpost\n\t\torigin\t-200 0 0\n\t\tenabled\t0\n"
+			"\t\toverride lamp/bulb {\n\t\t\thealth\t5\n\t\t}\n\t\toverride gone {\n\t\t\thealth\t1\n\t\t}\n\t}\n}\n";
+	const QByteArray	postText = "prefab editorpost {\n\tversion\t1\n\tentity stand {\n\t\tid\tb000000000000021\n\t\tclassname\tfunc_static\n\t\torigin\t0 0 0\n\t\thealth\t3\n"
+			+ TestLevelBox( "\t\tid\tb000000000000022\n\t\torigin\t0 0 0\n\t\tmaterial\t1 textures/dev/gray\n", 64, 32, 96 ).replace( "\n\t", "\n\t\t" ).prepend( '\t' )
+			+ "\t}\n\tprefab lamp {\n\t\tid\tb000000000000023\n\t\tsource\tprefabs/editorbulb\n\t\torigin\t100 0 0\n\t}\n}\n";
+	const QByteArray	bulbText = "prefab editorbulb {\n\tversion\t1\n\tentity bulb {\n\t\tid\tb000000000000031\n\t\tclassname\tfunc_static\n\t\torigin\t8 0 16\n\t\thealth\t2\n\t}\n}\n";
+
+	WriteFile( levelFile, levelText );
+	WriteFile( content + "/prefabs/editorpost.prefab", postText );
+	WriteFile( content + "/prefabs/editorbulb.prefab", bulbText );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorprefabs.level" );
+	Check( "open a level with prefabs", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	Wait( 300 );
+
+	idLevelTree *tree = editor->tree;
+	const auto file = [editor]( const char *name ) {
+		for ( int i = 0; i < editor->level->NumFiles(); i++ ) {
+			if ( QByteArray( editor->level->GetFileName( i ) ) == name ) {
+				return editor->Text( i );
+			}
+		}
+		return QByteArray();
+	};
+	const auto text = [editor]() { return editor->Text( 0 ); };
+	const auto post = [file]() { return file( "prefabs/editorpost.prefab" ); };
+	const auto bulb = [file]() { return file( "prefabs/editorbulb.prefab" ); };
+	const auto flags = [tree]( const char *names ) {
+		const QModelIndex index = tree->Find( names );
+		return index.isValid() ? tree->model->Item( index ).flags : -1;
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info;
+	};
+	const auto edit = [editor]( const char *name ) { return editor->properties->form ? editor->properties->form->form->FindEdit( name ) : NULL; };
+	const auto undo = [levelWindow]() { levelWindow->undoAction->trigger(); };
+	const auto key = [editor]( int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		QKeyEvent event( QEvent::KeyPress, code, modifiers );
+		QCoreApplication::sendEvent( editor->views[ LEVELVIEW_TOP ]->Widget(), &event );
+	};
+
+	// the tree
+	Check( "the tree has everything", tree->Find( "Mesh" ).isValid() && tree->Find( "button" ).isValid() && tree->Find( "post/stand/Mesh" ).isValid() && tree->Find( "post_1/lamp/bulb" ).isValid() );
+	Check( "a prefab that is switched off", ( flags( "post_1" ) & LEVELTREE_SWITCHABLE ) && ( flags( "post_1" ) & LEVELTREE_DISABLED ) && !( flags( "post" ) & LEVELTREE_SWITCHABLE ) );
+	Check( "changed copies are marked", ( flags( "post_1/lamp/bulb" ) & LEVELTREE_CHANGED ) && !( flags( "post/lamp/bulb" ) & LEVELTREE_CHANGED ) && ( flags( "post_1" ) & LEVELTREE_CHANGED ) );
+	Check( "and changes without a target", ( flags( "post_1" ) & LEVELTREE_MISSING ) && !( flags( "post" ) & LEVELTREE_MISSING ) );
+	tree->Click( "post" );
+	Check( "select a prefab in the tree", selected().num == 1 && ( flags( "post" ) & LEVELTREE_SELECTED ) && editor->properties->nameEdit->text() == "post" );
+	tree->search->setText( "bulb" );
+	Check( "search the tree", tree->view->model()->rowCount() == 2 );
+	tree->search->clear();
+	Check( "and show all of it again", tree->view->model()->rowCount() == 4 );
+	Check( "nothing was changed by that", text() == levelText );
+
+	Check( "the views have the keyboard first", !tree->search->hasFocus() );
+
+	// one copy of a prefab
+	tree->Click( "post_1" );
+	Check( "a prefab lists its changes", editor->properties->message->text().contains( "lamp/bulb" ) && editor->properties->message->text().contains( "gone" ) && editor->properties->resetButton->isVisible() );
+	tree->Click( "post_1/lamp/bulb" );
+	Check( "something in a prefab", selected().num == 1 && ( flags( "post_1/lamp/bulb" ) & LEVELTREE_SELECTED ) && edit( "health" ) && edit( "health" )->Value() == "5" );
+	tree->Click( "post/stand" );
+	Check( "has the values of the prefab", edit( "health" ) && edit( "health" )->Value() == "3" && !editor->properties->form->form->IsSet( "health" ) && !editor->properties->resetButton->isVisible() );
+	Check( "and says how many copies there are", editor->properties->message->text().contains( "2 copies" ) );
+	Wait( 100 );
+	levelWindow->grab().save( pictures.filePath( "level_override.png" ) );
+	if ( edit( "health" ) ) {
+		edit( "health" )->Enter( "7" );
+	}
+	Check( "change one copy", text().contains( "\t\toverride stand {\n\t\t\thealth\t7\n\t\t}\n\t}\n" ) && post() == postText && ( flags( "post/stand" ) & LEVELTREE_CHANGED ) && !( flags( "post_1/stand" ) & LEVELTREE_CHANGED ) );
+	Check( "it stays selected", edit( "health" ) && edit( "health" )->Value() == "7" && editor->properties->resetButton->isVisible() );
+	if ( edit( "health" ) ) {
+		edit( "health" )->Enter( "8" );
+	}
+	Check( "change it again", text().count( "override stand" ) == 1 && text().contains( "health\t8" ) );
+	editor->properties->resetButton->click();
+	Check( "reset it", text() == levelText && edit( "health" ) && edit( "health" )->Value() == "3" );
+	undo();
+	Check( "undo the reset", text().contains( "health\t8" ) );
+	undo();
+	undo();
+	Check( "undo the changes", text() == levelText );
+	key( Qt::Key_Right );
+	Check( "a part of a copy can't be moved", text() == levelText && editor->hint->text().contains( "all copies" ) );
+	key( Qt::Key_Delete );
+	Check( "a part of a copy can't be deleted", text() == levelText && post() == postText && editor->hint->text().contains( "all copies" ) );
+	tree->Click( "post_1" );
+	editor->properties->resetButton->click();
+	Check( "reset a whole prefab", !text().contains( "override" ) && !( flags( "post_1" ) & ( LEVELTREE_CHANGED | LEVELTREE_MISSING ) ) );
+	undo();
+	Check( "undo that", text() == levelText );
+
+	// all copies
+	editor->OpenPath( tree->model->Item( tree->Find( "post/stand" ) ).path );
+	Check( "open the prefab around something", ( flags( "post" ) & LEVELTREE_ACTIVE ) && selected().num == 1 && editor->properties->nameEdit->text() == "stand" );
+	if ( edit( "health" ) ) {
+		edit( "health" )->Enter( "9" );
+	}
+	Check( "change all copies", post().contains( "health\t9" ) && text() == levelText );
+	undo();
+	Check( "a new name", editor->Rename( "pole" ) && post().contains( "entity pole {" ) && text().contains( "target0\tpost/pole" ) );
+	undo();
+	Check( "undo changes both files", post() == postText && text() == levelText );
+	editor->OpenPath( tree->model->Item( tree->Find( "post_1/lamp/bulb" ) ).path );
+	Check( "rename what a copy changes", editor->Rename( "light" ) && text().contains( "override lamp/light {" ) && text().contains( "target1\tpost/lamp/light" ) && bulb().contains( "entity light {" ) );
+	undo();
+	Check( "undo changes three files", text() == levelText && bulb() == bulbText );
+	tree->Click( "button" );
+	Check( "back to the level", ( flags( "post_1" ) & LEVELTREE_OPEN ) == 0 && selected().num == 1 && editor->properties->nameEdit->text() == "button" );
+
+	// hidden and locked
+	tree->Click( "post", idLevelTreeModel::COLUMN_VISIBLE );
+	Check( "hide a prefab", ( flags( "post" ) & LEVELTREE_HIDDEN ) && tree->model->Item( tree->Find( "post/lamp/bulb" ) ).faint );
+	Check( "it can't be selected", !editor->SelectPaths( { tree->model->Item( tree->Find( "post" ) ).path } ) && !editor->hint->text().isEmpty() );
+	key( Qt::Key_H, Qt::ShiftModifier );
+	Check( "show it again", !( flags( "post" ) & LEVELTREE_HIDDEN ) );
+	tree->Click( "button" );
+	key( Qt::Key_H );
+	Check( "H hides the selection", ( flags( "button" ) & LEVELTREE_HIDDEN ) && selected().num == 0 );
+	editor->ShowAll();
+	tree->Click( "post", idLevelTreeModel::COLUMN_LOCKED );
+	Check( "lock a prefab", ( flags( "post" ) & LEVELTREE_LOCKED ) && !editor->SelectPaths( { tree->model->Item( tree->Find( "post/stand" ) ).path } ) );
+	tree->Click( "post", idLevelTreeModel::COLUMN_LOCKED );
+	Check( "unlock it", !( flags( "post" ) & LEVELTREE_LOCKED ) && text() == levelText );
+
+	// with the mouse
+	const auto treeMouse = [tree]( const char *names, int column, QEvent::Type type ) {
+		const QSortFilterProxyModel *filter = static_cast<QSortFilterProxyModel *>( tree->view->model() );
+		const QModelIndex index = filter->mapFromSource( tree->Find( names ).siblingAtColumn( column ) );
+		tree->view->scrollTo( index );
+		const QPointF position = tree->view->visualRect( index ).center();
+		const QPointF global = tree->view->viewport()->mapToGlobal( position );
+		QMouseEvent event( type, position, position, global, Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier );
+		QCoreApplication::sendEvent( tree->view->viewport(), &event );
+	};
+	tree->Click( "button" );
+	treeMouse( "post_1", idLevelTreeModel::COLUMN_LOCKED, QEvent::MouseButtonPress );
+	treeMouse( "post_1", idLevelTreeModel::COLUMN_LOCKED, QEvent::MouseButtonRelease );
+	Check( "click on a lock", ( flags( "post_1" ) & LEVELTREE_LOCKED ) && ( flags( "button" ) & LEVELTREE_SELECTED ) );
+	editor->SetTreeState( tree->model->Item( tree->Find( "post_1" ) ).path, LEVELTREE_LOCKED, false );
+	treeMouse( "post_1", idLevelTreeModel::COLUMN_NAME, QEvent::MouseButtonPress );
+	treeMouse( "post_1", idLevelTreeModel::COLUMN_NAME, QEvent::MouseButtonRelease );
+	Check( "click on a name", ( flags( "post_1" ) & LEVELTREE_SELECTED ) && !( flags( "button" ) & LEVELTREE_SELECTED ) );
+	const auto menuText = [tree]( const char *names ) {
+		QMenu menu;
+		QStringList enabled;
+		tree->FillMenu( menu, tree->Find( names ) );
+		for ( const QAction *action : menu.actions() ) {
+			if ( action->isEnabled() && !action->isSeparator() ) {
+				enabled.append( action->text() );
+			}
+		}
+		return enabled;
+	};
+	Check( "the menu of a prefab", menuText( "post_1" ).contains( "Replace with Its Contents" ) && menuText( "post_1" ).contains( "Reset All Changes in This Copy" ) && menuText( "post_1" ).contains( "Rename" ) );
+	tree->Click( "post_1/stand" );
+	Check( "the menu of something in it", !menuText( "post_1/stand" ).contains( "Rename" ) && menuText( "post_1/stand" ).contains( "Hide" ) );
+	tree->Click( "button" );
+	tree->model->setData( tree->Find( "button" ), "switch", Qt::EditRole );
+	Wait( 50 );
+	Check( "rename in the tree", text().contains( "entity switch {" ) && ( flags( "switch" ) & LEVELTREE_SELECTED ) );
+	undo();
+	Check( "undo the new name", text() == levelText );
+	treeMouse( "post_1", idLevelTreeModel::COLUMN_NAME, QEvent::MouseButtonDblClick );
+	Check( "double-click opens a prefab", ( flags( "post_1" ) & LEVELTREE_ACTIVE ) != 0 );
+	editor->Escape();
+	editor->Escape();
+	Check( "Escape goes back", ( flags( "post_1" ) & LEVELTREE_OPEN ) == 0 );
+
+	// a prefab becomes a part of the level
+	tree->Click( "post_1" );
+	const levelSelection_t before = selected();
+	editor->Collapse();
+	Check( "replace a prefab with its contents", !text().contains( "prefab post_1" ) && text().contains( "\tentity stand {" ) && text().contains( "\tprefab lamp {" ) && post() == postText );
+	Check( "what it changed goes with it", text().contains( "\t\toverride bulb {\n\t\t\thealth\t5\n" ) && !text().contains( "gone" ) );
+	const levelSelection_t after = selected();
+	Check( "in the same place", after.num == 2 && qAbs( after.mins[0] - before.mins[0] ) < 0.01f && qAbs( after.mins[1] - before.mins[1] ) < 0.01f && qAbs( after.maxs[2] - before.maxs[2] ) < 0.01f );
+	undo();
+	Check( "undo it", text() == levelText );
+	tree->Click( "post" );
+	const levelSelection_t turned = selected();
+	editor->Collapse();
+	const levelSelection_t parts = selected();
+	bool same = ( parts.num == 2 );
+	for ( int i = 0; i < 3; i++ ) {
+		same &= qAbs( parts.mins[i] - turned.mins[i] ) < 0.01f && qAbs( parts.maxs[i] - turned.maxs[i] ) < 0.01f;
+	}
+	Check( "replace one that is turned", same && !text().contains( "prefab post {" ) );
+	Check( "names point to the parts", text().contains( "target0\tstand" ) && text().contains( "target1\tlamp/bulb" ) );
+
+	// and back
+	Check( "make a prefab", editor->MakePrefab( "maps/editorprefabs/corner.prefab" ) && text().contains( "\tprefab corner {" ) && text().contains( "source\tmaps/editorprefabs/corner\n" ) && !text().contains( "entity stand" ) );
+	Check( "names point into it", text().contains( "target0\tcorner/stand" ) && text().contains( "target1\tcorner/lamp/bulb" ) );
+	const levelSelection_t made = selected();
+	same = ( made.num == 1 );
+	for ( int i = 0; i < 3; i++ ) {
+		same &= qAbs( made.mins[i] - turned.mins[i] ) < 0.01f && qAbs( made.maxs[i] - turned.maxs[i] ) < 0.01f;
+	}
+	Check( "it's in the same place", same && tree->Find( "corner/lamp/bulb" ).isValid() && !QFile::exists( madeFile ) );
+	Check( "a prefab isn't overwritten", !editor->MakePrefab( "prefabs/editorbulb.prefab" ) && editor->hint->text().contains( "exists" ) );
+	undo();
+	Check( "undo removes the old hint", editor->hint->text().isEmpty() );
+	Check( "undo empties its file", !file( "maps/editorprefabs/corner.prefab" ).contains( "entity" ) && text().contains( "\tentity stand {" ) );
+	levelWindow->redoAction->trigger();
+	Check( "redo fills it again", file( "maps/editorprefabs/corner.prefab" ).contains( "entity stand {" ) );
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_tree.png" ) );
+	Check( "save the new prefab", window.decls->Save( editor ) && ReadFile( madeFile ) == file( "maps/editorprefabs/corner.prefab" ) && ReadFile( levelFile ) == text() );
+	Check( "other files aren't touched", ReadFile( content + "/prefabs/editorpost.prefab" ) == postText );
+	window.decls->Close( editor );
+	QFile::remove( levelFile );
+	QFile::remove( madeFile );
+	QDir( content + "/maps" ).rmdir( "editorprefabs" );
+	QFile::remove( content + "/prefabs/editorpost.prefab" );
+	QFile::remove( content + "/prefabs/editorbulb.prefab" );
+	window.Refresh();
+}
+
+/*
+================
 TestLevels
 ================
 */
@@ -2043,6 +2287,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestTables( window, content, pictures );
 	TestLevels( window, content, pictures );
 	TestLevelCreate( window, content, pictures );
+	TestLevelPrefabs( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

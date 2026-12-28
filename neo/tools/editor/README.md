@@ -151,6 +151,7 @@ materials on single faces will come later.
 | Arrow keys, `Page Up`, `Page Down` | move the selection by one step of the grid |
 | `[`, `]` | make the grid smaller or larger |
 | `F` | show the selection |
+| `H`, `Shift + H` | hide the selection, or show everything that is hidden |
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
 | `Delete` | delete the selected meshes and objects |
@@ -170,6 +171,25 @@ materials on single faces will come later.
   the order and the spacing of everything else stay. If something in a changed file has no id yet, it gets one.
 - If another program has changed a file, the level shows it right away, or asks when it's saved if it has unsaved changes.
 - Without Vulkan there is no 3D view, but the others work.
+
+### The tree and prefabs
+
+The tree on the right lists everything in the level, including what is inside its prefabs. A click selects, `F2` renames, and
+the right button has everything else. The buttons in each row hide something or lock it, so that it can't be selected. Only
+the editor knows about both, and they are forgotten when the level is closed.
+
+- **All copies:** double-click a prefab, or something in it, and the change applies to every copy.
+- **One copy:** select an entity or a model in a prefab with a single click in the tree, and change its properties. The level then
+  stores an [override](../../../docs/Levels.md#placing-prefabs) for this copy. It needs a name for that. The tree shows changed things in
+  orange, and *Reset Changes* makes them like the prefab again. Meshes can't be different in one copy.
+- **Red** prefabs have a file that can't be read, or change something that isn't in the file anymore. These changes stay
+  until you reset them, because the entity may come back.
+- *Make Prefab* (`+`) moves the selection to a file of its own, and puts a prefab in its place. The file is written when you
+  save the level.
+- *Replace with Its Contents* does the opposite for one copy, including what it changes.
+- Keys that name an entity change with it in both cases. Scripts don't.
+- Prefabs that scripts can switch have a purple box in the views. They are drawn separately from the level, so many of them
+  make it slower.
 
 ### Creating something
 
@@ -223,8 +243,9 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `TableEditor`, `CurveView` | the table editor, and its graph, which other editors can use for their curves too |
 | `AssetWindow` | a window of its own for one asset, with its own menus. Larger editors get one by having a `WindowType()` |
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
+| `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
-| `LevelEngine`, `LevelSelect`, `LevelCreate` | the engine side of it: reading and drawing a level, selecting and moving, and everything that adds or changes blocks |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, and what is done with whole prefabs |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
