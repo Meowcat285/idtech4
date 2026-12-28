@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QSplitter>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QToolButton>
@@ -120,7 +121,7 @@ private:
 idLevelEditor::idLevelEditor
 ================
 */
-idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(), panes(), isRefused( false ),
+idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(), panes(), specialActions(), isRefused( false ),
 		asset( levelAsset ), content( projectContent ), flyTime( 0 ), picker( *this, assetPicker ) {
 	status = new QLabel;
 	status->setTextFormat( Qt::PlainText );
@@ -356,6 +357,7 @@ idLevelEditor::CreateViews
 */
 void idLevelEditor::CreateViews() {
 	const QStringList	shown = QSettings().value( "levelEditor/views", "3D" ).toString().split( ',' );
+	const QStringList	special = QSettings().value( "levelEditor/specialMaterials" ).toString().split( ',' );
 	QWidget *			widgets[NUM_LEVELVIEWS];
 	bool				anyView = false;
 
@@ -376,7 +378,18 @@ void idLevelEditor::CreateViews() {
 		widgets[i] = views[i]->Widget();
 	}
 	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
-		panes[i] = new idLevelPane( viewNames[i], widgets[i] );
+		QMenu *menu = NULL;
+		if ( views[i] ) {
+			menu = new QMenu( this );
+			specialActions[i] = menu->addAction( "Special Materials\tT" );
+			specialActions[i]->setToolTip( "Show clips, triggers and other faces that aren't drawn in the game" );
+			specialActions[i]->setCheckable( true );
+			specialActions[i]->setChecked( special.contains( viewNames[i] ) );
+			views[i]->view.showSpecial = specialActions[i]->isChecked();
+			menu->setToolTipsVisible( true );
+			connect( specialActions[i], &QAction::triggered, this, [this, i]( bool checked ) { SetShowSpecial( i, checked ); } );
+		}
+		panes[i] = new idLevelPane( viewNames[i], widgets[i], menu );
 		rows[ i / 2 ]->addWidget( panes[i] );
 		viewButtons[i]->setChecked( shown.contains( viewNames[i] ) );
 		anyView |= viewButtons[i]->isChecked() && views[i];
@@ -417,19 +430,35 @@ void idLevelEditor::ShowView( int type, bool show ) {
 
 /*
 ================
+idLevelEditor::SetShowSpecial
+================
+*/
+void idLevelEditor::SetShowSpecial( int type, bool enable ) {
+	views[ type ]->view.showSpecial = enable;
+	specialActions[ type ]->setChecked( enable );
+	views[ type ]->UpdateView();
+	SaveSettings();
+}
+
+/*
+================
 idLevelEditor::SaveSettings
 ================
 */
 void idLevelEditor::SaveSettings() const {
 	QSettings	settings;
-	QStringList	shown;
+	QStringList	shown, special;
 
 	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
 		if ( viewButtons[i]->isChecked() ) {
 			shown.append( viewNames[i] );
 		}
+		if ( views[i] && views[i]->view.showSpecial ) {
+			special.append( viewNames[i] );
+		}
 	}
 	settings.setValue( "levelEditor/views", shown.join( ',' ) );
+	settings.setValue( "levelEditor/specialMaterials", special.join( ',' ) );
 	settings.setValue( "levelEditor/snap", snapButton->isChecked() );
 	settings.setValue( "levelEditor/grid", gridBox->currentText() );
 	settings.setValue( "levelEditor/showGrid", gridButton->isChecked() );

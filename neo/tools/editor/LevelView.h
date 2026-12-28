@@ -37,6 +37,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/LevelEngine.h"
 #include "tools/editor/EngineWindow.h"
 
+class QMenu;
+class QToolButton;
 class idLevelEditor;
 
 /*
@@ -122,7 +124,8 @@ private:
 // nothing moves when a prefab is entered
 class idLevelPane : public QWidget {
 public:
-							idLevelPane( const QString &viewName, QWidget *view );
+							// the menu can be NULL
+							idLevelPane( const QString &viewName, QWidget *view, QMenu *menu );
 
 							// without a text there is no outline
 	void					SetOutline( const QString &outlineText, const QColor &outlineColor );
@@ -132,7 +135,7 @@ protected:
 	virtual void			paintEvent( QPaintEvent *event ) override;
 
 private:
-	QString					name;
+	QToolButton *			button;				// has the name of the view and its menu
 	QString					text;
 	QColor					color;
 };

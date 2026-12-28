@@ -152,6 +152,7 @@ materials on single faces will come later.
 | `[`, `]` | make the grid smaller or larger |
 | `F` | show the selection |
 | `O` | inside a prefab, change only this copy or all of them |
+| `T` | show special materials in the view that was clicked last, or hide them |
 | `H`, `Shift + H` | hide the selection, or show everything that is hidden |
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
@@ -172,6 +173,13 @@ materials on single faces will come later.
   the order and the spacing of everything else stay. If something in a changed file has no id yet, it gets one.
 - If another program has changed a file, the level shows it right away, or asks when it's saved if it has unsaved changes.
 - Without Vulkan there is no 3D view, but the others work.
+
+### Special materials
+
+Clips, triggers, `nodraw` and the materials of volumes aren't drawn in the game. The name of each view opens a menu with a
+switch that shows them, and `T` does the same. The 3D view draws their editor images, which have the name of most materials
+on them. The other views fill them with the color of that image. While they are shown in the 3D view, a click selects them,
+and `Alt` and click what is behind them. From inside a volume you don't see its sides. Models from files aren't included.
 
 ### The tree and prefabs
 

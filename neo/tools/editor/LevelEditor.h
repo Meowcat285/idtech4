@@ -146,6 +146,8 @@ public:
 	bool					ChangeCopy( const QByteArray &values );
 							// if changes in the open prefab are for all copies or for one
 	void					SetOverriding( bool enable );
+							// for one of the views
+	void					SetShowSpecial( int type, bool enable );
 	QByteArray				Text( int file ) const;
 
 							// for the command that is in the list of steps
@@ -172,7 +174,8 @@ public:
 	QToolButton *			editButton;			// beside them, for which copies changes are
 	QToolButton *			overrideButton;
 	idLevelPane *			panes[NUM_LEVELVIEWS];
-	bool					isRefused;			// they show that, until something else happens
+	QAction *				specialActions[NUM_LEVELVIEWS];
+	bool					isRefused;			// the panes show that, until something else happens
 
 private:
 	typedef struct levelFileState_s {

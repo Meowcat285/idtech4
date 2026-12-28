@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QSettings>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtCore/QTimer>
 #include <QtCore/QMimeData>
@@ -2025,6 +2026,110 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 
 /*
 ================
+TestLevelSpecial
+================
+*/
+static void TestLevelSpecial( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const auto volume = []( const char *id, const char *material, int x, int y ) {
+		return QString( "volume {\n\t\tid\t%1\n\t\tmaterial\t%2\n\t\tside\t1 0 0 %3\n\t\tside\t-1 0 0 %4\n\t\tside\t0 1 0 %5\n\t\tside\t0 -1 0 %6\n"
+				"\t\tside\t0 0 1 -128\n\t\tside\t0 0 -1 0\n\t}\n" ).arg( id ).arg( material ).arg( -x - 64 ).arg( x - 64 ).arg( -y - 64 ).arg( y - 64 ).toUtf8();
+	};
+	WriteFile( content + "/maps/editorspecial.level", "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelBox( "\t\tid\ta000000000000020\n\t\torigin\t-512 -512 -16\n\t\tmaterial\t1 textures/dev/gray\n", 1024, 1024, 16 )
+			+ TestLevelBox( "\t\tid\ta000000000000021\n\t\torigin\t-64 128 0\n\t\tmaterial\t1 textures/common/nodraw\n", 128, 128, 128 )
+			+ "\t" + volume( "a000000000000022", "textures/common/clip", 0, 0 )
+			+ "\tentity zone {\n\t\tid\ta000000000000023\n\t\tclassname\ttrigger_multiple\n\t" + volume( "a000000000000024", "textures/common/trigger", 192, 0 ) + "\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorspecial.level" );
+	Check( "open a level with special materials", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+		editor->SetShowSpecial( i, false );
+	}
+	Wait( 500 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = -260.0f;
+	camera.origin[1] = -260.0f;
+	camera.origin[2] = 260.0f;
+	camera.pitch = 30.0f;
+	camera.yaw = 45.0f;
+
+	const auto pixel = [editor]( float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->window->DrawNow();
+		const QSize size = editor->window->PixelSize();
+		QImage image( size, QImage::Format_RGBX8888 );
+		viewportEngine->ReadPicture( size.width(), size.height(), image.bits() );
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		const double ratio = size.width() / (double)editor->window->width();
+		// it starts at the bottom
+		return image.pixelColor( qBound( 0, int( viewX * ratio ), size.width() - 1 ), qBound( 0, size.height() - 1 - int( viewY * ratio ), size.height() - 1 ) );
+	};
+	const auto differs = []( const QColor &a, const QColor &b ) { return qAbs( a.red() - b.red() ) + qAbs( a.green() - b.green() ) + qAbs( a.blue() - b.blue() ) > 40; };
+	const auto topPixel = [editor]( float x, float y ) {
+		const float position[3] = { x, y, 0.0f };
+		float viewX = 0.0f, viewY = 0.0f;
+		const QImage image = editor->views[ LEVELVIEW_TOP ]->Widget()->grab().toImage();
+		editor->level->GetViewPosition( editor->views[ LEVELVIEW_TOP ]->View(), position, viewX, viewY );
+		return image.pixelColor( qBound( 0, int( viewX * image.devicePixelRatio() ), image.width() - 1 ), qBound( 0, int( viewY * image.devicePixelRatio() ), image.height() - 1 ) );
+	};
+	const auto click = [editor]( float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		levelSelection_t info;
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->SelectNone();
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		editor->level->Select( editor->window->View(), viewX, viewY, CHANGE_SELECT, false );
+		editor->level->GetSelection( info );
+		return info;
+	};
+	const auto key = [editor]( int view ) {
+		QKeyEvent event( QEvent::KeyPress, Qt::Key_T, Qt::NoModifier );
+		QCoreApplication::sendEvent( view == LEVELVIEW_3D ? static_cast<QObject *>( editor->window ) : static_cast<QObject *>( editor->views[ view ]->Widget() ), &event );
+	};
+	editor->SetMode( SELECT_MESHES );
+	// on the left sides of the boxes, beside the words
+	const QColor clip = pixel( -64, 24, 100 ), trigger = pixel( 192 - 24, -64, 100 ), nodraw = pixel( -64, 216, 100 ), top = topPixel( 21, 43 );
+	const bool isFloor = click( -64, 24, 100 ).mins[2] == -16.0f;
+
+	key( LEVELVIEW_3D );
+	Check( "T shows special materials", editor->window->view.showSpecial && editor->specialActions[ LEVELVIEW_3D ]->isChecked() );
+	Check( "only in this view", !editor->views[ LEVELVIEW_TOP ]->view.showSpecial && !differs( topPixel( 21, 43 ), top ) );
+	Check( "a clip is drawn", differs( pixel( -64, 24, 100 ), clip ) );
+	Check( "a trigger too", differs( pixel( 192 - 24, -64, 100 ), trigger ) );
+	Check( "and a mesh that isn't drawn", differs( pixel( -64, 216, 100 ), nodraw ) );
+	const levelSelection_t info = click( -64, 24, 100 );
+	Check( "it can be clicked", isFloor && info.num == 1 && info.mins[0] == -64.0f && info.maxs[2] == 128.0f );
+	editor->specialActions[ LEVELVIEW_TOP ]->trigger();
+	Check( "the menu switches it for another view", editor->views[ LEVELVIEW_TOP ]->view.showSpecial && differs( topPixel( 21, 43 ), top ) );
+	Check( "it is saved", QSettings().value( "levelEditor/specialMaterials" ).toString() == "3D,Top" );
+
+	// it follows the clip
+	const QColor shown = pixel( -64, 24, 100 );
+	const float distance[3] = { 0.0f, -192.0f, 0.0f };
+	click( -64, 24, 100 );
+	editor->Move( distance );
+	Check( "it moves", differs( pixel( -64, 24, 100 ), shown ) );
+	levelWindow->undoAction->trigger();
+	Check( "and back", !differs( pixel( -64, 24, 100 ), shown ) );
+	editor->SetMode( SELECT_OBJECTS );
+	Wait( 100 );
+	editor->window->DrawNow();
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_special.png" ) );
+	key( LEVELVIEW_3D );
+	Check( "T hides them again", !differs( pixel( -64, 24, 100 ), clip ) && !differs( pixel( -64, 216, 100 ), nodraw ) );
+	editor->SetShowSpecial( LEVELVIEW_TOP, false );
+}
+
+/*
+================
 TestLevels
 ================
 */
@@ -2361,6 +2466,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevels( window, content, pictures );
 	TestLevelCreate( window, content, pictures );
 	TestLevelPrefabs( window, content, pictures );
+	TestLevelSpecial( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

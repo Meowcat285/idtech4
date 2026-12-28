@@ -67,6 +67,7 @@ idLevelObject::idLevelObject( levelObjectType_t objectType ) {
 	revision = ++nextRevision;
 	mesh = NULL;
 	model = NULL;
+	specialModel = NULL;
 	entity = NULL;
 	origin.Zero();
 	axis.Identity();
@@ -260,6 +261,7 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	createFile.block = NULL;
 	world = NULL;
 	lighting = true;
+	showSpecial = false;
 	cameraLight = -1;
 	anchor = -1;
 }
@@ -545,6 +547,9 @@ void idEngineLevelLocal::FreeObject( idLevelObject *object ) {
 	if ( object->model ) {
 		oldModels.Append( object->model );
 	}
+	if ( object->specialModel ) {
+		oldModels.Append( object->specialModel );
+	}
 	delete object;
 }
 
@@ -717,6 +722,8 @@ void idEngineLevelLocal::Refresh() {
 		CancelMove();
 		knownDefs.Clear();
 		knownKeys.Clear();
+		specialNames.Clear();
+		specialColors.Clear();
 		for ( int i = 0; i < items.Num(); i++ ) {
 			FreeItem( items[i] );
 		}
@@ -801,6 +808,7 @@ void idEngineLevelLocal::UpdateModel( idLevelObject *object ) {
 	idList<idDrawVert>	verts, faceVerts;
 	idList<int>			corners, faceCorners;
 
+	UpdateSpecialModel( object );
 	if ( object->model ) {
 		oldModels.Append( object->model );
 		object->model = NULL;
@@ -835,6 +843,166 @@ void idEngineLevelLocal::UpdateModel( idLevelObject *object ) {
 		}
 	}
 	object->model->FinishSurfaces();
+}
+
+/*
+================
+FindSpecialMaterial
+
+A material with the image that another one has for editors. It can be seen through, and doesn't need light
+================
+*/
+static const idMaterial *FindSpecialMaterial( const char *name ) {
+	const idStr		specialName = idStr( "_editor/special/" ) + name;
+	idMaterial *	material = const_cast<idMaterial *>( static_cast<const idMaterial *>( declManager->FindDeclWithoutParsing( idMaterial::DeclType(), specialName ) ) );
+	const idStr		text = va( "material %s {\n\tnoshadows\n\ttranslucent\n\tpolygonOffset\n\t{\n\t\tblend\tblend\n\t\tmap\t%s\n\t\talpha\t0.6\n\t}\n}\n",
+								specialName.c_str(), declManager->FindMaterial( name )->GetEditorImage()->imgName.c_str() );
+	idList<char>	oldText;
+
+	oldText.SetNum( material->GetTextLength() + 1 );
+	oldText[0] = '\0';
+	if ( material->GetTextLength() ) {
+		material->GetText( oldText.Ptr() );
+	}
+	if ( text != oldText.Ptr() ) {
+		material->SetText( text );
+		material->Invalidate();
+	}
+	return declManager->FindMaterial( specialName );
+}
+
+/*
+================
+idEngineLevelLocal::UpdateSpecialModel
+
+The images have the same size and direction everywhere, so that the words in them can be read
+================
+*/
+void idEngineLevelLocal::UpdateSpecialModel( idLevelObject *object ) {
+	const float			SPECIAL_IMAGE_SIZE = 64.0f;
+	idList<idDrawVert>	verts;
+	idList<int>			corners;
+
+	if ( object->specialModel ) {
+		oldModels.Append( object->specialModel );
+		object->specialModel = NULL;
+	}
+	if ( !showSpecial || !object->mesh ) {
+		return;
+	}
+
+	const idMapMesh &				mesh = *object->mesh;
+	const idList<levelTriangle_t> &	triangles = object->GetTriangles();
+	for ( int i = 0; i < mesh.GetNumMaterials(); i++ ) {
+		verts.SetNum( 0, false );
+		corners.SetNum( 0, false );
+		for ( int j = 0; j < triangles.Num(); j++ ) {
+			const levelTriangle_t &triangle = triangles[j];
+			if ( mesh.GetFace( triangle.face ).material != i || object->IsFaceVisible( triangle.face ) ) {
+				continue;
+			}
+			const idVec3 a = mesh.GetVertex( triangle.verts[0] );
+			idVec3 normal = ( mesh.GetVertex( triangle.verts[1] ) - a ).Cross( mesh.GetVertex( triangle.verts[2] ) - a );
+			if ( normal.Normalize() == 0.0f ) {
+				continue;
+			}
+			// seen from the front, up is Z on walls and Y on floors
+			const bool		isWall = idMath::Fabs( normal.z ) <= Max( idMath::Fabs( normal.x ), idMath::Fabs( normal.y ) );
+			const idVec3	up = isWall ? idVec3( 0.0f, 0.0f, 1.0f ) : idVec3( 0.0f, 1.0f, 0.0f );
+			idVec3			right = up.Cross( normal );
+
+			// only along an axis, so that it continues on the next face
+			int axis = 0;
+			for ( int k = 1; k < 3; k++ ) {
+				if ( idMath::Fabs( right[k] ) > idMath::Fabs( right[ axis ] ) ) {
+					axis = k;
+				}
+			}
+			const float direction = right[ axis ] < 0.0f ? -1.0f : 1.0f;
+			right.Zero();
+			right[ axis ] = direction;
+			for ( int k = 0; k < 3; k++ ) {
+				idDrawVert vert;
+				vert.Clear();
+				vert.xyz = mesh.GetVertex( triangle.verts[k] );
+				vert.normal = normal;
+				vert.st.Set( vert.xyz * right / SPECIAL_IMAGE_SIZE, -( vert.xyz * up ) / SPECIAL_IMAGE_SIZE );
+				corners.Append( verts.Append( vert ) );
+			}
+		}
+		if ( corners.Num() ) {
+			if ( !object->specialModel ) {
+				object->specialModel = renderModelManager->AllocModel();
+				object->specialModel->InitEmpty( "_editor_special" );
+			}
+			AddModelSurface( object->specialModel, FindSpecialMaterial( mesh.GetMaterial( i ) ), verts, corners );
+		}
+	}
+	if ( object->specialModel ) {
+		object->specialModel->FinishSurfaces();
+	}
+}
+
+/*
+================
+idEngineLevelLocal::SetShowSpecial
+================
+*/
+void idEngineLevelLocal::SetShowSpecial( bool enable ) {
+	if ( showSpecial == enable ) {
+		return;
+	}
+	showSpecial = enable;
+	for ( int i = 0; i < files.Num(); i++ ) {
+		for ( int j = 0; j < files[i]->objects.Num(); j++ ) {
+			UpdateSpecialModel( files[i]->objects[j] );
+		}
+	}
+	for ( int i = 0; i < createFile.objects.Num(); i++ ) {
+		UpdateSpecialModel( createFile.objects[i] );
+	}
+	for ( int i = 0; i < items.Num(); i++ ) {
+		PlaceItem( *items[i] );
+	}
+	// the old ones are freed with the next change, when nothing uses them anymore
+}
+
+/*
+================
+idEngineLevelLocal::GetSpecialColor
+
+The average of the image that a material has for editors
+================
+*/
+unsigned int idEngineLevelLocal::GetSpecialColor( const char *material ) {
+	int index = specialNames.FindIndex( material );
+
+	if ( index == -1 ) {
+		byte *		pic = NULL;
+		int			width = 0;
+		int			height = 0;
+		unsigned int color = 0x808080;
+
+		R_LoadImageProgram( declManager->FindMaterial( material )->GetEditorImage()->imgName, &pic, &width, &height, NULL );
+		if ( pic && width > 0 && height > 0 ) {
+			double sum[3] = { 0.0, 0.0, 0.0 };
+			for ( int i = 0; i < width * height; i++ ) {
+				for ( int j = 0; j < 3; j++ ) {
+					sum[j] += pic[ i * 4 + j ];
+				}
+			}
+			color = 0;
+			for ( int j = 0; j < 3; j++ ) {
+				color = ( color << 8 ) | (unsigned int)( sum[j] / ( (double)width * height ) );
+			}
+		}
+		if ( pic ) {
+			R_StaticFree( pic );
+		}
+		index = specialNames.Append( material );
+		specialColors.Append( color );
+	}
+	return specialColors[ index ];
 }
 
 /*
@@ -984,6 +1152,7 @@ void idEngineLevelLocal::MakeItem( levelItem_t &item ) {
 	idDict					args;
 
 	item.entityHandle = -1;
+	item.specialHandle = -1;
 	item.lightHandle = -1;
 	item.isLight = false;
 	item.joints = NULL;
@@ -1071,6 +1240,9 @@ void idEngineLevelLocal::FreeItem( levelItem_t *item ) {
 	if ( item->entityHandle != -1 ) {
 		world->FreeEntityDef( item->entityHandle );
 	}
+	if ( item->specialHandle != -1 ) {
+		world->FreeEntityDef( item->specialHandle );
+	}
 	FreeLight( *item );
 	if ( item->joints ) {
 		Mem_Free16( item->joints );
@@ -1106,6 +1278,27 @@ void idEngineLevelLocal::PlaceItem( levelItem_t &item ) {
 		} else {
 			world->UpdateEntityDef( item.entityHandle, &renderEntity );
 		}
+	}
+	if ( object.specialModel ) {
+		renderEntity_t renderEntity;
+
+		memset( &renderEntity, 0, sizeof( renderEntity ) );
+		renderEntity.hModel = object.specialModel;
+		renderEntity.bounds = object.specialModel->Bounds( NULL );
+		renderEntity.origin = item.origin;
+		renderEntity.axis = item.axis;
+		renderEntity.noShadow = true;
+		for ( int i = 0; i < 4; i++ ) {
+			renderEntity.shaderParms[i] = 1.0f;
+		}
+		if ( item.specialHandle == -1 ) {
+			item.specialHandle = world->AddEntityDef( &renderEntity );
+		} else {
+			world->UpdateEntityDef( item.specialHandle, &renderEntity );
+		}
+	} else if ( item.specialHandle != -1 ) {
+		world->FreeEntityDef( item.specialHandle );
+		item.specialHandle = -1;
 	}
 	if ( item.isLight && lighting ) {
 		renderLight_t renderLight = item.renderLight;
@@ -1288,6 +1481,7 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		if ( !world ) {
 			StartWorld();
 		}
+		SetShowSpecial( view.showSpecial );
 		memset( &renderView, 0, sizeof( renderView ) );
 		// these are in virtual 640x480 coordinates, so this always covers the whole window
 		renderView.width = SCREEN_WIDTH;

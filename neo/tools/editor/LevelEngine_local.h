@@ -84,6 +84,7 @@ public:
 
 	idMapMesh *				mesh;				// for a volume its sides
 	idRenderModel *			model;				// of the mesh, or NULL if it isn't drawn
+	idRenderModel *			specialModel;		// of the faces that aren't drawn, or NULL if they aren't shown
 	idMapEntity *			entity;				// keys of an entity or model
 	idStr					source;				// file of a prefab
 	idVec3					origin;				// where a prefab is
@@ -146,6 +147,7 @@ typedef struct levelItem_s {
 
 	renderEntity_t			renderEntity;		// relative to the file, like the light
 	qhandle_t				entityHandle;
+	qhandle_t				specialHandle;
 	renderLight_t			renderLight;
 	qhandle_t				lightHandle;
 	bool					isLight;
@@ -270,6 +272,7 @@ public:
 	virtual bool			Render( int window, const levelView_t &view, int width, int height, int time, bool showGrid, float grid, const float *rect );
 	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num );
 	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num );
+	virtual const levelTriangleFill_t *	GetFills( const levelView_t &view, int &num );
 	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const;
 
 private:
@@ -327,6 +330,9 @@ private:
 
 	idRenderWorld *			world;
 	bool					lighting;
+	bool					showSpecial;		// in the 3D view
+	idStrList				specialNames;		// for GetSpecialColor
+	idList<unsigned int>	specialColors;
 	qhandle_t				cameraLight;
 	qhandle_t				anchor;				// nothing is drawn if there isn't at least one entity
 	idList<idRenderModel *>	oldModels;			// can be freed after the next update
@@ -334,6 +340,7 @@ private:
 	idHashIndex				oldKeys;
 	idList<levelLine_t>		lines;
 	idList<levelPoint_t>	points;
+	idList<levelTriangleFill_t>	fills;
 
 	// the files, in LevelEngine.cpp
 	int						FindFile( const char *name );
@@ -343,6 +350,9 @@ private:
 	bool					ParseObject( idLevelObject &object, const char *fileName );
 	idLevelObject *			FindOldObject( const char *key, levelObjectType_t type, int index );
 	void					FreeObject( idLevelObject *object );
+	void					UpdateSpecialModel( idLevelObject *object );
+	void					SetShowSpecial( bool enable );
+	unsigned int			GetSpecialColor( const char *material );
 	void					AddInstance( int fileNum, int parent, idLevelObject *prefab );
 	void					PlaceInstances( void );
 	idVec3					DragOf( int instance, const idLevelObject &object ) const;
@@ -370,7 +380,7 @@ private:
 	static float			LineDistance( const levelView_t &view, float x, float y, const idVec3 &start, const idVec3 &end, idVec3 &closest, float &depth );
 	static float			UnitsPerPixel( const levelView_t &view, const idVec3 &position );
 
-	bool					TraceItem( const levelItem_t &item, const idVec3 &start, const idVec3 &dir, float &distance, int &face ) const;
+	bool					TraceItem( const levelItem_t &item, const idVec3 &start, const idVec3 &dir, bool special, float &distance, int &face ) const;
 	bool					IsHidden( const levelView_t &view, const idVec3 &position ) const;
 	static bool				IsBox( const levelItem_t &item );
 	static bool				IsWire( const levelItem_t &item );
