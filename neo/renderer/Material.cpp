@@ -37,6 +37,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Material.h"
 #include "renderer/MaterialModel.h"
 
+DECL_DECLARATION( idMaterial );
+
 /*
 
 Any errors during parsing just set MF_DEFAULTED and return, rather than throwing
@@ -630,7 +632,7 @@ int idMaterial::ParseTerm( idLexer &src ) {
 	}
 
 	// see if it is a table name
-	const idDeclTable *table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, token.c_str(), false ) );
+	const idDeclTable *table = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), token.c_str(), false ) );
 	if ( !table ) {
 		src.Warning( "Bad term '%s'", token.c_str() );
 		SetMaterialFlag( MF_DEFAULTED );
@@ -957,7 +959,7 @@ void idMaterial::RotateTexture( textureStage_t *ts, int cycles ) {
 	int		sinReg, cosReg;
 	int		matrix[2][3];
 
-	table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "sinTable", false ) );
+	table = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), "sinTable", false ) );
 	if ( !table ) {
 		common->Warning( "no sinTable for rotate defined" );
 		SetMaterialFlag( MF_DEFAULTED );
@@ -965,7 +967,7 @@ void idMaterial::RotateTexture( textureStage_t *ts, int cycles ) {
 	}
 	sinReg = EmitOp( table->Index(), cycles, OP_TYPE_TABLE );
 
-	table = static_cast<const idDeclTable *>( declManager->FindType( DECL_TABLE, "cosTable", false ) );
+	table = static_cast<const idDeclTable *>( declManager->FindType( idDeclTable::DeclType(), "cosTable", false ) );
 	if ( !table ) {
 		common->Warning( "no cosTable for rotate defined" );
 		SetMaterialFlag( MF_DEFAULTED );
@@ -1453,7 +1455,7 @@ void idMaterial::ParseDeform( idLexer &src ) {
 			SetMaterialFlag( MF_DEFAULTED );
 			return;
 		}
-		deformDecl = declManager->FindType( DECL_TABLE, token.c_str(), true );
+		deformDecl = declManager->FindType( idDeclTable::DeclType(), token.c_str(), true );
 
 		deformRegisters[0] = ParseExpression( src );
 		deformRegisters[1] = ParseExpression( src );
@@ -1471,7 +1473,7 @@ void idMaterial::ParseDeform( idLexer &src ) {
 			SetMaterialFlag( MF_DEFAULTED );
 			return;
 		}
-		deformDecl = declManager->FindType( DECL_PARTICLE, token.c_str(), true );
+		deformDecl = declManager->FindType( idDeclParticle::DeclType(), token.c_str(), true );
 		return;
 	}
 	if ( !token.Icmp( "particle2" ) ) {
@@ -1481,7 +1483,7 @@ void idMaterial::ParseDeform( idLexer &src ) {
 			SetMaterialFlag( MF_DEFAULTED );
 			return;
 		}
-		deformDecl = declManager->FindType( DECL_PARTICLE, token.c_str(), true );
+		deformDecl = declManager->FindType( idDeclParticle::DeclType(), token.c_str(), true );
 		return;
 	}
 	src.Warning( "Bad deform type '%s'", token.c_str() );
@@ -2364,7 +2366,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	}
 
 	// see if there is a subview stage
-	if ( sort == SS_SUBVIEW ) {
+	if ( sort == (float)SS_SUBVIEW ) {
 		hasSubview = true;
 	} else {
 		hasSubview = false;
@@ -2415,7 +2417,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	}
 
 	// the sorts can make reasonable defaults
-	if ( sort == SS_BAD ) {
+	if ( sort == (float)SS_BAD ) {
 		if ( TestMaterialFlag(MF_POLYGONOFFSET) ) {
 			sort = SS_DECAL;
 		} else if ( coverage == MC_TRANSLUCENT ) {
@@ -2431,7 +2433,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	for ( i = 0 ; i < numStages ; i++ ) {
 		shaderStage_t	*pStage = &pd->parseStages[i];
 		if ( pStage->texture.image == globalImages->currentRenderImage || modelImages.FindIndex( globalImages->currentRenderImage ) != -1 ) {
-			if ( sort != SS_PORTAL_SKY ) {
+			if ( sort != (float)SS_PORTAL_SKY ) {
 				sort = SS_POST_PROCESS;
 				coverage = MC_TRANSLUCENT;
 			}
@@ -2442,7 +2444,7 @@ bool idMaterial::Parse( const char *text, const int textLength ) {
 	// set the drawStateBits depth flags
 	for ( i = 0 ; i < numStages ; i++ ) {
 		shaderStage_t	*pStage = &pd->parseStages[i];
-		if ( sort == SS_POST_PROCESS ) {
+		if ( sort == (float)SS_POST_PROCESS ) {
 			// post-process effects fill the depth buffer as they draw, so only the
 			// topmost post-process effect is rendered
 			pStage->drawStateBits |= GLS_DEPTHFUNC_LESS;
@@ -2550,7 +2552,7 @@ void idMaterial::Print() const {
 	for ( i = 0 ; i < numOps ; i++ ) {
 		const expOp_t *op = &ops[i];
 		if ( op->opType == OP_TYPE_TABLE ) {
-			common->Printf( "%i = %s[ %i ]\n", op->c, declManager->DeclByIndex( DECL_TABLE, op->a )->GetName(), op->b );
+			common->Printf( "%i = %s[ %i ]\n", op->c, declManager->DeclByIndex( idDeclTable::DeclType(), op->a )->GetName(), op->b );
 		} else {
 			common->Printf( "%i = %i %s %i\n", op->c, op->a, opNames[ op->opType ], op->b );
 		}
@@ -2647,7 +2649,7 @@ void idMaterial::EvaluateRegisters( float *registers, const float shaderParms[MA
 			break;
 		case OP_TYPE_TABLE:
 			{
-				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
+				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( idDeclTable::DeclType(), op->a ) );
 				registers[op->c] = table->TableLookup( registers[op->b] );
 			}
 			break;

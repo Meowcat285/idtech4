@@ -88,6 +88,7 @@ public:
 	declType_t					type;
 	idDecl *					(*allocator)( void );
 	idStr						folder;					// for new files
+	idStr						description;			// for the editor
 };
 
 static const char *	DECL_FILE_EXTENSION		= ".decl";
@@ -226,7 +227,7 @@ public:
 	virtual void				Reload( bool force );
 	virtual void				BeginLevelLoad();
 	virtual void				EndLevelLoad();
-	virtual void				RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder = "decls" );
+	virtual declType_t			RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder = "decls", const char *description = "" );
 	virtual void				LoadNewTypes( bool allRegistered );
 	virtual int					GetChecksum( void ) const;
 	virtual int					GetNumDeclTypes( void ) const;
@@ -238,9 +239,6 @@ public:
 
 	virtual const idDecl*		FindDeclWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
 	virtual void				ReloadFile( const char* filename, bool force );
-
-	virtual void				ListType( const idCmdArgs &args, declType_t type );
-	virtual void				PrintType( const idCmdArgs &args, declType_t type );
 
 	virtual idDecl *			CreateNewDecl( declType_t type, const char *name, const char *fileName );
 
@@ -258,11 +256,15 @@ public:
 	virtual const idDeclSkin *		SkinByIndex( int index, bool forceParse = true );
 	virtual const idSoundShader *	SoundByIndex( int index, bool forceParse = true );
 	virtual const char *		GetDeclFolder( declType_t type ) const;
+	virtual const char *		GetDeclTypeDescription( declType_t type ) const;
 
 public:
 	static void					MakeNameCanonical( const char *name, char *result, int maxLength );
 	void						ParseOutdated( void );
 	idDeclLocal *				FindTypeWithoutParsing( declType_t type, const char *name, bool makeDefault = true );
+
+	void						ListType( declType_t type, bool all, bool ever );
+	void						PrintType( declType_t type, const char *name );
 
 	idDeclType *				GetDeclType( int type ) const { return declTypes[type]; }
 	const idDeclFile *			GetImplicitDeclFile( void ) const { return &implicitDecls; }
@@ -294,6 +296,9 @@ private:
 	void						WarnOldFiles( void );
 
 	static void					ListDecls_f( const idCmdArgs &args );
+	static void					PrintDecl_f( const idCmdArgs &args );
+	static void					ArgCompletion_Type( const idCmdArgs &args, void(*callback)( const char *s ) );
+	static void					ArgCompletion_TypeAndName( const idCmdArgs &args, void(*callback)( const char *s ) );
 	static void					ReloadDecls_f( const idCmdArgs &args );
 	static void					TouchDecl_f( const idCmdArgs &args );
 };
@@ -302,6 +307,8 @@ idCVar idDeclManagerLocal::decl_show( "decl_show", "0", CVAR_SYSTEM, "set to 1 t
 
 idDeclManagerLocal	declManagerLocal;
 idDeclManager *		declManager = &declManagerLocal;
+
+idDeclTypeInfo *	idDeclTypeInfo::staticTypes = NULL;
 
 /*
 ====================================================================================
@@ -818,12 +825,6 @@ int idDeclFile::LoadAndParse() {
 			continue;
 		}
 
-		// FIXME: export decls are only used by the model exporter, they are skipped here for now
-		if ( identifiedType == DECL_MODELEXPORT ) {
-			src.SkipBracedSection();
-			continue;
-		}
-
 		name = token;
 
 		// make sure there's a '{'
@@ -908,8 +909,6 @@ int idDeclFile::LoadAndParse() {
 ====================================================================================
 */
 
-const char *listDeclStrings[] = { "current", "all", "ever", NULL };
-
 /*
 ===================
 idDeclManagerLocal::Init
@@ -933,19 +932,7 @@ void idDeclManagerLocal::Init( void ) {
 	ClearHuffmanFrequencies();
 #endif
 
-	// decls used throughout the engine
-	RegisterDeclType( "table",				DECL_TABLE,			idDeclAllocator<idDeclTable>, "materials/tables" );
-	RegisterDeclType( "material",			DECL_MATERIAL,		idDeclAllocator<idMaterial>, "materials" );
-	RegisterDeclType( "skin",				DECL_SKIN,			idDeclAllocator<idDeclSkin>, "skins" );
-	RegisterDeclType( "sound",				DECL_SOUND,			idDeclAllocator<idSoundShader>, "sound" );
-
-	RegisterDeclType( "entityDef",			DECL_ENTITYDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
-	RegisterDeclType( "mapDef",				DECL_MAPDEF,		idDeclAllocator<idDeclEntityDef>, "def" );
-	RegisterDeclType( "fx",					DECL_FX,			idDeclAllocator<idDeclFX>, "fx" );
-	RegisterDeclType( "particle",			DECL_PARTICLE,		idDeclAllocator<idDeclParticle>, "particles" );
-	RegisterDeclType( "articulatedFigure",	DECL_AF,			idDeclAllocator<idDeclAF>, "af" );
-	RegisterDeclType( "navigation",			DECL_NAVIGATION,	idDeclAllocator<idDeclNavigation>, "navigation" );
-	RegisterDeclType( "environment",		DECL_ENVIRONMENT,	idDeclAllocator<idDeclEnvironment>, "environments" );
+	idDeclTypeInfo::RegisterStaticTypes();
 
 	FindNewFiles( files );
 	for ( int i = 0; i < files.Num(); i++ ) {
@@ -954,33 +941,10 @@ void idDeclManagerLocal::Init( void ) {
 	WarnOldFiles();
 
 	// add console commands
-	cmdSystem->AddCommand( "listDecls", ListDecls_f, CMD_FL_SYSTEM, "lists all decls" );
-
+	cmdSystem->AddCommand( "listDecls", ListDecls_f, CMD_FL_SYSTEM, "lists the decl types, or the decls of one type", ArgCompletion_Type );
+	cmdSystem->AddCommand( "printDecl", PrintDecl_f, CMD_FL_SYSTEM, "prints a decl", ArgCompletion_TypeAndName );
 	cmdSystem->AddCommand( "reloadDecls", ReloadDecls_f, CMD_FL_SYSTEM, "reloads decls" );
-	cmdSystem->AddCommand( "touch", TouchDecl_f, CMD_FL_SYSTEM, "touches a decl" );
-
-	cmdSystem->AddCommand( "listTables", idListDecls_f<DECL_TABLE>, CMD_FL_SYSTEM, "lists tables", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listMaterials", idListDecls_f<DECL_MATERIAL>, CMD_FL_SYSTEM, "lists materials", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listSkins", idListDecls_f<DECL_SKIN>, CMD_FL_SYSTEM, "lists skins", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listSoundShaders", idListDecls_f<DECL_SOUND>, CMD_FL_SYSTEM, "lists sound shaders", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-
-	cmdSystem->AddCommand( "listEntityDefs", idListDecls_f<DECL_ENTITYDEF>, CMD_FL_SYSTEM, "lists entity defs", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listFX", idListDecls_f<DECL_FX>, CMD_FL_SYSTEM, "lists FX systems", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listParticles", idListDecls_f<DECL_PARTICLE>, CMD_FL_SYSTEM, "lists particle systems", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-	cmdSystem->AddCommand( "listAF", idListDecls_f<DECL_AF>, CMD_FL_SYSTEM, "lists articulated figures", idCmdSystem::ArgCompletion_String<listDeclStrings>);
-	cmdSystem->AddCommand( "listEnvironments", idListDecls_f<DECL_ENVIRONMENT>, CMD_FL_SYSTEM, "lists environments", idCmdSystem::ArgCompletion_String<listDeclStrings> );
-
-	cmdSystem->AddCommand( "printTable", idPrintDecls_f<DECL_TABLE>, CMD_FL_SYSTEM, "prints a table", idCmdSystem::ArgCompletion_Decl<DECL_TABLE> );
-	cmdSystem->AddCommand( "printMaterial", idPrintDecls_f<DECL_MATERIAL>, CMD_FL_SYSTEM, "prints a material", idCmdSystem::ArgCompletion_Decl<DECL_MATERIAL> );
-	cmdSystem->AddCommand( "printSkin", idPrintDecls_f<DECL_SKIN>, CMD_FL_SYSTEM, "prints a skin", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );
-	cmdSystem->AddCommand( "printSoundShader", idPrintDecls_f<DECL_SOUND>, CMD_FL_SYSTEM, "prints a sound shader", idCmdSystem::ArgCompletion_Decl<DECL_SOUND> );
-
-	cmdSystem->AddCommand( "printEntityDef", idPrintDecls_f<DECL_ENTITYDEF>, CMD_FL_SYSTEM, "prints an entity def", idCmdSystem::ArgCompletion_Decl<DECL_ENTITYDEF> );
-	cmdSystem->AddCommand( "printFX", idPrintDecls_f<DECL_FX>, CMD_FL_SYSTEM, "prints an FX system", idCmdSystem::ArgCompletion_Decl<DECL_FX> );
-	cmdSystem->AddCommand( "printParticle", idPrintDecls_f<DECL_PARTICLE>, CMD_FL_SYSTEM, "prints a particle system", idCmdSystem::ArgCompletion_Decl<DECL_PARTICLE> );
-	cmdSystem->AddCommand( "printAF", idPrintDecls_f<DECL_AF>, CMD_FL_SYSTEM, "prints an articulated figure", idCmdSystem::ArgCompletion_Decl<DECL_AF> );
-	cmdSystem->AddCommand( "printEnvironment", idPrintDecls_f<DECL_ENVIRONMENT>, CMD_FL_SYSTEM, "prints an environment", idCmdSystem::ArgCompletion_Decl<DECL_ENVIRONMENT> );
-
+	cmdSystem->AddCommand( "touch", TouchDecl_f, CMD_FL_SYSTEM, "touches a decl", ArgCompletion_TypeAndName );
 	cmdSystem->AddCommand( "listHuffmanFrequencies", ListHuffmanFrequencies_f, CMD_FL_SYSTEM, "lists decl text character frequencies" );
 }
 
@@ -1192,6 +1156,20 @@ const char *idDeclManagerLocal::GetDeclFolder( declType_t type ) const {
 
 /*
 ===================
+idDeclManagerLocal::GetDeclTypeDescription
+===================
+*/
+const char *idDeclManagerLocal::GetDeclTypeDescription( declType_t type ) const {
+	int typeIndex = (int)type;
+
+	if ( typeIndex < 0 || typeIndex >= declTypes.Num() || declTypes[typeIndex] == NULL ) {
+		common->FatalError( "idDeclManager::GetDeclTypeDescription: bad type: %i", typeIndex );
+	}
+	return declTypes[typeIndex]->description;
+}
+
+/*
+===================
 idDeclManagerLocal::FindLoadedFile
 ===================
 */
@@ -1294,24 +1272,25 @@ void idDeclManagerLocal::EndLevelLoad() {
 idDeclManagerLocal::RegisterDeclType
 ===================
 */
-void idDeclManagerLocal::RegisterDeclType( const char *typeName, declType_t type, idDecl *(*allocator)( void ), const char *folder ) {
+declType_t idDeclManagerLocal::RegisterDeclType( const char *typeName, idDecl *(*allocator)( void ), const char *folder, const char *description ) {
 	idDeclType *declType;
 
-	if ( type < declTypes.Num() && declTypes[(int)type] ) {
+	if ( GetDeclTypeFromName( typeName ) != DECL_MAX_TYPES ) {
 		common->Warning( "idDeclManager::RegisterDeclType: type '%s' already exists", typeName );
-		return;
+		return DECL_MAX_TYPES;
+	}
+	if ( declTypes.Num() >= DECL_MAX_TYPES ) {
+		common->Warning( "too many decl types, '%s' is left out", typeName );
+		return DECL_MAX_TYPES;
 	}
 
 	declType = new idDeclType;
 	declType->typeName = typeName;
-	declType->type = type;
+	declType->type = declTypes.Num();
 	declType->allocator = allocator;
 	declType->folder = folder;
-
-	if ( (int)type + 1 > declTypes.Num() ) {
-		declTypes.AssureSize( (int)type + 1, NULL );
-	}
-	declTypes[type] = declType;
+	declType->description = description;
+	return declTypes.Append( declType );
 }
 
 /*
@@ -1339,21 +1318,29 @@ idDeclManagerLocal::GetChecksum
 int idDeclManagerLocal::GetChecksum( void ) const {
 	int i, j, total, num;
 	int *checksumData;
+	idList<int> types;
+
+	// the numbers of the types can be different on the other computer
+	for ( i = 0; i < declTypes.Num(); i++ ) {
+		for ( j = 0; j < types.Num() && declTypes[types[j]]->typeName.Icmp( declTypes[i]->typeName ) < 0; j++ ) {
+		}
+		types.Insert( i, j );
+	}
 
 	// get the total number of decls
 	total = 0;
-	for ( i = 0; i < DECL_MAX_TYPES; i++ ) {
-		total += linearLists[i].Num();
+	for ( i = 0; i < types.Num(); i++ ) {
+		total += linearLists[types[i]].Num();
 	}
 
 	checksumData = (int *) _alloca16( total * 2 * sizeof( int ) );
 
 	total = 0;
-	for ( i = 0; i < DECL_MAX_TYPES; i++ ) {
+	for ( i = 0; i < types.Num(); i++ ) {
 
-		num = linearLists[i].Num();
+		num = linearLists[types[i]].Num();
 		for ( j = 0; j < num; j++ ) {
-			idDeclLocal *decl = linearLists[i][j];
+			idDeclLocal *decl = linearLists[types[i]][j];
 
 			if ( decl->sourceFile == &implicitDecls ) {
 				continue;
@@ -1521,32 +1508,19 @@ const idDecl *idDeclManagerLocal::DeclByIndex( declType_t type, int index, bool 
 ===================
 idDeclManagerLocal::ListType
 
-list*
+listDecls <type>
 Lists decls currently referenced
 
-list* ever
+listDecls <type> ever
 Lists decls that have been referenced at least once since app launched
 
-list* all
+listDecls <type> all
 Lists every decl declared, even if it hasn't been referenced or parsed
 
 FIXME: alphabetized, wildcards?
 ===================
 */
-void idDeclManagerLocal::ListType( const idCmdArgs &args, declType_t type ) {
-	bool all, ever;
-
-	if ( !idStr::Icmp( args.Argv( 1 ), "all" ) ) {
-		all = true;
-	} else {
-		all = false;
-	}
-	if ( !idStr::Icmp( args.Argv( 1 ), "ever" ) ) {
-		ever = true;
-	} else {
-		ever = false;
-	}
-
+void idDeclManagerLocal::ListType( declType_t type, bool all, bool ever ) {
 	common->Printf( "--------------------\n" );
 	int printed = 0;
 	int	count = linearLists[ (int)type ].Num();
@@ -1592,17 +1566,11 @@ void idDeclManagerLocal::ListType( const idCmdArgs &args, declType_t type ) {
 idDeclManagerLocal::PrintType
 ===================
 */
-void idDeclManagerLocal::PrintType( const idCmdArgs &args, declType_t type ) {
-	// individual decl types may use additional command parameters
-	if ( args.Argc() < 2 ) {
-		common->Printf( "USAGE: Print<decl type> <decl name> [type specific parms]\n" );
-		return;
-	}
-
+void idDeclManagerLocal::PrintType( declType_t type, const char *name ) {
 	// look it up, skipping the public path so it won't parse or reference
-	idDeclLocal *decl = FindTypeWithoutParsing( type, args.Argv( 1 ), false );
+	idDeclLocal *decl = FindTypeWithoutParsing( type, name, false );
 	if ( !decl ) {
-		common->Printf( "%s '%s' not found.\n", declTypes[ type ]->typeName.c_str(), args.Argv( 1 ) );
+		common->Printf( "%s '%s' not found.\n", declTypes[ type ]->typeName.c_str(), name );
 		return;
 	}
 
@@ -1821,31 +1789,31 @@ void idDeclManagerLocal::WritePrecacheCommands( idFile *f ) {
 /********************************************************************/
 
 const idMaterial *idDeclManagerLocal::FindMaterial( const char *name, bool makeDefault ) {
-	return static_cast<const idMaterial *>( FindType( DECL_MATERIAL, name, makeDefault ) );
+	return static_cast<const idMaterial *>( FindType( idMaterial::DeclType(), name, makeDefault ) );
 }
 
 const idMaterial *idDeclManagerLocal::MaterialByIndex( int index, bool forceParse ) {
-	return static_cast<const idMaterial *>( DeclByIndex( DECL_MATERIAL, index, forceParse ) );
+	return static_cast<const idMaterial *>( DeclByIndex( idMaterial::DeclType(), index, forceParse ) );
 }
 
 /********************************************************************/
 
 const idDeclSkin *idDeclManagerLocal::FindSkin( const char *name, bool makeDefault ) {
-	return static_cast<const idDeclSkin *>( FindType( DECL_SKIN, name, makeDefault ) );
+	return static_cast<const idDeclSkin *>( FindType( idDeclSkin::DeclType(), name, makeDefault ) );
 }
 
 const idDeclSkin *idDeclManagerLocal::SkinByIndex( int index, bool forceParse ) {
-	return static_cast<const idDeclSkin *>( DeclByIndex( DECL_SKIN, index, forceParse ) );
+	return static_cast<const idDeclSkin *>( DeclByIndex( idDeclSkin::DeclType(), index, forceParse ) );
 }
 
 /********************************************************************/
 
 const idSoundShader *idDeclManagerLocal::FindSound( const char *name, bool makeDefault ) {
-	return static_cast<const idSoundShader *>( FindType( DECL_SOUND, name, makeDefault ) );
+	return static_cast<const idSoundShader *>( FindType( idSoundShader::DeclType(), name, makeDefault ) );
 }
 
 const idSoundShader *idDeclManagerLocal::SoundByIndex( int index, bool forceParse ) {
-	return static_cast<const idSoundShader *>( DeclByIndex( DECL_SOUND, index, forceParse ) );
+	return static_cast<const idSoundShader *>( DeclByIndex( idSoundShader::DeclType(), index, forceParse ) );
 }
 
 /*
@@ -1886,6 +1854,16 @@ void idDeclManagerLocal::ListDecls_f( const idCmdArgs &args ) {
 	int		totalText = 0;
 	int		totalStructs = 0;
 
+	if ( args.Argc() > 1 ) {
+		const declType_t type = declManagerLocal.GetDeclTypeFromName( args.Argv( 1 ) );
+		if ( type == DECL_MAX_TYPES ) {
+			common->Printf( "unknown decl type '%s'\n", args.Argv( 1 ) );
+			return;
+		}
+		declManagerLocal.ListType( type, idStr::Icmp( args.Argv( 2 ), "all" ) == 0, idStr::Icmp( args.Argv( 2 ), "ever" ) == 0 );
+		return;
+	}
+
 	for ( i = 0; i < declManagerLocal.declTypes.Num(); i++ ) {
 		int size, num;
 
@@ -1915,6 +1893,53 @@ void idDeclManagerLocal::ListDecls_f( const idCmdArgs &args ) {
 
 	common->Printf( "%i total decls is %i decl files\n", totalDecls, declManagerLocal.loadedFiles.Num() );
 	common->Printf( "%iKB in text, %iKB in structures\n", totalText >> 10, totalStructs >> 10 );
+}
+
+/*
+===================
+idDeclManagerLocal::PrintDecl_f
+===================
+*/
+void idDeclManagerLocal::PrintDecl_f( const idCmdArgs &args ) {
+	if ( args.Argc() < 3 ) {
+		common->Printf( "usage: printDecl <type> <name>\n" );
+		return;
+	}
+
+	const declType_t type = declManagerLocal.GetDeclTypeFromName( args.Argv( 1 ) );
+	if ( type == DECL_MAX_TYPES ) {
+		common->Printf( "unknown decl type '%s'\n", args.Argv( 1 ) );
+		return;
+	}
+	declManagerLocal.PrintType( type, args.Argv( 2 ) );
+}
+
+/*
+===================
+idDeclManagerLocal::ArgCompletion_Type
+===================
+*/
+void idDeclManagerLocal::ArgCompletion_Type( const idCmdArgs &args, void(*callback)( const char *s ) ) {
+	for ( int i = 0; i < declManagerLocal.declTypes.Num(); i++ ) {
+		callback( idStr( args.Argv( 0 ) ) + " " + declManagerLocal.declTypes[i]->typeName );
+	}
+}
+
+/*
+===================
+idDeclManagerLocal::ArgCompletion_TypeAndName
+===================
+*/
+void idDeclManagerLocal::ArgCompletion_TypeAndName( const idCmdArgs &args, void(*callback)( const char *s ) ) {
+	const declType_t type = declManagerLocal.GetDeclTypeFromName( args.Argv( 1 ) );
+
+	if ( type == DECL_MAX_TYPES ) {
+		ArgCompletion_Type( args, callback );
+		return;
+	}
+	for ( int i = 0; i < declManagerLocal.linearLists[type].Num(); i++ ) {
+		callback( idStr( args.Argv( 0 ) ) + " " + declManagerLocal.declTypes[type]->typeName + " " + declManagerLocal.linearLists[type][i]->name );
+	}
 }
 
 /*
@@ -2056,7 +2081,7 @@ idDeclLocal::idDeclLocal( void ) {
 	sourceTextLength = 0;
 	sourceLine = 0;
 	checksum = 0;
-	type = DECL_ENTITYDEF;
+	type = DECL_MAX_TYPES;
 	index = 0;
 	declState = DS_UNPARSED;
 	parsedOutsideLevelLoad = false;

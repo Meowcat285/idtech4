@@ -39,14 +39,12 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idSound : public idEntity {
 public:
 	CLASS_PROTOTYPE( idSound );
 
 					idSound( void );
-
-	void			Save( idSaveGame *savefile ) const;
-	void			Restore( idRestoreGame *savefile );
 
 	virtual void	UpdateChangeableSpawnArgs( const idDict *source );
 
@@ -61,11 +59,15 @@ public:
 private:
 	float			lastSoundVol;
 	float			soundVol;
-	float			random;
-	float			wait;
+	KEY( "random", "0" )
+	float			random;			// random seconds that are added to wait or taken off
+	KEY( "wait", "0" )
+	float			wait;			// seconds until it plays the sound again
 	bool			timerOn;
-	idVec3			shakeTranslate;
-	idAngles		shakeRotate;
+	KEY( "move", "0 0 0" )
+	idVec3			shakeTranslate;	// how it moves while it plays, in units per second
+	KEY( "rotate", "0 0 0" )
+	idAngles		shakeRotate;	// how it turns while it plays, in degrees per second
 	int				playingUntilTime;
 
 	void			Event_Trigger( idEntity *activator );

@@ -88,6 +88,8 @@ material textures/base/warning {
 }
 ```
 
+`sinTable[ ... ]` looks up a value in a [table](./Decls.md#tables), which can also be one of your own.
+
 `time` is in seconds. `parm0` to `parm11` are the shader parameters of the entity, and scripts can change them. The
 first four are its color. Images in GUIs get their `matcolor` the same way:
 

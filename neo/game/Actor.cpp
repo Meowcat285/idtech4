@@ -328,17 +328,17 @@ const idEventDef EV_DisableWalkIK( "DisableWalkIK" );
 const idEventDef EV_EnableLegIK( "EnableLegIK", "d" );
 const idEventDef EV_DisableLegIK( "DisableLegIK", "d" );
 const idEventDef AI_StopAnim( "stopAnim", "dd" );
-const idEventDef AI_PlayAnim( "playAnim", "ds", 'd' );
-const idEventDef AI_PlayCycle( "playCycle", "ds", 'd' );
-const idEventDef AI_IdleAnim( "idleAnim", "ds", 'd' );
+const idEventDef AI_PlayAnim( "playAnim", "ds", 'b' );
+const idEventDef AI_PlayCycle( "playCycle", "ds", 'b' );
+const idEventDef AI_IdleAnim( "idleAnim", "ds", 'b' );
 const idEventDef AI_SetSyncedAnimWeight( "setSyncedAnimWeight", "ddf" );
 const idEventDef AI_SetBlendFrames( "setBlendFrames", "dd" );
 const idEventDef AI_GetBlendFrames( "getBlendFrames", "d", 'd' );
 const idEventDef AI_AnimState( "animState", "dsd" );
 const idEventDef AI_GetAnimState( "getAnimState", "d", 's' );
-const idEventDef AI_InAnimState( "inAnimState", "ds", 'd' );
+const idEventDef AI_InAnimState( "inAnimState", "ds", 'b' );
 const idEventDef AI_FinishAction( "finishAction", "s" );
-const idEventDef AI_AnimDone( "animDone", "dd", 'd' );
+const idEventDef AI_AnimDone( "animDone", "dd", 'b' );
 const idEventDef AI_OverrideAnim( "overrideAnim", "d" );
 const idEventDef AI_EnableAnim( "enableAnim", "dd" );
 const idEventDef AI_PreventPain( "preventPain", "f" );
@@ -346,12 +346,12 @@ const idEventDef AI_DisablePain( "disablePain" );
 const idEventDef AI_EnablePain( "enablePain" );
 const idEventDef AI_GetPainAnim( "getPainAnim", NULL, 's' );
 const idEventDef AI_SetAnimPrefix( "setAnimPrefix", "s" );
-const idEventDef AI_HasAnim( "hasAnim", "ds", 'f' );
+const idEventDef AI_HasAnim( "hasAnim", "ds", 'b' );
 const idEventDef AI_CheckAnim( "checkAnim", "ds" );
 const idEventDef AI_ChooseAnim( "chooseAnim", "ds", 's' );
 const idEventDef AI_AnimLength( "animLength", "ds", 'f' );
 const idEventDef AI_AnimDistance( "animDistance", "ds", 'f' );
-const idEventDef AI_HasEnemies( "hasEnemies", NULL, 'd' );
+const idEventDef AI_HasEnemies( "hasEnemies", NULL, 'b' );
 const idEventDef AI_NextEnemy( "nextEnemy", "E", 'e' );
 const idEventDef AI_ClosestEnemyToPoint( "closestEnemyToPoint", "v", 'e' );
 const idEventDef AI_SetNextState( "setNextState", "s" );
@@ -360,11 +360,8 @@ const idEventDef AI_GetState( "getState", NULL, 's' );
 const idEventDef AI_GetHead( "getHead", NULL, 'e' );
 
 FIELD_TABLE( idActor )
-	FIELD(			"team",				FIELD_INT,		"0",			"characters of other teams are enemies" )
-	FIELD(			"rank",				FIELD_INT,		"0",			"less important characters make way for more important ones" )
 	FIELD_RANGE(	"fov",				FIELD_FLOAT,	"90",			"field of view in degrees", 0.0f, 360.0f )
 	FIELD(			"eye_height",		FIELD_FLOAT,	"0",			"height of the eyes above the floor" )
-	FIELD(			"offsetModel",		FIELD_VECTOR,	"0 0 0",		"position of the model relative to the origin" )
 	FIELD_OPTIONS(	"def_head",			FIELD_DECL,		"",				"entityDef of the head, if it isn't a part of the model", "entityDef" )
 	FIELD(			"head_joint",		FIELD_STRING,	"",				"joint that the head is attached to" )
 	FIELD(			"sound_bone",		FIELD_STRING,	"",				"joint that sounds come from" )
@@ -373,13 +370,22 @@ FIELD_TABLE( idActor )
 	FIELD_OPTIONS(	"ragdoll",			FIELD_DECL,		"",				"bodies and joints that move it after its death", "articulatedFigure" )
 	FIELD(			"bleed",			FIELD_BOOL,		"0",			"shots leave blood" )
 	FIELD(			"pain_delay",		FIELD_FLOAT,	"0",			"seconds until it can show pain again" )
-	FIELD(			"pain_threshold",	FIELD_INT,		"0",			"smallest damage that hurts" )
 	FIELD(			"damage_zone*",		FIELD_STRING,	"",				"joints that belong to a part of the body, after the name of the part" )
 	FIELD(			"damage_scale*",	FIELD_FLOAT,	"",				"how much damage a part of the body takes, after the name of the part" )
-	FIELD(			"use_combat_bbox",	FIELD_BOOL,		"0",			"shots hit its box and not its model" )
+	FIELD(			"bone_leftEye",		FIELD_STRING,	"",				"joint of the left eye, together with bone_rightEye" )
+	FIELD(			"bone_rightEye",	FIELD_STRING,	"",				"joint of the right eye, together with bone_leftEye" )
 	FIELD(			"blink_min",		FIELD_FLOAT,	"0.5",			"shortest time between blinks, in seconds" )
 	FIELD(			"blink_max",		FIELD_FLOAT,	"8",			"longest time between blinks, in seconds" )
 	FIELD_OPTIONS(	"snd_footstep",		FIELD_DECL,		"",				"sound of a step", "sound" )
+	FIELD(			"velocityTime",		FIELD_INT,		"0",			"milliseconds of its last animation that give the ragdoll its speed" )
+	FIELD(			"ragdoll_slomoStart",			FIELD_FLOAT,	"-1.6",	"the ragdoll gets from standing still to its full speed between this time and ragdoll_slomoEnd, in seconds after its death" )
+	FIELD(			"ragdoll_slomoEnd",				FIELD_FLOAT,	"0.8",	"seconds after its death when the ragdoll has its full speed" )
+	FIELD(			"ragdoll_jointFrictionDent",	FIELD_FLOAT,	"0.1",	"how low the friction of the joints gets for a moment, 1 is normal" )
+	FIELD(			"ragdoll_jointFrictionStart",	FIELD_FLOAT,	"0.2",	"seconds after its death when the friction of the joints starts to drop" )
+	FIELD(			"ragdoll_jointFrictionEnd",		FIELD_FLOAT,	"1.2",	"seconds after its death when the friction of the joints is normal again" )
+	FIELD(			"ragdoll_contactFrictionDent",	FIELD_FLOAT,	"0.1",	"how low the friction on the ground gets for a moment, 1 is normal" )
+	FIELD(			"ragdoll_contactFrictionStart",	FIELD_FLOAT,	"1.0",	"seconds after its death when the friction on the ground starts to drop" )
+	FIELD(			"ragdoll_contactFrictionEnd",	FIELD_FLOAT,	"2.0",	"seconds after its death when the friction on the ground is normal again" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Gibbable, idActor )
@@ -425,6 +431,48 @@ CLASS_DECLARATION( idAFEntity_Gibbable, idActor )
 	EVENT( AI_GetState,					idActor::Event_GetState )
 	EVENT( AI_GetHead,					idActor::Event_GetHead )
 END_CLASS
+
+/*
+================
+copyJoints_s::Save
+================
+*/
+void copyJoints_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteInt( mod );
+	savefile->WriteJoint( from );
+	savefile->WriteJoint( to );
+}
+
+/*
+================
+copyJoints_s::Restore
+================
+*/
+void copyJoints_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadInt( (int &)mod );
+	savefile->ReadJoint( from );
+	savefile->ReadJoint( to );
+}
+
+/*
+================
+idAttachInfo::Save
+================
+*/
+void idAttachInfo::Save( idSaveGame *savefile ) const {
+	ent.Save( savefile );
+	savefile->WriteInt( channel );
+}
+
+/*
+================
+idAttachInfo::Restore
+================
+*/
+void idAttachInfo::Restore( idRestoreGame *savefile ) {
+	ent.Restore( savefile );
+	savefile->ReadInt( channel );
+}
 
 /*
 =====================
@@ -516,21 +564,16 @@ void idActor::Spawn( void ) {
 
 	animPrefix	= "";
 
-	spawnArgs.GetInt( "rank", "0", rank );
-	spawnArgs.GetInt( "team", "0", team );
-	spawnArgs.GetVector( "offsetModel", "0 0 0", modelOffset );
 
-	spawnArgs.GetBool( "use_combat_bbox", "0", use_combat_bbox );
 
 	viewAxis = GetPhysics()->GetAxis();
 
-	spawnArgs.GetFloat( "fov", "90", fovDegrees );
+	fovDegrees = GetKeyFloat( "fov" );
 	SetFOV( fovDegrees );
 
 	pain_debounce_time	= 0;
 
-	pain_delay		= SEC2MS( spawnArgs.GetFloat( "pain_delay" ) );
-	pain_threshold	= spawnArgs.GetInt( "pain_threshold" );
+	pain_delay		= SEC2MS( GetKeyFloat( "pain_delay" ) );
 
 	LoadAF();
 
@@ -613,8 +656,8 @@ void idActor::Spawn( void ) {
 	// set up blinking
 	blink_anim = headAnimator->GetAnim( "blink" );
 	blink_time = 0;	// it's ok to blink right away
-	blink_min = SEC2MS( spawnArgs.GetFloat( "blink_min", "0.5" ) );
-	blink_max = SEC2MS( spawnArgs.GetFloat( "blink_max", "8" ) );
+	blink_min = SEC2MS( GetKeyFloat( "blink_min" ) );
+	blink_max = SEC2MS( GetKeyFloat( "blink_max" ) );
 
 	// set up the head anim if necessary
 	int headAnim = headAnimator->GetAnim( "def_head" );
@@ -655,9 +698,9 @@ void idActor::SetupHead( void ) {
 		return;
 	}
 
-	headModel = spawnArgs.GetString( "def_head", "" );
+	headModel = GetKeyString( "def_head" );
 	if ( headModel[ 0 ] ) {
-		jointName = spawnArgs.GetString( "head_joint" );
+		jointName = GetKeyString( "head_joint" );
 		joint = animator.GetJointHandle( jointName );
 		if ( joint == INVALID_JOINT ) {
 			gameLocal.Error( "Joint '%s' not found for 'head_joint' on '%s'", jointName.c_str(), name.c_str() );
@@ -753,82 +796,11 @@ archive object for savegame file
 */
 void idActor::Save( idSaveGame *savefile ) const {
 	idActor *ent;
-	int i;
-
-	savefile->WriteInt( team );
-	savefile->WriteInt( rank );
-	savefile->WriteMat3( viewAxis );
 
 	savefile->WriteInt( enemyList.Num() );
 	for ( ent = enemyList.Next(); ent != NULL; ent = ent->enemyNode.Next() ) {
 		savefile->WriteObject( ent );
 	}
-
-	savefile->WriteFloat( fovDot );
-	savefile->WriteVec3( eyeOffset );
-	savefile->WriteVec3( modelOffset );
-	savefile->WriteAngles( deltaViewAngles );
-
-	savefile->WriteInt( pain_debounce_time );
-	savefile->WriteInt( pain_delay );
-	savefile->WriteInt( pain_threshold );
-
-	savefile->WriteInt( damageGroups.Num() );
-	for( i = 0; i < damageGroups.Num(); i++ ) {
-		savefile->WriteString( damageGroups[ i ] );
-	}
-
-	savefile->WriteInt( damageScale.Num() );
-	for( i = 0; i < damageScale.Num(); i++ ) {
-		savefile->WriteFloat( damageScale[ i ] );
-	}
-
-	savefile->WriteBool( use_combat_bbox );
-	head.Save( savefile );
-
-	savefile->WriteInt( copyJoints.Num() );
-	for( i = 0; i < copyJoints.Num(); i++ ) {
-		savefile->WriteInt( copyJoints[i].mod );
-		savefile->WriteJoint( copyJoints[i].from );
-		savefile->WriteJoint( copyJoints[i].to );
-	}
-
-	savefile->WriteJoint( leftEyeJoint );
-	savefile->WriteJoint( rightEyeJoint );
-	savefile->WriteJoint( soundJoint );
-
-	walkIK.Save( savefile );
-
-	savefile->WriteString( animPrefix );
-	savefile->WriteString( painAnim );
-
-	savefile->WriteInt( blink_anim );
-	savefile->WriteInt( blink_time );
-	savefile->WriteInt( blink_min );
-	savefile->WriteInt( blink_max );
-
-	// script variables
-	savefile->WriteInt( scriptThread );
-
-	savefile->WriteString( waitState );
-
-	headAnim.Save( savefile );
-	torsoAnim.Save( savefile );
-	legsAnim.Save( savefile );
-
-	savefile->WriteBool( allowPain );
-	savefile->WriteBool( allowEyeFocus );
-
-	savefile->WriteInt( painTime );
-
-	savefile->WriteInt( attachments.Num() );
-	for ( i = 0; i < attachments.Num(); i++ ) {
-		attachments[i].ent.Save( savefile );
-		savefile->WriteInt( attachments[i].channel );
-	}
-
-	savefile->WriteString( state );
-	savefile->WriteString( idealState );
 }
 
 /*
@@ -842,10 +814,6 @@ void idActor::Restore( idRestoreGame *savefile ) {
 	int i, num;
 	idActor *ent;
 
-	savefile->ReadInt( team );
-	savefile->ReadInt( rank );
-	savefile->ReadMat3( viewAxis );
-
 	savefile->ReadInt( num );
 	for ( i = 0; i < num; i++ ) {
 		savefile->ReadObject( reinterpret_cast<idClass *&>( ent ) );
@@ -854,78 +822,6 @@ void idActor::Restore( idRestoreGame *savefile ) {
 			ent->enemyNode.AddToEnd( enemyList );
 		}
 	}
-
-	savefile->ReadFloat( fovDot );
-	savefile->ReadVec3( eyeOffset );
-	savefile->ReadVec3( modelOffset );
-	savefile->ReadAngles( deltaViewAngles );
-
-	savefile->ReadInt( pain_debounce_time );
-	savefile->ReadInt( pain_delay );
-	savefile->ReadInt( pain_threshold );
-
-	savefile->ReadInt( num );
-	damageGroups.SetGranularity( 1 );
-	damageGroups.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		savefile->ReadString( damageGroups[ i ] );
-	}
-
-	savefile->ReadInt( num );
-	damageScale.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		savefile->ReadFloat( damageScale[ i ] );
-	}
-
-	savefile->ReadBool( use_combat_bbox );
-	head.Restore( savefile );
-
-	savefile->ReadInt( num );
-	copyJoints.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		int val;
-		savefile->ReadInt( val );
-		copyJoints[i].mod = static_cast<jointModTransform_t>( val );
-		savefile->ReadJoint( copyJoints[i].from );
-		savefile->ReadJoint( copyJoints[i].to );
-	}
-
-	savefile->ReadJoint( leftEyeJoint );
-	savefile->ReadJoint( rightEyeJoint );
-	savefile->ReadJoint( soundJoint );
-
-	walkIK.Restore( savefile );
-
-	savefile->ReadString( animPrefix );
-	savefile->ReadString( painAnim );
-
-	savefile->ReadInt( blink_anim );
-	savefile->ReadInt( blink_time );
-	savefile->ReadInt( blink_min );
-	savefile->ReadInt( blink_max );
-
-	savefile->ReadInt( scriptThread );
-
-	savefile->ReadString( waitState );
-
-	headAnim.Restore( savefile );
-	torsoAnim.Restore( savefile );
-	legsAnim.Restore( savefile );
-
-	savefile->ReadBool( allowPain );
-	savefile->ReadBool( allowEyeFocus );
-
-	savefile->ReadInt( painTime );
-
-	savefile->ReadInt( num );
-	for ( i = 0; i < num; i++ ) {
-		idAttachInfo &attach = attachments.Alloc();
-		attach.ent.Restore( savefile );
-		savefile->ReadInt( attach.channel );
-	}
-
-	savefile->ReadString( state );
-	savefile->ReadString( idealState );
 }
 
 /*
@@ -1037,10 +933,10 @@ void idActor::SetupBody( void ) {
 
 	idEntity *headEnt = head.GetEntity();
 	if ( headEnt ) {
-		jointname = spawnArgs.GetString( "bone_leftEye" );
+		jointname = GetKeyString( "bone_leftEye" );
 		leftEyeJoint = headEnt->GetAnimator()->GetJointHandle( jointname );
 
-		jointname = spawnArgs.GetString( "bone_rightEye" );
+		jointname = GetKeyString( "bone_rightEye" );
 		rightEyeJoint = headEnt->GetAnimator()->GetJointHandle( jointname );
 
 		// set up the eye height.  check if it's specified in the def.
@@ -1063,10 +959,10 @@ void idActor::SetupBody( void ) {
 		}
 		headAnim.Init( this, headEnt->GetAnimator(), ANIMCHANNEL_ALL );
 	} else {
-		jointname = spawnArgs.GetString( "bone_leftEye" );
+		jointname = GetKeyString( "bone_leftEye" );
 		leftEyeJoint = animator.GetJointHandle( jointname );
 
-		jointname = spawnArgs.GetString( "bone_rightEye" );
+		jointname = GetKeyString( "bone_rightEye" );
 		rightEyeJoint = animator.GetJointHandle( jointname );
 
 		// set up the eye height.  check if it's specified in the def.
@@ -1491,24 +1387,24 @@ bool idActor::StartRagdoll( void ) {
 	GetPhysics()->DisableClip();
 
 	// start using the AF
-	af.StartFromCurrentPose( spawnArgs.GetInt( "velocityTime", "0" ) );
+	af.StartFromCurrentPose( GetKeyInt( "velocityTime" ) );
 
-	slomoStart = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_slomoStart", "-1.6" );
-	slomoEnd = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_slomoEnd", "0.8" );
+	slomoStart = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_slomoStart" );
+	slomoEnd = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_slomoEnd" );
 
 	// do the first part of the death in slow motion
 	af.GetPhysics()->SetTimeScaleRamp( slomoStart, slomoEnd );
 
-	jointFrictionDent = spawnArgs.GetFloat( "ragdoll_jointFrictionDent", "0.1" );
-	jointFrictionDentStart = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_jointFrictionStart", "0.2" );
-	jointFrictionDentEnd = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_jointFrictionEnd", "1.2" );
+	jointFrictionDent = GetKeyFloat( "ragdoll_jointFrictionDent" );
+	jointFrictionDentStart = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_jointFrictionStart" );
+	jointFrictionDentEnd = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_jointFrictionEnd" );
 
 	// set joint friction dent
 	af.GetPhysics()->SetJointFrictionDent( jointFrictionDent, jointFrictionDentStart, jointFrictionDentEnd );
 
-	contactFrictionDent = spawnArgs.GetFloat( "ragdoll_contactFrictionDent", "0.1" );
-	contactFrictionDentStart = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_contactFrictionStart", "1.0" );
-	contactFrictionDentEnd = MS2SEC( gameLocal.time ) + spawnArgs.GetFloat( "ragdoll_contactFrictionEnd", "2.0" );
+	contactFrictionDent = GetKeyFloat( "ragdoll_contactFrictionDent" );
+	contactFrictionDentStart = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_contactFrictionStart" );
+	contactFrictionDentEnd = MS2SEC( gameLocal.time ) + GetKeyFloat( "ragdoll_contactFrictionEnd" );
 
 	// set contact friction dent
 	af.GetPhysics()->SetContactFrictionDent( contactFrictionDent, contactFrictionDentStart, contactFrictionDentEnd );
@@ -2259,7 +2155,7 @@ void idActor::PlayFootStepSound( void ) {
 		sound = spawnArgs.GetString( va( "snd_footstep_%s", gameLocal.sufaceTypeNames[ material->GetSurfaceType() ] ) );
 	}
 	if ( *sound == '\0' ) {
-		sound = spawnArgs.GetString( "snd_footstep" );
+		sound = GetKeyString( "snd_footstep" );
 	}
 	if ( *sound != '\0' ) {
 		StartSoundShader( declManager->FindSound( sound ), SND_CHANNEL_BODY, 0, false, NULL );
@@ -2424,7 +2320,7 @@ void idActor::Event_PlayAnim( int channel, const char *animname ) {
 	anim = GetAnim( channel, animname );
 	if ( !anim ) {
 		if ( ( channel == ANIMCHANNEL_HEAD ) && head.GetEntity() ) {
-			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), spawnArgs.GetString( "def_head", "" ) );
+			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetKeyString( "def_head" ) );
 		} else {
 			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetEntityDefName() );
 		}
@@ -2503,7 +2399,7 @@ void idActor::Event_PlayCycle( int channel, const char *animname ) {
 	anim = GetAnim( channel, animname );
 	if ( !anim ) {
 		if ( ( channel == ANIMCHANNEL_HEAD ) && head.GetEntity() ) {
-			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), spawnArgs.GetString( "def_head", "" ) );
+			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetKeyString( "def_head" ) );
 		} else {
 			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetEntityDefName() );
 		}
@@ -2576,7 +2472,7 @@ void idActor::Event_IdleAnim( int channel, const char *animname ) {
 	anim = GetAnim( channel, animname );
 	if ( !anim ) {
 		if ( ( channel == ANIMCHANNEL_HEAD ) && head.GetEntity() ) {
-			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), spawnArgs.GetString( "def_head", "" ) );
+			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetKeyString( "def_head" ) );
 		} else {
 			gameLocal.DPrintf( "missing '%s' animation on '%s' (%s)\n", animname, name.c_str(), GetEntityDefName() );
 		}

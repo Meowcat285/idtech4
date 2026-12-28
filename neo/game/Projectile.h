@@ -43,6 +43,16 @@ If you have questions concerning this license or the applicable additional terms
 
 extern const idEventDef EV_Explode;
 
+SCRIPT_ENUM_CONSTANTS
+typedef enum {
+	PROJECTILE_SPAWNED,
+	PROJECTILE_CREATED,
+	PROJECTILE_LAUNCHED,
+	PROJECTILE_FIZZLED,
+	PROJECTILE_EXPLODED
+} projectileState_t;
+
+SAVE_MEMBERS
 class idProjectile : public idEntity {
 public :
 	CLASS_PROTOTYPE( idProjectile );
@@ -52,7 +62,6 @@ public :
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	void					Create( idEntity *owner, const idVec3 &start, const idVec3 &dir );
@@ -85,13 +94,14 @@ public :
 protected:
 	idEntityPtr<idEntity>	owner;
 
-	struct projectileFlags_s {
-		bool				detonate_on_world			: 1;
-		bool				detonate_on_actor			: 1;
-		bool				randomShaderSpin			: 1;
-		bool				isTracer					: 1;
-		bool				noSplashDamage				: 1;
-	} projectileFlags;
+	KEY( "detonate_on_world", "0" )
+	bool					detonateOnWorld;			// explodes when it hits the map
+	KEY( "detonate_on_actor", "0" )
+	bool					detonateOnActor;			// explodes when it hits a character
+	KEY( "random_shader_spin", "0" )
+	bool					randomShaderSpin;			// turns its material by a random angle
+	bool					isTracer;
+	bool					noSplashDamage;
 
 	float					thrust;
 	int						thrust_end;
@@ -99,7 +109,8 @@ protected:
 
 	renderLight_t			renderLight;
 	qhandle_t				lightDefHandle;				// handle to renderer light def
-	idVec3					lightOffset;
+	KEY( "light_offset", "0 0 0" )
+	idVec3					lightOffset;				// position of its light
 	int						lightStartTime;
 	int						lightEndTime;
 	idVec3					lightColor;
@@ -109,15 +120,6 @@ protected:
 
 	const idDeclParticle *	smokeFly;
 	int						smokeFlyTime;
-
-	typedef enum {
-		// must update these in script/Constants.as if changed
-		SPAWNED = 0,
-		CREATED = 1,
-		LAUNCHED = 2,
-		FIZZLED = 3,
-		EXPLODED = 4
-	} projectileState_t;
 
 	projectileState_t		state;
 
@@ -133,15 +135,13 @@ private:
 	void					Event_GetProjectileState( void );
 };
 
+SAVE_MEMBERS
 class idGuidedProjectile : public idProjectile {
 public :
 	CLASS_PROTOTYPE( idGuidedProjectile );
 
 							idGuidedProjectile( void );
 							~idGuidedProjectile( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	void					Spawn( void );
 	virtual void			Think( void );
@@ -153,16 +153,21 @@ protected:
 	virtual void			GetSeekPos( idVec3 &out );
 
 private:
-	idAngles				rndScale;
+	KEY( "random", "15 15 0" )
+	idAngles				rndScale;		// how much it wobbles, in degrees
 	idAngles				rndAng;
 	idAngles				angles;
 	int						rndUpdateTime;
 	float					turn_max;
-	float					clamp_dist;
-	bool					burstMode;
+	KEY( "clamp_dist", "256" )
+	float					clamp_dist;		// distance to its target at which it wobbles less
+	KEY( "burstMode", "0" )
+	bool					burstMode;		// gets faster close to its target
 	bool					unGuided;
-	float					burstDist;
-	float					burstVelocity;
+	KEY( "burstDist", "64" )
+	float					burstDist;		// distance at which it gets faster
+	KEY( "burstVelocity", "1.25" )
+	float					burstVelocity;	// how much faster it gets
 };
 
 /*
@@ -173,6 +178,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idDebris : public idEntity {
 public :
 	CLASS_PROTOTYPE( idDebris );
@@ -180,9 +186,7 @@ public :
 							idDebris();
 							~idDebris();
 
-	// save games
-	void					Save( idSaveGame *savefile ) const;					// archives object for save game file
-	void					Restore( idRestoreGame *savefile );					// unarchives object from save game file
+	void					Restore( idRestoreGame *savefile );
 
 	void					Spawn( void );
 
@@ -194,14 +198,12 @@ public :
 	void					Fizzle( void );
 	virtual bool			Collide( const trace_t &collision, const idVec3 &velocity );
 
-
 private:
 	idEntityPtr<idEntity>	owner;
 	idPhysics_RigidBody		physicsObj;
 	const idDeclParticle *	smokeFly;
 	int						smokeFlyTime;
 	const idSoundShader *	sndBounce;
-
 
 	void					Event_Explode( void );
 	void					Event_Fizzle( void );

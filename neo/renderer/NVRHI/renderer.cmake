@@ -1,6 +1,5 @@
 # Defines add_renderer, which adds the renderer for Vulkan to a program
 
-# NVRHI needs C++17, the rest of the engine is C++11
 set(renderer_sources
 	renderer/NVRHI/Debug_NVRHI.cpp
 	renderer/NVRHI/Draw_NVRHI.cpp
@@ -36,7 +35,6 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${renderer_source
 function(add_renderer program engine)
 	set(library "${engine}_nvrhi")
 	add_library(${library} OBJECT ${renderer_sources})
-	set_target_properties(${library} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 	target_compile_definitions(${library} PRIVATE ID_NVRHI NOMINMAX $<TARGET_PROPERTY:${engine},COMPILE_DEFINITIONS>)
 	target_include_directories(${library} PRIVATE "${slang_SOURCE_DIR}/include")
 	target_link_libraries(${library} PRIVATE graphicsdevice SDL3::Headers)

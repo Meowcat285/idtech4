@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "framework/BuildVersion.h"
 #include "framework/DeclSkin.h"
+#include "idlib/Reflection.h"
 #include "renderer/ModelManager.h"
 
 #include "physics/Clip.h"
@@ -36,13 +37,15 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 
 #include "SaveGame.h"
+#include "SavedTypes.h"
 
 /*
 Save game related helper classes.
 
 Save games are implemented in two classes, idSaveGame and idRestoreGame, that implement write/read functions for
 common types.  They're passed in to each entity and object for them to archive themselves.  Each class
-implements save/restore functions for it's own data.  When restoring, all the objects are instantiated,
+implements save/restore functions for it's own data, or has the mark SAVE_MEMBERS, which archives all variables of the
+class by their names before the class's own Save or Restore is called.  When restoring, all the objects are instantiated,
 then the restore function is called on each, superclass first, then subclasses.
 
 Pointers are restored by saving out an object index for each unique object pointer and adding them to a list of
@@ -63,6 +66,8 @@ variables that weren't in previous versions with safe information.
 At the head of the save game is enough information to restore the player to the beginning of the level should the
 file be unloadable in some way (for example, due to script changes).
 */
+
+idList<savePlace_t> *idSaveGame::places = NULL;
 
 /*
 ================
@@ -107,12 +112,6 @@ void idSaveGame::Close( void ) {
 	}
 
 	objects.Clear();
-
-#ifdef ID_DEBUG_MEMORY
-	idStr gameState = file->GetName();
-	gameState.StripFileExtension();
-	WriteGameState_f( idCmdArgs( va( "test %s_save", gameState.c_str() ), false ) );
-#endif
 }
 
 /*
@@ -137,13 +136,86 @@ idSaveGame::CallSave_r
 void idSaveGame::CallSave_r( const idTypeInfo *cls, const idClass *obj ) {
 	if ( cls->super ) {
 		CallSave_r( cls->super, obj );
+	}
+	if ( cls->savesMembers ) {
+		WriteMembers( cls, obj );
+	}
+	if ( cls->super ) {
 		if ( cls->super->Save == cls->Save ) {
 			// don't call save on this inheritance level since the function was called in the super class
 			return;
 		}
 	}
 
+	if ( places ) {
+		AddPlace( va( "%s, %s::Save", obj->IsType( idEntity::Type ) ? static_cast<const idEntity *>( obj )->name.c_str() : obj->GetClassname(), cls->classname ) );
+	}
 	( obj->*cls->Save )( this );
+}
+
+/*
+================
+idSaveGame::AddPlace
+================
+*/
+void idSaveGame::AddPlace( const char *name ) {
+	savePlace_t &place = places->Alloc();
+	place.offset = file->Tell();
+	place.name = name;
+}
+
+/*
+================
+idSaveGame::WriteMembers
+
+The names of the variables are only written for the first object. The length of every variable makes it
+possible to skip those that the class doesn't have any more
+================
+*/
+void idSaveGame::WriteMembers( const idTypeInfo *cls, const idClass *obj ) {
+	idList<int>	lengths;
+	int			i, num, index;
+
+	const typeMember_t *members = cls->description->members;
+
+	index = savedClasses.FindIndex( cls );
+	if ( index != -1 ) {
+		WriteInt( index );
+	} else {
+		WriteInt( savedClasses.Append( cls ) );
+		for( i = 0, num = 0; members[ i ].name; i++ ) {
+			num += ( members[ i ].saved != NULL );
+		}
+		WriteInt( num );
+		for( i = 0; members[ i ].name; i++ ) {
+			if ( members[ i ].saved ) {
+				WriteString( members[ i ].name );
+				WriteString( members[ i ].saved->getName() );
+			}
+		}
+	}
+
+	const int start = file->Tell();
+	WriteInt( 0 );			// where the lengths are, only known at the end
+	for( i = 0; members[ i ].name; i++ ) {
+		if ( !members[ i ].saved ) {
+			continue;
+		}
+		if ( places ) {
+			const char *name = obj->IsType( idEntity::Type ) ? static_cast<const idEntity *>( obj )->name.c_str() : obj->GetClassname();
+			AddPlace( va( "%s, %s::%s", name, cls->classname, members[ i ].name ) );
+		}
+		const int offset = file->Tell();
+		members[ i ].saved->write( this, Type_GetMember( obj, members[ i ] ) );
+		lengths.Append( file->Tell() - offset );
+	}
+	const int end = file->Tell();
+	for( i = 0; i < lengths.Num(); i++ ) {
+		WriteInt( lengths[ i ] );
+	}
+	file->Seek( start, FS_SEEK_SET );
+	WriteInt( end - start );
+	file->Seek( 0, FS_SEEK_END );
 }
 
 /*
@@ -591,6 +663,21 @@ void idSaveGame::WriteRenderLight( const renderLight_t &renderLight ) {
 
 /*
 ================
+idSaveGame::WriteRenderProbe
+================
+*/
+void idSaveGame::WriteRenderProbe( const renderProbe_t &renderProbe ) {
+	WriteVec3( renderProbe.origin );
+	WriteMat3( renderProbe.axis );
+	WriteVec3( renderProbe.radius );
+	WriteVec3( renderProbe.center );
+	WriteFloat( renderProbe.fadeDistance );
+	WriteFloat( renderProbe.strength );
+	WriteInt( renderProbe.captureNum );
+}
+
+/*
+================
 idSaveGame::WriteRefSound
 ================
 */
@@ -812,10 +899,6 @@ void idRestoreGame::CreateObjects( void ) {
 			Error( "idRestoreGame::CreateObjects: Unknown class '%s'", classname.c_str() );
 		}
 		objects[ i ] = type->CreateInstance();
-
-#ifdef ID_DEBUG_MEMORY
-		InitTypeVariables( objects[i], type->classname, 0xce );
-#endif
 	}
 }
 
@@ -845,14 +928,6 @@ void idRestoreGame::RestoreObjects( void ) {
 			ent->Present();
 		}
 	}
-
-#ifdef ID_DEBUG_MEMORY
-	idStr gameState = file->GetName();
-	gameState.StripFileExtension();
-	WriteGameState_f( idCmdArgs( va( "test %s_restore", gameState.c_str() ), false ) );
-	//CompareGameState_f( idCmdArgs( va( "test %s_save", gameState.c_str() ) ) );
-	gameLocal.Error( "dumped game states" );
-#endif
 }
 
 /*
@@ -881,6 +956,8 @@ void idRestoreGame::Error( const char *fmt, ... ) {
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
+	// deleting objects that are only restored in part can crash, so say what is wrong before that
+	gameLocal.Warning( "%s", text );
 	objects.DeleteContents( true );
 
 	gameLocal.Error( "%s", text );
@@ -894,6 +971,11 @@ idRestoreGame::CallRestore_r
 void idRestoreGame::CallRestore_r( const idTypeInfo *cls, idClass *obj ) {
 	if ( cls->super ) {
 		CallRestore_r( cls->super, obj );
+	}
+	if ( cls->savesMembers ) {
+		ReadMembers( cls, obj );
+	}
+	if ( cls->super ) {
 		if ( cls->super->Restore == cls->Restore ) {
 			// don't call save on this inheritance level since the function was called in the super class
 			return;
@@ -901,6 +983,93 @@ void idRestoreGame::CallRestore_r( const idTypeInfo *cls, idClass *obj ) {
 	}
 
 	( obj->*cls->Restore )( this );
+}
+
+/*
+================
+idRestoreGame::ReadSavedClass
+================
+*/
+void idRestoreGame::ReadSavedClass( const idTypeInfo *cls ) {
+	int			i, j, num;
+	idStr		name, typeName;
+	idStrList	names;
+
+	const typeMember_t *members = cls->description->members;
+
+	savedClass_t &saved = savedClasses.Alloc();
+	saved.className = cls->classname;
+	saved.members.Clear();
+	ReadInt( num );
+	for( i = 0; i < num; i++ ) {
+		ReadString( name );
+		ReadString( typeName );
+		names.Append( name );
+		for( j = 0; members[ j ].name; j++ ) {
+			if ( members[ j ].saved && name.Cmp( members[ j ].name ) == 0 ) {
+				break;
+			}
+		}
+		if ( !members[ j ].name ) {
+			gameLocal.Warning( "the savegame has the variable '%s' of class '%s', which is gone", name.c_str(), cls->classname );
+			saved.members.Append( NULL );
+		} else if ( members[ j ].saved->getName().Cmp( typeName ) != 0 ) {
+			gameLocal.Warning( "the variable '%s' of class '%s' has the type %s in the savegame", name.c_str(), cls->classname, typeName.c_str() );
+			saved.members.Append( NULL );
+		} else {
+			saved.members.Append( &members[ j ] );
+		}
+	}
+	for( j = 0; members[ j ].name; j++ ) {
+		if ( members[ j ].saved && names.FindIndex( members[ j ].name ) == -1 ) {
+			gameLocal.Warning( "the variable '%s' of class '%s' isn't in the savegame", members[ j ].name, cls->classname );
+		}
+	}
+}
+
+/*
+================
+idRestoreGame::ReadMembers
+
+Variables that aren't in the file keep the value from the constructor
+================
+*/
+void idRestoreGame::ReadMembers( const idTypeInfo *cls, idClass *obj ) {
+	int			i, index, lengthsOffset;
+	idList<int>	lengths;
+
+	ReadInt( index );
+	if ( index == savedClasses.Num() ) {
+		ReadSavedClass( cls );
+	}
+	if ( index < 0 || index >= savedClasses.Num() || savedClasses[ index ].className.Cmp( cls->classname ) != 0 ) {
+		Error( "the savegame doesn't have the variables of class '%s' where they should be", cls->classname );
+	}
+
+	const idList<const typeMember_t *> &members = savedClasses[ index ].members;
+	const int start = file->Tell();
+	ReadInt( lengthsOffset );
+	int offset = file->Tell();
+	file->Seek( start + lengthsOffset, FS_SEEK_SET );
+	lengths.SetNum( members.Num() );
+	for( i = 0; i < lengths.Num(); i++ ) {
+		ReadInt( lengths[ i ] );
+	}
+	const int end = file->Tell();
+
+	file->Seek( offset, FS_SEEK_SET );
+	for( i = 0; i < members.Num(); i++ ) {
+		offset += lengths[ i ];
+		if ( !members[ i ] ) {
+			file->Seek( offset, FS_SEEK_SET );
+			continue;
+		}
+		members[ i ]->saved->read( this, Type_GetMember( obj, *members[ i ] ) );
+		if ( file->Tell() != offset ) {
+			Error( "'%s' of class '%s' has %d bytes in the savegame, but %d were read", members[ i ]->name, cls->classname, lengths[ i ], file->Tell() - offset + lengths[ i ] );
+		}
+	}
+	file->Seek( end, FS_SEEK_SET );
 }
 
 /*
@@ -1166,7 +1335,7 @@ void idRestoreGame::ReadParticle( const idDeclParticle *&particle ) {
 	if ( !name.Length() ) {
 		particle = NULL;
 	} else {
-		particle = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, name ) );
+		particle = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), name ) );
 	}
 }
 
@@ -1182,7 +1351,7 @@ void idRestoreGame::ReadFX( const idDeclFX *&fx ) {
 	if ( !name.Length() ) {
 		fx = NULL;
 	} else {
-		fx = static_cast<const idDeclFX *>( declManager->FindType( DECL_FX, name ) );
+		fx = static_cast<const idDeclFX *>( declManager->FindType( idDeclFX::DeclType(), name ) );
 	}
 }
 
@@ -1214,7 +1383,7 @@ void idRestoreGame::ReadModelDef( const idDeclModelDef *&modelDef ) {
 	if ( !name.Length() ) {
 		modelDef = NULL;
 	} else {
-		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+		modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), name, false ) );
 	}
 }
 
@@ -1357,6 +1526,21 @@ void idRestoreGame::ReadRenderLight( renderLight_t &renderLight ) {
 
 	ReadInt( index );
 	renderLight.referenceSound = gameSoundWorld->EmitterForIndex( index );
+}
+
+/*
+================
+idRestoreGame::ReadRenderProbe
+================
+*/
+void idRestoreGame::ReadRenderProbe( renderProbe_t &renderProbe ) {
+	ReadVec3( renderProbe.origin );
+	ReadMat3( renderProbe.axis );
+	ReadVec3( renderProbe.radius );
+	ReadVec3( renderProbe.center );
+	ReadFloat( renderProbe.fadeDistance );
+	ReadFloat( renderProbe.strength );
+	ReadInt( renderProbe.captureNum );
 }
 
 /*

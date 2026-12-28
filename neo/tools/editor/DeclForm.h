@@ -93,6 +93,13 @@ public:
 	std::function<void( const QString &key, const QString &path )>	onSelect;
 	void					Rebuild();
 
+							// These keys aren't in the form, because something else edits them. Set it before the first Update
+	QStringList				hiddenKeys;
+							// comes after the last property and scrolls with them. The form owns it
+	void					SetFooter( QWidget *widget );
+							// the names of the classes that the properties are from
+	bool					showGroups;
+
 							// the name of a property for the user: light_radius is Light Radius
 	static QString			DisplayName( const QString &key );
 							// the rows above the form, which only fit while it can be seen
@@ -209,6 +216,7 @@ private:
 	int						dropPlace;			// where a dragged item goes, or -1
 	int						dropLine;			// the same as a position on the page
 	QPointer<QWidget>		page;
+	QPointer<QWidget>		footer;
 	QPointer<QToolButton>	removeButton;		// beside the selected row, for items of a list
 	QPointer<QToolButton>	hoverButton;		// the same beside the row under the mouse
 	int						hoverLine;			// the mouse as a position on the page, or -1

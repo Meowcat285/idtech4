@@ -319,6 +319,8 @@ public:
 								// Goes through the classes that an entityDef can have as its spawnclass, first the ones
 								// from scripts. Start with 0. Returns false after the last one
 	virtual bool				GetEntityClass( int index, entityClass_t &entityClass ) const;
+								// what a decl type from a script is for, which can be empty. NULL if it isn't from a script
+	virtual const char *		GetScriptDeclDescription( const char *typeName ) const;
 };
 
 extern idGameEdit *				gameEdit;
@@ -332,11 +334,12 @@ extern idGameEdit *				gameEdit;
 ===============================================================================
 */
 
-const int GAME_API_VERSION		= 24;
+// The build calculates GAME_API_VERSION from the headers that the engine and the game library share, see
+// sys/cmake/GameApiVersion.cmake. It's in GameApiVersion.h, which only the two files that need it include
 
 typedef struct {
 
-	int							version;				// API version
+	unsigned int				version;				// API version
 	idSys *						sys;					// non-portable system services
 	idCommon *					common;					// common
 	idCmdSystem *				cmdSystem;				// console command system
@@ -355,7 +358,7 @@ typedef struct {
 
 typedef struct {
 
-	int							version;				// API version
+	unsigned int				version;				// API version
 	idGame *					game;					// interface to run the game
 	idGameEdit *				gameEdit;				// interface for in-game editing
 

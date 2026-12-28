@@ -72,6 +72,8 @@ END_FIELD_TABLE
 
 ***********************************************************************/
 
+DECL_DECLARATION( idDeclModelDef );
+
 /*
 =====================
 idAnim::idAnim
@@ -504,7 +506,7 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 			return "Unexpected end of line";
 		}
 		fc.type = FC_FX;
-		if ( !declManager->FindType( DECL_FX, token.c_str() ) ) {
+		if ( !declManager->FindType( idDeclFX::DeclType(), token.c_str() ) ) {
 			return va( "fx '%s' not found", token.c_str() );
 		}
 		fc.string = new idStr( token );
@@ -2632,7 +2634,7 @@ bool idDeclModelDef::ParseBlocks( const idDeclBlock &block ) {
 	numDefaultAnims = 0;
 	if ( block.HasKey( "inherit" ) ) {
 		const char *name = block.GetString( "inherit" );
-		const idDeclModelDef *copy = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+		const idDeclModelDef *copy = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), name, false ) );
 		if ( !copy ) {
 			gameLocal.Warning( "model '%s' inherits from the unknown model '%s'", GetName(), name );
 		} else if ( copy->GetState() == DS_DEFAULTED ) {
@@ -3210,7 +3212,7 @@ idRenderModel *idAnimator::SetModel( const char *modelname ) {
 		return NULL;
 	}
 
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelname, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelname, false ) );
 	if ( !modelDef ) {
 		return NULL;
 	}
@@ -4627,7 +4629,7 @@ const idDeclModelDef *ANIM_GetModelDefFromEntityDef( const idDict *args ) {
 	const idDeclModelDef *modelDef;
 
 	idStr name = args->GetString( "model" );
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), name, false ) );
 	if ( modelDef && modelDef->ModelHandle() ) {
 		return modelDef;
 	}
@@ -4647,7 +4649,7 @@ idRenderModel *idGameEdit::ANIM_GetModelFromEntityDef( const idDict *args ) {
 	model = NULL;
 
 	idStr name = args->GetString( "model" );
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, name, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), name, false ) );
 	if ( modelDef ) {
 		model = modelDef->ModelHandle();
 	}
@@ -4711,7 +4713,7 @@ idRenderModel *idGameEdit::ANIM_GetModelFromName( const char *modelName ) {
 	idRenderModel *model;
 
 	model = NULL;
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelName, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelName, false ) );
 	if ( modelDef ) {
 		model = modelDef->ModelHandle();
 	}
@@ -4741,7 +4743,7 @@ const idMD5Anim *idGameEdit::ANIM_GetAnimFromEntityDef( const char *classname, c
 
 	md5anim = NULL;
 	modelname = args->GetString( "model" );
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelname, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelname, false ) );
 	if ( modelDef ) {
 		animNum = modelDef->GetAnim( animname );
 		if ( animNum ) {
@@ -4764,7 +4766,7 @@ int idGameEdit::ANIM_GetNumAnimsFromEntityDef( const idDict *args ) {
 	const idDeclModelDef *modelDef;
 
 	modelname = args->GetString( "model" );
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelname, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelname, false ) );
 	if ( modelDef ) {
 		return modelDef->NumAnims();
 	}
@@ -4781,7 +4783,7 @@ const char *idGameEdit::ANIM_GetAnimNameFromEntityDef( const idDict *args, int a
 	const idDeclModelDef *modelDef;
 
 	modelname = args->GetString( "model" );
-	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( DECL_MODELDEF, modelname, false ) );
+	modelDef = static_cast<const idDeclModelDef *>( declManager->FindType( idDeclModelDef::DeclType(), modelname, false ) );
 	if ( modelDef ) {
 		const idAnim* anim = modelDef->GetAnim( animNum );
 		if ( anim ) {

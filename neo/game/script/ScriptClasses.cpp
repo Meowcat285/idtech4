@@ -32,53 +32,20 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "gamesys/SysCvar.h"
 #include "Entity.h"
-#include "Player.h"
-#include "ai/AI.h"
 #include "Game_local.h"
 #include "DeclDamage.h"
 #include "script/ScriptSystem.h"
+#include "script/ScriptVars.h"
+#include "script/ScriptWrapper.h"
 
 /*
 ===============================================================================
 
-	Script classes for the C++ entity classes, generated from their events
+	Script classes for the C++ entity classes, generated from their events, from
+	their variables with the mark SCRIPT_VAR and from the functions in SCRIPT_METHOD
 
 ===============================================================================
 */
-
-// events that the C++ code keeps for itself have a name in brackets. Scripts can use these anyway.
-// Events without a name here are used by the generated classes in another way
-typedef struct {
-	const char *	event;
-	const char *	name;
-} eventName_t;
-
-static const eventName_t scriptEventNames[] = {
-	{ "<touch>",			"Touch" },
-	{ "<teamblocked>",		"TeamBlocked" },
-	{ "<partblocked>",		"PartBlocked" },
-	{ "<reachedpos>",		"ReachedPos" },
-	{ "<reachedang>",		"ReachedAng" },
-	{ NULL,					NULL }
-};
-
-// events have no type for bools. The ones that start with is, has, can or test are found by name
-static const char *boolEvents[] = {
-	"touches",
-	"playAnim",
-	"playCycle",
-	"idleAnim",
-	"inAnimState",
-	"animDone",
-	"becomeRagdoll",
-	"attackMelee",
-	"meleeAttackToJoint",
-	"facingIdeal",
-	"enemyInCombatCone",
-	"entityInAttackCone",
-	"enemyPositionValid",
-	NULL
-};
 
 /*
 ================
@@ -86,15 +53,8 @@ Script_GetEventName
 ================
 */
 bool Script_GetEventName( const idEventDef *ev, idStr &name ) {
-	int i;
-
 	name = ev->GetName();
-	for( i = 0; scriptEventNames[ i ].event; i++ ) {
-		if ( name.Cmp( scriptEventNames[ i ].event ) == 0 ) {
-			name = scriptEventNames[ i ].name;
-			return scriptEventNames[ i ].name != NULL;
-		}
-	}
+	// the C++ code keeps the ones with a name in brackets for itself
 	if ( name[ 0 ] == '<' || name[ 0 ] == '_' ) {
 		return false;
 	}
@@ -106,41 +66,12 @@ bool Script_GetEventName( const idEventDef *ev, idStr &name ) {
 
 /*
 ================
-Script_EventReturnsBool
-================
-*/
-bool Script_EventReturnsBool( const idEventDef *ev ) {
-	static const char *prefixes[] = { "is", "has", "can", "test", NULL };
-	int			i;
-	const char *name = ev->GetName();
-
-	if ( ev->GetReturnType() != D_EVENT_INTEGER && ev->GetReturnType() != D_EVENT_FLOAT ) {
-		return false;
-	}
-	for( i = 0; prefixes[ i ]; i++ ) {
-		const int length = idStr::Length( prefixes[ i ] );
-		if ( idStr::Cmpn( name, prefixes[ i ], length ) == 0 && idStr::CharIsUpper( name[ length ] ) ) {
-			return true;
-		}
-	}
-	for( i = 0; boolEvents[ i ]; i++ ) {
-		if ( idStr::Cmp( name, boolEvents[ i ] ) == 0 ) {
-			return true;
-		}
-	}
-	return false;
-}
-
-/*
-================
 EventReturnType
 ================
 */
 static const char *EventReturnType( const idEventDef *ev, const char *entityType ) {
-	if ( Script_EventReturnsBool( ev ) ) {
-		return "bool";
-	}
 	switch( ev->GetReturnType() ) {
+	case D_EVENT_BOOL :			return "bool";
 	case D_EVENT_INTEGER :		return "int";
 	case D_EVENT_FLOAT :		return "float";
 	case D_EVENT_VECTOR :		return "idVec3";
@@ -204,10 +135,7 @@ static void CallEvent( asIScriptGeneric *gen ) {
 	trace_t				trace;
 	int					i;
 
-	idEntity *ent = Script_EntityForId( gen->GetArgDWord( 0 ) );
-	if ( !ent ) {
-		throw idScriptException( "the object has no entity yet. Use Spawn() instead of the constructor" );
-	}
+	idEntity *ent = Script_NeedSelf( gen->GetArgDWord( 0 ) );
 
 	for( i = 0; i < ev->GetNumArgs(); i++ ) {
 		data[ i ] = 0;
@@ -245,11 +173,10 @@ static void CallEvent( asIScriptGeneric *gen ) {
 	idScriptEventReturn result;
 	ent->ProcessNativeEventArgPtr( ev, data );
 
-	if ( Script_EventReturnsBool( ev ) ) {
-		gen->SetReturnByte( result.floatValue != 0.0f );
-		return;
-	}
 	switch( ev->GetReturnType() ) {
+	case D_EVENT_BOOL :
+		gen->SetReturnByte( result.floatValue != 0.0f );
+		break;
 	case D_EVENT_INTEGER :
 		gen->SetReturnDWord( result.intValue );
 		break;
@@ -370,120 +297,46 @@ static void GenerateEvents( const idTypeInfo *type, idStr &source ) {
 
 /*
 ================
-Script_GetBools
-================
-*/
-const scriptBool_t *Script_GetBools( const idTypeInfo *type ) {
-	if ( type->IsType( idPlayer::Type ) ) {
-		return idPlayer::scriptBools;
-	}
-	if ( type->IsType( idAI::Type ) ) {
-		return idAI::scriptBools;
-	}
-	return NULL;
-}
-
-/*
-================
-GenerateBools
-================
-*/
-static void GenerateBools( const idTypeInfo *type, idStr &source ) {
-	int i;
-
-	const scriptBool_t *bools = Script_GetBools( type );
-	if ( !bools || Script_GetBools( idClass::GetClass( type->superclass ) ) ) {
-		return;
-	}
-	for( i = 0; bools[ i ].name; i++ ) {
-		source += va( "\tbool %s {\n"
-					"\t\tget const { return __native::GetBool( __id, %d ); }\n"
-					"\t\tset { __native::SetBool( __id, %d, value ); }\n"
-					"\t}\n", bools[ i ].name, i, i );
-	}
-}
-
-/*
-================
 Script_GenerateClasses
+
+script/EngineClasses.as has the parts that are the same for every game
 ================
 */
 void Script_GenerateClasses( idStr &source ) {
 	int i;
 
-	source =
-		"int __GetId( idEntity@ ent ) { return ent is null ? 0 : ent.__id; }\n"
-		"idEntity@ __GetEntity( int id ) { idEntity@ ent; __native::GetInstance( id, @ent ); return ent; }\n"
-		"\n"
-		"idEntity@ FindEntity( const idStr &in name ) { return __GetEntity( __native::FindEntity( name ) ); }\n"
-		"idEntity@ SpawnEntity( const idStr &in classname ) { idDict args; return SpawnEntity( classname, args ); }\n"
-		"idEntity@ SpawnEntity( const idStr &in classname, const idDict &in args ) { return __GetEntity( __native::SpawnEntity( classname, args ) ); }\n"
-		"idPlayer@ GetPlayer( int num ) { return cast<idPlayer>( __GetEntity( __native::GetPlayer( num ) ) ); }\n"
-		"idPlayer@ GetLocalPlayer() { return cast<idPlayer>( __GetEntity( __native::GetLocalPlayer() ) ); }\n"
-		"idWorldspawn@ GetWorld() { return cast<idWorldspawn>( __GetEntity( __native::GetWorld() ) ); }\n"
-		"void Trigger( idEntity@ ent ) { __native::Trigger( __GetId( ent ) ); }\n"
-		"void SetSignal( idEntity@ ent, int signal, threadFunc_t@ function ) { __native::SetSignal( __GetId( ent ), signal, function ); }\n"
-		"void ClearSignal( idEntity@ ent, int signal ) { __native::ClearSignal( __GetId( ent ), signal ); }\n"
-		"void WaitFor( idEntity@ ent ) { __native::WaitFor( __GetId( ent ) ); }\n"
-		"void SetCamera( idEntity@ camera ) { __native::SetCamera( __GetId( camera ) ); }\n"
-		"abstract class idDecl {\n"
-		"	idStr __name;\n"
-		"	const idStr GetName() const { return __name; }\n"
-		"}\n"
-		"idDecl@ FindDecl( const idStr &in type, const idStr &in name ) { idDecl@ decl; __native::FindDecl( type, name, @decl ); return decl; }\n"
-		"idDecl@ GetDecl( const idStr &in type, int index ) { idDecl@ decl; __native::GetDecl( type, index, @decl ); return decl; }\n"
-		"trace_t TracePoint( const idVec3 &in start, const idVec3 &in end, int contentMask, idEntity@ passEntity = null ) {\n"
-		"	return __native::TracePoint( start, end, contentMask, __GetId( passEntity ) );\n"
-		"}\n"
-		"trace_t TraceBounds( const idVec3 &in start, const idVec3 &in end, const idVec3 &in mins, const idVec3 &in maxs, int contentMask, idEntity@ passEntity = null ) {\n"
-		"	return __native::TraceBounds( start, end, mins, maxs, contentMask, __GetId( passEntity ) );\n"
-		"}\n"
-		"idEntity@ GetTraceEntity( const trace_t &in trace ) { return __GetEntity( __native::GetTraceEntity( trace ) ); }\n"
-		"void Damage( idEntity@ target, idEntity@ inflictor, idEntity@ attacker, const idVec3 &in dir, const idStr &in damageDef, float scale = 1 ) {\n"
-		"	__native::Damage( __GetId( target ), __GetId( inflictor ), __GetId( attacker ), dir, damageDef, scale );\n"
-		"}\n"
-		"void RadiusDamage( const idVec3 &in origin, idEntity@ inflictor, idEntity@ attacker, idEntity@ ignore, const idStr &in damageDef, float power = 1 ) {\n"
-		"	__native::RadiusDamage( origin, __GetId( inflictor ), __GetId( attacker ), __GetId( ignore ), damageDef, power );\n"
-		"}\n"
-		"\n";
+	source.Clear();
+	idScriptConstants::Generate( source );
+	idScriptFunctionDef::GenerateFunctions( source );
 	idDeclDamage::GenerateClass( source );
 
 	for( i = 0; i < idClass::GetNumTypes(); i++ ) {
-		const idTypeInfo *type = idClass::GetType( i );
+		const idTypeInfo *	type = idClass::GetType( i );
+		const char *		name = type->classname;
 		if ( !type->IsType( idEntity::Type ) ) {
 			continue;
 		}
 
+		idStrList parents;
+		if ( type != &idEntity::Type ) {
+			parents.Append( type->superclass );
+		}
+		if ( idScriptMixin::Has( name ) ) {
+			parents.Append( va( "%s_Script", name ) );
+		}
+		source += va( "class %s%s", name, parents.Num() ? " : " : "" );
+		for( int j = 0; j < parents.Num(); j++ ) {
+			source += ( j ? ", " : "" ) + parents[ j ];
+		}
+		source += " {\n";
+
+		Script_GenerateVars( name, source );
+		idScriptFunctionDef::GenerateMethods( name, source );
 		if ( type == &idEntity::Type ) {
-			// __id has to be the first property, see idScriptSystem::GetEntity
-			source +=
-				"class idEntity {\n"
-				"	int __id;\n"
-				"	int health {\n"
-				"		get const { return __native::GetHealth( __id ); }\n"
-				"		set { __native::SetHealth( __id, value ); }\n"
-				"	}\n"
-				"	bool IsValid() const { return __native::IsValid( __id ); }\n"
-				"	idPlayer@ GetOwningPlayer() const { return cast<idPlayer>( __GetEntity( __native::GetOwningPlayer( __id ) ) ); }\n"
-				"	void SetOwningPlayer( idPlayer@ player ) { __native::SetOwningPlayer( __id, __GetId( player ) ); }\n"
-				"	void Spawn() {}\n"
-				"	void Main() {}\n"
-				"	void Think() {}\n"
-				"	int TakeDamage( idDeclDamage@ damage, int amount, idEntity@ inflictor, idEntity@ attacker ) { return amount; }\n"
-				"	void ClientMain() {}\n"
-				"	void ClientThink() {}\n";
 			GenerateEvents( &idClass::Type, source );
 			GenerateEvent( &EV_Activate, source );
 			GenerateEvent( &EV_Touch, source );
-		} else {
-			source += va( "class %s : %s {\n", type->classname, type->superclass );
 		}
-		if ( type == &idAI::Type ) {
-			source +=
-				"	void WaitAction( const idStr &in action ) { SetWaitState( action ); while( IsWaitingForAction() ) { WaitFrame(); } }\n"
-				"	void WaitMove() { while( !IsMoveDone() ) { WaitFrame(); } }\n";
-		}
-		GenerateBools( type, source );
 		GenerateEvents( type, source );
 		source += "}\n\n";
 	}

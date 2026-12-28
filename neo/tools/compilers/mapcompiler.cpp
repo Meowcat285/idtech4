@@ -405,11 +405,6 @@ static void InitSystems( const compilerArgs_t &args ) {
 
 	fileSystem->Init();
 	declManager->Init();
-	// only the game library knows what is in these. They have to be known, otherwise
-	// there is a warning about each of them
-	declManager->RegisterDeclType( "model", DECL_MODELDEF, idDeclAllocator<idDecl> );
-	declManager->RegisterDeclType( "export", DECL_MODELEXPORT, idDeclAllocator<idDecl> );
-	declManager->RegisterDeclType( "damage", DECL_DAMAGE, idDeclAllocator<idDecl> );
 	MapCompiler_Init();
 	renderSystem->Init();
 

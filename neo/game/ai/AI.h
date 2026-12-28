@@ -56,7 +56,7 @@ const int	DEFAULT_FLY_OFFSET			= 68;
 #define ATTACK_ON_ACTIVATE		2
 #define ATTACK_ON_SIGHT			4
 
-// the script constants are in script/Constants.as.  please keep them up to date.
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	MOVETYPE_DEAD,
 	MOVETYPE_ANIM,
@@ -97,8 +97,8 @@ typedef enum {
 
 //
 // status results from move commands
-// make sure to change script/Constants.as if you add any, or change their order
 //
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	MOVE_STATUS_DONE,
 	MOVE_STATUS_MOVING,
@@ -171,6 +171,9 @@ typedef struct particleEmitter_s {
 	const idDeclParticle *particle;
 	int					time;
 	jointHandle_t		joint;
+
+	void				Save( idSaveGame *savefile ) const;
+	void				Restore( idRestoreGame *savefile );
 } particleEmitter_t;
 
 class idMoveState {
@@ -244,10 +247,9 @@ private:
 	int					PVSAreas[ idEntity::MAX_PVS_AREAS ];
 };
 
+SAVE_MEMBERS
 class idAI : public idActor {
 public:
-	static const scriptBool_t scriptBools[];		// bools that the script class can use
-
 	CLASS_PROTOTYPE( idAI );
 
 							idAI();
@@ -282,21 +284,28 @@ public:
 
 protected:
 	// navigation
+	NOT_SAVED
 	idNavMesh *					navMesh;
 
 	idMoveState				move;
 	idMoveState				savedMove;
 
-	float					kickForce;
-	bool					ignore_obstacles;
-	float					blockedRadius;
-	int						blockedMoveTime;
-	int						blockedAttackTime;
+	KEY( "kick_force", "4096" )
+	float					kickForce;								// force of a kick against things in its way
+	KEY( "ignore_obstacles", "0" )
+	bool					ignore_obstacles;						// doesn't walk around moveable things
+	KEY( "blockedRadius", "-1" )
+	float					blockedRadius;							// how far it has to move to not be blocked, -1 to use its movement
+	KEY( "blockedMoveTime", "750" )
+	int						blockedMoveTime;						// milliseconds until it counts as blocked after it starts to move
+	KEY( "blockedAttackTime", "750" )
+	int						blockedAttackTime;						// milliseconds until it counts as blocked after an attack
 
 	// turning
 	float					ideal_yaw;
 	float					current_yaw;
-	float					turnRate;
+	KEY( "turn_rate", "360" )
+	float					turnRate;								// how fast it turns, in degrees per second
 	float					turnVel;
 	float					anim_turn_yaw;
 	float					anim_turn_amount;
@@ -307,33 +316,49 @@ protected:
 
 	// flying
 	jointHandle_t			flyTiltJoint;
-	float					fly_speed;
-	float					fly_bob_strength;
-	float					fly_bob_vert;
-	float					fly_bob_horz;
-	int						fly_offset;					// prefered offset from player's view
-	float					fly_seek_scale;
-	float					fly_roll_scale;
-	float					fly_roll_max;
+	KEY( "fly_speed", "100" )
+	float					fly_speed;								// speed of a flying character
+	KEY( "fly_bob_strength", "50" )
+	float					fly_bob_strength;						// how much it sways while flying
+	KEY( "fly_bob_vert", "2" )
+	float					fly_bob_vert;							// how fast it sways up and down
+	KEY( "fly_bob_horz", "2.7" )
+	float					fly_bob_horz;							// how fast it sways to the sides
+	KEY( "fly_offset", "0" )
+	int						fly_offset;								// height above the eyes of the enemy that it flies at
+	KEY( "fly_seek_scale", "4" )
+	float					fly_seek_scale;							// how directly it flies to its goal
+	KEY( "fly_roll_scale", "90" )
+	float					fly_roll_scale;							// how much it rolls when it changes its direction
+	KEY( "fly_roll_max", "60" )
+	float					fly_roll_max;							// most degrees that it rolls
 	float					fly_roll;
-	float					fly_pitch_scale;
-	float					fly_pitch_max;
+	KEY( "fly_pitch_scale", "45" )
+	float					fly_pitch_scale;						// how much it tilts when it changes its speed
+	KEY( "fly_pitch_max", "30" )
+	float					fly_pitch_max;							// most degrees that it tilts
 	float					fly_pitch;
 
 	bool					allowMove;					// disables any animation movement
 	bool					allowHiddenMovement;		// allows character to still move around while hidden
-	bool					disableGravity;				// disables gravity and allows vertical movement by the animation
-	bool					af_push_moveables;			// allow the articulated figure to push moveable objects
+	KEY( "animate_z", "0" )
+	bool					disableGravity;							// its animations move it up and down
+	KEY( "af_push_moveables", "0" )
+	bool					af_push_moveables;						// its body pushes moveable things
 
 	// weapon/attack vars
 	bool					lastHitCheckResult;
 	int						lastHitCheckTime;
 	int						lastAttackTime;
-	float					melee_range;
-	float					projectile_height_to_distance_ratio;	// calculates the maximum height a projectile can be thrown
+	KEY( "melee_range", "64" )
+	float					melee_range;							// distance at which it can hit an enemy with its hands
+	KEY( "projectile_height_to_distance_ratio", "1" )
+	float					projectile_height_to_distance_ratio;	// how high it aims for shots that fall, relative to the distance
 	idList<idVec3>			missileLaunchOffset;
 
+	NOT_SAVED
 	const idDict *			projectileDef;
+	NOT_SAVED
 	mutable idClipModel		*projectileClipModel;
 	float					projectileRadius;
 	float					projectileSpeed;
@@ -351,7 +376,8 @@ protected:
 	idEntityPtr<idActor>	talkTarget;
 
 	// cinematics
-	int						num_cinematics;
+	KEY( "num_cinematics", "0" )
+	int						num_cinematics;							// number of animations for a scene. It plays the next one each time it is activated
 	int						current_cinematic;
 
 	bool					allowJointMod;
@@ -363,14 +389,20 @@ protected:
 	idAngles				eyeAng;
 	idAngles				lookAng;
 	idAngles				destLookAng;
-	idAngles				lookMin;
-	idAngles				lookMax;
+	KEY( "look_min", "-80 -75 0" )
+	idAngles				lookMin;								// furthest that it looks to one side, in degrees
+	KEY( "look_max", "80 75 0" )
+	idAngles				lookMax;								// furthest that it looks to the other side, in degrees
 	idList<jointHandle_t>	lookJoints;
 	idList<idAngles>		lookJointAngles;
-	float					eyeVerticalOffset;
-	float					eyeHorizontalOffset;
-	float					eyeFocusRate;
-	float					headFocusRate;
+	KEY( "eye_verticle_offset", "5" )
+	float					eyeVerticalOffset;						// how many units it looks above what it looks at
+	KEY( "eye_horizontal_offset", "-8" )
+	float					eyeHorizontalOffset;					// units that the eyes are away from the joint that it looks from, to the left
+	KEY_RANGE( "eye_focus_rate", "0.5", 0.0f, 1.0f )
+	float					eyeFocusRate;							// how fast the eyes follow
+	KEY_RANGE( "head_focus_rate", "0.1", 0.0f, 1.0f )
+	float					headFocusRate;							// how fast the head follows
 	int						focusAlignTime;
 
 	// special fx
@@ -378,18 +410,23 @@ protected:
 	int						shrivel_start;
 
 	bool					restartParticles;			// should smoke emissions restart
-	bool					useBoneAxis;				// use the bone vs the model axis
+	KEY( "useBoneAxis", "0" )
+	bool					useBoneAxis;							// its particles turn with the joints and not with the whole model
 	idList<particleEmitter_t> particles;				// particle data
 
+	NOT_SAVED
 	renderLight_t			worldMuzzleFlash;			// positioned on world weapon bone
+	NOT_SAVED
 	int						worldMuzzleFlashHandle;
 	jointHandle_t			flashJointWorld;
 	int						muzzleFlashEnd;
 	int						flashTime;
 
 	// joint controllers
-	idAngles				eyeMin;
-	idAngles				eyeMax;
+	KEY( "eye_turn_min", "-10 -30 0" )
+	idAngles				eyeMin;									// furthest that the eyes turn to one side, in degrees
+	KEY( "eye_turn_max", "10 30 0" )
+	idAngles				eyeMax;									// furthest that the eyes turn to the other side, in degrees
 	jointHandle_t			focusJoint;
 	jointHandle_t			orientationJoint;
 
@@ -402,25 +439,25 @@ protected:
 	bool					wakeOnFlashlight;
 
 	// script variables
-	bool					AI_TALK;
-	bool					AI_DAMAGE;
-	bool					AI_PAIN;
+	SCRIPT_VAR bool			AI_TALK;
+	SCRIPT_VAR bool			AI_DAMAGE;
+	SCRIPT_VAR bool			AI_PAIN;
 	int						AI_SPECIAL_DAMAGE;
-	bool					AI_DEAD;
-	bool					AI_ENEMY_VISIBLE;
-	bool					AI_ENEMY_IN_FOV;
-	bool					AI_ENEMY_DEAD;
-	bool					AI_MOVE_DONE;
-	bool					AI_ONGROUND;
-	bool					AI_ACTIVATED;
-	bool					AI_FORWARD;
-	bool					AI_JUMP;
-	bool					AI_ENEMY_REACHABLE;
-	bool					AI_BLOCKED;
-	bool					AI_OBSTACLE_IN_PATH;
-	bool					AI_DEST_UNREACHABLE;
-	bool					AI_HIT_ENEMY;
-	bool					AI_PUSHED;
+	SCRIPT_VAR bool			AI_DEAD;
+	SCRIPT_VAR bool			AI_ENEMY_VISIBLE;
+	SCRIPT_VAR bool			AI_ENEMY_IN_FOV;
+	SCRIPT_VAR bool			AI_ENEMY_DEAD;
+	SCRIPT_VAR bool			AI_MOVE_DONE;
+	SCRIPT_VAR bool			AI_ONGROUND;
+	SCRIPT_VAR bool			AI_ACTIVATED;
+	SCRIPT_VAR bool			AI_FORWARD;
+	SCRIPT_VAR bool			AI_JUMP;
+	SCRIPT_VAR bool			AI_ENEMY_REACHABLE;
+	SCRIPT_VAR bool			AI_BLOCKED;
+	SCRIPT_VAR bool			AI_OBSTACLE_IN_PATH;
+	SCRIPT_VAR bool			AI_DEST_UNREACHABLE;
+	SCRIPT_VAR bool			AI_HIT_ENEMY;
+	SCRIPT_VAR bool			AI_PUSHED;
 
 	//
 	// ai/ai.cpp
@@ -670,14 +707,12 @@ protected:
 	void					Event_GetReachableEntityPosition( idEntity *ent );
 };
 
+SAVE_MEMBERS
 class idCombatNode : public idEntity {
 public:
 	CLASS_PROTOTYPE( idCombatNode );
 
 						idCombatNode();
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Spawn( void );
 	bool				IsDisabled( void ) const;
@@ -685,15 +720,19 @@ public:
 	static void			DrawDebugInfo( void );
 
 private:
-	float				min_dist;
-	float				max_dist;
+	KEY( "min", "0" )
+	float				min_dist;	// smallest distance that an enemy has to have
+	KEY( "max", "0" )
+	float				max_dist;	// largest distance that an enemy can have
 	float				cone_dist;
 	float				min_height;
 	float				max_height;
 	idVec3				cone_left;
 	idVec3				cone_right;
-	idVec3				offset;
-	bool				disabled;
+	KEY( "offset", "0 0 0" )
+	idVec3				offset;		// position of the eyes relative to the origin
+	KEY( "start_off", "0" )
+	bool				disabled;	// starts turned off
 
 	void				Event_Activate( idEntity *activator );
 	void				Event_MarkUsed( void );

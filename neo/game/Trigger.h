@@ -70,6 +70,7 @@ protected:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_Multi : public idTrigger {
 public:
 	CLASS_PROTOTYPE( idTrigger_Multi );
@@ -78,21 +79,26 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 private:
-	float				wait;
-	float				random;
-	float				delay;
-	float				random_delay;
+	KEY( "wait", "0.5" )
+	float				wait;				// seconds until it works again, -1 for only once
+	KEY( "random", "0" )
+	float				random;				// random seconds that are added to wait or taken off
+	KEY( "delay", "0" )
+	float				delay;				// seconds until it activates its targets
+	KEY( "random_delay", "0" )
+	float				random_delay;		// random seconds that are added to delay or taken off
 	int					nextTriggerTime;
-	idStr				requires;
-	int					removeItem;
+	KEY( "requires", "" )
+	idStr				requiredItem;		// item that the player needs
+	KEY( "removeItem", "0" )
+	int					removeItem;			// takes the needed item away
 	bool				touchClient;
 	bool				touchOther;
-	bool				triggerFirst;
-	bool				triggerWithSelf;
+	KEY( "triggerFirst", "0" )
+	bool				triggerFirst;		// has to be activated once before touching it works
+	KEY( "triggerWithSelf", "0" )
+	bool				triggerWithSelf;	// the targets see this trigger as the one that activated them, not the player
 
 	bool				CheckFacing( idEntity *activator );
 	void				TriggerAction( idEntity *activator );
@@ -110,25 +116,29 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_EntityName : public idTrigger {
 public:
 	CLASS_PROTOTYPE( idTrigger_EntityName );
 
 						idTrigger_EntityName( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 	void				Spawn( void );
 
 private:
-	float				wait;
-	float				random;
-	float				delay;
-	float				random_delay;
+	KEY( "wait", "0.5" )
+	float				wait;			// seconds until it works again, -1 for only once
+	KEY( "random", "0" )
+	float				random;			// random seconds that are added to wait or taken off
+	KEY( "delay", "0" )
+	float				delay;			// seconds until it activates its targets
+	KEY( "random_delay", "0" )
+	float				random_delay;	// random seconds that are added to delay or taken off
 	int					nextTriggerTime;
-	bool				triggerFirst;
-	idStr				entityName;
+	KEY( "triggerFirst", "0" )
+	bool				triggerFirst;	// has to be activated once before touching it works
+	KEY( "entityname", "" )
+	idStr				entityName;		// name of the only entity that activates it
 
 	void				TriggerAction( idEntity *activator );
 	void				Event_TriggerAction( idEntity *activator );
@@ -144,14 +154,12 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_Timer : public idTrigger {
 public:
 	CLASS_PROTOTYPE( idTrigger_Timer );
 
 						idTrigger_Timer( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Spawn( void );
 
@@ -159,12 +167,18 @@ public:
 	virtual void		Disable( void );
 
 private:
-	float				random;
-	float				wait;
-	bool				on;
-	float				delay;
-	idStr				onName;
-	idStr				offName;
+	KEY( "random", "1" )
+	float				random;		// random seconds that are added to wait or taken off
+	KEY( "wait", "1" )
+	float				wait;		// seconds between activations
+	KEY( "start_on", "0" )
+	bool				on;			// starts turned on
+	KEY( "delay", "0" )
+	float				delay;		// seconds until it starts
+	KEY( "onName", "" )
+	idStr				onName;		// name of an entity that only turns it on
+	KEY( "offName", "" )
+	idStr				offName;	// name of an entity that only turns it off
 
 	void				Event_Timer( void );
 	void				Event_Use( idEntity *activator );
@@ -179,21 +193,21 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_Count : public idTrigger {
 public:
 	CLASS_PROTOTYPE( idTrigger_Count );
 
 						idTrigger_Count( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 	void				Spawn( void );
 
 private:
-	int					goal;
+	KEY( "count", "1" )
+	int					goal;	// how often it has to be activated
 	int					count;
-	float				delay;
+	KEY( "delay", "0" )
+	float				delay;	// seconds until it activates its targets
 
 	void				Event_Trigger( idEntity *activator );
 	void				Event_TriggerAction( idEntity *activator );
@@ -208,20 +222,20 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_Hurt : public idTrigger {
 public:
 	CLASS_PROTOTYPE( idTrigger_Hurt );
 
 						idTrigger_Hurt( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 	void				Spawn( void );
 
 private:
-	bool				on;
-	float				delay;
+	KEY( "on", "1" )
+	bool				on;		// starts turned on
+	KEY( "delay", "1" )
+	float				delay;	// seconds between hits
 	int					nextTime;
 
 	void				Event_Touch( idEntity *other, trace_t *trace );
@@ -255,6 +269,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTrigger_Touch : public idTrigger {
 public:
 
@@ -264,9 +279,6 @@ public:
 
 	void				Spawn( void );
 	virtual void		Think( void );
-
-	void				Save( idSaveGame *savefile );
-	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Enable( void );
 	virtual void		Disable( void );

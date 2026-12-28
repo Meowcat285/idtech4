@@ -38,18 +38,6 @@ If you have questions concerning this license or the applicable additional terms
 FIELD_TABLE( idBrittleFracture )
 	FIELD(			"health",				FIELD_INT,		"40",			"damage that it takes until it breaks" )
 	FIELD_OPTIONS(	"mtr_decal",			FIELD_DECL,		"",				"mark of a shot that didn't break it", "material" )
-	FIELD(			"decalSize",			FIELD_FLOAT,	"40",			"size of the mark" )
-	FIELD(			"maxShardArea",			FIELD_FLOAT,	"200",			"largest area of a piece" )
-	FIELD(			"minShatterRadius",		FIELD_FLOAT,	"10",			"smallest radius that a hit breaks" )
-	FIELD(			"maxShatterRadius",		FIELD_FLOAT,	"40",			"largest radius that a hit breaks" )
-	FIELD(			"linearVelocityScale",	FIELD_FLOAT,	"0.1",			"how much of a hit's speed the pieces get" )
-	FIELD(			"angularVelocityScale",	FIELD_FLOAT,	"40",			"how fast the pieces turn" )
-	FIELD(			"shardMass",			FIELD_FLOAT,	"20",			"mass of a piece" )
-	FIELD(			"density",				FIELD_FLOAT,	"0.1",			"mass per volume of the pieces" )
-	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.4",			"how much the pieces resist sliding, from 0 for ice to 1 for rubber", 0.0f, 1.0f )
-	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.01",			"how much the pieces bounce back", 0.0f, 1.0f )
-	FIELD_OPTIONS(	"fx",					FIELD_DECL,		"",				"effect when it breaks", "fx" )
-	FIELD(			"disableFracture",		FIELD_BOOL,		"0",			"can't break until it is activated" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idBrittleFracture )
@@ -117,35 +105,6 @@ idBrittleFracture::Save
 void idBrittleFracture::Save( idSaveGame *savefile ) const {
 	int i, j;
 
-	savefile->WriteInt( health );
-	entityFlags_s flags = fl;
-	LittleBitField( &flags, sizeof( flags ) );
-	savefile->Write( &flags, sizeof( flags ) );
-
-	// setttings
-	savefile->WriteMaterial( material );
-	savefile->WriteMaterial( decalMaterial );
-	savefile->WriteFloat( decalSize );
-	savefile->WriteFloat( maxShardArea );
-	savefile->WriteFloat( maxShatterRadius );
-	savefile->WriteFloat( minShatterRadius );
-	savefile->WriteFloat( linearVelocityScale );
-	savefile->WriteFloat( angularVelocityScale );
-	savefile->WriteFloat( shardMass );
-	savefile->WriteFloat( density );
-	savefile->WriteFloat( friction );
-	savefile->WriteFloat( bouncyness );
-	savefile->WriteString( fxFracture );
-
-	// state
-	savefile->WriteBounds( bounds );
-	savefile->WriteBool( disableFracture );
-
-	savefile->WriteInt( lastRenderEntityUpdate );
-	savefile->WriteBool( changed );
-
-	savefile->WriteStaticObject( physicsObj );
-
 	savefile->WriteInt( shards.Num() );
 	for ( i = 0; i < shards.Num(); i++ ) {
 		savefile->WriteWinding( shards[i]->winding );
@@ -189,33 +148,6 @@ void idBrittleFracture::Restore( idRestoreGame *savefile ) {
 	renderEntity.noSelfShadow = true;
 	renderEntity.noDynamicInteractions = false;
 
-	savefile->ReadInt( health );
-	savefile->Read( &fl, sizeof( fl ) );
-	LittleBitField( &fl, sizeof( fl ) );
-
-	// setttings
-	savefile->ReadMaterial( material );
-	savefile->ReadMaterial( decalMaterial );
-	savefile->ReadFloat( decalSize );
-	savefile->ReadFloat( maxShardArea );
-	savefile->ReadFloat( maxShatterRadius );
-	savefile->ReadFloat( minShatterRadius );
-	savefile->ReadFloat( linearVelocityScale );
-	savefile->ReadFloat( angularVelocityScale );
-	savefile->ReadFloat( shardMass );
-	savefile->ReadFloat( density );
-	savefile->ReadFloat( friction );
-	savefile->ReadFloat( bouncyness );
-	savefile->ReadString( fxFracture );
-
-	// state
-	savefile->ReadBounds(bounds);
-	savefile->ReadBool( disableFracture );
-
-	savefile->ReadInt( lastRenderEntityUpdate );
-	savefile->ReadBool( changed );
-
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 
 	savefile->ReadInt( num );
@@ -269,28 +201,16 @@ idBrittleFracture::Spawn
 void idBrittleFracture::Spawn( void ) {
 
 	// get shard properties
-	decalMaterial = declManager->FindMaterial( spawnArgs.GetString( "mtr_decal" ) );
-	decalSize = spawnArgs.GetFloat( "decalSize", "40" );
-	maxShardArea = spawnArgs.GetFloat( "maxShardArea", "200" );
+	decalMaterial = declManager->FindMaterial( GetKeyString( "mtr_decal" ) );
 	maxShardArea = idMath::ClampFloat( 100, 10000, maxShardArea );
-	maxShatterRadius = spawnArgs.GetFloat( "maxShatterRadius", "40" );
-	minShatterRadius = spawnArgs.GetFloat( "minShatterRadius", "10" );
-	linearVelocityScale = spawnArgs.GetFloat( "linearVelocityScale", "0.1" );
-	angularVelocityScale = spawnArgs.GetFloat( "angularVelocityScale", "40" );
-	fxFracture = spawnArgs.GetString( "fx" );
 
 	// get rigid body properties
-	shardMass = spawnArgs.GetFloat( "shardMass", "20" );
 	shardMass = idMath::ClampFloat( 0.001f, 1000.0f, shardMass );
-	spawnArgs.GetFloat( "density", "0.1", density );
 	density = idMath::ClampFloat( 0.001f, 1000.0f, density );
-	spawnArgs.GetFloat( "friction", "0.4", friction );
 	friction = idMath::ClampFloat( 0.0f, 1.0f, friction );
-	spawnArgs.GetFloat( "bouncyness", "0.01", bouncyness );
 	bouncyness = idMath::ClampFloat( 0.0f, 1.0f, bouncyness );
 
-	disableFracture = spawnArgs.GetBool( "disableFracture", "0" );
-	health = spawnArgs.GetInt( "health", "40" );
+	health = GetKeyInt( "health" );
 	fl.takedamage = true;
 
 	// FIXME: set "bleed" so idProjectile calls AddDamageEffect

@@ -50,29 +50,49 @@ class QToolButton;
 /*
 ===============================================================================
 
+	Edits one decl. Each kind of editor shows its document in another way, and
+	idDeclPanel opens, saves and closes all of them.
+
+===============================================================================
+*/
+
+class idAssetEditor : public QWidget {
+public:
+	explicit				idAssetEditor( const asset_t &asset ) : document( asset ) {}
+
+							// returns false if the decl can't be read
+	virtual bool			Load() = 0;
+							// call this when files or decl types have changed. The asset is NULL if the decl is gone
+	virtual void			Refresh( const asset_t *asset ) = 0;
+							// the name of its tab
+	virtual QString			Title() const = 0;
+							// takes over what is still being typed in a field
+	void					FinishTyping();
+
+	idDeclDocument			document;
+							// the text, or whether it is saved, has changed
+	std::function<void()>	onChanged;
+};
+
+/*
+===============================================================================
+
 	Edits one decl, as a form or as text. Types that don't use the common decl
 	format, like materials, only have the text.
 
 ===============================================================================
 */
 
-class idDeclEditor : public QWidget {
+class idDeclEditor : public idAssetEditor {
 public:
 							idDeclEditor( const asset_t &asset, idAssetPicker *picker );
 	virtual					~idDeclEditor();
 
-							// returns false if the decl can't be read
-	bool					Load();
-							// call this when files or decl types have changed. The asset is NULL if the decl is gone
-	void					Refresh( const asset_t *asset );
-							// takes over what is still being typed in a field
-	void					FinishTyping();
+	virtual bool			Load() override;
+	virtual void			Refresh( const asset_t *asset ) override;
+	virtual QString			Title() const override;
 	void					ShowText( bool show );
 	bool					HasForm() const { return hasForm; }
-
-	idDeclDocument			document;
-							// the text, or whether it is saved, has changed
-	std::function<void()>	onChanged;
 
 	// for the self test
 	idDeclForm *			form;
@@ -108,6 +128,9 @@ private:
 	While it's locked, every decl opens in a new tab. Otherwise it takes the place of
 	the one in front.
 
+	Types with an editor of their own, like tables, have their tabs beside the asset
+	browser instead, where there is more space.
+
 ===============================================================================
 */
 
@@ -115,27 +138,35 @@ class idDeclPanel : public QWidget {
 public:
 							idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker );
 
+							// where the editors of their own go. The first tab has something else and stays
+	void					SetMainTabs( QTabWidget *widget );
 	void					SetProjectContent( const QString &content ) { projectContent = content; }
 
-							// goes to its tab if it is open already
-	bool					Open( const asset_t &asset );
+							// goes to its tab if it is open already. With asDecl it's the form and the text, also if
+							// the type has an editor of its own
+	bool					Open( const asset_t &asset, bool asDecl = false );
+	static bool				HasOwnEditor( const asset_t &asset );
+							// the one that the user works with, which is what the menus are for
+	idAssetEditor *			Active() const;
+							// these are only for the tabs in this panel
 	idDeclEditor *			Current() const;
 	int						NumOpen() const;
 	idDeclEditor *			Editor( int index ) const;
 
 	void					SetLocked( bool lock );
 	bool					IsLocked() const { return locked; }
-							// a list of all decls to open one
-	void					OpenWithList();
+							// a list of all decls of a type to open one, or of all types if it is empty.
+							// It opens below the button that is the anchor
+	void					OpenWithList( const QString &type = QString(), const QWidget *anchor = NULL );
 
 							// these return false if the user has to do something first
-	bool					Save( idDeclEditor *editor );
+	bool					Save( idAssetEditor *editor );
 	bool					SaveAll();
 							// saves everything after asking, because files are about to change
 	bool					SaveBeforeChanges();
 							// for a decl that was renamed or deleted
 	void					Forget( const asset_t &asset );
-	bool					Close( idDeclEditor *editor );
+	bool					Close( idAssetEditor *editor );
 							// asks about everything that isn't saved
 	bool					CanClose();
 	bool					IsModified() const;
@@ -145,9 +176,10 @@ public:
 							// Writes a file with one new decl into the project. An empty text makes an empty decl, otherwise it
 							// is a copy of that one. Returns false and an error if that isn't possible
 	bool					Create( const QString &type, const QString &name, const QString &file, const QByteArray &copyOf, QString &error );
-							// asks for type and name, and creates it. The open folder is used if the type can be there
+							// asks for type and name, and creates it in the open folder
 	void					CreateWithDialog( const QString &openFolder, const asset_t *copyOf );
-							// where a new decl goes if the user doesn't want something else
+							// where a new decl goes if the user doesn't want something else. Without a type, that's only
+							// known if a folder is open
 	static QString			FileForDecl( const QString &type, const QString &name, const QString &openFolder = QString() );
 
 							// what can be undone or saved has changed, or the decl in front
@@ -166,6 +198,8 @@ private:
 	QString					projectContent;
 	QStackedWidget *		pages;
 	QTabWidget *			tabs;
+	QTabWidget *			mainTabs;
+	QPointer<idAssetEditor>	active;
 	bool					locked;
 	QToolButton *			openButton;
 	QToolButton *			saveButton;
@@ -175,12 +209,14 @@ private:
 	QToolButton *			redoButton;
 	QToolButton *			lockButton;
 
+	QList<idAssetEditor *>	AllEditors() const;
+	void					ShowEditor( idAssetEditor *editor );
 	QWidget *				CreateToolBar();
 	void					UpdateToolBar();
 	void					AddRecent( const asset_t &asset );
 	QString					RecentKey() const;
 	void					Changed();
-	void					UpdateTab( idDeclEditor *editor );
+	void					UpdateTab( idAssetEditor *editor );
 };
 
 #endif /* !__DECLEDITOR_H__ */

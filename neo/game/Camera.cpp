@@ -73,7 +73,6 @@ renderView_t *idCamera::GetRenderView() {
 const idEventDef EV_Camera_SetAttachments( "<getattachments>", NULL );
 
 FIELD_TABLE( idCameraView )
-	FIELD_RANGE(	"fov",		FIELD_FLOAT,	"90",			"field of view in degrees", 1.0f, 179.0f )
 	FIELD(			"trigger",	FIELD_BOOL,		"0",			"activating it again switches back to the player's view" )
 END_FIELD_TABLE
 
@@ -96,28 +95,6 @@ idCameraView::idCameraView() {
 
 /*
 ===============
-idCameraView::Save
-================
-*/
-void idCameraView::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( fov );
-	savefile->WriteObject( attachedTo );
-	savefile->WriteObject( attachedView );
-}
-
-/*
-===============
-idCameraView::Restore
-================
-*/
-void idCameraView::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( fov );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( attachedTo ) );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( attachedView ) );
-}
-
-/*
-===============
 idCameraView::Event_SetAttachments
 ================
 */
@@ -132,7 +109,7 @@ idCameraView::Event_Activate
 ================
 */
 void idCameraView::Event_Activate( idEntity *activator ) {
-	if (spawnArgs.GetBool("trigger")) {
+	if (GetKeyBool( "trigger" )) {
 		if (gameLocal.GetCamera() != this) {
 			if ( g_debugCinematic.GetBool() ) {
 				gameLocal.Printf( "%d: '%s' start\n", gameLocal.framenum, GetName() );
@@ -182,11 +159,10 @@ idCameraView::Spawn
 */
 void idCameraView::Spawn( void ) {
 	// if no target specified use ourself
-	const char *cam = spawnArgs.GetString("cameraTarget");
+	const char *cam = GetKeyString( "cameraTarget" );
 	if ( strlen ( cam ) == 0) {
-		spawnArgs.Set("cameraTarget", spawnArgs.GetString("name"));
+		spawnArgs.Set("cameraTarget", GetKeyString( "name" ));
 	}
-	fov = spawnArgs.GetFloat("fov", "90");
 
 	PostEventMS( &EV_Camera_SetAttachments, 0 );
 
@@ -239,7 +215,6 @@ const idEventDef EV_Camera_Stop( "stop", NULL );
 
 FIELD_TABLE( idCameraAnim )
 	FIELD(			"anim",		FIELD_STRING,	"",				"camera animation, without the anim in front of its key" )
-	FIELD(			"cycle",	FIELD_INT,		"1",			"how often it plays, -1 for forever" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idCamera, idCameraAnim )
@@ -278,31 +253,10 @@ idCameraAnim::~idCameraAnim() {
 
 /*
 ===============
-idCameraAnim::Save
-================
-*/
-void idCameraAnim::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( threadNum );
-	savefile->WriteVec3( offset );
-	savefile->WriteInt( frameRate );
-	savefile->WriteInt( starttime );
-	savefile->WriteInt( cycle );
-	activator.Save( savefile );
-}
-
-/*
-===============
 idCameraAnim::Restore
 ================
 */
 void idCameraAnim::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( threadNum );
-	savefile->ReadVec3( offset );
-	savefile->ReadInt( frameRate );
-	savefile->ReadInt( starttime );
-	savefile->ReadInt( cycle );
-	activator.Restore( savefile );
-
 	LoadAnim();
 }
 
@@ -343,7 +297,7 @@ void idCameraAnim::LoadAnim( void ) {
 	idStr					clip;
 	const char				*key;
 
-	key = spawnArgs.GetString( "anim" );
+	key = GetKeyString( "anim" );
 	if ( !key[ 0 ] ) {
 		gameLocal.Error( "Missing 'anim' key on '%s'", name.c_str() );
 	}
@@ -497,7 +451,7 @@ idCameraAnim::Start
 ================
 */
 void idCameraAnim::Start( void ) {
-	cycle = spawnArgs.GetInt( "cycle" );
+	cycle = GetKeyInt( "cycle" );
 	if ( !cycle ) {
 		cycle = 1;
 	}

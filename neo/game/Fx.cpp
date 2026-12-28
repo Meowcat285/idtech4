@@ -64,93 +64,61 @@ END_CLASS
 
 /*
 ================
-idEntityFx::Save
+idFXLocalAction::Save
 ================
 */
-void idEntityFx::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteInt( started );
-	savefile->WriteInt( nextTriggerTime );
-	savefile->WriteFX( fxEffect );
-	savefile->WriteString( systemName );
-
-	savefile->WriteInt( actions.Num() );
-
-	for ( i = 0; i < actions.Num(); i++ ) {
-
-		if ( actions[i].lightDefHandle >= 0 ) {
-			savefile->WriteBool( true );
-			savefile->WriteRenderLight( actions[i].renderLight );
-		} else {
-			savefile->WriteBool( false );
-		}
-
-		if ( actions[i].modelDefHandle >= 0 ) {
-			savefile->WriteBool( true );
-			savefile->WriteRenderEntity( actions[i].renderEntity );
-		} else {
-			savefile->WriteBool( false );
-		}
-
-		savefile->WriteFloat( actions[i].delay );
-		savefile->WriteInt( actions[i].start );
-		savefile->WriteBool( actions[i].soundStarted );
-		savefile->WriteBool( actions[i].shakeStarted );
-		savefile->WriteBool( actions[i].decalDropped );
-		savefile->WriteBool( actions[i].launched );
+void idFXLocalAction::Save( idSaveGame *savefile ) const {
+	savefile->WriteBool( lightDefHandle >= 0 );
+	if ( lightDefHandle >= 0 ) {
+		savefile->WriteRenderLight( renderLight );
 	}
+
+	savefile->WriteBool( modelDefHandle >= 0 );
+	if ( modelDefHandle >= 0 ) {
+		savefile->WriteRenderEntity( renderEntity );
+	}
+
+	savefile->WriteFloat( delay );
+	savefile->WriteInt( start );
+	savefile->WriteBool( soundStarted );
+	savefile->WriteBool( shakeStarted );
+	savefile->WriteBool( decalDropped );
+	savefile->WriteBool( launched );
 }
 
 /*
 ================
-idEntityFx::Restore
+idFXLocalAction::Restore
 ================
 */
-void idEntityFx::Restore( idRestoreGame *savefile ) {
-	int i;
-	int num;
+void idFXLocalAction::Restore( idRestoreGame *savefile ) {
 	bool hasObject;
 
-	savefile->ReadInt( started );
-	savefile->ReadInt( nextTriggerTime );
-	savefile->ReadFX( fxEffect );
-	savefile->ReadString( systemName );
-
-	savefile->ReadInt( num );
-
-	actions.SetNum( num );
-	for ( i = 0; i < num; i++ ) {
-
-		savefile->ReadBool( hasObject );
-		if ( hasObject ) {
-			savefile->ReadRenderLight( actions[i].renderLight );
-			actions[i].lightDefHandle = gameRenderWorld->AddLightDef( &actions[i].renderLight );
-		} else {
-			memset( &actions[i].renderLight, 0, sizeof( renderLight_t ) );
-			actions[i].lightDefHandle = -1;
-		}
-
-		savefile->ReadBool( hasObject );
-		if ( hasObject ) {
-			savefile->ReadRenderEntity( actions[i].renderEntity );
-			actions[i].modelDefHandle = gameRenderWorld->AddEntityDef( &actions[i].renderEntity );
-		} else {
-			memset( &actions[i].renderEntity, 0, sizeof( renderEntity_t ) );
-			actions[i].modelDefHandle = -1;
-		}
-
-		savefile->ReadFloat( actions[i].delay );
-
-		// let the FX regenerate the particleSystem
-		actions[i].particleSystem = -1;
-
-		savefile->ReadInt( actions[i].start );
-		savefile->ReadBool( actions[i].soundStarted );
-		savefile->ReadBool( actions[i].shakeStarted );
-		savefile->ReadBool( actions[i].decalDropped );
-		savefile->ReadBool( actions[i].launched );
+	memset( &renderLight, 0, sizeof( renderLight ) );
+	lightDefHandle = -1;
+	savefile->ReadBool( hasObject );
+	if ( hasObject ) {
+		savefile->ReadRenderLight( renderLight );
+		lightDefHandle = gameRenderWorld->AddLightDef( &renderLight );
 	}
+
+	memset( &renderEntity, 0, sizeof( renderEntity ) );
+	modelDefHandle = -1;
+	savefile->ReadBool( hasObject );
+	if ( hasObject ) {
+		savefile->ReadRenderEntity( renderEntity );
+		modelDefHandle = gameRenderWorld->AddEntityDef( &renderEntity );
+	}
+
+	// let the FX regenerate the particleSystem
+	particleSystem = -1;
+
+	savefile->ReadFloat( delay );
+	savefile->ReadInt( start );
+	savefile->ReadBool( soundStarted );
+	savefile->ReadBool( shakeStarted );
+	savefile->ReadBool( decalDropped );
+	savefile->ReadBool( launched );
 }
 
 /*
@@ -172,7 +140,7 @@ void idEntityFx::Setup( const char *fx ) {
 	systemName = fx;
 	started = 0;
 
-	fxEffect = static_cast<const idDeclFX *>( declManager->FindType( DECL_FX, systemName.c_str() ) );
+	fxEffect = static_cast<const idDeclFX *>( declManager->FindType( idDeclFX::DeclType(), systemName.c_str() ) );
 
 	if ( fxEffect ) {
 		idFXLocalAction localAction;
@@ -592,9 +560,9 @@ void idEntityFx::Spawn( void ) {
 	if ( spawnArgs.GetString( "fx", "", &fx ) ) {
 		systemName = fx;
 	}
-	if ( !spawnArgs.GetBool( "triggered" ) ) {
+	if ( !GetKeyBool( "triggered" ) ) {
 		Setup( fx );
-		if ( spawnArgs.GetBool( "test" ) || spawnArgs.GetBool( "start" ) || spawnArgs.GetFloat ( "restart" ) ) {
+		if ( GetKeyBool( "test" ) || GetKeyBool( "start" ) || GetKeyFloat( "restart" ) ) {
 			PostEventMS( &EV_Activate, 0, this );
 		}
 	}
@@ -637,11 +605,11 @@ void idEntityFx::Event_ClearFx( void ) {
 	CleanUp();
 	BecomeInactive( TH_THINK );
 
-	if ( spawnArgs.GetBool("test") ) {
+	if ( GetKeyBool( "test" ) ) {
 		PostEventMS( &EV_Activate, 0, this );
 	} else {
-		if ( spawnArgs.GetFloat( "restart" ) || !spawnArgs.GetBool( "triggered")) {
-			float rest = spawnArgs.GetFloat( "restart", "0" );
+		if ( GetKeyFloat( "restart" ) || !GetKeyBool( "triggered" )) {
+			float rest = GetKeyFloat( "restart" );
 			if ( rest == 0.0f ) {
 				PostEventSec( &EV_Remove, 0.1f );
 			} else {
@@ -677,7 +645,7 @@ void idEntityFx::Event_Trigger( idEntity *activator ) {
 		BecomeActive( TH_THINK );
 	}
 
-	fxActionDelay = spawnArgs.GetFloat( "fxActionDelay" );
+	fxActionDelay = GetKeyFloat( "fxActionDelay" );
 	if ( fxActionDelay != 0.0f ) {
 		nextTriggerTime = gameLocal.time + SEC2MS( fxActionDelay );
 	} else {
@@ -729,7 +697,7 @@ idEntityFx::WriteToSnapshot
 void idEntityFx::WriteToSnapshot( idBitMsgDelta &msg ) const {
 	GetPhysics()->WriteToSnapshot( msg );
 	WriteBindToSnapshot( msg );
-	msg.WriteInt( ( fxEffect != NULL ) ? gameLocal.ServerRemapDecl( -1, DECL_FX, fxEffect->Index() ) : -1 );
+	msg.WriteInt( ( fxEffect != NULL ) ? gameLocal.ServerRemapDecl( -1, idDeclFX::DeclType(), fxEffect->Index() ) : -1 );
 	msg.WriteInt( started );
 }
 
@@ -743,7 +711,7 @@ void idEntityFx::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 	GetPhysics()->ReadFromSnapshot( msg );
 	ReadBindFromSnapshot( msg );
-	fx_index = gameLocal.ClientRemapDecl( DECL_FX, msg.ReadInt() );
+	fx_index = gameLocal.ClientRemapDecl( idDeclFX::DeclType(), msg.ReadInt() );
 	start_time = msg.ReadInt();
 
 	if ( fx_index != -1 && start_time > 0 && !fxEffect && started < 0 ) {
@@ -753,7 +721,7 @@ void idEntityFx::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 			started = 0;
 			return;
 		}
-		const idDeclFX *fx = static_cast<const idDeclFX *>( declManager->DeclByIndex( DECL_FX, fx_index ) );
+		const idDeclFX *fx = static_cast<const idDeclFX *>( declManager->DeclByIndex( idDeclFX::DeclType(), fx_index ) );
 		if ( !fx ) {
 			gameLocal.Error( "FX at index %d not found", fx_index );
 		}

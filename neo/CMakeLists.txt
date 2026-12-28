@@ -65,7 +65,7 @@ option(GAME			"Build the game framework library" ON)
 option(DEDICATED	"Build the dedicated server" OFF)
 option(EDITOR		"Build the editor and the project launcher (requires Qt 6). The game never uses Qt" OFF)
 option(ONATIVE		"Optimize for the host CPU" OFF)
-option(IMGUI		"Build with Dear ImGui integration - requires C++11" ON)
+option(IMGUI		"Build with Dear ImGui integration" ON)
 option(REPRODUCIBLE_BUILD "Replace __DATE__ and __TIME__ by hardcoded values for reproducible builds" OFF)
 
 
@@ -186,7 +186,10 @@ else()
 	add_definitions(-DIMGUI_DISABLE)
 endif()
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# nothing uses modules, and CMake would run another program for every C++20 file to look for them
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 if(TRACY)
 	add_definitions(-DTRACY_ENABLE=1)
@@ -354,13 +357,6 @@ if(D3_COMPILER_IS_GCC_OR_CLANG)
 		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-class-memaccess")
 	endif()
 
-	# ignore warnings about variables named "requires" for now (in C++20 it's a keyword,
-	#  but currently we barely use C++11 features)
-	CHECK_CXX_COMPILER_FLAG("-Wno-c++20-compat" cxx_has_Wno-cpp20-compat)
-	if(cxx_has_Wno-cpp20-compat)
-		set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c++20-compat")
-	endif()
-
 	if(APPLE)
 		add_definitions(-DMACOS_X=1)
 		set(sys_libs ${sys_libs} "-framework Carbon -framework Cocoa -framework IOKit")
@@ -390,7 +386,6 @@ elseif(MSVC)
 	add_compile_options(/wd4996) # 'function': was declared deprecated
 	add_compile_options(/wd4068) # unknown pragma
 	add_compile_options(/wd4458) # declaration of 'variable' hides class member
-	add_definitions(-D_ALLOW_KEYWORD_MACROS) # because of the "#define private public" and "#define protected public" in TypeInfo.cpp
 	# the debug information is set by CMAKE_MSVC_DEBUG_INFORMATION_FORMAT above
 	set(CMAKE_C_FLAGS_DEBUG "-D_DEBUG /Od /MDd")
 	set(CMAKE_C_FLAGS_RELEASE "/Ox /Oy /MD")
@@ -403,6 +398,7 @@ else()
 endif()
 
 include(WarningsAsErrors)
+include(Reflection)
 add_compile_options(${warnings_as_errors})
 
 # The sources of libraries that are in this repository are built with the engine's flags. Their warnings don't
@@ -707,6 +703,7 @@ set(src_idlib
 	idlib/Dict.cpp
 	idlib/Str.cpp
 	idlib/Parser.cpp
+	idlib/Reflection.cpp
 	idlib/MapFile.cpp
 	idlib/MapMesh.cpp
 	idlib/CmdArgs.cpp
@@ -779,7 +776,6 @@ set(src_game
 	game/gamesys/SaveGame.cpp
 	game/gamesys/SysCmds.cpp
 	game/gamesys/SysCvar.cpp
-	game/gamesys/TypeInfo.cpp
 	game/anim/Anim.cpp
 	game/anim/Anim_Blend.cpp
 	game/anim/Anim_Testmodel.cpp
@@ -788,11 +784,14 @@ set(src_game
 	game/script/ScriptConsole.cpp
 	game/script/ScriptDecl.cpp
 	game/script/ScriptFields.cpp
+	game/script/ScriptFunctions.cpp
 	game/script/ScriptNetwork.cpp
 	game/script/ScriptServers.cpp
 	game/script/ScriptState.cpp
 	game/script/ScriptSystem.cpp
 	game/script/ScriptThread.cpp
+	game/script/ScriptTypes.cpp
+	game/script/ScriptVars.cpp
 	game/physics/CharacterMovement.cpp
 	game/physics/Clip.cpp
 	game/physics/Force.cpp
@@ -817,6 +816,16 @@ set(src_game
 )
 
 add_globbed_headers(src_game "game")
+
+# the types that the game library describes at runtime
+file(GLOB_RECURSE reflection_headers CONFIGURE_DEPENDS
+	game/*.h idlib/*.h cm/*.h framework/*.h renderer/*.h sound/*.h sys/*.h ui/*.h
+)
+add_reflection(game game_reflection_source ${reflection_headers} ${src_game})
+# the engine only describes its decls, the generator finds out which types these are
+list(FILTER reflection_headers EXCLUDE REGEX "/neo/game/")
+add_reflection(engine engine_reflection_source ${reflection_headers})
+set(src_core_generated "${engine_reflection_source}")
 
 set(src_core
 	${src_renderer}
@@ -915,13 +924,31 @@ endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_idlib})
 
-# Everything that includes Jolt's headers is in a library of its own, because they need C++17
-# and the rest of the engine is C++11
+# GameApiVersion.h, for the engine and the game library
+set(game_api_version_stamp "${CMAKE_BINARY_DIR}/GameApiVersion.stamp")
+add_custom_command(
+	OUTPUT "${game_api_version_stamp}"
+	BYPRODUCTS "${CMAKE_BINARY_DIR}/GameApiVersion.h"
+	COMMAND "${CMAKE_COMMAND}"
+		"-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+		"-DHEADER=${CMAKE_BINARY_DIR}/GameApiVersion.h"
+		"-DSTAMP=${game_api_version_stamp}"
+		"-DDEPFILE=${game_api_version_stamp}.d"
+		-P "${CMAKE_SOURCE_DIR}/sys/cmake/GameApiVersion.cmake"
+	DEPENDS sys/cmake/GameApiVersion.cmake
+	DEPFILE "${game_api_version_stamp}.d"
+	COMMENT "Checking the game API version"
+	VERBATIM
+)
+add_custom_target(game_api_version DEPENDS "${game_api_version_stamp}")
+# everything that needs the header links to idlib, and is built after this because of that
+add_dependencies(idlib game_api_version reflection_game reflection_engine)
+
+# Everything that includes Jolt's headers is in a library of its own, because Jolt uses infinity and
+# the rest of the engine is built without it
 add_library(physics STATIC ${src_physics})
-set_target_properties(physics PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_link_libraries(physics idlib Jolt)
 if(D3_COMPILER_IS_GCC_OR_CLANG)
-	# Jolt uses infinity
 	target_compile_options(physics PRIVATE -fno-finite-math-only)
 endif()
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_physics})
@@ -936,6 +963,7 @@ include(tools/compilers/mapcompiler.cmake)
 
 if(HARDLINK_GAME)
 	if(GAME)
+		list(APPEND src_core_generated "${game_reflection_source}")
 		set(src_core ${src_core} ${src_game})
 		set(sys_libs ${sys_libs} angelscript)
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")
@@ -949,6 +977,7 @@ endif()
 if(CORE)
 	add_executable(${DHEWM3BINARY} WIN32 MACOSX_BUNDLE
 		${src_core}
+		${src_core_generated}
 		${src_sys_base}
 		${src_sys_core}
 		${src_imgui}
@@ -993,6 +1022,7 @@ endif()
 if(DEDICATED)
 	add_executable(${DHEWM3BINARY}ded WIN32 MACOSX_BUNDLE
 		${src_core}
+		${src_core_generated}
 		${src_stub_openal}
 		${src_stub_glimp}
 		${src_sys_base}
@@ -1037,7 +1067,7 @@ if(GAME AND NOT HARDLINK_GAME)
 	# The framework is compiled once, for the engine's own game library and for the one of a
 	# project with C++ code. These aren't a static library, because nothing refers to most entity
 	# classes by name and the linker would leave them out
-	add_library(framework OBJECT ${src_game})
+	add_library(framework OBJECT ${src_game} "${game_reflection_source}")
 
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_game})
 
@@ -1066,7 +1096,9 @@ if(GAME AND NOT HARDLINK_GAME)
 			message(FATAL_ERROR "PROJECT_DIR also needs PROJECT_LIBRARY")
 		endif()
 		file(GLOB_RECURSE src_project CONFIGURE_DEPENDS "${PROJECT_DIR}/source/*.cpp" "${PROJECT_DIR}/source/*.h")
-		add_game_library(project_game ${src_project})
+		add_reflection(project project_reflection_source ${src_project})
+		add_game_library(project_game ${src_project} "${project_reflection_source}")
+		add_dependencies(project_game reflection_project)
 		source_group(TREE "${PROJECT_DIR}/source" PREFIX project FILES ${src_project})
 
 		target_compile_definitions(project_game PRIVATE GAME_DLL)

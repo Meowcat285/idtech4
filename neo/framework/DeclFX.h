@@ -94,6 +94,8 @@ typedef struct {
 //
 class idDeclFX : public idDecl {
 public:
+	DECL_PROTOTYPE( "fx", "fx", "an effect that starts sounds, particles and lights over time" )
+
 	virtual size_t			Size( void ) const;
 	virtual const char *	DefaultDefinition( void ) const;
 	virtual bool			Parse( const char *text, const int textLength );

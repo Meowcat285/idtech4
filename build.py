@@ -308,9 +308,11 @@ def program(args, name, editor=False, app=True):
 	return directory / (f"{name}.exe" if WINDOWS else name)
 
 
-def compiler_options():
+def tool_options():
 	# otherwise it could find another compiler on Windows, like MinGW
-	return ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if WINDOWS else []
+	options = ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if WINDOWS else []
+	# the build runs a Python script too, so use the version that is known to work
+	return options + [f"-DPython3_EXECUTABLE={Path(sys.executable).as_posix()}"]
 
 
 def qt_options(args):
@@ -326,7 +328,7 @@ def qt_options(args):
 
 def build(args, targets, editor=False, project=None):
 	"""project is the folder of a project whose C++ code gets built too."""
-	options = compiler_options()
+	options = tool_options()
 	if editor:
 		options += qt_options(args)
 	if MACOS:
@@ -469,7 +471,7 @@ def command_rendertest(args):
 	prepare(args)
 	directory = rendertest_directory(args)
 	options = ["-DCMAKE_BUILD_TYPE=" + ("Debug" if args.debug else "RelWithDebInfo")]
-	options += compiler_options() + qt_options(args)
+	options += tool_options() + qt_options(args)
 	if MACOS:
 		loader, driver = find_vulkan()
 		say(f"Using the Vulkan driver {driver}")

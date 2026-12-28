@@ -46,6 +46,7 @@ If you have questions concerning this license or the applicable additional terms
 extern const idEventDef EV_BecomeNonSolid;
 extern const idEventDef EV_IsAtRest;
 
+SAVE_MEMBERS
 class idMoveable : public idEntity {
 public:
 	CLASS_PROTOTYPE( idMoveable );
@@ -72,17 +73,26 @@ public:
 
 protected:
 	idPhysics_RigidBody		physicsObj;				// physics object
-	idStr					brokenModel;			// model set when health drops down to or below zero
-	idStr					damage;					// if > 0 apply damage to hit entities
-	idStr					fxCollide;				// fx system to start when collides with something
+	KEY_OPTIONS( "broken", FIELD_MODEL, "", "" )
+	idStr					brokenModel;			// model that it gets when it is destroyed
+	KEY_OPTIONS( "def_damage", FIELD_DECL, "", "damage" )
+	idStr					damage;					// damage to what it hits
+	KEY_OPTIONS( "fx_collide", FIELD_DECL, "", "fx" )
+	idStr					fxCollide;				// effect of a hard collision
 	int						nextCollideFxTime;		// next time it is ok to spawn collision fx
-	float					minDamageVelocity;		// minimum velocity before moveable applies damage
-	float					maxDamageVelocity;		// velocity at which the maximum damage is applied
+	KEY( "minDamageVelocity", "100" )
+	float					minDamageVelocity;		// speed at which it starts to do damage
+	KEY( "maxDamageVelocity", "200" )
+	float					maxDamageVelocity;		// speed at which it does the full damage
+	NOT_SAVED
 	idCurve_Spline<idVec3> *initialSpline;			// initial spline path the moveable follows
 	idVec3					initialSplineDir;		// initial relative direction along the spline path
-	bool					explode;				// entity explodes when health drops down to or below zero
-	bool					unbindOnDeath;			// unbind from master when health drops down to or below zero
-	bool					allowStep;				// allow monsters to step on the object
+	KEY( "explode", "0" )
+	bool					explode;				// is destroyed when it runs out of health
+	KEY( "unbindondeath", "0" )
+	bool					unbindOnDeath;			// stops moving with another entity when it is destroyed
+	KEY( "allowStep", "1" )
+	bool					allowStep;				// characters can step on it
 	bool					canDamage;				// only apply damage when this is set
 	int						nextDamageTime;			// next time the movable can hurt the player
 	int						nextSoundTime;			// next time the moveable can make a sound
@@ -109,6 +119,7 @@ protected:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idBarrel : public idMoveable {
 
 public:
@@ -116,9 +127,6 @@ public:
 							idBarrel();
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	void					BarrelThink( void );
 	virtual void			Think( void );
@@ -145,6 +153,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idExplodingBarrel : public idBarrel {
 public:
 	CLASS_PROTOTYPE( idExplodingBarrel );
@@ -154,7 +163,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
@@ -188,7 +196,8 @@ private:
 	renderLight_t			light;
 	int						particleTime;
 	int						lightTime;
-	float					time;
+	KEY( "time", "0" )
+	float					time;	// seconds that the explosion's light lasts
 
 	void					AddParticles( const char *name, bool burn );
 	void					AddLight( const char *name , bool burn );

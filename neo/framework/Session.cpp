@@ -1092,7 +1092,7 @@ idSessionLocal::GetAutoSaveName
 ===============
 */
 idStr idSessionLocal::GetAutoSaveName( const char *mapName ) const {
-	const idDecl *mapDecl = declManager->FindType( DECL_MAPDEF, mapName, false );
+	const idDecl *mapDecl = declManager->FindType( idDeclMapDef::DeclType(), mapName, false );
 	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( mapDecl );
 	if ( mapDef ) {
 		mapName = common->GetLanguageDict()->GetString( mapDef->dict.GetString( "name", mapName ) );
@@ -1366,7 +1366,7 @@ idSessionLocal::GetBytesNeededForMapLoad
 ===============
 */
 int idSessionLocal::GetBytesNeededForMapLoad( const char *mapName ) {
-	const idDecl *mapDecl = declManager->FindType( DECL_MAPDEF, mapName, false );
+	const idDecl *mapDecl = declManager->FindType( idDeclMapDef::DeclType(), mapName, false );
 	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>( mapDecl );
 	if ( mapDef ) {
 		return mapDef->dict.GetInt( va("size%d", Max( 0, com_machineSpec.GetInteger() ) ) );
@@ -1385,7 +1385,7 @@ idSessionLocal::SetBytesNeededForMapLoad
 ===============
 */
 void idSessionLocal::SetBytesNeededForMapLoad( const char *mapName, int bytesNeeded ) {
-	idDecl *mapDecl = const_cast<idDecl *>(declManager->FindType( DECL_MAPDEF, mapName, false ));
+	idDecl *mapDecl = const_cast<idDecl *>(declManager->FindType( idDeclMapDef::DeclType(), mapName, false ));
 	idDeclEntityDef *mapDef = static_cast<idDeclEntityDef *>( mapDecl );
 
 	if ( com_updateLoadSize.GetBool() && mapDef ) {
@@ -1903,7 +1903,7 @@ bool idSessionLocal::SaveGame( const char *saveName, bool autosave, const char* 
 	description.Replace( "\\", "\\\\" );
 	description.Replace( "\"", "\\\"" );
 
-	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>(declManager->FindType( DECL_MAPDEF, mapName, false ));
+	const idDeclEntityDef *mapDef = static_cast<const idDeclEntityDef *>(declManager->FindType( idDeclMapDef::DeclType(), mapName, false ));
 	if ( mapDef ) {
 		mapName = common->GetLanguageDict()->GetString( mapDef->dict.GetString( "name", mapName ) );
 	}

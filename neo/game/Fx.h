@@ -41,7 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-typedef struct {
+struct idFXLocalAction {
 	renderLight_t			renderLight;			// light presented to the renderer
 	qhandle_t				lightDefHandle;			// handle to renderer light def
 	renderEntity_t			renderEntity;			// used to present a model to the renderer
@@ -53,8 +53,12 @@ typedef struct {
 	bool					shakeStarted;
 	bool					decalDropped;
 	bool					launched;
-} idFXLocalAction;
 
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
+};
+
+SAVE_MEMBERS
 class idEntityFx : public idEntity {
 public:
 	CLASS_PROTOTYPE( idEntityFx );
@@ -63,9 +67,6 @@ public:
 	virtual					~idEntityFx();
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think();
 	void					Setup( const char *fx );

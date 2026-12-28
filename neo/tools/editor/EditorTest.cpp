@@ -51,17 +51,19 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QTreeView>
 #include <QtWidgets/QTreeWidget>
 
+#include <cmath>
 #include <cstdio>
 #include <type_traits>
 
 #include "tools/editor/AssetDialogs.h"
 #include "tools/editor/BlockTree.h"
-#include "tools/editor/ClassBox.h"
+#include "tools/editor/PickBox.h"
 #include "tools/editor/CommandSearch.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/FlagsBox.h"
+#include "tools/editor/TableEditor.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
 
@@ -76,6 +78,7 @@ static const char *weaponScript =
 	"\t[field]\n"
 	"\tfloat\ttime = 1;\n"
 	"}\n"
+	"[decl \"a weapon for the test\"]\n"
 	"class WeaponDef : idDecl {\n"
 	"\t[field \"health that a hit takes\" min 0]\n"
 	"\tint\t\tdamage = 10;\n"
@@ -181,6 +184,10 @@ static void TestScripts( idEditorWindow &window, const QString &content ) {
 	Check( "a corrected script adds its decl type", pistol && pistol->line == 3 && pistol->file == "decls/weapons/pistol.decl" );
 	Check( "the type can be chosen", window.browser->typeBox->findData( "WeaponDef" ) >= 0 );
 
+	window.console->Clear();
+	WriteFile( script, QByteArray( weaponScript ).replace( ": idDecl", "" ) );
+	window.Refresh();
+	Check( "only decl types can have a description", window.console->NumLines( idConsolePanel::LEVEL_ERROR ) > 0 );
 	window.console->Clear();
 	WriteFile( script, "class WeaponDef : idDecl {\n" );
 	window.Refresh();
@@ -559,10 +566,10 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		}
 		error.clear();
 		const bool created = window.decls->Create( type, "test/new_" + type, file, QByteArray(), error );
-		Check( qPrintable( QString( "a new %1 in %2 %3" ).arg( type, file, error ) ), created && window.decls->Current()->HasForm() == ( type != "material" ) );
+		Check( qPrintable( QString( "a new %1 in %2 %3" ).arg( type, file, error ) ), created && ( type == "table" ? !window.decls->Active()->document.IsModified() : window.decls->Current()->HasForm() == ( type != "material" ) ) );
 	}
 	window.decls->SaveAll();
-	while ( window.decls->NumOpen() > 0 && window.decls->Close( window.decls->Current() ) ) {
+	while ( window.decls->Active() && window.decls->Close( window.decls->Active() ) ) {
 	}
 
 	Check( "the file for a new decl", idDeclPanel::FileForDecl( "WeaponDef", "bow", "decls/weapons" ) == "decls/weapons/bow.decl" && idDeclPanel::FileForDecl( "WeaponDef", "weapons/bow", "decls/weapons" ) == "decls/weapons/bow.decl"
@@ -575,13 +582,31 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		if ( !dialog ) {
 			return;
 		}
-		QComboBox *types = dialog->findChild<QComboBox *>();
+		// its boxes have no Q_OBJECT, so they can only be found as what they inherit from
+		idPickBox *types = static_cast<idPickBox *>( dialog->findChild<QComboBox *>() );
 		QPushButton *create = dialog->findChild<QDialogButtonBox *>()->button( QDialogButtonBox::Ok );
 		const QList<QLineEdit *> edits = dialog->findChildren<QLineEdit *>();
+		Check( "the open folder is shown before anything is chosen", edits[ 1 ]->text().isEmpty() && edits[ 1 ]->placeholderText() == "maps/name.decl" && edits[ 1 ]->isEnabled() );
 		edits[ 0 ]->setText( "bow" );
-		askedType = types->currentIndex() < 0 && !create->isEnabled();
-		types->setCurrentText( "WeaponDef" );
-		askedType &= create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
+		askedType = types->Name().isEmpty() && !create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
+		types->showPopup();
+		idListPopup *popup = types->popup;
+		const auto row = [popup]( const QString &type ) {
+			const QList<QTreeWidgetItem *> found = popup->list->findItems( type, Qt::MatchExactly | Qt::MatchCaseSensitive );
+			return found.size() == 1 ? found.first() : new QTreeWidgetItem;
+		};
+		Check( "the types of the engine and of scripts are listed", row( "WeaponDef" )->text( 2 ) == "Script" && row( "material" )->text( 2 ) == "C++" && row( "damage" )->text( 2 ) == "C++"
+				&& popup->list->topLevelItem( 0 )->text( 2 ) == "Script" );
+		Check( "a type from a script has its description", row( "WeaponDef" )->text( 1 ) == "a weapon for the test" );
+		for ( int i = 0; i < popup->list->topLevelItemCount(); i++ ) {
+			const QTreeWidgetItem *type = popup->list->topLevelItem( i );
+			Check( qPrintable( QString( "%1 has a description" ).arg( type->text( 0 ) ) ), type->text( 2 ) == "Script" || !type->text( 1 ).isEmpty() );
+		}
+		Wait( 100 );
+		popup->grab().save( pictures.filePath( "decl_types.png" ) );
+		popup->search->setText( "for the test" );
+		popup->PickCurrent();
+		askedType &= types->Name() == "WeaponDef" && create->isEnabled() && edits[ 1 ]->text() == "maps/bow.decl";
 		Wait( 100 );
 		dialog->grab().save( pictures.filePath( "new_decl.png" ) );
 		dialog->close();
@@ -956,6 +981,134 @@ static void TestReferences( idEditorWindow &window, const QString &content, cons
 
 /*
 ================
+TestTables
+================
+*/
+static void TestTables( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString	file = content + "/materials/tables/fade.decl";
+	const auto		open = [&window]( const QString &name ) -> idTableEditor * {
+		const asset_t *asset = FindAsset( window.assets, "table", name );
+		return asset && window.decls->Open( asset_t( *asset ) ) ? dynamic_cast<idTableEditor *>( window.decls->Active() ) : NULL;
+	};
+	const int		numDecls = window.decls->NumOpen();
+	QString			error;
+
+	Check( "a new table", window.decls->Create( "table", "effects/fade", "materials/tables/fade.decl", QByteArray(), error ) );
+	idTableEditor *table = dynamic_cast<idTableEditor *>( window.decls->Active() );
+	Check( "it opens beside the asset browser", table && table->isVisible() && !window.browser->isVisible() && window.decls->NumOpen() == numDecls && table->Title() == "Table Editor: /.../fade" );
+	if ( !table ) {
+		return;
+	}
+	idCurveView &		view = *table->view;
+	idDeclDocument &	document = table->document;
+	Wait( 100 );
+
+	const auto mouse = [&view]( QEvent::Type type, const QPointF &position, Qt::MouseButton button = Qt::LeftButton, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		QMouseEvent event( type, position, view.mapToGlobal( position ), button, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::MouseButtons( button ), modifiers );
+		QCoreApplication::sendEvent( &view, &event );
+	};
+	const auto click = [&]( double x, double y, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		mouse( QEvent::MouseButtonPress, view.ToScreen( QPointF( x, y ) ), Qt::LeftButton, modifiers );
+		mouse( QEvent::MouseButtonRelease, view.ToScreen( QPointF( x, y ) ), Qt::LeftButton, modifiers );
+	};
+	const auto dragTo = [&]( const QPointF &from, const QPointF &to, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		const QPointF start = view.ToScreen( from ), end = view.ToScreen( to );
+		mouse( QEvent::MouseButtonPress, start );
+		mouse( QEvent::MouseMove, ( start + end ) / 2, Qt::LeftButton, modifiers );
+		mouse( QEvent::MouseMove, end, Qt::LeftButton, modifiers );
+		mouse( QEvent::MouseButtonRelease, end, Qt::LeftButton, modifiers );
+	};
+	const auto add = [&]( double x, double y ) {
+		mouse( QEvent::MouseButtonDblClick, view.ToScreen( QPointF( x, y ) ) );
+	};
+	const auto near = []( double a, double b ) { return std::fabs( a - b ) < 0.006; };
+	const auto pointAt = [&]( int index, double x, double y ) {
+		const QList<curvePoint_t> &points = view.Curve().points;
+		return index < points.size() && near( points[ index ].x, x ) && near( points[ index ].y, y );
+	};
+
+	add( 0.5, 0.25 );
+	Check( "a double-click adds a point, and a range to a new table", view.Curve().points.size() == 1 && pointAt( 0, 0.5, 0.25 ) && document.Text().contains( "xMax\t1\n" ) && document.Text().contains( "yMax\t1\n" ) );
+	Check( "all of that is one step", document.undo.count() == 1 );
+	add( 1.0, 0.8 );
+	add( 0.0, 0.9 );
+	const docBlock_t &root = document.Root();
+	Check( "points are sorted in the text", view.Curve().points.size() == 3 && pointAt( 0, 0, 0.9 ) && pointAt( 2, 1, 0.8 )
+			&& root.values[ root.Find( "point" ) ].value.startsWith( "0 " ) && root.values.last().value.startsWith( "1 " ) );
+	Check( "a new point is selected", view.Selection().size() == 1 && table->pointFields.size() == 2 && table->pointFields[ 0 ]->text() == "0" );
+
+	const int steps = document.undo.count();
+	dragTo( QPointF( 0.5, 0.25 ), QPointF( 0.3, 0.6 ) );
+	Check( "drag a point", pointAt( 1, 0.3, 0.6 ) && document.undo.count() == steps + 1 && table->pointFields[ 0 ]->text().toDouble() == view.Curve().points[ 1 ].x );
+	dragTo( QPointF( 0.3, 0.6 ), QPointF( 1.1, 1.1 ) );
+	Check( "a point stays in the range and before the next one", pointAt( 1, 1, 1 ) );
+	document.undo.undo();
+	Check( "undo moves it back", pointAt( 1, 0.3, 0.6 ) );
+	dragTo( QPointF( 0.3, 0.6 ), QPointF( 0.41, 0.52 ), Qt::ControlModifier );
+	// on a small screen the grid is coarser
+	const QPointF grid = view.Grid();
+	Check( "Ctrl puts it on the grid", std::fabs( view.Curve().points[ 1 ].x - std::round( 0.41 / grid.x() ) * grid.x() ) < 1e-6
+			&& std::fabs( view.Curve().points[ 1 ].y - std::round( 0.52 / grid.y() ) * grid.y() ) < 1e-6 );
+
+	click( 0, 0.9, Qt::ShiftModifier );
+	Check( "select several points", view.Selection().size() == 2 && table->pointFields.size() == 4 );
+	for ( const auto &[ field, text ] : { std::pair( 2, "0.4" ), std::pair( 3, "0.25" ) } ) {
+		table->pointFields[ field ]->setText( text );
+		table->pointFields[ field ]->setModified( true );
+		Q_EMIT table->pointFields[ field ]->editingFinished();
+	}
+	Check( "type the place of a point", view.Curve().points[ 1 ].y == 0.25 && document.Text().contains( "point\t0.4 0.25\n" ) && view.Selection().size() == 2 );
+	table->pointFields[ 0 ]->setText( "nothing" );
+	table->pointFields[ 0 ]->setModified( true );
+	Q_EMIT table->pointFields[ 0 ]->editingFinished();
+	Check( "something else than a number is refused", table->pointFields[ 0 ]->text() == "0" );
+
+	mouse( QEvent::MouseMove, view.ToScreen( QPointF( 0.7, 0.05 ) ), Qt::NoButton );
+	Check( "the value under the mouse, linear", near( view.CursorValue(), 0.25 + 0.55 / 2 ) );
+	table->form->FindEdit( "type" )->Enter( "step" );
+	Check( "step", near( view.CursorValue(), 0.25 ) );
+	table->form->FindEdit( "type" )->Enter( "spline" );
+	Check( "spline", view.CursorValue() > 0.26 && view.CursorValue() < 0.8 && !near( view.CursorValue(), 0.525 ) );
+	const double onCurve = view.CursorValue();
+	add( view.FromScreen( view.ToScreen( QPointF( 0.7, 0 ) ) ).x(), onCurve + 0.004 );
+	Check( "a point close to the curve goes on it", view.Curve().points.size() == 4 && std::fabs( view.Curve().points[ 2 ].y - onCurve ) < 0.002 );
+	Check( "the points aren't in the form", !table->form->VisibleKeys().contains( "point" ) && table->form->VisibleKeys().contains( "xMin" ) );
+	Wait( 100 );
+	window.grab().save( pictures.filePath( "table_editor.png" ) );
+	PressKey( &view, Qt::Key_Delete );
+	Check( "Delete removes the selected point", view.Curve().points.size() == 3 && view.Selection().isEmpty() );
+	dragTo( QPointF( 0.2, 0.05 ), QPointF( 0.95, 0.95 ) );
+	Check( "a box selects what is in it", view.Selection().size() == 1 && pointAt( 1, 0.4, 0.25 ) );
+
+	Check( "the window's menu works on it", window.undoAction->isEnabled() && window.undoAction->text().contains( "Remove point" ) );
+	window.saveAction->trigger();
+	Check( "save", !document.IsModified() && ReadFile( file ).contains( "type\tspline" ) && ReadFile( file ).contains( "point\t0.4 0.25" ) );
+	WriteFile( file, "table effects/fade {\n\t// a comment\n\tpoint 2 1 // at the end\n\tpoint 0 3\n\tpoint broken\n}\n" );
+	window.Refresh();
+	Check( "a changed file, without a range and not sorted", view.Curve().points.size() == 2 && view.Curve().points[ 0 ].y == 3 );
+	dragTo( QPointF( 0, 3 ), QPointF( 0, 1.5 ) );
+	Check( "comments stay", document.Text().contains( "// a comment\n\tpoint 2 1 // at the end\n\tpoint 0 1.5" ) );
+
+	const asset_t *asset = FindAsset( window.assets, "table", "effects/fade" );
+	const auto oldAsk = window.decls->ask;
+	window.decls->ask = []( const QString &, QMessageBox::StandardButtons ) { return QMessageBox::Cancel; };
+	Check( "closing can be cancelled", !window.decls->CanClose() && !window.decls->Close( table ) );
+	window.decls->ask = []( const QString &, QMessageBox::StandardButtons ) { return QMessageBox::Discard; };
+	Check( "open it as a decl instead", asset && window.decls->Open( asset_t( *asset ), true ) && window.decls->NumOpen() == numDecls + 1 && window.browser->isVisible()
+			&& window.decls->Current()->form->VisibleKeys().contains( "point" ) );
+	window.decls->Close( window.decls->Current() );
+	window.decls->ask = oldAsk;
+
+	idTableEditor *sine = open( "sintable" );
+	Check( "a table of the engine", sine && sine->view->Curve().points.size() == 17 );
+	if ( sine ) {
+		window.decls->Close( sine );
+	}
+	Check( "only the browser is left", window.browser->isVisible() );
+}
+
+/*
+================
 TestConsole
 ================
 */
@@ -1083,6 +1236,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestFlags( window, pictures );
 	TestReferences( window, content, pictures );
 
+	TestTables( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

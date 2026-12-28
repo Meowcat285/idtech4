@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/math/Matrix.h"
 #include "idlib/Str.h"
 #include "idlib/Parser.h"
+#include "idlib/ReflectionMarks.h"
 
 /*
 ===============================================================================
@@ -68,6 +69,7 @@ private:
 	const idPoolStr *	value;
 };
 
+SCRIPT_TYPE
 class idDict {
 public:
 						idDict( void );
