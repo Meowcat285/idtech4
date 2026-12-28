@@ -44,7 +44,7 @@ class idPropertyLabel;
 ===============================================================================
 */
 
-class idTableEditor : public idAssetEditor {
+class idTableEditor : public idDocumentEditor {
 public:
 							idTableEditor( const asset_t &asset, idAssetPicker *picker );
 	virtual					~idTableEditor();

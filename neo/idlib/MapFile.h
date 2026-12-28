@@ -243,6 +243,9 @@ public:
 	int						GetNumVertices( void ) const { return verts.Num(); }
 							// in the space of the entity that the mesh belongs to
 	idVec3					GetVertex( int i ) const { return verts[i] * axis + origin; }
+							// relative to the mesh, like in the file
+	const idVec3 &			GetLocalVertex( int i ) const { return verts[i]; }
+	void					SetLocalVertex( int i, const idVec3 &v );
 	int						GetNumFaces( void ) const { return faces.Num(); }
 	const mapMeshFace_t &	GetFace( int i ) const { return faces[i]; }
 							// returns false if the face has no area
@@ -291,6 +294,13 @@ private:
 	idVec3					GetFaceNormal( int faceNum ) const;
 	void					CalculateNormals( void ) const;
 };
+
+ID_INLINE void idMapMesh::SetLocalVertex( int i, const idVec3 &v ) {
+	verts[i] = v;
+	// these are calculated again when they are needed
+	cornerNormals.Clear();
+	firstCorners.Clear();
+}
 
 
 class idMapEntity {

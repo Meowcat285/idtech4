@@ -4,8 +4,8 @@ The editor is a build of its own: the same engine as in the game, plus Qt and th
 either of them. Code of the engine that only the editor needs goes behind `ID_EDITOR`, but classes have to look the same in
 both builds, because they share the game library.
 
-It opens one project, shows its assets and edits its decls. Editors for maps, GUIs, materials and more will start from
-the asset browser too.
+It opens one project, shows its assets, and edits its decls and levels. Editors for GUIs, materials and more will start
+from the asset browser too.
 
 ## Build and run
 
@@ -26,8 +26,9 @@ Every decl is an asset, no matter how many are in a file. Every other file is on
 - A search looks at names and paths, in the current folder and all below it. Choosing a type does the same.
 - `Alt + Left`, `Alt + Right` and `Alt + Up` go back, forward and up. `Ctrl + F` goes to the search.
 - Images and materials have a picture. The preview shows it larger, and the text of decls, scripts, GUIs and maps.
-- Opening a decl shows it in the decl editor, or in an editor of its own for [tables](#table-editor). Other assets start the program that the system uses for the file, until the
-  editor has its own.
+- Opening a decl shows it in the decl editor, or in an editor of its own for [tables](#table-editor). Levels and prefabs open
+  in the [map editor](#map-editor), and *Open as Text* in their menu starts the program that the system uses for the
+  file. Other assets start that program too, until the editor has its own.
 - **Play** (`F5`) starts the project in the game build. The menu of a map has *Play This Map*.
 
 The menu of an asset, or *Edit*, also has:
@@ -43,7 +44,7 @@ The menu of an asset, or *Edit*, also has:
 
 Assets of the engine can't be renamed or deleted.
 
-The editor looks for changed, new and deleted files whenever its window is activated, and with `Ctrl + R`. Changed scripts
+The editor looks for changed, new and deleted files whenever one of its windows is activated, and with `Ctrl + R`. Changed scripts
 are compiled again. If they have errors, the console shows them, and the last working decl types stay.
 
 ## Console
@@ -130,13 +131,46 @@ and the curve on the right.
 The first point of a new table also sets the range to 0 to 1 in both directions, which can be changed on the left. Undo,
 saving and *Save All* work like in the decl editor. *Open in Decl Editor* in the asset's menu shows the text of a table.
 
+## Map editor
+
+Double-click a level or a prefab. It opens in a window of its own with a 3D view, and the buttons on the right add views
+from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
+saving and *Play* (`F5`) in its menus are for that level.
+
+This is the first part of the map editor. It selects and moves what is in a level. It can't add or delete anything yet, or
+change materials and the keys of entities.
+
+| Keys and mouse | What they do |
+|---|---|
+| `1` to `5`, `Space` | select corners, edges, faces, meshes or objects (entities and prefabs). `Space` goes to the next one |
+| Click, drag a rectangle | select. `Shift` adds and `Ctrl` removes |
+| `Alt` and click | select what is behind the current one |
+| `Ctrl + A`, `Escape` | select all, or nothing |
+| Double-click an edge | select the whole loop of edges |
+| Drag the selection or its arrows | move it. `Escape` cancels it while the button is down |
+| Arrow keys, `Page Up`, `Page Down` | move the selection by one step of the grid |
+| `[`, `]` | make the grid smaller or larger |
+| `F` | show the selection |
+| Right button in the 3D view | look around, and fly with `W`, `A`, `S`, `D`, `Q` and `E`. `Shift` is faster, and the wheel changes the speed |
+| Middle or right button in the other views | move the view. The wheel zooms |
+
+- In the views from the top, the front and the side, a click on a corner or an edge also takes the ones right behind it.
+- Double-click a prefab to change what is in it. The rest of the level turns gray and can't be selected. The line below the
+  toolbar shows how many copies of the prefab the level has, because a change applies to all of them. `Escape` without a
+  selection, or a click on the name of the level in that line, goes back.
+- *Snap* turns the grid off for moving. *Lighting* switches between the lights of the level and one at the camera.
+- Saving writes the level and the prefabs that were changed. Only the lines of what was moved are different then. Comments,
+  the order and the spacing of everything else stay. If something in a changed file has no id yet, it gets one.
+- If another program has changed a file, the level shows it right away, or asks when it's saved if it has unsaved changes.
+- Without Vulkan there is no 3D view, but the others work.
+
 ## Tests
 
 `editor --selftest <directory>` changes files in a copy of the Relay sample while it's open, checks the browser, the
-preview, the console, the decl editor, the table editor, renaming and deleting, saves pictures and returns 0 if everything passed. On
+preview, the console, the decl editor, the table editor, the map editor, renaming and deleting, saves pictures and returns 0 if everything passed. On
 Linux it doesn't run as root.
 
-`editor --viewport` shows the engine's rendered view in two Qt viewports, which is what the map editor will use. With
+`editor --viewport` shows the engine's rendered view in two Qt viewports. With
 `--selftest <directory>` it checks rendering, a Qt control, selecting, resizing, undocking and hiding.
 
 The look is in [tools/style](../style/README.md). *View > Style Gallery* shows every control in it.
@@ -154,6 +188,10 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `DeclEditor`, `BlockTree`, `DeclForm`, `ValueEdit` | the tabs, the tree of blocks, the form for one of them, and the control for one value |
 | `PickBox`, `ListPopup` | choose a class or a decl type from a list with a search |
 | `TableEditor`, `CurveView` | the table editor, and its graph, which other editors can use for their curves too |
+| `AssetWindow` | a window of its own for one asset, with its own menus. Larger editors get one by having a `WindowType()` |
+| `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
+| `LevelEngine`, `LevelSelect` | the engine side of it: reading and drawing a level, and selecting, moving and changing the text |
+| `RenderWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |
@@ -167,6 +205,9 @@ become exceptions that stop at the boundary.
 The form is made from what `listFields` prints: the `FIELD` tables of the C++ types and the `[field]` descriptions in
 scripts. The engine parses the text of a decl and returns where each key and block is, so the editor has no parser of its
 own.
+
+An open level is the text of its files, and every change is a change to that text. The engine reads the changed file again
+after each one and keeps the objects that are the same, so undo only has to put the old text back.
 
 ## The rendered view
 

@@ -21,6 +21,10 @@ add_library(engine_editor OBJECT
 	tools/editor/EditorEngine.h
 	tools/editor/EditorEngine.cpp
 	tools/editor/EngineSystems.h
+	tools/editor/LevelEngine.cpp
+	tools/editor/LevelEngine.h
+	tools/editor/LevelEngine_local.h
+	tools/editor/LevelSelect.cpp
 	tools/editor/ViewportEngine.h
 	tools/editor/ViewportEngine.cpp
 	tools/editor/glimp_host.h
@@ -45,6 +49,8 @@ set(src_editor
 	tools/editor/AssetReferences.h
 	tools/editor/AssetPicker.cpp
 	tools/editor/AssetPicker.h
+	tools/editor/AssetWindow.cpp
+	tools/editor/AssetWindow.h
 	tools/editor/BlockTree.cpp
 	tools/editor/BlockTree.h
 	tools/editor/FlagsBox.cpp
@@ -69,6 +75,12 @@ set(src_editor
 	tools/editor/EditorTest.h
 	tools/editor/EditorWindow.cpp
 	tools/editor/EditorWindow.h
+	tools/editor/LevelEditor.cpp
+	tools/editor/LevelEditor.h
+	tools/editor/LevelView.cpp
+	tools/editor/LevelView.h
+	tools/editor/RenderWindow.cpp
+	tools/editor/RenderWindow.h
 	tools/editor/TableEditor.cpp
 	tools/editor/TableEditor.h
 	tools/editor/Thumbnails.cpp

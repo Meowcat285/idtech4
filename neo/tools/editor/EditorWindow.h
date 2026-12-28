@@ -50,8 +50,9 @@ class QTimer;
 	The main window of the editor. It shows one project, another one opens in an
 	editor of its own.
 
-	The asset browser is in the middle, with a tab for each asset that has an editor of
-	its own. Everything else is a dock around it.
+	The asset browser is in the middle, with a tab for each asset that has a small editor
+	of its own. Everything else is a dock around it, and larger editors like the one for
+	levels have their own windows, see idAssetWindow.
 	The engine has to run already.
 
 ===============================================================================
@@ -97,10 +98,12 @@ private:
 
 	void					CreateMenus( QDockWidget *previewDock, QDockWidget *consoleDock );
 	void					OpenAsset( const asset_t &asset );
+	void					OpenWithSystem( const asset_t &asset );
 	void					ShowInBrowser( const QString &assetKey );
 	void					ShowUses( const asset_t &asset );
 	void					OpenProject();
 	void					Play( const QString &map );
+	static QString			MapName( const asset_t &asset );
 	void					CheckEngine();
 	void					ShowDecls();
 	void					UpdateActions();

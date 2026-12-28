@@ -53,9 +53,11 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
+#include "tools/editor/AssetWindow.h"
 #include "tools/editor/BlockTree.h"
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/EditorEngine.h"
+#include "tools/editor/LevelEditor.h"
 #include "tools/editor/PickBox.h"
 #include "tools/editor/TableEditor.h"
 #include "tools/style/EditorStyle.h"
@@ -77,7 +79,7 @@ static const char *		DECL_FILE_EXTENSION		= ".decl";
 idDeclEditor::idDeclEditor
 ================
 */
-idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : idAssetEditor( asset ), hasForm( false ), updating( false ) {
+idDeclEditor::idDeclEditor( const asset_t &asset, idAssetPicker *picker ) : idDocumentEditor( asset ), hasForm( false ), updating( false ) {
 	const auto readOnly = []( const QString &name ) {
 		QLineEdit *field = new QLineEdit;
 		QPalette faint;
@@ -403,7 +405,7 @@ idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPick
 		Changed();
 	} );
 	connect( qApp, &QApplication::focusChanged, this, [this]( QWidget *, QWidget *now ) {
-		for ( idAssetEditor *editor : AllEditors() ) {
+		for ( idAssetEditor *editor : TabEditors() ) {
 			if ( now && editor != active && ( editor == now || editor->isAncestorOf( now ) ) ) {
 				active = editor;
 				Changed();
@@ -412,8 +414,19 @@ idDeclPanel::idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPick
 		}
 	} );
 	ask = [this]( const QString &question, QMessageBox::StandardButtons buttons ) {
-		return QMessageBox::question( this, "Decl Editor", question, buttons );
+		// above the window that it's about
+		QWidget *front = QApplication::activeWindow();
+		return QMessageBox::question( front ? front : this, "Editor", question, buttons );
 	};
+}
+
+/*
+================
+idDeclPanel::~idDeclPanel
+================
+*/
+idDeclPanel::~idDeclPanel() {
+	CloseWindows();
 }
 
 /*
@@ -436,10 +449,10 @@ void idDeclPanel::SetMainTabs( QTabWidget *widget ) {
 
 /*
 ================
-idDeclPanel::AllEditors
+idDeclPanel::TabEditors
 ================
 */
-QList<idAssetEditor *> idDeclPanel::AllEditors() const {
+QList<idAssetEditor *> idDeclPanel::TabEditors() const {
 	QList<idAssetEditor *> editors;
 
 	for ( int i = 0; i < NumOpen(); i++ ) {
@@ -453,11 +466,106 @@ QList<idAssetEditor *> idDeclPanel::AllEditors() const {
 
 /*
 ================
+idDeclPanel::AllEditors
+================
+*/
+QList<idAssetEditor *> idDeclPanel::AllEditors() const {
+	QList<idAssetEditor *> editors = TabEditors();
+
+	for ( const idAssetWindow *window : windows ) {
+		editors.append( window->Editor() );
+	}
+	return editors;
+}
+
+/*
+================
+idDeclPanel::FindWindow
+
+Returns NULL if the editor is in a tab
+================
+*/
+idAssetWindow *idDeclPanel::FindWindow( const idAssetEditor *editor ) const {
+	for ( idAssetWindow *window : windows ) {
+		if ( window->Editor() == editor ) {
+			return window;
+		}
+	}
+	return NULL;
+}
+
+/*
+================
+idDeclPanel::OpenWindow
+================
+*/
+void idDeclPanel::OpenWindow( idAssetEditor *editor ) {
+	int numOthers = 0;
+
+	for ( const idAssetWindow *other : windows ) {
+		numOthers += ( other->Editor()->WindowType() == editor->WindowType() );
+	}
+	idAssetWindow *window = new idAssetWindow( editor, QString::fromUtf8( editorEngine->GetProjectName() ), numOthers );
+	window->onSave = [this, editor]() { Save( editor ); };
+	window->onSaveAll = [this]() { SaveAll(); };
+	window->onClose = [this, editor]() { Close( editor ); };
+	window->onShowInBrowser = [this, editor]() {
+		if ( onShowInBrowser ) {
+			onShowInBrowser( editor->Asset() );
+		}
+	};
+	window->onPlay = [this, editor]() {
+		if ( onPlay ) {
+			onPlay( editor->Asset() );
+		}
+	};
+	window->onActivate = [this]() {
+		if ( onActivate ) {
+			onActivate();
+		}
+	};
+	windows.append( window );
+	window->show();
+	ShowEditor( editor );
+}
+
+/*
+================
+idDeclPanel::CloseWindow
+================
+*/
+void idDeclPanel::CloseWindow( idAssetWindow *window ) {
+	window->SaveSettings();
+	window->onActivate = NULL;
+	windows.removeOne( window );
+	window->hide();
+	// it can be the one that has asked for this
+	window->deleteLater();
+}
+
+/*
+================
+idDeclPanel::CloseWindows
+================
+*/
+void idDeclPanel::CloseWindows() {
+	while ( !windows.isEmpty() ) {
+		idAssetWindow *window = windows.takeLast();
+		window->SaveSettings();
+		window->onActivate = NULL;
+		window->Editor()->onChanged = NULL;
+		// not later, because the engine may be about to stop
+		delete window;
+	}
+}
+
+/*
+================
 idDeclPanel::Active
 ================
 */
 idAssetEditor *idDeclPanel::Active() const {
-	if ( AllEditors().contains( active.data() ) ) {
+	if ( TabEditors().contains( active.data() ) ) {
 		return active.data();
 	}
 	return mainTabs && mainTabs->currentIndex() > 0 ? static_cast<idAssetEditor *>( mainTabs->currentWidget() ) : Current();
@@ -469,6 +577,14 @@ idDeclPanel::ShowEditor
 ================
 */
 void idDeclPanel::ShowEditor( idAssetEditor *editor ) {
+	if ( idAssetWindow *window = FindWindow( editor ) ) {
+		if ( window->isMinimized() ) {
+			window->showNormal();
+		}
+		window->raise();
+		window->activateWindow();
+		return;
+	}
 	( tabs->indexOf( editor ) >= 0 ? tabs : mainTabs )->setCurrentWidget( editor );
 	active = editor;
 	Changed();
@@ -691,7 +807,7 @@ idDeclPanel::Open
 */
 bool idDeclPanel::Open( const asset_t &asset, bool asDecl ) {
 	for ( idAssetEditor *open : AllEditors() ) {
-		if ( open->document.Asset().type != asset.type || open->document.Asset().name != asset.name ) {
+		if ( open->Asset().kind != asset.kind || open->Asset().type != asset.type || open->Asset().name != asset.name ) {
 			continue;
 		}
 		if ( asDecl && tabs->indexOf( open ) < 0 ) {
@@ -724,6 +840,21 @@ bool idDeclPanel::Open( const asset_t &asset, bool asDecl ) {
 		}
 		delete table;
 	}
+	if ( idLevelEditor::CanOpen( asset ) ) {
+		idLevelEditor *levelEditor = new idLevelEditor( asset, projectContent );
+		if ( !levelEditor->Load() ) {
+			delete levelEditor;
+			ask( QString( "%1 can't be opened.\n\n%2" ).arg( asset.file, QString::fromUtf8( levelEngine->GetError() ) ), QMessageBox::Ok );
+			return false;
+		}
+		levelEditor->onChanged = [this, levelEditor]() { UpdateTab( levelEditor ); };
+		levelEditor->onSave = [this, levelEditor]() { Save( levelEditor ); };
+		OpenWindow( levelEditor );
+		return true;
+	}
+	if ( asset.kind != ASSET_DECL ) {
+		return false;
+	}
 	idDeclEditor *editor = new idDeclEditor( asset, picker );
 	if ( !editor->Load() ) {
 		delete editor;
@@ -742,7 +873,7 @@ bool idDeclPanel::Open( const asset_t &asset, bool asDecl ) {
 		}
 	};
 	tabs->addTab( editor, QString() );
-	AddRecent( editor->document.Asset() );
+	AddRecent( editor->Asset() );
 	pages->setCurrentIndex( 1 );
 	UpdateTab( editor );
 	ShowEditor( editor );
@@ -755,14 +886,19 @@ idDeclPanel::UpdateTab
 ================
 */
 void idDeclPanel::UpdateTab( idAssetEditor *editor ) {
+	if ( idAssetWindow *window = FindWindow( editor ) ) {
+		window->UpdateActions();
+		Changed();
+		return;
+	}
 	QTabWidget *	bar = tabs->indexOf( editor ) >= 0 ? tabs : mainTabs;
 	const int		index = bar ? bar->indexOf( editor ) : -1;
-	const asset_t &	asset = editor->document.Asset();
+	const asset_t &	asset = editor->Asset();
 
 	if ( index < 0 ) {
 		return;
 	}
-	QString label = editor->Title() + ( editor->document.IsModified() ? "*" : "" );
+	QString label = editor->Title() + ( editor->IsModified() ? "*" : "" );
 	bar->setTabText( index, label.replace( '&', "&&" ) );
 	bar->setTabToolTip( index, asset.type + ' ' + asset.name );
 	Changed();
@@ -777,14 +913,14 @@ bool idDeclPanel::Save( idAssetEditor *editor ) {
 	QString error;
 
 	editor->FinishTyping();
-	const QString name = editor->document.Asset().name;
-	saveResult_t result = editor->document.Save( projectContent, false, error );
+	const QString name = editor->Asset().name;
+	saveResult_t result = editor->Save( projectContent, false, error );
 	if ( result == SAVE_CONFLICT ) {
 		if ( ask( QString( "%1 was changed or removed by another program since it was opened here. Do you want to save your version anyway?" ).arg( name ),
 					QMessageBox::Save | QMessageBox::Cancel ) != QMessageBox::Save ) {
 			return false;
 		}
-		result = editor->document.Save( projectContent, true, error );
+		result = editor->Save( projectContent, true, error );
 	}
 	if ( result != SAVE_OK ) {
 		ShowEditor( editor );
@@ -806,7 +942,7 @@ idDeclPanel::SaveAll
 bool idDeclPanel::SaveAll() {
 	for ( idAssetEditor *editor : AllEditors() ) {
 		editor->FinishTyping();
-		if ( editor->document.IsModified() && !Save( editor ) ) {
+		if ( editor->IsModified() && !Save( editor ) ) {
 			return false;
 		}
 	}
@@ -822,7 +958,7 @@ bool idDeclPanel::SaveBeforeChanges() {
 	for ( idAssetEditor *editor : AllEditors() ) {
 		editor->FinishTyping();
 	}
-	return !IsModified() || ( ask( "Some open decls have to be saved first. Do you want to save them?", QMessageBox::Save | QMessageBox::Cancel ) == QMessageBox::Save && SaveAll() );
+	return !IsModified() || ( ask( "Some open assets have to be saved first. Do you want to save them?", QMessageBox::Save | QMessageBox::Cancel ) == QMessageBox::Save && SaveAll() );
 }
 
 /*
@@ -832,8 +968,8 @@ idDeclPanel::Forget
 */
 void idDeclPanel::Forget( const asset_t &asset ) {
 	for ( idAssetEditor *editor : AllEditors() ) {
-		const asset_t open = editor->document.Asset();
-		if ( open.type == asset.type && open.name == asset.name ) {
+		const asset_t open = editor->Asset();
+		if ( open.kind == asset.kind && open.type == asset.type && open.name == asset.name ) {
 			Close( editor );
 		}
 	}
@@ -846,14 +982,19 @@ idDeclPanel::Close
 */
 bool idDeclPanel::Close( idAssetEditor *editor ) {
 	editor->FinishTyping();
-	if ( editor->document.IsModified() ) {
-		const QMessageBox::StandardButton answer = ask( QString( "Do you want to save the changes to %1?" ).arg( editor->document.Asset().name ),
+	if ( editor->IsModified() ) {
+		const QMessageBox::StandardButton answer = ask( QString( "Do you want to save the changes to %1?" ).arg( editor->Asset().name ),
 														QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel );
 		if ( ( answer != QMessageBox::Save && answer != QMessageBox::Discard ) || ( answer == QMessageBox::Save && !Save( editor ) ) ) {
 			return false;
 		}
 	}
 	editor->onChanged = NULL;
+	if ( idAssetWindow *window = FindWindow( editor ) ) {
+		CloseWindow( window );
+		Changed();
+		return true;
+	}
 	QTabWidget *bar = tabs->indexOf( editor ) >= 0 ? tabs : mainTabs;
 	bar->removeTab( bar->indexOf( editor ) );
 	editor->deleteLater();
@@ -868,8 +1009,8 @@ idDeclPanel::IsModified
 ================
 */
 bool idDeclPanel::IsModified() const {
-	for ( const idAssetEditor *editor : AllEditors() ) {
-		if ( editor->document.IsModified() ) {
+	for ( idAssetEditor *editor : AllEditors() ) {
+		if ( editor->IsModified() ) {
 			return true;
 		}
 	}
@@ -886,14 +1027,14 @@ bool idDeclPanel::CanClose() {
 
 	for ( idAssetEditor *editor : AllEditors() ) {
 		editor->FinishTyping();
-		if ( editor->document.IsModified() ) {
-			names.append( editor->document.Asset().name );
+		if ( editor->IsModified() ) {
+			names.append( editor->Asset().name );
 		}
 	}
 	if ( names.isEmpty() ) {
 		return true;
 	}
-	const QMessageBox::StandardButton answer = ask( QString( "These decls aren't saved. Do you want to save them?\n\n%1" ).arg( names.join( '\n' ) ),
+	const QMessageBox::StandardButton answer = ask( QString( "These assets aren't saved. Do you want to save them?\n\n%1" ).arg( names.join( '\n' ) ),
 													QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel );
 	return answer == QMessageBox::Discard || ( answer == QMessageBox::Save && SaveAll() );
 }
@@ -905,10 +1046,10 @@ idDeclPanel::Refresh
 */
 void idDeclPanel::Refresh() {
 	for ( idAssetEditor *editor : AllEditors() ) {
-		const asset_t	open = editor->document.Asset();
+		const asset_t	open = editor->Asset();
 		const asset_t *	now = NULL;
 		for ( int j = 0; j < assets.Num() && !now; j++ ) {
-			if ( assets[ j ].kind == ASSET_DECL && assets[ j ].type == open.type && assets[ j ].name == open.name ) {
+			if ( assets[ j ].kind == open.kind && assets[ j ].type == open.type && assets[ j ].name == open.name ) {
 				now = &assets[ j ];
 			}
 		}

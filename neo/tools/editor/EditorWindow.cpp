@@ -47,8 +47,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QToolBar>
 
+#include "tools/editor/AssetWindow.h"
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorWindow.h"
+#include "tools/editor/LevelEditor.h"
 #include "tools/style/EditorStyle.h"
 #include "tools/style/StyleGallery.h"
 
@@ -119,10 +121,12 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	browser->onOpen = [this]( const asset_t &asset ) { OpenAsset( asset ); };
 	browser->onMenu = [this]( const asset_t &asset, QMenu &menu ) {
 		if ( asset.kind == ASSET_MAP ) {
-			// the engine wants the name without the folder and the extension
-			const QString map = asset.file.section( '/', 1 ).section( '.', 0, -2 );
-			menu.addAction( idEditorStyle::Icon( ICON_PLAY ), "Play This Map", this, [this, map]() { Play( map ); } )->setEnabled( playAction->isEnabled() );
-		} else if ( asset.kind == ASSET_DECL ) {
+			menu.addAction( idEditorStyle::Icon( ICON_PLAY ), "Play This Map", this, [this, asset]() { Play( MapName( asset ) ); } )->setEnabled( playAction->isEnabled() );
+		}
+		if ( idLevelEditor::CanOpen( asset ) ) {
+			menu.addAction( "Open as Text", this, [this, asset]() { OpenWithSystem( asset ); } );
+		}
+		if ( asset.kind == ASSET_DECL ) {
 			if ( idDeclPanel::HasOwnEditor( asset ) ) {
 				menu.addAction( "Open in Decl Editor", this, [this, asset]() {
 					decls->Open( asset, true );
@@ -149,6 +153,18 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 	runPicker = []( idAssetPickDialog &dialog ) { return dialog.exec(); };
 	decls->onChanged = [this]() { UpdateActions(); };
 	decls->onSaved = [this]() { Refresh(); };
+	decls->onActivate = [this]() { refreshTimer->start(); };
+	decls->onShowInBrowser = [this]( const asset_t &asset ) {
+		ShowInBrowser( asset.Key() );
+		raise();
+		activateWindow();
+	};
+	decls->onPlay = [this]( const asset_t &asset ) {
+		// a prefab can't be played alone, so that's the map that the project starts with
+		if ( playAction->isEnabled() ) {
+			Play( asset.kind == ASSET_MAP ? MapName( asset ) : QString() );
+		}
+	};
 	UpdateActions();
 	runner.onFinished = [this]( const QString &, const QString &error ) {
 		playAction->setEnabled( true );
@@ -193,7 +209,7 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 	} );
 	file->addAction( "&Refresh Assets", QKeySequence( Qt::CTRL | Qt::Key_R ), this, [this]() { Refresh(); } );
 	file->addSeparator();
-	saveAction = file->addAction( idEditorStyle::Icon( ICON_SAVE ), "&Save Decl", QKeySequence::Save, this, [this]() {
+	saveAction = file->addAction( idEditorStyle::Icon( ICON_SAVE ), "&Save", QKeySequence::Save, this, [this]() {
 		if ( decls->Active() ) {
 			decls->Save( decls->Active() );
 		}
@@ -205,12 +221,12 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 	QMenu *edit = menuBar()->addMenu( "&Edit" );
 	undoAction = edit->addAction( idEditorStyle::Icon( ICON_UNDO ), "&Undo", QKeySequence::Undo, this, [this]() {
 		if ( decls->Active() ) {
-			decls->Active()->document.undo.undo();
+			decls->Active()->Undo().undo();
 		}
 	} );
 	redoAction = edit->addAction( idEditorStyle::Icon( ICON_REDO ), "&Redo", QKeySequence::Redo, this, [this]() {
 		if ( decls->Active() ) {
-			decls->Active()->document.undo.redo();
+			decls->Active()->Undo().redo();
 		}
 	} );
 
@@ -260,6 +276,17 @@ void idEditorWindow::CreateMenus( QDockWidget *previewDock, QDockWidget *console
 
 /*
 ================
+idEditorWindow::MapName
+
+The engine wants it without the folder and the extension
+================
+*/
+QString idEditorWindow::MapName( const asset_t &asset ) {
+	return asset.file.section( '/', 1 ).section( '.', 0, -2 );
+}
+
+/*
+================
 idEditorWindow::Refresh
 ================
 */
@@ -285,6 +312,9 @@ void idEditorWindow::CheckEngine() {
 		failed = true;
 		centralWidget()->setEnabled( false );
 		decls->setEnabled( false );
+		for ( idAssetWindow *window : decls->Windows() ) {
+			window->setEnabled( false );
+		}
 		console->DisableCommands();
 		QMessageBox::critical( this, "Editor", QString( "The engine stopped with an error. Please restart the editor.\n\n%1" )
 										.arg( QString::fromUtf8( editorEngine->GetError() ) ) );
@@ -299,10 +329,21 @@ Types without an editor of their own open in the program that the system uses fo
 ================
 */
 void idEditorWindow::OpenAsset( const asset_t &asset ) {
-	if ( asset.kind == ASSET_DECL && decls->Open( asset ) ) {
-		ShowDecls();
+	if ( asset.kind == ASSET_DECL || idLevelEditor::CanOpen( asset ) ) {
+		if ( decls->Open( asset ) ) {
+			ShowDecls();
+		}
 		return;
 	}
+	OpenWithSystem( asset );
+}
+
+/*
+================
+idEditorWindow::OpenWithSystem
+================
+*/
+void idEditorWindow::OpenWithSystem( const asset_t &asset ) {
 	if ( !QDesktopServices::openUrl( QUrl::fromLocalFile( asset.path ) ) ) {
 		statusBar()->showMessage( QString( "This computer has no program for .%1 files" ).arg( QFileInfo( asset.path ).suffix() ), 8000 );
 	}
@@ -428,6 +469,7 @@ void idEditorWindow::closeEvent( QCloseEvent *event ) {
 	settings.setValue( "window/state", saveState() );
 	settings.setValue( "declEditor/locked", decls->IsLocked() );
 	browser->SaveSettings();
+	decls->CloseWindows();
 	QMainWindow::closeEvent( event );
 }
 
@@ -450,7 +492,7 @@ idEditorWindow::ShowDecls
 ================
 */
 void idEditorWindow::ShowDecls() {
-	// tables are in the middle
+	// tables are in the middle, and levels in their own window
 	if ( decls->Current() && decls->Active() == decls->Current() ) {
 		declDock->show();
 		declDock->raise();
@@ -463,13 +505,13 @@ idEditorWindow::UpdateActions
 ================
 */
 void idEditorWindow::UpdateActions() {
-	const idAssetEditor *current = decls->Active();
+	idAssetEditor *current = decls->Active();
 
 	saveAction->setEnabled( current != NULL );
-	undoAction->setEnabled( current && current->document.undo.canUndo() );
-	redoAction->setEnabled( current && current->document.undo.canRedo() );
-	undoAction->setText( undoAction->isEnabled() ? "&Undo " + current->document.undo.undoText() : QString( "&Undo" ) );
-	redoAction->setText( redoAction->isEnabled() ? "&Redo " + current->document.undo.redoText() : QString( "&Redo" ) );
+	undoAction->setEnabled( current && current->Undo().canUndo() );
+	redoAction->setEnabled( current && current->Undo().canRedo() );
+	undoAction->setText( undoAction->isEnabled() ? "&Undo " + current->Undo().undoText() : QString( "&Undo" ) );
+	redoAction->setText( redoAction->isEnabled() ? "&Redo " + current->Undo().redoText() : QString( "&Redo" ) );
 }
 
 /*

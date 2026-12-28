@@ -46,32 +46,50 @@ class QStackedWidget;
 class idBlockTree;
 class QTabWidget;
 class QToolButton;
+class idAssetWindow;
 
 /*
 ===============================================================================
 
-	Edits one decl. Each kind of editor shows its document in another way, and
-	idDeclPanel opens, saves and closes all of them.
+	Edits one asset. Each type can have an editor of its own, and idDeclPanel opens,
+	saves and closes all of them.
 
 ===============================================================================
 */
 
 class idAssetEditor : public QWidget {
 public:
-	explicit				idAssetEditor( const asset_t &asset ) : document( asset ) {}
-
-							// returns false if the decl can't be read
+							// returns false if the asset can't be read
 	virtual bool			Load() = 0;
-							// call this when files or decl types have changed. The asset is NULL if the decl is gone
+							// call this when files or decl types have changed. The asset is NULL if it's gone
 	virtual void			Refresh( const asset_t *asset ) = 0;
 							// the name of its tab
 	virtual QString			Title() const = 0;
+							// Larger editors have a window of their own. This is a name for what they edit, for the settings of the
+							// window. The others are in tabs
+	virtual QString			WindowType() const { return QString(); }
+	virtual const asset_t &	Asset() const = 0;
+	virtual QUndoStack &	Undo() = 0;
+	bool					IsModified() { return !Undo().isClean(); }
+							// writes it into the project, see idDeclDocument::Save
+	virtual saveResult_t	Save( const QString &projectContent, bool force, QString &error ) = 0;
 							// takes over what is still being typed in a field
 	void					FinishTyping();
 
-	idDeclDocument			document;
-							// the text, or whether it is saved, has changed
+							// what is edited, or whether it is saved, has changed
 	std::function<void()>	onChanged;
+};
+
+// one that edits a decl
+class idDocumentEditor : public idAssetEditor {
+public:
+	explicit				idDocumentEditor( const asset_t &asset ) : document( asset ) {}
+
+	virtual const asset_t &	Asset() const override { return document.Asset(); }
+	virtual QUndoStack &	Undo() override { return document.undo; }
+	virtual saveResult_t	Save( const QString &projectContent, bool force, QString &error ) override { return document.Save( projectContent, force, error ); }
+
+	idDeclDocument			document;
 };
 
 /*
@@ -83,7 +101,7 @@ public:
 ===============================================================================
 */
 
-class idDeclEditor : public idAssetEditor {
+class idDeclEditor : public idDocumentEditor {
 public:
 							idDeclEditor( const asset_t &asset, idAssetPicker *picker );
 	virtual					~idDeclEditor();
@@ -129,7 +147,7 @@ private:
 	the one in front.
 
 	Types with an editor of their own, like tables, have their tabs beside the asset
-	browser instead, where there is more space.
+	browser instead, where there is more space. Levels have a window of their own.
 
 ===============================================================================
 */
@@ -137,21 +155,26 @@ private:
 class idDeclPanel : public QWidget {
 public:
 							idDeclPanel( const idAssetList &assetList, idAssetPicker *assetPicker );
+	virtual					~idDeclPanel();
 
 							// where the editors of their own go. The first tab has something else and stays
 	void					SetMainTabs( QTabWidget *widget );
 	void					SetProjectContent( const QString &content ) { projectContent = content; }
 
-							// goes to its tab if it is open already. With asDecl it's the form and the text, also if
-							// the type has an editor of its own
+							// Goes to its tab if it is open already. With asDecl it's the form and the text, also if
+							// the type has an editor of its own. Returns false if the asset can't be opened
 	bool					Open( const asset_t &asset, bool asDecl = false );
 	static bool				HasOwnEditor( const asset_t &asset );
-							// the one that the user works with, which is what the menus are for
+							// the one that the user works with, which is what the menus of the main window are for. Windows have
+							// their own
 	idAssetEditor *			Active() const;
 							// these are only for the tabs in this panel
 	idDeclEditor *			Current() const;
 	int						NumOpen() const;
 	idDeclEditor *			Editor( int index ) const;
+	const QList<idAssetWindow *> &	Windows() const { return windows; }
+							// without asking
+	void					CloseWindows();
 
 	void					SetLocked( bool lock );
 	bool					IsLocked() const { return locked; }
@@ -186,6 +209,11 @@ public:
 	std::function<void()>	onChanged;
 							// files were written
 	std::function<void()>	onSaved;
+							// for the menus of the windows
+	std::function<void( const asset_t &asset )>	onShowInBrowser;
+	std::function<void( const asset_t &asset )>	onPlay;
+							// one of the windows is in front now
+	std::function<void()>	onActivate;
 							// shows a question. The self test has its own answers
 	std::function<QMessageBox::StandardButton( const QString &question, QMessageBox::StandardButtons buttons )>	ask;
 
@@ -200,6 +228,7 @@ private:
 	QTabWidget *			tabs;
 	QTabWidget *			mainTabs;
 	QPointer<idAssetEditor>	active;
+	QList<idAssetWindow *>	windows;
 	bool					locked;
 	QToolButton *			openButton;
 	QToolButton *			saveButton;
@@ -209,7 +238,11 @@ private:
 	QToolButton *			redoButton;
 	QToolButton *			lockButton;
 
+	QList<idAssetEditor *>	TabEditors() const;
 	QList<idAssetEditor *>	AllEditors() const;
+	idAssetWindow *			FindWindow( const idAssetEditor *editor ) const;
+	void					OpenWindow( idAssetEditor *editor );
+	void					CloseWindow( idAssetWindow *window );
 	void					ShowEditor( idAssetEditor *editor );
 	QWidget *				CreateToolBar();
 	void					UpdateToolBar();

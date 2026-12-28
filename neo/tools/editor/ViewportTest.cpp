@@ -39,11 +39,9 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QFileInfo>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
-#include <QtGui/QExposeEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QScreen>
 #include <QtGui/QWheelEvent>
-#include <QtGui/QWindow>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QColorDialog>
@@ -63,18 +61,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <functional>
 
 #include "tools/editor/EditorTest.h"
+#include "tools/editor/RenderWindow.h"
 #include "tools/editor/ViewportEngine.h"
 #include "tools/style/EditorStyle.h"
 #include "tools/style/StyleGallery.h"
-
-#if !defined( Q_OS_WIN ) && !defined( Q_OS_MACOS )
-#define VIEWPORT_QT_VULKAN
-#include <QtGui/QVulkanInstance>
-#endif
-
-#ifdef Q_OS_MACOS
-void *		Sys_GetMetalLayer( void *view );		// in renderer/NVRHI/MetalLayer.mm
-#endif
 
 /*
 ===============================================================================
@@ -84,19 +74,16 @@ void *		Sys_GetMetalLayer( void *view );		// in renderer/NVRHI/MetalLayer.mm
 ===============================================================================
 */
 
-class idViewportWindow : public QWindow {
+class idViewportWindow : public idRenderWindow {
 public:
 							idViewportWindow( const viewportCamera_t &startCamera );
-	virtual					~idViewportWindow() override { RemoveWindow(); }
 
 	bool					Render( int time );
-	QSize					PixelSize() const { return size() * devicePixelRatio(); }
 
 	std::function<void( const char * )>	onSelect;
 
 protected:
-	virtual bool			event( QEvent *event ) override;
-	virtual void			exposeEvent( QExposeEvent *event ) override;
+	virtual void			Draw( int window ) override;
 	virtual void			mousePressEvent( QMouseEvent *event ) override;
 	virtual void			mouseMoveEvent( QMouseEvent *event ) override;
 	virtual void			mouseReleaseEvent( QMouseEvent *event ) override;
@@ -107,13 +94,6 @@ private:
 	QPointF					lastMouse;
 	bool					dragged;
 	int						lastTime;
-	int						number;				// for the engine, or -1
-
-	bool					AddWindow();
-	void					RemoveWindow();
-#ifdef VIEWPORT_QT_VULKAN
-	static unsigned long long	CreateVulkanSurface( void *vulkanInstance, void *owner );
-#endif
 };
 
 /*
@@ -121,82 +101,7 @@ private:
 idViewportWindow::idViewportWindow
 ================
 */
-idViewportWindow::idViewportWindow( const viewportCamera_t &startCamera ) : camera( startCamera ), dragged( false ), lastTime( 1 ), number( -1 ) {
-#if defined( Q_OS_WIN )
-	setSurfaceType( QSurface::Direct3DSurface );
-#elif defined( Q_OS_MACOS )
-	setSurfaceType( QSurface::MetalSurface );
-#else
-	setSurfaceType( QSurface::VulkanSurface );
-#endif
-}
-
-#ifdef VIEWPORT_QT_VULKAN
-/*
-================
-idViewportWindow::CreateVulkanSurface
-================
-*/
-unsigned long long idViewportWindow::CreateVulkanSurface( void *vulkanInstance, void *owner ) {
-	// Qt needs an object for the engine's instance. It outlives the windows, which use it until they are deleted
-	static QVulkanInstance	instance;
-	idViewportWindow *		window = static_cast<idViewportWindow *>( owner );
-
-	if ( !instance.isValid() ) {
-		instance.setVkInstance( (VkInstance)vulkanInstance );
-		if ( !instance.create() ) {
-			return 0;
-		}
-	}
-	window->setVulkanInstance( &instance );
-	return (unsigned long long)QVulkanInstance::surfaceForWindow( window );
-}
-#endif
-
-/*
-================
-idViewportWindow::AddWindow
-================
-*/
-bool idViewportWindow::AddWindow() {
-	viewportWindow_t window = {};
-
-#if defined( Q_OS_WIN )
-	window.handle = (void *)winId();
-#elif defined( Q_OS_MACOS )
-	window.handle = Sys_GetMetalLayer( (void *)winId() );
-#else
-	window.createVulkanSurface = CreateVulkanSurface;
-	window.owner = this;
-#endif
-	number = viewportEngine->AddWindow( window );
-	return number >= 0;
-}
-
-/*
-================
-idViewportWindow::RemoveWindow
-================
-*/
-void idViewportWindow::RemoveWindow() {
-	if ( number >= 0 ) {
-		viewportEngine->RemoveWindow( number );
-		number = -1;
-	}
-}
-
-/*
-================
-idViewportWindow::event
-================
-*/
-bool idViewportWindow::event( QEvent *event ) {
-	// docking and undocking can replace the window of the system
-	if ( event->type() == QEvent::PlatformSurface
-			&& static_cast<QPlatformSurfaceEvent *>( event )->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed ) {
-		RemoveWindow();
-	}
-	return QWindow::event( event );
+idViewportWindow::idViewportWindow( const viewportCamera_t &startCamera ) : camera( startCamera ), dragged( false ), lastTime( 1 ) {
 }
 
 /*
@@ -205,31 +110,19 @@ idViewportWindow::Render
 ================
 */
 bool idViewportWindow::Render( int time ) {
-	// a hidden window has nothing to draw to
-	const QSize pixels = PixelSize();
-	if ( !isExposed() || pixels.isEmpty() || *viewportEngine->GetError() != '\0' ) {
-		return false;
-	}
-	if ( number < 0 && !AddWindow() ) {
-		return false;
-	}
 	lastTime = time;
-	viewportEngine->RenderView( number, camera, pixels.width(), pixels.height(), time );
-	return true;
+	return DrawNow();
 }
 
 /*
 ================
-idViewportWindow::exposeEvent
+idViewportWindow::Draw
 ================
 */
-void idViewportWindow::exposeEvent( QExposeEvent *event ) {
-#ifndef Q_OS_MACOS
-	// Draw right away, so that resizing doesn't show old or empty contents until the next frame.
-	// On macOS this happens in the middle of a Core Animation transaction, where a driver that waits
-	// for an image would stop the whole program. There the timer draws the next frame
-	Render( lastTime );
-#endif
+void idViewportWindow::Draw( int window ) {
+	const QSize pixels = PixelSize();
+
+	viewportEngine->RenderView( window, camera, pixels.width(), pixels.height(), lastTime );
 }
 
 /*
@@ -716,10 +609,7 @@ ViewportTest
 ================
 */
 int ViewportTest( int argc, char **argv ) {
-#ifdef Q_OS_MACOS
-	// Qt can hold back images until its own drawing is done, which a Vulkan driver doesn't know about
-	qputenv( "QT_MTL_NO_TRANSACTION", "1" );
-#endif
+	idRenderWindow::PrepareApplication();
 	QApplication app( argc, argv );
 	app.setApplicationName( "idtech4-viewport" );
 	idEditorStyle::Apply( app );
@@ -736,21 +626,7 @@ int ViewportTest( int argc, char **argv ) {
 	parser.addOption( QCommandLineOption( "viewport", "Show this test instead of the editor." ) );
 	parser.process( app );
 
-	viewportGraphics_t	graphics = {};
-	graphics.validation = parser.isSet( validationOption );
-#if defined( Q_OS_MACOS )
-	// macOS has no Vulkan driver, so the app has one
-	const QString		contents = QDir::cleanPath( QCoreApplication::applicationDirPath() + "/.." );
-	const QByteArray	library = ( contents + "/Frameworks/libvulkan.1.dylib" ).toUtf8();
-	const QByteArray	driver = ( contents + "/Resources/vulkan/icd.d/libkosmickrisp_icd.json" ).toUtf8();
-	if ( QFileInfo::exists( library ) && QFileInfo::exists( driver ) ) {
-		graphics.vulkanLibrary = library;
-		qputenv( "VK_DRIVER_FILES", driver );
-	}
-#elif !defined( Q_OS_WIN )
-	graphics.vulkanExtension = QGuiApplication::platformName() == "wayland" ? "VK_KHR_wayland_surface" : "VK_KHR_xcb_surface";
-#endif
-
+	const viewportGraphics_t graphics = idRenderWindow::Graphics( parser.isSet( validationOption ) );
 	const QString savePath = QStandardPaths::writableLocation( QStandardPaths::AppDataLocation );
 	QString error;
 	if ( FindBasePath().isEmpty() ) {

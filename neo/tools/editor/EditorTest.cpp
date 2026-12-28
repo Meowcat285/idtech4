@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QDropEvent>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QScreen>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialogButtonBox>
@@ -56,6 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <type_traits>
 
 #include "tools/editor/AssetDialogs.h"
+#include "tools/editor/AssetWindow.h"
 #include "tools/editor/BlockTree.h"
 #include "tools/editor/PickBox.h"
 #include "tools/editor/CommandSearch.h"
@@ -63,6 +65,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/FlagsBox.h"
+#include "tools/editor/LevelEditor.h"
+#include "tools/editor/ViewportEngine.h"
 #include "tools/editor/TableEditor.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/style/EditorStyle.h"
@@ -566,7 +570,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 		}
 		error.clear();
 		const bool created = window.decls->Create( type, "test/new_" + type, file, QByteArray(), error );
-		Check( qPrintable( QString( "a new %1 in %2 %3" ).arg( type, file, error ) ), created && ( type == "table" ? !window.decls->Active()->document.IsModified() : window.decls->Current()->HasForm() == ( type != "material" ) ) );
+		Check( qPrintable( QString( "a new %1 in %2 %3" ).arg( type, file, error ) ), created && ( type == "table" ? !window.decls->Active()->IsModified() : window.decls->Current()->HasForm() == ( type != "material" ) ) );
 	}
 	window.decls->SaveAll();
 	while ( window.decls->Active() && window.decls->Close( window.decls->Active() ) ) {
@@ -1217,6 +1221,353 @@ static void TestConsole( idEditorWindow &window, const QDir &pictures ) {
 
 /*
 ================
+IsLit
+
+True if this part of the picture isn't dark
+================
+*/
+static bool IsLit( const QImage &image, double part ) {
+	int lit = 0, total = 0;
+
+	for ( int y = 0; y < image.height(); y += 4 ) {
+		for ( int x = 0; x < image.width(); x += 4 ) {
+			lit += ( image.pixelColor( x, y ).value() > 50 );
+			total++;
+		}
+	}
+	return total > 0 && lit > total * part;
+}
+
+/*
+================
+TestLevelBox
+
+A box as a mesh, with its lowest corner at the origin
+================
+*/
+static QByteArray TestLevelBox( const QByteArray &head, int x, int y, int z ) {
+	// each axis has the size where the bit isn't set
+	static const char *	faces[6] = {
+		"1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3",
+		"2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5",
+		"3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1",
+		"4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7",
+		"5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7",
+		"6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4"
+	};
+	QByteArray			text = "\tmesh {\n" + head;
+
+	for ( int i = 0; i < 8; i++ ) {
+		text += QString( "\t\tvertex\t%1 %2 %3 %4\n" ).arg( i + 1 ).arg( i & 4 ? 0 : x ).arg( i & 2 ? 0 : y ).arg( i & 1 ? 0 : z ).toUtf8();
+	}
+	for ( const char *face : faces ) {
+		text += QByteArray( "\t\tface\t" ) + face + '\n';
+	}
+	return text + "\t}\n";
+}
+
+/*
+================
+TestLevels
+================
+*/
+static void TestLevels( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editortest.level";
+	const QString		crateFile = content + "/prefabs/editorcrate.prefab";
+	const QByteArray	levelText = "level {\n\tversion\t1\n\tsettings {\n\t\tenvironment\trelay\n\t}\n\t// the ground\n"
+			+ TestLevelBox( "\t\torigin -256   -256 -16 // low\n\t\tmaterial\t1 textures/relay/floor\n", 512, 512, 16 )
+			+ "\tprefab crate_1 {\n\t\tid\ta000000000000001\n\t\torigin\t128 0 0 // left\n\t\tsource\tprefabs/editorcrate\n\t}\n"
+			"\tprefab crate_2 { source prefabs/editorcrate\n\t\torigin\t-128 0 0\n\t\tangle\t90 }\n"
+			"\tentity lamp {\n\t\tid\ta000000000000003\n\t\tclassname\tlight\n\t\torigin\t0 160 160\n\t\tlight_radius\t600 600 600\n\t}\n"
+			"\tentity zone {\n\t\tid\ta000000000000004\n\t\tclassname\ttrigger_multiple\n\t\tvolume {\n\t\t\tid\ta000000000000005\n\t\t\tmaterial\ttextures/common/trigger\n"
+			"\t\t\tside\t1 0 0 -32\n\t\t\tside\t-1 0 0 -32\n\t\t\tside\t0 1 0 180\n\t\t\tside\t0 -1 0 -244\n\t\t\tside\t0 0 1 -64\n\t\t\tside\t0 0 -1 0\n\t\t}\n\t}\n}\n";
+	const QByteArray	crateText = "prefab editorcrate {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta000000000000006\n\t\torigin\t-32 -32 0\n\t\tmaterial\t1 textures/relay/metal\n", 64, 64, 64 ) + "}\n";
+	const auto			oldAsk = window.decls->ask;
+	int					questions = 0;
+
+	WriteFile( levelFile, levelText );
+	WriteFile( crateFile, crateText );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editortest.level" );
+	if ( asset ) {
+		window.browser->onOpen( asset_t( *asset ) );
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().isEmpty() ? NULL : window.decls->Windows().last();
+	idLevelEditor *editor = levelWindow ? dynamic_cast<idLevelEditor *>( levelWindow->Editor() ) : NULL;
+	Check( "open a level", editor && editor->level && editor->level->NumFiles() == 2 && editor->isVisible() );
+	if ( !editor ) {
+		return;
+	}
+	Check( "it has a window of its own", window.browser->isVisible() && levelWindow->isVisible() && !levelWindow->isWindowModified() && window.decls->Active() != editor );
+	Check( "opening it again shows the same window", asset && window.decls->Open( asset_t( *asset ) ) && window.decls->Windows().size() == 1 );
+	levelWindow->resize( 1200, 760 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	Wait( 700 );
+
+	const auto text = [editor]( int file ) {
+		int length;
+		const char *start = editor->level->GetFileText( file, length );
+		return QByteArray( start, length );
+	};
+	const auto target = [editor]( int view ) { return view == LEVELVIEW_3D ? static_cast<QObject *>( editor->window ) : static_cast<QObject *>( editor->views[ view ]->Widget() ); };
+	const auto place = [editor]( int view, float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->views[ view ]->View(), position, viewX, viewY );
+		return QPointF( viewX, viewY );
+	};
+	const auto mouse = [target]( int view, QEvent::Type type, const QPointF &position, Qt::KeyboardModifiers modifiers = Qt::NoModifier, Qt::MouseButton button = Qt::LeftButton ) {
+		const bool move = ( type == QEvent::MouseMove );
+		QMouseEvent event( type, position, position, position, move ? Qt::NoButton : button, type == QEvent::MouseButtonRelease ? Qt::NoButton : button, modifiers );
+		QCoreApplication::sendEvent( target( view ), &event );
+	};
+	const auto click = [mouse]( int view, const QPointF &position, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		mouse( view, QEvent::MouseButtonPress, position, modifiers );
+		mouse( view, QEvent::MouseButtonRelease, position, modifiers );
+	};
+	const auto doubleClick = [mouse, click]( int view, const QPointF &position ) {
+		click( view, position );
+		mouse( view, QEvent::MouseButtonDblClick, position );
+		mouse( view, QEvent::MouseButtonRelease, position );
+	};
+	const auto dragTo = [mouse]( int view, const QPointF &from, const QPointF &to, bool release = true ) {
+		mouse( view, QEvent::MouseButtonPress, from );
+		mouse( view, QEvent::MouseMove, from + ( to - from ) * 0.5 );
+		mouse( view, QEvent::MouseMove, to );
+		if ( release ) {
+			mouse( view, QEvent::MouseButtonRelease, to );
+		}
+	};
+	const auto key = [target]( int view, int code, const QString &letter = QString() ) {
+		QKeyEvent event( QEvent::KeyPress, code, Qt::NoModifier, letter );
+		QCoreApplication::sendEvent( target( view ), &event );
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info;
+	};
+	// how many lines are different
+	const auto changedLines = []( const QByteArray &before, const QByteArray &after ) {
+		const QList<QByteArray> a = before.split( '\n' );
+		const QList<QByteArray> b = after.split( '\n' );
+		int num = qAbs( a.size() - b.size() );
+		for ( int i = 0; i < qMin( a.size(), b.size() ); i++ ) {
+			num += ( a[i] != b[i] );
+		}
+		return num;
+	};
+	const auto picture = [&editor, &pictures]( const char *name ) {
+		if ( !editor->window || !editor->window->DrawNow() ) {
+			return QImage();
+		}
+		const QSize size = editor->window->PixelSize();
+		QImage image( size, QImage::Format_RGBX8888 );
+		viewportEngine->ReadPicture( size.width(), size.height(), image.bits() );
+		// it starts at the bottom
+		image = image.transformed( QTransform::fromScale( 1.0, -1.0 ) ).convertToFormat( QImage::Format_RGB32 );
+		image.save( pictures.filePath( QString( name ) + ".png" ) );
+		return image;
+	};
+	const auto setView = [editor]( int view ) {
+		levelView_t &v = editor->views[ view ]->view;
+		editor->views[ view ]->View();
+		v.origin[0] = v.origin[1] = v.origin[2] = 0.0f;
+		v.scale = qMin( v.width, v.height ) / 620.0f;
+	};
+	for ( int i = LEVELVIEW_TOP; i < NUM_LEVELVIEWS; i++ ) {
+		setView( i );
+	}
+	editor->snapButton->setChecked( true );
+	editor->gridBox->setCurrentIndex( editor->gridBox->findText( "16" ) );
+	key( LEVELVIEW_TOP, Qt::Key_BracketLeft );
+	Check( "[ makes the grid smaller", editor->Grid() == 8.0f );
+	key( LEVELVIEW_TOP, Qt::Key_BracketRight );
+
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ) );
+	Check( "select a prefab in the top view", selected().num == 1 && editor->status->text().startsWith( "prefab crate_1" ) && selected().mins[0] == 96.0f && selected().maxs[2] == 64.0f );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -160, 10, 0 ), Qt::ShiftModifier );
+	Check( "Shift adds another one", selected().num == 2 );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ), Qt::ControlModifier );
+	Check( "Ctrl removes one", selected().num == 1 && editor->status->text().startsWith( "prefab crate_2" ) );
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -200, 60, 0 ), place( LEVELVIEW_TOP, 200, -60, 0 ) );
+	Check( "drag a rectangle around two", selected().num == 2 );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 80, -100, 0 ) );
+	Check( "a click on nothing clears the selection", selected().num == 0 );
+
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ), place( LEVELVIEW_TOP, 197, 13, 0 ), false );
+	Check( "nothing changes before the button is released", text( 0 ) == levelText && selected().mins[0] == 128.0f );
+	key( LEVELVIEW_TOP, Qt::Key_Escape );
+	mouse( LEVELVIEW_TOP, QEvent::MouseButtonRelease, place( LEVELVIEW_TOP, 197, 13, 0 ) );
+	Check( "Escape cancels a move", text( 0 ) == levelText && selected().mins[0] == 96.0f && !editor->IsModified() );
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ), place( LEVELVIEW_TOP, 197, 13, 0 ) );
+	Check( "drag it along the grid", text( 0 ).contains( "\t\torigin\t160 0 0 // left\n" ) && editor->IsModified() && editor->Undo().count() == 1 );
+	Check( "what has no id gets one", text( 0 ).count( "\tid\t" ) == 6 && text( 0 ).contains( "\t\torigin -256   -256 -16 // low\n" ) && text( 0 ).contains( "// the ground" ) );
+	const QByteArray moved = text( 0 );
+	levelWindow->undoAction->trigger();
+	Check( "undo brings the old text back", text( 0 ) == levelText && selected().num == 1 && selected().mins[0] == 96.0f && !editor->IsModified() );
+	levelWindow->redoAction->trigger();
+	Check( "redo", text( 0 ) == moved && selected().mins[0] == 128.0f );
+	Check( "save", window.decls->Save( editor ) && !editor->IsModified() && ReadFile( levelFile ) == moved && ReadFile( crateFile ) == crateText );
+
+	key( LEVELVIEW_FRONT, Qt::Key_Up );
+	Check( "an arrow key moves by a step", changedLines( moved, text( 0 ) ) == 1 && text( 0 ).contains( "origin\t160 0 16 // left" ) );
+	levelWindow->undoAction->trigger();
+
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 32, -230, 0 ) );
+	Check( "select an entity by its volume", editor->status->text().startsWith( "entity zone (trigger_multiple)" ) );
+	key( LEVELVIEW_TOP, Qt::Key_4, "4" );
+	Check( "the volume of the entity", selected().num == 1 && editor->modeButtons[ SELECT_MESHES ]->isChecked() );
+	key( LEVELVIEW_TOP, Qt::Key_Right );
+	Check( "moving a volume changes its sides", changedLines( moved, text( 0 ) ) == 2 && text( 0 ).contains( "side\t1 0 0 -48\n" ) && text( 0 ).contains( "side\t-1 0 0 -16\n" ) );
+	levelWindow->undoAction->trigger();
+
+	// inside of a prefab that is turned by 90 degrees
+	key( LEVELVIEW_TOP, Qt::Key_5, "5" );
+	doubleClick( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -160, 10, 0 ) );
+	Check( "a double-click goes into a prefab", editor->path.size() == 2 && editor->path.last()->text().contains( "crate_2" ) && editor->level->NumCopies() == 2 );
+	key( LEVELVIEW_TOP, Qt::Key_1, "1" );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -96, 32, 0 ) );
+	Check( "a corner in the top view is the one below it too", selected().num == 2 );
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -96, 32, 0 ), place( LEVELVIEW_TOP, -64, 32, 0 ) );
+	// x in the level is -y in the prefab
+	Check( "move corners in a turned prefab", text( 0 ) == moved && changedLines( crateText, text( 1 ) ) == 2 && text( 1 ).contains( " 64 -32 64\n" ) && text( 1 ).contains( " 64 -32 0\n" ) );
+	key( LEVELVIEW_TOP, Qt::Key_3, "3" );
+	Check( "corners become the faces between them", selected().num == 0 );
+	key( LEVELVIEW_TOP, Qt::Key_1, "1" );
+	editor->level->SelectAll();
+	key( LEVELVIEW_TOP, Qt::Key_2, "2" );
+	Check( "all corners become all edges", selected().num == 12 );
+	const QByteArray changedCrate = text( 1 );
+	editor->SelectionChanged();
+	Wait( 100 );
+	levelWindow->grab().save( pictures.filePath( "level_prefab.png" ) );
+	picture( "level_prefab_3d" );
+	key( LEVELVIEW_TOP, Qt::Key_Escape );
+	key( LEVELVIEW_TOP, Qt::Key_Escape );
+	Check( "Escape goes back to the level", editor->path.size() == 1 && editor->level->NumOpenPrefabs() == 1 );
+	Check( "saving only writes the prefab", window.decls->Save( editor ) && ReadFile( crateFile ) == changedCrate && ReadFile( levelFile ) == moved );
+	key( LEVELVIEW_TOP, Qt::Key_5, "5" );
+
+	// another program changes a file
+	WriteFile( crateFile, crateText );
+	window.Refresh();
+	Check( "a prefab that another program changed", text( 1 ) == crateText && !editor->IsModified() );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 192, 10, 0 ) );
+	key( LEVELVIEW_TOP, Qt::Key_Right );
+	WriteFile( levelFile, levelText );
+	window.Refresh();
+	Check( "changes that aren't saved stay in a level", editor->IsModified() && text( 0 ).contains( "origin\t176 0 0" ) );
+	window.decls->ask = [&questions]( const QString &, QMessageBox::StandardButtons ) { questions++; return QMessageBox::Cancel; };
+	Check( "a conflict in a level asks first", !window.decls->Save( editor ) && questions == 1 && ReadFile( levelFile ) == levelText );
+	window.decls->ask = [&questions]( const QString &, QMessageBox::StandardButtons ) { questions++; return QMessageBox::Save; };
+	Check( "and overwrites it if the user wants that", window.decls->Save( editor ) && questions == 2 && ReadFile( levelFile ).contains( "origin\t176 0 0" ) );
+	WriteFile( crateFile, "prefab editorcrate { broken" );
+	window.Refresh();
+	Check( "a file with an error keeps the last version", text( 1 ) == crateText && !editor->IsModified() );
+	WriteFile( crateFile, crateText );
+	window.Refresh();
+	window.decls->ask = oldAsk;
+
+	if ( editor->window ) {
+		levelView_t &view = editor->window->view;
+
+		editor->level->SelectNone();
+		view.origin[0] = -300.0f;
+		view.origin[1] = -300.0f;
+		view.origin[2] = 330.0f;
+		view.pitch = 38.0f;
+		view.yaw = 45.0f;
+		editor->window->View();
+		editor->lightButton->setChecked( false );
+		Check( "the camera's light shows the level", IsLit( picture( "level_camera_light" ), 0.25 ) );
+		editor->lightButton->setChecked( true );
+		Check( "the 3D view shows the level", IsLit( picture( "level_3d" ), 0.05 ) );
+		key( LEVELVIEW_3D, Qt::Key_3, "3" );
+		const QPoint onFace = ( place( LEVELVIEW_3D, 0, -100, 0 ) * editor->window->devicePixelRatio() ).toPoint();
+		editor->level->ClearHover();
+		const QColor unselected = picture( "level_unselected" ).pixelColor( onFace );
+		click( LEVELVIEW_3D, place( LEVELVIEW_3D, 0, -100, 0 ) );
+		Check( "select a face in the 3D view", selected().num == 1 && selected().mins[2] == 0.0f && selected().maxs[2] == 0.0f && editor->status->text().contains( "textures/relay/floor" ) );
+		const QColor faceColor = picture( "level_selected_face" ).pixelColor( onFace );
+		Check( "a selected face is orange", faceColor.red() - faceColor.blue() > unselected.red() - unselected.blue() + 20 );
+		const QByteArray before = text( 0 );
+		// the handle that goes up from the middle
+		const QPointF middle = place( LEVELVIEW_3D, 0, 0, 0 );
+		const QPointF up = place( LEVELVIEW_3D, 0, 0, 30 );
+		dragTo( LEVELVIEW_3D, up, up + ( place( LEVELVIEW_3D, 0, 0, 64 ) - middle ), false );
+		picture( "level_move_face" );
+		mouse( LEVELVIEW_3D, QEvent::MouseButtonRelease, up + ( place( LEVELVIEW_3D, 0, 0, 64 ) - middle ) );
+		Check( "drag a face up", selected().mins[2] == selected().maxs[2] && selected().mins[2] >= 48.0f && selected().mins[2] <= 80.0f && changedLines( before, text( 0 ) ) == 4 );
+		levelWindow->undoAction->trigger();
+		click( LEVELVIEW_3D, place( LEVELVIEW_3D, 176, 0, 64 ) );
+		Check( "what is in a prefab isn't selected from outside", !editor->level->Select( editor->window->View(), place( LEVELVIEW_3D, 176, 0, 64 ).x(), place( LEVELVIEW_3D, 176, 0, 64 ).y(), CHANGE_SELECT, false ) );
+		key( LEVELVIEW_3D, Qt::Key_5, "5" );
+		click( LEVELVIEW_3D, place( LEVELVIEW_3D, 176, 0, 64 ) );
+		Check( "but the prefab is", editor->status->text().startsWith( "prefab crate_1" ) );
+		picture( "level_selected" );
+
+		// look around and fly
+		mouse( LEVELVIEW_3D, QEvent::MouseButtonPress, QPointF( 50, 50 ), Qt::NoModifier, Qt::RightButton );
+		mouse( LEVELVIEW_3D, QEvent::MouseMove, QPointF( 70, 40 ), Qt::NoModifier, Qt::RightButton );
+		Check( "the right button turns the camera", view.yaw < 45.0f && view.pitch < 38.0f );
+		key( LEVELVIEW_3D, Qt::Key_W, "w" );
+		Wait( 200 );
+		mouse( LEVELVIEW_3D, QEvent::MouseButtonRelease, QPointF( 70, 40 ), Qt::NoModifier, Qt::RightButton );
+		Check( "W flies forward", view.origin[0] > -300.0f && view.origin[2] < 330.0f );
+		const float stopped = view.origin[0];
+		Wait( 100 );
+		Check( "and only while the button is down", view.origin[0] == stopped );
+	}
+
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 208, 10, 0 ) );
+	key( LEVELVIEW_TOP, Qt::Key_F, "f" );
+	Wait( 100 );
+	const QPointF corner = place( LEVELVIEW_TOP, 208, 32, 0 );
+	Check( "F shows the selection", corner.x() > 0 && corner.y() > 0 && corner.x() < editor->views[ LEVELVIEW_TOP ]->view.width && editor->views[ LEVELVIEW_TOP ]->view.scale > 1.0f );
+
+	// closing with changes
+	key( LEVELVIEW_TOP, Qt::Key_Right );
+	Check( "the title shows what isn't saved", levelWindow->isWindowModified() && levelWindow->windowTitle().startsWith( "editortest.level" ) );
+	questions = 0;
+	window.decls->ask = [&questions]( const QString &, QMessageBox::StandardButtons ) { questions++; return QMessageBox::Cancel; };
+	levelWindow->close();
+	Check( "a window with changes asks before it closes", questions == 1 && levelWindow->isVisible() && window.decls->Windows().size() == 1 );
+	Check( "and so does the main window", !window.decls->CanClose() && questions == 2 );
+	window.decls->ask = []( const QString &, QMessageBox::StandardButtons ) { return QMessageBox::Discard; };
+	levelWindow->move( levelWindow->pos() + QPoint( 20, 10 ) );
+	Wait( 200 );
+	const QSize size = levelWindow->size();
+	levelWindow->close();
+	Check( "close the level", window.decls->Windows().isEmpty() && !window.decls->IsModified() );
+	window.decls->ask = oldAsk;
+
+	// one that is really used
+	asset = FindAsset( window.assets, "Level", "relay.level" );
+	if ( !asset ) {
+		asset = FindAsset( window.assets, "Level", "station.level" );
+	}
+	Check( "open the level of the sample", asset && window.decls->Open( asset_t( *asset ) ) && window.decls->Windows().size() == 1 );
+	editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( editor ) {
+		levelWindow = window.decls->Windows().last();
+		Wait( 700 );
+		Check( "the next window has the same size", levelWindow->size() == size );
+		levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level.png" ) );
+		if ( editor->window ) {
+			Check( "the sample is drawn from the player's place", IsLit( picture( "level_sample" ), 0.05 ) );
+		}
+		window.decls->Close( editor );
+	}
+	QFile::remove( levelFile );
+	QFile::remove( crateFile );
+	window.Refresh();
+}
+
+/*
+================
 TestEditor
 ================
 */
@@ -1237,6 +1588,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestReferences( window, content, pictures );
 
 	TestTables( window, content, pictures );
+	TestLevels( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

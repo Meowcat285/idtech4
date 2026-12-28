@@ -49,7 +49,7 @@ static const int	NAME_INDENT			= 30;		// the same as in the form
 idTableEditor::idTableEditor
 ================
 */
-idTableEditor::idTableEditor( const asset_t &asset, idAssetPicker *picker ) : idAssetEditor( asset ), unfolded( true ) {
+idTableEditor::idTableEditor( const asset_t &asset, idAssetPicker *picker ) : idDocumentEditor( asset ), unfolded( true ) {
 	view = new idCurveView;
 	view->onAdd = [this]( const QPointF &position ) { AddPoint( position ); };
 	view->onMove = [this]( const QList<curvePoint_t> &moved ) { MovePoints( moved ); };

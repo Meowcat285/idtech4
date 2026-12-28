@@ -1,0 +1,322 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+
+#ifndef __LEVELENGINE_LOCAL_H__
+#define __LEVELENGINE_LOCAL_H__
+
+#include "idlib/DeclBlock.h"
+#include "idlib/MapFile.h"
+#include "renderer/ModelManager.h"
+#include "renderer/RenderWorld.h"
+
+#include "tools/editor/LevelEngine.h"
+
+/*
+===============================================================================
+
+	The engine's side of an open level.
+
+	Each file has a list of objects, which are the blocks in it. When its text
+	changes, the file is parsed again, and blocks that are still the same keep their
+	object with everything that was made from it.
+
+	A prefab can be there several times, so everything that is drawn is an item: an
+	object of a file in one of the places where that file is.
+
+===============================================================================
+*/
+
+typedef enum {
+	LEVELOBJECT_MESH,
+	LEVELOBJECT_VOLUME,
+	LEVELOBJECT_ENTITY,
+	LEVELOBJECT_MODEL,
+	LEVELOBJECT_PREFAB
+} levelObjectType_t;
+
+typedef struct levelTriangle_s {
+	int						verts[3];			// counter-clockwise from the front
+	int						face;
+} levelTriangle_t;
+
+typedef struct levelMeshEdge_s {
+	int						v1;
+	int						v2;
+} levelMeshEdge_t;
+
+class idLevelObject {
+public:
+							idLevelObject( levelObjectType_t objectType );
+							~idLevelObject( void );
+
+	levelObjectType_t		type;
+	idLevelObject *			parent;				// the entity that a mesh or volume belongs to, or NULL
+	const idDeclBlock *		block;				// in the block of the file
+	idStr					key;				// finds it again in a new version of the file
+	idStr					text;
+	int						revision;			// a new number whenever something changes
+
+	idMapMesh *				mesh;				// for a volume its sides
+	idRenderModel *			model;				// of the mesh, or NULL if it isn't drawn
+	idMapEntity *			entity;				// keys of an entity or model
+	idStr					source;				// file of a prefab
+	idVec3					origin;				// where a prefab is
+	idMat3					axis;
+	idVec3					drag;				// how far it is moved at the moment, in the file
+
+							// what follows from the mesh, in the space of the entity
+	const idList<levelTriangle_t> &	GetTriangles( void );
+	const idList<levelMeshEdge_t> &	GetEdges( void );
+	const idBounds &		GetMeshBounds( void );
+							// only meshes with a face that is drawn, others are shown with lines
+	bool					IsVisible( void );
+	bool					IsFaceVisible( int face );
+							// after the mesh has changed
+	void					ClearMeshInfo( void );
+
+private:
+	bool					hasInfo;
+	idList<levelTriangle_t>	triangles;
+	idList<levelMeshEdge_t>	edges;
+	idList<bool>			visibleFaces;
+	idBounds				bounds;
+	bool					visible;
+
+	void					MakeMeshInfo( void );
+};
+
+typedef struct levelFile_s {
+	idStr					name;
+	idStr					text;
+	idDeclBlock *			block;				// NULL if it can't be read
+	idList<idLevelObject *>	objects;			// the ones in an entity follow it
+} levelFile_t;
+
+// one of the places where a file is
+typedef struct levelInstance_s {
+	int						file;
+	int						parent;				// index of the instance around it, or -1
+	idLevelObject *			prefab;				// what places it there, or NULL
+	idStr					path;
+	int						revision;			// the highest one of the prefabs around it
+	idVec3					origin;
+	idMat3					axis;
+	bool					isOpen;				// its objects can be selected
+	idLevelObject *			selectable;			// the prefab in the open file that this one is in, or NULL
+} levelInstance_t;
+
+typedef struct levelItem_s {
+	idLevelObject *			object;
+	int						instance;
+	idStr					key;
+	int						revision;
+	idVec3					fileOrigin;			// of the entity in its file, with what the prefabs around it override
+	idMat3					fileAxis;
+	idVec3					origin;				// turns positions in the entity into those in the world
+	idMat3					axis;
+
+	renderEntity_t			renderEntity;		// relative to the file, like the light
+	qhandle_t				entityHandle;
+	renderLight_t			renderLight;
+	qhandle_t				lightHandle;
+	bool					isLight;
+	idJointMat *			joints;
+	idBounds				bounds;				// of an entity
+	idVec3					color;
+} levelItem_t;
+
+// a corner, an edge, a face or something whole
+typedef struct levelElement_s {
+	selectMode_t			kind;
+	idLevelObject *			object;
+	int						a;					// number of a corner or a face
+	int						b;					// second corner of an edge
+} levelElement_t;
+
+typedef struct levelHit_s {
+	levelElement_t			element;
+	float					distance;			// from the mouse
+	float					depth;
+} levelHit_t;
+
+typedef struct levelDraggedMesh_s {
+	idLevelObject *			object;
+	idList<int>				verts;
+	idList<idVec3>			positions;			// where they were, relative to the mesh
+} levelDraggedMesh_t;
+
+typedef struct levelTextEdit_s {
+	int						start;
+	int						end;
+	idStr					text;
+} levelTextEdit_t;
+
+class idEngineLevelLocal : public idEngineLevel {
+public:
+							idEngineLevelLocal( void );
+	virtual					~idEngineLevelLocal();
+
+	bool					Open( const char *fileName );
+
+	virtual void			Free() { delete this; }
+	virtual const char *	GetError() const { return error; }
+	virtual int				NumFiles() const { return files.Num(); }
+	virtual const char *	GetFileName( int file ) const { return files[ file ]->name; }
+	virtual const char *	GetFileText( int file, int &length ) const;
+	virtual bool			ReplaceText( const levelEdit_t *edits, int num );
+	virtual void			Refresh();
+	virtual int				NumOpenPrefabs() const { return openPrefabs.Num() + 1; }
+	virtual const char *	GetOpenPrefab( int index ) const;
+	virtual int				NumCopies() const;
+	virtual bool			EnterPrefab( const levelView_t &view, float x, float y );
+	virtual void			LeavePrefabs( int index );
+	virtual selectMode_t	GetSelectMode() const { return mode; }
+	virtual void			SetSelectMode( selectMode_t newMode );
+	virtual bool			Select( const levelView_t &view, float x, float y, selectChange_t change, bool next );
+	virtual void			SelectRect( const levelView_t &view, float x1, float y1, float x2, float y2, selectChange_t change );
+	virtual void			SelectLoop();
+	virtual void			SelectAll();
+	virtual void			SelectNone();
+	virtual void			GetSelection( levelSelection_t &info );
+	virtual bool			SetHover( const levelView_t &view, float x, float y );
+	virtual bool			ClearHover();
+	virtual int				FindMove( const levelView_t &view, float x, float y );
+	virtual void			BeginMove( const levelView_t &view, float x, float y, int axes );
+	virtual void			DragMove( const levelView_t &view, float x, float y, float grid );
+	virtual void			CancelMove();
+	virtual bool			EndMove( idLevelEditVisitor &visitor );
+	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor );
+	virtual void			GetBounds( float mins[3], float maxs[3] );
+	virtual void			GetStart( levelView_t &view );
+	virtual bool			HasLights() const;
+	virtual void			SetLighting( bool enable );
+	virtual bool			Render( int window, const levelView_t &view, int width, int height, int time, bool showGrid, float grid, const float *rect );
+	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num );
+	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num );
+	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const;
+
+private:
+	idStr					error;
+	idStr					infoName;
+	idList<levelFile_t *>	files;
+	idList<levelInstance_t>	instances;			// the first one is the file that was opened
+	idList<levelItem_t *>	items;
+	idList<idLevelObject *>	openPrefabs;		// each one is in the file of the one before it
+	int						openInstance;
+
+	selectMode_t			mode;
+	idList<levelElement_t>	selection;
+	idList<levelElement_t>	hover;
+
+	bool					moving;
+	int						moveAxes;
+	idVec3					moveOrigin;			// of the handles
+	idVec3					moveStart;			// under the mouse
+	idVec3					moveReference;		// ends up on the grid
+	idVec3					moveDistance;
+	idList<levelDraggedMesh_t>	draggedMeshes;
+
+	idRenderWorld *			world;
+	bool					lighting;
+	qhandle_t				cameraLight;
+	qhandle_t				anchor;				// nothing is drawn if there isn't at least one entity
+	idList<idRenderModel *>	oldModels;			// can be freed after the next update
+	idList<idLevelObject *>	oldObjects;			// of a file that is parsed again, without those that were found
+	idHashIndex				oldKeys;
+	idList<levelLine_t>		lines;
+	idList<levelPoint_t>	points;
+
+	// the files, in LevelEngine.cpp
+	int						FindFile( const char *name );
+	bool					ParseFile( int fileNum, const char *text, int length );
+	void					ParseObjects( const idDeclBlock &parentBlock, const levelFile_t &file, idLevelObject *parent, idList<idLevelObject *> &objects );
+	bool					ParseObject( idLevelObject &object, const char *fileName );
+	idLevelObject *			FindOldObject( const char *key, levelObjectType_t type, int index );
+	void					FreeObject( idLevelObject *object );
+	void					AddInstance( int fileNum, int parent, idLevelObject *prefab );
+	void					PlaceInstances( void );
+	void					Update( void );
+
+	// what is drawn, in LevelEngine.cpp
+	void					UpdateItems( void );
+	void					MakeItem( levelItem_t &item );
+	void					GetKeys( const levelItem_t &item, const idLevelObject &object, idDict &args ) const;
+	void					PlaceItem( levelItem_t &item );
+	void					FreeLight( levelItem_t &item );
+	void					FreeItem( levelItem_t *item );
+	void					UpdateModel( idLevelObject *object );
+	void					StartWorld( void );
+
+	// selecting and moving, in LevelSelect.cpp
+	static void				ViewAxis( const levelView_t &view, idVec3 &forward, idVec3 &right, idVec3 &up );
+	static void				MouseRay( const levelView_t &view, float x, float y, idVec3 &start, idVec3 &dir );
+	static bool				ToView( const levelView_t &view, const idVec3 &position, idVec2 &result, float &depth );
+	static bool				LineToView( const levelView_t &view, const idVec3 &start, const idVec3 &end, idVec2 &a, idVec2 &b, float &depthA, float &depthB );
+	static float			LineDistance( const levelView_t &view, float x, float y, const idVec3 &start, const idVec3 &end, idVec3 &closest, float &depth );
+	static float			UnitsPerPixel( const levelView_t &view, const idVec3 &position );
+
+	bool					TraceItem( const levelItem_t &item, const idVec3 &start, const idVec3 &dir, float &distance, int &face ) const;
+	bool					IsHidden( const levelView_t &view, const idVec3 &position ) const;
+	static bool				IsBox( const levelItem_t &item );
+	static bool				IsWire( const levelItem_t &item );
+	static void				GetItemLines( const levelItem_t &item, idList<idVec3> &list );
+	const levelItem_t *		FindItem( const idLevelObject *object ) const;
+	idLevelObject *			SelectableObject( const levelItem_t &item ) const;
+	void					Pick( const levelView_t &view, float x, float y, idList<levelHit_t> &hits, bool &inPrefab ) const;
+	void					AddStacked( const levelView_t &view, idList<levelElement_t> &elements ) const;
+	void					ChangeSelection( const idList<levelElement_t> &elements, selectChange_t change );
+	void					CheckElements( idList<levelElement_t> &list ) const;
+	void					GetAllElements( idList<levelElement_t> &elements ) const;
+	void					GetElementPoints( const levelElement_t &element, idList<idVec3> &list ) const;
+	idBounds				GetElementBounds( const idList<levelElement_t> &list ) const;
+	void					GetActiveMeshes( idList<idLevelObject *> &list ) const;
+
+	bool					GetHandles( const levelView_t &view, idVec3 &origin, float &size ) const;
+	bool					GetMovePoint( const levelView_t &view, float x, float y, idVec3 &point ) const;
+	void					StartMove( void );
+	void					SetMoveDistance( const idVec3 &distance );
+	idVec3					ToEntity( const idLevelObject &object, const idVec3 &distance ) const;
+
+	// text, in LevelSelect.cpp
+	void					AddValueEdit( idList<levelTextEdit_t> &edits, const idDeclBlock &block, const char *key, const char *value ) const;
+	void					AddIdEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &block, idHashIndex &hash, idStrList &ids ) const;
+	void					MakeMoveEdits( idList<levelTextEdit_t> &edits ) const;
+
+	// lines over the picture, in LevelSelect.cpp
+	void					DrawOverlay( const levelView_t &view, bool showGrid, float grid );
+	void					DrawOnTop( const levelView_t &view, const idVec4 &color, const idVec3 &start, const idVec3 &end );
+	void					DrawElement( const levelView_t &view, const levelElement_t &element, const idVec4 &color );
+	void					DrawCorner( const levelView_t &view, const idVec3 &position, const idVec4 &color );
+	void					DrawGrid( const levelView_t &view, float grid );
+	void					DrawRect( const levelView_t &view, const float *rect );
+
+	friend class idLevelEngineLocal;
+};
+
+#endif /* !__LEVELENGINE_LOCAL_H__ */
