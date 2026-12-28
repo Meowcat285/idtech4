@@ -43,13 +43,6 @@ const idEventDef EV_Speaker_On( "On", NULL );
 const idEventDef EV_Speaker_Off( "Off", NULL );
 const idEventDef EV_Speaker_Timer( "<timer>", NULL );
 
-FIELD_TABLE( idSound )
-	FIELD(			"wait",		FIELD_FLOAT,	"0",			"seconds until it plays the sound again" )
-	FIELD(			"random",	FIELD_FLOAT,	"0",			"random seconds that are added to wait or taken off" )
-	FIELD(			"move",		FIELD_VECTOR,	"0 0 0",		"how it moves while it plays, in units per second" )
-	FIELD(			"rotate",	FIELD_ANGLES,	"0 0 0",		"how it turns while it plays, in degrees per second" )
-END_FIELD_TABLE
-
 CLASS_DECLARATION( idEntity, idSound )
 	EVENT( EV_Activate,				idSound::Event_Trigger )
 	EVENT( EV_Speaker_On,			idSound::Event_On )
@@ -76,46 +69,10 @@ idSound::idSound( void ) {
 
 /*
 ================
-idSound::Save
-================
-*/
-void idSound::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( lastSoundVol );
-	savefile->WriteFloat( soundVol );
-	savefile->WriteFloat( random );
-	savefile->WriteFloat( wait );
-	savefile->WriteBool( timerOn );
-	savefile->WriteVec3( shakeTranslate );
-	savefile->WriteAngles( shakeRotate );
-	savefile->WriteInt( playingUntilTime );
-}
-
-/*
-================
-idSound::Restore
-================
-*/
-void idSound::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( lastSoundVol );
-	savefile->ReadFloat( soundVol );
-	savefile->ReadFloat( random );
-	savefile->ReadFloat( wait );
-	savefile->ReadBool( timerOn );
-	savefile->ReadVec3( shakeTranslate );
-	savefile->ReadAngles( shakeRotate );
-	savefile->ReadInt( playingUntilTime );
-}
-
-/*
-================
 idSound::Spawn
 ================
 */
 void idSound::Spawn( void ) {
-	spawnArgs.GetVector( "move", "0 0 0", shakeTranslate );
-	spawnArgs.GetAngles( "rotate", "0 0 0", shakeRotate );
-	spawnArgs.GetFloat( "random", "0", random );
-	spawnArgs.GetFloat( "wait", "0", wait );
 
 	if ( ( wait > 0.0f ) && ( random >= wait ) ) {
 		random = wait - 0.001;
@@ -221,8 +178,8 @@ void idSound::UpdateChangeableSpawnArgs( const idDict *source ) {
 			refSound.origin = GetPhysics()->GetOrigin();
 		}
 
-		spawnArgs.GetFloat( "random", "0", random );
-		spawnArgs.GetFloat( "wait", "0", wait );
+		random = GetKeyFloat( "random" );
+		wait = GetKeyFloat( "wait" );
 
 		if ( ( wait > 0.0f ) && ( random >= wait ) ) {
 			random = wait - 0.001;

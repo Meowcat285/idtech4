@@ -99,6 +99,7 @@ public:
 	void					WriteUserInterface( const idUserInterface *ui, bool unique );
 	void					WriteRenderEntity( const renderEntity_t &renderEntity );
 	void					WriteRenderLight( const renderLight_t &renderLight );
+	void					WriteRenderProbe( const renderProbe_t &renderProbe );
 	void					WriteRefSound( const refSound_t &refSound );
 	void					WriteRenderView( const renderView_t &view );
 	void					WriteUsercmd( const usercmd_t &usercmd );
@@ -168,6 +169,7 @@ public:
 	void					ReadUserInterface( idUserInterface *&ui );
 	void					ReadRenderEntity( renderEntity_t &renderEntity );
 	void					ReadRenderLight( renderLight_t &renderLight );
+	void					ReadRenderProbe( renderProbe_t &renderProbe );
 	void					ReadRefSound( refSound_t &refSound );
 	void					ReadRenderView( renderView_t &view );
 	void					ReadUsercmd( usercmd_t &usercmd );
