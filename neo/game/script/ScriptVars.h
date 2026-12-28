@@ -52,8 +52,6 @@ class idSaveGame;
 
 // These handle the variables that are marked in this class, but not those of the classes that it inherits from
 void						Script_ClearVars( const char *className, idEntity *ent );
-void						Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *savefile );
-void						Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *savefile );
 
 void						Script_RegisterVars( asIScriptEngine *engine );
 							// adds the properties to the source of the script class

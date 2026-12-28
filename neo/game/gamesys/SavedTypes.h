@@ -33,6 +33,9 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/math/Interpolate.h"
 #include "idlib/Reflection.h"
+#include "framework/DeclFX.h"
+#include "framework/DeclParticle.h"
+#include "framework/DeclSkin.h"
 #include "gamesys/SaveGame.h"
 
 /*

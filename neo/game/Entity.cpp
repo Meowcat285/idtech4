@@ -134,7 +134,6 @@ FIELD_TABLE( idEntity )
 	FIELD(			"mins",						FIELD_VECTOR,	"",				"smallest corner of the box that things collide with, together with maxs" )
 	FIELD(			"maxs",						FIELD_VECTOR,	"",				"largest corner of the box that things collide with, together with mins" )
 	FIELD(			"size",						FIELD_VECTOR,	"",				"size of the box that things collide with, used if there are no mins and maxs" )
-	FIELD(			"health",					FIELD_INT,		"0",			"damage that it takes until it is killed or activated, 0 if it can't be damaged" )
 	FIELD_OPTIONS(	"target*",					FIELD_ENTITY,	"",				"entity that it activates, or that it works on", "idEntity" )
 	FIELD_OPTIONS(	"bind",						FIELD_ENTITY,	"",				"entity that it moves with", "idEntity" )
 	FIELD(			"bindToJoint",				FIELD_STRING,	"",				"joint of the other entity that it is attached to" )
@@ -142,7 +141,6 @@ FIELD_TABLE( idEntity )
 	FIELD(			"bindOrientated",			FIELD_BOOL,		"1",			"also turns with the entity that it moves with" )
 	FIELD(			"hide",						FIELD_BOOL,		"0",			"starts hidden" )
 	FIELD(			"neverDormant",				FIELD_BOOL,		"0",			"keeps running when no player is near" )
-	FIELD(			"cinematic",				FIELD_BOOL,		"0",			"keeps running while a camera sequence plays" )
 	FIELD(			"solidForTeam",				FIELD_BOOL,		"0",			"stays solid for the entities that move with it" )
 	FIELD_OPTIONS(	"cameraTarget",				FIELD_ENTITY,	"",				"camera that cameras and mirrors in its material show", "idEntity" )
 	FIELD(			"_color",					FIELD_COLOR,	"1 1 1",		"color for materials that use it" )
@@ -440,6 +438,46 @@ void idEntity::UpdateChangeableSpawnArgs( const idDict *source ) {
 
 /*
 ================
+idEntity::entityFlags_s::Save
+================
+*/
+void idEntity::entityFlags_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteBool( notarget );
+	savefile->WriteBool( noknockback );
+	savefile->WriteBool( takedamage );
+	savefile->WriteBool( hidden );
+	savefile->WriteBool( bindOrientated );
+	savefile->WriteBool( solidForTeam );
+	savefile->WriteBool( forcePhysicsUpdate );
+	savefile->WriteBool( selected );
+	savefile->WriteBool( neverDormant );
+	savefile->WriteBool( isDormant );
+	savefile->WriteBool( hasAwakened );
+	savefile->WriteBool( networkSync );
+}
+
+/*
+================
+idEntity::entityFlags_s::Restore
+================
+*/
+void idEntity::entityFlags_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadBool( notarget );
+	savefile->ReadBool( noknockback );
+	savefile->ReadBool( takedamage );
+	savefile->ReadBool( hidden );
+	savefile->ReadBool( bindOrientated );
+	savefile->ReadBool( solidForTeam );
+	savefile->ReadBool( forcePhysicsUpdate );
+	savefile->ReadBool( selected );
+	savefile->ReadBool( neverDormant );
+	savefile->ReadBool( isDormant );
+	savefile->ReadBool( hasAwakened );
+	savefile->ReadBool( networkSync );
+}
+
+/*
+================
 idEntity::idEntity
 ================
 */
@@ -622,7 +660,7 @@ void idEntity::Spawn( void ) {
 	refSound.listenerId = entityNumber + 1;
 
 	cameraTarget = NULL;
-	temp = spawnArgs.GetString( "cameraTarget" );
+	temp = GetKeyString( "cameraTarget" );
 	if ( temp && temp[0] ) {
 		// update the camera taget
 		PostEventMS( &EV_UpdateCameraTarget, 0 );
@@ -632,14 +670,13 @@ void idEntity::Spawn( void ) {
 		UpdateGuiParms( renderEntity.gui[ i ], &spawnArgs );
 	}
 
-	fl.solidForTeam = spawnArgs.GetBool( "solidForTeam", "0" );
-	fl.neverDormant = spawnArgs.GetBool( "neverDormant", "0" );
-	fl.hidden = spawnArgs.GetBool( "hide", "0" );
+	fl.solidForTeam = GetKeyBool( "solidForTeam" );
+	fl.neverDormant = GetKeyBool( "neverDormant" );
+	fl.hidden = GetKeyBool( "hide" );
 	if ( fl.hidden ) {
 		// make sure we're hidden, since a spawn function might not set it up right
 		PostEventMS( &EV_Hide, 0 );
 	}
-	cinematic = spawnArgs.GetBool( "cinematic", "0" );
 
 	networkSync = spawnArgs.FindKey( "networkSync" );
 	if ( networkSync ) {
@@ -669,14 +706,13 @@ void idEntity::Spawn( void ) {
 		}
 	}
 
-	health = spawnArgs.GetInt( "health" );
 
 	InitDefaultPhysics( origin, axis );
 
 	SetOrigin( origin );
 	SetAxis( axis );
 
-	temp = spawnArgs.GetString( "model" );
+	temp = GetKeyString( "model" );
 	if ( temp && *temp ) {
 		SetModel( temp );
 	}
@@ -745,120 +781,14 @@ idEntity::~idEntity( void ) {
 
 /*
 ================
-idEntity::Save
-================
-*/
-void idEntity::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteInt( entityNumber );
-	savefile->WriteInt( entityDefNumber );
-
-	// spawnNode and activeNode are restored by gameLocal
-
-	savefile->WriteInt( snapshotSequence );
-	savefile->WriteInt( snapshotBits );
-
-	savefile->WriteDict( &spawnArgs );
-	savefile->WriteString( name );
-
-	savefile->WriteInt( thinkFlags );
-	savefile->WriteInt( dormantStart );
-	savefile->WriteBool( cinematic );
-
-	savefile->WriteObject( cameraTarget );
-
-	savefile->WriteInt( health );
-
-	savefile->WriteInt( targets.Num() );
-	for( i = 0; i < targets.Num(); i++ ) {
-		targets[ i ].Save( savefile );
-	}
-
-	entityFlags_s flags = fl;
-	LittleBitField( &flags, sizeof( flags ) );
-	savefile->Write( &flags, sizeof( flags ) );
-
-	savefile->WriteRenderEntity( renderEntity );
-	savefile->WriteInt( modelDefHandle );
-	savefile->WriteRefSound( refSound );
-
-	savefile->WriteObject( bindMaster );
-	savefile->WriteJoint( bindJoint );
-	savefile->WriteInt( bindBody );
-	savefile->WriteObject( teamMaster );
-	savefile->WriteObject( teamChain );
-
-	savefile->WriteStaticObject( defaultPhysicsObj );
-
-	savefile->WriteInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->WriteInt( PVSAreas[ i ] );
-	}
-
-	savefile->WriteInt( mpGUIState );
-	savefile->WriteInt( owningPlayer );
-}
-
-/*
-================
 idEntity::Restore
 ================
 */
 void idEntity::Restore( idRestoreGame *savefile ) {
-	int			i;
-	int			num;
-
-	savefile->ReadInt( entityNumber );
-	savefile->ReadInt( entityDefNumber );
-
-	// spawnNode and activeNode are restored by gameLocal
-
-	savefile->ReadInt( snapshotSequence );
-	savefile->ReadInt( snapshotBits );
-
-	savefile->ReadDict( &spawnArgs );
-	savefile->ReadString( name );
+	// adds it to the names that gameLocal finds
 	SetName( name );
 
-	savefile->ReadInt( thinkFlags );
-	savefile->ReadInt( dormantStart );
-	savefile->ReadBool( cinematic );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( cameraTarget ) );
-
-	savefile->ReadInt( health );
-
-	targets.Clear();
-	savefile->ReadInt( num );
-	targets.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		targets[ i ].Restore( savefile );
-	}
-
-	savefile->Read( &fl, sizeof( fl ) );
-	LittleBitField( &fl, sizeof( fl ) );
-
-	savefile->ReadRenderEntity( renderEntity );
-	savefile->ReadInt( modelDefHandle );
-	savefile->ReadRefSound( refSound );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( bindMaster ) );
-	savefile->ReadJoint( bindJoint );
-	savefile->ReadInt( bindBody );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( teamMaster ) );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( teamChain ) );
-
-	savefile->ReadStaticObject( defaultPhysicsObj );
 	RestorePhysics( &defaultPhysicsObj );
-
-	savefile->ReadInt( numPVSAreas );
-	for( i = 0; i < MAX_PVS_AREAS; i++ ) {
-		savefile->ReadInt( PVSAreas[ i ] );
-	}
-
-	savefile->ReadInt( mpGUIState );
-	savefile->ReadInt( owningPlayer );
 
 	// restore must retrieve modelDefHandle from the renderer
 	if ( modelDefHandle != -1 ) {
@@ -2553,7 +2483,7 @@ void idEntity::InitDefaultPhysics( const idVec3 &origin, const idMat3 &axis ) {
 		}
 	}
 
-	if ( !spawnArgs.GetBool( "noclipmodel", "0" ) ) {
+	if ( !GetKeyBool( "noclipmodel" ) ) {
 
 		// check if mins/maxs or size key/value pairs are set
 		if ( !clipModel ) {
@@ -2593,7 +2523,7 @@ void idEntity::InitDefaultPhysics( const idVec3 &origin, const idMat3 &axis ) {
 
 		// check if the visual model can be used as collision model
 		if ( !clipModel ) {
-			temp = spawnArgs.GetString( "model" );
+			temp = GetKeyString( "model" );
 			if ( ( temp != NULL ) && ( *temp != 0 ) ) {
 				if ( idClipModel::CheckModel( temp ) ) {
 					clipModel = new idClipModel( temp );
@@ -3777,7 +3707,7 @@ void idEntity::Event_SpawnBind( void ) {
 		} else {
 			parent = gameLocal.FindEntity( bind );
 		}
-		bindOrientated = spawnArgs.GetBool( "bindOrientated", "1" );
+		bindOrientated = GetKeyBool( "bindOrientated" );
 		if ( parent ) {
 			// bind to a joint of the skeletal model of the parent
 			if ( spawnArgs.GetString( "bindToJoint", "", &joint ) && *joint ) {
@@ -4297,14 +4227,14 @@ void idEntity::Event_RestorePosition( void ) {
 	idMat3		axis;
 	idEntity *	part;
 
-	spawnArgs.GetVector( "origin", "0 0 0", org );
+	org = GetKeyVector( "origin" );
 
 	// get the rotation matrix in either full form, or single angle form
 	if ( spawnArgs.GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", axis ) ) {
 		angles = axis.ToAngles();
 	} else {
 		angles[ 0 ] = 0;
-		angles[ 1 ] = spawnArgs.GetFloat( "angle" );
+		angles[ 1 ] = GetKeyFloat( "angle" );
 		angles[ 2 ] = 0;
 	}
 
@@ -4337,7 +4267,7 @@ void idEntity::Event_UpdateCameraTarget( void ) {
 	const idKeyValue *kv;
 	idVec3 dir;
 
-	target = spawnArgs.GetString( "cameraTarget" );
+	target = GetKeyString( "cameraTarget" );
 
 	cameraTarget = gameLocal.FindEntity( target );
 
@@ -4786,28 +4716,12 @@ idAnimatedEntity::~idAnimatedEntity() {
 
 /*
 ================
-idAnimatedEntity::Save
-
-archives object for save game file
-================
-*/
-void idAnimatedEntity::Save( idSaveGame *savefile ) const {
-	animator.Save( savefile );
-
-	// Wounds are very temporary, ignored at this time
-	//damageEffect_t			*damageEffects;
-}
-
-/*
-================
 idAnimatedEntity::Restore
 
 unarchives object from save game file
 ================
 */
 void idAnimatedEntity::Restore( idRestoreGame *savefile ) {
-	animator.Restore( savefile );
-
 	// check if the entity has an MD5 model
 	if ( animator.ModelHandle() ) {
 		// set the callback to update the joints

@@ -106,58 +106,6 @@ void Script_ClearVars( const char *className, idEntity *ent ) {
 
 /*
 ================
-Script_SaveVars
-================
-*/
-void Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *savefile ) {
-	int i;
-
-	const typeMember_t *vars = GetVars( className );
-	for( i = 0; vars[ i ].name; i++ ) {
-		if ( !vars[ i ].inScripts ) {
-			continue;
-		}
-		const void *address = GetAddress( ent, vars[ i ] );
-		switch( vars[ i ].type ) {
-		case MEMBER_BOOL :		savefile->WriteBool( *static_cast<const bool *>( address ) ); break;
-		case MEMBER_INT :		savefile->WriteInt( *static_cast<const int *>( address ) ); break;
-		case MEMBER_FLOAT :		savefile->WriteFloat( *static_cast<const float *>( address ) ); break;
-		case MEMBER_STRING :	savefile->WriteString( *static_cast<const idStr *>( address ) ); break;
-		case MEMBER_VECTOR :	savefile->WriteVec3( *static_cast<const idVec3 *>( address ) ); break;
-		case MEMBER_ANGLES :	savefile->WriteAngles( *static_cast<const idAngles *>( address ) ); break;
-		case MEMBER_OTHER :		break;
-		}
-	}
-}
-
-/*
-================
-Script_RestoreVars
-================
-*/
-void Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *savefile ) {
-	int i;
-
-	const typeMember_t *vars = GetVars( className );
-	for( i = 0; vars[ i ].name; i++ ) {
-		if ( !vars[ i ].inScripts ) {
-			continue;
-		}
-		void *address = GetAddress( ent, vars[ i ] );
-		switch( vars[ i ].type ) {
-		case MEMBER_BOOL :		savefile->ReadBool( *static_cast<bool *>( address ) ); break;
-		case MEMBER_INT :		savefile->ReadInt( *static_cast<int *>( address ) ); break;
-		case MEMBER_FLOAT :		savefile->ReadFloat( *static_cast<float *>( address ) ); break;
-		case MEMBER_STRING :	savefile->ReadString( *static_cast<idStr *>( address ) ); break;
-		case MEMBER_VECTOR :	savefile->ReadVec3( *static_cast<idVec3 *>( address ) ); break;
-		case MEMBER_ANGLES :	savefile->ReadAngles( *static_cast<idAngles *>( address ) ); break;
-		case MEMBER_OTHER :		break;
-		}
-	}
-}
-
-/*
-================
 GetVar
 
 Called by the generated classes, with the variable as auxiliary pointer and the spawn id of the entity

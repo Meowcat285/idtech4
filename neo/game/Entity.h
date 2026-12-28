@@ -84,6 +84,7 @@ enum {
 class asIScriptObject;
 class idScriptClass;
 
+SAVE_MEMBERS
 class idEntity : public idClass {
 public:
 	static const int		MAX_PVS_AREAS = 4;
@@ -91,42 +92,53 @@ public:
 	int						entityNumber;			// index into the entity list
 	int						entityDefNumber;		// index into the entity def list
 
+	NOT_SAVED
 	idLinkList<idEntity>	spawnNode;				// for being linked into spawnedEntities list
+	NOT_SAVED
 	idLinkList<idEntity>	activeNode;				// for being linked into activeEntities list
 
+	NOT_SAVED
 	idLinkList<idEntity>	snapshotNode;			// for being linked into snapshotEntities list
 	int						snapshotSequence;		// last snapshot this entity was in
 	int						snapshotBits;			// number of bits this entity occupied in the last snapshot
 
 	idStr					name;					// name of entity
 	idDict					spawnArgs;				// key/value pairs used to spawn and initialize entity
+	NOT_SAVED
 	const idScriptClass *	scriptClass;			// AngelScript class from the spawnclass, or NULL
+	NOT_SAVED
 	asIScriptObject *		scriptInstance;			// NULL until a script uses the entity, if it has no scriptClass
 
 	int						thinkFlags;				// TH_? flags
 	int						dormantStart;			// time that the entity was first closed off from player
-	bool					cinematic;				// during cinematics, entity will only think if cinematic is set
+	KEY( "cinematic", "0" )
+	bool					cinematic;				// keeps running while a camera sequence plays
 
+	NOT_SAVED
 	renderView_t *			renderView;				// for camera views from this entity
 	idEntity *				cameraTarget;			// any remoteRenderMap shaders will use this
 
 	idList< idEntityPtr<idEntity> >	targets;		// when this entity is activated these entities entity are activated
 
-	SCRIPT_VAR int			health;					// FIXME: do all objects really need health?
+	KEY( "health", "0" )
+	SCRIPT_VAR int			health;					// damage that it takes until it is killed or activated, 0 if it can't be damaged
 
 	struct entityFlags_s {
-		bool				notarget			:1;	// if true never attack or target this entity
-		bool				noknockback			:1;	// if true no knockback from hits
-		bool				takedamage			:1;	// if true this entity can be damaged
-		bool				hidden				:1;	// if true this entity is not visible
-		bool				bindOrientated		:1;	// if true both the master orientation is used for binding
-		bool				solidForTeam		:1;	// if true this entity is considered solid when a physics team mate pushes entities
-		bool				forcePhysicsUpdate	:1;	// if true always update from the physics whether the object moved or not
-		bool				selected			:1;	// if true the entity is selected for editing
-		bool				neverDormant		:1;	// if true the entity never goes dormant
-		bool				isDormant			:1;	// if true the entity is dormant
-		bool				hasAwakened			:1;	// before a monster has been awakened the first time, use full PVS for dormant instead of area-connected
-		bool				networkSync			:1; // if true the entity is synchronized over the network
+		bool				notarget;				// if true never attack or target this entity
+		bool				noknockback;			// if true no knockback from hits
+		bool				takedamage;				// if true this entity can be damaged
+		bool				hidden;					// if true this entity is not visible
+		bool				bindOrientated;			// if true both the master orientation is used for binding
+		bool				solidForTeam;			// if true this entity is considered solid when a physics team mate pushes entities
+		bool				forcePhysicsUpdate;		// if true always update from the physics whether the object moved or not
+		bool				selected;				// if true the entity is selected for editing
+		bool				neverDormant;			// if true the entity never goes dormant
+		bool				isDormant;				// if true the entity is dormant
+		bool				hasAwakened;			// before a monster has been awakened the first time, use full PVS for dormant instead of area-connected
+		bool				networkSync;			// if true the entity is synchronized over the network
+
+		void				Save( idSaveGame *savefile ) const;
+		void				Restore( idRestoreGame *savefile );
 	} fl;
 
 public:
@@ -137,7 +149,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	const char *			GetEntityDefName( void ) const;
@@ -353,6 +364,7 @@ protected:
 private:
 	int						owningPlayer;						// spawn id, or 0
 	idPhysics_Static		defaultPhysicsObj;					// default physics object
+	NOT_SAVED
 	idPhysics *				physics;							// physics used for this entity
 	idEntity *				bindMaster;							// entity bound to if unequal NULL
 	jointHandle_t			bindJoint;							// joint bound to if unequal INVALID_JOINT
@@ -362,7 +374,6 @@ private:
 
 	int						numPVSAreas;						// number of rooms the entity covers
 	int						PVSAreas[MAX_PVS_AREAS];			// numbers of the rooms the entity covers
-
 
 	int						mpGUIState;							// local cache to avoid systematic SetStateInt
 
@@ -467,6 +478,7 @@ typedef struct damageEffect_s {
 	struct damageEffect_s *	next;
 } damageEffect_t;
 
+SAVE_MEMBERS
 class idAnimatedEntity : public idEntity {
 public:
 	CLASS_PROTOTYPE( idAnimatedEntity );
@@ -474,7 +486,6 @@ public:
 							idAnimatedEntity();
 							~idAnimatedEntity();
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			ClientPredictionThink( void );
@@ -502,6 +513,7 @@ public:
 
 protected:
 	idAnimator				animator;
+	NOT_SAVED
 	damageEffect_t *		damageEffects;
 
 private:

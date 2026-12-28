@@ -103,23 +103,34 @@ class idAttachInfo {
 public:
 	idEntityPtr<idEntity>	ent;
 	int						channel;
+
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
 };
 
-typedef struct {
+typedef struct copyJoints_s {
 	jointModTransform_t		mod;
 	jointHandle_t			from;
 	jointHandle_t			to;
+
+	void					Save( idSaveGame *savefile ) const;
+	void					Restore( idRestoreGame *savefile );
 } copyJoints_t;
 
+SAVE_MEMBERS
 class idActor : public idAFEntity_Gibbable {
 public:
 	CLASS_PROTOTYPE( idActor );
 
-	int						team;
-	int						rank;				// monsters don't fight back if the attacker's rank is higher
+	KEY( "team", "0" )
+	int						team;					// characters of other teams are enemies
+	KEY( "rank", "0" )
+	int						rank;					// less important characters make way for more important ones
 	idMat3					viewAxis;			// view axis of the actor
 
+	NOT_SAVED
 	idLinkList<idActor>		enemyNode;			// node linked into an entity's enemy list for quick lookups of who is attacking him
+	NOT_SAVED
 	idLinkList<idActor>		enemyList;			// list of characters that have targeted the player as their enemy
 
 public:
@@ -216,18 +227,21 @@ protected:
 
 	float					fovDot;				// cos( fovDegrees )
 	idVec3					eyeOffset;			// offset of eye relative to physics origin
-	idVec3					modelOffset;		// offset of visual model relative to the physics origin
+	KEY( "offsetModel", "0 0 0" )
+	idVec3					modelOffset;			// position of the model relative to the origin
 
 	idAngles				deltaViewAngles;	// delta angles relative to view input angles
 
 	int						pain_debounce_time;	// next time the actor can show pain
 	int						pain_delay;			// time between playing pain sound
-	int						pain_threshold;		// how much damage monster can take at any one time before playing pain animation
+	KEY( "pain_threshold", "0" )
+	int						pain_threshold;			// smallest damage that hurts
 
 	idStrList				damageGroups;		// body damage groups
 	idList<float>			damageScale;		// damage scale per damage gruop
 
-	bool						use_combat_bbox;	// whether to use the bounding box for combat collision
+	KEY( "use_combat_bbox", "0" )
+	bool						use_combat_bbox;	// shots hit its box and not its model
 	idEntityPtr<idAFAttachment>	head;
 	idList<copyJoints_t>		copyJoints;			// copied from the body animation to the head model
 
