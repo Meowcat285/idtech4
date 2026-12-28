@@ -33,16 +33,21 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QHash>
 #include <QtCore/QSaveFile>
 #include <QtCore/QSettings>
+#include <QtCore/QMimeData>
 #include <QtCore/QTimer>
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QSplitter>
+#include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
 #include <vector>
 
+#include "tools/editor/AssetBrowser.h"
 #include "tools/editor/LevelEditor.h"
 #include "tools/style/EditorStyle.h"
 
@@ -113,8 +118,8 @@ private:
 idLevelEditor::idLevelEditor
 ================
 */
-idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(),
-		asset( levelAsset ), content( projectContent ), flyTime( 0 ), panes() {
+idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(),
+		asset( levelAsset ), content( projectContent ), flyTime( 0 ), picker( *this, assetPicker ), panes() {
 	status = new QLabel;
 	status->setTextFormat( Qt::PlainText );
 	hint = new QLabel;
@@ -128,6 +133,20 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 		row->setChildrenCollapsible( false );
 		splitter->addWidget( row );
 	}
+
+	create = new idCreatePanel( *this, &picker );
+	properties = new idLevelProperties( *this, &picker );
+	panels = new QStackedWidget;
+	panels->addWidget( properties );
+	panels->addWidget( create );
+	panels->setMinimumWidth( 220 );
+	sides = new QSplitter( Qt::Horizontal );
+	sides->setChildrenCollapsible( false );
+	sides->addWidget( splitter );
+	sides->addWidget( panels );
+	sides->setStretchFactor( 0, 1 );
+	sides->setSizes( { 1000, qMax( QSettings().value( "levelEditor/panelWidth", 360 ).toInt(), 220 ) } );
+	connect( sides, &QSplitter::splitterMoved, this, [this]() { SaveSettings(); } );
 
 	QHBoxLayout *statusLine = new QHBoxLayout;
 	statusLine->setContentsMargins( 6, 3, 6, 3 );
@@ -145,7 +164,7 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 	pathLayout->addWidget( copies );
 	pathLayout->addStretch( 1 );
 	layout->addLayout( pathLayout );
-	layout->addWidget( splitter, 1 );
+	layout->addWidget( sides, 1 );
 	layout->addLayout( statusLine );
 
 	clock.start();
@@ -255,6 +274,10 @@ QWidget *idLevelEditor::CreateToolBar() {
 	} );
 	undoButton = button( ICON_UNDO, "Undo", [this]() { undo.undo(); } );
 	redoButton = button( ICON_REDO, "Redo", [this]() { undo.redo(); } );
+	layout->addSpacing( 8 );
+
+	createButton = toggle( "Create", "Create meshes, volumes and entities (B)" );
+	connect( createButton, &QToolButton::clicked, this, [this]( bool checked ) { SetCreating( checked ); } );
 	layout->addSpacing( 8 );
 
 	static const char *modeTips[NUM_SELECTMODES] = {
@@ -385,6 +408,7 @@ void idLevelEditor::SaveSettings() const {
 	settings.setValue( "levelEditor/grid", gridBox->currentText() );
 	settings.setValue( "levelEditor/showGrid", gridButton->isChecked() );
 	settings.setValue( "levelEditor/lighting", lightButton->isChecked() );
+	settings.setValue( "levelEditor/panelWidth", panels->width() );
 }
 
 /*
@@ -479,6 +503,11 @@ void idLevelEditor::Refresh( const asset_t *newAsset ) {
 	}
 	// materials and entities may look different now
 	level->Refresh();
+	if ( HasCreateTool() ) {
+		// so may its shape
+		create->Apply();
+	}
+	properties->Update( true );
 	Changed();
 }
 
@@ -550,7 +579,279 @@ idLevelEditor::Push
 ================
 */
 void idLevelEditor::Push( const QList<levelChange_t> &changes, const QString &action ) {
+	bool lostShape = false;
+
+	for ( const levelChange_t &change : changes ) {
+		lostShape |= change.after.isEmpty() && change.before.trimmed().startsWith( "shape" );
+	}
 	undo.push( new idLevelCommand( *this, changes, action ) );
+	if ( lostShape ) {
+		ShowHint( "The mesh isn't made from its shape anymore. Undo brings the settings of the shape back" );
+	}
+}
+
+/*
+================
+idLevelEditor::Change
+================
+*/
+bool idLevelEditor::Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint ) {
+	idChangeList list( *level );
+
+	if ( !make( list ) || list.changes.isEmpty() ) {
+		ShowHint( failHint.isEmpty() ? QString::fromUtf8( level->GetError() ) : failHint );
+		return false;
+	}
+	ShowHint( QString() );
+	Push( list.changes, action );
+	// something new is selected as what it is
+	UpdateModeButtons();
+	return true;
+}
+
+/*
+================
+idLevelEditor::ReplaceBlock
+
+Only the part that is different gets into the step
+================
+*/
+bool idLevelEditor::ReplaceBlock( QByteArray text, const QString &action ) {
+	levelBlock_t	block;
+	int				start = 0, end = 0;
+
+	if ( !level->GetSelectedBlock( block ) ) {
+		return false;
+	}
+	const QByteArray old = Text( block.file ).mid( block.start, block.length );
+	if ( old.contains( "\r\n" ) ) {
+		text.replace( "\r\n", "\n" );
+		text.replace( "\n", "\r\n" );
+	}
+	const int shorter = qMin( old.size(), text.size() );
+	while ( start < shorter && old[ start ] == text[ start ] ) {
+		start++;
+	}
+	while ( end < shorter - start && old[ old.size() - 1 - end ] == text[ text.size() - 1 - end ] ) {
+		end++;
+	}
+	if ( old == text ) {
+		return false;
+	}
+	const int steps = undo.index();
+	ShowHint( QString() );
+	Push( { { block.file, block.start + start, old.mid( start, old.size() - start - end ), text.mid( start, text.size() - start - end ) } }, action );
+	return undo.index() != steps;
+}
+
+/*
+================
+idLevelEditor::ChangeShape
+================
+*/
+bool idLevelEditor::ChangeShape( const QByteArray &shape ) {
+	return Change( [this, &shape]( idLevelEditVisitor &visitor ) { return level->ChangeShape( shape, visitor ); }, "Change the shape" );
+}
+
+/*
+================
+idLevelEditor::Rename
+================
+*/
+bool idLevelEditor::Rename( const QString &name ) {
+	return Change( [this, &name]( idLevelEditVisitor &visitor ) { return level->Rename( name.toUtf8(), visitor ); }, "Rename" );
+}
+
+/*
+================
+idLevelEditor::SetCreating
+================
+*/
+void idLevelEditor::SetCreating( bool creating ) {
+	onPicked = NULL;
+	createButton->setChecked( creating );
+	panels->setCurrentWidget( creating ? static_cast<QWidget *>( create ) : properties );
+	if ( creating ) {
+		create->Apply();
+	} else {
+		level->SetCreate( NULL );
+		ShowHint( QString() );
+		SelectionChanged();
+	}
+}
+
+/*
+================
+idLevelEditor::HasCreateTool
+
+Also if nothing is chosen in it yet
+================
+*/
+bool idLevelEditor::HasCreateTool() const {
+	return createButton->isChecked();
+}
+
+/*
+================
+idLevelEditor::ClickCreate
+================
+*/
+void idLevelEditor::ClickCreate( const levelView_t &view, float x, float y ) {
+	if ( !level->IsCreating() ) {
+		ShowHint( "Choose an entity first" );
+		return;
+	}
+	if ( level->NeedsBox() ) {
+		ShowHint( "Drag to make a box" );
+		return;
+	}
+	const QByteArray	name = create->entityBox->Name().toUtf8();
+	const levelCreate_t	entity = { CREATE_ENTITY, name, "", "" };
+	if ( Change( [&]( idLevelEditVisitor &visitor ) { return level->Place( entity, view, x, y, SnapGrid(), visitor ); }, "Create " + create->entityBox->Name() ) ) {
+		SetCreating( false );
+	}
+}
+
+/*
+================
+idLevelEditor::FinishCreate
+================
+*/
+void idLevelEditor::FinishCreate() {
+	if ( Change( [this]( idLevelEditVisitor &visitor ) { return level->FinishCreate( visitor ); }, "Create" ) ) {
+		SetCreating( false );
+	}
+}
+
+/*
+================
+idLevelEditor::Delete
+================
+*/
+void idLevelEditor::Delete() {
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->Delete( visitor ); }, "Delete", "Only whole meshes (4) and objects (5) can be deleted" );
+}
+
+/*
+================
+idLevelEditor::Duplicate
+================
+*/
+void idLevelEditor::Duplicate() {
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->Duplicate( visitor ); }, "Duplicate", "Only whole meshes (4) and objects (5) can be duplicated" );
+}
+
+/*
+================
+idLevelEditor::Copy
+================
+*/
+bool idLevelEditor::Copy() {
+	const QString text = QString::fromUtf8( level->Copy() );
+
+	if ( text.isEmpty() ) {
+		ShowHint( "Only objects (5) can be copied" );
+		return false;
+	}
+	QGuiApplication::clipboard()->setText( text );
+	ShowHint( QString() );
+	return true;
+}
+
+/*
+================
+idLevelEditor::Paste
+================
+*/
+void idLevelEditor::Paste() {
+	const QByteArray text = QGuiApplication::clipboard()->text().toUtf8();
+
+	Change( [this, &text]( idLevelEditVisitor &visitor ) { return level->Paste( text, visitor ); }, "Paste" );
+}
+
+/*
+================
+idLevelEditor::Flip
+================
+*/
+void idLevelEditor::Flip() {
+	if ( level->IsCreating() ) {
+		create->ToggleInside();
+	} else {
+		Change( [this]( idLevelEditVisitor &visitor ) { return level->Flip( visitor ); }, "Flip faces", "Select meshes to turn their faces around" );
+	}
+}
+
+/*
+================
+idLevelEditor::RebuildShapes
+================
+*/
+void idLevelEditor::RebuildShapes() {
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->RebuildShapes( visitor ); }, "Rebuild shapes" );
+}
+
+/*
+================
+idLevelEditor::PickEntity
+================
+*/
+void idLevelEditor::PickEntity( const std::function<void( const QString &name )> &picked ) {
+	onPicked = picked;
+	ShowHint( "Click on an entity. Escape cancels" );
+	UpdateViews();
+}
+
+/*
+================
+idLevelEditor::ClickEntity
+================
+*/
+void idLevelEditor::ClickEntity( const levelView_t &view, float x, float y ) {
+	const QString name = QString::fromUtf8( level->GetEntityName( view, x, y ) );
+
+	if ( name.isEmpty() ) {
+		ShowHint( "There is no entity with a name here. Click on another one, or press Escape" );
+		return;
+	}
+	const auto picked = onPicked;
+	onPicked = NULL;
+	ShowHint( QString() );
+	picked( name );
+}
+
+/*
+================
+idLevelEditor::CanDrop
+
+The key of an asset has its type, file and name
+================
+*/
+bool idLevelEditor::CanDrop( const QMimeData *data ) {
+	const QStringList	parts = QString::fromUtf8( data->data( idAssetModel::MIME_TYPE ) ).split( '\n' );
+
+	return parts.size() == 3 && ( parts[0].compare( "entityDef", Qt::CaseInsensitive ) == 0 || parts[0] == "Model file" || parts[1].endsWith( ".prefab", Qt::CaseInsensitive ) );
+}
+
+/*
+================
+idLevelEditor::Drop
+================
+*/
+void idLevelEditor::Drop( const QMimeData *data, const levelView_t &view, float x, float y ) {
+	const QStringList parts = QString::fromUtf8( data->data( idAssetModel::MIME_TYPE ) ).split( '\n' );
+
+	if ( !CanDrop( data ) ) {
+		return;
+	}
+	if ( HasCreateTool() ) {
+		SetCreating( false );
+	}
+	const bool			isEntity = parts[0].compare( "entityDef", Qt::CaseInsensitive ) == 0;
+	const bool			isPrefab = !isEntity && parts[1].endsWith( ".prefab", Qt::CaseInsensitive );
+	const QByteArray	name = ( isEntity ? parts[2] : parts[1] ).toUtf8();
+	const levelCreate_t	placed = { isEntity ? CREATE_ENTITY : isPrefab ? CREATE_PREFAB : CREATE_MODEL, name, "shape BoxShape { }", "" };
+	Change( [&]( idLevelEditVisitor &visitor ) { return level->Place( placed, view, x, y, SnapGrid(), visitor ); }, "Place " + parts[2] );
 }
 
 /*
@@ -603,14 +904,21 @@ void idLevelEditor::SelectionChanged() {
 		return;
 	}
 	level->GetSelection( info );
-	const int mode = level->GetSelectMode();
-	if ( info.num == 0 ) {
+	const int	mode = level->GetSelectMode();
+	const auto	number = []( float value ) { return QString::number( qRound64( value * 1000.0 ) / 1000.0 ); };
+	float		mins[3], maxs[3];
+	if ( level->IsCreating() ) {
+		text = "New";
+		if ( level->GetCreateBox( mins, maxs ) ) {
+			text += QString::fromUtf8( " box, %1 \xC3\x97 %2 \xC3\x97 %3" ).arg( number( maxs[0] - mins[0] ), number( maxs[1] - mins[1] ), number( maxs[2] - mins[2] ) );
+		}
+		create->BoxChanged();
+	} else if ( info.num == 0 ) {
 		text = "Nothing selected";
 	} else {
 		const QString name = QString::fromUtf8( info.name );
 		text = info.num > 1 ? QString( "%1 %2" ).arg( info.num ).arg( QString( modeNames[ mode ][0] ).toLower() ) : !name.isEmpty() && mode >= SELECT_MESHES ? name
 						: QString( "1 %1" ).arg( modeNames[ mode ][1] ) + ( name.isEmpty() ? "" : " (" + name + ")" );
-		const auto number = []( float value ) { return QString::number( qRound64( value * 1000.0 ) / 1000.0 ); };
 		QStringList size, position;
 		for ( int i = 0; i < 3; i++ ) {
 			size.append( number( info.maxs[i] - info.mins[i] ) );
@@ -623,6 +931,7 @@ void idLevelEditor::SelectionChanged() {
 		}
 	}
 	status->setText( text );
+	properties->Update();
 	UpdatePath();
 	UpdateViews();
 }
@@ -659,8 +968,8 @@ void idLevelEditor::UpdatePath() {
 		b->setEnabled( i + 1 < names.size() );
 		b->setToolTip( "Go back to this one" );
 		connect( b, &QToolButton::clicked, this, [this, i]() {
+			SetCreating( false );
 			level->LeavePrefabs( i );
-			ShowHint( QString() );
 			SelectionChanged();
 		} );
 		pathLayout->insertWidget( i, b );
@@ -703,11 +1012,23 @@ idLevelEditor::SetMode
 ================
 */
 void idLevelEditor::SetMode( selectMode_t mode ) {
-	level->SetSelectMode( mode );
-	for ( int i = 0; i < NUM_SELECTMODES; i++ ) {
-		modeButtons[i]->setChecked( i == mode );
+	if ( HasCreateTool() ) {
+		SetCreating( false );
 	}
+	level->SetSelectMode( mode );
+	UpdateModeButtons();
 	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::UpdateModeButtons
+================
+*/
+void idLevelEditor::UpdateModeButtons() {
+	for ( int i = 0; i < NUM_SELECTMODES; i++ ) {
+		modeButtons[i]->setChecked( i == level->GetSelectMode() );
+	}
 }
 
 /*
@@ -716,8 +1037,24 @@ idLevelEditor::Escape
 ================
 */
 void idLevelEditor::Escape() {
-	levelSelection_t info;
+	levelSelection_t	info;
+	float				mins[3], maxs[3];
 
+	if ( onPicked ) {
+		onPicked = NULL;
+		ShowHint( QString() );
+		return;
+	}
+	if ( HasCreateTool() ) {
+		// first only the box
+		if ( level->GetCreateBox( mins, maxs ) ) {
+			level->SetCreateBox( NULL, NULL );
+			SelectionChanged();
+		} else {
+			SetCreating( false );
+		}
+		return;
+	}
 	level->GetSelection( info );
 	if ( info.num > 0 ) {
 		level->SelectNone();

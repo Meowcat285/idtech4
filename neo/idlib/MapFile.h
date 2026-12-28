@@ -265,6 +265,19 @@ public:
 							// prints a warning for everything that isn't valid
 	void					Check( const char *fileName, int line ) const;
 
+							// For making a mesh. The corners are relative to the origin, and those in the same place are
+							// one vertex. The texture is aligned to the world. A face that isn't flat becomes triangles,
+							// and one without an area is left out
+	void					AddFace( const idVec3 *points, int numPoints, const char *material );
+							// the edges between faces with a smaller angle than this get soft, all others hard
+	void					SmoothEdges( float angle );
+	void					FlipFaces( void );
+	void					SetOrigin( const idVec3 &newOrigin ) { origin = newOrigin; }
+	void					SetAxis( const idMat3 &newAxis ) { axis = newAxis; cornerNormals.Clear(); }
+							// The text of the block that says how it was made, only for the editor. Empty if there is none
+	const char *			GetShape( void ) const { return shape; }
+	void					SetShape( const char *text ) { shape = text; }
+
 	unsigned int			GetGeometryCRC( void ) const;
 							// also depends on the textures, colors and soft edges
 	unsigned int			GetDrawCRC( void ) const;
@@ -290,7 +303,8 @@ private:
 
 	int						FindMaterial( const char *name );
 	int						FindVertex( const idVec3 &v );
-	void					SetOrigin( void );
+	void					FindOrigin( void );
+	void					AlignFace( mapMeshFace_t &face ) const;
 	idVec3					GetFaceNormal( int faceNum ) const;
 	void					CalculateNormals( void ) const;
 };

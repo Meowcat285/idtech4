@@ -242,6 +242,20 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	moveStart.Zero();
 	moveReference.Zero();
 	moveDistance.Zero();
+	moveBounds.Zero();
+	resizedBounds.Zero();
+	resized = NULL;
+	resizedMesh = NULL;
+	creating = false;
+	createKind = CREATE_MESH;
+	createEntityKind = ENTITY_POINT;
+	hasCreateBox = false;
+	hadCreateBox = false;
+	createFailed = false;
+	createBox.Zero();
+	lastBox = idBounds( idVec3( -64.0f, -64.0f, 0.0f ), idVec3( 64.0f, 64.0f, 64.0f ) );
+	createFile.name = "create";
+	createFile.block = NULL;
 	world = NULL;
 	lighting = true;
 	cameraLight = -1;
@@ -260,19 +274,31 @@ idEngineLevelLocal::~idEngineLevelLocal() {
 		FreeItem( items[i] );
 	}
 	for ( int i = 0; i < files.Num(); i++ ) {
-		while ( files[i]->objects.Num() ) {
-			FreeObject( files[i]->objects[ files[i]->objects.Num() - 1 ] );
-			files[i]->objects.SetNum( files[i]->objects.Num() - 1, false );
-		}
-		delete files[i]->block;
+		ClearFile( *files[i] );
 		delete files[i];
 	}
+	ClearFile( createFile );
+	delete resizedMesh;
 	if ( world ) {
 		renderSystem->FreeRenderWorld( world );
 	}
 	for ( int i = 0; i < oldModels.Num(); i++ ) {
 		renderModelManager->FreeModel( oldModels[i] );
 	}
+}
+
+/*
+================
+idEngineLevelLocal::ClearFile
+================
+*/
+void idEngineLevelLocal::ClearFile( levelFile_t &file ) {
+	while ( file.objects.Num() ) {
+		FreeObject( file.objects[ file.objects.Num() - 1 ] );
+		file.objects.SetNum( file.objects.Num() - 1, false );
+	}
+	delete file.block;
+	file.block = NULL;
 }
 
 /*
@@ -552,10 +578,14 @@ bool idEngineLevelLocal::ReplaceText( const levelEdit_t *edits, int num ) {
 			}
 		}
 		const bool valid = ( parsed == changedFiles.Num() );
+		if ( !valid ) {
+			newIds.Clear();
+		}
 		for ( int i = 0; i < parsed && !valid; i++ ) {
 			ParseFile( changedFiles[i], oldTexts[i], oldTexts[i].Length() );
 		}
 		Update();
+		SelectNew();
 		return valid;
 	}
 	catch( idException &e ) {
@@ -663,6 +693,8 @@ idEngineLevelLocal::Refresh
 void idEngineLevelLocal::Refresh() {
 	try {
 		CancelMove();
+		knownDefs.Clear();
+		knownKeys.Clear();
 		for ( int i = 0; i < items.Num(); i++ ) {
 			FreeItem( items[i] );
 		}
@@ -819,6 +851,75 @@ void idEngineLevelLocal::GetKeys( const levelItem_t &item, const idLevelObject &
 
 /*
 ================
+idEngineLevelLocal::GetEntityKeys
+
+The keys that name another entity. They can end with a *
+================
+*/
+const idStrList &idEngineLevelLocal::GetEntityKeys( const char *classname ) {
+	int index;
+
+	for ( index = 0; index < knownDefs.Num() && knownDefs[ index ].Icmp( classname ) != 0; index++ ) {
+	}
+	if ( index == knownDefs.Num() ) {
+		idFieldList		fields;
+		idStrList &		keys = knownKeys.Alloc();
+
+		knownDefs.Append( classname );
+		if ( !gameEdit->GetEntityFields( classname, fields ) ) {
+			// without a definition, these are still most likely
+			keys.Append( "target*" );
+			keys.Append( "bind" );
+		}
+		for ( int i = 0; i < fields.Num(); i++ ) {
+			if ( fields[i].type == FIELD_ENTITY ) {
+				keys.Append( fields[i].name );
+			}
+		}
+	}
+	return knownKeys[ index ];
+}
+
+/*
+================
+idEngineLevelLocal::IsEntityKey
+================
+*/
+bool idEngineLevelLocal::IsEntityKey( const idStrList &keys, const char *key ) {
+	for ( int i = 0; i < keys.Num(); i++ ) {
+		const int length = keys[i].Length() - 1;
+		if ( length >= 0 && keys[i][ length ] == '*' ? idStr::Icmpn( key, keys[i], length ) == 0 : keys[i].Icmp( key ) == 0 ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idEngineLevelLocal::GetItemName
+================
+*/
+void idEngineLevelLocal::GetItemName( levelItem_t &item, const idDict &args ) {
+	const idStrList &	keys = GetEntityKeys( args.GetString( "classname" ) );
+	idStr				prefix;
+
+	for ( int i = item.instance; instances[i].prefab; i = instances[i].parent ) {
+		prefix = idStr( instances[i].prefab->block->GetName() ) + "/" + prefix;
+	}
+	if ( args.GetString( "name" )[0] ) {
+		item.name = prefix + args.GetString( "name" );
+	}
+	for ( int i = 0; i < args.GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = args.GetKeyVal( i );
+		if ( kv->GetValue().Length() && IsEntityKey( keys, kv->GetKey() ) ) {
+			item.targets.Append( prefix + kv->GetValue() );
+		}
+	}
+}
+
+/*
+================
 MakeDefaultPose
 ================
 */
@@ -872,6 +973,9 @@ void idEngineLevelLocal::MakeItem( levelItem_t &item ) {
 		item.fileOrigin = args.GetVector( "origin" );
 		item.fileAxis = keys.GetAxis();
 		args.GetVector( "editor_color", "0.7 0.7 0.7", item.color );
+		if ( object.type == LEVELOBJECT_ENTITY && !item.isPreview ) {
+			GetItemName( item, args );
+		}
 
 		// a model with the entity's own name means its meshes, and there are no GUIs in the editor
 		if ( object.type == LEVELOBJECT_MESH || object.type == LEVELOBJECT_VOLUME || owner->block->NumBlocks() || idStr::Icmp( args.GetString( "model" ), args.GetString( "name" ) ) == 0 ) {
@@ -1001,16 +1105,18 @@ void idEngineLevelLocal::UpdateItems( void ) {
 	items.SetGranularity( 256 );
 	items.SetNum( 0, false );
 	for ( int i = 0; i < instances.Num(); i++ ) {
-		const idList<idLevelObject *> &objects = files[ instances[i].file ]->objects;
+		const idList<idLevelObject *> &	objects = files[ instances[i].file ]->objects;
+		const int						numNew = ( i == openInstance ) ? createFile.objects.Num() : 0;
 
-		for ( int j = 0; j < objects.Num(); j++ ) {
-			idLevelObject *object = objects[j];
+		for ( int j = 0; j < objects.Num() + numNew; j++ ) {
+			const bool isPreview = ( j >= objects.Num() );
+			idLevelObject *object = isPreview ? createFile.objects[ j - objects.Num() ] : objects[j];
 			levelItem_t *item = NULL;
 
 			if ( object->type == LEVELOBJECT_PREFAB ) {
 				continue;
 			}
-			const idStr key = instances[i].path + object->key;
+			const idStr key = ( isPreview ? idStr( "create|" ) : instances[i].path ) + object->key;
 			const int revision = Max( Max( object->revision, object->parent ? object->parent->revision : 0 ), instances[i].revision );
 			for ( int k = hash.First( hash.GenerateKey( key ) ); k != -1; k = hash.Next( k ) ) {
 				if ( oldItems[k] && oldItems[k]->key == key ) {
@@ -1031,6 +1137,7 @@ void idEngineLevelLocal::UpdateItems( void ) {
 			}
 			item->object = object;
 			item->instance = i;
+			item->isPreview = isPreview;
 			if ( isNew ) {
 				MakeItem( *item );
 			} else if ( object->type == LEVELOBJECT_MESH ) {
@@ -1236,11 +1343,16 @@ public:
 	virtual const char *	GetGraphicsError() const { return graphicsError; }
 	virtual idEngineLevel *	Open( const char *fileName );
 	virtual const char *	GetError() const { return error; }
+	virtual bool			GetShape( int index, levelShape_t &shape );
+	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind );
+	virtual int				NextEntityDef( int index, levelEntityDef_t &def );
 
 private:
 	// an idStr can't outlive the string memory of idLib
 	char					error[ MAX_STRING_CHARS ];
 	char					graphicsError[ MAX_STRING_CHARS ];
+	char					shapeName[ MAX_STRING_CHARS ];
+	char					shapeDescription[ MAX_STRING_CHARS ];
 };
 
 static idLevelEngineLocal	levelEngineLocal;
@@ -1289,4 +1401,66 @@ idEngineLevel *idLevelEngineLocal::Open( const char *fileName ) {
 		idStr::Copynz( error, e.error, sizeof( error ) );
 	}
 	return NULL;
+}
+
+/*
+================
+idLevelEngineLocal::GetShape
+================
+*/
+bool idLevelEngineLocal::GetShape( int index, levelShape_t &shape ) {
+	meshShape_t found;
+
+	if ( !gameEdit->GetMeshShape( index, found ) ) {
+		return false;
+	}
+	idStr::Copynz( shapeName, found.name, sizeof( shapeName ) );
+	idStr::Copynz( shapeDescription, found.description, sizeof( shapeDescription ) );
+	shape.name = shapeName;
+	shape.description = shapeDescription;
+	return true;
+}
+
+/*
+================
+idLevelEngineLocal::GetEntityKind
+================
+*/
+bool idLevelEngineLocal::GetEntityKind( const char *entityDef, levelEntityKind_t &kind ) {
+	const idDict *dict = gameEdit->FindEntityDefDict( entityDef, false );
+
+	if ( !dict ) {
+		return false;
+	}
+	if ( dict->GetString( "editor_volume" )[0] ) {
+		kind = ENTITY_VOLUME;
+	} else if ( idStr::Cmp( dict->GetString( "editor_mins" ), "?" ) == 0 && !dict->GetString( "model" )[0] ) {
+		kind = ENTITY_MESH;
+	} else {
+		kind = ENTITY_POINT;
+	}
+	return true;
+}
+
+/*
+================
+idLevelEngineLocal::NextEntityDef
+================
+*/
+int idLevelEngineLocal::NextEntityDef( int index, levelEntityDef_t &def ) {
+	for ( ; index >= 0 && index < declManager->GetNumDecls( idDeclEntityDef::DeclType() ); index++ ) {
+		const idDecl *decl = declManager->DeclByIndex( idDeclEntityDef::DeclType(), index, false );
+		// others are only values for something, and the world is there already
+		if ( decl->IsImplicit() || idStr::Icmp( decl->GetName(), "worldspawn" ) == 0 ) {
+			continue;
+		}
+		const idDict *dict = gameEdit->FindEntityDefDict( decl->GetName(), false );
+		if ( !dict || !dict->GetString( "spawnclass" )[0] || !GetEntityKind( decl->GetName(), def.kind ) ) {
+			continue;
+		}
+		def.name = decl->GetName();
+		def.description = dict->GetString( "editor_usage" );
+		return index + 1;
+	}
+	return -1;
 }

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtCore/QtMath>
 #include <QtGui/QCursor>
+#include <QtGui/QDropEvent>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
@@ -217,10 +218,14 @@ idLevelView::Hover
 ================
 */
 void idLevelView::Hover() {
+	if ( editor.IsPicking() ) {
+		SetViewCursor( Qt::PointingHandCursor );
+		return;
+	}
 	const int axes = editor.level->FindMove( View(), mouse.x(), mouse.y() );
 
-	SetViewCursor( axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
-	if ( axes ? editor.level->ClearHover() : editor.level->SetHover( View(), mouse.x(), mouse.y() ) ) {
+	SetViewCursor( editor.level->IsCreating() && ( !axes || ( axes & MOVE_CREATE ) ) ? Qt::CrossCursor : axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
+	if ( axes || editor.level->IsCreating() ? editor.level->ClearHover() : editor.level->SetHover( View(), mouse.x(), mouse.y() ) ) {
 		editor.UpdateViews();
 	}
 }
@@ -247,6 +252,8 @@ idLevelView::MousePress
 ================
 */
 bool idLevelView::MousePress( QMouseEvent *event ) {
+	// what is typed in a field is for what was selected until now
+	editor.FinishTyping();
 	TakeFocus();
 	if ( drag != DRAG_NONE ) {
 		return true;		// another button is down
@@ -278,7 +285,13 @@ void idLevelView::StartDrag( Qt::KeyboardModifiers modifiers ) {
 	const float x = pressPosition.x();
 	const float y = pressPosition.y();
 
-	if ( !moveAxes && view.type != LEVELVIEW_3D && modifiers == Qt::NoModifier ) {
+	if ( editor.IsPicking() || ( editor.HasCreateTool() && !editor.level->NeedsBox() ) ) {
+		// it's still a click
+		return;
+	}
+	if ( editor.level->IsCreating() ) {
+		moveAxes = moveAxes ? moveAxes : MOVE_CREATE;
+	} else if ( !moveAxes && view.type != LEVELVIEW_3D && modifiers == Qt::NoModifier ) {
 		// something that isn't selected yet can be dragged right away
 		editor.Select( View(), x, y, CHANGE_SELECT, false );
 		moveAxes = editor.level->FindMove( View(), x, y );
@@ -351,7 +364,11 @@ bool idLevelView::MouseRelease( QMouseEvent *event ) {
 	}
 	mouse = event->position();
 	drag = DRAG_NONE;
-	if ( old == DRAG_CLICK && !doubleClicked ) {
+	if ( old == DRAG_CLICK && editor.IsPicking() ) {
+		editor.ClickEntity( View(), x, y );
+	} else if ( old == DRAG_CLICK && editor.HasCreateTool() ) {
+		editor.ClickCreate( View(), x, y );
+	} else if ( old == DRAG_CLICK && !doubleClicked ) {
 		editor.Select( View(), x, y, change, modifiers & Qt::AltModifier );
 	} else if ( old == DRAG_MOVE ) {
 		editor.EndMove();
@@ -371,7 +388,7 @@ idLevelView::DoubleClick
 */
 bool idLevelView::DoubleClick( QMouseEvent *event ) {
 	MousePress( event );
-	if ( button == Qt::LeftButton && event->modifiers() == Qt::NoModifier ) {
+	if ( button == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !editor.IsPicking() && !editor.HasCreateTool() ) {
 		// the button is still down
 		doubleClicked = true;
 		editor.DoubleClick( View(), mouse.x(), mouse.y() );
@@ -467,6 +484,28 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.SelectionChanged();
 		return true;
 	}
+	if ( event->matches( QKeySequence::Copy ) ) {
+		editor.Copy();
+		return true;
+	}
+	if ( event->matches( QKeySequence::Cut ) ) {
+		if ( editor.Copy() ) {
+			editor.Delete();
+		}
+		return true;
+	}
+	if ( event->matches( QKeySequence::Paste ) ) {
+		editor.Paste();
+		return true;
+	}
+	if ( key == Qt::Key_D && event->modifiers() == Qt::ControlModifier ) {
+		editor.Duplicate();
+		return true;
+	}
+	if ( key == Qt::Key_F && event->modifiers() == Qt::ShiftModifier ) {
+		editor.Flip();
+		return true;
+	}
 	// the keypad has the arrows too
 	if ( event->modifiers() & ~Qt::KeypadModifier ) {
 		return false;
@@ -481,6 +520,20 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_Space:
 			editor.SetMode( (selectMode_t)( ( editor.level->GetSelectMode() + 1 ) % NUM_SELECTMODES ) );
+			return true;
+		case Qt::Key_B:
+			editor.SetCreating( !editor.HasCreateTool() );
+			return true;
+		case Qt::Key_Return:
+		case Qt::Key_Enter:
+			if ( !editor.level->IsCreating() ) {
+				return false;
+			}
+			editor.FinishCreate();
+			return true;
+		case Qt::Key_Delete:
+		case Qt::Key_Backspace:
+			editor.Delete();
 			return true;
 		case Qt::Key_BracketLeft:
 			editor.ChangeGrid( -1 );
@@ -544,6 +597,24 @@ bool idLevelView::HandleEvent( QEvent *event ) {
 				flyKeys.remove( static_cast<QKeyEvent *>( event )->key() );
 			}
 			return false;
+		case QEvent::DragEnter:
+		case QEvent::DragMove: {
+			QDropEvent *drop = static_cast<QDropEvent *>( event );
+			if ( !idLevelEditor::CanDrop( drop->mimeData() ) ) {
+				return false;
+			}
+			drop->setDropAction( Qt::CopyAction );
+			return true;
+		}
+		case QEvent::Drop: {
+			QDropEvent *drop = static_cast<QDropEvent *>( event );
+			if ( !idLevelEditor::CanDrop( drop->mimeData() ) ) {
+				return false;
+			}
+			drop->setDropAction( Qt::CopyAction );
+			editor.Drop( drop->mimeData(), View(), drop->position().x(), drop->position().y() );
+			return true;
+		}
 		case QEvent::Leave:
 			if ( drag == DRAG_NONE && editor.level->ClearHover() ) {
 				editor.UpdateViews();
@@ -579,6 +650,7 @@ idLevelFlatView::idLevelFlatView( idLevelEditor &levelEditor, levelViewType_t ty
 	setAccessibleName( names[ type ] );
 	setFocusPolicy( Qt::StrongFocus );
 	setMouseTracking( true );
+	setAcceptDrops( true );
 	setMinimumSize( 80, 60 );
 }
 

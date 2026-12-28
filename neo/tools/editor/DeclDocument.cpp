@@ -140,7 +140,7 @@ int docBlock_t::Find( const QString &key, int after ) const {
 idDeclDocument::idDeclDocument
 ================
 */
-idDeclDocument::idDeclDocument( const asset_t &declAsset ) : asset( declAsset ) {
+idDeclDocument::idDeclDocument( const asset_t &declAsset ) : steps( &undo ), asset( declAsset ) {
 }
 
 /*
@@ -289,7 +289,12 @@ idDeclDocument::SetText
 ================
 */
 void idDeclDocument::SetText( const QByteArray &newText, const QString &action, bool typing ) {
-	if ( newText != text ) {
+	if ( newText == text ) {
+		return;
+	}
+	if ( onEdit ) {
+		onEdit( newText, action );
+	} else {
 		undo.push( new idDeclCommand( *this, newText, action, typing ) );
 	}
 }

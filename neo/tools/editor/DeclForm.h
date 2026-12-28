@@ -99,6 +99,8 @@ public:
 	void					SetFooter( QWidget *widget );
 							// the names of the classes that the properties are from
 	bool					showGroups;
+							// for something that isn't a decl
+	void					SetSearchHint( const QString &hint );
 
 							// the name of a property for the user: light_radius is Light Radius
 	static QString			DisplayName( const QString &key );
@@ -199,6 +201,7 @@ private:
 		QWidget *			space;
 	} group_t;
 
+	QString					searchHint;
 	idDeclDocument &		document;
 	idAssetPicker *			picker;
 	blockPath_t				blockPath;

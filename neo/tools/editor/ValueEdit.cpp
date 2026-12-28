@@ -26,6 +26,7 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include <QtCore/QPointer>
 #include <QtCore/QSignalBlocker>
 #include <QtCore/QMimeData>
 #include <QtGui/QDropEvent>
@@ -127,7 +128,19 @@ idValueEdit::idValueEdit( const fieldInfo_t &fieldInfo, idAssetPicker *assetPick
 	layout->addWidget( text, 1 );
 	setFocusProxy( text );
 
-	if ( field.type == EDITFIELD_COLOR ) {
+	if ( field.type == EDITFIELD_ENTITY && picker && picker->CanPickEntity() ) {
+		QToolButton *pick = button( NUM_EDITORICONS, "Click on the entity in a view" );
+		pick->setText( "Pick" );
+		connect( pick, &QToolButton::clicked, this, [this]() {
+			const QPointer<idValueEdit> self = this;
+			picker->PickEntity( [self]( const QString &name ) {
+				// the form can be another one by then
+				if ( self ) {
+					self->Edit( name );
+				}
+			} );
+		} );
+	} else if ( field.type == EDITFIELD_COLOR ) {
 		colorButton = button( ICON_SETTINGS, "Choose a color" );
 		connect( colorButton, &QToolButton::clicked, this, [this]() { ChooseColor(); } );
 	} else if ( IsAsset() ) {
