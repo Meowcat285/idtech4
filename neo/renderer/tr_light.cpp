@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/Occlusion.h"
 #include "renderer/NVRHI/RenderBackend.h"
+#include "renderer/Lightmap.h"
 
 #include "Model_local.h"
 
@@ -688,6 +689,12 @@ void R_AddLightSurfaces( void ) {
 		const idMaterial	*lightShader = light->lightShader;
 		if ( !lightShader ) {
 			common->Error( "R_AddLightSurfaces: NULL lightShader" );
+		}
+
+		if ( R_IsLightBaked( light ) ) {
+			*ptr = vLight->next;
+			light->viewCount = -1;
+			continue;
 		}
 
 		// see if we are suppressing the light in this view

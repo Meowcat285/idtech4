@@ -490,6 +490,8 @@ set(src_renderer
 	renderer/RenderWorld_level.cpp
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_probes.cpp
+	renderer/Lightmap.cpp
+	renderer/Lightmap.h
 	renderer/RenderWorld_view.cpp
 	renderer/ShadowCache.cpp
 	renderer/Occlusion.cpp

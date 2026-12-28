@@ -613,6 +613,7 @@ void idSaveGame::WriteRenderEntity( const renderEntity_t &renderEntity ) {
 	WriteBool( renderEntity.noSelfShadow );
 	WriteBool( renderEntity.noShadow );
 	WriteBool( renderEntity.noDynamicInteractions );
+	WriteBool( renderEntity.isStatic );
 	WriteBool( renderEntity.weaponDepthHack );
 
 	WriteInt( renderEntity.forceUpdate );
@@ -633,6 +634,7 @@ void idSaveGame::WriteRenderLight( const renderLight_t &renderLight ) {
 	WriteInt( renderLight.allowLightInViewID );
 	WriteBool( renderLight.noShadows );
 	WriteBool( renderLight.noSpecular );
+	WriteBool( renderLight.isStatic );
 	WriteInt( renderLight.type );
 	WriteFloat( renderLight.brightness );
 	WriteFloat( renderLight.temperature );
@@ -1479,6 +1481,7 @@ void idRestoreGame::ReadRenderEntity( renderEntity_t &renderEntity ) {
 	ReadBool( renderEntity.noSelfShadow );
 	ReadBool( renderEntity.noShadow );
 	ReadBool( renderEntity.noDynamicInteractions );
+	ReadBool( renderEntity.isStatic );
 	ReadBool( renderEntity.weaponDepthHack );
 
 	ReadInt( renderEntity.forceUpdate );
@@ -1500,6 +1503,7 @@ void idRestoreGame::ReadRenderLight( renderLight_t &renderLight ) {
 	ReadInt( renderLight.allowLightInViewID );
 	ReadBool( renderLight.noShadows );
 	ReadBool( renderLight.noSpecular );
+	ReadBool( renderLight.isStatic );
 	ReadInt( i );
 	renderLight.type = (lightType_t)i;
 	ReadFloat( renderLight.brightness );

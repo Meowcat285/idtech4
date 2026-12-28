@@ -116,6 +116,7 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	viewed.toViewer = normalize( parms.viewOrigin.xyz - input.worldPosition );
 	viewed.roughness = 0.8;			// looks about as wide as the highlight below
 	viewed.screen = GetScreenPoint( input.position );
+	viewed.bakedShadow = -1.0;
 
 	light_t light;
 	var amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light );

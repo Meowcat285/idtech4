@@ -101,6 +101,8 @@ idRenderLightLocal::idRenderLightLocal() {
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
 	shadowSlot				= -1;
+	isBaked					= false;
+	bakedShadowChannel		= -1;
 }
 
 void idRenderLightLocal::FreeRenderLight() {

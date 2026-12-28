@@ -6,6 +6,7 @@ set(renderer_sources
 	renderer/NVRHI/Image_NVRHI.cpp
 	renderer/NVRHI/Material_NVRHI.cpp
 	renderer/NVRHI/PostProcess_NVRHI.cpp
+	renderer/NVRHI/Lightmap_NVRHI.cpp
 	renderer/NVRHI/Probe_NVRHI.cpp
 	renderer/NVRHI/SoftShadow_NVRHI.cpp
 	renderer/NVRHI/RenderBackend.h

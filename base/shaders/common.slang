@@ -51,7 +51,7 @@ public struct drawParms_t {
 	public uint					firstProbe;			// see probe.slang
 	public uint					numProbes;
 	public uint					light;				// only for soft shadows
-	public uint					unused;
+	public uint					baked;				// see bakedlight.slang
 };
 
 public static const uint VERTEXCOLOR_IGNORE = 0;
@@ -81,7 +81,7 @@ public struct interactionParms_t {
 	public uint					vertexColor;
 	public uint					light;				// see light.slang
 	public uint					hasOwnDepth;		// a weapon, which isn't where its depth says
-	public uint					unused;
+	public uint					baked;				// see bakedlight.slang
 };
 
 [[vk::binding( 0, 0 )]]
@@ -97,6 +97,7 @@ public struct vertex_t {
 	public float3				tangent : TANGENT;
 	public float3				bitangent : BITANGENT;
 	public float4				color : COLOR;
+	public uint4				lightmap : LIGHTMAP;	// see bakedlight.slang
 	public uint					draw : DRAW;		// where the parameters are
 };
 

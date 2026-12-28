@@ -64,7 +64,7 @@ public struct lightParms_t {
 	public float3				halfHeight;			// only for a rect
 	public uint					softShadow;			// which one in the images at half resolution, or 0. See FindSoftShadow
 	public uint					hasImage;			// 0 if the image is just white
-	public uint					unused1;
+	public uint					shadowChannel;		// in the lightmaps, from 1 on. 0 if it only has shadow maps
 	public uint					unused2;
 	public uint					unused3;
 };
@@ -342,6 +342,9 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 		amount *= color;
 		light.highlights *= reflected / max( color, 0.001 );
 	}
+	if ( viewed.bakedShadow >= 0.0 ) {
+		return amount * viewed.bakedShadow;
+	}
 	float shadow;
 	if ( parms.softShadow == 0 || !FindSoftShadow( viewed.screen, parms.softShadow, parms.depthParms, shadow ) ) {
 		FindAreaShadow( parms, viewed.position, viewed.triangleNormal, viewed.screen.position, shadow );
@@ -357,6 +360,7 @@ public struct viewedPoint_t {
 	public float3				toViewer;
 	public float				roughness;
 	public screenPoint_t		screen;
+	public float				bakedShadow;		// negative if the shadow maps are needed
 };
 
 /*
@@ -413,6 +417,9 @@ public float3 LightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<f
 
 	if ( all( amount <= 0.0 ) ) {
 		return float3( 0.0 );		// it's outside of the light, so its shadows don't matter
+	}
+	if ( viewed.bakedShadow >= 0.0 ) {
+		return amount * viewed.bakedShadow;
 	}
 	return amount * ShadowFactor( position, viewed.triangleNormal, light.direction, parms.origin, parms.firstShadowView, parms.numShadowViews );
 }

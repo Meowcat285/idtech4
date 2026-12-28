@@ -46,6 +46,7 @@ public:
 	idVec3			normal;
 	idVec3			tangents[2];
 	byte			color[4];
+	unsigned short	lightmap[4];	// X and Y in 1 / LIGHTMAP_COORD_SCALE texels, and the page. Only in the parts of the world, see Lightmap.h
 #if 0 // was MACOS_X see comments concerning DRAWVERT_PADDED in Simd_Altivec.h
 	float			padding;
 #endif
@@ -79,6 +80,7 @@ ID_INLINE void idDrawVert::Clear( void ) {
 	tangents[0].Zero();
 	tangents[1].Zero();
 	color[0] = color[1] = color[2] = color[3] = 0;
+	lightmap[0] = lightmap[1] = lightmap[2] = lightmap[3] = 0;
 }
 
 ID_INLINE void idDrawVert::Lerp( const idDrawVert &a, const idDrawVert &b, const float f ) {

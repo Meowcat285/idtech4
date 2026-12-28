@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/MaterialModel.h"
 #include "renderer/NVRHI/RenderBackend.h"
+#include "renderer/Lightmap.h"
 
 #include "framework/GameCallbacks_local.h"
 #include "framework/Game.h"
@@ -1646,6 +1647,7 @@ void R_InitCommands( void ) {
 	cmdSystem->AddCommand( "showTriSurfMemory", R_ShowTriSurfMemory_f, CMD_FL_RENDERER, "shows memory used by triangle surfaces" );
 	cmdSystem->AddCommand( "vid_restart", R_VidRestart_f, CMD_FL_RENDERER, "restarts renderSystem" );
 	cmdSystem->AddCommand( "listRenderEntityDefs", R_ListRenderEntityDefs_f, CMD_FL_RENDERER, "lists the entity defs" );
+	R_InitLightmaps();
 	cmdSystem->AddCommand( "captureProbes", R_CaptureProbes_f, CMD_FL_RENDERER, "captures the surroundings of all probes again" );
 	cmdSystem->AddCommand( "listRenderLightDefs", R_ListRenderLightDefs_f, CMD_FL_RENDERER, "lists the light defs" );
 	cmdSystem->AddCommand( "listModes", R_ListModes_f, CMD_FL_RENDERER, "lists all video modes" );

@@ -446,6 +446,7 @@ void	idRenderWorldLocal::WriteRenderLight( qhandle_t handle, const renderLight_t
 	session->writeDemo->WriteInt( light->allowLightInViewID );
 	session->writeDemo->WriteBool( light->noShadows );
 	session->writeDemo->WriteBool( light->noSpecular );
+	session->writeDemo->WriteBool( light->isStatic );
 	session->writeDemo->WriteInt( light->type );
 	session->writeDemo->WriteFloat( light->brightness );
 	session->writeDemo->WriteFloat( light->temperature );
@@ -495,6 +496,7 @@ void	idRenderWorldLocal::ReadRenderLight( ) {
 	session->readDemo->ReadInt( light.allowLightInViewID );
 	session->readDemo->ReadBool( light.noShadows );
 	session->readDemo->ReadBool( light.noSpecular );
+	session->readDemo->ReadBool( light.isStatic );
 	int type;
 	session->readDemo->ReadInt( type );
 	light.type = (lightType_t)type;
@@ -574,6 +576,7 @@ void	idRenderWorldLocal::WriteRenderEntity( qhandle_t handle, const renderEntity
 	session->writeDemo->WriteBool( ent->noSelfShadow );
 	session->writeDemo->WriteBool( ent->noShadow );
 	session->writeDemo->WriteBool( ent->noDynamicInteractions );
+	session->writeDemo->WriteBool( ent->isStatic );
 	session->writeDemo->WriteBool( ent->weaponDepthHack );
 	session->writeDemo->WriteInt( ent->forceUpdate );
 
@@ -676,6 +679,7 @@ void	idRenderWorldLocal::ReadRenderEntity() {
 	session->readDemo->ReadBool( ent.noSelfShadow );
 	session->readDemo->ReadBool( ent.noShadow );
 	session->readDemo->ReadBool( ent.noDynamicInteractions );
+	session->readDemo->ReadBool( ent.isStatic );
 	session->readDemo->ReadBool( ent.weaponDepthHack );
 	session->readDemo->ReadInt( ent.forceUpdate );
 	ent.callback = NULL;

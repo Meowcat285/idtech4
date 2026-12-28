@@ -127,7 +127,7 @@ struct drawParms_t {
 	unsigned int				firstProbe;
 	unsigned int				numProbes;
 	unsigned int				light;
-	unsigned int				unused;
+	unsigned int				baked;					// see RB_FindBakedLight
 };
 
 // the same as in common.slang
@@ -143,7 +143,7 @@ struct interactionParms_t {
 	unsigned int				vertexColor;
 	unsigned int				light;
 	unsigned int				hasOwnDepth;
-	unsigned int				unused;
+	unsigned int				baked;					// see RB_FindBakedLight
 };
 
 // the same as in light.slang
@@ -165,7 +165,8 @@ struct lightParms_t {
 	idVec3						halfHeight;
 	unsigned int				softShadow;
 	unsigned int				hasImage;
-	unsigned int				unused[3];
+	unsigned int				shadowChannel;			// in the lightmaps, from 1 on
+	unsigned int				unused[2];
 };
 
 // the same as in shadow.slang
@@ -198,6 +199,24 @@ struct probeParms_t {
 	unsigned int				slot;
 	unsigned int				hasBox;
 	unsigned int				unused;
+};
+
+// how a surface gets baked light, the same as in bakedlight.slang
+enum {
+	BAKED_GRID					= 1,
+	BAKED_LIGHTMAP				= 2,
+	BAKED_BOUNCE_ONLY			= 4						// the rest comes from lights that are drawn
+};
+
+// the same as in bakedlight.slang
+struct bakedParms_t {
+	idVec3						gridOrigin;
+	float						gridSpacing;
+	unsigned int				gridSize[3];
+	unsigned int				probesPerRow;
+	float						pageSize;
+	unsigned int				numPages;
+	unsigned int				unused[2];
 };
 
 // where the vertexes and indexes of a draw call are
@@ -515,6 +534,24 @@ void					RB_StartProbes();
 						// those that have an effect on a surface
 void					RB_SetProbes( const drawSurf_t *surf, drawParms_t &parms );
 void					RB_ShutdownProbes();
+
+// Lightmap_NVRHI.cpp
+void					RB_InitBakedLighting();
+						// what is there without baked light
+void					RB_CreateBakedLighting();
+void					RB_ShutdownBakedLighting();
+void					RB_AddBakedBindings( nvrhi::BindingSetDesc &desc );
+						// drawParms_t::baked and interactionParms_t::baked
+unsigned int			RB_FindBakedLight( const drawSurf_t *surf );
+						// lightParms_t::shadowChannel, or 0 if the light has to use its shadow maps
+int						RB_FindBakedShadow( const viewLight_t *vLight );
+						// how bright a light is now, as a linear color
+idVec3					R_FindLampColor( const idRenderLightLocal *light );
+						// after a frame was shown
+void					RB_UpdateBake();
+void					RB_ContinueBakedLightingTest();
+void					RB_UpdateBakedLightingTest( const char *pass, double milliseconds );
+void					RB_FinishBakedLightingTestFrame();
 
 // PostProcess_NVRHI.cpp
 void					RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format );

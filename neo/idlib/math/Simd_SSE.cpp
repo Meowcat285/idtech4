@@ -37,7 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 //                                                        E
 //===============================================================
 
-#define DRAWVERT_SIZE				60
+#define DRAWVERT_SIZE				68
 #define DRAWVERT_XYZ_OFFSET			(0*4)
 #define DRAWVERT_ST_OFFSET			(3*4)
 #define DRAWVERT_NORMAL_OFFSET		(5*4)

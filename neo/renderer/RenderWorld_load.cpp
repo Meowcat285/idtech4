@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld_local.h"
 
 #include "renderer/tr_local.h"
+#include "renderer/NVRHI/RenderBackend.h"
 
 /*
 ================
@@ -40,6 +41,8 @@ idRenderWorldLocal::FreeWorld
 ================
 */
 void idRenderWorldLocal::FreeWorld() {
+	renderBackend.FreeBakedLighting( this );
+
 	// this will free all the lightDefs and entityDefs
 	FreeDefs();
 
@@ -193,6 +196,7 @@ void idRenderWorldLocal::AddWorldModelEntities() {
 		memset( &entity, 0, sizeof( entity ) );
 		entity.hModel = localModels[i];
 		entity.axis = mat3_identity;
+		entity.isStatic = true;
 		entity.bounds = localModels[i]->Bounds();
 
 		// in case an explicit shader is used on the world, we don't

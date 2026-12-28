@@ -1,0 +1,135 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+#ifndef __LIGHTMAP_H__
+#define __LIGHTMAP_H__
+
+#include <vector>
+
+#include "renderer/RenderWorld_local.h"
+
+/*
+===============================================================================
+
+	Baked lighting, a prototype
+
+	The faces of a level get their light from lightmaps, and everything else gets it from a grid of light probes. This
+	part finds out what is static, lays out the lightmaps and makes the tree for tracing rays. The rest happens on the
+	graphics card, see Lightmap_NVRHI.cpp.
+
+	A level can have any number of lightmaps, which are the pages of one texture array. The parts that the world is split
+	into are packed one after the other, so what is on the same page is close together in the level.
+
+	The way the charts are laid out and traced without ray tracing hardware follows the lightmaps of s&box, see README.md.
+
+===============================================================================
+*/
+
+// for idDrawVert::lightmap
+static const int LIGHTMAP_COORD_SCALE = 16;
+static const int LIGHTMAP_NOT_STATIC = 0xFFFF;		// instead of a page. Page 0 is none, too
+
+// the next ones are the same as in lightmapbake.slang
+
+struct bakeTriangle_t {
+	idVec3						corner;
+	unsigned int				page;				// 0 if it has no lightmap
+	idVec3						edge1;
+	unsigned int				isTwoSided;
+	idVec3						edge2;
+	unsigned int				unused1;
+	idVec2						coord;				// in the lightmap, in texels
+	idVec2						coordEdge1;
+	idVec2						coordEdge2;
+	idVec2						unused2;
+	idVec3						color;				// how much light it reflects
+	unsigned int				unused3;
+};
+
+// They are in the order in which a ray visits them
+struct bakeNode_t {
+	idVec3						mins;
+	unsigned int				first;				// triangle
+	idVec3						maxs;
+	unsigned int				next;				// the node after everything that is in this one, and the number of triangles in the upper 8 bits
+};
+
+// a texel that is used
+struct bakeTexel_t {
+	idVec3						position;			// its middle, which can be outside of the faces
+	unsigned int				coord;				// X, and Y in the upper 16 bits
+	idVec3						inside;				// the closest place on a face
+	unsigned int				page;				// from 1 on
+	idVec3						normal;
+	unsigned int				chart;
+};
+
+class idLightmapScene {
+public:
+	idRenderWorldLocal *		world;
+	float						texelSize;			// in the world
+	int							pageSize;
+	int							numPages;
+	std::vector<bakeTriangle_t>	triangles;
+	std::vector<bakeNode_t>		nodes;
+	std::vector<bakeTexel_t>	texels;
+	std::vector<idRenderLightLocal *>	lights;		// their shadows are in bakedShadowChannel
+	idBounds					bounds;				// of everything that is static
+
+								// Also gives the world's models their coordinates in the lightmaps
+	void						Build( idRenderWorldLocal *world, float texelSize, int pageSize );
+
+private:
+	struct chart_t {
+		int						model;				// a part of the world
+		int						axis;				// it's laid out along the other two
+		idPlane					plane;
+		float					texelSize;			// larger than the others if it doesn't fit
+		std::vector<std::pair<srfTriangles_t *, int>>	corners;	// three for each triangle
+		int						x, y, width, height;	// in texels, first in the world and then on the page
+		int						pageX, pageY, page;
+	};
+	std::vector<chart_t>		charts;
+
+	void						FindCharts( srfTriangles_t *tri, int model );
+	void						MergeCharts( size_t first );
+	static void					SetChartSize( chart_t &chart );
+	bool						PackPage( const std::vector<int> &list, int page );
+	void						PackCharts();
+	void						AddTexels( const chart_t &chart, int number );
+	void						AddTriangles( const srfTriangles_t *tri, const idMaterial *material, const idVec3 &origin, const idMat3 &axis, bool isWorld );
+	void						AddNode( int first, int num );
+	void						FindShadowChannels();
+};
+
+extern idCVar r_bakedLighting;
+
+								// true if this light is in the baked light, so nothing has to be drawn for it
+bool							R_IsLightBaked( const idRenderLightLocal *light );
+void							R_InitLightmaps();
+
+#endif /* !__LIGHTMAP_H__ */

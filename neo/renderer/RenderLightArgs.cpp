@@ -151,6 +151,7 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 	args->GetFloat( "shaderParm7", "0", renderLight->shaderParms[ SHADERPARM_MODE ] );
 	args->GetBool( "noshadows", "0", renderLight->noShadows );
 	args->GetBool( "nospecular", "0", renderLight->noSpecular );
+	args->GetBool( "static", "0", renderLight->isStatic );
 
 	const char *texture = args->GetString( "texture", "lights/default" );
 	// allow this to be NULL

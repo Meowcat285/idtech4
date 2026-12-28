@@ -676,6 +676,7 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 12, rb->target->softShadows[1].texture ),
 				nvrhi::BindingSetItem::Texture_SRV( 13, rb->target->depthCopy.texture ),
 			};
+			RB_AddBakedBindings( desc );
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			// anything that isn't a depth buffer works here
 			desc.bindings[14] = nvrhi::BindingSetItem::Texture_SRV( 11, rb->areaAmountTable );
@@ -976,7 +977,9 @@ static void RB_UpdateProfiler() {
 		while ( !rb->graphics->HasFailed() && rb->graphics->ReadTimes( frame, times ) ) {
 			for ( const idGraphicsDevice::gpuTime_t &time : times ) {
 				frameProfiler.AddGpuTime( frame, time.name, time.milliseconds );
+				RB_UpdateBakedLightingTest( time.name, time.milliseconds );
 			}
+			RB_FinishBakedLightingTestFrame();
 		}
 	}
 	wasEnabled = frameProfiler.IsEnabled();
@@ -1030,6 +1033,9 @@ static void RB_ShowPicture() {
 	} );
 	RB_CheckDevice();
 	RB_UpdateProfiler();
+	RB_UpdateBake();
+	RB_CheckDevice();
+	RB_ContinueBakedLightingTest();
 	rb->pictureStarted = false;
 	rb->pictureUsed = false;
 	RB_CreatePicture();
@@ -1150,7 +1156,9 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ),
-							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ) };
+							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 14 ), nvrhi::BindingLayoutItem::Texture_SRV( 15 ), nvrhi::BindingLayoutItem::Texture_SRV( 16 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 17 ), nvrhi::BindingLayoutItem::Texture_SRV( 18 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 19 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1165,6 +1173,7 @@ static bool RB_CreateObjects( std::string &error ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
+	RB_CreateBakedLighting();
 
 	rb->areaMatrixTable = RB_CreateLookupImage( "Area light matrices", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcMatrixTable, sizeof( ltcMatrixTable ) );
 	rb->areaAmountTable = RB_CreateLookupImage( "Area light amounts", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcAmountTable, sizeof( ltcAmountTable ) );
@@ -1178,6 +1187,7 @@ static bool RB_CreateObjects( std::string &error ) {
 		nvrhi::VertexAttributeDesc().setName( "TANGENT" ).setFormat( nvrhi::Format::RGB32_FLOAT ).setOffset( offsetof( idDrawVert, tangents ) ).setElementStride( stride ),
 		nvrhi::VertexAttributeDesc().setName( "BITANGENT" ).setFormat( nvrhi::Format::RGB32_FLOAT ).setOffset( offsetof( idDrawVert, tangents ) + sizeof( idVec3 ) ).setElementStride( stride ),
 		nvrhi::VertexAttributeDesc().setName( "COLOR" ).setFormat( nvrhi::Format::RGBA8_UNORM ).setOffset( offsetof( idDrawVert, color ) ).setElementStride( stride ),
+		nvrhi::VertexAttributeDesc().setName( "LIGHTMAP" ).setFormat( nvrhi::Format::RGBA16_UINT ).setOffset( offsetof( idDrawVert, lightmap ) ).setElementStride( stride ),
 		nvrhi::VertexAttributeDesc().setName( "DRAW" ).setFormat( nvrhi::Format::R32_UINT ).setBufferIndex( 1 ).setElementStride( sizeof( unsigned int ) ).setIsInstanced( true ),
 	};
 	rb->inputLayout = rb->device->createInputLayout( attributes, sizeof( attributes ) / sizeof( attributes[0] ) );
@@ -1280,6 +1290,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		watchdogStarted = true;
 	}
 	cmdSystem->AddCommand( "reloadShaders", R_ReloadShaders_f, CMD_FL_RENDERER, "compiles the shaders again" );
+	RB_InitBakedLighting();
 	// they are printed to the console instead
 	graphicsMessages.printToStderr = false;
 
@@ -1357,6 +1368,7 @@ void idRenderBackend::Shutdown() {
 	}
 	RB_ShutdownShadowMaps();
 	RB_ShutdownProbes();
+	RB_ShutdownBakedLighting();
 	RB_ShutdownPostProcess();
 	// nothing can be freed safely after the graphics system has stopped working
 	if ( !rb->graphics || ( !rb->graphics->HasFailed() && rb->graphics->WaitForIdle() ) ) {

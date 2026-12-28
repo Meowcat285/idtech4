@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 module probe;
 
 import common;
+__exported import bakedlight;
 
 // the same as in RenderBackend_local.h
 public struct probeParms_t {
@@ -61,6 +62,7 @@ public struct surroundings_t {
 	internal float3				position;
 	internal uint				firstProbe;
 	internal uint				numProbes;
+	internal bakedPoint_t		baked;
 
 	// how much of a probe the point gets
 	internal float GetWeight( probeParms_t parms ) {
@@ -79,6 +81,9 @@ public struct surroundings_t {
 	// The light from all directions in front of a surface that faces this way. A white surface that isn't shiny
 	// has the same color
 	public float3 GetLight( float3 normal ) {
+		if ( baked.HasLight() ) {
+			return baked.GetLight( normal );
+		}
 		var light = float3( 0.0 );
 		var left = 1.0;
 
@@ -120,11 +125,12 @@ public struct surroundings_t {
 	}
 };
 
-public surroundings_t GetSurroundings( float3 position, uint firstProbe, uint numProbes ) {
+public surroundings_t GetSurroundings( float3 position, uint firstProbe, uint numProbes, bakedPoint_t baked ) {
 	surroundings_t surroundings;
 
 	surroundings.position = position;
 	surroundings.firstProbe = firstProbe;
 	surroundings.numProbes = numProbes;
+	surroundings.baked = baked;
 	return surroundings;
 }

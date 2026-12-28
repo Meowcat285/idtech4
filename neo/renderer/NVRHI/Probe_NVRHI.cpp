@@ -214,6 +214,9 @@ RB_SetProbes
 */
 void RB_SetProbes( const drawSurf_t *surf, drawParms_t &parms ) {
 	const viewDef_t *viewDef = backEnd.viewDef;
+	if ( rb->drawingScene ) {
+		parms.baked = RB_FindBakedLight( surf );
+	}
 	if ( viewDef->numProbes == 0 || !rb->drawingScene ) {
 		return;
 	}

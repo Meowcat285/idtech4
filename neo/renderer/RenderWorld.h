@@ -149,6 +149,8 @@ typedef struct renderEntity_s {
 	bool					noSelfShadow;			// cast shadows onto other objects,but not self
 	bool					noShadow;				// no shadow at all
 
+	bool					isStatic;				// never moves or changes, so baked light can depend on it
+
 	bool					noDynamicInteractions;	// don't create any light / shadow interactions after
 													// the level load is completed.  This is a performance hack
 													// for the gigantic outdoor meshes in the monorail map, so
@@ -203,6 +205,7 @@ typedef struct renderLight_s {
 
 	bool					noShadows;
 	bool					noSpecular;			// makes no highlights
+	bool					isStatic;			// never moves or changes, so its light can be baked
 
 	float					brightness;			// see R_IsLightInLumens
 	float					temperature;		// in Kelvin

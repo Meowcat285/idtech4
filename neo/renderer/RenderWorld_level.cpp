@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclSkin.h"
 #include "idlib/geometry/Winding.h"
 #include "idlib/hashing/CRC32.h"
+#include "renderer/Lightmap.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld_local.h"
 
@@ -332,6 +333,7 @@ void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 	idList<const idMaterial *> materials;
 	idList<idDrawVert> faceVerts;
 	idList<int> corners;
+	const bool isStatic = mesh.epairs.GetBool( "static", "1" );
 
 	for ( int i = 0; i < mesh.GetNumMaterials(); i++ ) {
 		materials.Append( declManager->FindMaterial( mesh.GetMaterial( i ) ) );
@@ -351,6 +353,11 @@ void idLevelModel::AddMesh( const idMapMesh &mesh ) {
 
 		const int firstVert = verts.Num();
 		BeginFace( material );
+		for ( int j = 0; j < faceVerts.Num(); j++ ) {
+			// until there is a lightmap
+			faceVerts[j].lightmap[0] = faceVerts[j].lightmap[1] = faceVerts[j].lightmap[3] = 0;
+			faceVerts[j].lightmap[2] = isStatic ? 0 : LIGHTMAP_NOT_STATIC;
+		}
 		verts.Append( faceVerts );
 		// the front of a triangle is clockwise here
 		for ( int j = corners.Num() - 1; j >= 0; j-- ) {
@@ -393,6 +400,7 @@ bool idLevelModel::AddPlacedModel( const idMapEntity &mapEnt ) {
 			vert.normal *= axis;
 			vert.tangents[0] *= axis;
 			vert.tangents[1] *= axis;
+			memset( vert.lightmap, 0, sizeof( vert.lightmap ) );
 			verts.Append( vert );
 		}
 		for ( int j = 0; j < tri->numIndexes; j++ ) {
@@ -512,6 +520,7 @@ static void UpdatePrimitive( unsigned int &crc, const idMapPrimitive *primitive 
 		const unsigned int meshCRC = mesh->GetDrawCRC();
 
 		CRC32_UpdateChecksum( crc, &meshCRC, sizeof( meshCRC ) );
+		UpdateString( crc, mesh->epairs.GetString( "static" ) );
 		for ( int i = 0; i < mesh->GetNumMaterials(); i++ ) {
 			UpdateMaterial( crc, mesh->GetMaterial( i ) );
 		}

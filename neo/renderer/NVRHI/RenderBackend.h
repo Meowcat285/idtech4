@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 
 struct ImDrawData;
 class idMaterialModel;
+class idRenderWorldLocal;
 
 // What the owner of the window knows about it, which is sys/glimp.cpp or the editor
 struct renderWindow_t {
@@ -112,6 +113,14 @@ public:
 						// on top of everything that was drawn so far in this frame
 	void				DrawImGui( const ImDrawData *drawData );
 
+	// see Lightmap.h
+						// starts with it, or again. The next frames do the work
+	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize );
+						// before the world goes away
+	void				FreeBakedLighting( const idRenderWorldLocal *world );
+						// NULL if nothing is baked
+	const idRenderWorldLocal *	GetBakedWorld() const;
+
 private:
 	renderBackendState_t *	state;						// not initialized, because it's zero for a global object
 };
@@ -142,6 +151,9 @@ public:
 	void				CompileShaders() {}
 	void				ExecuteBackEndCommands( const void *cmds ) {}
 	void				DrawImGui( const ImDrawData *drawData ) {}
+	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize ) {}
+	void				FreeBakedLighting( const idRenderWorldLocal *world ) {}
+	const idRenderWorldLocal *	GetBakedWorld() const { return NULL; }
 };
 
 #endif

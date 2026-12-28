@@ -35,6 +35,7 @@ module materialpass;
 __exported import material;
 import common;
 import shadow;
+import bakedlight;
 
 // only for lights
 [[vk::binding( 0, 1 )]]
@@ -60,6 +61,8 @@ public struct interpolated_t {
 	public float3				tangent : TEXCOORD3;
 	public float3				bitangent : TEXCOORD4;
 	public float				clipDistance : TEXCOORD5;
+	public float2				lightmapCoord : TEXCOORD6;
+	public nointerpolation uint	lightmapPage : TEXCOORD7;
 	public nointerpolation uint	draw : DRAW;
 };
 
@@ -74,6 +77,8 @@ void SetWorldSpace( inout interpolated_t output, vertex_t input, float4 modelMat
 	output.normal = ToWorld( input.normal, modelMatrix );
 	output.tangent = ToWorld( input.tangent, modelMatrix );
 	output.bitangent = ToWorld( input.bitangent, modelMatrix );
+	output.lightmapCoord = float2( input.lightmap.xy ) / 16.0;		// LIGHTMAP_COORD_SCALE
+	output.lightmapPage = input.lightmap.z == 0xFFFF ? 0 : input.lightmap.z;
 }
 
 // for everything but lights
@@ -123,6 +128,17 @@ pixel_t GetPixel( interpolated_t input, SamplerState imageSampler, float4 viewOr
 	return pixel;
 }
 
+bakedPoint_t GetBakedPoint( interpolated_t input, uint flags ) {
+	bakedPoint_t baked;
+
+	baked.flags = flags;
+	baked.page = input.lightmapPage;
+	baked.coord = input.lightmapCoord;
+	baked.position = input.worldPosition;
+	baked.triangleNormal = normalize( input.normal );
+	return baked;
+}
+
 surface_t GetSurface<Model : IMaterialModel>( Model model, pixel_t pixel ) {
 	surface_t surface = {};
 
@@ -157,8 +173,9 @@ public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 	let surface = GetSurface( material.model, pixel );
 
 	var color = surface.emissive;
-	if ( parms.numProbes > 0 ) {
-		color += material.model.GetAmbient( surface, GetSurroundings( pixel.position, parms.firstProbe, parms.numProbes ), pixel.toViewer );
+	if ( parms.numProbes > 0 || parms.baked != 0 ) {
+		let surroundings = GetSurroundings( pixel.position, parms.firstProbe, parms.numProbes, GetBakedPoint( input, parms.baked ) );
+		color += material.model.GetAmbient( surface, surroundings, pixel.toViewer );
 	}
 	return float4( parms.linearColor != 0 ? color : ScreenColor( color ), saturate( surface.alpha ) );
 }
@@ -168,6 +185,10 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	let parms = interactions[input.draw];
 	let lightParms = GetLightParms( parms );
 	if ( !LightReaches( lightParms, input.worldPosition ) ) {
+		return float4( 0.0 );
+	}
+	let bakedShadow = GetBakedPoint( input, parms.baked ).GetShadow( lightParms.shadowChannel );
+	if ( bakedShadow == 0.0 ) {
 		return float4( 0.0 );
 	}
 	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
@@ -180,6 +201,7 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	viewed.toViewer = pixel.toViewer;
 	viewed.roughness = surface.roughness;
 	viewed.screen = GetScreenPoint( input.position );
+	viewed.bakedShadow = bakedShadow;
 
 	light_t light;
 	let amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;

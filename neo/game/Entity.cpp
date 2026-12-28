@@ -147,6 +147,7 @@ FIELD_TABLE( idEntity )
 	FIELD(			"shaderParm*",				FIELD_FLOAT,	"",				"number that the material can use" )
 	FIELD(			"noshadows",				FIELD_BOOL,		"0",			"casts no shadow" )
 	FIELD(			"noselfshadows",			FIELD_BOOL,		"0",			"casts no shadow on itself" )
+	FIELD(			"static",					FIELD_BOOL,		"0",			"never moves or changes, so it can be a part of baked light" )
 	FIELD(			"noDynamicInteractions",	FIELD_BOOL,		"0",			"only lights that don't move light it" )
 	FIELD_OPTIONS(	"gui*",						FIELD_FILE,		"",				"screen on its surfaces", "gui" )
 	FIELD_OPTIONS(	"s_shader",					FIELD_DECL,		"",				"sound that it plays", "sound" )
@@ -336,6 +337,8 @@ void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_
 	renderEntity->shaderParms[ 9 ]					= args->GetFloat( "shaderParm9", "0" );
 	renderEntity->shaderParms[ 10 ]					= args->GetFloat( "shaderParm10", "0" );
 	renderEntity->shaderParms[ 11 ]					= args->GetFloat( "shaderParm11", "0" );
+
+	renderEntity->isStatic = args->GetBool( "static" );
 
 	// check noDynamicInteractions flag
 	renderEntity->noDynamicInteractions = args->GetBool( "noDynamicInteractions" );

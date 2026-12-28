@@ -207,6 +207,9 @@ public:
 
 	idSettling				settling;				// its shadow maps are only kept if it doesn't move
 	int						shadowSlot;				// in the shadow cache, -1 = not in it
+
+	bool					isBaked;				// see Lightmap.h
+	int						bakedShadowChannel;		// of the lightmap with the shadows, -1 = not in it
 };
 
 

@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "RenderBackend_local.h"
+#include "renderer/Lightmap.h"
 
 static const int STATIC_VERTEXES_START = 16 * 1024 * 1024 / sizeof( idDrawVert );
 static const int STATIC_VERTEXES_MAX = 1024 * 1024 * 1024 / sizeof( idDrawVert );
@@ -845,6 +846,7 @@ static void RB_SetInteractionLight( const drawInteraction_t *din, interactionPar
 			to.projection[i] = din->lightProjection[i].ToVec4();
 		}
 		to.softShadow = lightSoftShadow;
+		to.shadowChannel = RB_FindBakedShadow( backEnd.vLight );
 		to.hasImage = din->lightImage != globalImages->whiteImage;
 		drawParms_t depth;
 		RB_SetDepthParms( depth );
@@ -881,6 +883,7 @@ static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
 	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
 	RB_SetInteractionSpace( surf, parms );
 	RB_SetInteractionLight( din, parms );
+	parms.baked = RB_FindBakedLight( surf );
 	for ( int i = 0; i < 4; i++ ) {
 		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
 		parms.diffuseMatrix[1][i] = material.texMatrixT[i];
@@ -1194,6 +1197,80 @@ static void RB_DrawFogAndBlendLights( const viewDef_t *viewDef ) {
 
 /*
 ================
+RB_DrawBakedLamps
+
+The highlight of a baked light only comes from the reflections, so the lamp has to be as bright in them as it really is
+================
+*/
+static void RB_DrawBakedLamps( const viewDef_t *viewDef ) {
+	backendImage_t *image = RB_FindImage( globalImages->whiteImage );
+	if ( image == NULL ) {
+		return;
+	}
+	const idVec3 &eye = viewDef->renderView.vieworg;
+	for ( int i = 0; i < viewDef->renderWorld->lightDefs.Num(); i++ ) {
+		const idRenderLightLocal *light = viewDef->renderWorld->lightDefs[i];
+		if ( light == NULL || !R_IsLightBaked( light ) || light->parms.noSpecular ) {
+			continue;
+		}
+		const renderLight_t &parms = light->parms;
+		const idVec3 toEye = eye - light->globalLightOrigin;
+		idVec3 width = light->halfWidth, height = light->halfHeight;
+		float area;
+
+		if ( parms.type == LIGHT_RECT ) {
+			if ( toEye * parms.axis[0] <= 0.0f ) {
+				continue;
+			}
+			area = parms.size.y * parms.size.z;
+		} else if ( parms.type == LIGHT_CAPSULE ) {
+			height = parms.axis[0].Cross( toEye );
+			height.Normalize();
+			height *= parms.sourceRadius;
+			width += parms.axis[0] * ( parms.sourceRadius * idMath::PI * 0.25f );
+			area = parms.sourceRadius * ( 2.0f * parms.size.x + idMath::PI * parms.sourceRadius );
+		} else {
+			// a square with the area of the ball. Without a size, it's what the smallest highlights look like
+			const float radius = Max( parms.sourceRadius, 2.0f );
+			idVec3 forward = toEye;
+			forward.Normalize();
+			forward.NormalVectors( width, height );
+			width *= radius * idMath::Sqrt( idMath::PI ) * 0.5f;
+			height *= radius * idMath::Sqrt( idMath::PI ) * 0.5f;
+			area = idMath::PI * radius * radius;
+		}
+
+		drawCall_t draw;
+		draw.viewport = RB_ViewViewport();
+		draw.scissor = RB_ViewScissor( viewDef->scissor );
+		draw.depthTest = true;
+		draw.images = RB_GetImageBindings( *image );
+		drawParms_t drawParms;
+		RB_InitParms( drawParms );
+		RB_SetSpace( &viewDef->worldSpace, drawParms.mvp, draw.viewport );
+		const idVec3 color = R_FindLampColor( light ) * ( idMath::PI / area );
+		for ( int j = 0; j < 3; j++ ) {
+			// the shader makes it linear again
+			drawParms.color[j] = color[j] <= 0.0031308f ? color[j] * 12.92f : 1.055f * idMath::Pow( color[j], 1.0f / 2.4f ) - 0.055f;
+		}
+
+		draw.geometry.firstIndex = (int)rb->indexes.size();
+		draw.geometry.numIndexes = 6;
+		draw.geometry.firstVertex = (int)rb->vertexes.size();
+		for ( int j = 0; j < 4; j++ ) {
+			idDrawVert vert;
+			vert.Clear();
+			vert.xyz = light->globalLightOrigin + width * ( j == 0 || j == 3 ? -1.0f : 1.0f ) + height * ( j < 2 ? -1.0f : 1.0f );
+			rb->vertexes.push_back( vert );
+		}
+		const unsigned int indexes[6] = { 0, 1, 2, 0, 2, 3 };
+		rb->indexes.insert( rb->indexes.end(), indexes, indexes + 6 );
+		RB_AddDrawCall( draw, drawParms );
+	}
+}
+
+/*
+================
 RB_DrawView
 ================
 */
@@ -1225,6 +1302,9 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		RB_BeginPass( "Lights and their shadows" );
 		RB_DrawLights( viewDef );
 		RB_BeginPass( "Glowing and transparent" );
+		if ( viewDef->isProbe ) {
+			RB_DrawBakedLamps( viewDef );
+		}
 	}
 	const int numDrawn = RB_DrawSurfaces( viewDef, 0 );
 	if ( viewDef->viewEntitys ) {
