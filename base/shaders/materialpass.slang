@@ -34,7 +34,6 @@ module materialpass;
 
 __exported import material;
 import common;
-import shadow;
 
 // only for lights
 [[vk::binding( 0, 1 )]]
@@ -59,8 +58,7 @@ public struct interpolated_t {
 	public float3				normal : TEXCOORD2;
 	public float3				tangent : TEXCOORD3;
 	public float3				bitangent : TEXCOORD4;
-	public float4				lightCoord : TEXCOORD5;		// S, T, Q, and S for the falloff image
-	public float				clipDistance : TEXCOORD6;
+	public float				clipDistance : TEXCOORD5;
 	public nointerpolation uint	draw : DRAW;
 };
 
@@ -88,7 +86,6 @@ interpolated_t MaterialVertex( vertex_t input ) {
 	output.texCoord = float2( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ) );
 	output.color = VertexColor( input.color, parms.vertexColor );
 	SetWorldSpace( output, input, parms.modelMatrix );
-	output.lightCoord = float4( 0.0 );
 	output.clipDistance = dot( float4( input.position, 1.0 ), parms.clipPlane );
 	output.draw = input.draw;
 	return output;
@@ -97,7 +94,6 @@ interpolated_t MaterialVertex( vertex_t input ) {
 [shader( "vertex" )]
 interpolated_t MaterialLightVertex( vertex_t input ) {
 	let parms = interactions[input.draw];
-	let position = float4( input.position, 1.0 );
 	let texCoord = float4( input.texCoord, 0.0, 1.0 );
 	interpolated_t output;
 
@@ -105,8 +101,6 @@ interpolated_t MaterialLightVertex( vertex_t input ) {
 	output.texCoord = float2( dot( texCoord, parms.diffuseMatrix[0] ), dot( texCoord, parms.diffuseMatrix[1] ) );
 	output.color = VertexColor( input.color, parms.vertexColor );
 	SetWorldSpace( output, input, parms.modelMatrix );
-	output.lightCoord = float4( dot( position, parms.lightProjection[0] ), dot( position, parms.lightProjection[1] ),
-								dot( position, parms.lightProjection[2] ), dot( position, parms.lightProjection[3] ) );
 	output.clipDistance = 0.0;
 	output.draw = input.draw;
 	return output;
@@ -174,16 +168,14 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
 	let surface = GetSurface( material.model, pixel );
 
-	var light = lightProjection.Sample( projectionSampler, input.lightCoord.xy / input.lightCoord.z ).rgb;
-	light *= lightFalloff.Sample( falloffSampler, float2( input.lightCoord.w, 0.5 ) ).rgb;
-	light *= ShadowFactor( pixel.position, pixel.normal, parms.globalLightOrigin.xyz, parms.firstShadowView, parms.numShadowViews );
-	light *= parms.diffuseColor.rgb;
+	let lightParms = GetLightParms( parms );
+	light_t light;
+	let amount = LightAmount( lightParms, pixel.position, pixel.normal, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;
 
-	if ( parms.ambientDirection.w != 0.0 ) {
+	if ( lightParms.type == LIGHT_VOLUME ) {
 		// comes from everywhere, so there is no highlight
-		let ambient = parms.ambientDirection.xyz;
-		let toLight = normalize( ambient.x * pixel.tangent + ambient.y * pixel.bitangent + ambient.z * pixel.normal );
-		return float4( light * surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha * saturate( dot( surface.normal, toLight ) ), 0.0 );
+		let toLight = lightParms.direction.x * pixel.tangent + lightParms.direction.y * pixel.bitangent + lightParms.direction.z * pixel.normal;
+		return float4( amount * surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha * saturate( dot( surface.normal, toLight ) ), 0.0 );
 	}
-	return float4( light * material.model.GetLight( surface, normalize( parms.globalLightOrigin.xyz - pixel.position ), pixel.toViewer ), 0.0 );
+	return float4( amount * material.model.GetLight( surface, light, pixel.toViewer ), 0.0 );
 }

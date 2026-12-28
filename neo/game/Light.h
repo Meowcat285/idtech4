@@ -35,7 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-  Generic light.
+	Lights, see docs/Lights.md. idLight has everything that they do, and the classes after it
+	have the keys that only some of them need.
 
 ===============================================================================
 */
@@ -59,7 +60,6 @@ public:
 	virtual void	UpdateChangeableSpawnArgs( const idDict *source );
 	virtual void	Think( void );
 	virtual void	FreeLightDef( void );
-	virtual bool	GetPhysicsToSoundTransform( idVec3 &origin, idMat3 &axis );
 	void			Present( void );
 
 	void			SaveState( idDict *args );
@@ -72,8 +72,10 @@ public:
 	void			SetShader( const char *shadername );
 	void			SetLightParm( int parmnum, float value );
 	void			SetLightParms( float parm0, float parm1, float parm2, float parm3 );
-	void			SetRadiusXYZ( float x, float y, float z );
+	void			SetBrightness( float brightness );
+	void			SetTemperature( float temperature );
 	void			SetRadius( float radius );
+	void			SetConeAngles( float inner, float outer );
 	void			On( void );
 	void			Off( void );
 	void			Fade( const idVec4 &to, float fadeTime );
@@ -99,8 +101,6 @@ public:
 
 private:
 	renderLight_t	renderLight;				// light presented to the renderer
-	idVec3			localLightOrigin;			// light origin relative to the physics origin
-	idMat3			localLightAxis;				// light axis relative to physics axis
 	NOT_SAVED
 	qhandle_t		lightDefHandle;				// handle to renderer light def
 	KEY_OPTIONS( "broken", FIELD_MODEL, "", "" )
@@ -129,8 +129,10 @@ private:
 	void			Event_GetLightParm( int parmnum );
 	void			Event_SetLightParm( int parmnum, float value );
 	void			Event_SetLightParms( float parm0, float parm1, float parm2, float parm3 );
-	void			Event_SetRadiusXYZ( float x, float y, float z );
+	void			Event_SetBrightness( float brightness );
+	void			Event_SetTemperature( float temperature );
 	void			Event_SetRadius( float radius );
+	void			Event_SetConeAngles( float inner, float outer );
 	void			Event_Hide( void );
 	void			Event_Show( void );
 	void			Event_On( void );
@@ -139,6 +141,30 @@ private:
 	void			Event_SetSoundHandles( void );
 	void			Event_FadeOut( float time );
 	void			Event_FadeIn( float time );
+};
+
+// shines in all directions
+class idPointLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idPointLight );
+};
+
+// shines in a cone
+class idSpotLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idSpotLight );
+};
+
+// shines everywhere from the same direction, like the sun
+class idDirectionalLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idDirectionalLight );
+};
+
+// a box with fog, or with light that comes from everywhere
+class idVolumeLight : public idLight {
+public:
+	CLASS_PROTOTYPE( idVolumeLight );
 };
 
 #endif /* !__GAME_LIGHT_H__ */

@@ -76,7 +76,7 @@ def Room():
 	room.Add( "info_player_start", "start", ( 0, -440, 8 ), angle=90 )
 	for i, ( x, y ) in enumerate( ( ( -480, -200 ), ( 0, -200 ), ( 480, -200 ), ( -480, 240 ), ( 0, 240 ), ( 480, 240 ),
 							( -480, -760 ), ( 0, -760 ), ( 480, -760 ) ) ):
-		room.Add( "light", "light_%d" % i, ( x, y, 330 ), light_radius="480 480 420", _color="0.56 0.6 0.67" )
+		room.Add( "light_point", "light_%d" % i, ( x, y, 290 ), brightness=30000, radius=700, _color="0.84 0.9 1" )
 	room.Add( "env_probe", "probe", ( ( x0 + x1 ) / 2, ( y0 + y1 ) / 2, ( z0 + z1 ) / 2 ), probe_radius="%g %g %g" % ( ( x1 - x0 ) / 2, ( y1 - y0 ) / 2, ( z1 - z0 ) / 2 ), probe_strength=2 )
 	return room
 

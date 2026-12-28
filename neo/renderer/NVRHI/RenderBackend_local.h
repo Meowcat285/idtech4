@@ -129,21 +129,32 @@ struct drawParms_t {
 // the same as in common.slang
 struct interactionParms_t {
 	float						mvp[16];
-	idVec4						lightOrigin;
+	idVec4						modelMatrix[3];
 	idVec4						viewOrigin;
-	idVec4						lightProjection[4];
 	idVec4						bumpMatrix[2];
 	idVec4						diffuseMatrix[2];
 	idVec4						specularMatrix[2];
 	idVec4						diffuseColor;
 	idVec4						specularColor;
-	idVec4						ambientDirection;
-	idVec4						modelMatrix[3];
-	idVec4						globalLightOrigin;
 	unsigned int				vertexColor;
+	unsigned int				light;
+	unsigned int				unused[2];
+};
+
+// the same as in light.slang
+struct lightParms_t {
+	idVec4						projection[4];
+	idVec3						origin;
+	float						inverseRadius;
+	idVec3						direction;
+	unsigned int				type;
+	float						sourceRadius;
+	float						coneScale;
+	float						coneOffset;
+	float						highlights;
 	unsigned int				firstShadowView;
 	unsigned int				numShadowViews;
-	unsigned int				unused;
+	unsigned int				unused[2];
 };
 
 // the same as in shadow.slang
@@ -343,6 +354,7 @@ struct renderBackendState_t {
 	std::vector<unsigned int>			indexes;
 	std::vector<drawParms_t>			parms;
 	std::vector<interactionParms_t>		interactionParms;
+	std::vector<lightParms_t>			lightParms;
 	std::vector<shadowView_t>			shadowViews;
 	std::vector<probeParms_t>			probeParms;
 	std::vector<drawCall_t>				drawCalls;
@@ -356,6 +368,7 @@ struct renderBackendState_t {
 	nvrhi::BufferHandle					drawNumberBuffer;	// for every instance, where its parameters are
 	nvrhi::BufferHandle					parmsBuffer;
 	nvrhi::BufferHandle					interactionParmsBuffer;
+	nvrhi::BufferHandle					lightParmsBuffer;
 	nvrhi::BufferHandle					shadowViewsBuffer;
 	nvrhi::BindingSetHandle				parmsBindings;
 	nvrhi::BufferHandle					probeParmsBuffer;

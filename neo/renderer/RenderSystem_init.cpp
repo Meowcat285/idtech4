@@ -62,10 +62,8 @@ idCVar r_checkBounds( "r_checkBounds", "0", CVAR_RENDERER | CVAR_BOOL, "compare 
 
 idCVar r_useConstantMaterials( "r_useConstantMaterials", "1", CVAR_RENDERER | CVAR_BOOL, "use pre-calculated material registers if possible" );
 idCVar r_useSilRemap( "r_useSilRemap", "1", CVAR_RENDERER | CVAR_BOOL, "consider verts with the same XYZ, but different ST the same for shadows" );
-idCVar r_useShadowProjectedCull( "r_useShadowProjectedCull", "1", CVAR_RENDERER | CVAR_BOOL, "discard triangles outside light volume before shadowing" );
 idCVar r_useShadowSurfaceScissor( "r_useShadowSurfaceScissor", "1", CVAR_RENDERER | CVAR_BOOL, "scissor shadows by the scissor rect of the interaction surfaces" );
 idCVar r_useInteractionTable( "r_useInteractionTable", "1", CVAR_RENDERER | CVAR_BOOL, "create a full entityDefs * lightDefs table to make finding interactions faster" );
-idCVar r_useTurboShadow( "r_useTurboShadow", "1", CVAR_RENDERER | CVAR_BOOL, "use the infinite projection with W technique for dynamic shadows" );
 idCVar r_useDeferredTangents( "r_useDeferredTangents", "1", CVAR_RENDERER | CVAR_BOOL, "defer tangents calculations after deform" );
 idCVar r_useCachedDynamicModels( "r_useCachedDynamicModels", "1", CVAR_RENDERER | CVAR_BOOL, "cache snapshots of dynamic models" );
 
@@ -114,7 +112,6 @@ idCVar r_useEntityCulling( "r_useEntityCulling", "1", CVAR_RENDERER | CVAR_BOOL,
 idCVar r_useEntityScissors( "r_useEntityScissors", "0", CVAR_RENDERER | CVAR_BOOL, "1 = use custom scissor rectangle for each entity" );
 idCVar r_useInteractionCulling( "r_useInteractionCulling", "1", CVAR_RENDERER | CVAR_BOOL, "1 = cull interactions" );
 idCVar r_useInteractionScissors( "r_useInteractionScissors", "1", CVAR_RENDERER | CVAR_INTEGER, "1 = use a custom scissor rectangle for each shadow interaction", -2, 1, idCmdSystem::ArgCompletion_Integer<-2,1> );
-idCVar r_useShadowCulling( "r_useShadowCulling", "1", CVAR_RENDERER | CVAR_BOOL, "try to cull shadows from partially visible lights" );
 idCVar r_useFrustumFarDistance( "r_useFrustumFarDistance", "0", CVAR_RENDERER | CVAR_FLOAT, "if != 0 force the view frustum far distance to this distance" );
 idCVar r_clear( "r_clear", "2", CVAR_RENDERER, "force screen clear every frame, 1 = purple, 2 = black, 'r g b' = custom" );
 idCVar r_offsetFactor( "r_offsetfactor", "0", CVAR_RENDERER | CVAR_FLOAT, "polygon offset parameter" );
@@ -127,11 +124,9 @@ idCVar r_shadows( "r_shadows", "1", CVAR_RENDERER | CVAR_BOOL  | CVAR_ARCHIVE, "
 idCVar r_testGamma( "r_testGamma", "0", CVAR_RENDERER | CVAR_FLOAT, "if > 0 draw a grid pattern to test gamma levels", 0, 195 );
 idCVar r_testGammaBias( "r_testGammaBias", "0", CVAR_RENDERER | CVAR_FLOAT, "if > 0 draw a grid pattern to test gamma levels" );
 idCVar r_testStepGamma( "r_testStepGamma", "0", CVAR_RENDERER | CVAR_FLOAT, "if > 0 draw a grid pattern to test gamma levels" );
-idCVar r_lightScale( "r_lightScale", "5", CVAR_RENDERER | CVAR_FLOAT, "all lights are this many times as bright as their color" );
-idCVar r_lightSourceRadius( "r_lightSourceRadius", "0", CVAR_RENDERER | CVAR_FLOAT, "for soft-shadow sampling" );
+idCVar r_lightScale( "r_lightScale", "1", CVAR_RENDERER | CVAR_FLOAT, "all lights are this many times as bright, for testing" );
 idCVar r_flareSize( "r_flareSize", "1", CVAR_RENDERER | CVAR_FLOAT, "scale the flare deforms from the material def" );
 
-idCVar r_useExternalShadows( "r_useExternalShadows", "1", CVAR_RENDERER | CVAR_INTEGER, "1 = skip drawing caps when outside the light volume, 2 = force to no caps for testing", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 idCVar r_useScissor( "r_useScissor", "1", CVAR_RENDERER | CVAR_BOOL, "scissor clip as portals and lights are processed" );
 idCVar r_autoReloadShaders( "r_autoReloadShaders", "1", CVAR_RENDERER | CVAR_BOOL, "load shaders again when their files change, and the materials that use them" );
 idCVar r_useDepthBoundsTest( "r_useDepthBoundsTest", "1", CVAR_RENDERER | CVAR_BOOL, "use depth bounds test to reduce shadow fill" );
@@ -150,10 +145,6 @@ idCVar r_lightAllBackFaces( "r_lightAllBackFaces", "0", CVAR_RENDERER | CVAR_BOO
 
 // DG: added this to support "nospecular" param of lights
 // NOTE: if you're developing a standalone game, you'll probably want to use "1" as default value
-idCVar r_supportNoSpecular( "r_supportNoSpecular", "-1", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE,
-		"Support 'nospecular' parm on lights. Vanilla Doom3 didn't, so the original maps are probably "
-		"expecting it to not do anything. -1: Only support in maps that have have \"allow_nospecular\" \"1\" set in worldspawn (default), "
-		"0: never respect 'nospecular' parm 1: support 'nospecular' in all maps", -1, 1 );
 
 // visual debugging info
 idCVar r_showUnsmoothedTangents( "r_showUnsmoothedTangents", "0", CVAR_RENDERER | CVAR_BOOL, "highlight geometry rendered with unsmoothed tangents" );
@@ -1552,8 +1543,7 @@ void R_InitMaterials( void ) {
 	declManager->FindMaterial( "_default", false );
 
 	// needed by R_DeriveLightData
-	declManager->FindMaterial( "lights/defaultPointLight" );
-	declManager->FindMaterial( "lights/defaultProjectedLight" );
+	declManager->FindMaterial( "lights/default" );
 }
 
 
@@ -1695,7 +1685,6 @@ void idRenderSystemLocal::Clear( void ) {
 	guiModel = NULL;
 	demoGuiModel = NULL;
 	takingScreenshot = false;
-	allowNoSpecular = false;
 }
 
 /*
@@ -1802,23 +1791,6 @@ idRenderSystemLocal::EndLevelLoad
 void idRenderSystemLocal::EndLevelLoad( void ) {
 	renderModelManager->EndLevelLoad();
 	globalImages->EndLevelLoad();
-	// DG: check if the levels worldspawn has "allow_nospecular" set, which tells us that
-	//     the map author wants "nospecular" parms of lights to be respected by the renderer
-	//     (Vanilla Doom3 didn't, even though some official levels have it set, so to not
-	//      change the look of the original game it must be enabled in the worldspawn of new maps)
-	//     See also the r_supportNoSpecular CVar (the allowNoSpecular set here only makes
-	//     a difference if r_supportNoSpecular is -1, which is the default)
-	allowNoSpecular = false;
-	if ( gameEdit != NULL ) {
-		idEntity* ent = gameEdit->FindEntity( "world" ); // the worldspawn always called "world"
-		const idDict* ws = gameEdit->EntityGetSpawnArgs( ent );
-		if ( ws != NULL ) {
-			allowNoSpecular = ws->GetBool( "allow_nospecular", "0" );
-			if ( allowNoSpecular ) {
-				common->Printf( "This map allows lights to use the 'nospecular' parm on lights\n" );
-			}
-		}
-	}
 }
 
 /*

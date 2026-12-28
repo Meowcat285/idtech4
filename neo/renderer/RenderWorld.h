@@ -162,6 +162,23 @@ typedef struct renderEntity_s {
 } renderEntity_t;
 
 
+// see docs/Lights.md
+typedef enum {
+	LIGHT_POINT,			// shines in all directions
+	LIGHT_SPOT,				// shines in a cone around axis[0]
+	LIGHT_DIRECTIONAL,		// like the sun. It shines everywhere, and all rays have the direction of axis[0]
+	LIGHT_VOLUME,			// a box for fog, and for light that comes from everywhere
+	NUM_LIGHT_TYPES
+} lightType_t;
+
+// brightness is in lumens for these two, and in lux for the others
+inline bool R_IsLightInLumens( lightType_t type ) {
+	return type == LIGHT_POINT || type == LIGHT_SPOT;
+}
+
+const float NEUTRAL_LIGHT_TEMPERATURE = 6500.0f;	// where a light just has its color
+
+// use R_InitRenderLight for those that don't come from an entity
 typedef struct renderLight_s {
 	idMat3					axis;				// rotation vectors, must be unit length
 	idVec3					origin;
@@ -175,32 +192,24 @@ typedef struct renderLight_s {
 	// which can allow player gun gui lights and such to not effect everyone
 	int						allowLightInViewID;
 
-	// I am sticking the four bools together so there are no unused gaps in
-	// the padded structure, which could confuse the memcmp that checks for redundant
-	// updates
-	bool					noShadows;			// (should we replace this with material parameters on the shader?)
-	bool					noSpecular;			// (should we replace this with material parameters on the shader?)
+	lightType_t				type;
 
-	bool					pointLight;			// otherwise a projection light (should probably invert the sense of this, because points are way more common)
-	bool					parallel;			// lightCenter gives the direction to the light at infinity
-	idVec3					lightRadius;		// xyz radius for point lights
-	idVec3					lightCenter;		// offset the lighting direction for shading and
-												// shadows, relative to origin
+	bool					noShadows;
+	bool					noSpecular;			// makes no highlights
 
-	// frustum definition for projected lights, all reletive to origin
-	// FIXME: we should probably have real plane equations here, and offer
-	// a helper function for conversion from this format
-	idVec3					target;
-	idVec3					right;
-	idVec3					up;
-	idVec3					start;
-	idVec3					end;
+	float					brightness;			// see R_IsLightInLumens
+	float					temperature;		// in Kelvin
+	float					radius;				// nothing farther away than this gets light from a point or a spot light
+	float					sourceRadius;		// of the thing that glows. Larger ones have larger highlights
+	float					innerAngle;			// of a spot light, from the middle to where it gets darker, in degrees
+	float					outerAngle;			// from the middle to where it ends
+	float					shadowDistance;		// from the viewer, for directional lights
+	idVec3					size;				// of a volume
 
 	// muzzle flash lights will not cast shadows from player and weapon world models
 	int						lightId;
 
-
-	const idMaterial *		shader;				// NULL = either lights/defaultPointLight or lights/defaultProjectedLight
+	const idMaterial *		shader;				// NULL = lights/default
 	float					shaderParms[MAX_ENTITY_SHADER_PARMS];		// can be used in any way by shader
 	idSoundEmitter *		referenceSound;		// for shader sound tables, allowing effects to vary with sounds
 } renderLight_t;
@@ -393,8 +402,13 @@ public:
 	virtual void			DrawText( const char *text, const idVec3 &origin, float scale, const idVec4 &color, const idMat3 &viewAxis, const int align = 1, const int lifetime = 0, bool depthTest = false ) = 0;
 };
 
-// Fills a renderLight_t from the spawn args of a light entity. This isn't a part of the renderer's
-// interface: the game library and the map compiler are each built with RenderLightArgs.cpp
+// These aren't a part of the renderer's interface: the game library and the map compiler are each built with
+// RenderLightArgs.cpp
+
+// a white light with the default settings
+void	R_InitRenderLight( renderLight_t *renderLight, lightType_t type );
+
+// Fills a renderLight_t from the spawn args of a light entity. The key light_type of its entityDef says which kind it is
 void	R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLight, int time );
 
 #endif /* !__RENDERWORLD_H__ */

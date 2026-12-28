@@ -483,31 +483,35 @@ level {
 	}
 	entity light_-1_-1 {
 		id	ba1d0841014eee41
-		classname	light
-		origin	-330 -200 250
-		light_radius	520 520 420
-		_color	0.56 0.6 0.68
+		classname	light_point
+		origin	-330 -200 210
+		brightness	40000
+		radius	800
+		_color	0.82 0.88 1
 	}
 	entity light_-1_1 {
 		id	a7852b2cc4b12e28
-		classname	light
-		origin	-330 200 250
-		light_radius	520 520 420
-		_color	0.56 0.6 0.68
+		classname	light_point
+		origin	-330 200 210
+		brightness	40000
+		radius	800
+		_color	0.82 0.88 1
 	}
 	entity light_1_-1 {
 		id	f8e2a1d103f05627
-		classname	light
-		origin	330 -200 250
-		light_radius	520 520 420
-		_color	0.56 0.6 0.68
+		classname	light_point
+		origin	330 -200 210
+		brightness	40000
+		radius	800
+		_color	0.82 0.88 1
 	}
 	entity light_1_1 {
 		id	ec73b314f76c9cbd
-		classname	light
-		origin	330 200 250
-		light_radius	520 520 420
-		_color	0.56 0.6 0.68
+		classname	light_point
+		origin	330 200 210
+		brightness	40000
+		radius	800
+		_color	0.82 0.88 1
 	}
 	entity probe {
 		id	fa4150cb3982c472

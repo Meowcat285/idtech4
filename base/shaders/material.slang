@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 module material;
 
 __exported import probe;
+__exported import light;
 
 // what a setting does, for editors and lists
 [__AttributeUsage( _AttributeTargets.Var )]
@@ -151,18 +152,33 @@ public static const float PI = 3.14159265;
 StandardLight
 
 GGX, as in the metallic and roughness materials of glTF. A white surface that faces the light and has no highlight
-returns 1, so the usual division by PI isn't there
+returns 1, so the usual division by PI isn't there.
+
+A light with a size has the highlight of the point on it that is closest to the reflection, which is the method for spheres
+from "Real Shading in Unreal Engine 4" by Brian Karis
 ================
 */
-public float3 StandardLight( surface_t surface, float3 toLight, float3 toViewer ) {
-	let halfway = normalize( toLight + toViewer );
-	let NdotL = saturate( dot( surface.normal, toLight ) );
+public float3 StandardLight( surface_t surface, light_t light, float3 toViewer ) {
+	// a surface that is too smooth would only have a highlight in some pixels
+	let a = max( surface.roughness * surface.roughness, 0.004 );
+
+	var toHighlight = light.direction;
+	var highlights = light.highlights;
+	if ( light.size > 0.0 ) {
+		let reflection = reflect( -toViewer, surface.normal );
+		let toRay = dot( light.direction, reflection ) * reflection - light.direction;
+		toHighlight = normalize( light.direction + toRay * saturate( light.size / max( length( toRay ), 0.0001 ) ) );
+		// the same amount of light in a larger highlight
+		let wider = a / saturate( a + light.size / 3.0 );
+		highlights *= wider * wider;
+	}
+
+	let halfway = normalize( toHighlight + toViewer );
+	let NdotL = saturate( dot( surface.normal, toHighlight ) );
 	let NdotV = max( dot( surface.normal, toViewer ), 0.001 );
 	let NdotH = saturate( dot( surface.normal, halfway ) );
 	let VdotH = saturate( dot( toViewer, halfway ) );
 
-	// lights are points, so a surface that is too smooth would only have a highlight in some pixels
-	let a = max( surface.roughness * surface.roughness, 0.004 );
 	let a2 = a * a;
 	let d = NdotH * NdotH * ( a2 - 1.0 ) + 1.0;
 	let distribution = a2 / ( d * d );
@@ -172,7 +188,7 @@ public float3 StandardLight( surface_t surface, float3 toLight, float3 toViewer 
 
 	// a transparent surface still has highlights
 	let diffuse = surface.baseColor * ( 1.0 - surface.metallic ) * ( 1.0 - fresnel ) * surface.alpha;
-	return ( diffuse + distribution * visibility * fresnel ) * NdotL;
+	return diffuse * saturate( dot( surface.normal, light.direction ) ) + distribution * visibility * fresnel * highlights * NdotL;
 }
 
 /*
@@ -200,10 +216,10 @@ public interface IMaterialModel {
 	// Called once for each pixel, and again for each light. It only has to change what isn't right already
 	void						GetSurface( pixel_t pixel, inout surface_t surface );
 
-	// How much of the light from one direction goes to the viewer. A model only needs its own if it reflects light
-	// in another way. The engine multiplies it by the light's color and its shadows
-	float3						GetLight( surface_t surface, float3 toLight, float3 toViewer ) {
-		return StandardLight( surface, toLight, toViewer );
+	// How much of the light from a light goes to the viewer. A model only needs its own if it reflects light in
+	// another way. The engine multiplies it by the light's color, its shadows and how much of it gets here
+	float3						GetLight( surface_t surface, light_t light, float3 toViewer ) {
+		return StandardLight( surface, light, toViewer );
 	}
 
 	// How much of the light from everywhere goes to the viewer. It's called once for each pixel, and only where the

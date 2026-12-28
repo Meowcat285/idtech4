@@ -623,6 +623,7 @@ static void RB_RecordDrawCalls() {
 		RB_UploadBuffer( rb->drawNumberBuffer, numbers, nvrhi::BufferDesc().setIsVertexBuffer( true ).setDebugName( "Draw numbers" ).setInitialState( nvrhi::ResourceStates::VertexBuffer ) );
 		bool changed = RB_UploadBuffer( rb->parmsBuffer, rb->parms, nvrhi::BufferDesc().setStructStride( sizeof( drawParms_t ) ).setDebugName( "Draw parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->interactionParmsBuffer, rb->interactionParms, nvrhi::BufferDesc().setStructStride( sizeof( interactionParms_t ) ).setDebugName( "Interaction parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		changed |= RB_UploadBuffer( rb->lightParmsBuffer, rb->lightParms, nvrhi::BufferDesc().setStructStride( sizeof( lightParms_t ) ).setDebugName( "Light parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		if ( changed || !rb->parmsBindings ) {
@@ -637,6 +638,7 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 5, rb->probeReflections ),
 				nvrhi::BindingSetItem::Texture_SRV( 6, rb->probeLight ),
 				nvrhi::BindingSetItem::Sampler( 1, rb->probeSampler ),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV( 7, rb->lightParmsBuffer ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
@@ -714,6 +716,7 @@ static void RB_RecordDrawCalls() {
 	rb->indexesInFrame.clear();
 	rb->parms.clear();
 	rb->interactionParms.clear();
+	rb->lightParms.clear();
 	rb->shadowViews.clear();
 	rb->probeParms.clear();
 	RB_StartProbes();
@@ -1033,7 +1036,8 @@ static bool RB_CreateObjects( std::string &error ) {
 	layoutDesc.bindings = { nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 0 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 1 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
-							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ) };
+							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;

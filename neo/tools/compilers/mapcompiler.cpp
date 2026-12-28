@@ -458,6 +458,79 @@ static idMapPrimitive *MeshOrVolume( const idMapPrimitive *primitive ) {
 
 /*
 ================
+ConvertLight
+
+Doom 3 has one kind of light, whose keys decide what it is. Its brightness has no unit,
+so the new one is about as bright halfway to the end of the light
+================
+*/
+static void ConvertLight( idDict &epairs ) {
+	idVec3	origin, vector;
+	idMat3	rotation;
+	idStr	texture = epairs.GetString( "texture" );
+	idVec3	radius;
+
+	texture.ToLower();
+	if ( !epairs.GetVector( "light_origin", "", origin ) ) {
+		epairs.GetVector( "origin", "0 0 0", origin );
+	}
+	if ( !epairs.GetMatrix( "light_rotation", "", rotation ) && !epairs.GetMatrix( "rotation", "", rotation ) ) {
+		rotation = idAngles( 0.0f, epairs.GetFloat( "angle" ), 0.0f ).ToMat3();
+	}
+	if ( !epairs.GetVector( "light_radius", "300 300 300", radius ) && epairs.FindKey( "light" ) ) {
+		radius.x = radius.y = radius.z = epairs.GetFloat( "light" );
+	}
+
+	if ( epairs.GetVector( "light_target", "", vector ) ) {
+		idVec3 right, up;
+		epairs.GetVector( "light_right", "0 0 0", right );
+		epairs.GetVector( "light_up", "0 0 0", up );
+
+		const float distance = Max( vector.Length(), 1.0f );
+		const float angle = idMath::ClampFloat( 1.0f, 85.0f, RAD2DEG( idMath::ATan( Max( right.Length(), up.Length() ), distance ) ) );
+		epairs.Set( "classname", "light_spot" );
+		epairs.Set( "outer_angle", va( "%g", angle ) );
+		epairs.Set( "inner_angle", va( "%g", angle * 0.7f ) );
+		epairs.Set( "radius", va( "%g", distance ) );
+		// four times as bright as a point light with the same lumens
+		epairs.Set( "brightness", va( "%g", idMath::Rint( 157.0f * Square( distance * 0.0254f ) * 0.25f ) ) );
+		vector /= distance;
+		rotation = vector.ToMat3() * rotation;
+	} else if ( epairs.GetBool( "parallel" ) ) {
+		epairs.GetVector( "light_center", "0 0 1", vector );
+		vector = -vector;
+		vector.Normalize();
+		epairs.Set( "classname", "light_directional" );
+		epairs.Delete( "texture" );
+		rotation = vector.ToMat3() * rotation;
+	} else if ( texture.Find( "fog" ) >= 0 || texture.Find( "ambient" ) >= 0 ) {
+		epairs.Set( "classname", "light_volume" );
+		epairs.SetVector( "size", radius * 2.0f );
+	} else {
+		const float largest = Max( radius.x, Max( radius.y, radius.z ) );
+		epairs.GetVector( "light_center", "0 0 0", vector );
+		origin += vector * rotation;
+		epairs.Set( "classname", "light_point" );
+		epairs.Set( "radius", va( "%g", largest ) );
+		epairs.Set( "brightness", va( "%g", idMath::Rint( 157.0f * Square( largest * 0.0254f ) ) ) );
+		// these images only make the edges darker
+		epairs.Delete( "texture" );
+	}
+
+	static const char *oldKeys[] = { "light", "light_origin", "light_rotation", "light_radius", "light_center", "light_target", "light_right", "light_up", "light_start", "light_end", "parallel", "angle" };
+	for ( const char *key : oldKeys ) {
+		epairs.Delete( key );
+	}
+	epairs.SetVector( "origin", origin );
+	if ( rotation == mat3_identity ) {
+		epairs.Delete( "rotation" );
+	} else {
+		epairs.Set( "rotation", rotation.ToString( 6 ) );
+	}
+}
+
+/*
+================
 ImportMap
 ================
 */
@@ -485,6 +558,9 @@ static bool ImportMap( const char *file, const char *map ) {
 	for ( int i = 0; i < mapFile.GetNumEntities(); i++ ) {
 		idMapEntity *mapEnt = mapFile.GetEntity( i );
 
+		if ( !idStr::Icmp( mapEnt->epairs.GetString( "classname" ), "light" ) ) {
+			ConvertLight( mapEnt->epairs );
+		}
 		for ( int j = mapEnt->GetNumPrimitives() - 1; j >= 0; j-- ) {
 			idMapPrimitive *primitive = MeshOrVolume( mapEnt->GetPrimitive( j ) );
 

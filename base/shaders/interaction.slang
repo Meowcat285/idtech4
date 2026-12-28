@@ -32,7 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 module interaction;
 
 import common;
-import shadow;
+import light;
 
 [[vk::binding( 0, 1 )]]
 Texture2D<float4>				bumpMap;
@@ -57,15 +57,14 @@ SamplerState					projectionSampler;
 
 struct interpolated_t {
 	float4						position : SV_Position;
-	float3						toLight : TEXCOORD0;		// in the surface's space
-	float3						halfAngle : TEXCOORD1;		// in the surface's space
-	float4						lightCoord : TEXCOORD2;		// S, T, Q, and S for the falloff image
-	float2						bumpCoord : TEXCOORD3;
-	float2						diffuseCoord : TEXCOORD4;
-	float2						specularCoord : TEXCOORD5;
+	float2						bumpCoord : TEXCOORD0;
+	float2						diffuseCoord : TEXCOORD1;
+	float2						specularCoord : TEXCOORD2;
 	float4						color : COLOR;
-	float3						worldPosition : TEXCOORD6;
-	float3						worldNormal : TEXCOORD7;
+	float3						worldPosition : TEXCOORD3;
+	float3						normal : TEXCOORD4;
+	float3						tangent : TEXCOORD5;
+	float3						bitangent : TEXCOORD6;
 	nointerpolation uint		draw : DRAW;
 };
 
@@ -75,29 +74,24 @@ float2 TexCoord( float2 texCoord, float4 rows[2] ) {
 	return float2( dot( st, rows[0] ), dot( st, rows[1] ) );
 }
 
-float3 ToSurface( float3 direction, vertex_t input ) {
-	return float3( dot( direction, input.tangent ), dot( direction, input.bitangent ), dot( direction, input.normal ) );
+float3 ToWorld( float4 vector, float4 modelMatrix[3] ) {
+	return float3( dot( vector, modelMatrix[0] ), dot( vector, modelMatrix[1] ), dot( vector, modelMatrix[2] ) );
 }
 
 [shader( "vertex" )]
 interpolated_t InteractionVertex( vertex_t input ) {
 	let parms = interactions[input.draw];
-	let position = float4( input.position, 1.0 );
-	let toLight = parms.lightOrigin.xyz - input.position;
-	let toView = parms.viewOrigin.xyz - input.position;
 	interpolated_t output;
 
 	output.position = ClipPosition( input.position, parms.mvp );
-	output.toLight = ToSurface( toLight, input );
-	output.halfAngle = ToSurface( normalize( toLight ) + normalize( toView ), input );
-	output.lightCoord = float4( dot( position, parms.lightProjection[0] ), dot( position, parms.lightProjection[1] ),
-								dot( position, parms.lightProjection[2] ), dot( position, parms.lightProjection[3] ) );
 	output.bumpCoord = TexCoord( input.texCoord, parms.bumpMatrix );
 	output.diffuseCoord = TexCoord( input.texCoord, parms.diffuseMatrix );
 	output.specularCoord = TexCoord( input.texCoord, parms.specularMatrix );
 	output.color = VertexColor( input.color, parms.vertexColor );
-	output.worldPosition = float3( dot( position, parms.modelMatrix[0] ), dot( position, parms.modelMatrix[1] ), dot( position, parms.modelMatrix[2] ) );
-	output.worldNormal = float3( dot( input.normal, parms.modelMatrix[0].xyz ), dot( input.normal, parms.modelMatrix[1].xyz ), dot( input.normal, parms.modelMatrix[2].xyz ) );
+	output.worldPosition = ToWorld( float4( input.position, 1.0 ), parms.modelMatrix );
+	output.normal = ToWorld( float4( input.normal, 0.0 ), parms.modelMatrix );
+	output.tangent = ToWorld( float4( input.tangent, 0.0 ), parms.modelMatrix );
+	output.bitangent = ToWorld( float4( input.bitangent, 0.0 ), parms.modelMatrix );
 	output.draw = input.draw;
 	return output;
 }
@@ -105,20 +99,24 @@ interpolated_t InteractionVertex( vertex_t input ) {
 [shader( "fragment" )]
 float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	let parms = interactions[input.draw];
+	let lightParms = GetLightParms( parms );
 
 	// the X axis is in the alpha channel
-	let normal = normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
-	let toLight = parms.ambientDirection.w != 0.0 ? parms.ambientDirection.xyz : normalize( input.toLight );
+	let bump = normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
+	let normal = normalize( bump.x * input.tangent + bump.y * input.bitangent + bump.z * input.normal );
 
-	var light = lightProjection.Sample( projectionSampler, input.lightCoord.xy / input.lightCoord.z ).rgb;
-	light *= lightFalloff.Sample( falloffSampler, float2( input.lightCoord.w, 0.5 ) ).rgb;
-	light *= saturate( dot( toLight, normal ) );
-	light *= ShadowFactor( input.worldPosition, normalize( input.worldNormal ), parms.globalLightOrigin.xyz, parms.firstShadowView, parms.numShadowViews );
-
+	light_t light;
+	var amount = LightAmount( lightParms, input.worldPosition, normalize( input.normal ), lightProjection, projectionSampler, lightFalloff, falloffSampler, light );
 	let diffuse = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb;
+	if ( lightParms.type == LIGHT_VOLUME ) {
+		// comes from everywhere, so there is no highlight
+		return float4( amount * saturate( dot( bump, lightParms.direction ) ) * diffuse * input.color.rgb, 0.0 );
+	}
+	amount *= saturate( dot( light.direction, normal ) );
 
-	let highlight = saturate( saturate( dot( normalize( input.halfAngle ), normal ) ) * 4.0 - 3.0 );
-	let specular = highlight * highlight * 4.0 * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
+	let halfway = normalize( light.direction + normalize( parms.viewOrigin.xyz - input.worldPosition ) );
+	let highlight = saturate( saturate( dot( halfway, normal ) ) * 4.0 - 3.0 );
+	let specular = highlight * highlight * 4.0 * light.highlights * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
 
-	return float4( light * ( diffuse + specular ) * input.color.rgb, 0.0 );
+	return float4( amount * ( diffuse + specular ) * input.color.rgb, 0.0 );
 }

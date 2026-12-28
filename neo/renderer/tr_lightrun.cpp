@@ -270,6 +270,74 @@ void R_FreeLightDefFrustum( idRenderLightLocal *ldef ) {
 
 /*
 =================
+R_TemperatureToRGB
+
+The linear color of something that glows at this temperature. The curve is from "Design of Advanced Color Temperature
+Control System for HDTV Applications" by Kim et al.
+=================
+*/
+static idVec3 R_TemperatureToRGB( float temperature ) {
+	const float t = idMath::ClampFloat( 1700.0f, 25000.0f, temperature ) * 0.001f;
+	const float t2 = t * t;
+	const float t3 = t2 * t;
+
+	const float x = t < 4.0f ? -0.2661239f / t3 - 0.2343589f / t2 + 0.8776956f / t + 0.179910f
+							: -3.0258469f / t3 + 2.1070379f / t2 + 0.2226347f / t + 0.240390f;
+	const float y = t < 2.222f ? ( ( -1.1063814f * x - 1.34811020f ) * x + 2.18555832f ) * x - 0.20219683f
+					: t < 4.0f ? ( ( -0.9549476f * x - 1.37418593f ) * x + 2.09137015f ) * x - 0.16748867f
+							: ( ( 3.0817580f * x - 5.87338670f ) * x + 3.75112997f ) * x - 0.37001483f;
+
+	const float bigX = x / y;
+	const float bigZ = ( 1.0f - x - y ) / y;
+	return idVec3( Max( 3.2404542f * bigX - 1.5371385f - 0.4985314f * bigZ, 0.0f ),
+					Max( -0.9692660f * bigX + 1.8760108f + 0.0415560f * bigZ, 0.0f ),
+					Max( 0.0556434f * bigX - 0.2040259f + 1.0572252f * bigZ, 0.0f ) );
+}
+
+/*
+=================
+R_TemperatureColor
+
+Relative to the neutral temperature, so that one is white, and with a luminance of 1
+=================
+*/
+static idVec3 R_TemperatureColor( float temperature ) {
+	if ( temperature == NEUTRAL_LIGHT_TEMPERATURE ) {
+		return idVec3( 1.0f, 1.0f, 1.0f );
+	}
+	const idVec3 neutral = R_TemperatureToRGB( NEUTRAL_LIGHT_TEMPERATURE );
+	idVec3 color = R_TemperatureToRGB( temperature );
+	for ( int i = 0; i < 3; i++ ) {
+		color[i] /= neutral[i];
+	}
+	return color / ( color * idVec3( 0.2126f, 0.7152f, 0.0722f ) );
+}
+
+/*
+=================
+R_SetLightColor
+
+How bright a white surface is that faces the light, at a distance of one unit if the light has a place. The value 1 is
+the brightest that the screen shows with an exposure of 0, and stands for 100 lux.
+
+A spot light has the same brightness in its middle for every angle, like a lamp with a cover that only
+blocks the light
+=================
+*/
+void R_SetLightColor( idRenderLightLocal *light ) {
+	const float WHITE_LUX = 100.0f;
+	const float UNITS_TO_METERS = 0.0254f;
+
+	float scale = light->parms.brightness / WHITE_LUX;
+	if ( R_IsLightInLumens( light->parms.type ) ) {
+		const float solidAngle = light->parms.type == LIGHT_SPOT ? idMath::PI : 4.0f * idMath::PI;
+		scale /= solidAngle * Square( UNITS_TO_METERS );
+	}
+	light->color = R_TemperatureColor( light->parms.temperature ) * scale;
+}
+
+/*
+=================
 R_DeriveLightData
 
 Fills everything in based on light->parms
@@ -277,58 +345,57 @@ Fills everything in based on light->parms
 */
 void R_DeriveLightData( idRenderLightLocal *light ) {
 	int i;
+	const renderLight_t &parms = light->parms;
 
 	// decide which light shader we are going to use
-	if ( light->parms.shader ) {
-		light->lightShader = light->parms.shader;
-	}
-	if ( !light->lightShader ) {
-		if ( light->parms.pointLight ) {
-			light->lightShader = declManager->FindMaterial( "lights/defaultPointLight" );
-		} else {
-			light->lightShader = declManager->FindMaterial( "lights/defaultProjectedLight" );
-		}
-	}
+	light->lightShader = parms.shader ? parms.shader : declManager->FindMaterial( "lights/default" );
 
-	// get the falloff image
+	// get the falloff image, only volumes use it
 	light->falloffImage = light->lightShader->LightFalloffImage();
 	if ( !light->falloffImage ) {
-		// use the falloff from the default shader of the correct type
-		const idMaterial	*defaultShader;
-
-		if ( light->parms.pointLight ) {
-			defaultShader = declManager->FindMaterial( "lights/defaultPointLight" );
-			light->falloffImage = defaultShader->LightFalloffImage();
-		} else {
-			// projected lights by default don't diminish with distance
-			defaultShader = declManager->FindMaterial( "lights/defaultProjectedLight" );
-			light->falloffImage = defaultShader->LightFalloffImage();
-		}
+		light->falloffImage = globalImages->whiteImage;
 	}
 
-	// set the projection
-	if ( !light->parms.pointLight ) {
-		// projected light
+	idMat3 axis = parms.axis;
+	idVec3 origin = parms.origin;
 
-		R_SetLightProject( light->lightProject, vec3_origin /* light->parms.origin */, light->parms.target,
-			light->parms.right, light->parms.up, light->parms.start, light->parms.end);
+	// set the projection
+	if ( parms.type == LIGHT_SPOT ) {
+		// a pyramid around the cone
+		const float width = tan( DEG2RAD( idMath::ClampFloat( 1.0f, 85.0f, parms.outerAngle ) ) ) * parms.radius;
+		const idVec3 target( parms.radius, 0.0f, 0.0f );
+		R_SetLightProject( light->lightProject, vec3_origin, target, idVec3( 0.0f, -width, 0.0f ), idVec3( 0.0f, 0.0f, width ), vec3_origin, target );
+		light->boxRadius.Zero();
 	} else {
-		// point light
-		memset( light->lightProject, 0, sizeof( light->lightProject ) );
-		light->lightProject[0][0] = 0.5f / light->parms.lightRadius[0];
-		light->lightProject[1][1] = 0.5f / light->parms.lightRadius[1];
-		light->lightProject[3][2] = 0.5f / light->parms.lightRadius[2];
+		// a box
+		if ( parms.type == LIGHT_POINT ) {
+			// it shines the same in all directions
+			axis.Identity();
+			light->boxRadius.Set( parms.radius, parms.radius, parms.radius );
+		} else if ( parms.type == LIGHT_VOLUME ) {
+			// a bit larger, so floors and walls right at its sides belong to it
+			light->boxRadius = parms.size * 0.5f + idVec3( 0.5f, 0.5f, 0.5f );
+		} else {
+			axis.Identity();
+			origin.Zero();
+			light->boxRadius.Set( MAX_WORLD_COORD, MAX_WORLD_COORD, MAX_WORLD_COORD );
+		}
+		memset( (void *)light->lightProject, 0, sizeof( light->lightProject ) );
+		light->lightProject[0][0] = 0.5f / light->boxRadius[0];
+		light->lightProject[1][1] = 0.5f / light->boxRadius[1];
+		light->lightProject[3][2] = 0.5f / light->boxRadius[2];
 		light->lightProject[0][3] = 0.5f;
 		light->lightProject[1][3] = 0.5f;
 		light->lightProject[2][3] = 1.0f;
 		light->lightProject[3][3] = 0.5f;
 	}
+	light->box = idBox( origin, light->boxRadius, axis );
 
 	// set the frustum planes
 	R_SetLightFrustum( light->lightProject, light->frustum );
 
 	// rotate the light planes and projections by the axis
-	R_AxisToModelMatrix( light->parms.axis, light->parms.origin, light->modelMatrix );
+	R_AxisToModelMatrix( axis, origin, light->modelMatrix );
 
 	for ( i = 0 ; i < 6 ; i++ ) {
 		idPlane		temp;
@@ -341,28 +408,15 @@ void R_DeriveLightData( idRenderLightLocal *light ) {
 		R_LocalPlaneToGlobal( light->modelMatrix, temp, light->lightProject[i] );
 	}
 
-	// adjust global light origin for off center projections and parallel projections
-	// we are just faking parallel by making it a very far off center for now
-	if ( light->parms.parallel ) {
-		idVec3	dir;
-
-		dir = light->parms.lightCenter;
-		if ( !dir.Normalize() ) {
-			// make point straight up if not specified
-			dir[2] = 1;
-		}
-		light->globalLightOrigin = light->parms.origin + dir * 100000;
-	} else {
-		light->globalLightOrigin = light->parms.origin + light->parms.axis * light->parms.lightCenter;
-	}
+	// what only needs a place to come from, like the culling of triangles, gets one that is very far away
+	light->globalLightOrigin = parms.type == LIGHT_DIRECTIONAL ? parms.axis[0] * ( -4.0f * MAX_WORLD_COORD ) : origin;
 
 	R_FreeLightDefFrustum( light );
 
 	light->frustumTris = R_PolytopeSurface( 6, light->frustum, light->frustumWindings );
-
-	// a projected light will have one shadowFrustum, a point light will have
-	// six unless the light center is outside the box
-	R_MakeShadowFrustums( light );
+	if ( parms.type == LIGHT_SPOT ) {
+		light->box = idBox( light->frustumTris->bounds );
+	}
 }
 
 /*
