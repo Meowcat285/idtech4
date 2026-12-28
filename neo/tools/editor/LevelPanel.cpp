@@ -665,7 +665,7 @@ void idLevelProperties::Update( bool always ) {
 		title->setText( QString( "%1, only in this copy" ).arg( QString::fromUtf8( copy.name ) ) );
 		text = copy.text;
 		if ( text.isEmpty() ) {
-			words = "Only entities and models with a name can be different in one copy of a prefab.";
+			words = "Only entities and models with a name can be different in one copy of a prefab. Press O to edit all copies.";
 		} else {
 			formFor = "levelInside";
 		}

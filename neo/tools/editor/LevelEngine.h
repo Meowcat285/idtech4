@@ -330,8 +330,8 @@ public:
 	virtual bool			GetInside( levelInside_t &info ) = 0;
 
 							// What is changed in an open prefab can also stay in this one copy of it. Only the keys of entities
-							// and models with a name can be different, so nothing can be added or removed then. This ends when
-							// all prefabs are left
+							// and models with a name can be different, so nothing can be added or removed then. This is on again
+							// whenever another prefab is opened
 	virtual void			SetOverriding( bool enable ) = 0;
 	virtual bool			IsOverriding() const = 0;
 							// The selected thing in the open prefab, as it is in this copy. Without a text, it can't be different.

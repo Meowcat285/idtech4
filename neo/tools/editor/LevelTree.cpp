@@ -494,13 +494,10 @@ void idLevelTree::FillMenu( QMenu &menu, const QModelIndex &index ) {
 		menu.addAction( text, action )->setEnabled( enable );
 	};
 	const bool canEnter = index.isValid() && !( flags & LEVELTREE_ACTIVE ) && ( isPrefab || index.parent().isValid() );
-	add( "Enter Prefab", canEnter, [this, path]() {
+	add( "Enter Prefab", canEnter, [this, path]() { editor.OpenPath( path ); } );
+	add( "Edit All Copies", canEnter, [this, path]() {
 		editor.OpenPath( path );
 		editor.SetOverriding( false );
-	} );
-	add( "Override in This Copy", canEnter, [this, path]() {
-		editor.OpenPath( path );
-		editor.SetOverriding( true );
 	} );
 	add( "Make Prefab...", any, [this]() { editor.AskMakePrefab(); } );
 	add( "Replace with Its Contents", isPrefab && isDirect, [this]() { editor.Collapse(); } );
