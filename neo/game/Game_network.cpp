@@ -1167,7 +1167,6 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 
 #if ASYNC_WRITE_TAGS
 		if ( msg.ReadInt() != tagRandom.RandomInt() ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "writeGameState" );
 			if ( entityDefNumber >= 0 && entityDefNumber < declManager->GetNumDecls( idDeclEntityDef::DeclType() ) ) {
 				classname = declManager->DeclByIndex( idDeclEntityDef::DeclType(), entityDefNumber, false )->GetName();
 				Error( "write to and read from snapshot out of sync for classname '%s' of type '%s'", classname, typeInfo->classname );
