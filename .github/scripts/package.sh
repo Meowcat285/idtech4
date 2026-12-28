@@ -79,7 +79,9 @@ cp COPYING.txt "$pkg/"
 mkdir "$pkg/licenses"
 for library in sdl3 openal gamenetworkingsockets protobuf sodium jolt recast nvrhi slang; do
 	if [ -d "$bin/licenses/$library" ]; then
-		cat "$bin/licenses/$library"/* > "$pkg/licenses/$library.txt"
+		# on Windows, SDL3 also has a directory with the same file in there
+		find "$bin/licenses/$library" -maxdepth 1 -type f -exec cat {} + > "$pkg/licenses/$library.txt"
+		[ -s "$pkg/licenses/$library.txt" ]
 	elif [ -d "$bin/_deps/$library-src" ]; then
 		# one library calls it License.txt
 		find "$bin/_deps/$library-src" -maxdepth 1 -type f \( -iname LICENSE -o -iname LICENSE.txt -o -iname LICENSE-LLVM.txt \
