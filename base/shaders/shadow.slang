@@ -42,12 +42,18 @@ public struct shadowView_t {
 	public float				blur;				// radius in the atlas
 	public float				blurTexels;
 	public uint					numSamples;
+	public uint					isCached;			// it's in cachedShadows
+	public uint					unused0;
+	public uint					unused1;
+	public uint					unused2;
 };
 
 [[vk::binding( 2, 0 )]]
 StructuredBuffer<shadowView_t>	shadowViews;
 [[vk::binding( 3, 0 )]]
 Texture2D<float>				shadowAtlas;
+[[vk::binding( 8, 0 )]]
+Texture2D<float>				cachedShadows;		// kept from earlier views, see ShadowCache.h
 [[vk::binding( 128, 0 )]]
 SamplerComparisonState			shadowSampler;
 
@@ -66,9 +72,9 @@ uint CubeSide( float3 direction ) {
 	return direction.z >= 0.0 ? 4 : 5;
 }
 
-float SampleShadow( shadowView_t view, float3 coord ) {
+float SampleShadow( Texture2D<float> atlas, shadowView_t view, float3 coord ) {
 	if ( view.numSamples <= 1 ) {
-		return shadowAtlas.SampleCmpLevelZero( shadowSampler, coord.xy, coord.z );
+		return atlas.SampleCmpLevelZero( shadowSampler, coord.xy, coord.z );
 	}
 
 	// evenly spread over a disc
@@ -77,7 +83,7 @@ float SampleShadow( shadowView_t view, float3 coord ) {
 		let radius = sqrt( ( float( i ) + 0.5 ) / float( view.numSamples ) ) * view.blur;
 		let angle = float( i ) * 2.39996323;
 		let position = coord.xy + float2( cos( angle ), sin( angle ) ) * radius;
-		sum += shadowAtlas.SampleCmpLevelZero( shadowSampler, clamp( position, view.bounds.xy, view.bounds.zw ), coord.z );
+		sum += atlas.SampleCmpLevelZero( shadowSampler, clamp( position, view.bounds.xy, view.bounds.zw ), coord.z );
 	}
 	return sum / float( view.numSamples );
 }
@@ -104,7 +110,10 @@ public float ShadowFactor( float3 position, float3 normal, float3 toLight, float
 			let coord = float3( dot( shifted, view.toAtlas[0] ), dot( shifted, view.toAtlas[1] ), dot( shifted, view.toAtlas[2] ) )
 						/ dot( shifted, view.toAtlas[3] );
 			if ( all( coord.xy >= view.bounds.xy ) && all( coord.xy <= view.bounds.zw ) && coord.z < 1.0 ) {
-				return SampleShadow( view, coord );
+				if ( view.isCached != 0 ) {
+					return SampleShadow( cachedShadows, view, coord );
+				}
+				return SampleShadow( shadowAtlas, view, coord );
 			}
 		}
 		if ( isCube ) {

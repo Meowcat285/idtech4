@@ -164,6 +164,8 @@ idMaterial::FreeData
 void idMaterial::FreeData() {
 	int i;
 
+	shadowCache.Clear();		// surfaces with holes can look different now
+
 	if ( stages ) {
 		// delete any idCinematic textures
 		for ( i = 0; i < numStages; i++ ) {

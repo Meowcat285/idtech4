@@ -1117,6 +1117,9 @@ void R_RenderView( viewDef_t *parms ) {
 	// add any pre-generated light shadows, and calculate the light shader values
 	R_AddLightSurfaces();
 
+	// find out which lights have cached shadow maps, and which ones get new ones in this view
+	shadowCache.PrepareView( tr.viewDef, oldView != NULL );
+
 	// adds ambient surfaces and create any necessary interaction surfaces to add to the light
 	// lists
 	R_AddModelSurfaces();

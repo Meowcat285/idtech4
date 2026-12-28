@@ -466,6 +466,8 @@ void R_FreeLightDefDerivedData( idRenderLightLocal *ldef ) {
 		ldef->firstInteraction->UnlinkAndFree();
 	}
 
+	shadowCache.FreeLight( ldef );
+
 	if ( ldef->treeHandle != -1 ) {
 		ldef->world->lightTree.Remove( ldef->treeHandle );
 		ldef->treeHandle = -1;

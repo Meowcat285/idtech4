@@ -491,6 +491,7 @@ set(src_renderer
 	renderer/RenderWorld_load.cpp
 	renderer/RenderWorld_probes.cpp
 	renderer/RenderWorld_view.cpp
+	renderer/ShadowCache.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
 	renderer/tr_backend.cpp

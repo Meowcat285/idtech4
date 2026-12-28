@@ -45,6 +45,7 @@ several can be on at once.
 - `com_speeds`: how long the game and the renderer take per frame.
 - `com_showMemoryUsage`, `com_showAsyncStats`, `com_showSoundDecoders`: memory, network and sounds.
 - `r_showPrimitives`: views, draw calls, triangles and the size of all images.
+- `r_showShadowCache`: how many lights use shadow maps that were kept from earlier pictures, and how full their image is.
 - `r_showOcclusion`: what the occlusion culling skipped, and how long that took.
 - `r_showSurfaces`, `r_showDefs`, `r_showLights`: what is in view.
 - `r_showDynamic`, `r_showInteractions`, `r_showUpdates`, `r_showCull`: other work of the renderer.
@@ -193,6 +194,11 @@ Configs and the `bind` command use these names:
 - `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,
   they get smaller, starting with those of the lights that are farthest away. 4096 needs 64 MB of video memory, 8192
   needs 256 MB.
+- `r_shadowCache`: `1` keeps the shadow maps of lights and models that don't move (default), so they aren't drawn again
+  for each picture. `0` turns that off, for example to compare.
+- `r_shadowCacheSize`: width and height of the image with the shadow maps that are kept (default: 4096). It needs video
+  memory in addition to `r_shadowMapAtlasSize`, just as much for the same size. A larger one gives sharper shadows in
+  places with many lights.
 - `r_antiAliasing`: `1` makes edges smooth with SMAA (default), `0` turns it off
 - `r_bloom`: `1` lets bright places glow, as much as the level's [environment](./docs/Environments.md) says (default).
   `0` turns it off

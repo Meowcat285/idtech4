@@ -98,6 +98,7 @@ idRenderLightLocal::idRenderLightLocal() {
 	treeHandle				= -1;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
+	shadowSlot				= -1;
 }
 
 void idRenderLightLocal::FreeRenderLight() {

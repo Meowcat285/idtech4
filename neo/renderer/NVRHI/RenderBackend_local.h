@@ -165,6 +165,8 @@ struct shadowView_t {
 	float						blur;
 	float						blurTexels;
 	unsigned int				numSamples;
+	unsigned int				isCached;				// it's in the image of the shadow cache
+	unsigned int				unused[3];
 };
 
 // the shadow maps that a surface uses, in renderBackendState_t::shadowViews
@@ -196,7 +198,10 @@ struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
 	bool						copyDepth = false;		// to depthCopy, and nothing else
 	nvrhi::TextureHandle		clearTexture;			// fills it with zeros, and does nothing else
-	bool						toShadowAtlas = false;	// instead of the framebuffer
+	int							copyShadowSize = 0;		// copies a square from the shadow cache to the shadow atlas, and nothing else
+	int							copyFrom[2] = {};
+	int							copyTo[2] = {};
+	bool						toShadowAtlas = false;	// or to the shadow cache, if that is the framebuffer
 	bool						toProbe = false;		// framebuffer is a part of a probe's images
 	bool						toScene = false;		// see renderBackendState_t::drawingScene
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the scene or the frame's own picture
@@ -376,6 +381,8 @@ struct renderBackendState_t {
 
 	nvrhi::TextureHandle				shadowAtlas;		// all shadow maps of a view
 	nvrhi::FramebufferHandle			shadowFramebuffer;
+	nvrhi::TextureHandle				cachedShadows;		// see ShadowCache.h
+	nvrhi::FramebufferHandle			cachedShadowsFramebuffer;
 	nvrhi::TextureHandle				noShadowAtlas;
 	nvrhi::SamplerHandle				shadowSampler;
 
