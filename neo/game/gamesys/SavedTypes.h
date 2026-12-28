@@ -57,8 +57,8 @@ typedef struct savedType_s {
 
 template< class type >
 struct idIsList : std::false_type {};
-template< class type >
-struct idIsList< idList<type> > : std::true_type { typedef type element_t; };
+template< class element >			// std::true_type has a member that is called type
+struct idIsList< idList<element> > : std::true_type { typedef element element_t; };
 
 template< class type >
 constexpr bool Save_HasFunctions = requires( type &value, idSaveGame *savefile, idRestoreGame *restorefile ) {
