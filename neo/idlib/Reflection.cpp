@@ -104,7 +104,7 @@ void idTypeDescription::GetTypes( idList<const idTypeDescription *> &list ) {
 Type_SetMember
 ================
 */
-void Type_SetMember( void *object, const typeMember_t &member, const char *text ) {
+bool Type_SetMember( void *object, const typeMember_t &member, const char *text ) {
 	void *	address = Type_GetMember( object, member );
 	float	numbers[ 3 ] = { 0.0f, 0.0f, 0.0f };
 	char *	end;
@@ -137,10 +137,22 @@ void Type_SetMember( void *object, const typeMember_t &member, const char *text 
 			static_cast<idAngles *>( address )->Set( numbers[ 0 ], numbers[ 1 ], numbers[ 2 ] );
 		}
 		break;
+	case MEMBER_ENUM :
+		for( i = 0; member.choices[ i ].name; i++ ) {
+			if ( idStr::Icmp( member.choices[ i ].name, text ) == 0 ) {
+				memcpy( address, &member.choices[ i ].value, sizeof( int ) );
+				return true;
+			}
+		}
+		return false;
+	case MEMBER_STRING_LIST :
+		static_cast<idStrList *>( address )->Append( text );
+		break;
 	case MEMBER_OTHER :
 		assert( 0 );
-		break;
+		return false;
 	}
+	return true;
 }
 
 /*

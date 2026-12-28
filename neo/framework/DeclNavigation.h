@@ -29,7 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __DECLNAVIGATION_H__
 #define __DECLNAVIGATION_H__
 
-#include "idlib/bv/Bounds.h"
+#include "idlib/math/Vector.h"
 #include "framework/DeclManager.h"
 
 /*
@@ -44,12 +44,20 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 typedef struct navSettings_s {
-	idBounds				bounds;			// of the largest character
-	float					maxStepHeight;
-	float					minFloorCos;	// of the steepest slope
-	float					ledgeDistance;	// how close the middle of a character may get to a drop
-	float					cellSize;		// details that are smaller than this can get lost
-	float					tileSize;		// the mesh consists of squares with this size, no area is larger
+	KEY( "mins", "-16 -16 0" )
+	idVec3					mins;			// lowest corner of the largest character that uses the mesh, relative to its feet
+	KEY( "maxs", "16 16 72" )
+	idVec3					maxs;			// highest corner of the largest character that uses the mesh, relative to its feet
+	KEY( "maxStepHeight", "18" )
+	float					maxStepHeight;	// how high a step can be
+	KEY_RANGE( "minFloorCos", "0.7", 0.0f, 1.0f )
+	float					minFloorCos;	// cosine of the steepest slope, 0.7 is about 45 degrees
+	KEY( "ledgeDistance", "8" )
+	float					ledgeDistance;	// how close the middle of a character gets to a drop
+	KEY( "cellSize", "2" )
+	float					cellSize;		// how exact the mesh is, smaller values take longer to build
+	KEY( "tileSize", "512" )
+	float					tileSize;		// length of the square tiles that the mesh is made of
 } navSettings_t;
 
 class idDeclNavigation : public idDecl {
@@ -68,8 +76,6 @@ public:
 
 private:
 	navSettings_t			settings;
-
-	void					SetDefaults( void );
 };
 
 #endif /* !__DECLNAVIGATION_H__ */

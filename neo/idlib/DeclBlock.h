@@ -130,7 +130,7 @@ public:
 							// returns the number of values that are there, the others are left alone
 	int						GetFloats( const char *key, float *floats, int maxFloats ) const;
 							// sets the variables of a class that have a KEY, see idlib/ReflectionMarks.h
-	void					SetMembers( const char *className, void *object ) const;
+	void					SetMembers( const char *className, void *object, const char *fileName = NULL ) const;
 
 	int						NumBlocks( void ) const { return blocks.Num(); }
 	const idDeclBlock &		GetBlock( int index ) const { return *blocks[ index ]; }

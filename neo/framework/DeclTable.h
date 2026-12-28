@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+KEY_ENUM
 typedef enum {
 	TABLE_LINEAR,			// straight lines
 	TABLE_SPLINE,			// a smooth curve, which never goes higher or lower than the points beside it
@@ -68,18 +69,18 @@ public:
 	int						NumPoints( void ) const { return points.Num(); }
 	size_t					Allocated( void ) const { return points.Allocated(); }
 
-							// returns -1 if there is no such type
-	static int				TypeForName( const char *name );
-
-	tableType_t				type;
-							// The part of the curve that is used. It goes from the first to the last point if the
-							// maximum isn't higher than the minimum
-	float					xMin;
-	float					xMax;
-							// the values are limited to this, if the maximum is higher than the minimum
-	float					yMin;
-	float					yMax;
-	bool					clamp;			// otherwise the curve repeats
+	KEY( "type", "linear" )
+	tableType_t				type;	// what is between the points: linear has straight lines, spline is a smooth curve, and step keeps the value of a point up to the next one
+	KEY( "xMin", "0" )
+	float					xMin;	// lowest input. The first and the last point are the range if xMax isn't higher than this
+	KEY( "xMax", "0" )
+	float					xMax;	// highest input
+	KEY( "yMin", "0" )
+	float					yMin;	// lowest value. There is no limit if yMax isn't higher than this
+	KEY( "yMax", "0" )
+	float					yMax;	// highest value
+	KEY( "clamp", "0" )
+	bool					clamp;	// inputs outside of the range have the value at its end, otherwise the table repeats
 
 private:
 	typedef struct point_s {

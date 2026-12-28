@@ -1009,7 +1009,7 @@ ValidForBounds
 */
 static bool ValidForBounds( const navSettings_t *settings, const idBounds &bounds ) {
 	for ( int i = 0; i < 3; i++ ) {
-		if ( bounds[0][i] < settings->bounds[0][i] || bounds[1][i] > settings->bounds[1][i] ) {
+		if ( bounds[0][i] < settings->mins[i] || bounds[1][i] > settings->maxs[i] ) {
 			return false;
 		}
 	}

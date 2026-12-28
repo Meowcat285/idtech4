@@ -121,7 +121,7 @@ public:
 };
 
 ID_INLINE idBounds idNavMesh::GetSearchBounds( float scale ) const {
-	const idVec3 size = GetSettings()->bounds[1] * scale;
+	const idVec3 size = GetSettings()->maxs * scale;
 
 	return idBounds( -size, idVec3( size.x, size.y, 32.0f ) );
 }

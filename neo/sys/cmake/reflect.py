@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 TYPE_MARKS = ("SCRIPT_TYPE", "SAVE_MEMBERS")
-ENUM_MARKS = ("SCRIPT_ENUM", "SCRIPT_ENUM_CONSTANTS")
+ENUM_MARKS = ("SCRIPT_ENUM", "SCRIPT_ENUM_CONSTANTS", "KEY_ENUM")
 KEY_MARKS = {"KEY": 2, "KEY_RANGE": 4, "KEY_OPTIONS": 4}		# with the number of their parameters
 MEMBER_MARKS = ("SCRIPT_VAR", "SCRIPT_VARS_INSIDE", "NOT_SAVED") + tuple(KEY_MARKS)
 VALUE_MARKS = ("NOT_IN_SCRIPTS",)
@@ -29,6 +29,7 @@ TOKEN = re.compile(r"""
 	|(?P<number>\.?\d(?:'(?=\w)|[\w.])*)
 	|(?P<symbol>::|->|[^\s\w])
 """, re.S | re.M | re.X)
+NEO = Path(__file__).absolute().parents[2]
 CLOSING = {"(": ")", "[": "]", "{": "}"}
 CLASS_PROTOTYPES = ("CLASS_PROTOTYPE", "ABSTRACT_PROTOTYPE")
 DECL_PROTOTYPES = ("DECL_PROTOTYPE",)
@@ -72,10 +73,14 @@ class Type:
 	def __init__(self, name, mark, line):
 		self.name = name
 		self.mark = mark			# SCRIPT_TYPE, one of ENUM_MARKS or None
-		self.is_decl = False
+		self.is_entity = False
 		self.line = line
 		self.header = None
 		self.members = []			# or the values of an enum
+
+	def is_in_engine(self):
+		"""Returns True for something with keys that isn't in the game library."""
+		return not self.mark and not self.is_entity and NEO in self.header.parents and NEO / "game" not in self.header.parents
 
 
 def tokenize(text, comments=None):
@@ -335,7 +340,7 @@ def read_members(tokens, comments, saves, used):
 	return members
 
 
-def read_values(tokens, used):
+def read_values(tokens, mark, used):
 	"""Reads the values of an enum from the tokens between its brackets."""
 	values = []
 	check_directives(tokens, "an enum")
@@ -344,6 +349,8 @@ def read_values(tokens, used):
 		if part and part[0].text in VALUE_MARKS:
 			used.add(id(part[0]))
 			hidden = True
+			if mark == "KEY_ENUM":
+				raise ReadError(part[0].line, f"{part[0].text} has no effect in an enum with KEY_ENUM")
 			part = part[1:]
 		if not part:
 			if hidden:
@@ -419,17 +426,17 @@ def read_header(text):
 		saves = mark is not None and mark.text == "SAVE_MEMBERS"
 		type = Type(type_name(tokens, start, body, end, is_typedef), mark.text if mark and not saves else None, tokens[start].line)
 		if tokens[start].text == "enum":
-			type.members = read_values(inner, used)
+			type.members = read_values(inner, type.mark, used)
 			if not type.members:
 				raise ReadError(type.line, f"{type.name} has no values")
 		else:
 			prototypes = [token.text for token in inner if token.text in CLASS_PROTOTYPES + DECL_PROTOTYPES]
-			type.is_decl = any(text in DECL_PROTOTYPES for text in prototypes)
-			if saves and (type.is_decl or not prototypes):
+			type.is_entity = any(text in CLASS_PROTOTYPES for text in prototypes)
+			if saves and not type.is_entity:
 				raise ReadError(mark.line, "SAVE_MEMBERS only works for classes with CLASS_PROTOTYPE")
-			if not mark and not prototypes:
-				raise ReadError(type.line, f"{type.name} has marks, but neither SCRIPT_TYPE, CLASS_PROTOTYPE nor DECL_PROTOTYPE")
 			type.members = read_members(inner, comments, saves, used)
+			if not mark and not prototypes and any(member.in_scripts for member in type.members):
+				raise ReadError(type.line, f"{type.name} has variables for scripts, but neither SCRIPT_TYPE, CLASS_PROTOTYPE nor DECL_PROTOTYPE")
 		types.append(type)
 		i = end + 1
 
@@ -470,23 +477,39 @@ def write_enum(out, type):
 	out.add(f"static idTypeDescription type_{type.name}( \"{type.name}\", {flag}, values_{type.name} );")
 
 
+def write_choices(out, type):
+	"""Writes the values of an enum as texts for keys."""
+	words = [value.name.lower().split("_") for value in type.members]
+	start = 0
+	while all(len(name) > start + 1 and name[start] == words[0][start] for name in words):
+		start += 1
+	names = ["_".join(name[start:]) for name in words]
+	out.add("", "template<>", f"struct idTypeChoices< {type.name} > {{")
+	out.add(f"\tstatic constexpr const char *options = \"{';'.join(names)}\";", "\tstatic constexpr enumValue_t values[] = {")
+	for name, value in zip(names, type.members):
+		out.add_for(type.header, value.line, f"\t\t{{ \"{name}\", static_cast<int>( {type.name}::{value.path} ) }},")
+	out.end_header()
+	out.add("\t\t{ NULL, 0 }", "\t};", "};")
+
+
 def write_key(out, type, member):
 	key = member.key
 	name, default = key.args[:2]
-	field_type = f"Type_GetFieldType< decltype( TYPE_FAKE_OBJECT->{member.path} ) >()"
-	options = '""'
+	member_type = f"decltype( TYPE_FAKE_OBJECT->{member.path} )"
+	field_type = f"Type_GetFieldType< {member_type} >()"
+	options = f"idTypeChoices< {member_type} >::options"
 	limits = "0.0f, 0.0f"
 	if key.mark.text == "KEY_RANGE":
 		limits = ", ".join(key.args[2:])
 	elif key.mark.text == "KEY_OPTIONS":
 		field_type, default, options = key.args[1:]
 	description = key.description.replace("\\", "\\\\").replace('"', '\\"')
-	out.add_for(type.header, key.mark.line, f"\t{{ {name}, {field_type}, {default}, \"{description}\", {options}, {limits}, false }},")
+	out.add_for(type.header, key.mark.line, f"\t{{ {name}, {field_type}, {default}, \"{description}\", {options}, {limits}, std::is_same_v< {member_type}, idStrList > }},")
 
 
 def write_class(out, type):
-	base = "idClass" if type.mark is None and not type.is_decl else type.name
-	flag = "TYPE_SCRIPT" if type.mark else "TYPE_DECL" if type.is_decl else "TYPE_ENTITY"
+	base = "idClass" if type.is_entity else type.name
+	flag = "TYPE_SCRIPT" if type.mark else "TYPE_ENTITY" if type.is_entity else "TYPE_KEYS"
 	functions = f"Type_GetFunctions< {type.name} >()" if type.mark else "NULL"
 	keys = [member for member in type.members if member.key]
 	out.add("")
@@ -508,17 +531,25 @@ def write_class(out, type):
 		saved = f"TYPE_SAVED( {member.path} )" if member.saved else "NULL"
 		out.add_for(type.header, member.line, f"\tTYPE_MEMBER( {member.name}, {member.path}, {in_scripts}, {key}, {saved} ),")
 	out.end_header()
-	out.add("\t{ NULL, MEMBER_OTHER, 0, false, NULL, NULL }", "};")
+	out.add("\t{ NULL, MEMBER_OTHER, 0, false, NULL, NULL, NULL }", "};")
 	out.add(f"static idTypeDescription type_{type.name}( \"{type.name}\", {flag}, idTypeMembers< {type.name} >::list, {functions} );")
 
 
-def write_source(types, output):
+def write_source(types, module, output):
 	out = Writer(output)
 	out.add("// generated by sys/cmake/reflect.py from the marks in the headers", "")
-	out.add('#include "sys/platform.h"', '#include "idlib/Reflection.h"', '#include "Entity.h"', '#include "Game_local.h"', '#include "gamesys/SavedTypes.h"')
+	out.add('#include "sys/platform.h"', '#include "idlib/Reflection.h"')
+	if module == "game":
+		out.add('#include "Entity.h"', '#include "Game_local.h"', '#include "gamesys/SavedTypes.h"')
 	for header in sorted({type.header for type in types}):
 		out.add(f"#include {quote(header.as_posix())}")
-	for type in sorted(types, key=lambda type: type.name):
+	types = sorted(types, key=lambda type: type.name)
+	for type in types:
+		if type.mark == "KEY_ENUM":
+			write_choices(out, type)
+	for type in types:
+		if type.mark == "KEY_ENUM":
+			continue
 		if type.mark in ENUM_MARKS:
 			write_enum(out, type)
 		else:
@@ -529,6 +560,7 @@ def write_source(types, output):
 def main():
 	parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 	parser.add_argument("--files", required=True, type=Path, help="text file with the headers and source files to read, one in each line")
+	parser.add_argument("--module", choices=("engine", "game"), default="game", help="the engine only has its own decls, and a game library everything else")
 	parser.add_argument("--output", required=True, type=Path, help="the C++ file, which is only written if it changes")
 	args = parser.parse_args()
 
@@ -560,7 +592,8 @@ def main():
 	if errors:
 		return 1
 
-	source = write_source(types, args.output)
+	types = [type for type in types if type.mark == "KEY_ENUM" or type.is_in_engine() == (args.module == "engine")]
+	source = write_source(types, args.module, args.output)
 	if not args.output.exists() or args.output.read_text(encoding="utf-8") != source:
 		args.output.parent.mkdir(parents=True, exist_ok=True)
 		args.output.write_text(source, encoding="utf-8")

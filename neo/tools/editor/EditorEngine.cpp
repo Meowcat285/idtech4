@@ -762,9 +762,11 @@ idEditorEngineLocal::SampleCurve
 ================
 */
 void idEditorEngineLocal::SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num ) {
-	idTableCurve table;
+	idTableCurve	table;
+	idDeclBlock		block;
 
-	table.type = (tableType_t)Max( 0, idTableCurve::TypeForName( curve.type ) );
+	block.SetValue( "type", curve.type );
+	block.SetMembers( "idTableCurve", &table );
 	table.clamp = curve.clamp;
 	table.xMin = curve.xMin;
 	table.xMax = curve.xMax;
