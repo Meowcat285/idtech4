@@ -43,7 +43,7 @@ function(build_library library package)
 		# they only support things like Wayland or PipeWire if the packages for that are installed
 		execute_process(COMMAND pkg-config --list-all OUTPUT_VARIABLE packages ERROR_QUIET RESULT_VARIABLE ignored)
 		# sorted, because the order differs between computers with the same packages
-		string(REGEX MATCHALL "(^|\n)[^ \n]+" packages "${packages}")
+		string(REGEX MATCHALL "\n[^ \n]+" packages "\n${packages}")
 		list(SORT packages)
 		string(APPEND key "${packages}")
 	endif()
