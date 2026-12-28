@@ -1107,7 +1107,10 @@ void R_RenderView( viewDef_t *parms ) {
 
 	// identify all the visible entityDefs and
 	// lightDefs that are in them and pass culling.
-	static_cast<idRenderWorldLocal *>(parms->renderWorld)->FindViewLightsAndEntities();
+	{
+		idProfileScope profileScope( "Find what is visible" );
+		static_cast<idRenderWorldLocal *>(parms->renderWorld)->FindViewLightsAndEntities();
+	}
 
 	// constrain the view frustum to the view lights and entities
 	R_ConstrainViewFrustum();
@@ -1115,11 +1118,17 @@ void R_RenderView( viewDef_t *parms ) {
 	// make sure that interactions exist for all light / entity combinations
 	// that are visible
 	// add any pre-generated light shadows, and calculate the light shader values
-	R_AddLightSurfaces();
+	{
+		idProfileScope profileScope( "Lights" );
+		R_AddLightSurfaces();
+	}
 
 	// adds ambient surfaces and create any necessary interaction surfaces to add to the light
 	// lists
-	R_AddModelSurfaces();
+	{
+		idProfileScope profileScope( "Models" );
+		R_AddModelSurfaces();
+	}
 
 	// any viewLight that didn't have visible surfaces can have it's shadows removed
 	R_RemoveUnecessaryViewLights();

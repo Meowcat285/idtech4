@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Session.h"
 #include "framework/DemoFile.h"
 #include "framework/DebugOverlay.h"
+#include "framework/FrameProfiler.h"
 #include "renderer/ModelManager.h"
 #include "renderer/Material.h"
 #include "renderer/GuiModel.h"
@@ -54,6 +55,7 @@ only be called when the back end thread is idle.
 =====================
 */
 static void R_PerformanceCounters( void ) {
+	frameProfiler.SetCounts( tr.pc.c_numViews, backEnd.pc.c_drawElements, backEnd.pc.c_drawIndexes / 3, tr.pc.c_viewLights );
 	if ( r_showPrimitives.GetBool() ) {
 		common->ShowDebugStat( "Primitives", "views", "%i", tr.pc.c_numViews );
 		common->ShowDebugStat( "Primitives", "draw calls", "%i", backEnd.pc.c_drawElements );
@@ -134,6 +136,7 @@ static void R_IssueRenderCommands( void ) {
 	// r_skipRender is usually more usefull, because it will still
 	// draw 2D graphics
 	if ( !r_skipBackEnd.GetBool() ) {
+		idProfileScope profileScope( "Draw" );
 		RB_ExecuteBackEndCommands( frameData->cmdHead );
 	}
 

@@ -106,6 +106,9 @@ public:
 	virtual uint64_t					Execute( nvrhi::ICommandList *commandList ) override;
 	virtual bool						WaitForValue( uint64_t value ) override;
 	virtual bool						WaitForIdle() override;
+	virtual void						StartTimes( nvrhi::ICommandList *commandList, int frame ) override;
+	virtual void						MarkTime( nvrhi::ICommandList *commandList, const char *name ) override;
+	virtual bool						ReadTimes( int &frame, std::vector<gpuTime_t> &times ) override;
 
 	vk::Instance						instance;
 	vk::PhysicalDevice					physicalDevice;
@@ -117,6 +120,22 @@ public:
 private:
 	std::unique_ptr<vk::detail::DynamicLoader>	loader;
 	vk::DebugUtilsMessengerEXT			messenger;
+
+	// more than there can be frames that the GPU hasn't finished
+	static const int					NUM_TIME_LISTS = 4;
+	static const int					MAX_TIMES = 128;
+
+	struct timeList_t {
+		int								frame = 0;
+		bool							isUsed = false;		// and not read yet
+		std::vector<const char *>		names;				// by query. The last one is NULL
+	};
+	timeList_t							timeLists[NUM_TIME_LISTS];
+	int									currentTimeList = 0;
+	vk::QueryPool						timePool;			// created when it's used first
+	bool								canMeasureTime = false;
+	double								timePeriod = 0.0;	// nanoseconds
+	uint64_t							timeMask = 0;
 
 	bool								CreateInstance( const graphicsDeviceParms_t &parms, std::string &error );
 	bool								ChooseDevice( std::string &error );
@@ -185,6 +204,9 @@ idGraphicsDevice_VK::~idGraphicsDevice_VK() {
 	device = nullptr;
 	nvrhiDevice = nullptr;
 	if ( vulkanDevice ) {
+		if ( timePool ) {
+			vulkanDevice.destroyQueryPool( timePool );
+		}
 		vulkanDevice.destroy();
 	}
 	if ( messenger ) {
@@ -373,6 +395,8 @@ bool idGraphicsDevice_VK::CreateDevice( std::string &error ) {
 		{ "tessellationShader", has.features.tessellationShader, &use.features.tessellationShader, LATER },
 		{ "wideLines", has.features.wideLines, &use.features.wideLines, LATER },
 		{ "multiDrawIndirect", has.features.multiDrawIndirect, &use.features.multiDrawIndirect, LATER },
+		// for StartTimes
+		{ "hostQueryReset", has12.hostQueryReset, &use12.hostQueryReset, LATER },
 	};
 
 	std::string missing[3];
@@ -418,6 +442,10 @@ bool idGraphicsDevice_VK::CreateDevice( std::string &error ) {
 	properties.pNext = &driver;
 	physicalDevice.getProperties2( &properties );
 	const vk::PhysicalDeviceLimits &limits = properties.properties.limits;
+	const uint32_t timeBits = physicalDevice.getQueueFamilyProperties()[queueFamily].timestampValidBits;
+	canMeasureTime = has12.hostQueryReset && timeBits > 0 && limits.timestampPeriod > 0.0f;
+	timePeriod = limits.timestampPeriod;
+	timeMask = timeBits >= 64 ? ~0ull : ( 1ull << timeBits ) - 1;
 	name = deviceName + ", Vulkan " + VersionString( properties.properties.apiVersion );
 	report = "Driver: " + std::string( driver.driverName.data() ) + ", " + driver.driverInfo.data() + "\n";
 	report += "Missing features that RBDOOM-3-BFG uses: " + ( missing[1].empty() ? std::string( "none" ) : missing[1] ) + "\n";
@@ -516,6 +544,99 @@ bool idGraphicsDevice_VK::WaitForIdle() {
 	}
 	vulkanDevice.destroyFence( fence );
 	return true;
+}
+
+/*
+================
+idGraphicsDevice_VK::StartTimes
+================
+*/
+void idGraphicsDevice_VK::StartTimes( nvrhi::ICommandList *commandList, int frame ) {
+	if ( !canMeasureTime ) {
+		return;
+	}
+	if ( !timePool ) {
+		const vk::QueryPoolCreateInfo info( {}, vk::QueryType::eTimestamp, NUM_TIME_LISTS * MAX_TIMES );
+		if ( vulkanDevice.createQueryPool( &info, NULL, &timePool ) != vk::Result::eSuccess ) {
+			timePool = nullptr;
+			canMeasureTime = false;
+			return;
+		}
+	}
+	currentTimeList = ( currentTimeList + 1 ) % NUM_TIME_LISTS;
+	timeList_t &list = timeLists[currentTimeList];
+	// if it's still used, the driver never had a result
+	list.frame = frame;
+	list.isUsed = true;
+	list.names.clear();
+	vulkanDevice.resetQueryPool( timePool, currentTimeList * MAX_TIMES, MAX_TIMES );
+}
+
+/*
+================
+idGraphicsDevice_VK::MarkTime
+
+Writes the time at which everything before it was finished. NVRHI's own timers aren't used, because reading them
+waits without a time limit
+================
+*/
+void idGraphicsDevice_VK::MarkTime( nvrhi::ICommandList *commandList, const char *name ) {
+	timeList_t &list = timeLists[currentTimeList];
+	// the last one is for the end
+	if ( !canMeasureTime || !list.isUsed || (int)list.names.size() >= ( name != NULL ? MAX_TIMES - 1 : MAX_TIMES ) ) {
+		return;
+	}
+	// Ends the render pass. Some drivers can only write the time between two of them
+	commandList->clearState();
+	const vk::CommandBuffer commandBuffer( (VkCommandBuffer)commandList->getNativeObject( nvrhi::ObjectTypes::VK_CommandBuffer ) );
+	// Parts can overlap without these. KosmicKrisp doesn't wait for copies before it writes the time, and Mesa's software
+	// renderer writes it while it already draws the next part
+	const vk::MemoryBarrier2 barrier( vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eMemoryWrite,
+										vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite );
+	commandBuffer.pipelineBarrier2( vk::DependencyInfo( {}, barrier ) );
+	commandBuffer.writeTimestamp2( vk::PipelineStageFlagBits2::eAllCommands, timePool, (uint32_t)( currentTimeList * MAX_TIMES + list.names.size() ) );
+	commandBuffer.pipelineBarrier2( vk::DependencyInfo( {}, barrier ) );
+	list.names.push_back( name );
+}
+
+/*
+================
+idGraphicsDevice_VK::ReadTimes
+================
+*/
+bool idGraphicsDevice_VK::ReadTimes( int &frame, std::vector<gpuTime_t> &times ) {
+	times.clear();
+	for ( int i = 1; i <= NUM_TIME_LISTS; i++ ) {
+		const int number = ( currentTimeList + i ) % NUM_TIME_LISTS;
+		timeList_t &list = timeLists[number];
+		if ( !list.isUsed || list.names.size() < 2 ) {
+			continue;
+		}
+		struct result_t {
+			uint64_t						time;
+			uint64_t						isAvailable;
+		};
+		std::vector<result_t> results( list.names.size() );
+		const vk::Result result = Simulates( "no-timings" ) ? vk::Result::eNotReady
+			: vulkanDevice.getQueryPoolResults( timePool, number * MAX_TIMES, (uint32_t)results.size(), results.size() * sizeof( result_t ), results.data(),
+												sizeof( result_t ), vk::QueryResultFlagBits::e64 | vk::QueryResultFlagBits::eWithAvailability );
+		if ( result != vk::Result::eSuccess || std::any_of( results.begin(), results.end(), []( const result_t &r ) { return r.isAvailable == 0; } ) ) {
+			return false;
+		}
+		list.isUsed = false;
+		for ( size_t j = 0; j + 1 < results.size(); j++ ) {
+			const double milliseconds = ( ( results[j + 1].time - results[j].time ) & timeMask ) * timePeriod * 0.000001;
+			// some drivers have nonsense there now and then, like 0 for the start or the end
+			if ( results[j].time == 0 || results[j + 1].time == 0 || milliseconds > MAX_WAIT_SECONDS * 1000.0 ) {
+				times.clear();
+				break;
+			}
+			times.push_back( { list.names[j], milliseconds } );
+		}
+		frame = list.frame;
+		return true;
+	}
+	return false;
 }
 
 /*

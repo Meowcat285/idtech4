@@ -1180,6 +1180,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 
 	RB_StartProbes();
 	rb->drawingScene = viewDef->viewEntitys != NULL;
+	RB_BeginPass( viewDef->viewEntitys ? "Depth" : "HUD and menus" );
 	if ( viewDef->viewEntitys ) {
 		if ( !rb->sceneStarted ) {
 			drawCall_t draw;
@@ -1189,13 +1190,19 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 			rb->sceneStarted = true;
 		}
 		RB_ShowOverdraw();
+		RB_BeginPass( "Shadow maps" );
 		RB_DrawShadowMaps( viewDef );
+		RB_BeginPass( "Depth" );
 		RB_FillDepthBuffer( viewDef );
+		RB_BeginPass( "Lights and their shadows" );
 		RB_DrawLights( viewDef );
+		RB_BeginPass( "Glowing and transparent" );
 	}
 	const int numDrawn = RB_DrawSurfaces( viewDef, 0 );
 	if ( viewDef->viewEntitys ) {
+		RB_BeginPass( "Fog" );
 		RB_DrawFogAndBlendLights( viewDef );
+		RB_BeginPass( "Glowing and transparent" );
 	}
 	RB_DrawSurfaces( viewDef, numDrawn );
 	translucentLights.clear();
@@ -1205,6 +1212,9 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		rb->sceneStarted = false;
 	}
 	if ( !viewDef->isProbe ) {
+		if ( viewDef->viewEntitys ) {
+			RB_BeginPass( "Debug tools" );
+		}
 		RB_DrawDebugTools( viewDef );
 	}
 }

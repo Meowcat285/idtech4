@@ -53,6 +53,26 @@ several can be on at once.
 
 Builds without Dear ImGui show the same numbers as plain text.
 
+## Profiler
+
+`com_showProfiler 1` shows where the time of a frame goes, below the debug overlay. It doesn't take the mouse or the
+keyboard either.
+
+- *Limited by* is what would have to be faster for more frames per second: the graphics card, the CPU, the display or
+  `com_engineHz`.
+- The graph has a gray bar for each of the last 240 frames. The blue line is the CPU without waiting, and the orange line
+  is the graphics card.
+- *Graphics card* lists the passes of the renderer. Reading the shadow maps for soft shadows counts as *Lights and their
+  shadows*, and *Shadow maps* is only for drawing them.
+- *CPU* lists the work of the main thread. Sound and other threads aren't included.
+- *CPU waits* is time in which the main thread had nothing to do. *Present* can include waiting for the display.
+
+The first number of a row is the average of the last half second, and *highest* is the slowest of the 240 frames. Rows
+that are always shorter than 0.05 ms are left out.
+
+The passes can't overlap while they are measured, so a frame can take a little longer than without the profiler. If
+the graphics driver can't measure times, only the CPU is shown. Builds without Dear ImGui have no profiler.
+
 ## Gamepads
 
 Every gamepad that SDL3 supports works, including those for Xbox, PlayStation 3 to 5 and Nintendo Switch.
