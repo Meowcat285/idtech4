@@ -506,6 +506,10 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.Flip();
 		return true;
 	}
+	if ( key == Qt::Key_H && event->modifiers() == Qt::ShiftModifier ) {
+		editor.ShowAll();
+		return true;
+	}
 	// the keypad has the arrows too
 	if ( event->modifiers() & ~Qt::KeypadModifier ) {
 		return false;
@@ -543,6 +547,9 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_F:
 			editor.Frame();
+			return true;
+		case Qt::Key_H:
+			editor.HideSelection();
 			return true;
 		case Qt::Key_Escape:
 			editor.Escape();

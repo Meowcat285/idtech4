@@ -174,6 +174,51 @@ typedef struct levelBlock_s {
 	int						length;
 } levelBlock_t;
 
+enum {
+	LEVELTREE_OPEN			= 1,				// a prefab that was entered
+	LEVELTREE_ACTIVE		= 2,				// the last one of them, where new things go
+	LEVELTREE_SELECTED		= 4,
+	LEVELTREE_HIDDEN		= 8,
+	LEVELTREE_LOCKED		= 16,				// can't be selected
+	LEVELTREE_SWITCHABLE	= 32,				// a prefab that scripts can enable and disable
+	LEVELTREE_DISABLED		= 64,				// it isn't there at the start
+	LEVELTREE_MERGED		= 128,				// a model that is drawn with the meshes of the level
+	LEVELTREE_CHANGED		= 256,				// something in a prefab with other values in this copy
+	LEVELTREE_MISSING		= 512				// a prefab whose file can't be read, or that changes something it doesn't have
+};
+
+typedef struct levelTreeItem_s {
+	const char *			path;				// stays the same while the level changes
+	int						parent;				// number of the item that it's in, or -1. The first item has the number 0
+	const char *			type;				// mesh, volume, entity, model or prefab
+	const char *			name;				// empty if it has none
+	const char *			info;				// class of an entity, source of a prefab, file of a model, or shape or material
+	int						flags;
+} levelTreeItem_t;
+
+class idLevelTreeVisitor {
+public:
+	virtual					~idLevelTreeVisitor() {}
+
+	virtual void			Item( const levelTreeItem_t &item ) = 0;
+};
+
+// Something in a prefab that was selected from outside. Changing it only changes this copy of the prefab
+typedef struct levelInside_s {
+	const char *			type;
+	const char *			name;				// what the prefab in the open file calls it, like post/bulb
+	const char *			prefab;				// name of that prefab
+	const char *			text;				// What this copy changes, as the text of a block. Another block in it has the values
+												// from the prefab. Empty if it can't be changed from outside
+	bool					changed;
+	int						numCopies;			// how often that prefab's file is in the level
+} levelInside_t;
+
+typedef struct levelOverride_s {
+	const char *			name;
+	bool					missing;			// the prefab has nothing with this name
+} levelOverride_t;
+
 class idEngineLevel {
 public:
 							// the texts and visitors are only valid during the call
@@ -265,6 +310,34 @@ public:
 	virtual bool			RebuildShapes( idLevelEditVisitor &visitor ) = 0;
 							// what the key of another entity in the open file calls the entity under the mouse, or an empty text
 	virtual const char *	GetEntityName( const levelView_t &view, float x, float y ) = 0;
+
+							// everything in the level in the order of the files, also what is in prefabs
+	virtual void			GetTree( idLevelTreeVisitor &visitor ) = 0;
+							// Selects these if they are in the same place as the last one. They can be in the open prefab or in
+							// one around it, which is open afterwards. In another prefab only the last one is selected, from
+							// outside. Returns false if it's hidden or locked
+	virtual bool			SelectPaths( const char * const *paths, int num ) = 0;
+							// enters a prefab, or the one that something is in, and selects that
+	virtual bool			OpenPath( const char *path ) = 0;
+							// With LEVELTREE_HIDDEN or LEVELTREE_LOCKED. This isn't saved, and only for the editor
+	virtual void			SetTreeState( const char *path, int flag, bool enable ) = 0;
+	virtual bool			HideSelection() = 0;
+	virtual void			ShowAll() = 0;
+
+							// returns false if nothing inside of a prefab is selected
+	virtual bool			GetInside( levelInside_t &info ) = 0;
+							// the values that are different in this copy, as a block. Without any, it's like in the prefab again
+	virtual bool			ChangeInside( const char *text, idLevelEditVisitor &visitor ) = 0;
+							// What the selected prefab changes in it. Start with 0. Returns false after the last one
+	virtual bool			GetOverride( int index, levelOverride_t &override ) = 0;
+							// removes one of them, or all with NULL
+	virtual bool			ResetOverrides( const char *name, idLevelEditVisitor &visitor ) = 0;
+
+							// Moves the selected objects into a new file, and puts a prefab with it in their place. There is one
+							// more file afterwards, with nothing in it before its text is replaced
+	virtual bool			MakePrefab( const char *fileName, float grid, idLevelEditVisitor &visitor ) = 0;
+							// replaces the selected prefab with what is in it
+	virtual bool			Collapse( idLevelEditVisitor &visitor ) = 0;
 
 							// the selection, or everything if there is none
 	virtual void			GetBounds( float mins[3], float maxs[3] ) = 0;

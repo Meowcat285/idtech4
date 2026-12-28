@@ -190,6 +190,7 @@ public:
 	idValueEdit *			collisionEdit;
 	QComboBox *				switchBox;
 	QPushButton *			rebuildButton;
+	QPushButton *			resetButton;		// for what one copy of a prefab changes
 	QLabel *				message;
 
 private:
@@ -200,6 +201,7 @@ private:
 	QLabel *				title;
 	QString					formType;
 	QByteArray				formText;
+	QString					formWords;
 
 	void					SetForm( const QString &type );
 	void					BlockEdited( const QByteArray &text, const QString &action );

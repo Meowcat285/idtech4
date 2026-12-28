@@ -102,6 +102,8 @@ typedef enum {
 	ICON_FAVORITE,
 	ICON_EDIT,
 	ICON_CLEAR,
+	ICON_VISIBLE,
+	ICON_HIDDEN,
 	NUM_EDITORICONS
 } editorIcon_t;
 

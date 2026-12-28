@@ -75,10 +75,10 @@ static float SnapToGrid( float value, float grid ) {
 
 /*
 ================
-UseLineEnds
+idEngineLevelLocal::UseLineEnds
 ================
 */
-static void UseLineEnds( idStr &text, const idStr &file ) {
+void idEngineLevelLocal::UseLineEnds( idStr &text, const idStr &file ) {
 	if ( file.Find( "\r\n" ) != -1 ) {
 		text.Replace( "\r\n", "\n" );
 		text.Replace( "\n", "\r\n" );
@@ -622,12 +622,12 @@ idVec3 idEngineLevelLocal::ToFile( const idVec3 &position ) const {
 
 /*
 ================
-AddNames
+idEngineLevelLocal::AddNames
 
 Of all entities and prefabs in a file
 ================
 */
-static void AddNames( const idDeclBlock &file, idStrList &names ) {
+void idEngineLevelLocal::AddNames( const idDeclBlock &file, idStrList &names ) {
 	for ( int i = 0; i < file.NumBlocks(); i++ ) {
 		const idDeclBlock &block = file.GetBlock( i );
 		if ( block.GetName()[0] && ( !idStr::Icmp( block.GetType(), "entity" ) || !idStr::Icmp( block.GetType(), "prefab" ) ) ) {
@@ -638,12 +638,12 @@ static void AddNames( const idDeclBlock &file, idStrList &names ) {
 
 /*
 ================
-UniqueName
+idEngineLevelLocal::UniqueName
 
 Counts up the number at the end. The list has all names that are in use
 ================
 */
-static idStr UniqueName( const char *name, const idStrList &names ) {
+idStr idEngineLevelLocal::UniqueName( const char *name, const idStrList &names ) {
 	idStr	base = name;
 	idStr	result = name;
 	int		number = 1;
@@ -848,26 +848,25 @@ void idEngineLevelLocal::SetCreateBox( const float *mins, const float *maxs ) {
 ================
 idEngineLevelLocal::AddBlocksEdit
 
-Adds blocks to the end of the open file
+Adds blocks to the end of another one
 ================
 */
-void idEngineLevelLocal::AddBlocksEdit( idList<levelTextEdit_t> &edits, const idStr &blocks ) const {
-	const levelFile_t &	file = *files[ instances[ openInstance ].file ];
-	const int			brace = file.block->GetEnd() - 1;
+void idEngineLevelLocal::AddBlocksEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &into, const idStr &blocks ) {
+	const int			brace = into.GetEnd() - 1;
 	levelTextEdit_t		edit;
 
 	edit.start = brace;
-	while ( edit.start > 0 && ( file.text[ edit.start - 1 ] == ' ' || file.text[ edit.start - 1 ] == '\t' ) ) {
+	while ( edit.start > 0 && ( text[ edit.start - 1 ] == ' ' || text[ edit.start - 1 ] == '\t' ) ) {
 		edit.start--;
 	}
 	edit.text = blocks;
-	if ( edit.start == 0 || file.text[ edit.start - 1 ] != '\n' ) {
+	if ( edit.start == 0 || text[ edit.start - 1 ] != '\n' ) {
 		// the brace is in the same line as something else
 		edit.start = brace;
 		edit.text = "\n" + blocks;
 	}
 	edit.end = edit.start;
-	UseLineEnds( edit.text, file.text );
+	UseLineEnds( edit.text, text );
 	edits.Append( edit );
 }
 
@@ -898,7 +897,7 @@ bool idEngineLevelLocal::FinishCreate( idLevelEditVisitor &visitor ) {
 		createFile.block->GetBlock( i ).Write( text, 1 );
 		newIds.Append( createFile.block->GetBlock( i ).GetString( "id" ) );
 	}
-	AddBlocksEdit( edits, text );
+	AddBlocksEdit( edits, file.text, *file.block, text );
 	SetCreateBox( NULL, NULL );
 	return VisitEdits( edits, instances[ openInstance ].file, visitor );
 }
@@ -985,6 +984,8 @@ bool idEngineLevelLocal::Place( const levelCreate_t &create, const levelView_t &
 			base.StripFileExtension();
 			if ( create.kind == CREATE_ENTITY ) {
 				base = va( "%s_1", create.name );
+			} else if ( create.kind == CREATE_PREFAB ) {
+				base = PrefabName( base );
 			}
 			idDeclBlock &block = parent.AddBlock( types[ create.kind ], create.kind == CREATE_MODEL ? "" : UniqueName( base, names ).c_str() );
 			block.AddValue( "id", NewId() );
@@ -1016,7 +1017,7 @@ bool idEngineLevelLocal::Place( const levelCreate_t &create, const levelView_t &
 		newIds.Append( parent.GetBlock( i ).GetString( "id" ) );
 	}
 	AddIdEdits( edits, file.text, *file.block, hash, ids );
-	AddBlocksEdit( edits, text );
+	AddBlocksEdit( edits, file.text, *file.block, text );
 	return VisitEdits( edits, instances[ openInstance ].file, visitor );
 }
 
@@ -1039,6 +1040,7 @@ void idEngineLevelLocal::SelectNew( void ) {
 	if ( found.Num() == 0 ) {
 		return;
 	}
+	ClearInside();
 	// parts of an entity can only be selected as meshes, and everything else as an object
 	mode = found[0]->parent || ( mode == SELECT_MESHES && found[0]->mesh ) ? SELECT_MESHES : SELECT_OBJECTS;
 	selection.SetNum( 0, false );
@@ -1063,12 +1065,12 @@ void idEngineLevelLocal::SelectNew( void ) {
 
 /*
 ================
-RemoveEditsInside
+idEngineLevelLocal::RemoveEditsInside
 
 For a part of the text that is replaced as a whole
 ================
 */
-static void RemoveEditsInside( idList<levelTextEdit_t> &edits, int start, int end ) {
+void idEngineLevelLocal::RemoveEditsInside( idList<levelTextEdit_t> &edits, int start, int end ) {
 	for ( int i = edits.Num() - 1; i >= 0; i-- ) {
 		if ( edits[i].start >= start && edits[i].end <= end ) {
 			edits.RemoveIndex( i );
@@ -1078,12 +1080,12 @@ static void RemoveEditsInside( idList<levelTextEdit_t> &edits, int start, int en
 
 /*
 ================
-LineIndent
+idEngineLevelLocal::LineIndent
 
 What is before a position in its line, if that's only spaces and tabs
 ================
 */
-static bool LineIndent( const idStr &text, int position, idStr &indent ) {
+bool idEngineLevelLocal::LineIndent( const idStr &text, int position, idStr &indent ) {
 	int start = position;
 
 	while ( start > 0 && ( text[ start - 1 ] == ' ' || text[ start - 1 ] == '\t' ) ) {
@@ -1101,17 +1103,16 @@ idEngineLevelLocal::AddRemoveEdit
 With its lines, if there is nothing else in them
 ================
 */
-void idEngineLevelLocal::AddRemoveEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block ) const {
+void idEngineLevelLocal::AddRemoveEdit( idList<levelTextEdit_t> &edits, const idStr &text, int start, int end ) {
 	levelTextEdit_t	edit;
 	idStr			indent;
-	int				end = block.GetEnd();
 
-	edit.start = block.GetStart();
+	edit.start = start;
 	edit.end = end;
 	while ( end < text.Length() && ( text[ end ] == ' ' || text[ end ] == '\t' || text[ end ] == '\r' ) ) {
 		end++;
 	}
-	if ( LineIndent( text, block.GetStart(), indent ) && end < text.Length() && text[ end ] == '\n' ) {
+	if ( LineIndent( text, start, indent ) && end < text.Length() && text[ end ] == '\n' ) {
 		edit.start -= indent.Length();
 		edit.end = end + 1;
 	}
@@ -1171,7 +1172,7 @@ bool idEngineLevelLocal::Delete( idLevelEditVisitor &visitor ) {
 	AddIdEdits( edits, file.text, *file.block, hash, ids );
 	for ( int i = 0; i < selection.Num(); i++ ) {
 		if ( selection[i].kind >= SELECT_MESHES ) {
-			AddRemoveEdit( edits, file.text, *selection[i].object->block );
+			AddRemoveEdit( edits, file.text, selection[i].object->block->GetStart(), selection[i].object->block->GetEnd() );
 			found = true;
 		}
 	}
@@ -1180,12 +1181,12 @@ bool idEngineLevelLocal::Delete( idLevelEditVisitor &visitor ) {
 
 /*
 ================
-AddWordEdit
+idEngineLevelLocal::AddWordEdit
 
 Replaces the name of a block
 ================
 */
-static void AddWordEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, const char *name ) {
+void idEngineLevelLocal::AddWordEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, const char *name ) {
 	levelTextEdit_t edit;
 
 	edit.start = block.GetStart();
@@ -1209,35 +1210,99 @@ static void AddWordEdit( idList<levelTextEdit_t> &edits, const idStr &text, cons
 
 /*
 ================
-idEngineLevelLocal::AddReferenceEdits
+idEngineLevelLocal::RenameInFile
 
-Keys that have the name of an entity or prefab get its new name
+The new name for what something in a file calls an entity or prefab of the open file. Names of what is in a prefab
+have the prefab's name before their own. Returns false if it isn't one of those with a new name
 ================
 */
-void idEngineLevelLocal::AddReferenceEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &blocks, const idStrList &oldNames, const idStrList &newNames ) {
+bool idEngineLevelLocal::RenameInFile( int fileNum, const idStr &name, const idStrList &oldNames, const idStrList &newNames, idStr &result ) {
+	int position = 0;
+
+	while ( fileNum != -1 && fileNum != instances[ openInstance ].file ) {
+		const int slash = name.Find( '/', position );
+		if ( slash == -1 ) {
+			return false;
+		}
+		const idLevelObject *prefab = FindNamed( fileNum, name.Mid( position, slash - position ) );
+		fileNum = prefab && prefab->type == LEVELOBJECT_PREFAB ? FindFile( prefab->source ) : -1;
+		position = slash + 1;
+	}
+	for ( int i = 0; i < oldNames.Num() && fileNum != -1; i++ ) {
+		const int length = oldNames[i].Length();
+		if ( idStr::Icmpn( name.c_str() + position, oldNames[i], length ) == 0 && ( name.Length() == position + length || name[ position + length ] == '/' ) ) {
+			result = name.Left( position ) + newNames[i] + ( name.c_str() + position + length );
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idEngineLevelLocal::AddReferenceEdits
+
+Blocks of a file that have the name of an entity or prefab of the open file get its new name
+================
+*/
+void idEngineLevelLocal::AddReferenceEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &blocks, int fileNum, const idStrList &oldNames, const idStrList &newNames ) {
+	idStr name;
+
+	const auto addKeys = [&]( const idDeclBlock &block, const char *classname ) {
+		const idStrList &keys = GetEntityKeys( classname );
+		for ( int i = 0; i < block.NumValues(); i++ ) {
+			const declValue_t &	value = block.GetValue( i );
+			levelTextEdit_t		edit;
+			if ( IsEntityKey( keys, value.key ) && RenameInFile( fileNum, value.value, oldNames, newNames, name ) ) {
+				edit.start = value.valueStart;
+				edit.end = value.end;
+				idDeclBlock::AppendWord( edit.text, name, true );
+				edits.Append( edit );
+			}
+		}
+	};
+
 	for ( int i = 0; i < blocks.NumBlocks() && oldNames.Num(); i++ ) {
 		const idDeclBlock &block = blocks.GetBlock( i );
-		if ( idStr::Icmp( block.GetType(), "entity" ) != 0 ) {
-			continue;
-		}
-		const idStrList &keys = GetEntityKeys( block.GetString( "classname" ) );
-		for ( int j = 0; j < block.NumValues(); j++ ) {
-			const declValue_t &	value = block.GetValue( j );
-			levelTextEdit_t		edit;
-			if ( !IsEntityKey( keys, value.key ) ) {
-				continue;
-			}
-			for ( int k = 0; k < oldNames.Num(); k++ ) {
-				const int length = oldNames[k].Length();
-				// something in a prefab has the prefab's name before its own
-				if ( value.value.Icmpn( oldNames[k], length ) == 0 && ( value.value.Length() == length || value.value[ length ] == '/' ) ) {
-					edit.start = value.valueStart;
-					edit.end = value.end;
-					idDeclBlock::AppendWord( edit.text, newNames[k] + ( value.value.c_str() + length ), true );
-					edits.Append( edit );
-					break;
+		if ( idStr::Icmp( block.GetType(), "entity" ) == 0 ) {
+			addKeys( block, block.GetString( "classname" ) );
+		} else if ( idStr::Icmp( block.GetType(), "prefab" ) == 0 && block.NumBlocks() ) {
+			const int source = FindFile( PrefabFile( block ) );
+			for ( int j = 0; j < block.NumBlocks() && source != -1; j++ ) {
+				const idDeclBlock &		override = block.GetBlock( j );
+				const idLevelObject *	object = FindNamed( source, override.GetName() );
+				if ( object && object->type == LEVELOBJECT_ENTITY ) {
+					addKeys( override, object->block->GetString( "classname" ) );
+				}
+				if ( RenameInFile( source, override.GetName(), oldNames, newNames, name ) ) {
+					AddWordEdit( edits, text, override, name );
 				}
 			}
+		}
+	}
+}
+
+/*
+================
+idEngineLevelLocal::VisitRenames
+
+Changes everything in the other files that has one of these names of the open file
+================
+*/
+void idEngineLevelLocal::VisitRenames( const idStrList &oldNames, const idStrList &newNames, idLevelEditVisitor &visitor ) {
+	// reading a source can add files
+	for ( int i = 0; i < files.Num(); i++ ) {
+		idList<levelTextEdit_t>	edits;
+		idHashIndex				hash;
+		idStrList				ids;
+
+		if ( i == instances[ openInstance ].file || !files[i]->block ) {
+			continue;
+		}
+		AddReferenceEdits( edits, files[i]->text, *files[i]->block, i, oldNames, newNames );
+		if ( edits.Num() ) {
+			AddIdEdits( edits, files[i]->text, *files[i]->block, hash, ids );
+			VisitEdits( edits, i, visitor );
 		}
 	}
 }
@@ -1266,7 +1331,7 @@ void idEngineLevelLocal::AddNameEdits( idList<levelTextEdit_t> &edits, const idS
 			AddWordEdit( edits, text, block, name );
 		}
 	}
-	AddReferenceEdits( edits, copies, oldNames, newNames );
+	AddReferenceEdits( edits, text, copies, instances[ openInstance ].file, oldNames, newNames );
 }
 
 /*
@@ -1285,7 +1350,6 @@ bool idEngineLevelLocal::RenewBlocks( const idStr &blocks, idStrList &results ) 
 	idHashIndex					hash;
 	idStrList					ids;
 	idStr						result;
-	int							position = 0;
 
 	text.Replace( "\r\n", "\n" );
 	results.Clear();
@@ -1317,18 +1381,7 @@ bool idEngineLevelLocal::RenewBlocks( const idStr &blocks, idStrList &results ) 
 		AddIdEdits( unused, file.text, *file.block, hash, ids );
 		AddIdEdits( edits, text, copies, hash, ids );
 		AddNameEdits( edits, text, copies );
-		// in the order of the text
-		while ( edits.Num() ) {
-			int first = 0;
-			for ( int i = 1; i < edits.Num(); i++ ) {
-				first = edits[i].start < edits[ first ].start ? i : first;
-			}
-			result.Append( text.c_str() + position, edits[ first ].start - position );
-			result += edits[ first ].text;
-			position = edits[ first ].end;
-			edits.RemoveIndex( first );
-		}
-		result.Append( text.c_str() + position, text.Length() - position );
+		result = ApplyEdits( text, edits, 0, text.Length() );
 		text = result;
 	}
 	return true;
@@ -1410,7 +1463,7 @@ bool idEngineLevelLocal::Paste( const char *text, idLevelEditVisitor &visitor ) 
 		added += "\t" + results[i] + "\n";
 	}
 	AddIdEdits( edits, file.text, *file.block, hash, ids );
-	AddBlocksEdit( edits, added );
+	AddBlocksEdit( edits, file.text, *file.block, added );
 	return VisitEdits( edits, instances[ openInstance ].file, visitor );
 }
 
@@ -1499,6 +1552,10 @@ bool idEngineLevelLocal::Rename( const char *name, idLevelEditVisitor &visitor )
 		error = "A name can't have / or quotes in it.";
 		return false;
 	}
+	if ( !idStr::Icmp( block.GetType(), "prefab" ) && PrefabName( name ).Cmp( name ) != 0 ) {
+		error = "The name of a prefab can only have letters, numbers, _ and -.";
+		return false;
+	}
 	if ( !isModel ) {
 		AddNames( *file.block, names );
 		for ( int i = 0; i < names.Num(); i++ ) {
@@ -1516,9 +1573,11 @@ bool idEngineLevelLocal::Rename( const char *name, idLevelEditVisitor &visitor )
 	} else if ( !isModel ) {
 		oldNames.Append( oldName );
 		newNames.Append( name );
-		AddReferenceEdits( edits, *file.block, oldNames, newNames );
+		AddReferenceEdits( edits, file.text, *file.block, instances[ openInstance ].file, oldNames, newNames );
 	}
-	return VisitEdits( edits, instances[ openInstance ].file, visitor );
+	VisitEdits( edits, instances[ openInstance ].file, visitor );
+	VisitRenames( oldNames, newNames, visitor );
+	return true;
 }
 
 /*

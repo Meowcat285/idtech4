@@ -247,6 +247,8 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	resized = NULL;
 	resizedMesh = NULL;
 	creating = false;
+	insideInstance = 0;
+	insideObject = NULL;
 	createKind = CREATE_MESH;
 	createEntityKind = ENTITY_POINT;
 	hasCreateBox = false;
@@ -456,7 +458,10 @@ void idEngineLevelLocal::ParseObjects( const idDeclBlock &parentBlock, const lev
 		}
 		object->parent = parent;
 		object->block = &block;
-		object->key = key;
+		if ( object->key != key ) {
+			RenamePaths( object->key, key );
+			object->key = key;
+		}
 		if ( object->text != blockText ) {
 			object->text = blockText;
 			object->revision = ++nextRevision;
@@ -506,10 +511,7 @@ bool idEngineLevelLocal::ParseObject( idLevelObject &object, const char *fileNam
 		object.entity->epairs.Set( block.GetValue( i ).key, block.GetValue( i ).value );
 	}
 	if ( object.type == LEVELOBJECT_PREFAB ) {
-		object.source = block.GetString( "source" );
-		if ( !object.source.CheckExtension( ".level" ) ) {
-			object.source.SetFileExtension( ".prefab" );
-		}
+		object.source = PrefabFile( block );
 		object.origin = object.entity->epairs.GetVector( "origin" );
 		object.axis = object.entity->GetAxis();
 	}
@@ -531,6 +533,9 @@ void idEngineLevelLocal::FreeObject( idLevelObject *object ) {
 		if ( hover[i].object == object ) {
 			hover.RemoveIndex( i );
 		}
+	}
+	if ( insideObject == object ) {
+		insideObject = NULL;		// the next Update finds it again
 	}
 	const int open = openPrefabs.FindIndex( object );
 	if ( open != -1 ) {
@@ -622,6 +627,9 @@ void idEngineLevelLocal::AddInstance( int fileNum, int parent, idLevelObject *pr
 	instance.axis.Identity();
 	instance.isOpen = false;
 	instance.selectable = NULL;
+	instance.hidden = false;
+	instance.locked = false;
+	instance.switchable = -1;
 	const int number = instances.Append( instance );
 
 	// FindFile adds files, but doesn't move them
@@ -679,6 +687,7 @@ void idEngineLevelLocal::Update( void ) {
 		instances[i].selectable = ( instances[i].parent == openInstance ) ? instances[i].prefab : instances[ instances[i].parent ].selectable;
 	}
 
+	UpdateStates();
 	PlaceInstances();
 	CheckElements( selection );
 	hover.SetNum( 0, false );
@@ -817,16 +826,16 @@ void idEngineLevelLocal::UpdateModel( idLevelObject *object ) {
 
 /*
 ================
-idEngineLevelLocal::GetKeys
+idEngineLevelLocal::GetOwnKeys
 
-The keys of an entity with those that the prefabs around it override
+The keys of an entity with those that the prefabs around it override, from the inner one to the one before outermost
 ================
 */
-void idEngineLevelLocal::GetKeys( const levelItem_t &item, const idLevelObject &object, idDict &args ) const {
+void idEngineLevelLocal::GetOwnKeys( int instance, const idLevelObject &object, idDict &args, int outermost ) const {
 	idStr name = object.block->GetName();
 
 	args = object.entity->epairs;
-	for ( int i = item.instance; instances[i].prefab && name.Length(); i = instances[i].parent ) {
+	for ( int i = instance; i != outermost && instances[i].prefab && name.Length(); i = instances[i].parent ) {
 		const idDeclBlock &prefab = *instances[i].prefab->block;
 
 		for ( int j = 0; j < prefab.NumBlocks(); j++ ) {
@@ -840,7 +849,17 @@ void idEngineLevelLocal::GetKeys( const levelItem_t &item, const idLevelObject &
 		}
 		name = idStr( prefab.GetName() ) + "/" + name;
 	}
+}
 
+/*
+================
+idEngineLevelLocal::GetKeys
+
+With the defaults of the entityDef
+================
+*/
+void idEngineLevelLocal::GetKeys( const levelItem_t &item, const idLevelObject &object, idDict &args ) const {
+	GetOwnKeys( item.instance, object, args, -1 );
 	if ( object.type == LEVELOBJECT_ENTITY ) {
 		const idDeclEntityDef *def = static_cast<const idDeclEntityDef *>( declManager->FindType( idDeclEntityDef::DeclType(), args.GetString( "classname" ), false ) );
 		if ( def ) {
@@ -1113,7 +1132,7 @@ void idEngineLevelLocal::UpdateItems( void ) {
 			idLevelObject *object = isPreview ? createFile.objects[ j - objects.Num() ] : objects[j];
 			levelItem_t *item = NULL;
 
-			if ( object->type == LEVELOBJECT_PREFAB ) {
+			if ( object->type == LEVELOBJECT_PREFAB || ( !isPreview && ( instances[i].hidden || HasState( hiddenPaths, i, *object ) ) ) ) {
 				continue;
 			}
 			const idStr key = ( isPreview ? idStr( "create|" ) : instances[i].path ) + object->key;
@@ -1138,6 +1157,7 @@ void idEngineLevelLocal::UpdateItems( void ) {
 			item->object = object;
 			item->instance = i;
 			item->isPreview = isPreview;
+			item->locked = instances[i].locked || ( !isPreview && HasState( lockedPaths, i, *object ) );
 			if ( isNew ) {
 				MakeItem( *item );
 			} else if ( object->type == LEVELOBJECT_MESH ) {

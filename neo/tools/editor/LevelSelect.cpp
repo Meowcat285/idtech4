@@ -50,6 +50,7 @@ static const float		LINE_OFFSET				= 0.004f;	// how much closer a line is than t
 
 static const unsigned int	COLOR_MESH			= 0xb4b8c0;
 static const unsigned int	COLOR_PREFAB		= 0x8a94a4;
+static const unsigned int	COLOR_SWITCHABLE	= 0xb878d8;	// prefabs that scripts can disable
 static const unsigned int	COLOR_OUTSIDE		= 0x4c5058;	// can't be selected
 static const unsigned int	COLOR_VOLUME		= 0xc87832;
 static const unsigned int	COLOR_SELECTED		= 0xffb428;
@@ -482,7 +483,7 @@ What a click on this item is for, or NULL if it can't be selected
 idLevelObject *idEngineLevelLocal::SelectableObject( const levelItem_t &item ) const {
 	const levelInstance_t &instance = instances[ item.instance ];
 
-	if ( item.isPreview ) {
+	if ( item.isPreview || item.locked ) {
 		return NULL;
 	}
 	if ( mode == SELECT_OBJECTS ) {
@@ -554,7 +555,8 @@ void idEngineLevelLocal::Pick( const levelView_t &view, float x, float y, idList
 		float	distance;
 		int		face;
 
-		if ( !TraceItem( *items[i], start, dir, distance, face ) ) {
+		// what is behind something that is locked can be selected
+		if ( items[i]->locked || !TraceItem( *items[i], start, dir, distance, face ) ) {
 			continue;
 		}
 		idLevelObject *	object = SelectableObject( *items[i] );
@@ -598,7 +600,7 @@ void idEngineLevelLocal::Pick( const levelView_t &view, float x, float y, idList
 					AddHit( hits, MakeElement( mode, object, edges[j].v1, edges[j].v2 ), distance, depth, true );
 				}
 			}
-		} else if ( mode >= SELECT_MESHES && ( object || isFlat ) && ( isFlat || IsWire( item ) ) ) {
+		} else if ( mode >= SELECT_MESHES && !item.locked && ( object || isFlat ) && ( isFlat || IsWire( item ) ) ) {
 			GetItemLines( item, list );
 			for ( int j = 0; j < list.Num(); j += 2 ) {
 				const float distance = LineDistance( view, x, y, list[j], list[ j + 1 ], closest, depth );
@@ -680,6 +682,7 @@ idEngineLevelLocal::ChangeSelection
 */
 void idEngineLevelLocal::ChangeSelection( const idList<levelElement_t> &elements, selectChange_t change ) {
 	CancelMove();
+	ClearInside();
 	if ( change == CHANGE_SELECT ) {
 		selection = elements;
 		return;
@@ -698,7 +701,7 @@ void idEngineLevelLocal::ChangeSelection( const idList<levelElement_t> &elements
 ================
 idEngineLevelLocal::CheckElements
 
-Removes what isn't in the open file anymore
+Removes what isn't in the open file anymore, or is hidden or locked
 ================
 */
 void idEngineLevelLocal::CheckElements( idList<levelElement_t> &list ) const {
@@ -714,7 +717,7 @@ void idEngineLevelLocal::CheckElements( idList<levelElement_t> &list ) const {
 		} else if ( element.kind == SELECT_FACES ) {
 			valid = valid && mesh && element.a < mesh->GetNumFaces();
 		}
-		if ( !valid ) {
+		if ( !valid || IsBlocked( openInstance, *element.object ) ) {
 			list.RemoveIndex( i );
 		}
 	}
@@ -734,6 +737,9 @@ void idEngineLevelLocal::GetAllElements( idList<levelElement_t> &elements ) cons
 	for ( int i = 0; i < objects.Num(); i++ ) {
 		idLevelObject *object = objects[i];
 
+		if ( IsBlocked( openInstance, *object ) ) {
+			continue;
+		}
 		if ( mode == SELECT_OBJECTS ) {
 			if ( !object->parent ) {
 				elements.Append( MakeElement( mode, object ) );
@@ -823,6 +829,14 @@ idBounds idEngineLevelLocal::GetElementBounds( const idList<levelElement_t> &lis
 		GetElementPoints( list[i], points );
 		for ( int j = 0; j < points.Num(); j++ ) {
 			bounds.AddPoint( points[j] );
+		}
+	}
+	for ( int i = 0; i < items.Num() && insideObject && &list == &selection; i++ ) {
+		if ( IsInside( *items[i] ) ) {
+			GetItemLines( *items[i], points );
+			for ( int j = 0; j < points.Num(); j++ ) {
+				bounds.AddPoint( points[j] );
+			}
 		}
 	}
 	return bounds;
@@ -1025,6 +1039,7 @@ void idEngineLevelLocal::SetSelectMode( selectMode_t newMode ) {
 		return;
 	}
 	CancelMove();
+	ClearInside();
 	mode = newMode;
 	selection.SetNum( 0, false );
 	hover.SetNum( 0, false );
@@ -1048,6 +1063,7 @@ void idEngineLevelLocal::SetSelectMode( selectMode_t newMode ) {
 		for ( int i = 0; i < objects.Num(); i++ ) {
 			selection.Append( MakeElement( mode, objects[i] ) );
 		}
+		CheckElements( selection );
 		return;
 	}
 	if ( oldMode >= SELECT_MESHES ) {
@@ -1118,14 +1134,14 @@ idEngineLevelLocal::GetSelection
 void idEngineLevelLocal::GetSelection( levelSelection_t &info ) {
 	const idBounds bounds = hasCreateBox ? createBox : GetElementBounds( selection );
 
-	info.num = selection.Num();
+	info.num = insideObject ? 1 : selection.Num();
 	for ( int i = 0; i < 3; i++ ) {
 		info.mins[i] = bounds.IsCleared() ? 0.0f : bounds[0][i];
 		info.maxs[i] = bounds.IsCleared() ? 0.0f : bounds[1][i];
 	}
 	infoName = "";
-	if ( selection.Num() == 1 ) {
-		const levelElement_t &	element = selection[0];
+	if ( info.num == 1 ) {
+		const levelElement_t	element = insideObject ? MakeElement( SELECT_OBJECTS, insideObject ) : selection[0];
 		const idLevelObject &	object = *element.object;
 
 		if ( element.kind == SELECT_FACES ) {
@@ -1198,6 +1214,7 @@ bool idEngineLevelLocal::EnterPrefab( const levelView_t &view, float x, float y 
 		return false;
 	}
 	openPrefabs.Append( hits[0].element.object );
+	ClearInside();
 	selection.SetNum( 0, false );
 	Update();
 	return true;
@@ -1213,6 +1230,7 @@ void idEngineLevelLocal::LeavePrefabs( int index ) {
 		return;
 	}
 	CancelMove();
+	ClearInside();
 	idLevelObject *left = openPrefabs[ index ];
 	openPrefabs.SetNum( index, false );
 	selection.SetNum( 0, false );
@@ -1797,7 +1815,7 @@ void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
 		}
 		// it isn't what the shape makes anymore
 		for ( int j = 0; j < block.NumBlocks(); j++ ) {
-			AddRemoveEdit( edits, file.text, block.GetBlock( j ) );
+			AddRemoveEdit( edits, file.text, block.GetBlock( j ).GetStart(), block.GetBlock( j ).GetEnd() );
 		}
 	}
 
@@ -2113,6 +2131,30 @@ void idEngineLevelLocal::DrawOverlay( const levelView_t &view, bool showGrid, fl
 		}
 	}
 
+	idList<idBounds> boxes;
+	GetSwitchableBoxes( boxes );
+	for ( int i = 0; i < boxes.Num(); i++ ) {
+		idVec3 corners[8];
+		if ( boxes[i].ContainsPoint( eye ) ) {
+			continue;
+		}
+		boxes[i].ToPoints( corners );
+		list.SetNum( 0, false );
+		for ( int j = 0; j < 12; j++ ) {
+			list.Append( corners[ boxLines[j][0] ] );
+			list.Append( corners[ boxLines[j][1] ] );
+		}
+		drawLines( ToColor( COLOR_SWITCHABLE ) );
+	}
+	for ( int i = 0; i < items.Num() && insideObject; i++ ) {
+		if ( IsInside( *items[i] ) ) {
+			GetItemLines( *items[i], list );
+			for ( int j = 0; j < list.Num(); j += 2 ) {
+				DrawOnTop( view, ToColor( COLOR_SELECTED ), list[j], list[ j + 1 ] );
+			}
+		}
+	}
+
 	if ( mode < SELECT_MESHES ) {
 		GetActiveMeshes( active );
 		for ( int i = 0; i < active.Num(); i++ ) {
@@ -2245,10 +2287,20 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 				color = COLOR_VOLUME;
 			} else if ( !outside && IsBox( *items[i] ) ) {
 				color = FromColor( items[i]->color );
+			} else if ( !outside && !instance.isOpen && instance.switchable != -1 ) {
+				color = COLOR_SWITCHABLE;
 			}
 			GetItemLines( *items[i], list );
 			for ( int j = 0; j < list.Num(); j += 2 ) {
 				add( list[j], list[ j + 1 ], color, false );
+			}
+		}
+	}
+	for ( int i = 0; i < items.Num() && insideObject; i++ ) {
+		if ( IsInside( *items[i] ) ) {
+			GetItemLines( *items[i], list );
+			for ( int j = 0; j < list.Num(); j += 2 ) {
+				add( list[j], list[ j + 1 ], COLOR_SELECTED, true );
 			}
 		}
 	}

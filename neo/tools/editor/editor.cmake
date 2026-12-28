@@ -25,6 +25,7 @@ add_library(engine_editor OBJECT
 	tools/editor/LevelEngine.cpp
 	tools/editor/LevelEngine.h
 	tools/editor/LevelEngine_local.h
+	tools/editor/LevelPrefabs.cpp
 	tools/editor/LevelSelect.cpp
 	tools/editor/ViewportEngine.h
 	tools/editor/ViewportEngine.cpp
@@ -80,6 +81,8 @@ set(src_editor
 	tools/editor/LevelEditor.h
 	tools/editor/LevelPanel.cpp
 	tools/editor/LevelPanel.h
+	tools/editor/LevelTree.cpp
+	tools/editor/LevelTree.h
 	tools/editor/LevelView.cpp
 	tools/editor/LevelView.h
 	tools/editor/EngineWindow.cpp

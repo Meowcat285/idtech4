@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QFileDialog>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QSplitter>
@@ -139,11 +140,19 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 	panels = new QStackedWidget;
 	panels->addWidget( properties );
 	panels->addWidget( create );
-	panels->setMinimumWidth( 220 );
+	tree = new idLevelTree( *this );
+	column = new QSplitter( Qt::Vertical );
+	column->setChildrenCollapsible( false );
+	column->setMinimumWidth( 220 );
+	column->addWidget( tree );
+	column->addWidget( panels );
+	column->setSizes( { 400, 600 } );
+	column->restoreState( QSettings().value( "levelEditor/column" ).toByteArray() );
+	connect( column, &QSplitter::splitterMoved, this, [this]() { SaveSettings(); } );
 	sides = new QSplitter( Qt::Horizontal );
 	sides->setChildrenCollapsible( false );
 	sides->addWidget( splitter );
-	sides->addWidget( panels );
+	sides->addWidget( column );
 	sides->setStretchFactor( 0, 1 );
 	sides->setSizes( { 1000, qMax( QSettings().value( "levelEditor/panelWidth", 360 ).toInt(), 220 ) } );
 	connect( sides, &QSplitter::splitterMoved, this, [this]() { SaveSettings(); } );
@@ -408,7 +417,8 @@ void idLevelEditor::SaveSettings() const {
 	settings.setValue( "levelEditor/grid", gridBox->currentText() );
 	settings.setValue( "levelEditor/showGrid", gridButton->isChecked() );
 	settings.setValue( "levelEditor/lighting", lightButton->isChecked() );
-	settings.setValue( "levelEditor/panelWidth", panels->width() );
+	settings.setValue( "levelEditor/panelWidth", column->width() );
+	settings.setValue( "levelEditor/column", column->saveState() );
 }
 
 /*
@@ -599,10 +609,13 @@ bool idLevelEditor::Change( const std::function<bool( idLevelEditVisitor &visito
 	idChangeList list( *level );
 
 	if ( !make( list ) || list.changes.isEmpty() ) {
+		FindFiles();
 		ShowHint( failHint.isEmpty() ? QString::fromUtf8( level->GetError() ) : failHint );
 		return false;
 	}
 	ShowHint( QString() );
+	// a new file is still empty now, which is what undo goes back to
+	FindFiles();
 	Push( list.changes, action );
 	// something new is selected as what it is
 	UpdateModeButtons();
@@ -660,6 +673,136 @@ idLevelEditor::Rename
 */
 bool idLevelEditor::Rename( const QString &name ) {
 	return Change( [this, &name]( idLevelEditVisitor &visitor ) { return level->Rename( name.toUtf8(), visitor ); }, "Rename" );
+}
+
+/*
+================
+idLevelEditor::ChangeInside
+================
+*/
+bool idLevelEditor::ChangeInside( const QByteArray &values ) {
+	return Change( [this, &values]( idLevelEditVisitor &visitor ) { return level->ChangeInside( values, visitor ); }, "Change one copy" );
+}
+
+/*
+================
+idLevelEditor::ResetOverrides
+================
+*/
+void idLevelEditor::ResetOverrides() {
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->ResetOverrides( NULL, visitor ); }, "Reset changes", "This copy has no changes" );
+}
+
+/*
+================
+idLevelEditor::SelectPaths
+================
+*/
+bool idLevelEditor::SelectPaths( const QList<QByteArray> &paths ) {
+	std::vector<const char *> list;
+
+	if ( HasCreateTool() ) {
+		SetCreating( false );
+	}
+	for ( const QByteArray &path : paths ) {
+		list.push_back( path.constData() );
+	}
+	const bool selected = level->SelectPaths( list.data(), (int)list.size() );
+	ShowHint( selected ? QString() : QString::fromUtf8( level->GetError() ) );
+	UpdateModeButtons();
+	SelectionChanged();
+	return selected;
+}
+
+/*
+================
+idLevelEditor::OpenPath
+================
+*/
+void idLevelEditor::OpenPath( const QByteArray &path ) {
+	if ( HasCreateTool() ) {
+		SetCreating( false );
+	}
+	ShowHint( level->OpenPath( path ) ? QString() : QString::fromUtf8( level->GetError() ) );
+	UpdateModeButtons();
+	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::SetTreeState
+================
+*/
+void idLevelEditor::SetTreeState( const QByteArray &path, int flag, bool enable ) {
+	level->SetTreeState( path, flag, enable );
+	ShowHint( QString() );
+	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::HideSelection
+================
+*/
+void idLevelEditor::HideSelection() {
+	ShowHint( level->HideSelection() ? "Shift+H shows everything again" : "Select what should be hidden first" );
+	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::ShowAll
+================
+*/
+void idLevelEditor::ShowAll() {
+	level->ShowAll();
+	ShowHint( QString() );
+	SelectionChanged();
+}
+
+/*
+================
+idLevelEditor::AskMakePrefab
+
+Prefabs of a level are in a folder with its name
+================
+*/
+void idLevelEditor::AskMakePrefab() {
+	const QDir	root( content );
+	const bool	isLevel = asset.file.endsWith( ".level", Qt::CaseInsensitive );
+	const QString folder = root.absoluteFilePath( isLevel ? asset.file.section( '.', 0, -2 ) : asset.file.section( '/', 0, -2 ) );
+
+	// it's removed again if nothing is saved in it
+	root.mkpath( folder );
+	const QString fileName = QFileDialog::getSaveFileName( this, "Make Prefab", folder + "/new_prefab.prefab", "Prefabs (*.prefab)" );
+	root.rmdir( folder );
+	if ( !fileName.isEmpty() ) {
+		MakePrefab( root.relativeFilePath( fileName ) );
+	}
+}
+
+/*
+================
+idLevelEditor::MakePrefab
+================
+*/
+bool idLevelEditor::MakePrefab( const QString &fileName ) {
+	if ( !Change( [this, &fileName]( idLevelEditVisitor &visitor ) { return level->MakePrefab( fileName.toUtf8(), SnapGrid(), visitor ); }, "Make prefab" ) ) {
+		return false;
+	}
+	ShowHint( "The file of the prefab is written when you save the level" );
+	return true;
+}
+
+/*
+================
+idLevelEditor::Collapse
+================
+*/
+void idLevelEditor::Collapse() {
+	if ( Change( [this]( idLevelEditVisitor &visitor ) { return level->Collapse( visitor ); }, "Replace prefab" ) ) {
+		ShowHint( "Scripts that use names of what was in the prefab have to be changed" );
+	}
 }
 
 /*
@@ -725,11 +868,23 @@ void idLevelEditor::FinishCreate() {
 
 /*
 ================
+idLevelEditor::FailHint
+================
+*/
+QString idLevelEditor::FailHint( const QString &action ) const {
+	levelInside_t inside;
+
+	return level->GetInside( inside ) ? QString( "It's in a prefab. Double-click the prefab first, then it can be %1 in all copies" ).arg( action )
+			: QString( "Only whole meshes (4) and objects (5) can be %1" ).arg( action );
+}
+
+/*
+================
 idLevelEditor::Delete
 ================
 */
 void idLevelEditor::Delete() {
-	Change( [this]( idLevelEditVisitor &visitor ) { return level->Delete( visitor ); }, "Delete", "Only whole meshes (4) and objects (5) can be deleted" );
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->Delete( visitor ); }, "Delete", FailHint( "deleted" ) );
 }
 
 /*
@@ -738,7 +893,7 @@ idLevelEditor::Duplicate
 ================
 */
 void idLevelEditor::Duplicate() {
-	Change( [this]( idLevelEditVisitor &visitor ) { return level->Duplicate( visitor ); }, "Duplicate", "Only whole meshes (4) and objects (5) can be duplicated" );
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->Duplicate( visitor ); }, "Duplicate", FailHint( "duplicated" ) );
 }
 
 /*
@@ -931,6 +1086,7 @@ void idLevelEditor::SelectionChanged() {
 		}
 	}
 	status->setText( text );
+	tree->Update();
 	properties->Update();
 	UpdatePath();
 	UpdateViews();
@@ -948,7 +1104,7 @@ void idLevelEditor::UpdatePath() {
 		const QString name = QString::fromUtf8( level->GetOpenPrefab( i ) );
 		names.append( name.isEmpty() ? QString( "prefab" ) : name );
 	}
-	const int num = level->NumCopies();
+	const int num = level->NumOpenPrefabs() > 1 ? level->NumCopies() : 1;
 	copies->setText( num > 1 ? QString( "Changes here apply to all %1 copies" ).arg( num ) : QString() );
 	if ( names.join( '\n' ) == pathText ) {
 		return;
