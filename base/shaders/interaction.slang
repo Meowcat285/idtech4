@@ -105,16 +105,25 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	let bump = normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
 	let normal = normalize( bump.x * input.tangent + bump.y * input.bitangent + bump.z * input.normal );
 
+	viewedPoint_t viewed;
+	viewed.position = input.worldPosition;
+	viewed.triangleNormal = normalize( input.normal );
+	viewed.normal = normal;
+	viewed.toViewer = normalize( parms.viewOrigin.xyz - input.worldPosition );
+	viewed.roughness = 0.8;			// looks about as wide as the highlight below
+	viewed.screenPosition = input.position.xy;
+
 	light_t light;
-	var amount = LightAmount( lightParms, input.worldPosition, normalize( input.normal ), lightProjection, projectionSampler, lightFalloff, falloffSampler, light );
+	var amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light );
 	let diffuse = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb;
 	if ( lightParms.type == LIGHT_VOLUME ) {
 		// comes from everywhere, so there is no highlight
 		return float4( amount * saturate( dot( bump, lightParms.direction ) ) * diffuse * input.color.rgb, 0.0 );
 	}
-	amount *= saturate( dot( light.direction, normal ) );
+	amount *= light.Cosine( normal );
 
-	let halfway = normalize( light.direction + normalize( parms.viewOrigin.xyz - input.worldPosition ) );
+	let toHighlight = light.isArea ? normalize( ClosestOnArea( light.corners, reflect( -viewed.toViewer, normal ) ) ) : light.direction;
+	let halfway = normalize( toHighlight + viewed.toViewer );
 	let highlight = saturate( saturate( dot( halfway, normal ) ) * 4.0 - 3.0 );
 	let specular = highlight * highlight * 4.0 * light.highlights * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
 

@@ -202,13 +202,13 @@ A model can also have its own way to reflect light, for example for cartoons. Th
 
 ```
 	public override float3 GetLight( surface_t surface, light_t light, float3 toViewer ) {
-		let amount = saturate( dot( surface.normal, light.direction ) );
+		let amount = light.Cosine( surface.normal );
 
 		return surface.baseColor * ceil( amount * 3.0 ) / 3.0;
 	}
 ```
 
-The word `override` is needed. The engine calls the function for each light, and multiplies the result with the color
+`light.Cosine` is how much a surface with this normal gets, also for lights with a shape. The word `override` is needed. The engine calls the function for each light, and multiplies the result with the color
 and the shadow of the light.
 
 `GetAmbient` does the same for the light and the reflections of [probes](#ambient-light-and-reflections). This one leaves

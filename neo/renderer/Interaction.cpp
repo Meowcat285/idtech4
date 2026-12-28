@@ -76,6 +76,17 @@ void R_CalcInteractionFacing( const idRenderEntityLocal *ent, const srfTriangles
 
 	// exact geometric cull against face
 	SIMDProcessor->Dot( planeSide, localLightOrigin, tri->facePlanes, numFaces );
+	if ( R_IsAreaLight( light->parms.type ) ) {
+		// a face also gets light if it only faces a part of the light
+		idVec3 halfWidth, halfHeight;
+		R_GlobalVectorToLocal( ent->modelMatrix, light->halfWidth, halfWidth );
+		R_GlobalVectorToLocal( ent->modelMatrix, light->halfHeight, halfHeight );
+		const float radius = light->parms.type == LIGHT_CAPSULE ? light->parms.sourceRadius : 0.0f;
+		for ( int i = 0; i < numFaces; i++ ) {
+			const idVec3 &normal = tri->facePlanes[i].Normal();
+			planeSide[i] += idMath::Fabs( normal * halfWidth ) + idMath::Fabs( normal * halfHeight ) + radius;
+		}
+	}
 	SIMDProcessor->CmpGE( cullInfo.facing, planeSide, 0.0f, numFaces );
 
 	cullInfo.facing[ numFaces ] = 1;	// for dangling edges to reference
@@ -717,6 +728,11 @@ bool idInteraction::CullInteractionByViewFrustum( const idFrustum &viewFrustum )
 	}
 
 	if ( frustumState == idInteraction::FRUSTUM_UNINITIALIZED ) {
+		if ( R_IsAreaLight( lightDef->parms.type ) ) {
+			// its light and its soft shadows reach places that the frustum from its middle doesn't have
+			frustumState = idInteraction::FRUSTUM_INVALID;
+			return false;
+		}
 
 		frustum.FromProjection( idBox( entityDef->referenceBounds, entityDef->parms.origin, entityDef->parms.axis ), lightDef->globalLightOrigin, MAX_WORLD_SIZE );
 

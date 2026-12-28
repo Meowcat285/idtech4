@@ -514,7 +514,7 @@ void idShadowCache::PrepareView( viewDef_t *viewDef, bool isSubview ) {
 	idList<viewLight_t *> lights;
 	for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
 		idRenderLightLocal *light = vLight->lightDef;
-		if ( ( light->parms.type != LIGHT_POINT && light->parms.type != LIGHT_SPOT ) || light->parms.noShadows || !light->lightShader->LightCastsShadows()
+		if ( light->parms.type == LIGHT_DIRECTIONAL || light->parms.type == LIGHT_VOLUME || light->parms.noShadows || !light->lightShader->LightCastsShadows()
 				|| light->lightShader->IsFogLight() || light->lightShader->IsBlendLight() ) {
 			continue;
 		}
