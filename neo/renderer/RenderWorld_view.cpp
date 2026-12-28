@@ -268,37 +268,38 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 
 /*
 ==============
-idRenderWorldLocal::SetDoorwayState
+idRenderWorldLocal::SetSoundOpeningClosed
 ==============
 */
-void idRenderWorldLocal::SetDoorwayState( int doorway, int blockingBits ) {
-	if ( doorway < 1 || doorway > rooms.NumDoorways() ) {
+void idRenderWorldLocal::SetSoundOpeningClosed( int opening, bool closed ) {
+	if ( opening < 1 || opening > soundVolumes.NumOpenings() ) {
 		return;
 	}
-	rooms.SetDoorwayState( doorway, blockingBits );
+	soundVolumes.SetOpeningClosed( opening, closed );
 
 	if ( session->writeDemo ) {
 		session->writeDemo->WriteInt( DS_RENDER );
-		session->writeDemo->WriteInt( DC_SET_DOORWAY_STATE );
-		session->writeDemo->WriteInt( doorway );
-		session->writeDemo->WriteInt( blockingBits );
+		session->writeDemo->WriteInt( DC_SET_SOUND_OPENING_CLOSED );
+		session->writeDemo->WriteInt( opening );
+		session->writeDemo->WriteInt( closed );
 	}
 }
 
 /*
 ==============
-idRenderWorldLocal::DebugRoom
+idRenderWorldLocal::DebugSoundVolumes
 ==============
 */
-void idRenderWorldLocal::DebugRoom( int room, const idVec4 &color ) {
+void idRenderWorldLocal::DebugSoundVolumes( const idVec3 &point ) {
+	const int space = soundVolumes.PointInSpace( point, 0.0f );
 	idList<idWinding> faces;
 
-	rooms.GetFaces( room, faces );
+	soundVolumes.GetFaces( space, faces );
 	for ( int i = 0; i < faces.Num(); i++ ) {
-		DebugWinding( color, faces[i], vec3_origin, mat3_identity );
+		DebugWinding( colorRed, faces[i], vec3_origin, mat3_identity );
 	}
-	for ( int i = 0; i < rooms.NumExits( room ); i++ ) {
-		const roomExit_t exit = rooms.GetExit( room, i );
-		DebugWinding( exit.blockingBits ? colorOrange : colorGreen, *exit.winding, vec3_origin, mat3_identity );
+	for ( int i = 0; i < soundVolumes.NumExits( space ); i++ ) {
+		const soundExit_t exit = soundVolumes.GetExit( space, i );
+		DebugWinding( exit.closed ? colorOrange : colorGreen, *exit.winding, vec3_origin, mat3_identity );
 	}
 }

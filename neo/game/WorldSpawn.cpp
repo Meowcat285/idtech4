@@ -75,6 +75,7 @@ idWorldspawn::idWorldspawn
 idWorldspawn::idWorldspawn() {
 	sendDistance = 0.0f;
 	wakeDistance = 0.0f;
+	environment = NULL;
 }
 
 /*
@@ -85,8 +86,9 @@ idWorldspawn::ReadSettings
 void idWorldspawn::ReadSettings( void ) {
 	g_gravity.SetFloat( GetKeyFloat( "gravity" ) );
 
-	const char *environment = GetKeyString( "environment" );
-	gameRenderWorld->SetEnvironment( environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( idDeclEnvironment::DeclType(), environment ) ) : NULL );
+	const char *environmentName = GetKeyString( "environment" );
+	environment = environmentName[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( idDeclEnvironment::DeclType(), environmentName ) ) : NULL;
+	gameRenderWorld->SetEnvironment( environment );
 }
 
 /*

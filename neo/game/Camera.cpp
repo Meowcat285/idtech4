@@ -626,9 +626,6 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 
 	gameLocal.CalcFov( view->fov_x, view->fov_x, view->fov_y );
 
-	// setup the pvs for this frame
-	UpdatePVSAreas( view->vieworg );
-
 #if 0
 	static int lastFrame = 0;
 	static idVec3 lastFrameVec( 0.0f, 0.0f, 0.0f );

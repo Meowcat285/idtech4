@@ -846,7 +846,7 @@ bool idAsyncServer::SendSnapshotToClient( int clientNum ) {
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 	usercmd_t *	last;
-	byte		clientInPVS[MAX_ASYNC_CLIENTS >> 3];
+	byte		sentClients[MAX_ASYNC_CLIENTS >> 3];
 
 	serverClient_t &client = clients[clientNum];
 
@@ -872,9 +872,9 @@ bool idAsyncServer::SendSnapshotToClient( int clientNum ) {
 	msg.WriteShort( idMath::ClampShort( client.clientAheadTime ) );
 
 	// write the game snapshot
-	game->ServerWriteSnapshot( clientNum, client.snapshotSequence, msg, clientInPVS, MAX_ASYNC_CLIENTS );
+	game->ServerWriteSnapshot( clientNum, client.snapshotSequence, msg, sentClients, MAX_ASYNC_CLIENTS );
 
-	// write the latest user commands from the other clients in the PVS to the snapshot
+	// write the latest user commands from the other clients that this one gets to the snapshot
 	for ( last = NULL, i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
 		serverClient_t &client = clients[i];
 
@@ -882,8 +882,8 @@ bool idAsyncServer::SendSnapshotToClient( int clientNum ) {
 			continue;
 		}
 
-		// if the client is not in the PVS
-		if ( !( clientInPVS[i >> 3] & ( 1 << ( i & 7 ) ) ) ) {
+		// if the client didn't get that player
+		if ( !( sentClients[i >> 3] & ( 1 << ( i & 7 ) ) ) ) {
 			continue;
 		}
 

@@ -1,0 +1,8 @@
+entityDef environment_volume {
+	"editor_color"				"0.69 0.38 0.16"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"Changes the brightness, bloom and colors of the picture while the player's view is inside."
+
+	"spawnclass"				"idEnvironmentVolume"
+}

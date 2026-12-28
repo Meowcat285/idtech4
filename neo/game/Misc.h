@@ -573,35 +573,36 @@ private:
 /*
 ===============================================================================
 
-  idRoom
+  idSoundVolume
 
-  Only describes the keys of a room for tools. Rooms are never spawned, and
-  idRoomMap reads them from the level.
+  Only describes the keys for tools. Sound volumes are never spawned, and
+  idSoundVolumeMap reads them from the level.
 
 ===============================================================================
 */
 
-class idRoom : public idEntity {
+class idSoundVolume : public idEntity {
 public:
-	CLASS_PROTOTYPE( idRoom );
+	CLASS_PROTOTYPE( idSoundVolume );
 };
 
 /*
 ===============================================================================
 
-  idDoorway
+  idSoundOpening
 
-  Triggering it opens and closes the doorway between two rooms, see idRoomMap.
+  Triggering it opens and closes the opening between two sound volumes, see
+  idSoundVolumeMap.
 
 ===============================================================================
 */
 
 SAVE_MEMBERS
-class idDoorway : public idEntity {
+class idSoundOpening : public idEntity {
 public:
-	CLASS_PROTOTYPE( idDoorway );
+	CLASS_PROTOTYPE( idSoundOpening );
 
-						idDoorway();
+						idSoundOpening();
 
 	void				Spawn( void );
 
@@ -609,9 +610,89 @@ public:
 	void				Restore( idRestoreGame *savefile );
 
 private:
-	int					doorway;
+	int					opening;
 
 	void				Event_Activate( idEntity *activator );
+};
+
+/*
+===============================================================================
+
+  idShapedVolume
+
+  Something that is different inside of its volumes. Where several of the same class overlap, the smallest counts.
+
+===============================================================================
+*/
+
+class idShapedVolume : public idEntity {
+public:
+	ABSTRACT_PROTOTYPE( idShapedVolume );
+
+						idShapedVolume();
+
+	void				Spawn( void );
+	void				Restore( idRestoreGame *savefile );
+
+						// the one of this class that counts at a point, NULL if there is none
+	static const idShapedVolume *	Find( const idTypeInfo &type, const idVec3 &point );
+
+private:
+	static idLinkList<idShapedVolume>	volumes;
+	idLinkList<idShapedVolume>			volumeNode;
+
+	const idVolumeShape *	shape;
+
+	void				Init( void );
+};
+
+/*
+===============================================================================
+
+  idLocationVolume
+
+  Gives a place a name for players, see idGameLocal::LocationName.
+
+===============================================================================
+*/
+
+SAVE_MEMBERS
+class idLocationVolume : public idShapedVolume {
+public:
+	CLASS_PROTOTYPE( idLocationVolume );
+
+	const char *		Location( void ) const { return location; }
+
+private:
+	KEY( "location", "" )
+	idStr				location;		// name of the place, which the player sees
+};
+
+/*
+===============================================================================
+
+  idEnvironmentVolume
+
+  Selects another environment while the player's view is inside, see idGameLocal::UpdateEnvironment.
+
+===============================================================================
+*/
+
+SAVE_MEMBERS
+class idEnvironmentVolume : public idShapedVolume {
+public:
+	CLASS_PROTOTYPE( idEnvironmentVolume );
+
+						idEnvironmentVolume();
+
+	const idDeclEnvironment *	Environment( void ) const;
+	int					FadeTime( void ) const { return SEC2MS( fade ); }
+
+private:
+	KEY_OPTIONS( "environment", FIELD_DECL, "", "environment" )
+	idStr				environment;	// brightness, bloom and colors of the picture inside, or nothing for the engine's defaults
+	KEY_RANGE( "fade", "1", 0.0f, 60.0f )
+	float				fade;			// seconds that the change takes when the view gets in, and when it leaves for a place without another volume
 };
 
 /*

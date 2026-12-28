@@ -997,7 +997,7 @@ idPlayer::UpdateLocation
 */
 void idPlayer::UpdateLocation( void ) {
 	if ( hud ) {
-		hud->SetStateString( "location", gameRenderWorld->Rooms().LocationName( GetEyePosition() ) );
+		hud->SetStateString( "location", gameLocal.LocationName( GetEyePosition() ) );
 	}
 }
 
@@ -3032,6 +3032,7 @@ void idPlayer::ClientPredictionThink( void ) {
 	// this may use firstPersonView, or a thirdPerson / camera view
 	CalculateRenderView();
 
+	UpdateLocation();
 	UpdateHud();
 
 	UpdateShadowSuppression();

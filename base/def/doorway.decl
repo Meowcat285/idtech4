@@ -1,8 +1,0 @@
-entityDef doorway {
-	"editor_color"				"0.2 0.6 0.4"
-	"editor_mins"				"?"
-	"editor_maxs"				"?"
-	"editor_usage"				"The opening between two rooms. A door in it closes it, and so does triggering it."
-
-	"spawnclass"				"idDoorway"
-}

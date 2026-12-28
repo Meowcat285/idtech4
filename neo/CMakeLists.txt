@@ -663,8 +663,9 @@ set(src_idlib
 	idlib/bv/Sphere.cpp
 	idlib/bv/Box.cpp
 	idlib/geometry/BoundsTree.cpp
-	idlib/geometry/RoomMap.cpp
+	idlib/geometry/SoundVolumes.cpp
 	idlib/geometry/DrawVert.cpp
+	idlib/geometry/VolumeShape.cpp
 	idlib/geometry/Winding2D.cpp
 	idlib/geometry/Surface_SweptSpline.cpp
 	idlib/geometry/Winding.cpp
@@ -761,7 +762,6 @@ set(src_game
 	game/Player.cpp
 	game/PlayerView.cpp
 	game/Projectile.cpp
-	game/Pvs.cpp
 	game/SmokeParticles.cpp
 	game/Sound.cpp
 	game/Target.cpp

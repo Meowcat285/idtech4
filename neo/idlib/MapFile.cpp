@@ -932,7 +932,8 @@ idMapEntity::HasGeometry
 */
 bool idMapEntity::HasGeometry( void ) const {
 	const char *className = epairs.GetString( "classname" );
-	return idStr::Icmp( className, "room" ) != 0 && idStr::Icmp( className, "doorway" ) != 0;
+	return idStr::Icmp( className, "sound_volume" ) != 0 && idStr::Icmp( className, "sound_opening" ) != 0
+			&& idStr::Icmp( className, "location_volume" ) != 0 && idStr::Icmp( className, "environment_volume" ) != 0;
 }
 
 /*

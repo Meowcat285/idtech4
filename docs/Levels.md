@@ -178,7 +178,7 @@ those that the game had removed itself, such as an item that was picked up.
 
 The other prefabs become a part of the level or of the switchable prefab around them, and their meshes are drawn together
 with those next to them. Disabling one of those does nothing except for a warning in the console. The meshes of a switchable
-prefab become an entity with the name `<prefab>/geometry`. [Rooms and doorways](#rooms-and-doorways) stay when
+prefab become an entity with the name `<prefab>/geometry`. Sound volumes and their openings stay when
 their prefab is disabled.
 
 `listPrefabs` shows all prefabs in the console, and `enablePrefab <name>` and `disablePrefab <name>` switch them.
@@ -217,28 +217,34 @@ change them. The name is optional.
 and have the same material are then drawn at once. It doesn't work for animated models, for models with `noshadows`, or in
 a switchable prefab. Each merged copy takes memory of its own, so don't use it for something that is there many times.
 
-## Rooms and doorways
+## Volumes
 
-A level works without them. They are for places that are closed off from each other, such as the inside of a building:
+Some entities change something inside of a place. Each has its own size and can overlap the others, and none of them is
+needed for a level to work. They don't need compiling.
 
-- Sound goes through doorways instead of walls, and is muffled by closed doors.
-- In multiplayer, players only get what is in rooms that they could see into.
-- AI and other expensive entities rest while closed doors separate them from all players.
-- The HUD can show the name of the place, in its state `location`.
+| Entity | |
+| --- | --- |
+| `sound_volume` | reverb, and where sound can't get through |
+| `location_volume` | the name of the place, for the HUD |
+| `environment_volume` | brightness, bloom and colors of the picture |
+| `env_probe` | ambient light and reflections, see [Materials](Materials.md) |
 
-What is drawn doesn't depend on them.
+The first three have volumes as their shape. Several volumes make a shape with corners. Where two entities of the same
+kind overlap, the smaller one counts.
+
+### Sound
 
 ```
-entity room {
-	classname	room
+entity sound {
+	classname	sound_volume
 	origin		0 0 0
-	location	Generator hall
+	reverb		hall
 	volume {
 		...
 	}
 }
 entity to_relay {
-	classname	doorway
+	classname	sound_opening
 	origin		0 0 0
 	volume {
 		...
@@ -246,41 +252,60 @@ entity to_relay {
 }
 ```
 
-The volumes of a `room` fill its inside, up to the walls. Several volumes make a room with corners, and they can
-overlap. In a room inside another one, the smaller counts. Everything that is in no room, like the space around a
-building, is one big place of its own.
+A `sound_volume` alone gives a place a reverb. With a `sound_opening` next to it, it's also closed off: sound only gets in
+and out through its openings, and seems to come from there. That's for the inside of a building, where a sound in the next
+room shouldn't be heard through the wall. Everything outside of these volumes is one big place.
 
-A `doorway` has one volume in the opening between two rooms, or between a room and the space around it. It has to come
-within 16 units of both. Its shape matters for what can be seen through it, so it should fill the opening. Every opening
-of a room needs one, windows included. If one is missing, things behind it aren't sent to the players in the room.
+A `sound_opening` has one volume that fills the opening between two sound volumes, or between one and the place around it.
+It has to come within 16 units of both. If a sound volume has one opening, it needs one everywhere that sound should get
+through.
 
-A door that touches a doorway when the level starts closes it while the door is shut. Triggering the doorway opens or
-closes it too, for example when a wall breaks.
+A door that touches an opening when the level starts muffles the sound while it's shut. Triggering the opening does that
+too, and triggering it again undoes it, for example when a wall breaks.
 
-| Key of a room | |
+| Key of a `sound_volume` | |
 | --- | --- |
-| `location` | name of the place, which the player sees |
-| `open` | `1` if the room only gives the place a name, even next to a doorway |
+| `reverb` | name of an effect in the level's file in `efxs/` |
+| `reverb_only` | `1` if it never closes off sound, for a smaller volume inside of another one |
 
-A room without a doorway only gives the place a name as well.
-
-| Key of a doorway | |
+| Key of a `sound_opening` | |
 | --- | --- |
-| `closed` | `1` if it starts closed |
-| `window` | `1` if it muffles sound until it's triggered, but can be seen through |
+| `closed` | `1` if it muffles sound until it's triggered, like a window that can break |
 
-The materials `textures/editor/room` and `textures/editor/doorway` are for these volumes. `g_showRooms 1` draws the
-rooms that can be seen from the player's room, and the doorways in green if they are open or orange if they are closed.
-Neither needs compiling.
+`g_showSoundVolumes 1` draws the sound volume that the player is in, and its openings in green, or in orange if they are
+closed. The materials for these volumes are `textures/editor/sound_volume` and `textures/editor/sound_opening`.
 
-Large open levels can use distances instead, in the `settings` of the level:
+### Place names
+
+While the player is in a `location_volume`, the HUD has its key `location` in the state `location`. Its material is
+`textures/editor/location_volume`.
+
+### Brightness and colors
+
+The level's `environment` says how the picture looks, see [Environments](Environments.md). An `environment_volume` selects
+another one while the player's view is inside:
+
+| Key | Default | |
+| --- | --- | --- |
+| `environment` | | the environment. Without it, the volume has the engine's defaults |
+| `fade` | 1 | seconds that the change takes when the view gets in, and when it leaves for a place without another volume |
+
+After a teleport, or a cut to a camera farther than 256 units away, the change is immediate. The material is
+`textures/editor/environment_volume`.
+
+Fog doesn't need a volume of its own, because it's a light with a fog material, and `light_radius` is its size.
+
+## Distances
+
+In the `settings` of a level:
 
 | Setting | |
 | --- | --- |
 | `sendDistance` | in multiplayer, players don't get what is farther away than this |
 | `wakeDistance` | AI and other expensive entities rest while no player is this close |
 
-Both are `0` normally, which means that there is no limit. Lights are always sent.
+Both are `0` normally, which means that there is no limit. Lights are always sent. Walls make no difference, so players
+also get what is behind them.
 
 ## Ids
 

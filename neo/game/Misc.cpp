@@ -32,6 +32,7 @@ Various utility objects and functions.
 */
 
 #include "sys/platform.h"
+#include "framework/DeclEnvironment.h"
 #include "renderer/ModelManager.h"
 
 #include "gamesys/SysCvar.h"
@@ -185,7 +186,7 @@ void idPlayerStart::TeleportPlayer( idPlayer *player ) {
 
 	if ( f && ent ) {
 		// place in private camera view for some time
-		// the entity needs to teleport to where the camera view is to have the PVS right
+		// the entity needs to teleport to where the camera view is
 		player->Teleport( ent->GetPhysics()->GetOrigin(), ang_zero, this );
 		player->StartSound( "snd_teleport_enter", SND_CHANNEL_ANY, 0, false, NULL );
 		player->SetPrivateCameraView( static_cast<idCamera*>(ent) );
@@ -2318,88 +2319,192 @@ void idEarthQuake::Think( void ) {
 /*
 ===============================================================================
 
-	idRoom
+	idSoundVolume
 
 ===============================================================================
 */
 
-FIELD_TABLE( idRoom )
-	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
-	FIELD(			"open",		FIELD_BOOL,		"0",			"only gives the place a name, even next to a doorway" )
+FIELD_TABLE( idSoundVolume )
+	FIELD(			"reverb",		FIELD_STRING,	"",				"name of the reverb effect that is heard inside" )
+	FIELD(			"reverb_only",	FIELD_BOOL,		"0",			"doesn't close off sound, even next to a sound_opening" )
 END_FIELD_TABLE
 
-CLASS_DECLARATION( idEntity, idRoom )
+CLASS_DECLARATION( idEntity, idSoundVolume )
 END_CLASS
 
 /*
 ===============================================================================
 
-	idDoorway
+	idSoundOpening
 
 ===============================================================================
 */
 
-FIELD_TABLE( idDoorway )
-	FIELD(			"closed",	FIELD_BOOL,		"0",			"nothing is seen or heard through it until it's triggered" )
-	FIELD(			"window",	FIELD_BOOL,		"0",			"muffles sound until it's triggered" )
+FIELD_TABLE( idSoundOpening )
+	FIELD(			"closed",	FIELD_BOOL,		"0",			"muffles sound until it's triggered" )
 END_FIELD_TABLE
 
-CLASS_DECLARATION( idEntity, idDoorway )
-	EVENT( EV_Activate,				idDoorway::Event_Activate )
+CLASS_DECLARATION( idEntity, idSoundOpening )
+	EVENT( EV_Activate,				idSoundOpening::Event_Activate )
 END_CLASS
 
 /*
 ===============
-idDoorway::idDoorway
+idSoundOpening::idSoundOpening
 ===============
 */
-idDoorway::idDoorway() {
-	doorway = 0;
+idSoundOpening::idSoundOpening() {
+	opening = 0;
 }
 
 /*
 ===============
-idDoorway::Save
+idSoundOpening::Save
 ===============
 */
-void idDoorway::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
+void idSoundOpening::Save( idSaveGame *savefile ) const {
+	savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( opening ) );
 }
 
 /*
 ===============
-idDoorway::Restore
+idSoundOpening::Restore
 ===============
 */
-void idDoorway::Restore( idRestoreGame *savefile ) {
-	int state;
+void idSoundOpening::Restore( idRestoreGame *savefile ) {
+	bool closed;
 
-	savefile->ReadInt( state );
-	gameLocal.SetDoorwayState( doorway, state );
+	savefile->ReadBool( closed );
+	gameLocal.SetSoundOpeningClosed( opening, closed );
 }
 
 /*
 ===============
-idDoorway::Spawn
+idSoundOpening::Spawn
 
-The level already gave the doorway its state.
+The level already opened or closed it.
 ===============
 */
-void idDoorway::Spawn( void ) {
-	doorway = gameRenderWorld->Rooms().FindDoorway( name.c_str() );
+void idSoundOpening::Spawn( void ) {
+	opening = gameRenderWorld->SoundVolumes().FindOpening( name.c_str() );
 }
 
 /*
 ================
-idDoorway::Event_Activate
+idSoundOpening::Event_Activate
 ================
 */
-void idDoorway::Event_Activate( idEntity *activator ) {
-	if ( gameRenderWorld->Rooms().GetDoorwayState( doorway ) != DOORWAY_BLOCK_NONE ) {
-		gameLocal.SetDoorwayState( doorway, DOORWAY_BLOCK_NONE );
-	} else {
-		gameLocal.SetDoorwayState( doorway, GetKeyBool( "window" ) ? DOORWAY_BLOCK_SOUND : DOORWAY_BLOCK_ALL );
+void idSoundOpening::Event_Activate( idEntity *activator ) {
+	gameLocal.SetSoundOpeningClosed( opening, !gameRenderWorld->SoundVolumes().IsOpeningClosed( opening ) );
+}
+
+/*
+===============================================================================
+
+	idShapedVolume
+
+===============================================================================
+*/
+
+idLinkList<idShapedVolume> idShapedVolume::volumes;
+
+ABSTRACT_DECLARATION( idEntity, idShapedVolume )
+END_CLASS
+
+/*
+===============
+idShapedVolume::idShapedVolume
+===============
+*/
+idShapedVolume::idShapedVolume() {
+	shape = NULL;
+	volumeNode.SetOwner( this );
+}
+
+/*
+===============
+idShapedVolume::Restore
+===============
+*/
+void idShapedVolume::Restore( idRestoreGame *savefile ) {
+	Init();
+}
+
+/*
+===============
+idShapedVolume::Spawn
+===============
+*/
+void idShapedVolume::Spawn( void ) {
+	Init();
+}
+
+/*
+===============
+idShapedVolume::Init
+===============
+*/
+void idShapedVolume::Init( void ) {
+	shape = gameLocal.FindVolumeShape( name.c_str() );
+	if ( shape ) {
+		volumeNode.AddToEnd( volumes );
 	}
+}
+
+/*
+===============
+idShapedVolume::Find
+===============
+*/
+const idShapedVolume *idShapedVolume::Find( const idTypeInfo &type, const idVec3 &point ) {
+	const idShapedVolume *best = NULL;
+
+	for ( const idShapedVolume *volume = volumes.Next(); volume != NULL; volume = volume->volumeNode.Next() ) {
+		if ( volume->IsType( type ) && volume->shape->ContainsPoint( point ) && ( !best || volume->shape->Size() < best->shape->Size() ) ) {
+			best = volume;
+		}
+	}
+	return best;
+}
+
+/*
+===============================================================================
+
+	idLocationVolume
+
+===============================================================================
+*/
+
+CLASS_DECLARATION( idShapedVolume, idLocationVolume )
+END_CLASS
+
+/*
+===============================================================================
+
+	idEnvironmentVolume
+
+===============================================================================
+*/
+
+CLASS_DECLARATION( idShapedVolume, idEnvironmentVolume )
+END_CLASS
+
+/*
+===============
+idEnvironmentVolume::idEnvironmentVolume
+===============
+*/
+idEnvironmentVolume::idEnvironmentVolume() {
+	fade = 0.0f;
+}
+
+/*
+===============
+idEnvironmentVolume::Environment
+===============
+*/
+const idDeclEnvironment *idEnvironmentVolume::Environment( void ) const {
+	return environment.Length() ? static_cast<const idDeclEnvironment *>( declManager->FindType( idDeclEnvironment::DeclType(), environment ) ) : NULL;
 }
 
 /*
@@ -2413,7 +2518,7 @@ void idDoorway::Event_Activate( idEntity *activator ) {
 */
 
 FIELD_TABLE( idEnvironmentProbe )
-	FIELD(			"probe_radius",		FIELD_VECTOR,	"0 0 0",		"half the size of the room in each direction, or 0 0 0 for every place that no other probe has" )
+	FIELD(			"probe_radius",		FIELD_VECTOR,	"0 0 0",		"half the size of its box in each direction, or 0 0 0 for every place that no other probe has" )
 	FIELD(			"probe_center",		FIELD_VECTOR,	"0 0 0",		"where in the box the surroundings are captured" )
 	FIELD(			"probe_fade",		FIELD_FLOAT,	"8",			"how far the probe still has an effect outside of its box" )
 	FIELD(			"probe_strength",	FIELD_FLOAT,	"1",			"how bright its light and its reflections are" )

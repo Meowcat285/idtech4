@@ -687,6 +687,7 @@ bool idNavMeshLocal::FindNearestGoal( navGoal_t &goal, int areaNum, const idVec3
 		return false;
 	}
 	if ( callback.TestArea( this, areaNum ) ) {
+		goal.origin = AreaCenter( areaNum );
 		return true;
 	}
 

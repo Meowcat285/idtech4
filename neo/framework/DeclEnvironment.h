@@ -67,6 +67,9 @@ typedef struct environment_s {
 	float					saturation;			// 0 is black and white
 	KEY_RANGE( "contrast", "1", 0.5f, 2.0f )
 	float					contrast;			// above 1, dark places get darker and bright ones brighter
+
+							// something between two others. The tone mapping changes halfway
+	void					Lerp( const environment_s &from, const environment_s &to, float fraction );
 } environment_t;
 
 class idDeclEnvironment : public idDecl {

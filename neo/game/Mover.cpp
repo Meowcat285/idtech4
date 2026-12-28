@@ -90,8 +90,8 @@ const idEventDef EV_Rotate( "rotate", "v" );
 const idEventDef EV_RotateOnce( "rotateOnce", "v" );
 const idEventDef EV_Bob( "bob", "ffv" );
 const idEventDef EV_Sway( "sway", "ffv" );
-const idEventDef EV_Mover_OpenDoorway( "openDoorway" );
-const idEventDef EV_Mover_CloseDoorway( "closeDoorway" );
+const idEventDef EV_Mover_OpenSoundOpening( "openSoundOpening" );
+const idEventDef EV_Mover_CloseSoundOpening( "closeSoundOpening" );
 const idEventDef EV_AccelSound( "accelSound", "s" );
 const idEventDef EV_DecelSound( "decelSound", "s" );
 const idEventDef EV_MoveSound( "moveSound", "s" );
@@ -139,8 +139,8 @@ CLASS_DECLARATION( idEntity, idMover )
 	EVENT( EV_RotateOnce,			idMover::Event_RotateOnce )
 	EVENT( EV_Bob,					idMover::Event_Bob )
 	EVENT( EV_Sway,					idMover::Event_Sway )
-	EVENT( EV_Mover_OpenDoorway,		idMover::Event_OpenDoorway )
-	EVENT( EV_Mover_CloseDoorway,	idMover::Event_CloseDoorway )
+	EVENT( EV_Mover_OpenSoundOpening,		idMover::Event_OpenSoundOpening )
+	EVENT( EV_Mover_CloseSoundOpening,	idMover::Event_CloseSoundOpening )
 	EVENT( EV_AccelSound,			idMover::Event_SetAccelSound )
 	EVENT( EV_DecelSound,			idMover::Event_SetDecelSound )
 	EVENT( EV_MoveSound,			idMover::Event_SetMoveSound )
@@ -251,7 +251,7 @@ idMover::idMover( void ) {
 	lastCommand = MOVER_NONE;
 	damage = 0.0f;
 	lastCrushTic = -1;
-	doorway = 0;
+	soundOpening = 0;
 	fl.networkSync = true;
 }
 
@@ -261,8 +261,8 @@ idMover::Save
 ================
 */
 void idMover::Save( idSaveGame *savefile ) const {
-	if ( doorway > 0 ) {
-		savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
+	if ( soundOpening > 0 ) {
+		savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( soundOpening ) );
 	}
 
 	if ( splineEnt.GetEntity() && splineEnt.GetEntity()->GetSpline() ) {
@@ -289,10 +289,10 @@ void idMover::Restore( idRestoreGame *savefile ) {
 
 	RestorePhysics( &physicsObj );
 
-	if ( doorway > 0 ) {
-		int doorwayState = 0;
-		savefile->ReadInt( doorwayState );
-		gameLocal.SetDoorwayState( doorway, doorwayState );
+	if ( soundOpening > 0 ) {
+		bool openingClosed = false;
+		savefile->ReadBool( openingClosed );
+		gameLocal.SetSoundOpeningClosed( soundOpening, openingClosed );
 	}
 
 	savefile->ReadBool( hasSpline );
@@ -370,8 +370,8 @@ void idMover::Spawn( void ) {
 	physicsObj.SetAngularExtrapolation( EXTRAPOLATION_NONE, 0, 0, dest_angles, ang_zero, ang_zero );
 	SetPhysics( &physicsObj );
 
-	// see if we are in a doorway
-	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
+	// see if we are in a sound opening
+	soundOpening = gameRenderWorld->SoundVolumes().FindOpening( GetPhysics()->GetAbsBounds() );
 
 	if ( spawnArgs.MatchPrefix( "guiTarget" ) ) {
 		if ( gameLocal.GameState() == GAMESTATE_STARTUP ) {
@@ -1321,27 +1321,27 @@ void idMover::Event_Sway( float speed, float phase, idAngles &depth ) {
 
 /*
 ================
-idMover::Event_OpenDoorway
+idMover::Event_OpenSoundOpening
 
-Sets the doorway associated with this mover to be open
+Sets the sound opening associated with this mover to be open
 ================
 */
-void idMover::Event_OpenDoorway( void ) {
-	if ( doorway ) {
-		SetDoorwayState( true );
+void idMover::Event_OpenSoundOpening( void ) {
+	if ( soundOpening ) {
+		SetSoundOpeningClosed( false );
 	}
 }
 
 /*
 ================
-idMover::Event_CloseDoorway
+idMover::Event_CloseSoundOpening
 
-Sets the doorway associated with this mover to be closed
+Sets the sound opening associated with this mover to be closed
 ================
 */
-void idMover::Event_CloseDoorway( void ) {
-	if ( doorway ) {
-		SetDoorwayState( false );
+void idMover::Event_CloseSoundOpening( void ) {
+	if ( soundOpening ) {
+		SetSoundOpeningClosed( true );
 	}
 }
 
@@ -1533,12 +1533,12 @@ void idMover::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
-idMover::SetDoorwayState
+idMover::SetSoundOpeningClosed
 ================
 */
-void idMover::SetDoorwayState( bool open ) {
-	assert( doorway );
-	gameLocal.SetDoorwayState( doorway, open ? DOORWAY_BLOCK_NONE : DOORWAY_BLOCK_ALL );
+void idMover::SetSoundOpeningClosed( bool closed ) {
+	assert( soundOpening );
+	gameLocal.SetSoundOpeningClosed( soundOpening, closed );
 }
 
 /*
@@ -2075,8 +2075,8 @@ CLASS_DECLARATION( idEntity, idMover_Binary )
 	EVENT( EV_Mover_MatchTeam,			idMover_Binary::Event_MatchActivateTeam )
 	EVENT( EV_Mover_Enable,				idMover_Binary::Event_Enable )
 	EVENT( EV_Mover_Disable,			idMover_Binary::Event_Disable )
-	EVENT( EV_Mover_OpenDoorway,			idMover_Binary::Event_OpenDoorway )
-	EVENT( EV_Mover_CloseDoorway,		idMover_Binary::Event_CloseDoorway )
+	EVENT( EV_Mover_OpenSoundOpening,			idMover_Binary::Event_OpenSoundOpening )
+	EVENT( EV_Mover_CloseSoundOpening,		idMover_Binary::Event_CloseSoundOpening )
 	EVENT( EV_Mover_InitGuiTargets,		idMover_Binary::Event_InitGuiTargets )
 END_CLASS
 
@@ -2108,7 +2108,7 @@ idMover_Binary::idMover_Binary() {
 	enabled = false;
 	move_thread = 0;
 	updateStatus = 0;
-	doorway = 0;
+	soundOpening = 0;
 	blocked = false;
 	fl.networkSync = true;
 }
@@ -2121,9 +2121,9 @@ idMover_Binary::~idMover_Binary
 idMover_Binary::~idMover_Binary() {
 	idMover_Binary *mover;
 
-	// nothing is left that closes the doorway
-	if ( doorway && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
-		SetDoorwayState( true );
+	// nothing is left that closes the sound opening
+	if ( soundOpening && gameLocal.GameState() == GAMESTATE_ACTIVE ) {
+		SetSoundOpeningClosed( false );
 	}
 
 	// if this is the mover master
@@ -2150,8 +2150,8 @@ idMover_Binary::Save
 ================
 */
 void idMover_Binary::Save( idSaveGame *savefile ) const {
-	if ( doorway ) {
-		savefile->WriteInt( gameRenderWorld->Rooms().GetDoorwayState( doorway ) );
+	if ( soundOpening ) {
+		savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( soundOpening ) );
 	}
 }
 
@@ -2163,10 +2163,10 @@ idMover_Binary::Restore
 void idMover_Binary::Restore( idRestoreGame *savefile ) {
 	RestorePhysics( &physicsObj );
 
-	if ( doorway ) {
-		int doorwayState;
-		savefile->ReadInt( doorwayState );
-		gameLocal.SetDoorwayState( doorway, doorwayState );
+	if ( soundOpening ) {
+		bool openingClosed = false;
+		savefile->ReadBool( openingClosed );
+		gameLocal.SetSoundOpeningClosed( soundOpening, openingClosed );
 	}
 }
 
@@ -2185,7 +2185,7 @@ void idMover_Binary::Spawn( void ) {
 
 	move_thread		= 0;
 	enabled			= true;
-	doorway		= 0;
+	soundOpening		= 0;
 
 	activateChain = NULL;
 
@@ -2452,35 +2452,35 @@ void idMover_Binary::Event_Disable( void ) {
 
 /*
 ================
-idMover_Binary::Event_OpenDoorway
+idMover_Binary::Event_OpenSoundOpening
 
-Sets the doorway associated with this mover to be open
+Sets the sound opening associated with this mover to be open
 ================
 */
-void idMover_Binary::Event_OpenDoorway( void ) {
+void idMover_Binary::Event_OpenSoundOpening( void ) {
 	idMover_Binary *slave;
 
 	for ( slave = moveMaster; slave != NULL; slave = slave->activateChain ) {
-		if ( slave->doorway ) {
-			slave->SetDoorwayState( true );
+		if ( slave->soundOpening ) {
+			slave->SetSoundOpeningClosed( false );
 		}
 	}
 }
 
 /*
 ================
-idMover_Binary::Event_CloseDoorway
+idMover_Binary::Event_CloseSoundOpening
 
-Sets the doorway associated with this mover to be closed
+Sets the sound opening associated with this mover to be closed
 ================
 */
-void idMover_Binary::Event_CloseDoorway( void ) {
+void idMover_Binary::Event_CloseSoundOpening( void ) {
 	idMover_Binary *slave;
 
 	for ( slave = moveMaster; slave != NULL; slave = slave->activateChain ) {
 		if ( !slave->IsHidden() ) {
-			if ( slave->doorway ) {
-				slave->SetDoorwayState( false );
+			if ( slave->soundOpening ) {
+				slave->SetSoundOpeningClosed( true );
 			}
 		}
 	}
@@ -2537,9 +2537,9 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 
 		UpdateBuddies( 0 );
 
-		// close the doorway
+		// close the sound opening
 		if ( moveMaster == this ) {
-			ProcessEvent( &EV_Mover_CloseDoorway );
+			ProcessEvent( &EV_Mover_CloseSoundOpening );
 		}
 
 		if ( enabled && wait >= 0 && GetKeyBool( "continuous" ) ) {
@@ -2624,8 +2624,8 @@ void idMover_Binary::GotoPosition2( void ) {
 	if ( moverState == MOVER_POS1 ) {
 		MatchActivateTeam( MOVER_1TO2, gameLocal.time );
 
-		// open the doorway
-		ProcessEvent( &EV_Mover_OpenDoorway );
+		// open the sound opening
+		ProcessEvent( &EV_Mover_OpenSoundOpening );
 		return;
 	}
 
@@ -2709,8 +2709,8 @@ void idMover_Binary::Use_BinaryMover( idEntity *activator ) {
 		MatchActivateTeam( MOVER_1TO2, gameLocal.time + gameLocal.msec );
 
 		SetGuiStates( guiBinaryMoverStates[MOVER_1TO2] );
-		// open the doorway
-		ProcessEvent( &EV_Mover_OpenDoorway );
+		// open the sound opening
+		ProcessEvent( &EV_Mover_OpenSoundOpening );
 		return;
 	}
 
@@ -2964,12 +2964,12 @@ void idMover_Binary::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 
 /*
 ================
-idMover_Binary::SetDoorwayState
+idMover_Binary::SetSoundOpeningClosed
 ================
 */
-void idMover_Binary::SetDoorwayState( bool open ) {
-	assert( doorway );
-	gameLocal.SetDoorwayState( doorway, open ? DOORWAY_BLOCK_NONE : DOORWAY_BLOCK_ALL );
+void idMover_Binary::SetSoundOpeningClosed( bool closed ) {
+	assert( soundOpening );
+	gameLocal.SetSoundOpeningClosed( soundOpening, closed );
 }
 
 /*
@@ -3021,8 +3021,8 @@ CLASS_DECLARATION( idMover_Binary, idDoor )
 	EVENT( EV_Door_IsOpen,				idDoor::Event_IsOpen )
 	EVENT( EV_Door_IsLocked,			idDoor::Event_Locked )
 	EVENT( EV_ReachedPos,				idDoor::Event_Reached_BinaryMover )
-	EVENT( EV_Mover_OpenDoorway,			idDoor::Event_OpenDoorway )
-	EVENT( EV_Mover_CloseDoorway,		idDoor::Event_CloseDoorway )
+	EVENT( EV_Mover_OpenSoundOpening,			idDoor::Event_OpenSoundOpening )
+	EVENT( EV_Mover_CloseSoundOpening,		idDoor::Event_CloseSoundOpening )
 END_CLASS
 
 /*
@@ -3169,11 +3169,11 @@ void idDoor::Spawn( void ) {
 		}
 	}
 
-	// see if we are in a doorway
-	doorway = gameRenderWorld->Rooms().FindDoorway( GetPhysics()->GetAbsBounds() );
+	// see if we are in a sound opening
+	soundOpening = gameRenderWorld->SoundVolumes().FindOpening( GetPhysics()->GetAbsBounds() );
 	if ( !start_open ) {
 		// start closed
-		ProcessEvent( &EV_Mover_CloseDoorway );
+		ProcessEvent( &EV_Mover_CloseSoundOpening );
 	}
 
 	int locked = GetKeyInt( "locked" );
@@ -3186,7 +3186,7 @@ void idDoor::Spawn( void ) {
 		PostEventSec( &EV_Activate, GetKeyFloat( "delay" ), this );
 	}
 
-	// sounds have a habit of stuttering when doorways close, so make them unoccluded
+	// sounds have a habit of stuttering when sound openings close, so make them unoccluded
 	refSound.parms.soundShaderFlags |= SSF_NO_OCCLUSION;
 
 	companionDoor = NULL;
@@ -3283,8 +3283,8 @@ void idDoor::Hide( void ) {
 				if ( slaveDoor->sndTrigger ) {
 					slaveDoor->sndTrigger->Disable();
 				}
-				if ( slaveDoor->doorway ) {
-					slaveDoor->SetDoorwayState( true );
+				if ( slaveDoor->soundOpening ) {
+					slaveDoor->SetSoundOpeningClosed( false );
 				}
 				slaveDoor->SetNavAreasClosed( false );
 			}
@@ -3322,8 +3322,8 @@ void idDoor::Show( void ) {
 				if ( slaveDoor->sndTrigger ) {
 					slaveDoor->sndTrigger->Enable();
 				}
-				if ( slaveDoor->doorway && ( slaveDoor->moverState == MOVER_POS1 ) ) {
-					slaveDoor->SetDoorwayState( false );
+				if ( slaveDoor->soundOpening && ( slaveDoor->moverState == MOVER_POS1 ) ) {
+					slaveDoor->SetSoundOpeningClosed( true );
 				}
 				slaveDoor->SetNavAreasClosed( IsLocked() || IsNoTouch() );
 			}
@@ -3781,20 +3781,20 @@ void idDoor::Event_Locked( void ) {
 
 /*
 ================
-idDoor::Event_OpenDoorway
+idDoor::Event_OpenSoundOpening
 
-Sets the doorway associated with this door to be open
+Sets the sound opening associated with this door to be open
 ================
 */
-void idDoor::Event_OpenDoorway( void ) {
+void idDoor::Event_OpenSoundOpening( void ) {
 	idMover_Binary *slave;
 	idDoor *slaveDoor;
 
 	for ( slave = this; slave != NULL; slave = slave->GetActivateChain() ) {
 		if ( slave->IsType( idDoor::Type ) ) {
 			slaveDoor = static_cast<idDoor *>( slave );
-			if ( slaveDoor->doorway ) {
-				slaveDoor->SetDoorwayState( true );
+			if ( slaveDoor->soundOpening ) {
+				slaveDoor->SetSoundOpeningClosed( false );
 			}
 			slaveDoor->SetNavAreasClosed( false );
 		}
@@ -3803,12 +3803,12 @@ void idDoor::Event_OpenDoorway( void ) {
 
 /*
 ================
-idDoor::Event_CloseDoorway
+idDoor::Event_CloseSoundOpening
 
-Sets the doorway associated with this door to be closed
+Sets the sound opening associated with this door to be closed
 ================
 */
-void idDoor::Event_CloseDoorway( void ) {
+void idDoor::Event_CloseSoundOpening( void ) {
 	idMover_Binary *slave;
 	idDoor *slaveDoor;
 
@@ -3816,8 +3816,8 @@ void idDoor::Event_CloseDoorway( void ) {
 		if ( !slave->IsHidden() ) {
 			if ( slave->IsType( idDoor::Type ) ) {
 				slaveDoor = static_cast<idDoor *>( slave );
-				if ( slaveDoor->doorway ) {
-					slaveDoor->SetDoorwayState( false );
+				if ( slaveDoor->soundOpening ) {
+					slaveDoor->SetSoundOpeningClosed( true );
 				}
 				slaveDoor->SetNavAreasClosed( IsLocked() || IsNoTouch() );
 			}

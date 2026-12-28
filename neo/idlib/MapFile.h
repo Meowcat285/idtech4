@@ -314,7 +314,7 @@ public:
 	int						GetNumPrimitives( void ) const { return primitives.Num(); }
 							// from "rotation" or "angle"
 	idMat3					GetAxis( void ) const;
-							// false for rooms and doorways, whose volumes only mark a place
+							// false for sound and location volumes, whose volumes only mark a place
 	bool					HasGeometry( void ) const;
 	idMapPrimitive *		GetPrimitive( int i ) const { return primitives[i]; }
 	void					AddPrimitive( idMapPrimitive *p ) { primitives.Append( p ); }

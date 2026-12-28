@@ -1,0 +1,8 @@
+entityDef sound_opening {
+	"editor_color"				"0.2 0.6 0.4"
+	"editor_mins"				"?"
+	"editor_maxs"				"?"
+	"editor_usage"				"The opening of a sound_volume. A door in it muffles sound while it's shut, and triggering it does as well."
+
+	"spawnclass"				"idSoundOpening"
+}

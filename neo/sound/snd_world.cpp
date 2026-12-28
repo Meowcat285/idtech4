@@ -47,7 +47,7 @@ void idSoundWorldLocal::Init( idRenderWorld *renderWorld ) {
 	listenerPrivateId = 0;
 	listenerQU.Zero();
 	listenerArea = 0;
-	listenerAreaName = "Undefined";
+	listenerReverb = "Undefined";
 
 	if (idSoundSystemLocal::useEFXReverb) {
 		if (!soundSystemLocal.alIsAuxiliaryEffectSlot(listenerSlot)) {
@@ -354,7 +354,7 @@ void idSoundWorldLocal::ProcessDemoCommand( idDemoFile *readDemo ) {
 			readDemo->ReadInt( listenerId );
 			readDemo->ReadInt( gameTime );
 
-			PlaceListener( origin, axis, listenerId, gameTime, "" );
+			PlaceListener( origin, axis, listenerId, gameTime );
 		};
 		break;
 	case SCMD_ALLOC_EMITTER:
@@ -521,7 +521,7 @@ void idSoundWorldLocal::MixLoop( int current44kHz, int numSpeakers, float *final
 
 	if (idSoundSystemLocal::useEFXReverb && soundSystemLocal.efxloaded) {
 		ALuint effect = 0;
-		idStr s = listenerAreaName;
+		idStr s = listenerReverb;
 
 		// allow reducing the gain effect globally via s_alReverbGain CVar
 		float gain = soundSystemLocal.s_alReverbGain.GetFloat();
@@ -812,22 +812,21 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 	newStack.portalArea = soundArea;
 	newStack.prevStack = prevStack;
 
-	const idRoomMap &rooms = rw->Rooms();
-	const int numExits = rooms.NumExits( soundArea );
+	const idSoundVolumeMap &volumes = rw->SoundVolumes();
+	const int numExits = volumes.NumExits( soundArea );
 	for( int p = 0; p < numExits; p++ ) {
-		const roomExit_t re = rooms.GetExit( soundArea, p );
+		const soundExit_t re = volumes.GetExit( soundArea, p );
 
 		float	occlusionDistance = 0;
 
-		// windows block sound like closed doors
-		if ( re.blockingBits & DOORWAY_BLOCK_SOUND ) {
+		if ( re.closed ) {
 			// we could just completely cut sound off, but reducing the volume works better
 			// continue;
 			occlusionDistance = idSoundSystemLocal::s_doorDistanceAdd.GetFloat();
 		}
 
 		// what area are we about to go look at
-		const int otherArea = re.rooms[1];
+		const int otherArea = re.spaces[1];
 
 		// if this area is already in our portal chain, don't bother looking into it
 		const soundPortalTrace_t *prev;
@@ -943,7 +942,7 @@ idSoundWorldLocal::PlaceListener
 ===================
 */
 void idSoundWorldLocal::PlaceListener( const idVec3& origin, const idMat3& axis,
-									const int listenerId, const int gameTime, const idStr& areaName  ) {
+									const int listenerId, const int gameTime ) {
 
 	int current44kHzTime;
 
@@ -989,13 +988,15 @@ void idSoundWorldLocal::PlaceListener( const idVec3& origin, const idMat3& axis,
 	listenerQU = origin;							// Doom units
 	listenerPos = origin * DOOM_TO_METERS;			// meters
 	listenerAxis = axis;
-	listenerAreaName = areaName;
-	listenerAreaName.ToLower();
 
+	// where are we?
 	if ( rw ) {
-		listenerArea = rw->Rooms().PointInRoom( listenerQU );	// where are we?
+		listenerArea = rw->SoundVolumes().PointInSpace( listenerQU, 0.0f );
+		listenerReverb = rw->SoundVolumes().ReverbName( listenerQU );
+		listenerReverb.ToLower();
 	} else {
 		listenerArea = 0;
+		listenerReverb.Clear();
 	}
 
 	ForegroundUpdate( current44kHzTime );
@@ -1290,7 +1291,7 @@ void idSoundWorldLocal::ReadFromSaveGame( idFile *savefile ) {
 	pause44kHz = currentSoundTime;
 
 	// place listener
-	PlaceListener( origin, axis, listenerId, gameTime, "Undefined" );
+	PlaceListener( origin, axis, listenerId, gameTime );
 
 	// make sure there are enough
 	// slots to read the saveGame in.  We don't shrink the list

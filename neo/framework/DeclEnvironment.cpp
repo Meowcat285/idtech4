@@ -53,6 +53,31 @@ DECL_DECLARATION( idDeclEnvironment );
 
 /*
 =================
+Lerp
+=================
+*/
+static float Lerp( float from, float to, float fraction ) {
+	return from + ( to - from ) * fraction;
+}
+
+/*
+=================
+environment_t::Lerp
+=================
+*/
+void environment_t::Lerp( const environment_s &from, const environment_s &to, float fraction ) {
+	exposure = ::Lerp( from.exposure, to.exposure, fraction );
+	toneMapping = fraction < 0.5f ? from.toneMapping : to.toneMapping;
+	bloomStrength = ::Lerp( from.bloomStrength, to.bloomStrength, fraction );
+	bloomThreshold = ::Lerp( from.bloomThreshold, to.bloomThreshold, fraction );
+	bloomSpread = ::Lerp( from.bloomSpread, to.bloomSpread, fraction );
+	tint = from.tint + ( to.tint - from.tint ) * fraction;
+	saturation = ::Lerp( from.saturation, to.saturation, fraction );
+	contrast = ::Lerp( from.contrast, to.contrast, fraction );
+}
+
+/*
+=================
 idDeclEnvironment::idDeclEnvironment
 =================
 */
