@@ -907,12 +907,16 @@ void idEngineLevelLocal::MakeOverrideEdits( idList<levelTextEdit_t> &edits ) con
 		idStr					text;
 
 		GetOwnKeys( openInstance, object, oldKeys, -1 );
-		const idVec3 oldOrigin = oldKeys.GetVector( "origin" );
-		const idVec3 origin = SnapWhole( oldOrigin + ToEntity( object, moveDistance ) );
 		moved.epairs = oldKeys;
-		moved.Translate( origin - oldOrigin );
-		MapFile_AppendFloats( text, origin.ToFloatPtr(), 3 );
-		moved.epairs.Set( "origin", text );
+		if ( turning ) {
+			TurnKeys( object, moved.epairs );
+		} else {
+			const idVec3 oldOrigin = oldKeys.GetVector( "origin" );
+			const idVec3 origin = SnapWhole( oldOrigin + ToEntity( object, moveDistance ) );
+			moved.Translate( origin - oldOrigin );
+			MapFile_AppendFloats( text, origin.ToFloatPtr(), 3 );
+			moved.epairs.Set( "origin", text );
+		}
 
 		for ( int j = 0; j < moved.epairs.GetNumKeyVals(); j++ ) {
 			const idKeyValue *	kv = moved.epairs.GetKeyVal( j );
@@ -1192,8 +1196,7 @@ void idEngineLevelLocal::AddPlaceEdits( idList<levelTextEdit_t> &edits, const id
 				moved.epairs.Set( override.GetValue( j ).key, override.GetValue( j ).value );
 			}
 		}
-		const idDict *def = gameEdit->FindEntityDefDict( moved.epairs.GetString( "classname" ), false );
-		isDoor = def && idStr::Icmp( def->GetString( "spawnclass" ), "idDoor" ) == 0;
+		isDoor = IsDoor( moved.epairs );
 	}
 	moved.Rotate( rotation );
 	moved.Translate( translation );

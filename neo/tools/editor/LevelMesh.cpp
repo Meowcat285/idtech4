@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Common.h"
 
 #include "tools/editor/LevelEngine_local.h"
-#include "tools/editor/MeshTools.h"
 
 /*
 ===============================================================================
@@ -261,10 +260,13 @@ int idEngineLevelLocal::FindExtrude( const levelView_t &view, float x, float y )
 	idVec3				normal;
 	bool				inPrefab;
 
-	if ( creating || IsOverriding() || ( mode != SELECT_FACES && mode != SELECT_EDGES ) || selection.Num() == 0 ) {
+	if ( creating || clip != CLIP_NONE || IsOverriding() || ( mode != SELECT_FACES && mode != SELECT_EDGES ) || selection.Num() == 0 ) {
 		return 0;
 	}
 	const int axes = FindMove( view, x, y );
+	if ( axes & ( MOVE_ROTATE | MOVE_SCALE ) ) {
+		return 0;
+	}
 	if ( axes ) {
 		return axes | MOVE_EXTRUDE;
 	}

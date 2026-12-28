@@ -137,8 +137,8 @@ Double-click a level or a prefab. It opens in a window of its own with a 3D view
 from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
 saving and *Play* (`F5`) in its menus are for that level.
 
-It creates, moves and deletes what is in a level, and changes its properties and its [meshes](#mesh-tools). Cutting through
-whole meshes, rotating, scaling and putting materials on single faces will come later.
+It creates, moves and deletes what is in a level, and changes its properties and its [meshes](#mesh-tools). Putting
+materials on single faces will come later.
 
 | Keys and mouse | What they do |
 |---|---|
@@ -157,6 +157,8 @@ whole meshes, rotating, scaling and putting materials on single faces will come 
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
 | `Delete` | delete what is selected. With corners or edges, the faces at them are deleted |
+| `W`, `R`, `E` | drag the handles to [move, turn or scale](#turn-scale-mirror-and-clip) the selection |
+| `C` | the clip tool. Again changes which side stays, `Enter` cuts and `Escape` cancels |
 | `Shift` and drag | [extrude](#mesh-tools) the selected faces or edges |
 | `L`, `J`, `P`, `V`, `M`, `S`, `Shift + Delete` | the other [mesh tools](#mesh-tools) |
 | `Ctrl + D` | duplicate them. The copies are selected and still in the same place, so move them away |
@@ -197,6 +199,26 @@ direction. The edges at an opening can be extruded with their arrows.
 - All of these end the settings of a [shape](#properties). Undo brings them back.
 - Volumes have to stay convex, so these tools don't work on them.
 - Meshes can't be different in one copy of a prefab. Press `O` inside the prefab to change all copies.
+
+### Turn, scale, mirror and clip
+
+The menu beside the modes sets what the handles of the selection do, and `W`, `R` and `E` do the same.
+
+- **Rotate** (`R`): drag one of the circles. Each 2D view only has the one that turns things in that view. With *Snap*, it
+  goes in steps of 15 degrees. A single entity or prefab turns around its origin, everything else around the middle.
+- **Scale** (`E`): for corners, edges and faces. The arms change one axis, and the middle all of them. With *Snap*, the longest
+  side of the result fits the grid. Whole meshes and volumes have handles at their sides instead.
+- **Mirror**: in the same menu, for whole meshes and volumes. It keeps their place, so duplicate them first (`Ctrl + D`) if you
+  want both.
+
+The clip tool (`C`) cuts along a straight line. Drag the line in a 2D view, move its ends if you need to, and press `Enter`:
+
+- **Whole meshes and volumes** are divided in two, and get new faces where they were cut. Press `C` again to keep only the left
+  or the right side of the line. Arrows point at what stays.
+- **Faces** are only cut, and the rest of their mesh stays as it is.
+- The cut goes on past both ends of the line. Selected meshes that it doesn't cross stay as they are.
+
+A mesh that is already open stays open where the cut goes through its opening.
 
 ### Special materials
 
@@ -299,7 +321,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
 | `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
-| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, and extruding and the mesh tools |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, and the clip tool |
 | `MeshTools` | what the mesh tools do to a single mesh |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |

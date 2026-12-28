@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QSettings>
 #include <QtCore/QMimeData>
 #include <QtCore/QTimer>
+#include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QButtonGroup>
@@ -61,6 +62,7 @@ static const char *	modeNames[NUM_SELECTMODES][2] = {
 	{ "Meshes",		"mesh" },
 	{ "Objects",	"object" }
 };
+static const char *		transformNames[NUM_TRANSFORMS][2] = { { "Move", "W" }, { "Rotate", "R" }, { "Scale", "E" } };
 static const char *	viewNames[NUM_LEVELVIEWS] = { "3D", "Top", "Front", "Side" };
 
 /*
@@ -318,6 +320,38 @@ QWidget *idLevelEditor::CreateToolBar() {
 		modeButtons[i] = toggle( modeNames[i][0], modeTips[i] );
 		connect( modeButtons[i], &QToolButton::clicked, this, [this, i]() { SetMode( (selectMode_t)i ); } );
 	}
+	layout->addSpacing( 8 );
+
+	static const char *transformTips[NUM_TRANSFORMS] = {
+		"Move the selection",
+		"Turn the selection, in steps of 15 degrees with Snap",
+		"Make the selected corners, edges or faces larger or smaller. Whole meshes have handles at their sides"
+	};
+	QMenu *menu = new QMenu( this );
+	QActionGroup *group = new QActionGroup( menu );
+	menu->setToolTipsVisible( true );
+	for ( int i = 0; i < NUM_TRANSFORMS; i++ ) {
+		transformActions[i] = menu->addAction( QString( "%1\t%2" ).arg( transformNames[i][0], transformNames[i][1] ) );
+		transformActions[i]->setToolTip( transformTips[i] );
+		transformActions[i]->setCheckable( true );
+		transformActions[i]->setChecked( i == TRANSFORM_MOVE );
+		group->addAction( transformActions[i] );
+		connect( transformActions[i], &QAction::triggered, this, [this, i]() { SetTransform( (levelTransform_t)i ); } );
+	}
+	menu->addSeparator();
+	for ( int i = 0; i < 3; i++ ) {
+		mirrorActions[i] = menu->addAction( QString( "Mirror along %1" ).arg( QChar( 'X' + i ) ) );
+		mirrorActions[i]->setToolTip( "Turn the selected meshes and volumes into their mirror image" );
+		connect( mirrorActions[i], &QAction::triggered, this, [this, i]() { Mirror( i ); } );
+	}
+	transformButton = add( "What the handles do", "What the handles of the selection do" );
+	transformButton->setText( transformNames[ TRANSFORM_MOVE ][0] );
+	transformButton->setMenu( menu );
+	transformButton->setPopupMode( QToolButton::InstantPopup );
+	layout->addSpacing( 8 );
+
+	clipButton = toggle( "Clip", "Cut meshes and volumes along a line that is dragged in a 2D view (C)" );
+	connect( clipButton, &QToolButton::clicked, this, [this]( bool checked ) { SetClip( checked ? CLIP_BOTH : CLIP_NONE ); } );
 	layout->addSpacing( 8 );
 
 	snapButton = toggle( "Snap", "Move along the grid" );
@@ -907,6 +941,9 @@ void idLevelEditor::SetCreating( bool creating ) {
 		return;
 	}
 	onPicked = NULL;
+	if ( creating ) {
+		SetClip( CLIP_NONE );
+	}
 	createButton->setChecked( creating );
 	if ( creating ) {
 		panels->setCurrentWidget( create );
@@ -1030,6 +1067,94 @@ void idLevelEditor::Flip() {
 		create->ToggleInside();
 	} else {
 		Change( [this]( idLevelEditVisitor &visitor ) { return level->Flip( visitor ); }, "Flip faces", "Select meshes to turn their faces around" );
+	}
+}
+
+/*
+================
+idLevelEditor::Mirror
+================
+*/
+void idLevelEditor::Mirror( int axis ) {
+	if ( !level->IsCreating() ) {
+		Change( [this, axis]( idLevelEditVisitor &visitor ) { return level->Mirror( axis, visitor ); }, "Mirror" );
+	}
+}
+
+/*
+================
+idLevelEditor::NextClip
+================
+*/
+void idLevelEditor::NextClip() {
+	const levelClip_t clip = level->GetClip();
+
+	SetClip( clip == CLIP_NONE || clip == CLIP_RIGHT || level->GetSelectMode() == SELECT_FACES ? CLIP_BOTH : (levelClip_t)( clip + 1 ) );
+}
+
+/*
+================
+idLevelEditor::SetClip
+================
+*/
+void idLevelEditor::SetClip( levelClip_t clip ) {
+	if ( clip != CLIP_NONE && level->IsOverriding() ) {
+		clipButton->setChecked( false );
+		RefuseOverride( "Meshes and volumes can't be different in one copy" );
+		return;
+	}
+	if ( clip == CLIP_NONE && level->GetClip() == CLIP_NONE ) {
+		clipButton->setChecked( false );
+		return;
+	}
+	if ( clip != CLIP_NONE && HasCreateTool() ) {
+		SetCreating( false );
+	}
+	onPicked = NULL;
+	level->SetClip( clip );
+	clipButton->setChecked( clip != CLIP_NONE );
+	SelectionChanged();
+
+	bool hasFlatView = false;
+	for ( int i = LEVELVIEW_TOP; i < NUM_LEVELVIEWS; i++ ) {
+		hasFlatView |= viewButtons[i]->isChecked();
+	}
+	if ( clip == CLIP_NONE ) {
+		ShowHint( QString() );
+	} else if ( !hasFlatView ) {
+		ShowHint( "Show a 2D view to drag the line for the cut in" );
+	} else if ( level->GetSelectMode() == SELECT_FACES ) {
+		ShowHint( "Drag a line in a 2D view, and press Enter to cut the selected faces" );
+	} else {
+		ShowHint( QString( "Drag a line in a 2D view. Enter %1, and C changes that" ).arg( clip == CLIP_BOTH ? "divides the selection" : "keeps the side with the arrow" ) );
+	}
+}
+
+/*
+================
+idLevelEditor::FinishClip
+
+The tool stays on for the next line
+================
+*/
+void idLevelEditor::FinishClip() {
+	if ( Change( [this]( idLevelEditVisitor &visitor ) { return level->Clip( visitor ); }, "Clip" ) ) {
+		SelectionChanged();
+	}
+}
+
+/*
+================
+idLevelEditor::SetTransform
+================
+*/
+void idLevelEditor::SetTransform( levelTransform_t transform ) {
+	level->SetTransform( transform );
+	transformButton->setText( transformNames[ transform ][0] );
+	transformActions[ transform ]->setChecked( true );
+	SelectionChanged();
+	if ( transform == TRANSFORM_SCALE && level->GetSelectMode() >= SELECT_MESHES ) {
+		ShowHint( "Only corners, edges and faces are scaled. Whole meshes have handles at their sides" );
 	}
 }
 
@@ -1333,6 +1458,9 @@ void idLevelEditor::UpdateModeButtons() {
 	for ( int i = 0; i < NUM_SELECTMODES; i++ ) {
 		modeButtons[i]->setChecked( i == level->GetSelectMode() );
 	}
+	if ( level->IsOverriding() && level->GetClip() != CLIP_NONE ) {
+		SetClip( CLIP_NONE );
+	}
 	UpdatePanel();
 }
 
@@ -1364,6 +1492,15 @@ void idLevelEditor::Escape() {
 	if ( onPicked ) {
 		onPicked = NULL;
 		ShowHint( QString() );
+		return;
+	}
+	if ( level->GetClip() != CLIP_NONE ) {
+		if ( level->HasClipLine() ) {
+			level->ClearClipLine();
+			SelectionChanged();
+		} else {
+			SetClip( CLIP_NONE );
+		}
 		return;
 	}
 	if ( HasCreateTool() ) {

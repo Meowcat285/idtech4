@@ -113,6 +113,13 @@ public:
 	bool					Copy();
 	void					Paste();
 	void					Flip();
+	void					Mirror( int axis );
+							// The clip tool. It starts with both sides, and the next steps are for only one of them
+	void					NextClip();
+	void					SetClip( levelClip_t clip );
+	void					FinishClip();
+							// what the handles do
+	void					SetTransform( levelTransform_t transform );
 	void					UseMeshTool( levelMeshTool_t tool );
 	void					RebuildShapes();
 
@@ -161,6 +168,10 @@ public:
 	idLevelView *			views[NUM_LEVELVIEWS];
 	QToolButton *			modeButtons[NUM_SELECTMODES];
 	QToolButton *			viewButtons[NUM_LEVELVIEWS];
+	QToolButton *			clipButton;
+	QToolButton *			transformButton;
+	QAction *				transformActions[NUM_TRANSFORMS];
+	QAction *				mirrorActions[3];
 	QToolButton *			snapButton;
 	QToolButton *			gridButton;
 	QToolButton *			lightButton;

@@ -71,6 +71,7 @@ idLevelObject::idLevelObject( levelObjectType_t objectType ) {
 	entity = NULL;
 	origin.Zero();
 	axis.Identity();
+	turn.Identity();
 	drag.Zero();
 	hasInfo = false;
 	visible = false;
@@ -238,6 +239,14 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	mode = SELECT_OBJECTS;
 	moving = false;
 	moveAxes = 0;
+	clip = CLIP_NONE;
+	hasClipLine = hadClipLine = false;
+	clipViewType = oldClipViewType = LEVELVIEW_TOP;
+	transform = TRANSFORM_MOVE;
+	turning = false;
+	turnStart = 0.0f;
+	turnAffine.matrix.Identity();
+	turnAffine.offset.Zero();
 	movingLight = false;
 	lightStart = 0.0f;
 	memset( &startLight, 0, sizeof( startLight ) );
@@ -662,13 +671,16 @@ void idEngineLevelLocal::AddInstance( int fileNum, int parent, idLevelObject *pr
 
 /*
 ================
-idEngineLevelLocal::DragOf
+idEngineLevelLocal::AddDrag
 
 All copies move while something in a prefab is dragged, but not if only one of them will change
 ================
 */
-idVec3 idEngineLevelLocal::DragOf( int instance, const idLevelObject &object ) const {
-	return IsOverriding() && instance != openInstance ? vec3_origin : object.drag;
+void idEngineLevelLocal::AddDrag( int instance, const idLevelObject &object, idVec3 &origin, idMat3 &axis ) const {
+	if ( !IsOverriding() || instance == openInstance ) {
+		origin = origin * object.turn + object.drag;
+		axis = axis * object.turn;
+	}
 }
 
 /*
@@ -682,8 +694,12 @@ void idEngineLevelLocal::PlaceInstances( void ) {
 		levelInstance_t &		instance = instances[i];
 		const levelInstance_t &	parent = instances[ instance.parent ];
 
-		instance.origin = ( instance.prefab->origin + DragOf( instance.parent, *instance.prefab ) ) * parent.axis + parent.origin;
-		instance.axis = instance.prefab->axis * parent.axis;
+		idVec3					origin = instance.prefab->origin;
+		idMat3					axis = instance.prefab->axis;
+
+		AddDrag( instance.parent, *instance.prefab, origin, axis );
+		instance.origin = origin * parent.axis + parent.origin;
+		instance.axis = axis * parent.axis;
 	}
 }
 
@@ -1272,10 +1288,18 @@ Puts it where it is in the level, and into the render world
 void idEngineLevelLocal::PlaceItem( levelItem_t &item ) {
 	const levelInstance_t &	instance = instances[ item.instance ];
 	const idLevelObject &	object = *item.object;
-	const idVec3			drag = DragOf( item.instance, object ) + ( object.parent ? DragOf( item.instance, *object.parent ) : vec3_origin );
+	const auto				place = [this, &item, &instance, &object]( idVec3 &origin, idMat3 &axis ) {
+		AddDrag( item.instance, object, origin, axis );
+		if ( object.parent ) {
+			AddDrag( item.instance, *object.parent, origin, axis );
+		}
+		origin = origin * instance.axis + instance.origin;
+		axis = axis * instance.axis;
+	};
 
-	item.origin = ( item.fileOrigin + drag ) * instance.axis + instance.origin;
-	item.axis = item.fileAxis * instance.axis;
+	item.origin = item.fileOrigin;
+	item.axis = item.fileAxis;
+	place( item.origin, item.axis );
 	if ( !world ) {
 		return;
 	}
@@ -1315,8 +1339,7 @@ void idEngineLevelLocal::PlaceItem( levelItem_t &item ) {
 	if ( item.isLight && lighting ) {
 		renderLight_t renderLight = item.renderLight;
 
-		renderLight.origin = ( item.renderLight.origin + drag ) * instance.axis + instance.origin;
-		renderLight.axis = item.renderLight.axis * instance.axis;
+		place( renderLight.origin, renderLight.axis );
 		if ( item.lightHandle == -1 ) {
 			item.lightHandle = world->AddLightDef( &renderLight );
 		} else {
