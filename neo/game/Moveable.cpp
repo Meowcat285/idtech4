@@ -53,19 +53,11 @@ FIELD_TABLE( idMoveable )
 	FIELD(			"mass",					FIELD_FLOAT,	"",				"mass in kilograms" )
 	FIELD_RANGE(	"friction",				FIELD_FLOAT,	"0.5",			"how much it resists sliding, from 0 for ice to 1 for rubber", 0.0f, 1.0f )
 	FIELD_RANGE(	"bouncyness",			FIELD_FLOAT,	"0.6",			"how much it bounces back", 0.0f, 1.0f )
-	FIELD(			"explode",				FIELD_BOOL,		"0",			"is destroyed when it runs out of health" )
-	FIELD(			"unbindondeath",		FIELD_BOOL,		"0",			"stops moving with another entity when it is destroyed" )
-	FIELD(			"broken",				FIELD_MODEL,	"",				"model that it gets when it is destroyed" )
-	FIELD_OPTIONS(	"fx_collide",			FIELD_DECL,		"",				"effect of a hard collision", "fx" )
-	FIELD_OPTIONS(	"def_damage",			FIELD_DECL,		"",				"damage to what it hits", "damage" )
 	FIELD(			"damageWhenActive",		FIELD_BOOL,		"0",			"only does damage after it was activated" )
-	FIELD(			"minDamageVelocity",	FIELD_FLOAT,	"100",			"speed at which it starts to do damage" )
-	FIELD(			"maxDamageVelocity",	FIELD_FLOAT,	"200",			"speed at which it does the full damage" )
 	FIELD(			"nodrop",				FIELD_BOOL,		"0",			"stays where it is until something moves it" )
 	FIELD(			"noimpact",				FIELD_BOOL,		"0",			"shots don't move it" )
 	FIELD(			"notPushable",			FIELD_BOOL,		"0",			"can't be pushed" )
 	FIELD(			"nonsolid",				FIELD_BOOL,		"0",			"players and characters go through it" )
-	FIELD(			"allowStep",			FIELD_BOOL,		"1",			"characters can step on it" )
 	FIELD(			"initialSplineTime",	FIELD_INT,		"300",			"milliseconds until it has its full speed on a spline" )
 	FIELD(			"init_velocity",		FIELD_VECTOR,	"0 0 0",		"speed at the start, in units per second" )
 	FIELD(			"init_avelocity",		FIELD_VECTOR,	"0 0 0",		"rotation at the start, in degrees per second" )
@@ -127,9 +119,9 @@ void idMoveable::Spawn( void ) {
 	idStr clipModelName;
 
 	// check if a clip model is set
-	spawnArgs.GetString( "clipmodel", "", clipModelName );
+	clipModelName = GetKeyString( "clipmodel" );
 	if ( !clipModelName[0] ) {
-		clipModelName = spawnArgs.GetString( "model" );		// use the visual model
+		clipModelName = GetKeyString( "model" );		// use the visual model
 	}
 
 	if ( !collisionModelManager->PiecesFromModel( clipModelName, pieces, problems ) ) {
@@ -141,7 +133,7 @@ void idMoveable::Spawn( void ) {
 	}
 
 	// if the model should be shrinked
-	clipShrink = spawnArgs.GetInt( "clipshrink" );
+	clipShrink = GetKeyInt( "clipshrink" );
 	if ( clipShrink != 0 ) {
 		for ( int i = 0; i < pieces.Num(); i++ ) {
 			pieces[i].Shrink( clipShrink * CM_CLIP_EPSILON );
@@ -149,28 +141,21 @@ void idMoveable::Spawn( void ) {
 	}
 
 	// get rigid body properties
-	spawnArgs.GetFloat( "density", "0.5", density );
+	density = GetKeyFloat( "density" );
 	density = idMath::ClampFloat( 0.001f, 1000.0f, density );
-	spawnArgs.GetFloat( "friction", "0.5", friction );
+	friction = GetKeyFloat( "friction" );
 	friction = idMath::ClampFloat( 0.0f, 1.0f, friction );
-	spawnArgs.GetFloat( "bouncyness", "0.6", bouncyness );
+	bouncyness = GetKeyFloat( "bouncyness" );
 	bouncyness = idMath::ClampFloat( 0.0f, 1.0f, bouncyness );
-	explode = spawnArgs.GetBool( "explode" );
-	unbindOnDeath = spawnArgs.GetBool( "unbindondeath" );
 
-	fxCollide = spawnArgs.GetString( "fx_collide" );
 	nextCollideFxTime = 0;
 
 	fl.takedamage = true;
-	damage = spawnArgs.GetString( "def_damage", "" );
-	canDamage = spawnArgs.GetBool( "damageWhenActive" ) ? false : true;
-	minDamageVelocity = spawnArgs.GetFloat( "minDamageVelocity", "100" );
-	maxDamageVelocity = spawnArgs.GetFloat( "maxDamageVelocity", "200" );
+	canDamage = GetKeyBool( "damageWhenActive" ) ? false : true;
 	nextDamageTime = 0;
 	nextSoundTime = 0;
 
-	health = spawnArgs.GetInt( "health", "0" );
-	spawnArgs.GetString( "broken", "", brokenModel );
+	health = GetKeyInt( "health" );
 
 	if ( health ) {
 		if ( brokenModel != "" && !renderModelManager->CheckModel( brokenModel ) ) {
@@ -196,21 +181,20 @@ void idMoveable::Spawn( void ) {
 		physicsObj.SetMass( mass );
 	}
 
-	if ( spawnArgs.GetBool( "nodrop" ) ) {
+	if ( GetKeyBool( "nodrop" ) ) {
 		physicsObj.PutToRest();
 	} else {
 		physicsObj.DropToFloor();
 	}
 
-	if ( spawnArgs.GetBool( "noimpact" ) || spawnArgs.GetBool( "notPushable" ) ) {
+	if ( GetKeyBool( "noimpact" ) || GetKeyBool( "notPushable" ) ) {
 		physicsObj.DisableImpact();
 	}
 
-	if ( spawnArgs.GetBool( "nonsolid" ) ) {
+	if ( GetKeyBool( "nonsolid" ) ) {
 		BecomeNonSolid();
 	}
 
-	allowStep = spawnArgs.GetBool( "allowStep", "1" );
 
 	PostEventMS( &EV_SetOwnerFromSpawnArgs, 0 );
 }
@@ -221,23 +205,7 @@ idMoveable::Save
 ================
 */
 void idMoveable::Save( idSaveGame *savefile ) const {
-
-	savefile->WriteString( brokenModel );
-	savefile->WriteString( damage );
-	savefile->WriteString( fxCollide );
-	savefile->WriteInt( nextCollideFxTime );
-	savefile->WriteFloat( minDamageVelocity );
-	savefile->WriteFloat( maxDamageVelocity );
-	savefile->WriteBool( explode );
-	savefile->WriteBool( unbindOnDeath );
-	savefile->WriteBool( allowStep );
-	savefile->WriteBool( canDamage );
-	savefile->WriteInt( nextDamageTime );
-	savefile->WriteInt( nextSoundTime );
 	savefile->WriteInt( initialSpline != NULL ? initialSpline->GetTime( 0 ) : -1 );
-	savefile->WriteVec3( initialSplineDir );
-
-	savefile->WriteStaticObject( physicsObj );
 }
 
 /*
@@ -248,28 +216,15 @@ idMoveable::Restore
 void idMoveable::Restore( idRestoreGame *savefile ) {
 	int initialSplineTime;
 
-	savefile->ReadString( brokenModel );
-	savefile->ReadString( damage );
-	savefile->ReadString( fxCollide );
-	savefile->ReadInt( nextCollideFxTime );
-	savefile->ReadFloat( minDamageVelocity );
-	savefile->ReadFloat( maxDamageVelocity );
-	savefile->ReadBool( explode );
-	savefile->ReadBool( unbindOnDeath );
-	savefile->ReadBool( allowStep );
-	savefile->ReadBool( canDamage );
-	savefile->ReadInt( nextDamageTime );
-	savefile->ReadInt( nextSoundTime );
 	savefile->ReadInt( initialSplineTime );
-	savefile->ReadVec3( initialSplineDir );
-
 	if ( initialSplineTime != -1 ) {
+		const idVec3 savedDir = initialSplineDir;		// InitInitialSpline makes it for the rotation at the start
 		InitInitialSpline( initialSplineTime );
+		initialSplineDir = savedDir;
 	} else {
 		initialSpline = NULL;
 	}
 
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 }
 
@@ -290,7 +245,7 @@ idMoveable::Show
 */
 void idMoveable::Show( void ) {
 	idEntity::Show();
-	if ( !spawnArgs.GetBool( "nonsolid" ) ) {
+	if ( !GetKeyBool( "nonsolid" ) ) {
 		physicsObj.SetContents( CONTENTS_SOLID );
 	}
 }
@@ -405,7 +360,7 @@ void idMoveable::InitInitialSpline( int startTime ) {
 	int initialSplineTime;
 
 	initialSpline = GetSpline();
-	initialSplineTime = spawnArgs.GetInt( "initialSplineTime", "300" );
+	initialSplineTime = GetKeyInt( "initialSplineTime" );
 
 	if ( initialSpline != NULL ) {
 		initialSpline->MakeUniform( initialSplineTime );
@@ -514,23 +469,23 @@ void idMoveable::Event_Activate( idEntity *activator ) {
 
 	Show();
 
-	if ( !spawnArgs.GetInt( "notPushable" ) ) {
+	if ( !GetKeyInt( "notPushable" ) ) {
 		physicsObj.EnableImpact();
 	}
 
 	physicsObj.Activate();
 
-	spawnArgs.GetVector( "init_velocity", "0 0 0", init_velocity );
-	spawnArgs.GetVector( "init_avelocity", "0 0 0", init_avelocity );
+	init_velocity = GetKeyVector( "init_velocity" );
+	init_avelocity = GetKeyVector( "init_avelocity" );
 
-	delay = spawnArgs.GetFloat( "init_velocityDelay", "0" );
+	delay = GetKeyFloat( "init_velocityDelay" );
 	if ( delay == 0.0f ) {
 		physicsObj.SetLinearVelocity( init_velocity );
 	} else {
 		PostEventSec( &EV_SetLinearVelocity, delay, init_velocity );
 	}
 
-	delay = spawnArgs.GetFloat( "init_avelocityDelay", "0" );
+	delay = GetKeyFloat( "init_avelocityDelay" );
 	if ( delay == 0.0f ) {
 		physicsObj.SetAngularVelocity( init_avelocity );
 	} else {
@@ -596,34 +551,6 @@ idBarrel::idBarrel() {
 	additionalRotation = 0.0f;
 	additionalAxis.Identity();
 	fl.networkSync = true;
-}
-
-/*
-================
-idBarrel::Save
-================
-*/
-void idBarrel::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( radius );
-	savefile->WriteInt( barrelAxis );
-	savefile->WriteVec3( lastOrigin );
-	savefile->WriteMat3( lastAxis );
-	savefile->WriteFloat( additionalRotation );
-	savefile->WriteMat3( additionalAxis );
-}
-
-/*
-================
-idBarrel::Restore
-================
-*/
-void idBarrel::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( radius );
-	savefile->ReadInt( barrelAxis );
-	savefile->ReadVec3( lastOrigin );
-	savefile->ReadMat3( lastAxis );
-	savefile->ReadFloat( additionalRotation );
-	savefile->ReadMat3( additionalAxis );
 }
 
 /*
@@ -770,11 +697,11 @@ FIELD_TABLE( idExplodingBarrel )
 	FIELD(			"burn",					FIELD_FLOAT,	"0",			"seconds that it burns until it explodes" )
 	FIELD_OPTIONS(	"def_splash_damage",	FIELD_DECL,		"explosion",	"damage of the explosion", "damage" )
 	FIELD_OPTIONS(	"def_debris*",			FIELD_DECL,		"",				"piece that flies away", "entityDef" )
+	FIELD(			"model_burn",			FIELD_STRING,	"",				"model or particle of its fire" )
 	FIELD(			"model_damage",			FIELD_STRING,	"",				"model or particle that shows while it burns" )
 	FIELD(			"model_detonate",		FIELD_STRING,	"",				"model or particle of the explosion" )
 	FIELD_OPTIONS(	"mtr_lightexplode",		FIELD_DECL,		"",				"material of the explosion's light", "material" )
 	FIELD(			"light_radius",			FIELD_FLOAT,	"0",			"radius of the explosion's light" )
-	FIELD(			"time",					FIELD_FLOAT,	"0",			"seconds that the explosion's light lasts" )
 	FIELD_OPTIONS(	"mtr_burnmark",			FIELD_DECL,		"",				"mark that it leaves on the floor", "material" )
 	FIELD(			"respawn",				FIELD_FLOAT,	"0",			"seconds until it comes back, 0 for never" )
 	FIELD(			"respawn_range",		FIELD_INT,		"256",			"no player can be closer than this when it comes back" )
@@ -823,45 +750,10 @@ idExplodingBarrel::~idExplodingBarrel() {
 
 /*
 ================
-idExplodingBarrel::Save
-================
-*/
-void idExplodingBarrel::Save( idSaveGame *savefile ) const {
-	savefile->WriteVec3( spawnOrigin );
-	savefile->WriteMat3( spawnAxis );
-
-	savefile->WriteInt( state );
-	savefile->WriteInt( particleModelDefHandle );
-	savefile->WriteInt( lightDefHandle );
-
-	savefile->WriteRenderEntity( particleRenderEntity );
-	savefile->WriteRenderLight( light );
-
-	savefile->WriteInt( particleTime );
-	savefile->WriteInt( lightTime );
-	savefile->WriteFloat( time );
-}
-
-/*
-================
 idExplodingBarrel::Restore
 ================
 */
 void idExplodingBarrel::Restore( idRestoreGame *savefile ) {
-	savefile->ReadVec3( spawnOrigin );
-	savefile->ReadMat3( spawnAxis );
-
-	savefile->ReadInt( (int &)state );
-	savefile->ReadInt( (int &)particleModelDefHandle );
-	savefile->ReadInt( (int &)lightDefHandle );
-
-	savefile->ReadRenderEntity( particleRenderEntity );
-	savefile->ReadRenderLight( light );
-
-	savefile->ReadInt( particleTime );
-	savefile->ReadInt( lightTime );
-	savefile->ReadFloat( time );
-
 	// DG: enforce getting fresh handle, else this may be tied to an unrelated light!
 	if ( lightDefHandle != -1 ) {
 		lightDefHandle = gameRenderWorld->AddLightDef( &light );
@@ -878,7 +770,7 @@ idExplodingBarrel::Spawn
 ================
 */
 void idExplodingBarrel::Spawn( void ) {
-	health = spawnArgs.GetInt( "health", "5" );
+	health = GetKeyInt( "health" );
 	fl.takedamage = true;
 	spawnOrigin = GetPhysics()->GetOrigin();
 	spawnAxis = GetPhysics()->GetAxis();
@@ -887,7 +779,6 @@ void idExplodingBarrel::Spawn( void ) {
 	lightDefHandle = -1;
 	lightTime = 0;
 	particleTime = 0;
-	time = spawnArgs.GetFloat( "time" );
 	memset( &particleRenderEntity, 0, sizeof( particleRenderEntity ) );
 	memset( &light, 0, sizeof( light ) );
 }
@@ -981,7 +872,7 @@ void idExplodingBarrel::AddLight( const char *name, bool burn ) {
 	}
 	memset( &light, 0, sizeof ( light ) );
 	light.axis = mat3_identity;
-	light.lightRadius.x = spawnArgs.GetFloat( "light_radius" );
+	light.lightRadius.x = GetKeyFloat( "light_radius" );
 	light.lightRadius.y = light.lightRadius.z = light.lightRadius.x;
 	light.origin = physicsObj.GetOrigin();
 	light.origin.z += 128;
@@ -1006,23 +897,23 @@ void idExplodingBarrel::ExplodingEffects( void ) {
 
 	StartSound( "snd_explode", SND_CHANNEL_ANY, 0, false, NULL );
 
-	temp = spawnArgs.GetString( "model_damage" );
+	temp = GetKeyString( "model_damage" );
 	if ( *temp != '\0' ) {
 		SetModel( temp );
 		Show();
 	}
 
-	temp = spawnArgs.GetString( "model_detonate" );
+	temp = GetKeyString( "model_detonate" );
 	if ( *temp != '\0' ) {
 		AddParticles( temp, false );
 	}
 
-	temp = spawnArgs.GetString( "mtr_lightexplode" );
+	temp = GetKeyString( "mtr_lightexplode" );
 	if ( *temp != '\0' ) {
 		AddLight( temp, false );
 	}
 
-	temp = spawnArgs.GetString( "mtr_burnmark" );
+	temp = GetKeyString( "mtr_burnmark" );
 	if ( *temp != '\0' ) {
 		gameLocal.ProjectDecal( GetPhysics()->GetOrigin(), GetPhysics()->GetGravity(), 128.0f, true, 96.0f, temp );
 	}
@@ -1039,12 +930,12 @@ void idExplodingBarrel::Killed( idEntity *inflictor, idEntity *attacker, int dam
 		return;
 	}
 
-	float f = spawnArgs.GetFloat( "burn" );
+	float f = GetKeyFloat( "burn" );
 	if ( f > 0.0f && state == NORMAL ) {
 		state = BURNING;
 		PostEventSec( &EV_Explode, f );
 		StartSound( "snd_burn", SND_CHANNEL_ANY, 0, false, NULL );
-		AddParticles( spawnArgs.GetString ( "model_burn", "" ), true );
+		AddParticles( GetKeyString( "model_burn" ), true );
 		return;
 	} else {
 		state = EXPLODING;
@@ -1062,7 +953,7 @@ void idExplodingBarrel::Killed( idEntity *inflictor, idEntity *attacker, int dam
 	Hide();
 	physicsObj.SetContents( 0 );
 
-	const char *splash = spawnArgs.GetString( "def_splash_damage", "explosion" );
+	const char *splash = GetKeyString( "def_splash_damage" );
 	if ( splash && *splash ) {
 		gameLocal.RadiusDamage( GetPhysics()->GetOrigin(), this, attacker, this, this, splash );
 	}
@@ -1107,14 +998,14 @@ void idExplodingBarrel::Killed( idEntity *inflictor, idEntity *attacker, int dam
 	CancelEvents( &EV_Explode );
 	CancelEvents( &EV_Activate );
 
-	f = spawnArgs.GetFloat( "respawn" );
+	f = GetKeyFloat( "respawn" );
 	if ( f > 0.0f ) {
 		PostEventSec( &EV_Respawn, f );
 	} else {
 		PostEventMS( &EV_Remove, 5000 );
 	}
 
-	if ( spawnArgs.GetBool( "triggerTargets" ) ) {
+	if ( GetKeyBool( "triggerTargets" ) ) {
 		ActivateTargets( this );
 	}
 }
@@ -1166,7 +1057,7 @@ idExplodingBarrel::Event_Respawn
 */
 void idExplodingBarrel::Event_Respawn() {
 	int i;
-	int minRespawnDist = spawnArgs.GetInt( "respawn_range", "256" );
+	int minRespawnDist = GetKeyInt( "respawn_range" );
 	if ( minRespawnDist ) {
 		float minDist = -1;
 		for ( i = 0; i < gameLocal.numClients; i++ ) {
@@ -1180,15 +1071,15 @@ void idExplodingBarrel::Event_Respawn() {
 			}
 		}
 		if ( minDist < minRespawnDist ) {
-			PostEventSec( &EV_Respawn, spawnArgs.GetInt( "respawn_again", "10" ) );
+			PostEventSec( &EV_Respawn, GetKeyInt( "respawn_again" ) );
 			return;
 		}
 	}
-	const char *temp = spawnArgs.GetString( "model" );
+	const char *temp = GetKeyString( "model" );
 	if ( temp && *temp ) {
 		SetModel( temp );
 	}
-	health = spawnArgs.GetInt( "health", "5" );
+	health = GetKeyInt( "health" );
 	fl.takedamage = true;
 	physicsObj.SetOrigin( spawnOrigin );
 	physicsObj.SetAxis( spawnAxis );
