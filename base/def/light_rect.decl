@@ -1,0 +1,10 @@
+entityDef light_rect {
+	"editor_color"				"0 1 0"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"A panel that shines to one side, like a screen or a window. It costs more than a light_spot."
+	"editor_light"				"1"
+
+	"spawnclass"				"idRectLight"
+	"light_type"				"rect"
+}

@@ -169,8 +169,16 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	let surface = GetSurface( material.model, pixel );
 
 	let lightParms = GetLightParms( parms );
+	viewedPoint_t viewed;
+	viewed.position = pixel.position;
+	viewed.triangleNormal = pixel.normal;
+	viewed.normal = surface.normal;
+	viewed.toViewer = pixel.toViewer;
+	viewed.roughness = surface.roughness;
+	viewed.screenPosition = pixel.screenPosition;
+
 	light_t light;
-	let amount = LightAmount( lightParms, pixel.position, pixel.normal, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;
+	let amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;
 
 	if ( lightParms.type == LIGHT_VOLUME ) {
 		// comes from everywhere, so there is no highlight

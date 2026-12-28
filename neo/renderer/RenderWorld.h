@@ -168,12 +168,19 @@ typedef enum {
 	LIGHT_SPOT,				// shines in a cone around axis[0]
 	LIGHT_DIRECTIONAL,		// like the sun. It shines everywhere, and all rays have the direction of axis[0]
 	LIGHT_VOLUME,			// a box for fog, and for light that comes from everywhere
+	LIGHT_RECT,				// a panel that shines to the side of axis[0]
+	LIGHT_CAPSULE,			// a tube along axis[0]
 	NUM_LIGHT_TYPES
 } lightType_t;
 
-// brightness is in lumens for these two, and in lux for the others
+// a light with a shape, which costs more than others
+inline bool R_IsAreaLight( lightType_t type ) {
+	return type == LIGHT_RECT || type == LIGHT_CAPSULE;
+}
+
+// brightness is in lumens for these, and in lux for the others
 inline bool R_IsLightInLumens( lightType_t type ) {
-	return type == LIGHT_POINT || type == LIGHT_SPOT;
+	return type == LIGHT_POINT || type == LIGHT_SPOT || R_IsAreaLight( type );
 }
 
 const float NEUTRAL_LIGHT_TEMPERATURE = 6500.0f;	// where a light just has its color
@@ -199,12 +206,12 @@ typedef struct renderLight_s {
 
 	float					brightness;			// see R_IsLightInLumens
 	float					temperature;		// in Kelvin
-	float					radius;				// nothing farther away than this gets light from a point or a spot light
-	float					sourceRadius;		// of the thing that glows. Larger ones have larger highlights
+	float					radius;				// nothing farther away than this gets light. Not for directional lights and volumes
+	float					sourceRadius;		// of the thing that glows. Larger ones have larger highlights. Not for a rect
 	float					innerAngle;			// of a spot light, from the middle to where it gets darker, in degrees
 	float					outerAngle;			// from the middle to where it ends
 	float					shadowDistance;		// from the viewer, for directional lights
-	idVec3					size;				// of a volume
+	idVec3					size;				// of a volume. A rect has its width in y and its height in z, and a capsule its length in x
 
 	// muzzle flash lights will not cast shadows from player and weapon world models
 	int						lightId;

@@ -199,7 +199,8 @@ def MakePrefabs():
 	# a lamp for the ceiling of the hall, which is at the origin
 	world = World()
 	world.Box( ( -24, -24, -8 ), ( 24, 24, 0 ), METAL, bottom=LAMP )
-	light = Light( "light", ( 0, 0, -48 ), 16000, 600, "0.67 0.8 1", source_radius=10 )
+	# it shines down from the whole lamp
+	light = Entity( "light_rect", "light", ( 0, 0, -9 ), rotation="0 0 -1 0 1 0 1 0 0", width=44, height=44, brightness=10000, radius=600, _color="0.67 0.8 1" )
 	WritePrefab( Path( "prefabs/hall_lamp.prefab" ), "hall_lamp", world, [ light ] )
 
 
@@ -306,7 +307,7 @@ def MakeMap():
 	gate = Entity( "func_door", "gate", ( 0, 944, 56 ), model="gate", movedir=-1, speed=80, wait=-1, lip=2, no_touch=1, locked=1, snd_open="relay_door" )
 	gate.Box( ( -48, 938, 0 ), ( 48, 950, 112 ), METAL )
 	entities.append( gate )
-	entities.append( Light( "gate_light", ( 0, 900, 136 ), 2500, 250, "1 0.1 0.05", noshadows=1 ) )
+	entities.append( Entity( "light_capsule", "gate_light", ( 0, 916, 124 ), length=88, source_radius=1.5, brightness=2500, radius=250, _color="1 0.1 0.05", noshadows=1 ) )
 
 	entities.append( Probe( "hall_probe", ( -384, 288, 0 ), ( 384, 928, 288 ) ) )
 

@@ -155,6 +155,10 @@ struct lightParms_t {
 	unsigned int				firstShadowView;
 	unsigned int				numShadowViews;
 	unsigned int				unused[2];
+	idVec3						halfWidth;				// see light.slang
+	float						inverseArea;
+	idVec3						halfHeight;
+	unsigned int				unused2;
 };
 
 // the same as in shadow.slang
@@ -165,6 +169,11 @@ struct shadowView_t {
 	float						blur;
 	float						blurTexels;
 	unsigned int				numSamples;
+	unsigned int				isCached;				// it's in the image of the shadow cache
+	// for the sides of a cube, see shadow.slang
+	float						cubeSize;
+	float						depthScale;
+	float						depthOffset;
 };
 
 // the shadow maps that a surface uses, in renderBackendState_t::shadowViews
@@ -196,7 +205,10 @@ struct drawCall_t {
 	bool						clearDepth = false;		// and nothing else
 	bool						copyDepth = false;		// to depthCopy, and nothing else
 	nvrhi::TextureHandle		clearTexture;			// fills it with zeros, and does nothing else
-	bool						toShadowAtlas = false;	// instead of the framebuffer
+	int							copyShadowSize = 0;		// copies a square from the shadow cache to the shadow atlas, and nothing else
+	int							copyFrom[2] = {};
+	int							copyTo[2] = {};
+	bool						toShadowAtlas = false;	// or to the shadow cache, if that is the framebuffer
 	bool						toProbe = false;		// framebuffer is a part of a probe's images
 	bool						toScene = false;		// see renderBackendState_t::drawingScene
 	nvrhi::FramebufferHandle	framebuffer;			// NULL for the scene or the frame's own picture
@@ -376,8 +388,13 @@ struct renderBackendState_t {
 
 	nvrhi::TextureHandle				shadowAtlas;		// all shadow maps of a view
 	nvrhi::FramebufferHandle			shadowFramebuffer;
+	nvrhi::TextureHandle				cachedShadows;		// see ShadowCache.h
+	nvrhi::FramebufferHandle			cachedShadowsFramebuffer;
 	nvrhi::TextureHandle				noShadowAtlas;
 	nvrhi::SamplerHandle				shadowSampler;
+	nvrhi::TextureHandle				areaMatrixTable;	// for rects and capsules, see light.slang
+	nvrhi::TextureHandle				areaAmountTable;
+	nvrhi::SamplerHandle				tableSampler;
 
 	int									probeCapacity = 0;		// of the next two
 	nvrhi::TextureHandle				probeReflections;	// cube maps, see probe.slang
@@ -470,6 +487,7 @@ void					RB_ShutdownProbes();
 
 // PostProcess_NVRHI.cpp
 						// for the size of the current target's picture
+nvrhi::TextureHandle	RB_CreateLookupImage( const char *name, int width, int height, nvrhi::Format format, const byte *data, int size );
 void					RB_CreatePostProcess();
 						// puts the scene of the current view in the picture
 void					RB_FinishScene();
