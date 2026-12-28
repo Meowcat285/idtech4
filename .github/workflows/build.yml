@@ -59,7 +59,7 @@ jobs:
             neo/tools/editor neo/tools/launcher neo/tools/style neo/cm neo/framework neo/game neo/idlib \
             base samples templates \
             neo/renderer neo/sys neo/CMakeLists.txt build.py build.bat \
-            .github/workflows/build.yml .github/workflows/editor.yml)"
+            .github/actions .github/workflows/build.yml .github/workflows/editor.yml)"
           echo "rendertest=$(changed \
             neo/tools/rendertest neo/renderer/NVRHI neo/sys/cmake/GraphicsLibraries.cmake neo/sys/cmake/Downloads.cmake build.py \
             .github/workflows/build.yml .github/workflows/rendertest.yml)"
@@ -117,6 +117,9 @@ jobs:
         # other branches can't read the caches of a tag
         save: ${{ github.ref_type != 'tag' }}
 
+    - name: Finished libraries
+      uses: ./.github/actions/restore-libraries
+
     # build.py installs or builds everything that is missing
     - name: Build (Linux)
       if: matrix.os == 'linux'
@@ -139,6 +142,9 @@ jobs:
       run: |
         call build.bat --yes --dedicated -D WARNINGS_AS_ERRORS=%WARNINGS_AS_ERRORS% || exit /b 1
         call build.bat mapcompiler --yes --dedicated -D WARNINGS_AS_ERRORS=%WARNINGS_AS_ERRORS%
+
+    - name: Save finished libraries
+      uses: ./.github/actions/save-libraries
 
     # without a graphics card, so these use a software renderer
     - name: Test the new renderer (Windows)

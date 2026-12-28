@@ -23,12 +23,16 @@ jobs:
         max-size: 600M
         # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
         save: ${{ github.ref == 'refs/heads/master' }}
+    - name: Finished libraries
+      uses: ./.github/actions/restore-libraries
     - name: Install dependencies
       run: |
         sudo apt-get update
         sudo apt-get install -y xvfb openbox mesa-vulkan-drivers vulkan-validationlayers
     - name: Build
       run: ./build.py launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Save finished libraries
+      uses: ./.github/actions/save-libraries
     - name: Remove old files from the compiler cache
       if: github.ref == 'refs/heads/master'
       run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
@@ -64,10 +68,14 @@ jobs:
         max-size: 600M
         # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
         save: ${{ github.ref == 'refs/heads/master' }}
+    - name: Finished libraries
+      uses: ./.github/actions/restore-libraries
     - name: Build
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
       run: ./build.py launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Save finished libraries
+      uses: ./.github/actions/save-libraries
     - name: Remove old files from the compiler cache
       if: github.ref == 'refs/heads/master'
       run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
@@ -123,9 +131,13 @@ jobs:
         max-size: 600M
         # Pull requests start from master's cache. Theirs would only fill up the space that GitHub has for caches
         save: ${{ github.ref == 'refs/heads/master' }}
+    - name: Finished libraries
+      uses: ./.github/actions/restore-libraries
     - name: Build
       shell: cmd
       run: build.bat launcher --yes --no-run -D WARNINGS_AS_ERRORS=ON
+    - name: Save finished libraries
+      uses: ./.github/actions/save-libraries
     - name: Remove old files from the compiler cache
       if: github.ref == 'refs/heads/master'
       run: ccache --evict-older-than "$(( $(date +%s) - JOB_START ))s"
