@@ -56,7 +56,7 @@ static nvrhi::TextureHandle		searchImage;
 RB_CreateEffectImage
 ================
 */
-static void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
+void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
 	nvrhi::TextureDesc desc;
 	desc.width = width;
 	desc.height = height;

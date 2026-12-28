@@ -88,6 +88,8 @@ enum shader_t {
 	SHADER_PROBE_SMALLER,		// these three are for what a probe has captured, see probefilter.slang
 	SHADER_PROBE_REFLECTION,
 	SHADER_PROBE_LIGHT,
+	SHADER_SOFT_SHADOW,			// these two are for rects and capsules, see softshadow.slang
+	SHADER_SOFT_SHADOW_BLUR,
 	SHADER_BLOOM_START,			// these three are for the glow of bright places, see bloom.slang
 	SHADER_BLOOM_SMALLER,
 	SHADER_BLOOM_LARGER,
@@ -123,7 +125,8 @@ struct drawParms_t {
 	unsigned int				linearColor;
 	unsigned int				firstProbe;
 	unsigned int				numProbes;
-	unsigned int				unused[2];
+	unsigned int				light;
+	unsigned int				unused;
 };
 
 // the same as in common.slang
@@ -138,7 +141,8 @@ struct interactionParms_t {
 	idVec4						specularColor;
 	unsigned int				vertexColor;
 	unsigned int				light;
-	unsigned int				unused[2];
+	unsigned int				hasOwnDepth;
+	unsigned int				unused;
 };
 
 // the same as in light.slang
@@ -154,11 +158,11 @@ struct lightParms_t {
 	float						highlights;
 	unsigned int				firstShadowView;
 	unsigned int				numShadowViews;
-	unsigned int				unused[2];
+	float						depthParms[2];
 	idVec3						halfWidth;				// see light.slang
 	float						inverseArea;
 	idVec3						halfHeight;
-	unsigned int				unused2;
+	unsigned int				softShadow;
 };
 
 // the same as in shadow.slang
@@ -292,6 +296,7 @@ struct constantUpload_t {
 };
 
 static const int MAX_BLOOM_LEVELS = 8;
+static const int NUM_SOFT_SHADOW_IMAGES = 2;		// with four lights in each one
 
 // an image that a part of the picture's effects draws to, and a later one reads
 struct effectImage_t {
@@ -317,6 +322,10 @@ struct renderTarget_t {
 	nvrhi::TextureHandle				scene;
 	nvrhi::FramebufferHandle			sceneFramebuffer;
 	nvrhi::BindingSetHandle				sceneBindings;
+
+	// see SoftShadow_NVRHI.cpp
+	effectImage_t						sharpSoftShadows;	// before they are blurred
+	effectImage_t						softShadows[NUM_SOFT_SHADOW_IMAGES];
 
 	// see PostProcess_NVRHI.cpp
 	effectImage_t						bloom[MAX_BLOOM_LEVELS];	// each one has half the size of the one before
@@ -383,8 +392,10 @@ struct renderBackendState_t {
 	nvrhi::BufferHandle					lightParmsBuffer;
 	nvrhi::BufferHandle					shadowViewsBuffer;
 	nvrhi::BindingSetHandle				parmsBindings;
+	nvrhi::TextureHandle				boundSoftShadows;	// each window has its own ones
 	nvrhi::BufferHandle					probeParmsBuffer;
 	nvrhi::BindingSetHandle				shadowParmsBindings;	// for drawing to shadow maps and probes, without their images
+	nvrhi::BindingSetHandle				softShadowParmsBindings;	// for drawing to soft shadows, without their images
 
 	nvrhi::TextureHandle				shadowAtlas;		// all shadow maps of a view
 	nvrhi::FramebufferHandle			shadowFramebuffer;
@@ -445,6 +456,8 @@ bool					RB_DrawPerforated( const drawSurf_t *surf, const drawCall_t &draw, draw
 void					RB_InitParms( drawParms_t &parms );
 void					RB_AddDrawCall( drawCall_t &draw, const drawParms_t &parms );
 void					RB_DrawView( const viewDef_t *viewDef );
+						// for a light of the current view, without what depends on a surface
+void					RB_InitLightParms( const viewLight_t *vLight, const shadowViews_t &shadows, lightParms_t &parms );
 nvrhi::Viewport			RB_ViewViewport();
 nvrhi::Rect				RB_ViewScissor( const idScreenRect &rect );
 nvrhi::RasterCullMode	RB_CullMode( cullType_t cullType );
@@ -475,6 +488,14 @@ void					RB_DrawShadowMaps( const viewDef_t *viewDef );
 shadowViews_t			RB_FindShadowViews( const viewLight_t *vLight, bool localSurfaces );
 void					RB_ShutdownShadowMaps();
 
+// SoftShadow_NVRHI.cpp
+						// for the size of the current target's picture
+void					RB_CreateSoftShadows();
+						// for the rects and capsules of the view. The depth buffer has to be finished
+void					RB_DrawSoftShadows( const viewDef_t *viewDef );
+						// which one of them the light has, or 0
+int						RB_FindSoftShadow( const viewLight_t *vLight );
+
 // Probe_NVRHI.cpp
 						// between frames, because it can create new ones
 void					RB_CreateProbes();
@@ -486,6 +507,7 @@ void					RB_SetProbes( const drawSurf_t *surf, drawParms_t &parms );
 void					RB_ShutdownProbes();
 
 // PostProcess_NVRHI.cpp
+void					RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format );
 						// for the size of the current target's picture
 nvrhi::TextureHandle	RB_CreateLookupImage( const char *name, int width, int height, nvrhi::Format format, const byte *data, int size );
 void					RB_CreatePostProcess();

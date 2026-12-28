@@ -50,8 +50,8 @@ public struct drawParms_t {
 	public uint					linearColor;		// color and the vertexes' colors are for a picture with linear colors
 	public uint					firstProbe;			// see probe.slang
 	public uint					numProbes;
-	public uint					unused1;
-	public uint					unused2;
+	public uint					light;				// only for soft shadows
+	public uint					unused;
 };
 
 public static const uint VERTEXCOLOR_IGNORE = 0;
@@ -80,8 +80,8 @@ public struct interactionParms_t {
 	public float4				specularColor;
 	public uint					vertexColor;
 	public uint					light;				// see light.slang
-	public uint					unused1;
-	public uint					unused2;
+	public uint					hasOwnDepth;		// a weapon, which isn't where its depth says
+	public uint					unused;
 };
 
 [[vk::binding( 0, 0 )]]

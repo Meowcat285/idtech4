@@ -746,6 +746,7 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 static drawCall_t lightDraw;
 static idImage *lightImages[MAX_SHADER_IMAGES];		// that lightDraw has
 static shadowViews_t lightShadows;
+static int lightSoftShadow;						// see RB_FindSoftShadow
 static std::vector<int> lightNumbers;				// in renderBackendState_t::lightParms, by the stage of the light's material
 
 // Lights on transparent surfaces whose material has a model. They are drawn after the surface itself, because
@@ -786,6 +787,43 @@ static void RB_SetInteractionSpace( const drawSurf_t *surf, interactionParms_t &
 	}
 	parms.viewOrigin.ToVec3() = backEnd.viewDef->renderView.vieworg;
 	parms.viewOrigin.w = backEnd.viewDef->floatTime;
+	parms.hasOwnDepth = surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f;
+}
+
+/*
+================
+RB_InitLightParms
+================
+*/
+void RB_InitLightParms( const viewLight_t *vLight, const shadowViews_t &shadows, lightParms_t &to ) {
+	const renderLight_t &light = vLight->parms;
+
+	memset( (void *)&to, 0, sizeof( to ) );
+	to.type = light.type;
+	to.origin = vLight->globalLightOrigin;
+	to.inverseRadius = 1.0f / Max( light.radius, 1.0f );
+	to.sourceRadius = light.sourceRadius;
+	to.direction = light.axis[0];
+	if ( light.type == LIGHT_VOLUME ) {
+		// the same direction everywhere, stored like the colors of a normal map
+		for ( int i = 0; i < 3; i++ ) {
+			to.direction[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
+		}
+		to.direction.Normalize();
+	} else if ( light.type == LIGHT_SPOT ) {
+		const float outer = cos( DEG2RAD( light.outerAngle ) );
+		to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( light.innerAngle ) ) - outer, 0.001f );
+		to.coneOffset = -outer * to.coneScale;
+	} else if ( light.type == LIGHT_RECT ) {
+		to.inverseArea = 1.0f / ( light.size.y * light.size.z );
+	} else if ( light.type == LIGHT_CAPSULE ) {
+		to.inverseArea = 1.0f / ( light.sourceRadius * ( 2.0f * light.size.x + idMath::PI * light.sourceRadius ) );
+	}
+	to.halfWidth = vLight->lightDef->halfWidth;
+	to.halfHeight = vLight->lightDef->halfHeight;
+	to.highlights = ( light.noSpecular || light.type == LIGHT_VOLUME ) ? 0.0f : 1.0f;
+	to.firstShadowView = shadows.first;
+	to.numShadowViews = shadows.num;
 }
 
 /*
@@ -801,37 +839,16 @@ static void RB_SetInteractionLight( const drawInteraction_t *din, interactionPar
 	}
 	int &number = lightNumbers[din->lightStage];
 	if ( number == -1 ) {
-		const renderLight_t &light = backEnd.vLight->parms;
 		lightParms_t to;
-		memset( (void *)&to, 0, sizeof( to ) );
+		RB_InitLightParms( backEnd.vLight, lightShadows, to );
 		for ( int i = 0; i < 4; i++ ) {
 			to.projection[i] = din->lightProjection[i].ToVec4();
 		}
-		to.type = light.type;
-		to.origin = backEnd.vLight->globalLightOrigin;
-		to.inverseRadius = 1.0f / Max( light.radius, 1.0f );
-		to.sourceRadius = light.sourceRadius;
-		to.direction = light.axis[0];
-		if ( light.type == LIGHT_VOLUME ) {
-			// the same direction everywhere, stored like the colors of a normal map
-			for ( int i = 0; i < 3; i++ ) {
-				to.direction[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
-			}
-			to.direction.Normalize();
-		} else if ( light.type == LIGHT_SPOT ) {
-			const float outer = cos( DEG2RAD( light.outerAngle ) );
-			to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( light.innerAngle ) ) - outer, 0.001f );
-			to.coneOffset = -outer * to.coneScale;
-		} else if ( light.type == LIGHT_RECT ) {
-			to.inverseArea = 1.0f / ( light.size.y * light.size.z );
-		} else if ( light.type == LIGHT_CAPSULE ) {
-			to.inverseArea = 1.0f / ( light.sourceRadius * ( 2.0f * light.size.x + idMath::PI * light.sourceRadius ) );
-		}
-		to.halfWidth = backEnd.vLight->lightDef->halfWidth;
-		to.halfHeight = backEnd.vLight->lightDef->halfHeight;
-		to.highlights = ( light.noSpecular || light.type == LIGHT_VOLUME ) ? 0.0f : 1.0f;
-		to.firstShadowView = lightShadows.first;
-		to.numShadowViews = lightShadows.num;
+		to.softShadow = lightSoftShadow;
+		drawParms_t depth;
+		RB_SetDepthParms( depth );
+		to.depthParms[0] = depth.modelMatrix[0][0];
+		to.depthParms[1] = depth.modelMatrix[0][1];
 		number = (int)rb->lightParms.size();
 		rb->lightParms.push_back( to );
 	}
@@ -924,8 +941,9 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 RB_DrawInteractions
 ================
 */
-static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const shadowViews_t &shadows ) {
+static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const shadowViews_t &shadows, int softShadow = 0 ) {
 	lightShadows = shadows;
+	lightSoftShadow = softShadow;
 	lightNumbers.clear();
 	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
@@ -960,6 +978,7 @@ static void RB_DrawTranslucentLights( const drawSurf_t *surf ) {
 		lightDraw.scissor = RB_ViewScissor( light.vLight->scissorRect );
 		backEnd.vLight = const_cast<viewLight_t *>( light.vLight );
 		lightShadows = light.shadows;
+		lightSoftShadow = 0;
 		lightNumbers.clear();
 		RB_CreateSingleDrawInteractions( light.surf, RB_DrawInteraction );
 	}
@@ -993,7 +1012,7 @@ static void RB_DrawLights( const viewDef_t *viewDef ) {
 		backEnd.vLight = vLight;
 		const size_t first = rb->drawCalls.size();
 		RB_DrawInteractions( vLight->localInteractions, GLS_DEPTHFUNC_EQUAL, RB_FindShadowViews( vLight, true ) );
-		RB_DrawInteractions( vLight->globalInteractions, GLS_DEPTHFUNC_EQUAL, RB_FindShadowViews( vLight, false ) );
+		RB_DrawInteractions( vLight->globalInteractions, GLS_DEPTHFUNC_EQUAL, RB_FindShadowViews( vLight, false ), RB_FindSoftShadow( vLight ) );
 		if ( !r_skipTranslucent.GetBool() ) {
 			RB_DrawInteractions( vLight->translucentInteractions, GLS_DEPTHFUNC_LESS, RB_FindShadowViews( vLight, false ) );
 		}
@@ -1197,6 +1216,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		RB_ShowOverdraw();
 		RB_DrawShadowMaps( viewDef );
 		RB_FillDepthBuffer( viewDef );
+		RB_DrawSoftShadows( viewDef );
 		RB_DrawLights( viewDef );
 	}
 	const int numDrawn = RB_DrawSurfaces( viewDef, 0 );

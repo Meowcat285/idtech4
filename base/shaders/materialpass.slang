@@ -34,6 +34,7 @@ module materialpass;
 
 __exported import material;
 import common;
+import shadow;
 
 // only for lights
 [[vk::binding( 0, 1 )]]
@@ -175,7 +176,7 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	viewed.normal = surface.normal;
 	viewed.toViewer = pixel.toViewer;
 	viewed.roughness = surface.roughness;
-	viewed.screenPosition = pixel.screenPosition;
+	viewed.screen = GetScreenPoint( input.position );
 
 	light_t light;
 	let amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;

@@ -33,6 +33,7 @@ module interaction;
 
 import common;
 import light;
+import shadow;
 
 [[vk::binding( 0, 1 )]]
 Texture2D<float4>				bumpMap;
@@ -111,7 +112,7 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	viewed.normal = normal;
 	viewed.toViewer = normalize( parms.viewOrigin.xyz - input.worldPosition );
 	viewed.roughness = 0.8;			// looks about as wide as the highlight below
-	viewed.screenPosition = input.position.xy;
+	viewed.screen = GetScreenPoint( input.position );
 
 	light_t light;
 	var amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light );
