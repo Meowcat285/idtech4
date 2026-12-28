@@ -1648,6 +1648,7 @@ static void TestLevelCreate( idEditorWindow &window, const QString &content, con
 	Check( "turn a prefab", block().contains( "angle\t90" ) );
 	const QPointF crate = place( LEVELVIEW_TOP, 332, 300, 0 );
 	Check( "go into the prefab", editor->level->EnterPrefab( editor->views[ LEVELVIEW_TOP ]->View(), crate.x(), crate.y() ) );
+	editor->SetOverriding( false );
 	const float turned[2][3] = { { 304, 320, 64 }, { 400, 352, 96 } };
 	editor->SetCreating( true );
 	editor->create->SetKind( CREATE_MESH );
@@ -1808,12 +1809,14 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 	const int viewHeight = editor->views[ LEVELVIEW_TOP ]->ViewSize().height();
 	editor->properties->enterButton->click();
 	Check( "enter the prefab", ( flags( "post" ) & LEVELTREE_ACTIVE ) && ( flags( "post/stand" ) & LEVELTREE_SELECTED ) && selected().num == 1 );
-	Check( "it starts in edit mode", !editor->level->IsOverriding() && editor->editButton->isChecked() && outline() == "Editing editorpost, 2 copies" && editor->panes[ LEVELVIEW_3D ]->OutlineText() == outline() );
+	Check( "it starts in override mode", editor->level->IsOverriding() && editor->overrideButton->isChecked() && outline() == "Overriding this copy of editorpost (post)" && selected().num == 1 );
+	key( Qt::Key_O );
+	Check( "edit mode", !editor->level->IsOverriding() && editor->editButton->isChecked() && outline() == "Editing editorpost, 2 copies" && editor->panes[ LEVELVIEW_3D ]->OutlineText() == outline() );
 	Check( "the views keep their size", editor->views[ LEVELVIEW_TOP ]->ViewSize().height() == viewHeight );
 	Wait( 100 );
 	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_edit.png" ) );
 	key( Qt::Key_O );
-	Check( "override mode", editor->level->IsOverriding() && editor->overrideButton->isChecked() && outline() == "Overriding this copy of editorpost (post)" && selected().num == 1 );
+	Check( "and back to override mode", editor->level->IsOverriding() && editor->overrideButton->isChecked() && outline() == "Overriding this copy of editorpost (post)" && selected().num == 1 );
 	Check( "it has the values of the prefab", edit( "health" ) && edit( "health" )->Value() == "3" && !editor->properties->form->form->IsSet( "health" ) && !editor->properties->resetButton->isVisible() );
 	if ( edit( "health" ) ) {
 		edit( "health" )->Enter( "7" );
@@ -1858,8 +1861,10 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 
 	// what one copy can't have
 	editor->OpenPath( tree->model->Item( tree->Find( "post/stand" ) ).path );
-	key( Qt::Key_O );
 	key( Qt::Key_Delete );
+	Check( "the views say what to do instead", outline().contains( "press O" ) && editor->hint->text().contains( "Press O" ) );
+	editor->SelectionChanged();
+	Check( "until something else happens", outline() == "Overriding this copy of editorpost (post)" );
 	key( Qt::Key_D, Qt::ControlModifier );
 	Check( "nothing can be deleted or duplicated in one copy", text() == levelText && post() == postText && editor->hint->text().contains( "all copies" ) );
 	Check( "or renamed", !editor->Rename( "pole" ) && post() == postText );
@@ -1873,7 +1878,7 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 
 	// in a prefab in the prefab, the level still has the change
 	editor->OpenPath( tree->model->Item( tree->Find( "post/lamp/bulb" ) ).path );
-	Check( "a prefab in it keeps the mode", editor->level->IsOverriding() && outline() == "Overriding this copy of editorbulb (lamp)" );
+	Check( "a prefab in it", editor->level->IsOverriding() && outline() == "Overriding this copy of editorbulb (lamp)" );
 	if ( edit( "health" ) ) {
 		edit( "health" )->Enter( "6" );
 	}
@@ -1891,6 +1896,7 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 
 	// all copies
 	editor->OpenPath( tree->model->Item( tree->Find( "post/stand" ) ).path );
+	key( Qt::Key_O );
 	Check( "open the prefab around something", ( flags( "post" ) & LEVELTREE_ACTIVE ) && selected().num == 1 && editor->properties->nameEdit->text() == "stand" );
 	if ( edit( "health" ) ) {
 		edit( "health" )->Enter( "9" );
@@ -1901,6 +1907,8 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 	undo();
 	Check( "undo changes both files", post() == postText && text() == levelText );
 	editor->OpenPath( tree->model->Item( tree->Find( "post_1/lamp/bulb" ) ).path );
+	Check( "another prefab starts in override mode again", editor->level->IsOverriding() );
+	key( Qt::Key_O );
 	Check( "rename what a copy changes", editor->Rename( "light" ) && text().contains( "override lamp/light {" ) && text().contains( "target1\tpost/lamp/light" ) && bulb().contains( "entity light {" ) );
 	undo();
 	Check( "undo changes three files", text() == levelText && bulb() == bulbText );
@@ -1951,7 +1959,7 @@ static void TestLevelPrefabs( idEditorWindow &window, const QString &content, co
 		}
 		return enabled;
 	};
-	Check( "the menu enters a prefab", menuText( "post_1" ).contains( "Enter Prefab" ) && menuText( "post_1/stand" ).contains( "Override in This Copy" ) && !menuText( "button" ).contains( "Enter Prefab" ) );
+	Check( "the menu enters a prefab", menuText( "post_1" ).contains( "Enter Prefab" ) && menuText( "post_1/stand" ).contains( "Edit All Copies" ) && !menuText( "button" ).contains( "Enter Prefab" ) );
 	Check( "the menu of a prefab", menuText( "post_1" ).contains( "Replace with Its Contents" ) && menuText( "post_1" ).contains( "Reset All Changes in This Copy" ) && menuText( "post_1" ).contains( "Rename" ) );
 	tree->Click( "post_1/stand" );
 	Check( "the menu of something in it", !menuText( "post_1/stand" ).contains( "Rename" ) && menuText( "post_1/stand" ).contains( "Hide" ) );
@@ -2282,6 +2290,8 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 	key( LEVELVIEW_TOP, Qt::Key_5, "5" );
 	doubleClick( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -160, 10, 0 ) );
 	Check( "a double-click goes into a prefab", editor->path.size() == 2 && editor->path.last()->text().contains( "crate_2" ) && editor->level->NumCopies() == 2 );
+	Check( "without changing all copies", editor->level->IsOverriding() );
+	key( LEVELVIEW_TOP, Qt::Key_O );
 	key( LEVELVIEW_TOP, Qt::Key_1, "1" );
 	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -96, 32, 0 ) );
 	Check( "a corner in the top view is the one below it too", selected().num == 2 );

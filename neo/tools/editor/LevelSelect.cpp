@@ -1214,6 +1214,7 @@ bool idEngineLevelLocal::EnterPrefab( const levelView_t &view, float x, float y 
 		return false;
 	}
 	openPrefabs.Append( hits[0].element.object );
+	StartOverriding( true );
 	ClearInside();
 	selection.SetNum( 0, false );
 	Update();
@@ -1234,6 +1235,7 @@ void idEngineLevelLocal::LeavePrefabs( int index ) {
 	idLevelObject *left = openPrefabs[ index ];
 	openPrefabs.SetNum( index, false );
 	selection.SetNum( 0, false );
+	StartOverriding( index != 0 );
 	if ( mode == SELECT_OBJECTS ) {
 		selection.Append( MakeElement( mode, left ) );
 	}

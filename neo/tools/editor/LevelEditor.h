@@ -98,6 +98,8 @@ public:
 	void					StartFlying();
 	void					UpdateViews();
 	void					ShowHint( const QString &text );
+							// for something that can't be done in only one copy of a prefab. The views say it too
+	void					RefuseOverride( const QString &text );
 	void					ShowView( int type, bool show );
 
 							// The create tool. A click makes something that only has a place, everything else needs a box first
@@ -173,6 +175,7 @@ public:
 	QToolButton *			overrideButton;
 	idLevelPane *			panes[NUM_LEVELVIEWS];
 	QAction *				specialActions[NUM_LEVELVIEWS];
+	bool					isRefused;			// the panes show that, until something else happens
 
 private:
 	typedef struct levelFileState_s {

@@ -249,7 +249,7 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	creating = false;
 	insideInstance = 0;
 	insideObject = NULL;
-	overriding = false;
+	overriding = true;
 	createKind = CREATE_MESH;
 	createEntityKind = ENTITY_POINT;
 	hasCreateBox = false;
@@ -542,6 +542,7 @@ void idEngineLevelLocal::FreeObject( idLevelObject *object ) {
 	const int open = openPrefabs.FindIndex( object );
 	if ( open != -1 ) {
 		openPrefabs.SetNum( open, false );
+		overriding = true;
 	}
 	if ( object->model ) {
 		oldModels.Append( object->model );
@@ -694,12 +695,12 @@ void idEngineLevelLocal::Update( void ) {
 		}
 		if ( j == instances.Num() ) {
 			openPrefabs.SetNum( i, false );
+			overriding = true;
 			break;
 		}
 		openInstance = j;
 	}
 	instances[ openInstance ].isOpen = true;
-	overriding &= ( openInstance != 0 );
 	for ( int i = openInstance + 1; i < instances.Num(); i++ ) {
 		instances[i].selectable = ( instances[i].parent == openInstance ) ? instances[i].prefab : instances[ instances[i].parent ].selectable;
 	}

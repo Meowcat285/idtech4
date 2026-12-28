@@ -283,7 +283,7 @@ private:
 	idList<levelItem_t *>	items;
 	idList<idLevelObject *>	openPrefabs;		// each one is in the file of the one before it
 	int						openInstance;
-	bool					overriding;			// changes are for one copy, if a prefab is open
+	bool					overriding;			// Changes are for one copy, if a prefab is open. Set again whenever another one is
 
 	selectMode_t			mode;
 	idList<levelElement_t>	selection;
@@ -466,6 +466,7 @@ private:
 	void					RenamePaths( const idStr &oldKey, const idStr &newKey );
 	void					AddTreeItems( idLevelTreeVisitor &visitor, int instance, int parent, int &nextInstance, int &numItems );
 	void					OpenInstance( int instance );
+	void					StartOverriding( bool isInside );
 	void					ClearInside( void );
 	bool					IsInside( const levelItem_t &item ) const;
 	idStr					OverrideName( int instance, const idLevelObject &object, int &outermost ) const;

@@ -418,6 +418,9 @@ void idEngineLevelLocal::OpenInstance( int instance ) {
 	CancelMove();
 	ClearInside();
 	selection.SetNum( 0, false );
+	if ( instance != openInstance ) {
+		StartOverriding( instance != 0 );
+	}
 	openPrefabs.SetNum( 0, false );
 	for ( int i = instance; instances[i].prefab; i = instances[i].parent ) {
 		openPrefabs.Insert( instances[i].prefab, 0 );
@@ -677,16 +680,33 @@ bool idEngineLevelLocal::GetInside( levelInside_t &info ) {
 
 /*
 ================
+idEngineLevelLocal::StartOverriding
+
+Before another prefab is opened, or all are left, so that nobody changes all of its copies by accident
+================
+*/
+void idEngineLevelLocal::StartOverriding( bool isInside ) {
+	overriding = true;
+	if ( isInside ) {
+		// corners, edges and faces can't be different
+		mode = SELECT_OBJECTS;
+	}
+}
+
+/*
+================
 idEngineLevelLocal::SetOverriding
 ================
 */
 void idEngineLevelLocal::SetOverriding( bool enable ) {
 	CancelMove();
-	if ( enable && openInstance != 0 ) {
-		// corners, edges and faces can't be different
+	if ( openInstance == 0 ) {
+		return;
+	}
+	if ( enable ) {
 		SetSelectMode( SELECT_OBJECTS );
 	}
-	overriding = enable && openInstance != 0;
+	overriding = enable;
 }
 
 /*

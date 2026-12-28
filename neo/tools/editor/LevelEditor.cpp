@@ -121,7 +121,7 @@ private:
 idLevelEditor::idLevelEditor
 ================
 */
-idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(), panes(), specialActions(),
+idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker ) : level( NULL ), window( NULL ), views(), modeButtons(), viewButtons(), panes(), specialActions(), isRefused( false ),
 		asset( levelAsset ), content( projectContent ), flyTime( 0 ), picker( *this, assetPicker ) {
 	status = new QLabel;
 	status->setTextFormat( Qt::PlainText );
@@ -653,7 +653,7 @@ idLevelEditor::Change
 */
 bool idLevelEditor::Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint ) {
 	if ( level->IsOverriding() ) {
-		ShowHint( "One copy can only have other properties and positions. Press O to change the prefab in all copies" );
+		RefuseOverride( "One copy can only have other properties and positions" );
 		return false;
 	}
 	return MakeChange( make, action, failHint );
@@ -901,7 +901,7 @@ idLevelEditor::SetCreating
 void idLevelEditor::SetCreating( bool creating ) {
 	if ( creating && level->IsOverriding() ) {
 		createButton->setChecked( false );
-		ShowHint( "Nothing can be added to only one copy. Press O to change the prefab in all copies" );
+		RefuseOverride( "Nothing can be added to only one copy" );
 		return;
 	}
 	onPicked = NULL;
@@ -1137,6 +1137,22 @@ idLevelEditor::ShowHint
 */
 void idLevelEditor::ShowHint( const QString &text ) {
 	hint->setText( text );
+	if ( isRefused ) {
+		UpdatePath();
+	}
+}
+
+/*
+================
+idLevelEditor::RefuseOverride
+================
+*/
+void idLevelEditor::RefuseOverride( const QString &text ) {
+	ShowHint( text + ". Press O to edit all copies" );
+	for ( idLevelPane *pane : panes ) {
+		pane->SetOutline( "Not possible in one copy, press O to edit all", idLevelView::OutlineColor( true ) );
+	}
+	isRefused = true;
 }
 
 /*
@@ -1191,6 +1207,7 @@ idLevelEditor::UpdatePath
 ================
 */
 void idLevelEditor::UpdatePath() {
+	isRefused = false;
 	const bool	isOverriding = level->IsOverriding();
 	const bool	isOpen = level->NumOpenPrefabs() > 1;
 	QStringList	names = { Name() };
@@ -1212,9 +1229,6 @@ void idLevelEditor::UpdatePath() {
 	editButton->setVisible( isOpen );
 	overrideButton->setVisible( isOpen );
 	( isOverriding ? overrideButton : editButton )->setChecked( true );
-	for ( int i = 0; i < SELECT_OBJECTS; i++ ) {
-		modeButtons[i]->setEnabled( !isOverriding );
-	}
 	if ( names.join( '\n' ) == pathText ) {
 		return;
 	}
@@ -1266,7 +1280,7 @@ void idLevelEditor::DoubleClick( const levelView_t &view, float x, float y ) {
 	if ( level->GetSelectMode() == SELECT_EDGES && info.num > 0 ) {
 		level->SelectLoop();
 	} else if ( level->EnterPrefab( view, x, y ) ) {
-		ShowHint( "Escape goes back, O changes only this copy" );
+		ShowHint( "Escape goes back, O edits all copies" );
 	}
 	SelectionChanged();
 }
@@ -1281,8 +1295,8 @@ void idLevelEditor::SetMode( selectMode_t mode ) {
 		SetCreating( false );
 	}
 	if ( mode != SELECT_OBJECTS && level->IsOverriding() ) {
-		ShowHint( "Only whole objects can be different in one copy" );
 		UpdateModeButtons();
+		RefuseOverride( "Only whole objects can be different in one copy" );
 		return;
 	}
 	level->SetSelectMode( mode );
@@ -1361,7 +1375,7 @@ void idLevelEditor::Move( const float distance[3] ) {
 	if ( level->GetInside( inside ) ) {
 		ShowHint( FailHint( "moved" ) );
 	} else if ( !level->CanOverride() ) {
-		ShowHint( "Only entities and models with a name can be moved in one copy" );
+		RefuseOverride( "Only entities and models with a name can be moved in one copy" );
 	} else if ( level->Move( distance, list ) ) {
 		Push( list.changes, "Move" );
 	}
