@@ -39,7 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-const int MAX_EDIT_LINE = 256;
+const int MAX_EDIT_LINE = 1024;
 const int CURSOR_BLINK_MSEC = 267;		// time the cursor is shown, and then hidden
 
 typedef struct autoComplete_s {

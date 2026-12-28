@@ -384,6 +384,18 @@ void idEditField::KeyDownEvent( int key ) {
 		return;
 	}
 
+	// so is ctrl-v, and cmd-v on a Mac. With the right alt key, V can type a character
+#ifdef __APPLE__
+	const bool shortcut = idKeyInput::IsDown( K_CTRL ) || idKeyInput::IsDown( K_LWIN ) || idKeyInput::IsDown( K_RWIN );
+#else
+	const bool shortcut = idKeyInput::IsDown( K_CTRL );
+#endif
+	if ( tolower( key ) == 'v' && shortcut && !idKeyInput::IsDown( K_RIGHT_ALT ) ) {
+		ClearAutoComplete();
+		Paste();
+		return;
+	}
+
 	len = strlen( buffer );
 
 	if ( key == K_DEL ) {
@@ -487,11 +499,14 @@ void idEditField::KeyDownEvent( int key ) {
 /*
 ===============
 idEditField::Paste
+
+Several lines become one, with a ; between the commands. They run when enter is pressed
 ===============
 */
 void idEditField::Paste( void ) {
-	char	*cbd;
-	int		pasteLen, i;
+	char *	cbd;
+	idStr	text;
+	bool	newLine = false;
 
 	cbd = Sys_GetClipboardData();
 
@@ -499,13 +514,53 @@ void idEditField::Paste( void ) {
 		return;
 	}
 
-	// send as if typed, so insert / overstrike works properly
-	pasteLen = strlen( cbd );
-	for ( i = 0; i < pasteLen; i++ ) {
-		CharEvent( cbd[i] );
+	// the clipboard is UTF-8, the console isn't
+	const int size = strlen( cbd ) + 1;
+	idList<char> converted;
+	converted.SetNum( size );
+	const bool valid = ( D3_UTF8toISO8859_1( cbd, converted.Ptr(), size ) != NULL );
+	Sys_FreeClipboardData( cbd );
+	if ( !valid ) {
+		return;
 	}
 
-	Sys_FreeClipboardData( cbd );
+	for ( const char *s = converted.Ptr(); *s; s++ ) {
+		int ch = (unsigned char)*s;
+
+		if ( ch == '\n' || ch == '\r' ) {
+			newLine = true;
+			continue;
+		}
+		if ( ch == '\t' || ch == 0xA0 ) {	// tab and non-breaking space
+			ch = ' ';
+		}
+		if ( ch < 32 || ch == K_BACKSPACE ) {
+			continue;
+		}
+		if ( newLine ) {
+			if ( ch == ' ' ) {
+				continue;	// indentation
+			}
+			newLine = false;
+			text.StripTrailing( ' ' );
+			if ( text.Length() ) {
+				text += ( text[text.Length() - 1] == ';' ) ? " " : "; ";
+			}
+		}
+		text += (char)ch;
+	}
+
+	// a part of the text could be another command than the whole
+	const int used = idKeyInput::GetOverstrikeMode() ? cursor : strlen( buffer );
+	if ( used + text.Length() > MAX_EDIT_LINE - 1 ) {
+		common->Printf( "The text is too long to paste, a line can have %d characters\n", MAX_EDIT_LINE - 1 );
+		return;
+	}
+
+	// send as if typed, so insert / overstrike works properly
+	for ( int i = 0; i < text.Length(); i++ ) {
+		CharEvent( (unsigned char)text[i] );
+	}
 }
 
 /*

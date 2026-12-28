@@ -146,6 +146,7 @@ void			Sys_Quit( void );
 void			Sys_InitTool( const char *argv0 );
 
 // note that this isn't journaled...
+// the text is UTF-8, NULL if there is none
 char *			Sys_GetClipboardData( void );
 void			Sys_FreeClipboardData( char* data );
 void			Sys_SetClipboardData( const char *string );

@@ -433,18 +433,21 @@ Sys_GetClipboardData
 */
 char *Sys_GetClipboardData( void ) {
 	char *data = NULL;
-	char *cliptext;
 
 	if ( OpenClipboard( NULL ) != 0 ) {
 		HANDLE hClipboardData;
 
-		if ( ( hClipboardData = GetClipboardData( CF_TEXT ) ) != 0 ) {
-			if ( ( cliptext = (char *)GlobalLock( hClipboardData ) ) != 0 ) {
-				data = (char *)Mem_Alloc( GlobalSize( hClipboardData ) + 1 );
-				strcpy( data, cliptext );
-				GlobalUnlock( hClipboardData );
+		// Windows converts other text formats to this one
+		if ( ( hClipboardData = GetClipboardData( CF_UNICODETEXT ) ) != 0 ) {
+			const wchar_t *cliptext;
 
-				strtok( data, "\n\r\b" );
+			if ( ( cliptext = (const wchar_t *)GlobalLock( hClipboardData ) ) != 0 ) {
+				const int size = WideCharToMultiByte( CP_UTF8, 0, cliptext, -1, NULL, 0, NULL, NULL );
+				if ( size > 0 ) {
+					data = (char *)Mem_Alloc( size );
+					WideCharToMultiByte( CP_UTF8, 0, cliptext, -1, data, size, NULL, NULL );
+				}
+				GlobalUnlock( hClipboardData );
 			}
 		}
 		CloseClipboard();

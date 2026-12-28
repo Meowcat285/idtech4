@@ -1132,6 +1132,15 @@ static void TestConsole( idEditorWindow &window, const QDir &pictures ) {
 	press( Qt::Key_Return );
 	Check( "a console command", console.text->toPlainText().contains( "com_engineHz" ) );
 
+	QGuiApplication::clipboard()->setText( "echo pasted one\n\techo pasted two\n" );
+	input->paste();
+	press( Qt::Key_Return );
+	const QStringList printed = console.text->toPlainText().split( '\n' );
+	const auto isPrinted = [&printed]( const QString &line ) {
+		return std::any_of( printed.begin(), printed.end(), [&line]( const QString &text ) { return text.trimmed() == line; } );
+	};
+	Check( "pasted lines run as separate commands", isPrinted( "pasted one" ) && isPrinted( "pasted two" ) );
+
 	input->setFocus();
 	input->setText( "COM_ENGINEH" );
 	press( Qt::Key_Tab );
