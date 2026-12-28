@@ -139,6 +139,9 @@ entity screen {
 - `brightness` is for the whole lamp, so a larger one with the same `brightness` glows less in each place.
 - With a `texture`, surfaces get light in the colors of the closest part of the image, and reflections show the image.
   A dark image makes the light darker.
+- The shadows of the first eight in view are calculated for a quarter of the pixels, and the others use the ones next to
+  them. `r_halfSizeSoftShadows 0` calculates them for every pixel, to compare. `r_shadowMapSamples` changes how smooth
+  the edges are.
 - The shadows are an estimate, because shadow maps only see the light from its middle. They are good for lamps that are
   small compared to the room, and can be wrong right next to a large one.
 

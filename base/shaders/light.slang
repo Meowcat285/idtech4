@@ -58,16 +58,15 @@ public struct lightParms_t {
 	public float				highlights;			// 0 for a light without any
 	public uint					firstShadowView;	// see shadow.slang
 	public uint					numShadowViews;		// 0 without shadows
-	public uint					unused1;
-	public uint					unused2;
+	public float2				depthParms;			// see RB_SetDepthParms
 	public float3				halfWidth;			// from the middle of a rect to its side, or of a capsule to the middle of its end
 	public float				inverseArea;		// 1 / the area that is seen from the side where it's the largest
 	public float3				halfHeight;			// only for a rect
-	public uint					unused3;
+	public uint					softShadow;			// which one in the images at half resolution, or 0. See FindSoftShadow
 };
 
 [[vk::binding( 7, 0 )]]
-StructuredBuffer<lightParms_t>	lights;
+public StructuredBuffer<lightParms_t>	lights;
 [[vk::binding( 9, 0 )]]
 Texture2D<float4>				areaMatrixTable;	// see LtcTables.h
 [[vk::binding( 10, 0 )]]
@@ -93,7 +92,11 @@ public struct light_t {
 };
 
 public lightParms_t GetLightParms( interactionParms_t parms ) {
-	return lights[parms.light];
+	var light = lights[parms.light];
+	if ( parms.hasOwnDepth != 0 ) {
+		light.softShadow = 0;
+	}
+	return light;
 }
 
 /*
@@ -178,19 +181,23 @@ public float3 ClosestOnArea( float3 corners[4], float3 ray ) {
 				+ height * clamp( dot( offset, height ) / dot( height, height ), -1.0, 1.0 );
 }
 
+// across the capsule, as seen from the surface
+float3 CapsuleSide( lightParms_t parms, float3 toOrigin ) {
+	let side = cross( parms.direction, toOrigin );
+	if ( dot( side, side ) < 0.000001 * dot( toOrigin, toOrigin ) ) {
+		// it points at the surface, so all sides are the same
+		return normalize( cross( parms.direction, abs( parms.direction.z ) < 0.9 ? float3( 0.0, 0.0, 1.0 ) : float3( 1.0, 0.0, 0.0 ) ) );
+	}
+	return normalize( side );
+}
+
 /*
 	A capsule looks almost like a rect that always turns to the surface. Its round ends have the area of a longer rect
 */
 void SetCapsuleCorners( lightParms_t parms, float3 toOrigin, inout light_t light ) {
 	let from = toOrigin - parms.halfWidth;
 	let to = toOrigin + parms.halfWidth;
-
-	var side = cross( parms.direction, toOrigin );
-	if ( dot( side, side ) < 0.000001 * dot( toOrigin, toOrigin ) ) {
-		// it points at the surface, so all sides are the same
-		side = cross( parms.direction, abs( parms.direction.z ) < 0.9 ? float3( 0.0, 0.0, 1.0 ) : float3( 1.0, 0.0, 0.0 ) );
-	}
-	side = normalize( side );
+	let side = CapsuleSide( parms, toOrigin );
 
 	// the ends face the surface. If it's seen from its tip, the closer end can hide the other one
 	let fromEnd = normalize( cross( from, side ) ) * ( parms.sourceRadius * PI / 4.0 );
@@ -228,12 +235,37 @@ float3 RectColor( lightParms_t parms, float3 place, float spread, Texture2D<floa
 }
 
 /*
+	How much of a rect or a capsule can be seen from a place. Returns false where none of its light goes anyway
+*/
+public bool FindAreaShadow( lightParms_t parms, float3 position, float3 normal, float2 screenPosition, out float shadow ) {
+	shadow = 0.0;
+	let toOrigin = parms.origin - position;
+	var width = parms.halfWidth;
+	var height = parms.halfHeight;
+
+	if ( parms.type == LIGHT_RECT ) {
+		if ( dot( toOrigin, parms.direction ) >= 0.0 ) {
+			return false;
+		}
+	} else {
+		width += parms.direction * parms.sourceRadius;
+		height = CapsuleSide( parms, toOrigin ) * parms.sourceRadius;
+	}
+	if ( length( toOrigin ) - length( width ) - length( height ) > 1.0 / parms.inverseRadius
+			|| dot( toOrigin, normal ) + abs( dot( width, normal ) ) + abs( dot( height, normal ) ) <= 0.0 ) {
+		return false;
+	}
+	shadow = AreaShadowFactor( position, normal, parms.origin, width, height, screenPosition, parms.firstShadowView, parms.numShadowViews );
+	return true;
+}
+
+/*
 	The same as LightAmount, for a rect or a capsule
 */
 float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<float4> projectionMap, SamplerState projectionSampler, inout light_t light ) {
 	let toOrigin = parms.origin - viewed.position;
-	var width = parms.halfWidth;
-	var height = parms.halfHeight;
+	let width = parms.halfWidth;
+	let height = parms.halfHeight;
 	float3 toClosest;
 
 	light.isArea = true;
@@ -250,8 +282,6 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 	} else {
 		SetCapsuleCorners( parms, toOrigin, light );
 		toClosest = toOrigin - width * clamp( dot( toOrigin, width ) / max( dot( width, width ), 0.0001 ), -1.0, 1.0 );
-		width += parms.direction * parms.sourceRadius;
-		height = normalize( light.corners[0] - light.corners[3] ) * parms.sourceRadius;
 	}
 
 	let fraction = dot( toClosest, toClosest ) * parms.inverseRadius * parms.inverseRadius;
@@ -272,7 +302,11 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 		amount *= color;
 		light.highlights *= reflected / max( color, 0.001 );
 	}
-	return amount * AreaShadowFactor( viewed.position, viewed.triangleNormal, parms.origin, width, height, viewed.screenPosition, parms.firstShadowView, parms.numShadowViews );
+	float shadow;
+	if ( parms.softShadow == 0 || !FindSoftShadow( viewed.screen, parms.softShadow, parms.depthParms, shadow ) ) {
+		FindAreaShadow( parms, viewed.position, viewed.triangleNormal, viewed.screen.position, shadow );
+	}
+	return amount * shadow;
 }
 
 // what a light has to know about a point of a surface
@@ -282,7 +316,7 @@ public struct viewedPoint_t {
 	public float3				normal;				// with the normal map
 	public float3				toViewer;
 	public float				roughness;
-	public float2				screenPosition;		// in pixels
+	public screenPoint_t		screen;
 };
 
 /*
