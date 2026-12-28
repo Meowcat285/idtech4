@@ -300,8 +300,18 @@ void idClass::FindUninitializedMemory( void ) {
 	size >>= 2;
 	for ( int i = 0; i < size; i++ ) {
 		if ( ptr[i] == 0xcdcdcdcd ) {
-			const char *varName = GetTypeVariableName( GetClassname(), i << 2 );
-			gameLocal.Warning( "type '%s' has uninitialized variable %s (offset %d)", GetClassname(), varName, i << 2 );
+			// the size is in front of the object
+			const int	offset = ( i - 1 ) << 2;
+			const char *varName = "unknown";
+
+			for ( const idTypeInfo *type = GetType(); type; type = type->super ) {
+				for ( const typeMember_t *member = type->description ? type->description->members : NULL; member && member->name; member++ ) {
+					if ( member->offset == offset ) {
+						varName = member->name;
+					}
+				}
+			}
+			gameLocal.Warning( "type '%s' has uninitialized variable %s (offset %d)", GetClassname(), varName, offset );
 		}
 	}
 #endif
