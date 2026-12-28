@@ -779,6 +779,7 @@ set(src_game
 	game/anim/Anim.cpp
 	game/anim/Anim_Blend.cpp
 	game/anim/Anim_Testmodel.cpp
+	game/anim/FrameCommand.cpp
 	game/script/ScriptApi.cpp
 	game/script/ScriptClasses.cpp
 	game/script/ScriptConsole.cpp

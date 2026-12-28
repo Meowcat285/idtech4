@@ -49,6 +49,7 @@ endif()
 if(WIN32)
 	# copies Qt next to the program, so that it can be started without build.py
 	find_program(WINDEPLOYQT windeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" REQUIRED)
+	set_target_properties(launcher PROPERTIES JOB_POOL_LINK windeployqt)	# see editor.cmake
 	add_custom_command(TARGET launcher POST_BUILD
 		COMMAND "${WINDEPLOYQT}" --verbose 0 --no-translations --no-opengl-sw --no-compiler-runtime "$<TARGET_FILE:launcher>"
 	)

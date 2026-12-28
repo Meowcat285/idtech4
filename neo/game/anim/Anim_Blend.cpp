@@ -59,7 +59,7 @@ END_FIELD_TABLE
 
 FIELD_TABLE( idDeclModelDef_Anim )
 	FIELD_LIST(		"file",						FIELD_FILE,		"file with the anim, all files play at the same time", "glb;gltf" )
-	FIELD_LIST(		"frame",					FIELD_STRING,	"number of a frame and what happens there, like 10 sound step", "" )
+	FIELD_LIST(		"frame",					FIELD_STRING,	"number of a frame and what happens there, like 10 sound step. listFrameCommands shows what is possible", "" )
 	FIELD(			"prevent_idle_override",	FIELD_BOOL,		"0",		"idle anims don't replace it" )
 	FIELD(			"random_cycle_start",		FIELD_BOOL,		"0",		"start at a random frame when it loops" )
 	FIELD(			"ai_no_turn",				FIELD_BOOL,		"0",		"characters don't turn while it plays" )
@@ -112,9 +112,6 @@ idAnim::idAnim( const idDeclModelDef *modelDef, const idAnim *anim ) {
 	frameCommands.SetNum( anim->frameCommands.Num() );
 	for( i = 0; i < frameCommands.Num(); i++ ) {
 		frameCommands[ i ] = anim->frameCommands[ i ];
-		if ( anim->frameCommands[ i ].string ) {
-			frameCommands[ i ].string = new idStr( *anim->frameCommands[ i ].string );
-		}
 	}
 }
 
@@ -128,10 +125,6 @@ idAnim::~idAnim() {
 
 	for( i = 0; i < numAnims; i++ ) {
 		anims[ i ]->DecreaseRefs();
-	}
-
-	for( i = 0; i < frameCommands.Num(); i++ ) {
-		delete frameCommands[ i ].string;
 	}
 }
 
@@ -161,10 +154,6 @@ void idAnim::SetAnim( const idDeclModelDef *modelDef, const char *sourcename, co
 	}
 
 	memset( &flags, 0, sizeof( flags ) );
-
-	for( i = 0; i < frameCommands.Num(); i++ ) {
-		delete frameCommands[ i ].string;
-	}
 
 	frameLookup.Clear();
 	frameCommands.Clear();
@@ -314,11 +303,8 @@ Returns NULL if no error.
 const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenum, idLexer &src, const idDict *def ) {
 	int					i;
 	int					index;
-	idStr				text;
-	idStr				funcname;
 	frameCommand_t		fc;
-	idToken				token;
-	const jointInfo_t	*jointInfo;
+	const char *		error;
 
 	// make sure we're within bounds
 	if ( ( framenum < 1 ) || ( framenum > anims[ 0 ]->NumFrames() ) ) {
@@ -328,318 +314,9 @@ const char *idAnim::AddFrameCommand( const idDeclModelDef *modelDef, int framenu
 	// frame numbers are 1 based in decls, but 0 based internally
 	framenum--;
 
-	memset( &fc, 0, sizeof( fc ) );
-
-	if( !src.ReadTokenOnLine( &token ) ) {
-		return "Unexpected end of line";
-	}
-	if ( token == "call" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SCRIPTFUNCTION;
-		fc.string = new idStr( token );
-	} else if ( token == "object_call" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SCRIPTFUNCTIONOBJECT;
-		fc.string = new idStr( token );
-	} else if ( token == "event" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_EVENTFUNCTION;
-		const idEventDef *ev = idEventDef::FindEvent( token );
-		if ( !ev ) {
-			return va( "Event '%s' not found", token.c_str() );
-		}
-		if ( ev->GetNumArgs() != 0 ) {
-			return va( "Event '%s' has arguments", token.c_str() );
-		}
-		fc.string = new idStr( token );
-	} else if ( token == "sound" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_voice" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_VOICE;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_voice2" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_VOICE2;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_body" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_BODY;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_body2" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_BODY2;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_body3" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_BODY3;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_weapon" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_WEAPON;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_global" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_GLOBAL;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_item" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_ITEM;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "sound_chatter" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SOUND_CHATTER;
-		if ( !token.Cmpn( "snd_", 4 ) ) {
-			fc.string = new idStr( token );
-		} else {
-			fc.soundShader = declManager->FindSound( token );
-			if ( fc.soundShader->GetState() == DS_DEFAULTED ) {
-				gameLocal.Warning( "Sound '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "skin" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_SKIN;
-		if ( token == "none" ) {
-			fc.skin = NULL;
-		} else {
-			fc.skin = declManager->FindSkin( token );
-			if ( !fc.skin ) {
-				return va( "Skin '%s' not found", token.c_str() );
-			}
-		}
-	} else if ( token == "fx" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_FX;
-		if ( !declManager->FindType( idDeclFX::DeclType(), token.c_str() ) ) {
-			return va( "fx '%s' not found", token.c_str() );
-		}
-		fc.string = new idStr( token );
-	} else if ( token == "trigger" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_TRIGGER;
-		fc.string = new idStr( token );
-	} else if ( token == "triggerSmokeParticle" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_TRIGGER_SMOKE_PARTICLE;
-		fc.string = new idStr( token );
-	} else if ( token == "melee" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_MELEE;
-		if ( !gameLocal.FindDamage( token, false ) ) {
-			return va( "Unknown damage '%s'", token.c_str() );
-		}
-		fc.string = new idStr( token );
-	} else if ( token == "direct_damage" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_DIRECTDAMAGE;
-		if ( !gameLocal.FindDamage( token, false ) ) {
-			return va( "Unknown damage '%s'", token.c_str() );
-		}
-		fc.string = new idStr( token );
-	} else if ( token == "attack_begin" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_BEGINATTACK;
-		if ( !gameLocal.FindDamage( token, false ) ) {
-			return va( "Unknown damage '%s'", token.c_str() );
-		}
-		fc.string = new idStr( token );
-	} else if ( token == "attack_end" ) {
-		fc.type = FC_ENDATTACK;
-	} else if ( token == "muzzle_flash" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		if ( ( token != "" ) && !modelDef->FindJoint( token ) ) {
-			return va( "Joint '%s' not found", token.c_str() );
-		}
-		fc.type = FC_MUZZLEFLASH;
-		fc.string = new idStr( token );
-	} else if ( token == "create_missile" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		if ( !modelDef->FindJoint( token ) ) {
-			return va( "Joint '%s' not found", token.c_str() );
-		}
-		fc.type = FC_CREATEMISSILE;
-		fc.string = new idStr( token );
-	} else if ( token == "launch_missile" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		if ( !modelDef->FindJoint( token ) ) {
-			return va( "Joint '%s' not found", token.c_str() );
-		}
-		fc.type = FC_LAUNCHMISSILE;
-		fc.string = new idStr( token );
-	} else if ( token == "fire_missile_at_target" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		jointInfo = modelDef->FindJoint( token );
-		if ( !jointInfo ) {
-			return va( "Joint '%s' not found", token.c_str() );
-		}
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_FIREMISSILEATTARGET;
-		fc.string = new idStr( token );
-		fc.index = jointInfo->num;
-	} else if ( token == "footstep" ) {
-		fc.type = FC_FOOTSTEP;
-	} else if ( token == "leftfoot" ) {
-		fc.type = FC_LEFTFOOT;
-	} else if ( token == "rightfoot" ) {
-		fc.type = FC_RIGHTFOOT;
-	} else if ( token == "enableEyeFocus" ) {
-		fc.type = FC_ENABLE_EYE_FOCUS;
-	} else if ( token == "disableEyeFocus" ) {
-		fc.type = FC_DISABLE_EYE_FOCUS;
-	} else if ( token == "disableGravity" ) {
-		fc.type = FC_DISABLE_GRAVITY;
-	} else if ( token == "enableGravity" ) {
-		fc.type = FC_ENABLE_GRAVITY;
-	} else if ( token == "jump" ) {
-		fc.type = FC_JUMP;
-	} else if ( token == "enableClip" ) {
-		fc.type = FC_ENABLE_CLIP;
-	} else if ( token == "disableClip" ) {
-		fc.type = FC_DISABLE_CLIP;
-	} else if ( token == "enableWalkIK" ) {
-		fc.type = FC_ENABLE_WALK_IK;
-	} else if ( token == "disableWalkIK" ) {
-		fc.type = FC_DISABLE_WALK_IK;
-	} else if ( token == "enableLegIK" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_ENABLE_LEG_IK;
-		fc.index = atoi( token );
-	} else if ( token == "disableLegIK" ) {
-		if( !src.ReadTokenOnLine( &token ) ) {
-			return "Unexpected end of line";
-		}
-		fc.type = FC_DISABLE_LEG_IK;
-		fc.index = atoi( token );
-	} else if ( token == "recordDemo" ) {
-		fc.type = FC_RECORDDEMO;
-		if( src.ReadTokenOnLine( &token ) ) {
-			fc.string = new idStr( token );
-		}
-	} else if ( token == "aviGame" ) {
-		fc.type = FC_AVIGAME;
-		if( src.ReadTokenOnLine( &token ) ) {
-			fc.string = new idStr( token );
-		}
-	} else {
-		return va( "Unknown command '%s'", token.c_str() );
+	error = idFrameCommand::Parse( src, modelDef, fc );
+	if ( error ) {
+		return error;
 	}
 
 	// check if we've initialized the frame loopup table
@@ -702,264 +379,7 @@ void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 		index = frameLookup[ frame ].firstCommand;
 		end = index + frameLookup[ frame ].num;
 		while( index < end ) {
-			const frameCommand_t &command = frameCommands[ index++ ];
-			switch( command.type ) {
-				case FC_SCRIPTFUNCTION: {
-					gameLocal.CallFrameCommand( ent, command.string->c_str() );
-					break;
-				}
-				case FC_SCRIPTFUNCTIONOBJECT: {
-					gameLocal.CallObjectFrameCommand( ent, command.string->c_str() );
-					break;
-				}
-				case FC_EVENTFUNCTION: {
-					const idEventDef *ev = idEventDef::FindEvent( command.string->c_str() );
-					ent->ProcessEvent( ev );
-					break;
-				}
-				case FC_SOUND: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_ANY, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_ANY, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_VOICE: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_VOICE, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_voice' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_VOICE, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_VOICE2: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_VOICE2, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_voice2' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_VOICE2, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_BODY: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_BODY, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_body' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_BODY, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_BODY2: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_BODY2, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_body2' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_BODY2, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_BODY3: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_BODY3, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_body3' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_BODY3, 0, false, NULL );
-					}
-					break;
-									 }
-				case FC_SOUND_WEAPON: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_WEAPON, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_weapon' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_WEAPON, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_GLOBAL: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_ANY, SSF_GLOBAL, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_global' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_ANY, SSF_GLOBAL, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_ITEM: {
-					if ( !command.soundShader ) {
-						if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_ITEM, 0, false, NULL ) ) {
-							gameLocal.Warning( "Framecommand 'sound_item' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-								ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-						}
-					} else {
-						ent->StartSoundShader( command.soundShader, SND_CHANNEL_ITEM, 0, false, NULL );
-					}
-					break;
-				}
-				case FC_SOUND_CHATTER: {
-					if ( ent->CanPlayChatterSounds() ) {
-						if ( !command.soundShader ) {
-							if ( !ent->StartSound( command.string->c_str(), SND_CHANNEL_VOICE, 0, false, NULL ) ) {
-								gameLocal.Warning( "Framecommand 'sound_chatter' on entity '%s', anim '%s', frame %d: Could not find sound '%s'",
-									ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-							}
-						} else {
-							ent->StartSoundShader( command.soundShader, SND_CHANNEL_VOICE, 0, false, NULL );
-						}
-					}
-					break;
-				}
-				case FC_FX: {
-					idEntityFx::StartFx( command.string->c_str(), NULL, NULL, ent, true );
-					break;
-				}
-				case FC_SKIN: {
-					ent->SetSkin( command.skin );
-					break;
-				}
-				case FC_TRIGGER: {
-					idEntity *target;
-
-					target = gameLocal.FindEntity( command.string->c_str() );
-					if ( target ) {
-						target->Signal( SIG_TRIGGER );
-						target->ProcessEvent( &EV_Activate, ent );
-						target->TriggerGuis();
-					} else {
-						gameLocal.Warning( "Framecommand 'trigger' on entity '%s', anim '%s', frame %d: Could not find entity '%s'",
-							ent->name.c_str(), FullName(), frame + 1, command.string->c_str() );
-					}
-					break;
-				}
-				case FC_TRIGGER_SMOKE_PARTICLE: {
-					ent->ProcessEvent( &AI_TriggerParticles, command.string->c_str() );
-					break;
-				}
-				case FC_MELEE: {
-					ent->ProcessEvent( &AI_AttackMelee, command.string->c_str() );
-					break;
-				}
-				case FC_DIRECTDAMAGE: {
-					ent->ProcessEvent( &AI_DirectDamage, command.string->c_str() );
-					break;
-				}
-				case FC_BEGINATTACK: {
-					ent->ProcessEvent( &AI_BeginAttack, command.string->c_str() );
-					break;
-				}
-				case FC_ENDATTACK: {
-					ent->ProcessEvent( &AI_EndAttack );
-					break;
-				}
-				case FC_MUZZLEFLASH: {
-					ent->ProcessEvent( &AI_MuzzleFlash, command.string->c_str() );
-					break;
-				}
-				case FC_CREATEMISSILE: {
-					ent->ProcessEvent( &AI_CreateMissile, command.string->c_str() );
-					break;
-				}
-				case FC_LAUNCHMISSILE: {
-					ent->ProcessEvent( &AI_AttackMissile, command.string->c_str() );
-					break;
-				}
-				case FC_FIREMISSILEATTARGET: {
-					ent->ProcessEvent( &AI_FireMissileAtTarget, modelDef->GetJointName( command.index ), command.string->c_str() );
-					break;
-				}
-				case FC_FOOTSTEP : {
-					ent->ProcessEvent( &EV_Footstep );
-					break;
-				}
-				case FC_LEFTFOOT: {
-					ent->ProcessEvent( &EV_FootstepLeft );
-					break;
-				}
-				case FC_RIGHTFOOT: {
-					ent->ProcessEvent( &EV_FootstepRight );
-					break;
-				}
-				case FC_ENABLE_EYE_FOCUS: {
-					ent->ProcessEvent( &AI_EnableEyeFocus );
-					break;
-				}
-				case FC_DISABLE_EYE_FOCUS: {
-					ent->ProcessEvent( &AI_DisableEyeFocus );
-					break;
-				}
-				case FC_DISABLE_GRAVITY: {
-					ent->ProcessEvent( &AI_DisableGravity );
-					break;
-				}
-				case FC_ENABLE_GRAVITY: {
-					ent->ProcessEvent( &AI_EnableGravity );
-					break;
-				}
-				case FC_JUMP: {
-					ent->ProcessEvent( &AI_JumpFrame );
-					break;
-				}
-				case FC_ENABLE_CLIP: {
-					ent->ProcessEvent( &AI_EnableClip );
-					break;
-				}
-				case FC_DISABLE_CLIP: {
-					ent->ProcessEvent( &AI_DisableClip );
-					break;
-				}
-				case FC_ENABLE_WALK_IK: {
-					ent->ProcessEvent( &EV_EnableWalkIK );
-					break;
-				}
-				case FC_DISABLE_WALK_IK: {
-					ent->ProcessEvent( &EV_DisableWalkIK );
-					break;
-				}
-				case FC_ENABLE_LEG_IK: {
-					ent->ProcessEvent( &EV_EnableLegIK, command.index );
-					break;
-				}
-				case FC_DISABLE_LEG_IK: {
-					ent->ProcessEvent( &EV_DisableLegIK, command.index );
-					break;
-				}
-				case FC_RECORDDEMO: {
-					if ( command.string ) {
-						cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "recordDemo %s", command.string->c_str() ) );
-					} else {
-						cmdSystem->BufferCommandText( CMD_EXEC_NOW, "stoprecording" );
-					}
-					break;
-				}
-				case FC_AVIGAME: {
-					if ( command.string ) {
-						cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "aviGame %s", command.string->c_str() ) );
-					} else {
-						cmdSystem->BufferCommandText( CMD_EXEC_NOW, "aviGame" );
-					}
-					break;
-				}
-			}
+			idFrameCommand::Run( ent, frameCommands[ index++ ], this, frame + 1 );
 		}
 	}
 }
@@ -969,7 +389,7 @@ void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 idAnim::FindFrameForFrameCommand
 =====================
 */
-int	idAnim::FindFrameForFrameCommand( frameCommandType_t framecommand, const frameCommand_t **command ) const {
+int	idAnim::FindFrameForFrameCommand( const char *name, const frameCommand_t **command ) const {
 	int frame;
 	int index;
 	int numframes;
@@ -983,7 +403,8 @@ int	idAnim::FindFrameForFrameCommand( frameCommandType_t framecommand, const fra
 	for( frame = 0; frame < numframes; frame++ ) {
 		end = frameLookup[ frame ].firstCommand + frameLookup[ frame ].num;
 		for( index = frameLookup[ frame ].firstCommand; index < end; index++ ) {
-			if ( frameCommands[ index ].type == framecommand ) {
+			const idFrameCommand *frameCommand = frameCommands[ index ].command;
+			if ( frameCommand && idStr::Cmp( frameCommand->GetName(), name ) == 0 ) {
 				if ( command ) {
 					*command = &frameCommands[ index ];
 				}

@@ -359,6 +359,16 @@ const idEventDef AI_SetState( "setState", "s" );
 const idEventDef AI_GetState( "getState", NULL, 's' );
 const idEventDef AI_GetHead( "getHead", NULL, 'e' );
 
+static idFrameCommand frameCommand_footstep( "footstep", EV_Footstep, FRAMEARG_NONE, "plays the sound of a step" );
+static idFrameCommand frameCommand_leftFoot( "leftfoot", EV_FootstepLeft, FRAMEARG_NONE, "plays the sound of a step with the left foot" );
+static idFrameCommand frameCommand_rightFoot( "rightfoot", EV_FootstepRight, FRAMEARG_NONE, "plays the sound of a step with the right foot" );
+static idFrameCommand frameCommand_enableEyeFocus( "enableEyeFocus", AI_EnableEyeFocus, FRAMEARG_NONE, "lets the eyes follow what the character looks at" );
+static idFrameCommand frameCommand_disableEyeFocus( "disableEyeFocus", AI_DisableEyeFocus, FRAMEARG_NONE, "leaves the eyes to the animation" );
+static idFrameCommand frameCommand_enableWalkIK( "enableWalkIK", EV_EnableWalkIK, FRAMEARG_NONE, "fits the feet to the ground" );
+static idFrameCommand frameCommand_disableWalkIK( "disableWalkIK", EV_DisableWalkIK, FRAMEARG_NONE, "leaves the feet to the animation" );
+static idFrameCommand frameCommand_enableLegIK( "enableLegIK", EV_EnableLegIK, FRAMEARG_INT, "fits one leg to the ground" );
+static idFrameCommand frameCommand_disableLegIK( "disableLegIK", EV_DisableLegIK, FRAMEARG_INT, "leaves one leg to the animation" );
+
 FIELD_TABLE( idActor )
 	FIELD_RANGE(	"fov",				FIELD_FLOAT,	"90",			"field of view in degrees", 0.0f, 360.0f )
 	FIELD(			"eye_height",		FIELD_FLOAT,	"0",			"height of the eyes above the floor" )
