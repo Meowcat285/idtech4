@@ -53,10 +53,14 @@ If you have questions concerning this license or the applicable additional terms
 
 // effects on the kind of surface that is hit
 typedef struct damageSurface_s {
-	idStr					sound;
-	idStrList				wounds;			// materials of overlays on the model, one is picked at random
-	idStrList				splats;			// materials of decals on what is around it, one is picked at random
-	idStr					particle;		// comes out of the wound
+	KEY_OPTIONS( "sound", FIELD_DECL, "", "sound" )
+	idStr					sound;			// sound of the hit
+	KEY_OPTIONS( "wound", FIELD_DECL, "", "material" )
+	idStrList				wounds;			// material that is put on the model, one is picked at random
+	KEY_OPTIONS( "splat", FIELD_DECL, "", "material" )
+	idStrList				splats;			// material that is put on the walls and floor around it, one is picked at random
+	KEY_OPTIONS( "particle", FIELD_DECL, "", "particle" )
+	idStr					particle;		// particle that comes out of the wound
 } damageSurface_t;
 
 class idDeclDamage : public idDeclScript {

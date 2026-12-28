@@ -66,6 +66,13 @@ adds a smallest and a largest value, and `KEY_OPTIONS` sets the type for the edi
 the options mean are in `neo/idlib/Fields.h`. These variables can be of the type `bool`, `int`, `float`, `idStr`, `idVec3`
 or `idAngles`.
 
+They can also be an enum with `KEY_ENUM` in front of it. Its values are the choices in the editor, without the words that
+all of them start with: `MOOD_CALM` and `MOOD_ANGRY` are `calm` and `angry` in a decl.
+
+Decls work the same way. `block.SetMembers( "idDeclDamage", this )` fills the variables from the text of the decl, and
+reports values that an enum doesn't have. A struct with keys is for a block inside of a decl, and an `idStrList` for a key
+that can be there more than once.
+
 A key that needs no variable gets a row in a `FIELD_TABLE` in the source file. `GetKeyBool( "start_off" )` and similar
 functions for other types read it and take the default from there.
 

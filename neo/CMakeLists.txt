@@ -823,6 +823,10 @@ file(GLOB_RECURSE reflection_headers CONFIGURE_DEPENDS
 	game/*.h idlib/*.h cm/*.h framework/*.h renderer/*.h sound/*.h sys/*.h ui/*.h
 )
 add_reflection(game game_reflection_source ${reflection_headers} ${src_game})
+# the engine only describes its decls, the generator finds out which types these are
+list(FILTER reflection_headers EXCLUDE REGEX "/neo/game/")
+add_reflection(engine engine_reflection_source ${reflection_headers})
+set(src_core_generated "${engine_reflection_source}")
 
 set(src_core
 	${src_renderer}
@@ -939,7 +943,7 @@ add_custom_command(
 )
 add_custom_target(game_api_version DEPENDS "${game_api_version_stamp}")
 # everything that needs the header links to idlib, and is built after this because of that
-add_dependencies(idlib game_api_version reflection_game)
+add_dependencies(idlib game_api_version reflection_game reflection_engine)
 
 # Everything that includes Jolt's headers is in a library of its own, because Jolt uses infinity and
 # the rest of the engine is built without it
@@ -960,7 +964,7 @@ include(tools/compilers/mapcompiler.cmake)
 
 if(HARDLINK_GAME)
 	if(GAME)
-		set(src_core_generated "${game_reflection_source}")
+		list(APPEND src_core_generated "${game_reflection_source}")
 		set(src_core ${src_core} ${src_game})
 		set(sys_libs ${sys_libs} angelscript)
 		set(game_includes "${CMAKE_SOURCE_DIR}/game")

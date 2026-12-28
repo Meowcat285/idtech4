@@ -7,6 +7,11 @@ find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 # NAME is for messages and the target, and OUTPUT gets the path of the C++ file. The other arguments are the
 # headers. Source files can be among them, so that a mark in one is an error and not just ignored.
 function(add_reflection NAME OUTPUT)
+	if(NAME STREQUAL "engine")
+		set(module engine)
+	else()
+		set(module game)
+	endif()
 	set(source "${CMAKE_BINARY_DIR}/reflection/${NAME}.cpp")
 	set(stamp "${CMAKE_BINARY_DIR}/reflection/${NAME}.stamp")
 	set(list "${CMAKE_BINARY_DIR}/reflection/${NAME}.txt")
@@ -26,7 +31,7 @@ function(add_reflection NAME OUTPUT)
 	add_custom_command(
 		OUTPUT "${stamp}"
 		BYPRODUCTS "${source}"
-		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/sys/cmake/reflect.py" --files "${list}" --output "${source}"
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/sys/cmake/reflect.py" --module "${module}" --files "${list}" --output "${source}"
 		COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
 		DEPENDS sys/cmake/reflect.py "${list}" ${files}
 		COMMENT "Reading the marked types of ${NAME}"

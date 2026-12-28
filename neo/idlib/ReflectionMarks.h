@@ -88,6 +88,22 @@ If you have questions concerning this license or the applicable additional terms
 		KEY_OPTIONS( "snd_top", FIELD_DECL, "", "sound" )
 		idStr					topSound;		// played at the top
 
+	The values of an enum with KEY_ENUM can be the value of a key. Their names are
+	lower case and without the words that all of them start with, here calm and angry:
+
+		KEY_ENUM
+		typedef enum {
+			MOOD_CALM,
+			MOOD_ANGRY,
+			NUM_MOODS
+		} mood_t;
+
+		KEY( "mood", "calm" )
+		mood_t					mood;			// how it treats strangers
+
+	Decls can also have an idStrList, for keys that can be there more than once. A
+	struct with keys is for a block of a decl, see idDeclBlock::SetMembers.
+
 	Keys without a variable are in a FIELD_TABLE, see idlib/Fields.h.
 
 	SAVE_MEMBERS in front of an entity class puts all its variables in savegames,
@@ -114,6 +130,7 @@ If you have questions concerning this license or the applicable additional terms
 #define SCRIPT_ENUM
 #define SCRIPT_ENUM_CONSTANTS
 #define NOT_IN_SCRIPTS
+#define KEY_ENUM
 #define KEY( name, defaultValue )
 #define KEY_RANGE( name, defaultValue, valueMin, valueMax )
 #define KEY_OPTIONS( name, type, defaultValue, options )

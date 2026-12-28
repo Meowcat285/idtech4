@@ -32,13 +32,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "DeclDamage.h"
 #include "script/ScriptVars.h"
 
-FIELD_TABLE( idDeclDamage_Surface )
-	FIELD_OPTIONS(	"sound",				FIELD_DECL,		"",		"sound of the hit", "sound" )
-	FIELD_LIST(		"wound",				FIELD_DECL,		"material that is put on the model, one is picked at random", "material" )
-	FIELD_LIST(		"splat",				FIELD_DECL,		"material that is put on the walls and floor around it, one is picked at random", "material" )
-	FIELD_OPTIONS(	"particle",				FIELD_DECL,		"",		"particle that comes out of the wound", "particle" )
-END_FIELD_TABLE
-
 DECL_DECLARATION( idDeclDamage );
 
 /*
@@ -80,7 +73,7 @@ bool idDeclDamage::GetBlockFields( const char *blockType, idFieldList &fields ) 
 	if ( !blockType[ 0 ] ) {
 		found |= fields.AddTable( "idDeclDamage" );
 	} else if ( idStr::Icmp( blockType, "surface" ) == 0 ) {
-		found |= fields.AddTable( "idDeclDamage_Surface" );
+		found |= fields.AddTable( "damageSurface_t" );
 	}
 	return found;
 }
@@ -105,7 +98,7 @@ What isn't in the block gets its default
 ================
 */
 void idDeclDamage::SetValues( const idDeclBlock &block ) {
-	int i, j, type;
+	int i, type;
 
 	block.SetMembers( "idDeclDamage", this );
 
@@ -123,15 +116,7 @@ void idDeclDamage::SetValues( const idDeclBlock &block ) {
 			gameLocal.Warning( "damage '%s' in %s: there is no type of surface '%s'", GetName(), GetFileName(), child.GetName() );
 			continue;
 		}
-		damageSurface_t &surface = surfaces[ type ];
-		surface.sound = child.GetString( "sound" );
-		surface.particle = child.GetString( "particle" );
-		for( j = child.FindValue( "wound" ); j != -1; j = child.FindValue( "wound", j ) ) {
-			surface.wounds.Append( child.GetValue( j ).value );
-		}
-		for( j = child.FindValue( "splat" ); j != -1; j = child.FindValue( "splat", j ) ) {
-			surface.splats.Append( child.GetValue( j ).value );
-		}
+		child.SetMembers( "damageSurface_t", &surfaces[ type ] );
 	}
 }
 
@@ -254,6 +239,6 @@ void idDeclDamage::GetScriptValue( int index, void *value ) const {
 	case MEMBER_STRING :	*static_cast<idStr *>( value ) = *static_cast<const idStr *>( address ); break;
 	case MEMBER_VECTOR :	*static_cast<idVec3 *>( value ) = *static_cast<const idVec3 *>( address ); break;
 	case MEMBER_ANGLES :	*static_cast<idAngles *>( value ) = *static_cast<const idAngles *>( address ); break;
-	case MEMBER_OTHER :		break;
+	default :			break;
 	}
 }

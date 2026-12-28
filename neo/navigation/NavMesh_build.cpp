@@ -243,8 +243,8 @@ NavMesh_GetChecksum
 unsigned int NavMesh_GetChecksum( const idMapFile *mapFile, const navSettings_t &settings ) {
 	const unsigned int geometry = mapFile->GetGeometryCRC();
 	const float values[] = {
-		settings.bounds[0].x, settings.bounds[0].y, settings.bounds[0].z,
-		settings.bounds[1].x, settings.bounds[1].y, settings.bounds[1].z,
+		settings.mins.x, settings.mins.y, settings.mins.z,
+		settings.maxs.x, settings.maxs.y, settings.maxs.z,
 		settings.maxStepHeight, settings.minFloorCos, settings.ledgeDistance, settings.cellSize, settings.tileSize
 	};
 	idList<navPiece_t> pieces;
@@ -444,8 +444,8 @@ idNavTileBuilder::idNavTileBuilder
 idNavTileBuilder::idNavTileBuilder( const navGeometry_t &_geometry, const navSettings_t &_settings ) :
 	geometry( _geometry ), settings( _settings ), context( false ) {
 
-	const float radius = Max( Max( settings.bounds[1].x, settings.bounds[1].y ), Max( -settings.bounds[0].x, -settings.bounds[0].y ) );
-	const float height = settings.bounds[1].z - settings.bounds[0].z;
+	const float radius = Max( Max( settings.maxs.x, settings.maxs.y ), Max( -settings.mins.x, -settings.mins.y ) );
+	const float height = settings.maxs.z - settings.mins.z;
 	float size;
 
 	solid = NULL;
@@ -670,7 +670,7 @@ void idNavTileBuilder::MarkClosable( void ) {
 	const int numAreas = NAV_AREA_LAST_CLOSABLE - NAV_AREA_FIRST_CLOSABLE + 1;
 
 	for ( int i = 0; i < geometry.closable.Num(); i++ ) {
-		const idBounds bounds( geometry.closable[i][0] - settings.bounds[1], geometry.closable[i][1] - settings.bounds[0] );
+		const idBounds bounds( geometry.closable[i][0] - settings.maxs, geometry.closable[i][1] - settings.mins );
 		float boxMins[3], boxMaxs[3];
 
 		NavFromWorld( bounds[0], boxMins );
@@ -762,7 +762,7 @@ bool idNavTileBuilder::Build( int tileX, int tileY, navTile_t &tile ) {
 	parms.tileY = tileY;
 	memcpy( parms.bmin, polyMesh->bmin, sizeof( parms.bmin ) );
 	memcpy( parms.bmax, polyMesh->bmax, sizeof( parms.bmax ) );
-	parms.walkableHeight = settings.bounds[1].z - settings.bounds[0].z;
+	parms.walkableHeight = settings.maxs.z - settings.mins.z;
 	parms.walkableRadius = radiusCells * cellSize;
 	parms.walkableClimb = settings.maxStepHeight;
 	parms.cs = cellSize;

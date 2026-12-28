@@ -50,7 +50,7 @@ const char *Script_VarTypeName( memberType_t type ) {
 	case MEMBER_STRING :	return "idStr";
 	case MEMBER_VECTOR :	return "idVec3";
 	case MEMBER_ANGLES :	return "idAngles";
-	case MEMBER_OTHER :		break;
+	default :			break;
 	}
 	return "";
 }
@@ -63,7 +63,7 @@ Returns a list that ends with an entry without a name
 ================
 */
 static const typeMember_t *GetVars( const char *className ) {
-	static const typeMember_t none = { NULL, MEMBER_OTHER, 0, false, NULL, NULL };
+	static const typeMember_t none = { NULL, MEMBER_OTHER, 0, false, NULL, NULL, NULL };
 
 	const idTypeDescription *type = idTypeDescription::Find( className );
 	return ( type && type->use == TYPE_ENTITY ) ? type->members : &none;
@@ -99,7 +99,7 @@ void Script_ClearVars( const char *className, idEntity *ent ) {
 		case MEMBER_STRING :	static_cast<idStr *>( address )->Clear(); break;
 		case MEMBER_VECTOR :	static_cast<idVec3 *>( address )->Zero(); break;
 		case MEMBER_ANGLES :	static_cast<idAngles *>( address )->Zero(); break;
-		case MEMBER_OTHER :		break;
+		default :			break;
 		}
 	}
 }
@@ -123,7 +123,7 @@ static void GetVar( asIScriptGeneric *gen ) {
 	case MEMBER_STRING :	new( result ) idStr( *static_cast<const idStr *>( address ) ); break;
 	case MEMBER_VECTOR :	new( result ) idVec3( *static_cast<const idVec3 *>( address ) ); break;
 	case MEMBER_ANGLES :	new( result ) idAngles( *static_cast<const idAngles *>( address ) ); break;
-	case MEMBER_OTHER :		break;
+	default :			break;
 	}
 }
 
@@ -143,7 +143,7 @@ static void SetVar( asIScriptGeneric *gen ) {
 	case MEMBER_STRING :	*static_cast<idStr *>( address ) = *static_cast<const idStr *>( gen->GetArgAddress( 1 ) ); break;
 	case MEMBER_VECTOR :	*static_cast<idVec3 *>( address ) = *static_cast<const idVec3 *>( gen->GetArgAddress( 1 ) ); break;
 	case MEMBER_ANGLES :	*static_cast<idAngles *>( address ) = *static_cast<const idAngles *>( gen->GetArgAddress( 1 ) ); break;
-	case MEMBER_OTHER :		break;
+	default :			break;
 	}
 }
 

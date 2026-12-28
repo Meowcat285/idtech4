@@ -31,16 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/DeclNavigation.h"
 
-FIELD_TABLE( idDeclNavigation )
-	FIELD(			"mins",				FIELD_VECTOR,	"-16 -16 0",	"lowest corner of the largest character that uses the mesh, relative to its feet" )
-	FIELD(			"maxs",				FIELD_VECTOR,	"16 16 72",		"highest corner of the largest character that uses the mesh, relative to its feet" )
-	FIELD(			"maxStepHeight",	FIELD_FLOAT,	"18",			"how high a step can be" )
-	FIELD_RANGE(	"minFloorCos",		FIELD_FLOAT,	"0.7",			"cosine of the steepest slope, 0.7 is about 45 degrees", 0.0f, 1.0f )
-	FIELD(			"ledgeDistance",	FIELD_FLOAT,	"8",			"how close the middle of a character gets to a drop" )
-	FIELD(			"cellSize",			FIELD_FLOAT,	"2",			"how exact the mesh is, smaller values take longer to build" )
-	FIELD(			"tileSize",			FIELD_FLOAT,	"512",			"length of the square tiles that the mesh is made of" )
-END_FIELD_TABLE
-
 DECL_DECLARATION( idDeclNavigation );
 
 /*
@@ -49,21 +39,7 @@ idDeclNavigation::idDeclNavigation
 ================
 */
 idDeclNavigation::idDeclNavigation( void ) {
-	SetDefaults();
-}
-
-/*
-================
-idDeclNavigation::SetDefaults
-================
-*/
-void idDeclNavigation::SetDefaults( void ) {
-	settings.bounds = idBounds( idVec3( -16.0f, -16.0f, 0.0f ), idVec3( 16.0f, 16.0f, 72.0f ) );
-	settings.maxStepHeight = 18.0f;
-	settings.minFloorCos = 0.7f;
-	settings.ledgeDistance = 8.0f;
-	settings.cellSize = 2.0f;
-	settings.tileSize = 512.0f;
+	idDeclBlock().SetMembers( "navSettings_t", &settings );
 }
 
 /*
@@ -90,7 +66,7 @@ idDeclNavigation::GetBlockFields
 ================
 */
 bool idDeclNavigation::GetBlockFields( const char *blockType, idFieldList &fields ) const {
-	return !blockType[0] && fields.AddTable( "idDeclNavigation" );
+	return !blockType[0] && fields.AddTable( "navSettings_t" );
 }
 
 /*
@@ -99,7 +75,7 @@ idDeclNavigation::FreeData
 ================
 */
 void idDeclNavigation::FreeData( void ) {
-	SetDefaults();
+	idDeclBlock().SetMembers( "navSettings_t", &settings );
 }
 
 /*
@@ -110,21 +86,14 @@ idDeclNavigation::Parse
 bool idDeclNavigation::Parse( const char *text, const int textLength ) {
 	idDeclBlock block;
 
-	SetDefaults();
 	if ( !ParseBlock( text, textLength, block ) ) {
 		MakeDefault();
 		return false;
 	}
 
-	block.GetFloats( "mins", settings.bounds[0].ToFloatPtr(), 3 );
-	block.GetFloats( "maxs", settings.bounds[1].ToFloatPtr(), 3 );
-	settings.maxStepHeight = block.GetFloat( "maxStepHeight", settings.maxStepHeight );
-	settings.minFloorCos = block.GetFloat( "minFloorCos", settings.minFloorCos );
-	settings.ledgeDistance = block.GetFloat( "ledgeDistance", settings.ledgeDistance );
-	settings.cellSize = block.GetFloat( "cellSize", settings.cellSize );
-	settings.tileSize = block.GetFloat( "tileSize", settings.tileSize );
+	block.SetMembers( "navSettings_t", &settings );
 
-	if ( settings.bounds.IsCleared() || settings.bounds[1].x <= 0.0f || settings.bounds[1].z <= 0.0f ) {
+	if ( settings.mins.x > settings.maxs.x || settings.maxs.x <= 0.0f || settings.maxs.z <= 0.0f ) {
 		common->Warning( "navigation '%s' in %s has no valid size", GetName(), GetFileName() );
 		MakeDefault();
 		return false;

@@ -32,15 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Common.h"
 #include "framework/DeclTable.h"
 
-static const char *tableTypeNames[NUM_TABLE_TYPES] = { "linear", "spline", "step" };
-
 FIELD_TABLE( idDeclTable )
-	FIELD_OPTIONS(	"type",		FIELD_CHOICE,	"linear",	"what is between the points: linear has straight lines, spline is a smooth curve, and step keeps the value of a point up to the next one", "linear;spline;step" )
-	FIELD(			"xMin",		FIELD_FLOAT,	"0",		"lowest input. The first and the last point are the range if xMax isn't higher than this" )
-	FIELD(			"xMax",		FIELD_FLOAT,	"0",		"highest input" )
-	FIELD(			"yMin",		FIELD_FLOAT,	"0",		"lowest value. There is no limit if yMax isn't higher than this" )
-	FIELD(			"yMax",		FIELD_FLOAT,	"0",		"highest value" )
-	FIELD(			"clamp",	FIELD_BOOL,		"0",		"inputs outside of the range have the value at its end, otherwise the table repeats" )
 	FIELD_LIST(		"point",	FIELD_NUMBERS,	"an input and the value there", "" )
 END_FIELD_TABLE
 
@@ -60,25 +52,8 @@ idTableCurve::Clear
 =================
 */
 void idTableCurve::Clear( void ) {
-	type = TABLE_LINEAR;
-	xMin = xMax = 0.0f;
-	yMin = yMax = 0.0f;
-	clamp = false;
+	idDeclBlock().SetMembers( "idTableCurve", this );
 	points.Clear();
-}
-
-/*
-=================
-idTableCurve::TypeForName
-=================
-*/
-int idTableCurve::TypeForName( const char *name ) {
-	for( int i = 0; i < NUM_TABLE_TYPES; i++ ) {
-		if ( idStr::Icmp( name, tableTypeNames[i] ) == 0 ) {
-			return i;
-		}
-	}
-	return -1;
 }
 
 /*
@@ -286,7 +261,7 @@ idDeclTable::GetBlockFields
 =================
 */
 bool idDeclTable::GetBlockFields( const char *blockType, idFieldList &fields ) const {
-	return !blockType[0] && fields.AddTable( "idDeclTable" );
+	return !blockType[0] && fields.AddTable( "idTableCurve" ) && fields.AddTable( "idDeclTable" );
 }
 
 /*
@@ -304,18 +279,7 @@ bool idDeclTable::Parse( const char *text, const int textLength ) {
 
 	curve.Clear();
 
-	const char *typeName = block.GetString( "type", tableTypeNames[TABLE_LINEAR] );
-	const int type = idTableCurve::TypeForName( typeName );
-	if ( type == -1 ) {
-		common->Warning( "table '%s' has the unknown type '%s'", GetName(), typeName );
-	} else {
-		curve.type = (tableType_t)type;
-	}
-	curve.xMin = block.GetFloat( "xMin" );
-	curve.xMax = block.GetFloat( "xMax" );
-	curve.yMin = block.GetFloat( "yMin" );
-	curve.yMax = block.GetFloat( "yMax" );
-	curve.clamp = block.GetBool( "clamp" );
+	block.SetMembers( "idTableCurve", &curve, GetFileName() );
 
 	for( int i = block.FindValue( "point" ); i != -1; i = block.FindValue( "point", i ) ) {
 		float		point[2];
