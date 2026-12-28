@@ -1422,6 +1422,17 @@ static void TestLevelCreate( idEditorWindow &window, const QString &content, con
 	}
 	editor->level->GetCreateBox( mins, maxs );
 	Check( "and changes it", maxs[2] - mins[2] == 112.0f );
+	// something small has its handles around it, and the one in the middle still moves it
+	const float flat[2][3] = { { -64, -64, 0 }, { 64, 128, 16 } };
+	editor->level->SetCreateBox( flat[0], flat[1] );
+	const QPointF middle = place( LEVELVIEW_FRONT, 0, 0, 8 );
+	dragTo( LEVELVIEW_FRONT, middle, middle + place( LEVELVIEW_FRONT, 0, 0, 40 ) - place( LEVELVIEW_FRONT, 0, 0, 8 ) );
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "move something flat", maxs[2] == 48.0f && mins[2] == 32.0f );
+	editor->level->SetCreateBox( flat[0], flat[1] );
+	dragTo( LEVELVIEW_FRONT, middle - QPointF( 0, 15 ), middle - QPointF( 0, 15 ) + place( LEVELVIEW_FRONT, 0, 0, 112 ) - place( LEVELVIEW_FRONT, 0, 0, 16 ) );
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "pull something flat up", maxs[2] == 112.0f && mins[2] == 0.0f );
 	Wait( 100 );
 	levelWindow->grab().save( pictures.filePath( "level_create.png" ) );
 	key( Qt::Key_Return );

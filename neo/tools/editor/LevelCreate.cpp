@@ -38,7 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/LevelEngine_local.h"
 
 static const float		SIDE_PIXELS				= 8.0f;		// how far the mouse can be away from a handle
-static const float		MIN_SIDE_PIXELS			= 24.0f;	// shorter sides have no handles, so that they don't cover the one in the middle
+static const float		SIDE_DISTANCE			= 15.0f;	// at least this far from the handle in the middle, so outside of something small
 static const float		DEFAULT_SIZE			= 64.0f;
 static const float		MAX_DISTANCE			= 65536.0f;
 static const char *		DEFAULT_MATERIAL		= "textures/dev/gray";
@@ -206,18 +206,17 @@ void idEngineLevelLocal::GetSideHandles( const levelView_t &view, const idBounds
 	const int	b = view.type == LEVELVIEW_TOP ? 1 : 2;
 	for ( int i = -1; i <= 1; i++ ) {
 		for ( int j = -1; j <= 1; j++ ) {
-			const bool tooSmall = ( i && ( box[1][a] - box[0][a] ) * view.scale < MIN_SIDE_PIXELS ) || ( j && ( box[1][b] - box[0][b] ) * view.scale < MIN_SIDE_PIXELS );
-			if ( ( i == 0 && j == 0 ) || tooSmall ) {
+			if ( i == 0 && j == 0 ) {
 				continue;
 			}
 			idVec3	position = center;
 			int		sides = 0;
 			if ( i ) {
-				position[a] = box[ i > 0 ][a];
+				position[a] += i * Max( ( box[1][a] - box[0][a] ) * 0.5f, SIDE_DISTANCE / view.scale );
 				sides |= ( i > 0 ? RESIZE_MAX_X : RESIZE_MIN_X ) << a;
 			}
 			if ( j ) {
-				position[b] = box[ j > 0 ][b];
+				position[b] += j * Max( ( box[1][b] - box[0][b] ) * 0.5f, SIDE_DISTANCE / view.scale );
 				sides |= ( j > 0 ? RESIZE_MAX_X : RESIZE_MIN_X ) << b;
 			}
 			axes.Append( sides );
