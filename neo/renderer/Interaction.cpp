@@ -295,7 +295,8 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 	indexes = NULL;
 
 	// it is debatable if non-shadowing lights should light back faces. we aren't at the moment
-	if ( r_lightAllBackFaces.GetBool() || light->lightShader->LightEffectsBackSides()
+	// light that comes from everywhere has no triangles that face away from it
+	if ( r_lightAllBackFaces.GetBool() || light->lightShader->LightEffectsBackSides() || light->parms.type == LIGHT_VOLUME
 			|| shader->ReceivesLightingOnBackSides()
 				|| ent->parms.noSelfShadow || ent->parms.noShadow  ) {
 		includeBackFaces = true;
@@ -520,14 +521,6 @@ void idInteraction::FreeSurfaces( void ) {
 				}
 				sint->lightTris = NULL;
 			}
-			if ( sint->shadowTris ) {
-				// if it doesn't have an entityDef, it is part of a prelight
-				// model, not a generated interaction
-				if ( this->entityDef ) {
-					R_FreeStaticTriSurf( sint->shadowTris );
-					sint->shadowTris = NULL;
-				}
-			}
 			R_FreeInteractionCullInfo( sint->cullInfo );
 		}
 
@@ -639,7 +632,7 @@ idInteraction::HasShadows
 ===============
 */
 ID_INLINE bool idInteraction::HasShadows( void ) const {
-	return ( !lightDef->parms.noShadows && !entityDef->parms.noShadow && lightDef->lightShader->LightCastsShadows() );
+	return ( !lightDef->parms.noShadows && lightDef->parms.type != LIGHT_VOLUME && !entityDef->parms.noShadow && lightDef->lightShader->LightCastsShadows() );
 }
 
 /*
@@ -657,7 +650,6 @@ int idInteraction::MemoryUsed( void ) {
 		surfaceInteraction_t *inter = &surfaces[i];
 
 		total += R_TriSurfMemory( inter->lightTris );
-		total += R_TriSurfMemory( inter->shadowTris );
 	}
 
 	return total;
@@ -676,11 +668,6 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 		return lightDef->viewLight->scissorRect;
 	}
 
-	if ( r_useInteractionScissors.GetInteger() < 0 ) {
-		// this is the code from Cass at nvidia, it is more precise, but slower
-		return R_CalcIntersectionScissor( lightDef, entityDef, tr.viewDef );
-	}
-
 	// the following is Mr.E's code
 
 	// frustum must be initialized and valid
@@ -689,11 +676,7 @@ idScreenRect idInteraction::CalcInteractionScissorRectangle( const idFrustum &vi
 	}
 
 	// calculate bounds of the interaction frustum projected into the view frustum
-	if ( lightDef->parms.pointLight ) {
-		viewFrustum.ClippedProjectionBounds( frustum, idBox( lightDef->parms.origin, lightDef->parms.lightRadius, lightDef->parms.axis ), projectionBounds );
-	} else {
-		viewFrustum.ClippedProjectionBounds( frustum, idBox( lightDef->frustumTris->bounds ), projectionBounds );
-	}
+	viewFrustum.ClippedProjectionBounds( frustum, lightDef->box, projectionBounds );
 
 	if ( projectionBounds.IsCleared() ) {
 		return lightDef->viewLight->scissorRect;
@@ -735,11 +718,7 @@ bool idInteraction::CullInteractionByViewFrustum( const idFrustum &viewFrustum )
 			return false;
 		}
 
-		if ( lightDef->parms.pointLight ) {
-			frustum.ConstrainToBox( idBox( lightDef->parms.origin, lightDef->parms.lightRadius, lightDef->parms.axis ) );
-		} else {
-			frustum.ConstrainToBox( idBox( lightDef->frustumTris->bounds ) );
-		}
+		frustum.ConstrainToBox( lightDef->box );
 
 		frustumState = idInteraction::FRUSTUM_VALID;
 	}
@@ -786,16 +765,6 @@ void idInteraction::CreateInteraction( const idRenderModel *model ) {
 	if ( R_CullLocalBox( bounds, entityDef->modelMatrix, 6, lightDef->frustum ) ) {
 		MakeEmpty();
 		return;
-	}
-
-	// use the turbo shadow path
-	shadowGen_t shadowGen = SG_DYNAMIC;
-
-	// really large models, like outside terrain meshes, should use
-	// the more exactly culled static shadow path instead of the turbo shadow path.
-	// FIXME: this is a HACK, we should probably have a material flag.
-	if ( bounds[1][0] - bounds[0][0] > 3000 ) {
-		shadowGen = SG_STATIC;
 	}
 
 	//
@@ -856,26 +825,8 @@ void idInteraction::CreateInteraction( const idRenderModel *model ) {
 			interactionGenerated = true;
 		}
 
-		if ( R_UseShadowMaps() ) {
-			if ( HasShadows() && shader->SurfaceCastsShadow() ) {
-				sint->castsShadow = true;
-				interactionGenerated = true;
-			}
-
-		// if the interaction has shadows and this surface casts a shadow
-		} else if ( HasShadows() && shader->SurfaceCastsShadow() && tri->silEdges != NULL ) {
-
-			// this is the only place during gameplay (outside the utilities) that R_CreateShadowVolume() is called
-			sint->shadowTris = R_CreateShadowVolume( entityDef, tri, lightDef, shadowGen, sint->cullInfo );
-			if ( sint->shadowTris ) {
-				if ( shader->Coverage() != MC_OPAQUE || ( !r_skipSuppress.GetBool() && entityDef->parms.suppressSurfaceInViewID ) ) {
-					// if any surface is a shadow-casting perforated or translucent surface, or the
-					// base surface is suppressed in the view (world weapon shadows) we can't use
-					// the external shadow optimizations because we can see through some of the faces
-					sint->shadowTris->numShadowIndexesNoCaps = sint->shadowTris->numIndexes;
-					sint->shadowTris->numShadowIndexesNoFrontCaps = sint->shadowTris->numIndexes;
-				}
-			}
+		if ( HasShadows() && shader->SurfaceCastsShadow() ) {
+			sint->castsShadow = true;
 			interactionGenerated = true;
 		}
 
@@ -889,79 +840,6 @@ void idInteraction::CreateInteraction( const idRenderModel *model ) {
 	if ( !interactionGenerated ) {
 		MakeEmpty();
 	}
-}
-
-/*
-======================
-R_PotentiallyInsideInfiniteShadow
-
-If we know that we are "off to the side" of an infinite shadow volume,
-we can draw it without caps in zpass mode
-======================
-*/
-static bool R_PotentiallyInsideInfiniteShadow( const srfTriangles_t *occluder,
-											  const idVec3 &localView, const idVec3 &localLight ) {
-	idBounds	exp;
-
-	// expand the bounds to account for the near clip plane, because the
-	// view could be mathematically outside, but if the near clip plane
-	// chops a volume edge, the zpass rendering would fail.
-	float	znear = r_znear.GetFloat();
-	if ( tr.viewDef->renderView.cramZNear ) {
-		znear *= 0.25f;
-	}
-	float	stretch = znear * 2;	// in theory, should vary with FOV
-	exp[0][0] = occluder->bounds[0][0] - stretch;
-	exp[0][1] = occluder->bounds[0][1] - stretch;
-	exp[0][2] = occluder->bounds[0][2] - stretch;
-	exp[1][0] = occluder->bounds[1][0] + stretch;
-	exp[1][1] = occluder->bounds[1][1] + stretch;
-	exp[1][2] = occluder->bounds[1][2] + stretch;
-
-	if ( exp.ContainsPoint( localView ) ) {
-		return true;
-	}
-	if ( exp.ContainsPoint( localLight ) ) {
-		return true;
-	}
-
-	// if the ray from localLight to localView intersects a face of the
-	// expanded bounds, we will be inside the projection
-
-	idVec3	ray = localView - localLight;
-
-	// intersect the ray from the view to the light with the near side of the bounds
-	for ( int axis = 0; axis < 3; axis++ ) {
-		float	d, frac;
-		idVec3	hit;
-
-		if ( localLight[axis] < exp[0][axis] ) {
-			if ( localView[axis] < exp[0][axis] ) {
-				continue;
-			}
-			d = exp[0][axis] - localLight[axis];
-			frac = d / ray[axis];
-			hit = localLight + frac * ray;
-			hit[axis] = exp[0][axis];
-		} else if ( localLight[axis] > exp[1][axis] ) {
-			if ( localView[axis] > exp[1][axis] ) {
-				continue;
-			}
-			d = exp[1][axis] - localLight[axis];
-			frac = d / ray[axis];
-			hit = localLight + frac * ray;
-			hit[axis] = exp[1][axis];
-		} else {
-			continue;
-		}
-
-		if ( exp.ContainsPoint( hit ) ) {
-			return true;
-		}
-	}
-
-	// the view is definitely not inside the projected shadow
-	return false;
 }
 
 /*
@@ -1020,8 +898,6 @@ void idInteraction::AddActiveInteraction( void ) {
 	viewEntity_t *	vEntity;
 	idScreenRect	shadowScissor;
 	idScreenRect	lightScissor;
-	idVec3			localLightOrigin;
-	idVec3			localViewOrigin;
 
 	vLight = lightDef->viewLight;
 	vEntity = entityDef->viewEntity;
@@ -1074,9 +950,6 @@ void idInteraction::AddActiveInteraction( void ) {
 	if ( IsDeferred() ) {
 		CreateInteraction( model );
 	}
-
-	R_GlobalPointToLocal( vEntity->modelMatrix, lightDef->globalLightOrigin, localLightOrigin );
-	R_GlobalPointToLocal( vEntity->modelMatrix, tr.viewDef->renderView.vieworg, localViewOrigin );
 
 	// calculate the scissor as the intersection of the light and model rects
 	// this is used for light triangles, but not for shadow triangles
@@ -1147,64 +1020,6 @@ void idInteraction::AddActiveInteraction( void ) {
 		if ( sint->castsShadow && r_shadows.GetBool() ) {
 			AddShadowMapSurface( sint );
 		}
-
-		srfTriangles_t *shadowTris = sint->shadowTris;
-
-		// the shadows will always have to be added, unless we can tell they
-		// are from a surface in an unconnected area
-		if ( shadowTris ) {
-
-			if ( IsShadowSuppressed() ) {
-				continue;
-			}
-
-			// cull static shadows that have a non-empty bounds
-			// dynamic shadows that use the turboshadow code will not have valid
-			// bounds, because the perspective projection extends them to infinity
-			if ( r_useShadowCulling.GetBool() && !shadowTris->bounds.IsCleared() ) {
-				if ( R_CullLocalBox( shadowTris->bounds, vEntity->modelMatrix, 5, tr.viewDef->frustum ) ) {
-					continue;
-				}
-			}
-
-			// copy the shadow vertexes to the vertex cache if they have been purged
-
-			// if we are using shared shadowVertexes and letting a vertex program fix them up,
-			// get the shadowCache from the parent ambient surface
-			if ( !shadowTris->shadowVertexes ) {
-				// the data may have been purged, so get the latest from the "home position"
-				shadowTris->shadowCache = sint->ambientTris->shadowCache;
-			}
-
-			// if we have been purged, re-upload the shadowVertexes
-			if ( !shadowTris->shadowCache ) {
-				if ( shadowTris->shadowVertexes ) {
-					// each interaction has unique vertexes
-					R_CreatePrivateShadowCache( shadowTris );
-				} else {
-					R_CreateVertexProgramShadowCache( sint->ambientTris );
-					shadowTris->shadowCache = sint->ambientTris->shadowCache;
-				}
-				// if we are out of vertex cache space, skip the interaction
-				if ( !shadowTris->shadowCache ) {
-					continue;
-				}
-			}
-
-			// touch the shadow surface so it won't get purged
-			vertexCache.Touch( shadowTris->shadowCache );
-
-			// see if we can avoid using the shadow volume caps
-			bool inside = R_PotentiallyInsideInfiniteShadow( sint->ambientTris, localViewOrigin, localLightOrigin );
-
-			if ( sint->shader->TestMaterialFlag( MF_NOSELFSHADOW ) ) {
-				R_LinkLightSurf( &vLight->localShadows,
-					shadowTris, vEntity, lightDef, NULL, shadowScissor, inside );
-			} else {
-				R_LinkLightSurf( &vLight->globalShadows,
-					shadowTris, vEntity, lightDef, NULL, shadowScissor, inside );
-			}
-		}
 	}
 }
 
@@ -1222,9 +1037,6 @@ void R_ShowInteractionMemory_f( const idCmdArgs &args ) {
 	int lightTris = 0;
 	int lightTriVerts = 0;
 	int lightTriIndexes = 0;
-	int shadowTris = 0;
-	int shadowTriVerts = 0;
-	int shadowTriIndexes = 0;
 
 	for ( int i = 0; i < tr.primaryWorld->entityDefs.Num(); i++ ) {
 		idRenderEntityLocal	*def = tr.primaryWorld->entityDefs[i];
@@ -1257,11 +1069,6 @@ void R_ShowInteractionMemory_f( const idCmdArgs &args ) {
 					lightTriVerts += srf->lightTris->numVerts;
 					lightTriIndexes += srf->lightTris->numIndexes;
 				}
-				if ( srf->shadowTris ) {
-					shadowTris++;
-					shadowTriVerts += srf->shadowTris->numVerts;
-					shadowTriIndexes += srf->shadowTris->numIndexes;
-				}
 			}
 		}
 	}
@@ -1269,5 +1076,4 @@ void R_ShowInteractionMemory_f( const idCmdArgs &args ) {
 	common->Printf( "%i entities with %i total interactions totalling %ik\n", entities, interactions, total / 1024 );
 	common->Printf( "%i deferred interactions, %i empty interactions\n", deferredInteractions, emptyInteractions );
 	common->Printf( "%5i indexes %5i verts in %5i light tris\n", lightTriIndexes, lightTriVerts, lightTris );
-	common->Printf( "%5i indexes %5i verts in %5i shadow tris\n", shadowTriIndexes, shadowTriVerts, shadowTris );
 }

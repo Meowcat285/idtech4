@@ -71,21 +71,17 @@ public static const uint TEXGEN_SCREEN = 2;
 // one light that shines on one surface
 public struct interactionParms_t {
 	public float4x4				mvp;
-	public float4				lightOrigin;		// in the model's space
-	public float4				viewOrigin;
-	public float4				lightProjection[4];	// S, T, Q, and S for the falloff image
+	public float4				modelMatrix[3];		// from the model's space to the world's, one row for each axis
+	public float4				viewOrigin;			// in the world, and the time
 	public float4				bumpMatrix[2];
 	public float4				diffuseMatrix[2];
 	public float4				specularMatrix[2];
 	public float4				diffuseColor;
 	public float4				specularColor;
-	public float4				ambientDirection;	// in the surface's space, if W isn't 0
-	public float4				modelMatrix[3];		// from the model's space to the world's, one row for each axis
-	public float4				globalLightOrigin;
 	public uint					vertexColor;
-	public uint					firstShadowView;	// see shadow.slang
-	public uint					numShadowViews;		// 0 without shadows
-	public uint					unused;
+	public uint					light;				// see light.slang
+	public uint					unused1;
+	public uint					unused2;
 };
 
 [[vk::binding( 0, 0 )]]

@@ -644,18 +644,15 @@ void idAI::InitMuzzleFlash( void ) {
 	float flashRadius = GetKeyFloat( "flashRadius" );
 	flashTime = SEC2MS( GetKeyFloat( "flashTime" ) );
 
-	memset( &worldMuzzleFlash, 0, sizeof ( worldMuzzleFlash ) );
-
-	worldMuzzleFlash.pointLight = true;
+	R_InitRenderLight( &worldMuzzleFlash, LIGHT_POINT );
+	worldMuzzleFlash.brightness = GetKeyFloat( "flashBrightness" );
+	worldMuzzleFlash.radius = flashRadius;
 	worldMuzzleFlash.shader = declManager->FindMaterial( shader, false );
 	worldMuzzleFlash.shaderParms[ SHADERPARM_RED ] = flashColor[0];
 	worldMuzzleFlash.shaderParms[ SHADERPARM_GREEN ] = flashColor[1];
 	worldMuzzleFlash.shaderParms[ SHADERPARM_BLUE ] = flashColor[2];
 	worldMuzzleFlash.shaderParms[ SHADERPARM_ALPHA ] = 1.0f;
 	worldMuzzleFlash.shaderParms[ SHADERPARM_TIMESCALE ] = 1.0f;
-	worldMuzzleFlash.lightRadius[0] = flashRadius;
-	worldMuzzleFlash.lightRadius[1]	= flashRadius;
-	worldMuzzleFlash.lightRadius[2]	= flashRadius;
 
 	worldMuzzleFlashHandle = -1;
 }
@@ -4090,7 +4087,7 @@ void idAI::TriggerWeaponEffects( const idVec3 &muzzle ) {
 	if ( flashJointWorld != INVALID_JOINT ) {
 		GetJointWorldTransform( flashJointWorld, gameLocal.time, org, axis );
 
-		if ( worldMuzzleFlash.lightRadius.x > 0.0f ) {
+		if ( worldMuzzleFlash.radius > 0.0f ) {
 			worldMuzzleFlash.axis = axis;
 			worldMuzzleFlash.shaderParms[SHADERPARM_TIMEOFFSET] = -MS2SEC( gameLocal.time );
 			if ( worldMuzzleFlashHandle != - 1 ) {

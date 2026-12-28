@@ -90,49 +90,6 @@ void R_CreatePrivateShadowCache( srfTriangles_t *tri ) {
 
 /*
 ==================
-R_CreateVertexProgramShadowCache
-
-This is constant for any number of lights, the vertex program
-takes care of projecting the verts to infinity.
-==================
-*/
-void R_CreateVertexProgramShadowCache( srfTriangles_t *tri ) {
-	if ( tri->verts == NULL ) {
-		return;
-	}
-
-	// DG: use Mem_MallocA() instead of _alloca16() to avoid stack overflows with big models
-	bool tempOnStack;
-	shadowCache_t *temp = (shadowCache_t *)Mem_MallocA( tri->numVerts * 2 * sizeof( shadowCache_t ), tempOnStack );
-
-#if 1
-
-	SIMDProcessor->CreateVertexProgramShadowCache( &temp->xyz, tri->verts, tri->numVerts );
-
-#else
-
-	int numVerts = tri->numVerts;
-	const idDrawVert *verts = tri->verts;
-	for ( int i = 0; i < numVerts; i++ ) {
-		const float *v = verts[i].xyz.ToFloatPtr();
-		temp[i*2+0].xyz[0] = v[0];
-		temp[i*2+1].xyz[0] = v[0];
-		temp[i*2+0].xyz[1] = v[1];
-		temp[i*2+1].xyz[1] = v[1];
-		temp[i*2+0].xyz[2] = v[2];
-		temp[i*2+1].xyz[2] = v[2];
-		temp[i*2+0].xyz[3] = 1.0f;		// on the model surface
-		temp[i*2+1].xyz[3] = 0.0f;		// will be projected to infinity
-	}
-
-#endif
-
-	vertexCache.Alloc( temp, tri->numVerts * 2 * sizeof( shadowCache_t ), &tri->shadowCache );
-	Mem_FreeA( temp, tempOnStack );
-}
-
-/*
-==================
 R_SkyboxTexGen
 ==================
 */
@@ -306,23 +263,6 @@ static bool R_TestPointInViewLight( const idVec3 &org, const idRenderLightLocal 
 }
 
 /*
-===================
-R_PointInFrustum
-
-Assumes positive sides face outward
-===================
-*/
-static bool R_PointInFrustum( idVec3 &p, idPlane *planes, int numPlanes ) {
-	for ( int i = 0 ; i < numPlanes ; i++ ) {
-		float d = planes[i].Distance( p );
-		if ( d > 0 ) {
-			return false;
-		}
-	}
-	return true;
-}
-
-/*
 =============
 R_SetLightDefViewLight
 
@@ -345,25 +285,11 @@ viewLight_t *R_SetLightDefViewLight( idRenderLightLocal *light ) {
 	// the scissorRect will be expanded as the light bounds is accepted into visible portal chains
 	vLight->scissorRect.Clear();
 
-	// calculate the shadow cap optimization states
 	vLight->viewInsideLight = R_TestPointInViewLight( tr.viewDef->renderView.vieworg, light );
-	if ( !vLight->viewInsideLight ) {
-		vLight->viewSeesShadowPlaneBits = 0;
-		for ( int i = 0 ; i < light->numShadowFrustums ; i++ ) {
-			float d = light->shadowFrustums[i].planes[5].Distance( tr.viewDef->renderView.vieworg );
-			if ( d < INSIDE_LIGHT_FRUSTUM_SLOP ) {
-				vLight->viewSeesShadowPlaneBits|= 1 << i;
-			}
-		}
-	} else {
-		// this should not be referenced in this case
-		vLight->viewSeesShadowPlaneBits = 63;
-	}
-
-	// see if the light center is in view, which will allow us to cull invisible shadows
-	vLight->viewSeesGlobalLightOrigin = R_PointInFrustum( light->globalLightOrigin, tr.viewDef->frustum, 4 );
 
 	// copy data used by backend
+	vLight->parms = light->parms;
+	vLight->color = light->color;
 	vLight->globalLightOrigin = light->globalLightOrigin;
 	vLight->lightProject[0] = light->lightProject[0];
 	vLight->lightProject[1] = light->lightProject[1];
@@ -532,15 +458,6 @@ void idRenderWorldLocal::CreateInteraction( idRenderLightLocal *ldef, idRenderEn
 
 /*
 =================
-R_UseShadowMaps
-=================
-*/
-bool R_UseShadowMaps( void ) {
-	return renderBackend.IsActive();
-}
-
-/*
-=================
 R_LinkLightSurf
 =================
 */
@@ -678,10 +595,13 @@ idScreenRect	R_CalcLightScissorRectangle( viewLight_t *vLight ) {
 	idPlane			eye, clip;
 	idVec3			ndc;
 
-	if ( vLight->lightDef->parms.pointLight ) {
+	if ( vLight->parms.type == LIGHT_DIRECTIONAL ) {
+		// it's everywhere
+		return vLight->scissorRect;
+	}
+	if ( vLight->parms.type != LIGHT_SPOT ) {
 		idBounds bounds;
-		idRenderLightLocal *lightDef = vLight->lightDef;
-		tr.viewDef->viewFrustum.ProjectionBounds( idBox( lightDef->parms.origin, lightDef->parms.lightRadius, lightDef->parms.axis ), bounds );
+		tr.viewDef->viewFrustum.ProjectionBounds( vLight->lightDef->box, bounds );
 		return R_ScreenRectFromViewFrustumBounds( bounds );
 	}
 
@@ -863,14 +783,6 @@ void R_AddLightSurfaces( void ) {
 
 		// this one stays on the list
 		ptr = &vLight->next;
-
-		// if we are doing a soft-shadow novelty test, regenerate the light with
-		// a random offset every time
-		if ( r_lightSourceRadius.GetFloat() != 0.0f ) {
-			for ( int i = 0 ; i < 3 ; i++ ) {
-				light->globalLightOrigin[i] += r_lightSourceRadius.GetFloat() * ( -1 + 2 * (rand()&0xfff)/(float)0xfff );
-			}
-		}
 
 		// create interactions with all entities the light may touch, and add viewEntities
 		// that may cast shadows, even if they aren't directly visible.  Any real work

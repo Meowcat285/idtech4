@@ -201,10 +201,10 @@ of the engine. A project can replace them with a file of the same name.
 A model can also have its own way to reflect light, for example for cartoons. This goes into the struct above:
 
 ```
-	public override float3 GetLight( surface_t surface, float3 toLight, float3 toViewer ) {
-		let light = saturate( dot( surface.normal, toLight ) );
+	public override float3 GetLight( surface_t surface, light_t light, float3 toViewer ) {
+		let amount = saturate( dot( surface.normal, light.direction ) );
 
-		return surface.baseColor * ceil( light * 3.0 ) / 3.0;
+		return surface.baseColor * ceil( amount * 3.0 ) / 3.0;
 	}
 ```
 

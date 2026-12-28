@@ -527,9 +527,10 @@ prefab hall {
 	}
 	entity gate_light {
 		id	e6086598f0552446
-		classname	light
+		classname	light_point
 		origin	0 900 136
-		light_radius	160 160 160
+		brightness	2500
+		radius	250
 		_color	1 0.1 0.05
 		noshadows	1
 	}

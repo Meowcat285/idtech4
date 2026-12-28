@@ -102,7 +102,7 @@ public:
 							// for something that isn't a decl
 	void					SetSearchHint( const QString &hint );
 
-							// the name of a property for the user: light_radius is Light Radius
+							// the name of a property for the user: source_radius is Source Radius
 	static QString			DisplayName( const QString &key );
 							// the rows above the form, which only fit while it can be seen
 	void					ShowHeader( bool show );

@@ -77,7 +77,7 @@ description, key, type, default and range. The line at the bottom shows the key 
   and adds the property to the favorites. Favorites have a heart and are at the top for every decl of that type.
 - The search finds properties that have all of its words in their name, key or description.
 - The button beside it sorts by name, only shows favorites or what is set in the decl, changes the size of the text, and folds
-  or unfolds everything. *Programmer-Friendly Names* shows `light_radius` instead of *Light Radius*. *Entity Setup Parameters*
+  or unfolds everything. *Programmer-Friendly Names* shows `source_radius` instead of *Source Radius*. *Entity Setup Parameters*
   shows the `editor_` keys, which are for the editor and not for the game. *Automatically Expand to Show Changes* unfolds
   what a decl sets itself when it's opened.
 - An `entityDef` shows what it inherits. Its keys depend on the class and are grouped by it. Click the name of a group or of a

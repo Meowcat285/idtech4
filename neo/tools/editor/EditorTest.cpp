@@ -361,7 +361,7 @@ static void TestForm( idEditorWindow &window, const QString &content ) {
 	Check( "only what is set", form.NumVisible() == 2 );
 	form.changedAction->setChecked( false );
 
-	Check( "readable names", idDeclForm::DisplayName( "light_radius" ) == "Light Radius" && idDeclForm::DisplayName( "highlightDecl" ) == "Highlight Decl" && idDeclForm::DisplayName( "_color" ) == "Color"
+	Check( "readable names", idDeclForm::DisplayName( "source_radius" ) == "Source Radius" && idDeclForm::DisplayName( "highlightDecl" ) == "Highlight Decl" && idDeclForm::DisplayName( "_color" ) == "Color"
 			&& idDeclForm::DisplayName( "pm_*" ) == "Pm" && idDeclForm::DisplayName( "FXName" ) == "FX Name" );
 	const QStringList order = form.VisibleKeys();
 	Check( "add a favorite", form.ClickMenu( "automatic", "Add to Favorites" ) && order.first() != "automatic" && form.VisibleKeys().first() == "automatic" && form.VisibleKeys().size() == order.size() );
@@ -626,7 +626,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 			&& ReadFile( content + "/decls/pistol2.decl" ) == "WeaponDef pistol2 {\n\tdamage 25\n}\n" );
 
 	// what an entityDef inherits
-	WriteFile( content + "/def/test_lamp.decl", "entityDef test_lamp {\n\t\"spawnclass\"\t\"idLight\"\n\t\"light_radius\"\t\"64 64 64\"\n\t\"my_key\"\t\"1\"\n}\n" );
+	WriteFile( content + "/def/test_lamp.decl", "entityDef test_lamp {\n\t\"spawnclass\"\t\"idVolumeLight\"\n\t\"size\"\t\"64 64 64\"\n\t\"my_key\"\t\"1\"\n}\n" );
 	WriteFile( content + "/def/test_lamp_red.decl", "entityDef test_lamp_red {\n\t\"inherit\"\t\"test_lamp\"\n\t\"_color\"\t\"1 0 0\"\n}\n" );
 	window.Refresh();
 	const asset_t *lamp = FindAsset( window.assets, "entityDef", "test_lamp_red" );
@@ -638,7 +638,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	form.ask = [&]( const QString & ) { questions++; return agree; };
 	form.tell = [&]( const QString &message ) { told = message; };
 	const auto value = [&form]( const QString &key ) { return form.FindEdit( key ) ? form.FindEdit( key )->Value() : QString( "none" ); };
-	Check( "inherited values", value( "light_radius" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idLight" && !form.IsSet( "light_radius" ) );
+	Check( "inherited values", value( "size" ) == "64 64 64" && value( "my_key" ) == "1" && value( "spawnclass" ) == "idVolumeLight" && !form.IsSet( "size" ) );
 	Check( "its own values", value( "_color" ) == "1 0 0" && form.IsSet( "_color" ) );
 
 	// the list of classes
@@ -664,7 +664,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	popup->PickCurrent();
 	Check( "a class from the list is set, with its fields", value( "spawnclass" ) == "RelayCore" && form.IsSet( "spawnclass" ) && form.FindEdit( "pickupDistance" ) );
 	window.undoAction->trigger();
-	Check( "undo the class", value( "spawnclass" ) == "idLight" && !form.IsSet( "spawnclass" ) && classBox()->IsKnown() );
+	Check( "undo the class", value( "spawnclass" ) == "idVolumeLight" && !form.IsSet( "spawnclass" ) && classBox()->IsKnown() );
 	window.decls->Current()->document.AddValue( {}, "spawnclass", "idNothing" );
 	Check( "an unknown class stays and is marked", value( "spawnclass" ) == "idNothing" && !classBox()->IsKnown() );
 	window.undoAction->trigger();
@@ -742,8 +742,8 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	QString selected;
 	const auto oldSelect = form.onSelect;
 	form.onSelect = [&]( const QString &key, const QString &path ) { selected = key + ' ' + path; };
-	form.Select( "light_radius" );
-	Check( "select a property", selected == "light_radius light_radius" );
+	form.Select( "size" );
+	Check( "select a property", selected == "size size" );
 	form.onSelect = oldSelect;
 
 	// a list of values
@@ -760,7 +760,7 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	Check( "duplicate a value", form.ClickMenu( "target", "Duplicate" ) && value( "target1" ) == "target2_value" && value( "target3" ) == "target1_value" );
 	form.SelectItems( "target*", { 3 } );
 	Wait( 50 );
-	Check( "the button to remove an item is also beside the one under the mouse", form.Hover( "target1" ) && !form.Hover( "target3" ) && !form.Hover( "light_radius" ) );
+	Check( "the button to remove an item is also beside the one under the mouse", form.Hover( "target1" ) && !form.Hover( "target3" ) && !form.Hover( "size" ) );
 	if ( QToolButton *remove = form.Hover( "target1" ) ) {
 		remove->click();
 	}
@@ -799,30 +799,30 @@ static void TestNewDecls( idEditorWindow &window, const QString &content, const 
 	undo.setIndex( before );
 
 	// copy and paste
-	form.FindEdit( "light_radius" )->Enter( "1 2 3" );
+	form.FindEdit( "size" )->Enter( "1 2 3" );
 	form.Reset( "target*" );
 	form.FindEdit( "target" )->Enter( "door" );
-	form.Copy( { "light_radius", "_color", "target*" } );
-	Check( "properties are copied as text", QApplication::clipboard()->text().contains( "light_radius\t1 2 3\n" ) && QApplication::clipboard()->text().count( '\n' ) == 3 );
-	form.FindEdit( "light_radius" )->Enter( "4 5 6" );
+	form.Copy( { "size", "_color", "target*" } );
+	Check( "properties are copied as text", QApplication::clipboard()->text().contains( "size\t1 2 3\n" ) && QApplication::clipboard()->text().count( '\n' ) == 3 );
+	form.FindEdit( "size" )->Enter( "4 5 6" );
 	const int beforePaste = undo.index();
 	form.Paste( "_color" );
-	Check( "paste them, with one more item in the list", value( "light_radius" ) == "1 2 3" && value( "target" ) == "door" && value( "target1" ) == "door" && undo.index() == beforePaste + 1 );
+	Check( "paste them, with one more item in the list", value( "size" ) == "1 2 3" && value( "target" ) == "door" && value( "target1" ) == "door" && undo.index() == beforePaste + 1 );
 	undo.setIndex( before );
 
 	const int unfolded = form.NumVisible();
-	form.Fold( "idLight" );
-	Check( "fold a class", form.NumVisible() < unfolded && !form.VisibleKeys().contains( "light_radius" ) );
-	form.search->setText( "light radius" );
-	Check( "the search looks into it", form.VisibleKeys() == QStringList( { "light_radius" } ) );
+	form.Fold( "idVolumeLight" );
+	Check( "fold a class", form.NumVisible() < unfolded && !form.VisibleKeys().contains( "size" ) );
+	form.search->setText( "width of the box" );
+	Check( "the search looks into it", form.VisibleKeys() == QStringList( { "size" } ) );
 	form.search->clear();
-	form.Fold( "idLight" );
+	form.Fold( "idVolumeLight" );
 	Check( "unfold it", form.NumVisible() == unfolded );
 
 	form.FindEdit( "inherit" )->Enter( "" );
-	Check( "without inherit the fields are different", !form.FindEdit( "light_radius" ) );
+	Check( "without inherit the fields are different", !form.FindEdit( "size" ) );
 	window.undoAction->trigger();
-	Check( "and they come back", form.FindEdit( "light_radius" ) != NULL );
+	Check( "and they come back", form.FindEdit( "size" ) != NULL );
 	Wait( 200 );
 	window.grab().save( pictures.filePath( "decl_editor.png" ) );
 
@@ -1964,7 +1964,7 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 			+ TestLevelBox( "\t\torigin -256   -256 -16 // low\n\t\tmaterial\t1 textures/relay/floor\n", 512, 512, 16 )
 			+ "\tprefab crate_1 {\n\t\tid\ta000000000000001\n\t\torigin\t128 0 0 // left\n\t\tsource\tprefabs/editorcrate\n\t}\n"
 			"\tprefab crate_2 { source prefabs/editorcrate\n\t\torigin\t-128 0 0\n\t\tangle\t90 }\n"
-			"\tentity lamp {\n\t\tid\ta000000000000003\n\t\tclassname\tlight\n\t\torigin\t0 160 160\n\t\tlight_radius\t600 600 600\n\t}\n"
+			"\tentity lamp {\n\t\tid\ta000000000000003\n\t\tclassname\tlight_point\n\t\torigin\t0 160 160\n\t\tbrightness\t10000\n\t\tradius\t800\n\t}\n"
 			"\tentity zone {\n\t\tid\ta000000000000004\n\t\tclassname\ttrigger_multiple\n\t\tvolume {\n\t\t\tid\ta000000000000005\n\t\t\tmaterial\ttextures/common/trigger\n"
 			"\t\t\tside\t1 0 0 -32\n\t\t\tside\t-1 0 0 -32\n\t\t\tside\t0 1 0 180\n\t\t\tside\t0 -1 0 -244\n\t\t\tside\t0 0 1 -64\n\t\t\tside\t0 0 -1 0\n\t\t}\n\t}\n}\n";
 	const QByteArray	crateText = "prefab editorcrate {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta000000000000006\n\t\torigin\t-32 -32 0\n\t\tmaterial\t1 textures/relay/metal\n", 64, 64, 64 ) + "}\n";

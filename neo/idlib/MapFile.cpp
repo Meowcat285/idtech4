@@ -845,7 +845,7 @@ static void MovePositions( idDict &epairs, const idMat3 &rotation, const idVec3 
 		const idStr value = epairs.GetKeyVal( i )->GetValue();
 		idStr moved;
 
-		if ( !key.Icmp( "origin" ) || !key.Icmp( "light_origin" ) || !key.Icmpn( "floorPos_", 9 ) ) {
+		if ( !key.Icmp( "origin" ) || !key.Icmpn( "floorPos_", 9 ) ) {
 			if ( MapFile_ParseFloats( value, v.ToFloatPtr(), 3 ) ) {
 				v = v * rotation + translation;
 				MapFile_AppendFloats( moved, v.ToFloatPtr(), 3 );
@@ -900,9 +900,6 @@ void idMapEntity::Rotate( const idMat3 &rotation ) {
 	MovePositions( epairs, rotation, vec3_origin );
 
 	epairs.Set( "rotation", MapFile_RotationToString( GetRotation( epairs ) * rotation ) );
-	if ( epairs.GetMatrix( "light_rotation", "", oldRotation ) ) {
-		epairs.Set( "light_rotation", MapFile_RotationToString( oldRotation * rotation ) );
-	}
 	epairs.GetMatrix( "prefab_rotation", "1 0 0 0 1 0 0 0 1", oldRotation );
 	epairs.Set( "prefab_rotation", MapFile_RotationToString( oldRotation * rotation ) );
 }

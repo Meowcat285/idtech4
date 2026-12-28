@@ -186,8 +186,6 @@ Configs and the `bind` command use these names:
   performance.
 - `r_enableDepthCapture`: `1` copies the depth buffer to a texture that materials can use as `_currentDepth`. `0`
   doesn't, `-1` does it if soft particles are on (default).
-- `r_supportNoSpecular`: whether the `nospecular` key of lights works. `0`: never, `1`: always, `-1`: only in maps with
-  `"allow_nospecular" "1"` in their worldspawn (default).
 - `r_graphicsValidation`: `1` checks how the engine uses Vulkan and prints mistakes. That needs the
   Vulkan SDK, and a `vid_restart`.
 - `r_shadowMapImageSize`: largest width and height of a shadow map in pixels (default: 1024). Larger ones give sharper
@@ -202,7 +200,7 @@ Configs and the `bind` command use these names:
   doubles the light, and -1 halves it. The HUD and menus stay the same
 - `r_toneMapping`: replaces the environment's `toneMapping`, for testing. `-1` uses the environment's (default), `0` is
   `none`, `1` is `neutral` and `2` is `filmic`
-- `r_lightScale`: how many times as bright as its color a light is (default: 5).
+- `r_lightScale`: makes all [lights](./docs/Lights.md) this many times as bright (default: 1).
 - `r_useProbes`: `1` (default) uses the [probes](./docs/Materials.md#ambient-light-and-reflections) of a level for ambient
   light and reflections. `0` turns both off.
 - `r_autoReloadShaders`: `1` (default) loads a [shader](./docs/Materials.md#changes-while-the-game-runs) again when its

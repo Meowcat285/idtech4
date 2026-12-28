@@ -76,6 +76,7 @@ typedef struct {
 	float					shakeDistance;
 	float					shakeImpulse;
 	float					lightRadius;
+	float					lightBrightness;
 	float					random1;
 	float					random2;
 

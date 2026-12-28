@@ -45,24 +45,19 @@ const idEventDef EV_Light_SetShader( "setShader", "s" );
 const idEventDef EV_Light_GetLightParm( "getLightParm", "d", 'f' );
 const idEventDef EV_Light_SetLightParm( "setLightParm", "df" );
 const idEventDef EV_Light_SetLightParms( "setLightParms", "ffff" );
-const idEventDef EV_Light_SetRadiusXYZ( "setRadiusXYZ", "fff" );
+const idEventDef EV_Light_SetBrightness( "setBrightness", "f" );
+const idEventDef EV_Light_SetTemperature( "setTemperature", "f" );
 const idEventDef EV_Light_SetRadius( "setRadius", "f" );
+const idEventDef EV_Light_SetConeAngles( "setConeAngles", "ff" );
 const idEventDef EV_Light_On( "On", NULL );
 const idEventDef EV_Light_Off( "Off", NULL );
 const idEventDef EV_Light_FadeOut( "fadeOutLight", "f" );
 const idEventDef EV_Light_FadeIn( "fadeInLight", "f" );
 
 FIELD_TABLE( idLight )
-	FIELD_OPTIONS(	"texture",			FIELD_DECL,		"lights/squarelight1",	"light material", "material" )
 	FIELD(			"_color",			FIELD_COLOR,	"1 1 1",		"color of the light" )
-	FIELD(			"light_radius",		FIELD_VECTOR,	"300 300 300",	"size of a point light in each direction" )
-	FIELD(			"light_center",		FIELD_VECTOR,	"0 0 0",		"where in a point light the light comes from" )
-	FIELD(			"light_target",		FIELD_VECTOR,	"",				"direction and distance of a projected light" )
-	FIELD(			"light_up",			FIELD_VECTOR,	"",				"upper edge of a projected light" )
-	FIELD(			"light_right",		FIELD_VECTOR,	"",				"right edge of a projected light" )
-	FIELD(			"light_start",		FIELD_VECTOR,	"",				"where a projected light starts" )
-	FIELD(			"light_end",		FIELD_VECTOR,	"",				"where a projected light ends" )
-	FIELD(			"parallel",			FIELD_BOOL,		"0",			"all rays have the same direction, like sunlight" )
+	FIELD_RANGE(	"temperature",		FIELD_FLOAT,	"6500",			"tints the light like a lamp of this temperature in Kelvin. 2700 is a warm bulb, 6500 is neutral, higher ones are blue", 1700.0f, 12000.0f )
+	FIELD_OPTIONS(	"texture",			FIELD_DECL,		"lights/default",	"light material, for lights that flicker or have an image", "material" )
 	FIELD(			"start_off",		FIELD_BOOL,		"0",			"starts turned off" )
 	FIELD(			"noshadows",		FIELD_BOOL,		"0",			"things in the light cast no shadow" )
 	FIELD(			"nospecular",		FIELD_BOOL,		"0",			"makes no highlights" )
@@ -78,8 +73,10 @@ CLASS_DECLARATION( idEntity, idLight )
 	EVENT( EV_Light_GetLightParm,	idLight::Event_GetLightParm )
 	EVENT( EV_Light_SetLightParm,	idLight::Event_SetLightParm )
 	EVENT( EV_Light_SetLightParms,	idLight::Event_SetLightParms )
-	EVENT( EV_Light_SetRadiusXYZ,	idLight::Event_SetRadiusXYZ )
+	EVENT( EV_Light_SetBrightness,	idLight::Event_SetBrightness )
+	EVENT( EV_Light_SetTemperature,	idLight::Event_SetTemperature )
 	EVENT( EV_Light_SetRadius,		idLight::Event_SetRadius )
+	EVENT( EV_Light_SetConeAngles,	idLight::Event_SetConeAngles )
 	EVENT( EV_Hide,					idLight::Event_Hide )
 	EVENT( EV_Show,					idLight::Event_Show )
 	EVENT( EV_Light_On,				idLight::Event_On )
@@ -129,9 +126,7 @@ idLight::idLight
 ================
 */
 idLight::idLight() {
-	memset( &renderLight, 0, sizeof( renderLight ) );
-	localLightOrigin	= vec3_zero;
-	localLightAxis		= mat3_identity;
+	R_InitRenderLight( &renderLight, LIGHT_POINT );
 	lightDefHandle		= -1;
 	levels				= 0;
 	currentLevel		= 0;
@@ -177,10 +172,6 @@ void idLight::Spawn( void ) {
 
 	// do the parsing the same way the editor does
 	gameEdit->ParseSpawnArgsToRenderLight( &spawnArgs, &renderLight );
-
-	// we need the origin and axis relative to the physics origin/axis
-	localLightOrigin = ( renderLight.origin - GetPhysics()->GetOrigin() ) * GetPhysics()->GetAxis().Transpose();
-	localLightAxis = renderLight.axis * GetPhysics()->GetAxis().Transpose();
 
 	// set the base color from the shader parms
 	baseColor.Set( renderLight.shaderParms[ SHADERPARM_RED ], renderLight.shaderParms[ SHADERPARM_GREEN ], renderLight.shaderParms[ SHADERPARM_BLUE ] );
@@ -381,13 +372,21 @@ void idLight::SetLightParms( float parm0, float parm1, float parm2, float parm3 
 
 /*
 ================
-idLight::SetRadiusXYZ
+idLight::SetBrightness
 ================
 */
-void idLight::SetRadiusXYZ( float x, float y, float z ) {
-	renderLight.lightRadius[0] = x;
-	renderLight.lightRadius[1] = y;
-	renderLight.lightRadius[2] = z;
+void idLight::SetBrightness( float brightness ) {
+	renderLight.brightness = Max( brightness, 0.0f );
+	PresentLightDefChange();
+}
+
+/*
+================
+idLight::SetTemperature
+================
+*/
+void idLight::SetTemperature( float temperature ) {
+	renderLight.temperature = temperature;
 	PresentLightDefChange();
 }
 
@@ -397,7 +396,18 @@ idLight::SetRadius
 ================
 */
 void idLight::SetRadius( float radius ) {
-	renderLight.lightRadius[0] = renderLight.lightRadius[1] = renderLight.lightRadius[2] = radius;
+	renderLight.radius = Max( radius, 1.0f );
+	PresentLightDefChange();
+}
+
+/*
+================
+idLight::SetConeAngles
+================
+*/
+void idLight::SetConeAngles( float inner, float outer ) {
+	renderLight.outerAngle = idMath::ClampFloat( 1.0f, 85.0f, outer );
+	renderLight.innerAngle = idMath::ClampFloat( 0.0f, renderLight.outerAngle, inner );
 	PresentLightDefChange();
 }
 
@@ -590,8 +600,8 @@ void idLight::Present( void ) {
 	idEntity::Present();
 
 	// current transformation
-	renderLight.axis	= localLightAxis * GetPhysics()->GetAxis();
-	renderLight.origin  = GetPhysics()->GetOrigin() + GetPhysics()->GetAxis() * localLightOrigin;
+	renderLight.axis	= GetPhysics()->GetAxis();
+	renderLight.origin  = GetPhysics()->GetOrigin();
 
 	// reference the sound for shader synced effects
 	if ( lightParent ) {
@@ -631,17 +641,6 @@ void idLight::Think( void ) {
 
 	RunPhysics();
 	Present();
-}
-
-/*
-================
-idLight::GetPhysicsToSoundTransform
-================
-*/
-bool idLight::GetPhysicsToSoundTransform( idVec3 &origin, idMat3 &axis ) {
-	origin = localLightOrigin + renderLight.lightCenter;
-	axis = localLightAxis * GetPhysics()->GetAxis();
-	return true;
 }
 
 /*
@@ -727,11 +726,20 @@ void idLight::Event_SetLightParms( float parm0, float parm1, float parm2, float 
 
 /*
 ================
-idLight::Event_SetRadiusXYZ
+idLight::Event_SetBrightness
 ================
 */
-void idLight::Event_SetRadiusXYZ( float x, float y, float z ) {
-	SetRadiusXYZ( x, y, z );
+void idLight::Event_SetBrightness( float brightness ) {
+	SetBrightness( brightness );
+}
+
+/*
+================
+idLight::Event_SetTemperature
+================
+*/
+void idLight::Event_SetTemperature( float temperature ) {
+	SetTemperature( temperature );
 }
 
 /*
@@ -741,6 +749,15 @@ idLight::Event_SetRadius
 */
 void idLight::Event_SetRadius( float radius ) {
 	SetRadius( radius );
+}
+
+/*
+================
+idLight::Event_SetConeAngles
+================
+*/
+void idLight::Event_SetConeAngles( float inner, float outer ) {
+	SetConeAngles( inner, outer );
 }
 
 /*
@@ -899,9 +916,11 @@ void idLight::WriteToSnapshot( idBitMsgDelta &msg ) const {
 */
 
 	// FIXME: send renderLight.shader
-	msg.WriteFloat( renderLight.lightRadius[0], 5, 10 );
-	msg.WriteFloat( renderLight.lightRadius[1], 5, 10 );
-	msg.WriteFloat( renderLight.lightRadius[2], 5, 10 );
+	msg.WriteFloat( renderLight.brightness );
+	msg.WriteFloat( renderLight.temperature );
+	msg.WriteFloat( renderLight.radius );
+	msg.WriteFloat( renderLight.innerAngle );
+	msg.WriteFloat( renderLight.outerAngle );
 
 	msg.WriteInt( PackColor( idVec4( renderLight.shaderParms[SHADERPARM_RED],
 									  renderLight.shaderParms[SHADERPARM_GREEN],
@@ -951,9 +970,11 @@ void idLight::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 */
 
 	// FIXME: read renderLight.shader
-	renderLight.lightRadius[0] = msg.ReadFloat( 5, 10 );
-	renderLight.lightRadius[1] = msg.ReadFloat( 5, 10 );
-	renderLight.lightRadius[2] = msg.ReadFloat( 5, 10 );
+	renderLight.brightness = msg.ReadFloat();
+	renderLight.temperature = msg.ReadFloat();
+	renderLight.radius = msg.ReadFloat();
+	renderLight.innerAngle = msg.ReadFloat();
+	renderLight.outerAngle = msg.ReadFloat();
 
 	UnpackColor( msg.ReadInt(), shaderColor );
 	renderLight.shaderParms[SHADERPARM_RED] = shaderColor[0];
@@ -996,3 +1017,47 @@ bool idLight::ClientReceiveEvent( int event, int time, const idBitMsg &msg ) {
 
 	return idEntity::ClientReceiveEvent( event, time, msg );
 }
+
+/*
+===============================================================================
+
+  The kinds of lights. The entityDefs also need the right light_type, see R_ParseSpawnArgsToRenderLight
+
+===============================================================================
+*/
+
+FIELD_TABLE( idPointLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens, as on the package of a lamp" )
+	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away than this gets light" )
+	FIELD(			"source_radius",	FIELD_FLOAT,	"2",			"size of what glows. A larger one has a larger highlight" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idPointLight )
+END_CLASS
+
+FIELD_TABLE( idSpotLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens. The angles don't change how bright the middle is" )
+	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away than this gets light" )
+	FIELD_RANGE(	"inner_angle",		FIELD_FLOAT,	"30",			"degrees from the middle to where it gets darker", 0.0f, 85.0f )
+	FIELD_RANGE(	"outer_angle",		FIELD_FLOAT,	"45",			"degrees from the middle to where it ends", 1.0f, 85.0f )
+	FIELD(			"source_radius",	FIELD_FLOAT,	"2",			"size of what glows. A larger one has a larger highlight" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idSpotLight )
+END_CLASS
+
+FIELD_TABLE( idDirectionalLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"100",			"in lux. The sun has 100000, which needs an exposure of about -10" )
+	FIELD(			"shadow_distance",	FIELD_FLOAT,	"4096",			"how far from the viewer it has shadows. They are sharper with less" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idDirectionalLight )
+END_CLASS
+
+FIELD_TABLE( idVolumeLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"100",			"in lux. Fog doesn't use it" )
+	FIELD(			"size",				FIELD_VECTOR,	"600 600 600",	"width of the box in each direction" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idVolumeLight )
+END_CLASS

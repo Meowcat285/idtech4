@@ -34,67 +34,61 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "renderer/RenderWorld.h"
 
+// by lightType_t, for the key light_type
+static const char *lightTypeNames[NUM_LIGHT_TYPES] = { "point", "spot", "directional", "volume" };
+
+/*
+================
+R_InitRenderLight
+
+For lights that the code makes. The values are the same as the defaults of the entities
+================
+*/
+void R_InitRenderLight( renderLight_t *renderLight, lightType_t type ) {
+	memset( (void *)renderLight, 0, sizeof( *renderLight ) );
+	renderLight->type = type;
+	renderLight->axis.Identity();
+	renderLight->brightness = R_IsLightInLumens( type ) ? 1500.0f : 100.0f;
+	renderLight->temperature = NEUTRAL_LIGHT_TEMPERATURE;
+	renderLight->radius = 300.0f;
+	renderLight->sourceRadius = 2.0f;
+	renderLight->innerAngle = 30.0f;
+	renderLight->outerAngle = 45.0f;
+	renderLight->shadowDistance = 4096.0f;
+	renderLight->size.Set( 600.0f, 600.0f, 600.0f );
+	for ( int i = 0; i < 4; i++ ) {
+		renderLight->shaderParms[i] = 1.0f;
+	}
+}
+
 /*
 ================
 R_ParseSpawnArgsToRenderLight
 
-Parses the light parameters. This is the canonical renderLight parm parsing. The game library and
-the map compiler are both built with this file, so that a map is compiled with the lights that the
-game will create.
+The game, the editor and the map compiler all use this one, so they have the same lights
 ================
 */
 void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLight, int time ) {
-	bool	gotTarget, gotUp, gotRight;
-	const char	*texture;
-	idVec3	color;
-
-	memset( renderLight, 0, sizeof( *renderLight ) );
-
-	if (!args->GetVector("light_origin", "", renderLight->origin)) {
-		args->GetVector( "origin", "", renderLight->origin );
-	}
-
-	gotTarget = args->GetVector( "light_target", "", renderLight->target );
-	gotUp = args->GetVector( "light_up", "", renderLight->up );
-	gotRight = args->GetVector( "light_right", "", renderLight->right );
-	args->GetVector( "light_start", "0 0 0", renderLight->start );
-	if ( !args->GetVector( "light_end", "", renderLight->end ) ) {
-		renderLight->end = renderLight->target;
-	}
-
-	// we should have all of the target/right/up or none of them
-	if ( ( gotTarget || gotUp || gotRight ) != ( gotTarget && gotUp && gotRight ) ) {
-		common->Printf( "Light at (%f,%f,%f) has bad target info\n",
-			renderLight->origin[0], renderLight->origin[1], renderLight->origin[2] );
-		return;
-	}
-
-	if ( !gotTarget ) {
-		renderLight->pointLight = true;
-
-		// allow an optional relative center of light and shadow offset
-		args->GetVector( "light_center", "0 0 0", renderLight->lightCenter );
-
-		// create a point light
-		if (!args->GetVector( "light_radius", "300 300 300", renderLight->lightRadius ) ) {
-			float radius;
-
-			args->GetFloat( "light", "300", radius );
-			renderLight->lightRadius[0] = renderLight->lightRadius[1] = renderLight->lightRadius[2] = radius;
+	lightType_t type = LIGHT_POINT;
+	const char *typeName = args->GetString( "light_type", lightTypeNames[LIGHT_POINT] );
+	int i;
+	for ( i = 0; i < NUM_LIGHT_TYPES; i++ ) {
+		if ( idStr::Icmp( typeName, lightTypeNames[i] ) == 0 ) {
+			type = (lightType_t)i;
+			break;
 		}
 	}
+	if ( i == NUM_LIGHT_TYPES ) {
+		common->Warning( "light '%s' has the unknown light_type '%s'", args->GetString( "name" ), typeName );
+	}
+	R_InitRenderLight( renderLight, type );
+
+	args->GetVector( "origin", "", renderLight->origin );
 
 	// get the rotation matrix in either full form, or single angle form
-	idAngles angles;
 	idMat3 mat;
-	if ( !args->GetMatrix( "light_rotation", "1 0 0 0 1 0 0 0 1", mat ) ) {
-		if ( !args->GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", mat ) ) {
-			args->GetFloat( "angle", "0", angles[ 1 ] );
-			angles[ 0 ] = 0;
-			angles[ 1 ] = idMath::AngleNormalize360( angles[ 1 ] );
-			angles[ 2 ] = 0;
-			mat = angles.ToMat3();
-		}
+	if ( !args->GetMatrix( "rotation", "1 0 0 0 1 0 0 0 1", mat ) ) {
+		mat = idAngles( 0.0f, idMath::AngleNormalize360( args->GetFloat( "angle", "0" ) ), 0.0f ).ToMat3();
 	}
 
 	// fix degenerate identity matrices
@@ -104,11 +98,38 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 
 	renderLight->axis = mat;
 
+	// a key that isn't there leaves the default
+	const struct {
+		const char *	key;
+		float *			value;
+		float			minimum;
+		float			maximum;
+	} numbers[] = {
+		{ "brightness",			&renderLight->brightness,		0.0f,		idMath::INFINITY },
+		{ "temperature",		&renderLight->temperature,		1700.0f,	25000.0f },
+		{ "radius",				&renderLight->radius,			1.0f,		MAX_WORLD_COORD },
+		{ "source_radius",		&renderLight->sourceRadius,		0.0f,		MAX_WORLD_COORD },
+		{ "outer_angle",		&renderLight->outerAngle,		1.0f,		85.0f },
+		{ "inner_angle",		&renderLight->innerAngle,		0.0f,		85.0f },
+		{ "shadow_distance",	&renderLight->shadowDistance,	64.0f,		MAX_WORLD_COORD }
+	};
+	for ( const auto &number : numbers ) {
+		if ( args->FindKey( number.key ) != NULL ) {
+			*number.value = idMath::ClampFloat( number.minimum, number.maximum, args->GetFloat( number.key ) );
+		}
+	}
+	renderLight->innerAngle = Min( renderLight->innerAngle, renderLight->outerAngle );
+
+	idVec3 vector;
+	if ( args->GetVector( "size", "", vector ) ) {
+		renderLight->size.Set( Max( vector.x, 1.0f ), Max( vector.y, 1.0f ), Max( vector.z, 1.0f ) );
+	}
+
 	// check for other attributes
-	args->GetVector( "_color", "1 1 1", color );
-	renderLight->shaderParms[ SHADERPARM_RED ]		= color[0];
-	renderLight->shaderParms[ SHADERPARM_GREEN ]	= color[1];
-	renderLight->shaderParms[ SHADERPARM_BLUE ]		= color[2];
+	args->GetVector( "_color", "1 1 1", vector );
+	renderLight->shaderParms[ SHADERPARM_RED ]		= vector[0];
+	renderLight->shaderParms[ SHADERPARM_GREEN ]	= vector[1];
+	renderLight->shaderParms[ SHADERPARM_BLUE ]		= vector[2];
 	args->GetFloat( "shaderParm3", "1", renderLight->shaderParms[ SHADERPARM_TIMESCALE ] );
 	if ( !args->GetFloat( "shaderParm4", "0", renderLight->shaderParms[ SHADERPARM_TIMEOFFSET ] ) ) {
 		// offset the start time of the shader to sync it to the game time
@@ -120,9 +141,8 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 	args->GetFloat( "shaderParm7", "0", renderLight->shaderParms[ SHADERPARM_MODE ] );
 	args->GetBool( "noshadows", "0", renderLight->noShadows );
 	args->GetBool( "nospecular", "0", renderLight->noSpecular );
-	args->GetBool( "parallel", "0", renderLight->parallel );
 
-	args->GetString( "texture", "lights/squarelight1", &texture );
+	const char *texture = args->GetString( "texture", "lights/default" );
 	// allow this to be NULL
 	renderLight->shader = declManager->FindMaterial( texture, false );
 }

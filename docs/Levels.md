@@ -294,7 +294,7 @@ another one while the player's view is inside:
 After a teleport, or a cut to a camera farther than 256 units away, the change is immediate. The material is
 `textures/editor/environment_volume`.
 
-Fog doesn't need a volume of its own, because it's a light with a fog material, and `light_radius` is its size.
+Fog doesn't need a volume of its own, because it's a `light_volume` with a fog material, see [Lights](Lights.md).
 
 ## Distances
 
@@ -324,4 +324,4 @@ The engine doesn't load `.map` files. `mapcompiler` turns the ones of _Doom 3_ e
 
 This makes `maps/start.level` with one prefab, `maps/start/main.prefab`. It doesn't replace a level that already exists.
 Brushes and patches become meshes, and brushes without a visible side become volumes. Those that only separated areas are
-left out. Only the map is converted. The project needs its own materials, models and entity definitions.
+left out. Lights become the kind of [light](Lights.md) that fits, and their brightness is a guess. Only the map is converted. The project needs its own materials, models and entity definitions.

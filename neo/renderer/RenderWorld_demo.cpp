@@ -42,6 +42,8 @@ If you have questions concerning this license or the applicable additional terms
 
 //#define WRITE_GUIS
 
+static const int RENDER_DEMO_VERSION = 6;		// 6 has the light types
+
 typedef struct {
 	int		version;
 	int		sizeofRenderEntity;
@@ -111,21 +113,12 @@ bool		idRenderWorldLocal::ProcessDemoCommand( idDemoFile *readDemo, renderView_t
 		demoHeader_t	header;
 
 		readDemo->ReadInt( header.version );
-		// the internal version value got replaced by DS_VERSION at toplevel
-		// DG: bumped version to 5 for nospecular support, still support old demos though.
-		if ( header.version != 4 && header.version != 5 ) {
+		if ( header.version != RENDER_DEMO_VERSION ) {
 			common->Error( "Demo version mismatch.\n" );
 		}
 
 		readDemo->ReadInt( header.sizeofRenderEntity );
 		readDemo->ReadInt( header.sizeofRenderLight );
-		// DG: set allowNoSpecular from demo, if it's v5 (otherwise default to false)
-		//     when loading a normal map, this is "allow_nospecular" in the worldspawn
-		int allowNoSpecular = 0;
-		if ( header.version == 5 ) {
-			readDemo->ReadInt( allowNoSpecular );
-		}
-
 		for ( int i = 0; i < 256; i++ )
 			readDemo->ReadChar( header.mapname[i] );
 
@@ -133,9 +126,6 @@ bool		idRenderWorldLocal::ProcessDemoCommand( idDemoFile *readDemo, renderView_t
 			common->Printf( "DC_LOADMAP: %s\n", header.mapname );
 		}
 		InitFromMap( header.mapname );
-
-		// DG: must be set after InitFromMap(), because that sets it to false as a default
-		tr.allowNoSpecular = (allowNoSpecular != 0);
 
 		newMap = true;		// we will need to set demoTimeOffset
 
@@ -293,13 +283,12 @@ void	idRenderWorldLocal::WriteLoadMap() {
 	//     so it's good if the ones behind the actual name are *all* \0
 	strncpy( header.mapname, mapName.c_str(), sizeof( header.mapname ) - 1 );
 	header.mapname[sizeof( header.mapname ) - 1] = '\0'; // make sure the last chars is also \0
-	header.version = 5; // DG: bumped to 5 for nospecular support
+	header.version = RENDER_DEMO_VERSION;
 	header.sizeofRenderEntity = sizeof( renderEntity_t );
 	header.sizeofRenderLight = sizeof( renderLight_t );
 	session->writeDemo->WriteInt( header.version );
 	session->writeDemo->WriteInt( header.sizeofRenderEntity );
 	session->writeDemo->WriteInt( header.sizeofRenderLight );
-	session->writeDemo->WriteInt( tr.allowNoSpecular ); // DG: added for nospecular support
 	for ( int i = 0; i < 256; i++ )
 		session->writeDemo->WriteChar( header.mapname[i] );
 
@@ -457,15 +446,15 @@ void	idRenderWorldLocal::WriteRenderLight( qhandle_t handle, const renderLight_t
 	session->writeDemo->WriteInt( light->allowLightInViewID );
 	session->writeDemo->WriteBool( light->noShadows );
 	session->writeDemo->WriteBool( light->noSpecular );
-	session->writeDemo->WriteBool( light->pointLight );
-	session->writeDemo->WriteBool( light->parallel );
-	session->writeDemo->WriteVec3( light->lightRadius );
-	session->writeDemo->WriteVec3( light->lightCenter );
-	session->writeDemo->WriteVec3( light->target );
-	session->writeDemo->WriteVec3( light->right );
-	session->writeDemo->WriteVec3( light->up );
-	session->writeDemo->WriteVec3( light->start );
-	session->writeDemo->WriteVec3( light->end );
+	session->writeDemo->WriteInt( light->type );
+	session->writeDemo->WriteFloat( light->brightness );
+	session->writeDemo->WriteFloat( light->temperature );
+	session->writeDemo->WriteFloat( light->radius );
+	session->writeDemo->WriteFloat( light->sourceRadius );
+	session->writeDemo->WriteFloat( light->innerAngle );
+	session->writeDemo->WriteFloat( light->outerAngle );
+	session->writeDemo->WriteFloat( light->shadowDistance );
+	session->writeDemo->WriteVec3( light->size );
 	session->writeDemo->WriteInt( light->lightId );
 	session->writeDemo->WriteInt( light->shader ? 1 : 0);
 	for ( int i = 0; i < MAX_ENTITY_SHADER_PARMS; i++)
@@ -506,15 +495,17 @@ void	idRenderWorldLocal::ReadRenderLight( ) {
 	session->readDemo->ReadInt( light.allowLightInViewID );
 	session->readDemo->ReadBool( light.noShadows );
 	session->readDemo->ReadBool( light.noSpecular );
-	session->readDemo->ReadBool( light.pointLight );
-	session->readDemo->ReadBool( light.parallel );
-	session->readDemo->ReadVec3( light.lightRadius );
-	session->readDemo->ReadVec3( light.lightCenter );
-	session->readDemo->ReadVec3( light.target );
-	session->readDemo->ReadVec3( light.right );
-	session->readDemo->ReadVec3( light.up );
-	session->readDemo->ReadVec3( light.start );
-	session->readDemo->ReadVec3( light.end );
+	int type;
+	session->readDemo->ReadInt( type );
+	light.type = (lightType_t)type;
+	session->readDemo->ReadFloat( light.brightness );
+	session->readDemo->ReadFloat( light.temperature );
+	session->readDemo->ReadFloat( light.radius );
+	session->readDemo->ReadFloat( light.sourceRadius );
+	session->readDemo->ReadFloat( light.innerAngle );
+	session->readDemo->ReadFloat( light.outerAngle );
+	session->readDemo->ReadFloat( light.shadowDistance );
+	session->readDemo->ReadVec3( light.size );
 	session->readDemo->ReadInt( light.lightId );
 	session->readDemo->ReadInt( shader );
 	for ( i = 0; i < MAX_ENTITY_SHADER_PARMS; i++)

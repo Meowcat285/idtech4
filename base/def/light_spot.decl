@@ -1,0 +1,10 @@
+entityDef light_spot {
+	"editor_color"				"0 1 0"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"Shines in a cone, like a flashlight."
+	"editor_light"				"1"
+
+	"spawnclass"				"idSpotLight"
+	"light_type"				"spot"
+}

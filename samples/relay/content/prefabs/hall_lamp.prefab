@@ -22,9 +22,11 @@ prefab hall_lamp {
 	}
 	entity light {
 		id	bf4185ea9daef63e
-		classname	light
+		classname	light_point
 		origin	0 0 -48
-		light_radius	360 360 340
-		_color	0.36 0.43 0.54
+		brightness	16000
+		radius	600
+		_color	0.67 0.8 1
+		source_radius	10
 	}
 }

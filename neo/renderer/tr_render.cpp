@@ -384,7 +384,7 @@ static void RB_SubmittInteraction( drawInteraction_t *din, void (*DrawInteractio
 	if ( !din->diffuseImage || r_skipDiffuse.GetBool() ) {
 		din->diffuseImage = globalImages->blackImage;
 	}
-	if ( !din->specularImage || r_skipSpecular.GetBool() || din->ambientLight ) {
+	if ( !din->specularImage || r_skipSpecular.GetBool() ) {
 		din->specularImage = globalImages->blackImage;
 	}
 	if ( !din->bumpImage || r_skipBump.GetBool() ) {
@@ -468,30 +468,8 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 		return;
 	}
 
-	// DG: support lights nospecular parm, if desired by mapper and/or user
-	int noSpecVar = r_supportNoSpecular.GetInteger();
-	bool allowNoSpecular = (noSpecVar == 1);
-	if ( noSpecVar == -1 ) {
-		// r_supportNoSpecular -1 only allows nospecular if the map enables
-		// it in the worldspawn by setting "allow_nospecular" "1"
-		// the value of that is saved in tr.allowNoSpecular by idRenderSystemLocal::EndLevelLoad()
-		allowNoSpecular = tr.allowNoSpecular;
-	}
-
 	inter.surf = surf;
 	inter.lightFalloffImage = vLight->falloffImage;
-
-	R_GlobalPointToLocal( surf->space->modelMatrix, vLight->globalLightOrigin, inter.localLightOrigin.ToVec3() );
-	R_GlobalPointToLocal( surf->space->modelMatrix, backEnd.viewDef->renderView.vieworg, inter.localViewOrigin.ToVec3() );
-	inter.localLightOrigin[3] = 0;
-	inter.localViewOrigin[3] = 1;
-	inter.ambientLight = lightShader->IsAmbientLight();
-
-	// the base projections may be modified by texture matrix on light stages
-	idPlane lightProject[4];
-	for ( int i = 0 ; i < 4 ; i++ ) {
-		R_GlobalPlaneToLocal( surf->space->modelMatrix, backEnd.vLight->lightProject[i], lightProject[i] );
-	}
 
 	for ( int lightStageNum = 0 ; lightStageNum < lightShader->GetNumStages() ; lightStageNum++ ) {
 		const shaderStage_t	*lightStage = lightShader->GetStage( lightStageNum );
@@ -501,13 +479,16 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 			continue;
 		}
 
+		inter.lightStage = lightStageNum;
 		inter.lightImage = lightStage->texture.image;
 
-		memcpy( inter.lightProjection, lightProject, sizeof( inter.lightProjection ) );
+		for ( int i = 0; i < 4; i++ ) {
+			inter.lightProjection[i] = vLight->lightProject[i];
+		}
 		// now multiply the texgen by the light texture matrix
 		if ( lightStage->texture.hasMatrix ) {
 			RB_GetShaderTextureMatrix( lightRegs, &lightStage->texture, backEnd.lightTextureMatrix );
-			RB_BakeTextureMatrixIntoTexgen( reinterpret_cast<class idPlane *>(inter.lightProjection), backEnd.lightTextureMatrix );
+			RB_BakeTextureMatrixIntoTexgen( inter.lightProjection, backEnd.lightTextureMatrix );
 		}
 
 		inter.bumpImage = NULL;
@@ -518,9 +499,9 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 
 		float lightColor[4];
 
-		lightColor[0] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[0] ] );
-		lightColor[1] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[1] ] );
-		lightColor[2] = r_lightScale.GetFloat() * R_LinearColor( lightRegs[ lightStage->color.registers[2] ] );
+		for ( int i = 0; i < 3; i++ ) {
+			lightColor[i] = r_lightScale.GetFloat() * vLight->color[i] * R_LinearColor( lightRegs[ lightStage->color.registers[i] ] );
+		}
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
 
 		if ( surfaceShader->GetModel() != NULL ) {
@@ -579,18 +560,13 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 					if ( inter.specularImage ) {
 						RB_SubmittInteraction( &inter, DrawInteraction );
 					}
-// jmarshall - add no specular support(great for fill lighting).
-					if ( !allowNoSpecular || !vLight->lightDef->parms.noSpecular )
-					{
-						R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
-												inter.specularMatrix, inter.specularColor.ToFloatPtr() );
-						inter.specularColor[0] = R_LinearColor( inter.specularColor[0] ) * lightColor[0];
-						inter.specularColor[1] = R_LinearColor( inter.specularColor[1] ) * lightColor[1];
-						inter.specularColor[2] = R_LinearColor( inter.specularColor[2] ) * lightColor[2];
-						inter.specularColor[3] *= lightColor[3];
-						inter.vertexColor = surfaceStage->vertexColor;
-					}
-// jmarshall end
+					R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
+											inter.specularMatrix, inter.specularColor.ToFloatPtr() );
+					inter.specularColor[0] = R_LinearColor( inter.specularColor[0] ) * lightColor[0];
+					inter.specularColor[1] = R_LinearColor( inter.specularColor[1] ) * lightColor[1];
+					inter.specularColor[2] = R_LinearColor( inter.specularColor[2] ) * lightColor[2];
+					inter.specularColor[3] *= lightColor[3];
+					inter.vertexColor = surfaceStage->vertexColor;
 					break;
 				}
 			}

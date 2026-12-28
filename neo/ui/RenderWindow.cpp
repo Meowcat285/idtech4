@@ -88,7 +88,7 @@ void idRenderWindow::PreRender() {
 	if (needsRender) {
 		world->InitFromMap( NULL );
 		idDict spawnArgs;
-		spawnArgs.Set("classname", "light");
+		spawnArgs.Set("classname", "light_point");
 		spawnArgs.Set("name", "light_1");
 		spawnArgs.Set("origin", lightOrigin.ToVec3().ToString());
 		spawnArgs.Set("_color", lightColor.ToVec3().ToString());

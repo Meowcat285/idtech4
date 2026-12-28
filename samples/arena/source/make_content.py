@@ -59,7 +59,7 @@ def MakeLevel():
 		entities.append( Entity( "info_player_spawn", "east_%d" % i, ( 560, y, 8 ), angle=180, team=2 ) )
 	for x in ( -1, 1 ):
 		for y in ( -1, 1 ):
-			entities.append( Entity( "light", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 250 ), light_radius="520 520 420", _color="0.56 0.6 0.68" ) )
+			entities.append( Entity( "light_point", "light_%d_%d" % ( x, y ), ( x * 330, y * 200, 210 ), brightness=40000, radius=800, _color="0.82 0.88 1" ) )
 	entities.append( Entity( "env_probe", "probe", ( 0, 0, height / 2 ), probe_radius="%g %g %g" % ( size, size, height / 2 ), probe_center="0 0 20", probe_strength=2 ) )
 
 	os.makedirs( os.path.join( CONTENT, "maps" ), exist_ok=True )

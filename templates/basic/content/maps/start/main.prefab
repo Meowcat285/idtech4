@@ -147,17 +147,18 @@ prefab main {
 	}
 	entity light_main {
 		id	aea36d0354ba99c2
-		classname	light
+		classname	light_point
 		origin	-128 -64 216
-		light_radius	640 640 400
-		_color	0.8 0.78 0.74
+		brightness	25000
+		radius	800
+		temperature	5000
 	}
 	entity light_ambient {
 		id	fa05b73bf5f0af7a
-		classname	light
+		classname	light_volume
 		origin	0 0 128
-		light_radius	640 640 400
-		_color	0.14 0.15 0.18
-		texture	lights/ambient
+		brightness	18
+		size	1280 1280 800
+		_color	0.78 0.83 1
 	}
 }

@@ -86,13 +86,13 @@ float SampleShadow( shadowView_t view, float3 coord ) {
 	Everything is in the world's space. A light has the six sides of a cube, or some views where the first
 	one that has the point is the sharpest.
 */
-public float ShadowFactor( float3 position, float3 normal, float3 lightOrigin, uint firstView, uint numViews ) {
+public float ShadowFactor( float3 position, float3 normal, float3 toLight, float3 lightOrigin, uint firstView, uint numViews ) {
 	if ( numViews == 0 ) {
 		return 1.0;
 	}
 
 	// A surface must not shadow itself. The more it is tilted, the more its depth changes within the blur
-	let cosine = dot( normal, normalize( lightOrigin - position ) );
+	let cosine = dot( normal, toLight );
 	let offset = normal * sqrt( saturate( 1.0 - cosine * cosine ) );
 	let isCube = numViews == NUM_CUBE_SIDES;
 

@@ -803,7 +803,6 @@ Cmd_TestLight_f
 */
 void Cmd_TestLight_f( const idCmdArgs &args ) {
 	int			i;
-	idStr		filename;
 	const char *key, *value, *name;
 	idPlayer *	player;
 	idDict		dict;
@@ -815,25 +814,15 @@ void Cmd_TestLight_f( const idCmdArgs &args ) {
 
 	renderView_t	*rv = player->GetRenderView();
 
-	float fov = tan( idMath::M_DEG2RAD * rv->fov_x / 2 );
-
-
-	dict.SetMatrix( "rotation", mat3_default );
+	dict.SetMatrix( "rotation", rv->viewaxis );
 	dict.SetVector( "origin", rv->vieworg );
-	dict.SetVector( "light_target", rv->viewaxis[0] );
-	dict.SetVector( "light_right", rv->viewaxis[1] * -fov );
-	dict.SetVector( "light_up", rv->viewaxis[2] * fov );
-	dict.SetVector( "light_start", rv->viewaxis[0] * 16 );
-	dict.SetVector( "light_end", rv->viewaxis[0] * 1000 );
+	dict.SetFloat( "radius", 1000.0f );
 
 	if ( args.Argc() >= 2 ) {
-		value = args.Argv( 1 );
-		filename = args.Argv(1);
-		filename.DefaultFileExtension( ".tga" );
-		dict.Set( "texture", filename );
+		dict.Set( "texture", args.Argv( 1 ) );
 	}
 
-	dict.Set( "classname", "light" );
+	dict.Set( "classname", "light_spot" );
 	for( i = 2; i < args.Argc() - 1; i += 2 ) {
 
 		key = args.Argv( i );
@@ -855,7 +844,7 @@ void Cmd_TestLight_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "Created new light\n");
 }
 
-static idCommand command_testLight( "testLight", Cmd_TestLight_f, CMD_FL_CHEAT, "tests a light" );
+static idCommand command_testLight( "testLight", Cmd_TestLight_f, CMD_FL_CHEAT, "makes a spot light that shines where the player looks, usage: testLight [material] [key value]..." );
 
 /*
 ===================
@@ -877,12 +866,10 @@ void Cmd_TestPointLight_f( const idCmdArgs &args ) {
 
 	if ( args.Argc() >= 2 ) {
 		value = args.Argv( 1 );
-		dict.Set("light", value);
-	} else {
-		dict.Set("light", "300");
+		dict.Set( "radius", value );
 	}
 
-	dict.Set( "classname", "light" );
+	dict.Set( "classname", "light_point" );
 	for( i = 2; i < args.Argc() - 1; i += 2 ) {
 
 		key = args.Argv( i );
@@ -904,7 +891,7 @@ void Cmd_TestPointLight_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "Created new point light\n");
 }
 
-static idCommand command_testPointLight( "testPointLight", Cmd_TestPointLight_f, CMD_FL_CHEAT, "tests a point light" );
+static idCommand command_testPointLight( "testPointLight", Cmd_TestPointLight_f, CMD_FL_CHEAT, "makes a point light at the player's eyes, usage: testPointLight [radius] [key value]..." );
 
 /*
 ==================

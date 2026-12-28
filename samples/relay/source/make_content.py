@@ -174,8 +174,9 @@ def Volume( classname, name, mins, maxs, material, **keys ):
 	return volume
 
 
-def Light( name, origin, radius, color, **keys ):
-	return Entity( "light", name, origin, light_radius="%g %g %g" % radius, _color=color, **keys )
+def Light( name, origin, brightness, radius, color, **keys ):
+	"""the brightness is in lumens"""
+	return Entity( "light_point", name, origin, brightness=brightness, radius=radius, _color=color, **keys )
 
 
 def Probe( name, low, high, **keys ):
@@ -192,13 +193,13 @@ def MakePrefabs():
 	# a power core with the light that goes out when the player picks it up
 	core = Entity( "relay_core", "core", ( 0, 0, 0 ), model="core", glow="light" )
 	core.Box( ( -10, -10, -10 ), ( 10, 10, 10 ), CORE )
-	light = Light( "light", ( 0, 0, 14 ), ( 140, 140, 140 ), "1 0.55 0.2", noshadows=1 )
+	light = Light( "light", ( 0, 0, 14 ), 3000, 250, "1 0.55 0.2", noshadows=1 )
 	WritePrefab( Path( "prefabs/core.prefab" ), "core", World(), [ core, light ] )
 
 	# a lamp for the ceiling of the hall, which is at the origin
 	world = World()
 	world.Box( ( -24, -24, -8 ), ( 24, 24, 0 ), METAL, bottom=LAMP )
-	light = Light( "light", ( 0, 0, -48 ), ( 360, 360, 340 ), "0.36 0.43 0.54" )
+	light = Light( "light", ( 0, 0, -48 ), 16000, 600, "0.67 0.8 1", source_radius=10 )
 	WritePrefab( Path( "prefabs/hall_lamp.prefab" ), "hall_lamp", world, [ light ] )
 
 
@@ -266,7 +267,7 @@ def MakeMap():
 	world.Box( ( -216, 112, 0 ), ( -168, 160, 48 ), METAL )
 	world.Box( ( -144, 56, 0 ), ( -104, 96, 40 ), METAL )
 	entities.append( Core( 1, ( -216, 208, 40 ) ) )
-	entities.append( Light( "start_light", ( 0, 0, 160 ), ( 420, 420, 260 ), "0.5 0.53 0.6" ) )
+	entities.append( Light( "start_light", ( 0, 0, 160 ), 14000, 600, "0.83 0.88 1", source_radius=12 ) )
 	entities.append( Probe( "start_probe", ( -256, -256, 0 ), ( 256, 256, 192 ) ) )
 	world.Box( ( -32, -32, 184 ), ( 32, 32, 192 ), METAL, bottom=LAMP )
 
@@ -305,7 +306,7 @@ def MakeMap():
 	gate = Entity( "func_door", "gate", ( 0, 944, 56 ), model="gate", movedir=-1, speed=80, wait=-1, lip=2, no_touch=1, locked=1, snd_open="relay_door" )
 	gate.Box( ( -48, 938, 0 ), ( 48, 950, 112 ), METAL )
 	entities.append( gate )
-	entities.append( Light( "gate_light", ( 0, 900, 136 ), ( 160, 160, 160 ), "1 0.1 0.05", noshadows=1 ) )
+	entities.append( Light( "gate_light", ( 0, 900, 136 ), 2500, 250, "1 0.1 0.05", noshadows=1 ) )
 
 	entities.append( Probe( "hall_probe", ( -384, 288, 0 ), ( 384, 928, 288 ) ) )
 
@@ -323,8 +324,8 @@ def MakeMap():
 	ring.Box( ( -40, 1176, 180 ), ( 40, 1192, 188 ), CORE )
 	ring.Box( ( -8, 1144, 180 ), ( 8, 1224, 188 ), CORE )
 	entities.append( ring )
-	entities.append( Light( "relay_dim", ( 0, 1040, 200 ), ( 300, 300, 260 ), "0.3 0.36 0.48" ) )
-	entities.append( Light( "relay_light", ( 0, 1100, 210 ), ( 420, 420, 320 ), "0.4 0.9 1", start_off=1 ) )
+	entities.append( Light( "relay_dim", ( 0, 1040, 200 ), 7000, 500, "0.62 0.75 1" ) )
+	entities.append( Light( "relay_light", ( 0, 1100, 210 ), 20000, 600, "0.4 0.9 1", start_off=1 ) )
 	entities.append( Probe( "relay_probe", ( -192, 960, 0 ), ( 192, 1344, 256 ), probe_center="0 -96 0" ) )
 	finish = Entity( "trigger_once", "finish", ( 0, 1184, 48 ), call="PowerUp" )
 	finish.keys[ "model" ] = "finish"
@@ -336,12 +337,12 @@ def MakeMap():
 	# more light in the hall, which the script enables when the relay runs
 	entities = []
 	for i, y in enumerate( ( 400, 800 ) ):
-		entities.append( Light( "light_%d" % i, ( 0, y, 60 ), ( 380, 260, 200 ), "0.1 0.5 0.6" ) )
+		entities.append( Light( "light_%d" % i, ( 0, y, 60 ), 10000, 500, "0.17 0.83 1" ) )
 	WritePrefab( Path( "maps/relay/powered.prefab" ), "powered", World(), entities )
 
 	prefabs = [ Placement( "prefab", name, ( 0, 0, 0 ), source="maps/relay/" + name ) for name in ( "start", "hall", "relay" ) ]
 	prefabs.append( Placement( "prefab", "powered", ( 0, 0, 0 ), source="maps/relay/powered", enabled=0 ) )
-	WriteLevel( Path( "maps/relay.level" ), { "spawnclass": "RelayMap" }, World(), prefabs )
+	WriteLevel( Path( "maps/relay.level" ), { "spawnclass": "RelayMap", "environment": "relay" }, World(), prefabs )
 
 
 MakeTextures()

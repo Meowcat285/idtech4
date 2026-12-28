@@ -8,12 +8,10 @@ material _default {
 	}
 }
 
-material lights/defaultPointLight {
-	lightFalloffImage	_quadratic
+material lights/default {
 	{
-		map			textures/viewport/light.tga
+		map			_white
 		colored
-		zeroClamp
 	}
 }
 

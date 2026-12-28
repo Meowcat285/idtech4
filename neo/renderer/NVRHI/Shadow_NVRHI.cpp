@@ -255,27 +255,27 @@ For lights with parallel rays, like the sun. The first shadow map covers only wh
 static void RB_AddSplits( shadowMap_t map ) {
 	const viewLight_t *vLight = map.vLight;
 	const viewDef_t *viewDef = backEnd.viewDef;
-	const srfTriangles_t *frustumTris = vLight->frustumTris;
 	const idVec3 &viewOrigin = viewDef->renderView.vieworg;
 	const idMat3 &viewAxis = viewDef->renderView.viewaxis;
 
-	idBounds lightBounds;
-	lightBounds.Clear();
-	for ( int i = 0; i < frustumTris->numVerts; i++ ) {
-		lightBounds.AddPoint( frustumTris->verts[i].xyz );
-	}
-	const idVec3 lightCenter = lightBounds.GetCenter();
-	float lightRadius = 0.0f;
-	for ( int i = 0; i < frustumTris->numVerts; i++ ) {
-		lightRadius = Max( lightRadius, ( frustumTris->verts[i].xyz - lightCenter ).Length() );
-	}
-
-	idVec3 toLight = vLight->globalLightOrigin - lightCenter;
-	toLight.Normalize();
+	const idVec3 toLight = -vLight->parms.axis[0];
 	idVec3 right, up;
 	toLight.NormalVectors( right, up );
 
-	const float viewFar = Max( ( lightCenter - viewOrigin ) * viewAxis[0] + lightRadius, 64.0f );
+	// what is outside of a shadow map can still shadow what is inside
+	float highest = -idMath::INFINITY;
+	for ( const drawSurf_t *surfaces : { vLight->globalShadows, vLight->localShadows } ) {
+		for ( const drawSurf_t *surf = surfaces; surf != NULL; surf = surf->nextOnLight ) {
+			for ( int i = 0; i < 8; i++ ) {
+				const idBounds &bounds = surf->geo->bounds;
+				idVec3 corner;
+				R_LocalPointToGlobal( surf->space->modelMatrix, idVec3( bounds[i & 1].x, bounds[( i >> 1 ) & 1].y, bounds[i >> 2].z ), corner );
+				highest = Max( highest, corner * toLight );
+			}
+		}
+	}
+
+	const float viewFar = vLight->parms.shadowDistance;
 	const float viewNear = 16.0f;
 	const float tanX = tan( DEG2RAD( viewDef->renderView.fov_x ) * 0.5f );
 	const float tanY = tan( DEG2RAD( viewDef->renderView.fov_y ) * 0.5f );
@@ -289,13 +289,8 @@ static void RB_AddSplits( shadowMap_t map ) {
 		// a sphere doesn't change its size when the view turns, so the edges of shadows don't flicker
 		const float slope = tanX * tanX + tanY * tanY;
 		const float middle = Min( splitEnd, ( splitStart + splitEnd ) * 0.5f * ( 1.0f + slope ) );
-		idVec3 center = viewOrigin + viewAxis[0] * middle;
-		float radius = idMath::Sqrt( Max( Square( splitEnd - middle ) + slope * Square( splitEnd ), Square( middle - splitStart ) + slope * Square( splitStart ) ) );
-		const bool isLast = radius >= lightRadius;
-		if ( isLast ) {
-			center = lightCenter;
-			radius = lightRadius;
-		}
+		const idVec3 center = viewOrigin + viewAxis[0] * middle;
+		const float radius = idMath::Sqrt( Max( Square( splitEnd - middle ) + slope * Square( splitEnd ), Square( middle - splitStart ) + slope * Square( splitStart ) ) );
 
 		// it only moves by whole pixels, for the same reason
 		const float scale = COVERED / radius;
@@ -305,9 +300,8 @@ static void RB_AddSplits( shadowMap_t map ) {
 		SetRow( map.viewProjection, 0, right * scale, -x * scale );
 		SetRow( map.viewProjection, 1, up * scale, -y * scale );
 
-		// what is outside of the light can still shadow what is inside
-		const float nearest = toLight * lightCenter + lightRadius * 3.0f;
-		const float farthest = toLight * lightCenter - lightRadius;
+		const float farthest = toLight * center - radius;
+		const float nearest = Max( highest + 1.0f, farthest + radius * 2.0f );
 		const float depthScale = -2.0f / ( nearest - farthest );
 		SetRow( map.viewProjection, 2, toLight * depthScale, -1.0f - nearest * depthScale );
 		SetRow( map.viewProjection, 3, vec3_origin, 1.0f );
@@ -315,9 +309,6 @@ static void RB_AddSplits( shadowMap_t map ) {
 		map.texelSize = 2.0f / scale;
 		map.numCorners = 0;
 		shadowMaps.push_back( map );
-		if ( isLast ) {
-			break;
-		}
 		splitStart = splitEnd;
 	}
 }
@@ -623,7 +614,7 @@ static void RB_AddLightShadows( const viewLight_t *vLight, bool withLocal ) {
 	shadows.firstMap = (int)shadowMaps.size();
 	float radius = 0.0f;
 	shadows.distance = RB_LightDistance( vLight, radius );
-	if ( !vLight->lightDef->parms.parallel ) {
+	if ( vLight->parms.type != LIGHT_DIRECTIONAL ) {
 		// lights that are far away get smaller shadow maps
 		for ( float limit = Max( radius, 1.0f ); shadows.distance > limit && map.size > MIN_SHADOW_SIZE * 2; limit *= 2.0f ) {
 			map.size /= 2;
@@ -631,12 +622,12 @@ static void RB_AddLightShadows( const viewLight_t *vLight, bool withLocal ) {
 	}
 	shadows.views.first = (int)( rb->shadowViews.size() + shadowMaps.size() );
 
-	if ( vLight->lightDef->parms.parallel ) {
+	if ( vLight->parms.type == LIGHT_DIRECTIONAL ) {
 		RB_AddSplits( map );
-	} else if ( vLight->lightDef->parms.pointLight ) {
-		RB_AddCubeSides( map );
-	} else {
+	} else if ( vLight->parms.type == LIGHT_SPOT ) {
 		RB_AddSpot( map );
+	} else {
+		RB_AddCubeSides( map );
 	}
 	shadows.views.num = (int)( shadowMaps.size() - shadows.firstMap );
 	lightShadowViews.push_back( shadows );

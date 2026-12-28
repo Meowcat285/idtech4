@@ -44,7 +44,6 @@ If you have questions concerning this license or the applicable additional terms
 
 extern bool				editorFatalError;		// Common.cpp
 
-static const float		CAMERA_LIGHT_RADIUS		= 4096.0f;
 
 /*
 ===============================================================================
@@ -1018,7 +1017,7 @@ void idEngineLevelLocal::MakeItem( levelItem_t &item ) {
 		if ( args.GetVector( "editor_mins", "", mins ) && args.GetVector( "editor_maxs", "", maxs ) && mins.x < maxs.x && mins.y < maxs.y && mins.z < maxs.z ) {
 			item.bounds = idBounds( mins, maxs );
 		}
-		if ( args.FindKey( "light_radius" ) || args.FindKey( "light_target" ) || args.FindKey( "light" ) || idStr::Icmp( args.GetString( "spawnclass" ), "idLight" ) == 0 ) {
+		if ( args.FindKey( "light_type" ) ) {
 			R_ParseSpawnArgsToRenderLight( &args, &item.renderLight, 0 );
 			item.isLight = item.renderLight.shader != NULL && !args.GetBool( "start_off" );
 			args.GetVector( "_color", "1 1 1", item.color );
@@ -1300,17 +1299,11 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		} else {
 			renderLight_t light;
 
-			memset( &light, 0, sizeof( light ) );
-			light.axis.Identity();
-			light.origin = renderView.vieworg;
-			light.pointLight = true;
+			// from the camera, and as bright everywhere, because the level can have any size
+			R_InitRenderLight( &light, LIGHT_DIRECTIONAL );
+			light.axis = renderView.viewaxis;
 			light.noShadows = true;
 			light.noSpecular = true;
-			light.lightRadius.Set( CAMERA_LIGHT_RADIUS, CAMERA_LIGHT_RADIUS, CAMERA_LIGHT_RADIUS );
-			light.shader = declManager->FindMaterial( "lights/defaultPointLight" );
-			for ( int i = 0; i < 4; i++ ) {
-				light.shaderParms[i] = 1.0f;
-			}
 			if ( cameraLight == -1 ) {
 				cameraLight = world->AddLightDef( &light );
 			} else {

@@ -253,9 +253,6 @@ extern idRenderSystem *			renderSystem;
 // functions mainly intended for the editor
 //
 
-// for the editor for display
-void R_LightProjectionMatrix( const idVec3 &origin, const idPlane &rearPlane, idVec4 mat[4] );
-
 // used by the view shot taker
 void R_ScreenshotFilename( int &lastNumber, const char *base, idStr &fileName );
 

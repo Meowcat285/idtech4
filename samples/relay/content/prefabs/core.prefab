@@ -28,9 +28,10 @@ prefab core {
 	}
 	entity light {
 		id	a411cb39915b7e01
-		classname	light
+		classname	light_point
 		origin	0 0 14
-		light_radius	140 140 140
+		brightness	3000
+		radius	250
 		_color	1 0.55 0.2
 		noshadows	1
 	}
