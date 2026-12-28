@@ -2467,7 +2467,10 @@ void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	D3P_EndCPUSample(Render_BeginFrame);
 
 	// draw everything
-	Draw();
+	{
+		idProfileScope profileScope( "Prepare the picture" );
+		Draw();
+	}
 
 	D3P_BeginCPUSample(Render_EndFrame);
 	if ( com_speeds.GetBool() ) {
@@ -2717,7 +2720,9 @@ void idSessionLocal::RunGameTic() {
 
 	// run the game logic every player move
 	int	start = Sys_Milliseconds();
+	common->BeginProfileScope( "Game", PROFILE_WORK );
 	gameReturn_t	ret = game->RunFrame( &cmd );
+	common->EndProfileScope();
 
 	int end = Sys_Milliseconds();
 	time_gameFrame += end - start;	// note time used for com_speeds

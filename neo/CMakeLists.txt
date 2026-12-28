@@ -544,6 +544,7 @@ set(src_framework
 	framework/DeclTable.cpp
 	framework/Dhewm3SettingsMenu.cpp
 	framework/EditField.cpp
+	framework/FrameProfiler.cpp
 	framework/EventLoop.cpp
 	framework/File.cpp
 	framework/FileSystem.cpp

@@ -132,6 +132,21 @@ public:
 											// "no-timings", "gpu-hang", "device-lost" or "stuck-call"
 	bool									Simulates( const char *problem ) const { return simulate == problem; }
 
+	// How long the parts of a command list take on the GPU. Not every driver can measure that
+
+	struct gpuTime_t {
+		const char *						name;
+		double								milliseconds;
+	};
+											// right after the list was opened. Frame is any number, for ReadTimes
+	virtual void							StartTimes( nvrhi::ICommandList *commandList, int frame ) = 0;
+											// What comes next has this name, which has to exist until ReadTimes. NULL for the
+											// end of the list. Forgets the graphics state
+	virtual void							MarkTime( nvrhi::ICommandList *commandList, const char *name ) = 0;
+											// For the oldest list that wasn't read yet. Never waits, and returns false if the
+											// GPU hasn't finished it
+	virtual bool							ReadTimes( int &frame, std::vector<gpuTime_t> &times ) = 0;
+
 											// One frame at a time, so that the time for waiting is the time that the GPU needs.
 											// For drivers without working timers
 	bool									waitAfterSubmit = false;
