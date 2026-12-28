@@ -44,6 +44,21 @@ Save game related helper classes.
 
 const int INITIAL_RELEASE_BUILD_NUMBER = 1262;
 
+struct typeMember_s;
+
+// where something is in a savegame, for the command testSaveLoad
+typedef struct savePlace_s {
+	int						offset;
+	idStr					name;
+} savePlace_t;
+
+// The variables of a class with SAVE_MEMBERS. They are found by their name, so the class can have changed
+// since the game was saved
+typedef struct savedClass_s {
+	idStr					className;
+	idList<const typeMember_s *> members;	// in the order of the file, NULL if the class doesn't have it any more
+} savedClass_t;
+
 class idSaveGame {
 public:
 							idSaveGame( idFile *savefile );
@@ -95,10 +110,19 @@ public:
 
 	void					WriteBuildNumber( const int value );
 
+							// remembers where the savegames after this have what, until it's called with NULL
+	static void				RecordPlaces( idList<savePlace_t> *list ) { places = list; }
+
 private:
 	idFile *				file;
 
 	idList<const idClass *>	objects;
+	idList<const idTypeInfo *> savedClasses;	// whose list of variables is in the file already
+
+	static idList<savePlace_t> *places;
+
+	void					WriteMembers( const idTypeInfo *cls, const idClass *obj );
+	void					AddPlace( const char *name );
 
 	void					CallSave_r( const idTypeInfo *cls, const idClass *obj );
 };
@@ -179,7 +203,10 @@ private:
 	idFile *				file;
 
 	idList<idClass *>		objects;
+	idList<savedClass_t>	savedClasses;
 
+	void					ReadMembers( const idTypeInfo *cls, idClass *obj );
+	void					ReadSavedClass( const idTypeInfo *cls );
 	void					CallRestore_r( const idTypeInfo *cls, idClass *obj );
 };
 

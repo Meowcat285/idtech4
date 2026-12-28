@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <new>
 #include <type_traits>
 
+#include "idlib/Fields.h"
 #include "idlib/ReflectionMarks.h"
 #include "idlib/Str.h"
 #include "idlib/containers/List.h"
@@ -58,13 +59,19 @@ typedef enum {
 	MEMBER_FLOAT,
 	MEMBER_STRING,
 	MEMBER_VECTOR,
-	MEMBER_ANGLES
+	MEMBER_ANGLES,
+	MEMBER_OTHER				// can only be saved
 } memberType_t;
+
+struct savedType_s;				// how the game library saves a type, see game/gamesys/SavedTypes.h
 
 typedef struct typeMember_s {
 	const char *			name;
 	memberType_t			type;
 	int						offset;				// from the start of the object. For entity classes from their idClass
+	bool					inScripts;
+	const fieldDef_t *		key;				// NULL if it doesn't get its value from a key
+	const savedType_s *		saved;				// NULL if it isn't in savegames
 } typeMember_t;
 
 typedef struct enumValue_s {
@@ -84,6 +91,7 @@ typedef struct typeFunctions_s {
 
 typedef enum {
 	TYPE_ENTITY,								// a class that inherits from idClass
+	TYPE_DECL,									// a decl type
 	TYPE_SCRIPT,								// a type that scripts can use
 	TYPE_SCRIPT_CONSTANTS						// an enum of which scripts only get the values
 } typeUse_t;
@@ -98,7 +106,7 @@ public:
 	const char *			name;
 	typeUse_t				use;
 	const typeMember_t *	members;			// NULL for an enum
-	const typeFunctions_t *	functions;			// NULL for entity classes and enums
+	const typeFunctions_t *	functions;			// NULL for entity classes, decls and enums
 	const enumValue_t *		values;				// NULL for a class
 
 	bool					IsEnum( void ) const { return values != NULL; }
@@ -124,6 +132,13 @@ ID_INLINE const void *Type_GetMember( const void *object, const typeMember_t &me
 	return static_cast<const byte *>( object ) + member.offset;
 }
 
+							// sets a member from the text of a key. The type can't be MEMBER_OTHER
+void						Type_SetMember( void *object, const typeMember_t &member, const char *text );
+
+							// returns what describes this key of a class, a member or a row in its FIELD_TABLE,
+							// or NULL. Doesn't look in the classes that it inherits from
+const fieldDef_t *			Type_FindKey( const char *className, const char *key );
+
 /*
 ===============================================================================
 
@@ -132,7 +147,7 @@ ID_INLINE const void *Type_GetMember( const void *object, const typeMember_t &me
 ===============================================================================
 */
 
-template< class type >
+template< class type, bool isDescribed >
 constexpr memberType_t Type_GetMemberType( void ) {
 	if constexpr( std::is_same_v< type, bool > ) {
 		return MEMBER_BOOL;
@@ -144,9 +159,23 @@ constexpr memberType_t Type_GetMemberType( void ) {
 		return MEMBER_STRING;
 	} else if constexpr( std::is_same_v< type, idVec3 > ) {
 		return MEMBER_VECTOR;
-	} else {
-		static_assert( std::is_same_v< type, idAngles >, "marked variables have to be of the type bool, int, float, idStr, idVec3 or idAngles" );
+	} else if constexpr( std::is_same_v< type, idAngles > ) {
 		return MEMBER_ANGLES;
+	} else {
+		static_assert( !isDescribed, "variables for scripts or with a key have to be of the type bool, int, float, idStr, idVec3 or idAngles" );
+		return MEMBER_OTHER;
+	}
+}
+
+template< class type >
+constexpr fieldType_t Type_GetFieldType( void ) {
+	switch( Type_GetMemberType< type, true >() ) {
+	case MEMBER_BOOL :		return FIELD_BOOL;
+	case MEMBER_INT :		return FIELD_INT;
+	case MEMBER_FLOAT :		return FIELD_FLOAT;
+	case MEMBER_VECTOR :	return FIELD_VECTOR;
+	case MEMBER_ANGLES :	return FIELD_ANGLES;
+	default :				return FIELD_STRING;
 	}
 }
 
@@ -154,10 +183,13 @@ constexpr memberType_t Type_GetMemberType( void ) {
 #define TYPE_FAKE_OBJECT				reinterpret_cast<type_t *>( 0x10000 )
 
 // an entry of idTypeMembers<type>::list, where type_t is the class and base_t what the offset is from
-#define TYPE_MEMBER( name, member )																		\
-	{ #name, Type_GetMemberType< decltype( TYPE_FAKE_OBJECT->member ) >(),							\
+#define TYPE_MEMBER( name, member, inScripts, key, saved )												\
+	{ #name, Type_GetMemberType< decltype( TYPE_FAKE_OBJECT->member ), inScripts >(),					\
 		static_cast<int>( reinterpret_cast<const byte *>( &TYPE_FAKE_OBJECT->member )					\
-			- reinterpret_cast<const byte *>( static_cast<base_t *>( TYPE_FAKE_OBJECT ) ) ) }
+			- reinterpret_cast<const byte *>( static_cast<base_t *>( TYPE_FAKE_OBJECT ) ) ),			\
+		inScripts, key, saved }
+
+#define TYPE_SAVED( member )			Type_GetSavedType< decltype( TYPE_FAKE_OBJECT->member ) >()
 
 template< class type >
 void ( *Type_GetConstructor( void ) )( void *object ) {

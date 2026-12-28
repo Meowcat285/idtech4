@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class idClass;
 class idTypeInfo;
+class idTypeDescription;
 
 /*
 
@@ -298,6 +299,8 @@ public:
 	idTypeInfo *				next;
 	bool						freeEventMap;
 	bool						isAbstract;		// there are no objects of this class itself
+	const idTypeDescription *	description;	// can be NULL, only set by Init
+	bool						savesMembers;	// savegames have the variables of the description
 	int							typeNum;
 	int							lastChild;
 

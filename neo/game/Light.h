@@ -44,6 +44,7 @@ extern const idEventDef EV_Light_GetLightParm;
 extern const idEventDef EV_Light_SetLightParm;
 extern const idEventDef EV_Light_SetLightParms;
 
+SAVE_MEMBERS
 class idLight : public idEntity {
 public:
 	CLASS_PROTOTYPE( idLight );
@@ -53,8 +54,7 @@ public:
 
 	void			Spawn( void );
 
-	void			Save( idSaveGame *savefile ) const;					// archives object for save game file
-	void			Restore( idRestoreGame *savefile );					// unarchives object from save game file
+	void			Restore( idRestoreGame *savefile );
 
 	virtual void	UpdateChangeableSpawnArgs( const idDict *source );
 	virtual void	Think( void );
@@ -101,13 +101,18 @@ private:
 	renderLight_t	renderLight;				// light presented to the renderer
 	idVec3			localLightOrigin;			// light origin relative to the physics origin
 	idMat3			localLightAxis;				// light axis relative to physics axis
+	NOT_SAVED
 	qhandle_t		lightDefHandle;				// handle to renderer light def
-	idStr			brokenModel;
-	int				levels;
+	KEY_OPTIONS( "broken", FIELD_MODEL, "", "" )
+	idStr			brokenModel;				// model that it gets when it breaks
+	KEY( "levels", "1" )
+	int				levels;						// steps that activating it goes through until it is off
 	int				currentLevel;
 	idVec3			baseColor;
-	bool			breakOnTrigger;
-	int				count;
+	KEY( "break", "0" )
+	bool			breakOnTrigger;				// activating it breaks it
+	KEY( "count", "1" )
+	int				count;						// how often it has to be activated until it changes
 	int				triggercount;
 	idEntity *		lightParent;
 	idVec4			fadeFrom;

@@ -31,14 +31,53 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
   name, so they can use it, inherit from it and replace its functions.
 - **Functions for scripts:** each event of the class is a script function with an upper case first letter. C++ functions
   and variables can be used in scripts too, see [below](#functions-types-and-values-for-scripts).
-- **Keys:** `FIELD_TABLE` describes the keys that the entity definition and the map can set, for editors and `listFields`.
+- **Keys:** `KEY` in front of a variable fills it from the entity definition and the map, see
+  [below](#keys-and-savegames).
 - **Commands and CVars:** a static `idCVar` works in any file.
 - **Decl types:** a class that inherits from `idDecl`, see [below](#decl-types).
 
-`Save` and `Restore` have to handle every variable that should survive in a savegame. Scripts don't need that.
-
 The files of the framework belong to the engine. If a project needs a change in one, inherit from the class or change the
 engine itself.
+
+## Keys and savegames
+
+The class says what its variables are for, and the build makes everything else from that:
+
+```
+SAVE_MEMBERS
+class ExampleEntity : public idEntity {
+public:
+	CLASS_PROTOTYPE( ExampleEntity );
+	...
+
+private:
+	idVec3					startOrigin;
+	KEY( "height", "16" )
+	float					height;				// how far it moves up and down
+	KEY_OPTIONS( "snd_top", FIELD_DECL, "", "sound" )
+	idStr					topSound;			// played at the top
+	NOT_SAVED qhandle_t		lightHandle;
+};
+```
+
+`KEY` has the name of the key and its default. The variable has its value before the `Spawn` function of the class runs.
+Editors and `listFields` show the comment behind the variable as the description. `KEY_RANGE( "phase", "0", 0.0f, 1.0f )`
+adds a smallest and a largest value, and `KEY_OPTIONS` sets the type for the editor and its options. The types and what
+the options mean are in `neo/idlib/Fields.h`. These variables can be of the type `bool`, `int`, `float`, `idStr`, `idVec3`
+or `idAngles`.
+
+A key that needs no variable gets a row in a `FIELD_TABLE` in the source file. `GetKeyBool( "start_off" )` and similar
+functions for other types read it and take the default from there.
+
+`SAVE_MEMBERS` puts all variables of the class in savegames, but not those of the classes that it inherits from. They are
+found by their names when a game is loaded, so old savegames still work after a variable was added or removed. That works
+for numbers, strings, vectors, enums, arrays, lists, entities, and assets like materials and models. If a type can't be
+saved, the compiler reports it. Then either `NOT_SAVED` leaves the variable out, or the type gets the functions `Save` and
+`Restore`.
+
+The class only needs its own `Save` and `Restore` for what this can't do, for example to add a light to the renderer
+again. They run afterwards. The console command `testSaveLoad` saves the game, loads it, saves it again and lists what is
+different.
 
 ## Decl types
 
@@ -66,6 +105,9 @@ one says what the type is for in the editor's list of types. `DeclType()` return
 ```
 const idDeclWeapon *weapon = static_cast<const idDeclWeapon *>( declManager->FindType( idDeclWeapon::DeclType(), "rocketlauncher" ) );
 ```
+
+`KEY` works in decls as well. `block.SetMembers( "idDeclWeapon", this )` in `Parse` fills the variables, and
+`fields.AddTable( "idDeclWeapon" )` in `GetBlockFields` describes them for the editor.
 
 The numbers are given out when the engine starts, and can be different the next time or on another computer. Files and
 network messages need the name of the type instead, which `declManager->GetDeclNameFromType` returns.

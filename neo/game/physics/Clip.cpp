@@ -487,9 +487,7 @@ void idClipModel::Save( idSaveGame *savefile ) const {
 		savefile->WriteString( "" );
 	}
 	savefile->WriteInt( traceModelIndex );
-	savefile->WriteInt( renderModelHandle );
 	savefile->WriteBool( clipLinks != NULL );
-	savefile->WriteInt( touchCount );
 }
 
 /*
@@ -521,9 +519,7 @@ void idClipModel::Restore( idRestoreGame *savefile ) {
 	if ( traceModelIndex >= 0 ) {
 		traceModelCache[traceModelIndex]->refCount++;
 	}
-	savefile->ReadInt( renderModelHandle );
 	savefile->ReadBool( linked );
-	savefile->ReadInt( touchCount );
 
 	// the render model will be set when the clip model is linked
 	renderModelHandle = -1;

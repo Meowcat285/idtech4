@@ -98,3 +98,66 @@ void idTypeDescription::GetTypes( idList<const idTypeDescription *> &list ) {
 	}
 	list.Sort( Compare );
 }
+
+/*
+================
+Type_SetMember
+================
+*/
+void Type_SetMember( void *object, const typeMember_t &member, const char *text ) {
+	void *	address = Type_GetMember( object, member );
+	float	numbers[ 3 ] = { 0.0f, 0.0f, 0.0f };
+	char *	end;
+	int		i;
+
+	switch( member.type ) {
+	case MEMBER_BOOL :
+		*static_cast<bool *>( address ) = atoi( text ) != 0 || idStr::Icmp( text, "true" ) == 0;
+		break;
+	case MEMBER_INT :
+		*static_cast<int *>( address ) = atoi( text );
+		break;
+	case MEMBER_FLOAT :
+		*static_cast<float *>( address ) = atof( text );
+		break;
+	case MEMBER_STRING :
+		*static_cast<idStr *>( address ) = text;
+		break;
+	case MEMBER_VECTOR :
+	case MEMBER_ANGLES :
+		for( i = 0; i < 3; i++ ) {
+			numbers[ i ] = strtod( text, &end );
+			// the numbers can also be separated by commas
+			for( text = end; *text == ' ' || *text == ','; text++ ) {
+			}
+		}
+		if ( member.type == MEMBER_VECTOR ) {
+			static_cast<idVec3 *>( address )->Set( numbers[ 0 ], numbers[ 1 ], numbers[ 2 ] );
+		} else {
+			static_cast<idAngles *>( address )->Set( numbers[ 0 ], numbers[ 1 ], numbers[ 2 ] );
+		}
+		break;
+	case MEMBER_OTHER :
+		assert( 0 );
+		break;
+	}
+}
+
+/*
+================
+Type_FindKey
+================
+*/
+const fieldDef_t *Type_FindKey( const char *className, const char *key ) {
+	const idTypeDescription *type = idTypeDescription::Find( className );
+	if ( type && type->members ) {
+		for( const typeMember_t *member = type->members; member->name; member++ ) {
+			if ( member->key && idStr::Icmp( member->key->name, key ) == 0 ) {
+				return member->key;
+			}
+		}
+	}
+
+	const idFieldTable *table = idFieldTable::Find( className );
+	return table ? table->FindDef( key ) : NULL;
+}
