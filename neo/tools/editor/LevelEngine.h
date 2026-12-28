@@ -1,0 +1,222 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+
+#ifndef __LEVELENGINE_H__
+#define __LEVELENGINE_H__
+
+#include "tools/editor/ViewportEngine.h"
+
+/*
+===============================================================================
+
+	Boundary between the engine and the Qt side of the map editor.
+
+	Neither side includes the other's headers, see EditorEngine.h. So only plain
+	types are allowed in here.
+
+	A level is the text of its files. The engine reads them, draws what is in them,
+	and finds out what is under the mouse. An action doesn't change anything itself,
+	but tells which parts of the text have to be replaced. The Qt side keeps these for
+	undo, and hands them back to ReplaceText.
+
+	Only what is directly in one of the files can be selected. At first that's the
+	file that was opened, and EnterPrefab goes to the one of a prefab in it.
+
+===============================================================================
+*/
+
+typedef enum {
+	SELECT_CORNERS,
+	SELECT_EDGES,
+	SELECT_FACES,
+	SELECT_MESHES,				// and volumes
+	SELECT_OBJECTS,				// entities, models, prefabs, and the meshes and volumes that are in none of them
+	NUM_SELECTMODES
+} selectMode_t;
+
+typedef enum {
+	CHANGE_SELECT,				// only what is under the mouse stays selected
+	CHANGE_ADD,
+	CHANGE_REMOVE
+} selectChange_t;
+
+typedef enum {
+	LEVELVIEW_3D,
+	LEVELVIEW_TOP,				// X goes to the right and Y up
+	LEVELVIEW_FRONT,			// X goes to the right and Z up
+	LEVELVIEW_SIDE,				// Y goes to the right and Z up
+	NUM_LEVELVIEWS
+} levelViewType_t;
+
+typedef struct levelView_s {
+	levelViewType_t			type;
+	float					origin[3];			// the camera, or the middle of a flat view
+	float					pitch;				// of the camera in degrees, positive looks down
+	float					yaw;
+	float					fov;				// horizontal, in degrees
+	float					scale;				// size of a unit in a flat view
+	float					width;				// mouse positions have the same units
+	float					height;
+} levelView_t;
+
+// what a flat view shows, in the coordinates of the view
+typedef struct levelLine_s {
+	float					x1, y1, x2, y2;
+	unsigned int			color;				// 0xRRGGBB
+	bool					thick;
+} levelLine_t;
+
+typedef struct levelPoint_s {
+	float					x, y;
+	unsigned int			color;
+} levelPoint_t;
+
+// Replaces a part of a file. Several ones are in the order of the text, and all positions are those before the change
+typedef struct levelEdit_s {
+	int						file;
+	int						start;				// in bytes
+	int						oldLength;
+	const char *			newText;
+	int						newLength;
+} levelEdit_t;
+
+class idLevelEditVisitor {
+public:
+	virtual					~idLevelEditVisitor() {}
+
+	virtual void			Edit( const levelEdit_t &edit ) = 0;
+};
+
+typedef struct levelSelection_s {
+	int						num;
+	const char *			name;				// what it is, if it's only one
+	float					mins[3];
+	float					maxs[3];
+} levelSelection_t;
+
+// axes that something moves along
+enum {
+	MOVE_X					= 1,
+	MOVE_Y					= 2,
+	MOVE_Z					= 4
+};
+
+class idEngineLevel {
+public:
+							// the texts and visitors are only valid during the call
+	virtual void			Free() = 0;
+
+	virtual const char *	GetError() const = 0;
+
+							// All files that are needed, the first one is the level or prefab that was opened. Those that
+							// aren't in use anymore stay in the list, and one that can't be read has no text
+	virtual int				NumFiles() const = 0;
+	virtual const char *	GetFileName( int file ) const = 0;
+	virtual const char *	GetFileText( int file, int &length ) const = 0;
+							// returns false and changes nothing if the new text can't be read
+	virtual bool			ReplaceText( const levelEdit_t *edits, int num ) = 0;
+
+							// makes everything that is drawn again, because decls or models have changed
+	virtual void			Refresh() = 0;
+
+							// The prefabs that were entered, the first one is the file that was opened. What is in the last
+							// one can be selected
+	virtual int				NumOpenPrefabs() const = 0;
+	virtual const char *	GetOpenPrefab( int index ) const = 0;
+							// how often the file of the last one is in the level
+	virtual int				NumCopies() const = 0;
+							// goes into the prefab under the mouse. Returns false if there is none
+	virtual bool			EnterPrefab( const levelView_t &view, float x, float y ) = 0;
+							// goes back to one that is open
+	virtual void			LeavePrefabs( int index ) = 0;
+
+	virtual selectMode_t	GetSelectMode() const = 0;
+							// what is selected changes to the corners of a face, the mesh of a corner and so on
+	virtual void			SetSelectMode( selectMode_t mode ) = 0;
+							// Returns false if there is something under the mouse that can't be selected, because it's in a
+							// prefab. With next, it's what is behind the thing that is selected
+	virtual bool			Select( const levelView_t &view, float x, float y, selectChange_t change, bool next ) = 0;
+	virtual void			SelectRect( const levelView_t &view, float x1, float y1, float x2, float y2, selectChange_t change ) = 0;
+							// adds the edges that continue those that are selected
+	virtual void			SelectLoop() = 0;
+	virtual void			SelectAll() = 0;
+	virtual void			SelectNone() = 0;
+	virtual void			GetSelection( levelSelection_t &selection ) = 0;
+							// shows what a click would select. Returns true if that changed
+	virtual bool			SetHover( const levelView_t &view, float x, float y ) = 0;
+	virtual bool			ClearHover() = 0;
+
+							// The axes that dragging from here would move the selection along, or 0 if it wouldn't. In the
+							// 3D view that's one of the handles
+	virtual int				FindMove( const levelView_t &view, float x, float y ) = 0;
+							// moves the selection only on the screen. A grid of 0 moves freely
+	virtual void			BeginMove( const levelView_t &view, float x, float y, int axes ) = 0;
+	virtual void			DragMove( const levelView_t &view, float x, float y, float grid ) = 0;
+	virtual void			CancelMove() = 0;
+							// ends the move, or moves by a distance. Returns false if nothing has to change
+	virtual bool			EndMove( idLevelEditVisitor &visitor ) = 0;
+	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor ) = 0;
+
+							// the selection, or everything if there is none
+	virtual void			GetBounds( float mins[3], float maxs[3] ) = 0;
+							// where the 3D view starts
+	virtual void			GetStart( levelView_t &view ) = 0;
+
+							// without its own lights, a level has one at the camera
+	virtual bool			HasLights() const = 0;
+	virtual void			SetLighting( bool enable ) = 0;
+							// The size is in real pixels. The rectangle is the one for SelectRect with the left, top, right and
+							// bottom side, or NULL. Returns false after an error
+	virtual bool			Render( int window, const levelView_t &view, int width, int height, int time, bool showGrid, float grid, const float *rect ) = 0;
+							// for the flat views
+	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num ) = 0;
+	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num ) = 0;
+							// where a place in the world is in the view. Returns false if it's behind the camera
+	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const = 0;
+
+protected:
+	virtual					~idEngineLevel() {}
+};
+
+class idLevelEngine {
+public:
+	virtual					~idLevelEngine() {}
+
+							// Everything except for Render works without this. Returns false if there is no graphics card for it
+	virtual bool			StartGraphics( const viewportGraphics_t &graphics ) = 0;
+	virtual const char *	GetGraphicsError() const = 0;
+
+							// Reads a .level or .prefab file, relative to the content folder. Returns NULL if that isn't possible
+	virtual idEngineLevel *	Open( const char *fileName ) = 0;
+	virtual const char *	GetError() const = 0;
+};
+
+extern idLevelEngine *		levelEngine;
+
+#endif /* !__LEVELENGINE_H__ */

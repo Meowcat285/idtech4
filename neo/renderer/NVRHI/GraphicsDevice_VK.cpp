@@ -604,7 +604,14 @@ idGraphicsViewport_VK::CreateSwapChain
 bool idGraphicsViewport_VK::CreateSwapChain() {
 	const vk::SurfaceCapabilitiesKHR caps = vulkan.physicalDevice.getSurfaceCapabilitiesKHR( surface );
 	vk::Extent2D extent = caps.currentExtent;
-	if ( extent.width == 0xFFFFFFFF ) {
+#ifdef __APPLE__
+	// KosmicKrisp takes this from the layer of the window, which only gets its new size after the event that changed it.
+	// Images of the old size would stay, because it doesn't call them outdated. It allows any size
+	const bool anySize = true;
+#else
+	const bool anySize = ( extent.width == 0xFFFFFFFF );
+#endif
+	if ( anySize ) {
 		extent.width = std::clamp( (uint32_t)requestedWidth, caps.minImageExtent.width, caps.maxImageExtent.width );
 		extent.height = std::clamp( (uint32_t)requestedHeight, caps.minImageExtent.height, caps.maxImageExtent.height );
 	}

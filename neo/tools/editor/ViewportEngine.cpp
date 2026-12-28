@@ -62,7 +62,7 @@ public:
 	virtual const char *	GetRenderer() const { return glConfig.renderer_string; }
 
 private:
-	idStr					error;
+	char					error[ MAX_STRING_CHARS ];	// an idStr can't outlive the string memory of idLib
 	idRenderWorld *			world;
 	idList<sceneObject_t>	objects;
 	int						selected;			// index into objects or -1
@@ -265,6 +265,7 @@ idViewportEngineLocal::idViewportEngineLocal
 ================
 */
 idViewportEngineLocal::idViewportEngineLocal() {
+	error[0] = '\0';
 	world = NULL;
 	selected = -1;
 	spinning = -1;
@@ -288,7 +289,7 @@ bool idViewportEngineLocal::Init( const viewportGraphics_t &graphics, const char
 		BuildScene();
 	}
 	catch( idException &e ) {
-		error = e.error;
+		idStr::Copynz( error, e.error, sizeof( error ) );
 		return false;
 	}
 	return true;
@@ -306,8 +307,7 @@ void idViewportEngineLocal::Shutdown() {
 	}
 	objects.Clear();
 
-	// it can't outlive the string memory of idLib
-	error.Clear();
+	error[0] = '\0';
 	Editor_ShutdownSystems();
 }
 
@@ -327,7 +327,7 @@ int idViewportEngineLocal::AddWindow( const viewportWindow_t &window ) {
 		return renderBackend.AddWindow( renderWindow );
 	}
 	catch( idException &e ) {
-		error = e.error;
+		idStr::Copynz( error, e.error, sizeof( error ) );
 	}
 	return -1;
 }
@@ -446,7 +446,7 @@ idViewportEngineLocal::RenderView
 void idViewportEngineLocal::RenderView( int window, const viewportCamera_t &camera, int width, int height, int time ) {
 	renderView_t view;
 
-	if ( !world || width <= 0 || height <= 0 || !error.IsEmpty() ) {
+	if ( !world || width <= 0 || height <= 0 || error[0] != '\0' ) {
 		return;
 	}
 
@@ -471,7 +471,7 @@ void idViewportEngineLocal::RenderView( int window, const viewportCamera_t &came
 		world->DebugClearLines( time );
 	}
 	catch( idException &e ) {
-		error = e.error;
+		idStr::Copynz( error, e.error, sizeof( error ) );
 	}
 }
 
@@ -485,7 +485,7 @@ void idViewportEngineLocal::ReadPicture( int width, int height, unsigned char *p
 		renderBackend.ReadPixels( 0, 0, width, height, 4, pixels );
 	}
 	catch( idException &e ) {
-		error = e.error;
+		idStr::Copynz( error, e.error, sizeof( error ) );
 	}
 }
 
