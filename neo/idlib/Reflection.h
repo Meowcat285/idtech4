@@ -155,6 +155,7 @@ const fieldDef_t *			Type_FindKey( const char *className, const char *key );
 // the generated code has one of these for every enum with KEY_ENUM
 template< class type >
 struct idTypeChoices {
+	static constexpr bool isMarked = false;
 	static constexpr const char *options = "";
 	static constexpr const enumValue_t *values = NULL;
 };
@@ -176,7 +177,7 @@ constexpr memberType_t Type_GetMemberType( void ) {
 	} else {
 		static_assert( !inScripts, "variables for scripts have to be of the type bool, int, float, idStr, idVec3 or idAngles" );
 		if constexpr( std::is_enum_v< type > ) {
-			if constexpr( idTypeChoices< type >::values != NULL ) {
+			if constexpr( idTypeChoices< type >::isMarked ) {
 				static_assert( sizeof( type ) == sizeof( int ), "enums for keys have to be as large as an int" );
 				return MEMBER_ENUM;
 			}

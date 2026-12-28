@@ -485,6 +485,7 @@ def write_choices(out, type):
 		start += 1
 	names = ["_".join(name[start:]) for name in words]
 	out.add("", "template<>", f"struct idTypeChoices< {type.name} > {{")
+	out.add("\tstatic constexpr bool isMarked = true;")
 	out.add(f"\tstatic constexpr const char *options = \"{';'.join(names)}\";", "\tstatic constexpr enumValue_t values[] = {")
 	for name, value in zip(names, type.members):
 		out.add_for(type.header, value.line, f"\t\t{{ \"{name}\", static_cast<int>( {type.name}::{value.path} ) }},")
