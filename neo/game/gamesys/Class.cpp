@@ -345,6 +345,8 @@ void idClass::DisplayInfo_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "Class memory status: %i bytes allocated in %i objects\n", memused, numobjects );
 }
 
+static idCommand command_game_memory( "game_memory", idClass::DisplayInfo_f, 0, "displays game class info" );
+
 /*
 ================
 idClass::ListClasses_f
@@ -364,6 +366,8 @@ void idClass::ListClasses_f( const idCmdArgs &args ) {
 
 	gameLocal.Printf( "...%d classes", types.Num() );
 }
+
+static idCommand command_listClasses( "listClasses", idClass::ListClasses_f, 0, "lists game classes" );
 
 /*
 ================

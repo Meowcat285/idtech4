@@ -33,7 +33,7 @@ It's the same as adding files to `neo/game/`, and can use everything in there.
   and variables can be used in scripts too, see [below](#functions-types-and-values-for-scripts).
 - **Keys:** `KEY` in front of a variable fills it from the entity definition and the map, see
   [below](#keys-and-savegames).
-- **Commands and CVars:** a static `idCVar` works in any file.
+- **Commands and CVars:** a static `idCommand` or `idCVar` works in any file, see `neo/game/gamesys/SysCmds.h`.
 - **Frame commands:** a static `idFrameCommand` adds something that animations can do, see `neo/game/anim/FrameCommand.h`.
 - **Decl types:** a class that inherits from `idDecl`, see [below](#decl-types).
 

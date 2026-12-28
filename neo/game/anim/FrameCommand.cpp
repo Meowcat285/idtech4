@@ -300,6 +300,8 @@ void idFrameCommand::ListFrameCommands_f( const idCmdArgs &args ) {
 	gameLocal.Printf( "%d frame commands\n", lines.Num() );
 }
 
+static idCommand command_listFrameCommands( "listFrameCommands", idFrameCommand::ListFrameCommands_f, 0, "lists what the frames of an animation can do" );
+
 /*
 ===============================================================================
 
