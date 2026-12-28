@@ -176,3 +176,6 @@ makes these lights a lot cheaper:
 `r_showLights 1` counts the lights in view, and `2` also draws their boxes. `r_showLightCount 1` colors every pixel by
 the number of lights that reach it. `testLight` and `testPointLight` make a light where the player is, for example
 `testPointLight 400 brightness 5000 temperature 2700`.
+
+A light costs almost nothing in pixels that it can't reach: outside its radius, outside the cone of a spot light, and
+behind a rect. A radius that isn't larger than needed therefore makes a level faster.
