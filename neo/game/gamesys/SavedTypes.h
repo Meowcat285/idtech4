@@ -63,8 +63,8 @@ struct idIsList< idList<element> > : std::true_type { typedef element element_t;
 
 template< class type >
 struct idIsInterpolate : std::false_type {};
-template< class type >
-struct idIsInterpolate< idInterpolate<type> > : std::true_type { typedef type element_t; };
+template< class element >
+struct idIsInterpolate< idInterpolate<element> > : std::true_type { typedef element element_t; };
 
 template< class type >
 constexpr bool Save_HasFunctions = requires( type &value, idSaveGame *savefile, idRestoreGame *restorefile ) {

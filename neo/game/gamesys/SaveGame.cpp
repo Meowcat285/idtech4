@@ -974,6 +974,8 @@ void idRestoreGame::Error( const char *fmt, ... ) {
 	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
+	// deleting objects that are only restored in part can crash, so say what is wrong before that
+	gameLocal.Warning( "%s", text );
 	objects.DeleteContents( true );
 
 	gameLocal.Error( "%s", text );
