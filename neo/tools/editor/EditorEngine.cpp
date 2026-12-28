@@ -574,7 +574,8 @@ const idDeclEntityDef *idEditorEngineLocal::InheritedEntityDef( const idDeclBloc
 ===============================================================================
 
 	What is in a level can be edited like a decl, with the types levelEntity,
-	levelModel, levelPrefab, levelVolume and levelShape
+	levelModel, levelPrefab, levelVolume and levelShape. levelInside is something in
+	a prefab, see levelInside_t
 
 ===============================================================================
 */
@@ -601,6 +602,24 @@ FIELD_TABLE( levelVolume )
 	FIELD_OPTIONS(	"material",		FIELD_DECL,		"",			"decides what the volume does, like a trigger or something that only stops players", "material" )
 END_FIELD_TABLE
 
+// leaves out what a block has another value for
+class idOtherKeysVisitor : public idFieldVisitor {
+public:
+							idOtherKeysVisitor( idFieldVisitor &fieldVisitor, const idDeclBlock &otherValues ) : visitor( fieldVisitor ), values( otherValues ) {}
+
+	virtual void			Field( const editorField_t &field ) { visitor.Field( field ); }
+	virtual void			BlockType( const char *type ) { visitor.BlockType( type ); }
+	virtual void			Inherited( const char *key, const char *value ) {
+								if ( !values.HasKey( key ) ) {
+									visitor.Inherited( key, value );
+								}
+							}
+
+private:
+	idFieldVisitor &		visitor;
+	const idDeclBlock &		values;
+};
+
 /*
 ================
 idEditorEngineLocal::GetLevelFields
@@ -625,6 +644,28 @@ bool idEditorEngineLocal::GetLevelFields( const char *type, const char *text, id
 		gameEdit->GetMeshShapeFields( block.GetName(), settings );
 		for( int i = 0; i < settings.Num(); i++ ) {
 			fields.Add( settings[ i ] );
+		}
+		return true;
+	}
+	if ( idStr::Icmp( type, "levelInside" ) == 0 && block.NumBlocks() ) {
+		// the values from the prefab are what the other keys have otherwise
+		const idDeclBlock &	values = block.GetBlock( 0 );
+		const bool			isModel = ( idStr::Icmp( values.GetType(), "model" ) == 0 );
+		idStr				valuesText;
+		idOtherKeysVisitor	others( visitor, values );
+
+		values.Write( valuesText );
+		if ( !GetLevelFields( isModel ? "levelModel" : "levelEntity", valuesText, fields, others ) ) {
+			return false;
+		}
+		for( int i = 0; i < values.NumValues(); i++ ) {
+			const declValue_t &	value = values.GetValue( i );
+			const int			index = fields.Find( value.key );
+			if ( index != -1 ) {
+				fields[ index ].defaultValue = value.value;
+			} else if ( value.key.Icmp( "classname" ) != 0 ) {
+				visitor.Inherited( value.key, value.value );
+			}
 		}
 		return true;
 	}

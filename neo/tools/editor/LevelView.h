@@ -57,6 +57,8 @@ public:
 
 							// what goes into the layout
 	virtual QWidget *		Widget() = 0;
+							// around the views while a prefab is open
+	static QColor			OutlineColor( bool isOverriding ) { return isOverriding ? QColor( 0xb8, 0x5c, 0x10 ) : QColor( 0x2a, 0x6f, 0xb5 ); }
 							// draws it soon
 	virtual void			UpdateView() = 0;
 	virtual void			SetViewCursor( Qt::CursorShape shape ) = 0;
@@ -114,6 +116,25 @@ private:
 	void					KeepMouseInside();
 	void					Nudge( int right, int up );
 	void					StopDrag();
+};
+
+// What is around a view: its name, and a colored outline while a prefab is open. It always takes the same space, so
+// nothing moves when a prefab is entered
+class idLevelPane : public QWidget {
+public:
+							idLevelPane( const QString &viewName, QWidget *view );
+
+							// without a text there is no outline
+	void					SetOutline( const QString &outlineText, const QColor &outlineColor );
+	const QString &			OutlineText() const { return text; }
+
+protected:
+	virtual void			paintEvent( QPaintEvent *event ) override;
+
+private:
+	QString					name;
+	QString					text;
+	QColor					color;
 };
 
 class idLevelFlatView : public QWidget, public idLevelView {
