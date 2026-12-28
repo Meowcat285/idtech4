@@ -96,6 +96,7 @@ idAFAttachment
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFAttachment : public idAnimatedEntity {
 public:
 	CLASS_PROTOTYPE( idAFAttachment );
@@ -105,7 +106,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	void					SetBody( idEntity *bodyEnt, const char *headModel, jointHandle_t attachJoint );
@@ -133,6 +133,7 @@ public:
 
 protected:
 	idEntity *				body;
+	NOT_SAVED
 	idClipModel *			combatModel;	// render model for hit detection of head
 	int						idleAnim;
 	jointHandle_t			attachJoint;
@@ -147,6 +148,7 @@ idAFEntity_Base
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFEntity_Base : public idAnimatedEntity {
 public:
 	CLASS_PROTOTYPE( idAFEntity_Base );
@@ -156,7 +158,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
@@ -214,6 +215,7 @@ idAFEntity_Gibbable
 extern const idEventDef		EV_Gib;
 extern const idEventDef		EV_Gibbed;
 
+SAVE_MEMBERS
 class idAFEntity_Gibbable : public idAFEntity_Base {
 public:
 	CLASS_PROTOTYPE( idAFEntity_Gibbable );
@@ -222,14 +224,15 @@ public:
 							~idAFEntity_Gibbable( void );
 
 	void					Spawn( void );
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 	virtual void			Present( void );
 	virtual	void			Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir, const char *damageDefName, const float damageScale, const int location );
 	virtual void			SpawnGibs( const idVec3 &dir, const char *damageDefName );
 
 protected:
+	NOT_SAVED
 	idRenderModel *			skeletonModel;
+	NOT_SAVED
 	int						skeletonModelDefHandle;
 	bool					gibbed;
 
@@ -247,6 +250,7 @@ protected:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFEntity_Generic : public idAFEntity_Gibbable {
 public:
 	CLASS_PROTOTYPE( idAFEntity_Generic );
@@ -255,9 +259,6 @@ public:
 							~idAFEntity_Generic( void );
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
 	void					KeepRunningPhysics( void ) { keepRunningPhysics = true; }
@@ -277,6 +278,7 @@ idAFEntity_WithAttachedHead
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFEntity_WithAttachedHead : public idAFEntity_Gibbable {
 public:
 	CLASS_PROTOTYPE( idAFEntity_WithAttachedHead );
@@ -285,9 +287,6 @@ public:
 							~idAFEntity_WithAttachedHead();
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	void					SetupHead( void );
 
@@ -322,6 +321,7 @@ idAFEntity_Vehicle
 // Something with wheels that a player or a script drives. The wheels aren't bodies of the articulated
 // figure, they are springs below its first body that push it up and move it. See docs/Physics.md
 
+SAVE_MEMBERS
 class idAFEntity_Vehicle : public idAFEntity_Base {
 public:
 	CLASS_PROTOTYPE( idAFEntity_Vehicle );
@@ -329,7 +329,6 @@ public:
 							idAFEntity_Vehicle( void );
 
 	void					Spawn( void );
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
@@ -348,6 +347,9 @@ protected:
 		bool				driven;
 		float				angle;				// how far it has rolled, in radians
 		idAFConstraint_Suspension *	suspension;	// owned by the physics
+
+		void				Save( idSaveGame *savefile ) const;
+		void				Restore( idRestoreGame *savefile );
 	} vehicleWheel_t;
 
 	idEntityPtr<idPlayer>	player;
@@ -382,6 +384,7 @@ idAFEntity_SteamPipe
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFEntity_SteamPipe : public idAFEntity_Base {
 public:
 	CLASS_PROTOTYPE( idAFEntity_SteamPipe );
@@ -390,17 +393,21 @@ public:
 							~idAFEntity_SteamPipe( void );
 
 	void					Spawn( void );
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
 
 private:
 	int						steamBody;
-	float					steamForce;
-	float					steamUpForce;
+	KEY( "steamForce", "2000" )
+	float					steamForce;		// force of the steam
+	KEY( "steamUpForce", "10" )
+	float					steamUpForce;	// how much of the force goes up
+	NOT_SAVED
 	idForce_Constant		force;
+	NOT_SAVED
 	renderEntity_t			steamRenderEntity;
+	NOT_SAVED
 	qhandle_t				steamModelDefHandle;
 
 	void					InitSteamRenderEntity( void );
@@ -415,6 +422,7 @@ idAFEntity_ClawFourFingers
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAFEntity_ClawFourFingers : public idAFEntity_Base {
 public:
 	CLASS_PROTOTYPE( idAFEntity_ClawFourFingers );
@@ -426,6 +434,7 @@ public:
 	void					Restore( idRestoreGame *savefile );
 
 private:
+	NOT_SAVED
 	idAFConstraint_Hinge *	fingers[4];
 
 	void					Event_SetFingerAngle( float angle );
