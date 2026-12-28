@@ -533,6 +533,7 @@ set(src_framework
 	framework/Common.cpp
 	framework/Compressor.cpp
 	framework/Console.cpp
+	framework/DebugOverlay.cpp
 	framework/DemoFile.cpp
 	framework/DeclAF.cpp
 	framework/DeclEntityDef.cpp

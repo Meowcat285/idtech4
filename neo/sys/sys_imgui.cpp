@@ -21,6 +21,7 @@
 #define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL3_ProcessEvent
 
 #include "framework/Common.h"
+#include "framework/DebugOverlay.h"
 #include "framework/KeyInput.h"
 #include "framework/Session_local.h" // sessLocal.GetActiveMenu()
 #include "renderer/tr_local.h" // glconfig
@@ -301,6 +302,8 @@ void Shutdown()
 		ImGui::GetIO().BackendFlags &= ~( ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset );
 		ImGui_ImplSDLx_Shutdown();
 		ImGui::DestroyContext( imguiCtx );
+		imguiCtx = NULL;
+		haveNewFrame = false;
 		imgui_initialized = false;
 	}
 }
@@ -310,6 +313,9 @@ void Shutdown()
 void NewFrame()
 {
 	D3P_ScopedCPUSample(Imgui_NewFrame);
+	if ( !IsImguiEnabled() ) {
+		return;
+	}
 	// it can happen that NewFrame() is called without EndFrame() having been called
 	// after the last NewFrame() call.
 	// In that case, end the previous frame here so it's ended at all.
@@ -321,7 +327,7 @@ void NewFrame()
 	// so ImGui also recognizes internally that all windows are closed
 	// and e.g. ImGuiCond_Appearing works as intended
 	static int framesAfterAllWindowsClosed = 0;
-	if ( openImguiWindows == 0 ) {
+	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() ) {
 		if ( framesAfterAllWindowsClosed > 1 )
 			return;
 		else
@@ -496,14 +502,21 @@ static void UpdateTexture( ImTextureData* tex )
 
 void EndFrame()
 {
-	if (openImguiWindows == 0 && !haveNewFrame)
+	if ( !IsImguiEnabled() ) {
 		return;
+	}
+	if ( openImguiWindows == 0 && debugOverlay.IsEmpty() && !haveNewFrame ) {
+		return;
+	}
 
 	// I think this can happen if we're not coming from idCommon::Frame() but screenshot or sth
 	if ( !haveNewFrame ) {
 		NewFrame();
 	}
 	haveNewFrame = false;
+
+	// here instead of in NewFrame(), so it has the values of this frame
+	debugOverlay.DrawImGui();
 	ImGui::Render();
 
 	ImDrawData* drawData = ImGui::GetDrawData();

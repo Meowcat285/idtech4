@@ -2700,7 +2700,8 @@ void idPlayer::CalculateRenderView( void ) {
 	}
 
 	if ( g_showviewpos.GetBool() ) {
-		gameLocal.Printf( "%s : %s\n", renderView->vieworg.ToString(), renderView->viewaxis.ToAngles().ToString() );
+		common->ShowDebugStat( "View", "position", "%s", renderView->vieworg.ToString() );
+		common->ShowDebugStat( "View", "angles", "%s", renderView->viewaxis.ToAngles().ToString() );
 	}
 }
 

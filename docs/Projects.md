@@ -152,8 +152,8 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 Levels don't have to be closed to run fast. In every frame the engine draws the largest walls into a small depth buffer
 on the CPU and skips all models and lights that are completely behind them. Only triangles of at least 256 square units
 hide something, and only if their material is opaque and has no `if` in its stages. Doors and other moving models count
-too. `r_showOcclusion 1` prints what was in view, what was skipped and how long that took, and `r_useOcclusionCulling 0`
-turns it off.
+too. `r_showOcclusion 1` shows what is in view, what was skipped and how long that took in the
+[debug overlay](../Configuration.md#debug-overlay), and `r_useOcclusionCulling 0` turns it off.
 
 A level can be played right after a change. The meshes that are drawn are made while it loads. The files for collision
 and for the [navigation of AI](./Navigation.md) are too if they are missing or out of date, which makes loading slower.

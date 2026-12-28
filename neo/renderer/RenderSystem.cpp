@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/EventLoop.h"
 #include "framework/Session.h"
 #include "framework/DemoFile.h"
+#include "framework/DebugOverlay.h"
 #include "renderer/ModelManager.h"
 #include "renderer/Material.h"
 #include "renderer/GuiModel.h"
@@ -38,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "renderer/tr_local.h"
 #include "renderer/NVRHI/RenderBackend.h"
+#include "sys/sys_imgui.h"
 
 idRenderSystemLocal	tr;
 idRenderSystem	*renderSystem = &tr;
@@ -47,80 +49,61 @@ idRenderSystem	*renderSystem = &tr;
 =====================
 R_PerformanceCounters
 
-This prints both front and back end counters, so it should
+This shows both front and back end counters, so it should
 only be called when the back end thread is idle.
 =====================
 */
 static void R_PerformanceCounters( void ) {
-	if ( r_showPrimitives.GetInteger() != 0 ) {
-
-		float megaBytes = globalImages->SumOfUsedImages() / ( 1024*1024.0 );
-
-		if ( r_showPrimitives.GetInteger() > 1 ) {
-			common->Printf( "v:%i ds:%i t:%i/%i v:%i/%i st:%i sv:%i image:%5.1f MB\n",
-				tr.pc.c_numViews,
-				backEnd.pc.c_drawElements + backEnd.pc.c_shadowElements,
-				backEnd.pc.c_drawIndexes / 3,
-				( backEnd.pc.c_drawIndexes - backEnd.pc.c_drawRefIndexes ) / 3,
-				backEnd.pc.c_drawVertexes,
-				( backEnd.pc.c_drawVertexes - backEnd.pc.c_drawRefVertexes ),
-				backEnd.pc.c_shadowIndexes / 3,
-				backEnd.pc.c_shadowVertexes,
-				megaBytes
-				);
-		} else {
-			common->Printf( "views:%i draws:%i tris:%i (shdw:%i) image:%5.1f MB\n",
-				tr.pc.c_numViews,
-				backEnd.pc.c_drawElements + backEnd.pc.c_shadowElements,
-				( backEnd.pc.c_drawIndexes + backEnd.pc.c_shadowIndexes ) / 3,
-				backEnd.pc.c_shadowIndexes / 3,
-				megaBytes
-				);
-		}
+	if ( r_showPrimitives.GetBool() ) {
+		common->ShowDebugStat( "Primitives", "views", "%i", tr.pc.c_numViews );
+		common->ShowDebugStat( "Primitives", "draw calls", "%i", backEnd.pc.c_drawElements );
+		common->ShowDebugStat( "Primitives", "triangles", "%i", backEnd.pc.c_drawIndexes / 3 );
+		common->ShowDebugStat( "Primitives", "images", "%.1f MB", globalImages->SumOfUsedImages() / ( 1024 * 1024.0f ) );
 	}
-
 	if ( r_showDynamic.GetBool() ) {
-		common->Printf( "callback:%i md5:%i dfrmVerts:%i dfrmTris:%i tangTris:%i guis:%i\n",
-			tr.pc.c_entityDefCallbacks,
-			tr.pc.c_generateMd5,
-			tr.pc.c_deformedVerts,
-			tr.pc.c_deformedIndexes/3,
-			tr.pc.c_tangentIndexes/3,
-			tr.pc.c_guiSurfs
-			);
+		common->ShowDebugStat( "Dynamic surfaces", "entity callbacks", "%i", tr.pc.c_entityDefCallbacks );
+		common->ShowDebugStat( "Dynamic surfaces", "animated meshes", "%i", tr.pc.c_generateMd5 );
+		common->ShowDebugStat( "Dynamic surfaces", "deformed vertexes", "%i", tr.pc.c_deformedVerts );
+		common->ShowDebugStat( "Dynamic surfaces", "deformed triangles", "%i", tr.pc.c_deformedIndexes / 3 );
+		common->ShowDebugStat( "Dynamic surfaces", "tangent triangles", "%i", tr.pc.c_tangentIndexes / 3 );
+		common->ShowDebugStat( "Dynamic surfaces", "gui surfaces", "%i", tr.pc.c_guiSurfs );
 	}
-
 	if ( r_showCull.GetBool() ) {
-		common->Printf( "%i sin %i sclip  %i sout %i bin %i bout\n",
-			tr.pc.c_sphere_cull_in, tr.pc.c_sphere_cull_clip, tr.pc.c_sphere_cull_out,
-			tr.pc.c_box_cull_in, tr.pc.c_box_cull_out );
+		common->ShowDebugStat( "Culled boxes", "in view", "%i", tr.pc.c_box_cull_in );
+		common->ShowDebugStat( "Culled boxes", "culled", "%i", tr.pc.c_box_cull_out );
 	}
-
 	if ( r_showOcclusion.GetBool() ) {
-		common->Printf( "in view:%i models %i lights, casting shadows:%i, hidden:%i models %i lights %i surfaces, occluders:%i tris, %.2f ms\n",
-			tr.pc.c_visibleViewEntities, tr.pc.c_viewLights, tr.pc.c_shadowViewEntities,
-			tr.pc.c_hiddenEntities, tr.pc.c_hiddenLights, tr.pc.c_hiddenSurfaces,
-			tr.pc.c_occluderTriangles, tr.pc.c_findVisibleMicroSec * 0.001f );
+		common->ShowDebugStat( "Occlusion culling", "models in view", "%i", tr.pc.c_visibleViewEntities );
+		common->ShowDebugStat( "Occlusion culling", "models only casting shadows", "%i", tr.pc.c_shadowViewEntities );
+		common->ShowDebugStat( "Occlusion culling", "lights in view", "%i", tr.pc.c_viewLights );
+		common->ShowDebugStat( "Occlusion culling", "hidden models", "%i", tr.pc.c_hiddenEntities );
+		common->ShowDebugStat( "Occlusion culling", "hidden lights", "%i", tr.pc.c_hiddenLights );
+		common->ShowDebugStat( "Occlusion culling", "hidden surfaces", "%i", tr.pc.c_hiddenSurfaces );
+		common->ShowDebugStat( "Occlusion culling", "occluder triangles", "%i", tr.pc.c_occluderTriangles );
+		common->ShowDebugStat( "Occlusion culling", "time", "%.2f ms", tr.pc.c_findVisibleMicroSec * 0.001f );
 	}
-
 	if ( r_showAlloc.GetBool() ) {
-		common->Printf( "alloc:%i free:%i\n", tr.pc.c_alloc, tr.pc.c_free );
+		common->ShowDebugStat( "Renderer allocations", "allocated", "%i", tr.pc.c_alloc );
+		common->ShowDebugStat( "Renderer allocations", "freed", "%i", tr.pc.c_free );
 	}
-
 	if ( r_showInteractions.GetBool() ) {
-		common->Printf( "createInteractions:%i createLightTris:%i createShadowVolumes:%i\n",
-			tr.pc.c_createInteractions, tr.pc.c_createLightTris, tr.pc.c_createShadowVolumes );
+		common->ShowDebugStat( "Interactions", "created", "%i", tr.pc.c_createInteractions );
+		common->ShowDebugStat( "Interactions", "light triangles", "%i", tr.pc.c_createLightTris );
+		common->ShowDebugStat( "Interactions", "shadow volumes", "%i", tr.pc.c_createShadowVolumes );
 	}
 	if ( r_showDefs.GetBool() ) {
-		common->Printf( "viewEntities:%i  shadowEntities:%i  viewLights:%i\n", tr.pc.c_visibleViewEntities,
-			tr.pc.c_shadowViewEntities, tr.pc.c_viewLights );
+		common->ShowDebugStat( "Entities and lights", "entities in view", "%i", tr.pc.c_visibleViewEntities );
+		common->ShowDebugStat( "Entities and lights", "entities only casting shadows", "%i", tr.pc.c_shadowViewEntities );
+		common->ShowDebugStat( "Entities and lights", "lights in view", "%i", tr.pc.c_viewLights );
 	}
 	if ( r_showUpdates.GetBool() ) {
-		common->Printf( "entityUpdates:%i  lightUpdates:%i\n", tr.pc.c_entityUpdates, tr.pc.c_lightUpdates );
+		common->ShowDebugStat( "Updates", "entities", "%i", tr.pc.c_entityUpdates );
+		common->ShowDebugStat( "Updates", "lights", "%i", tr.pc.c_lightUpdates );
 	}
 	if ( r_showMemory.GetBool() ) {
-		int	m1 = frameData ? frameData->memoryHighwater : 0;
-		common->Printf( "frameData: %i (%i)\n", R_CountFrameData(), m1 );
+		const int used = R_CountFrameData();		// also updates the highwater mark
+		common->ShowDebugStat( "Frame memory", "used", "%i kB", used >> 10 );
+		common->ShowDebugStat( "Frame memory", "most so far", "%i kB", frameData->memoryHighwater >> 10 );
 	}
 
 	memset( &tr.pc, 0, sizeof( tr.pc ) );
@@ -204,7 +187,7 @@ static void R_ViewStatistics( viewDef_t *parms ) {
 	if ( !r_showSurfaces.GetBool() ) {
 		return;
 	}
-	common->Printf( "view:%p surfs:%i\n", parms, parms->numDrawSurfs );
+	common->ShowDebugStat( "Surfaces", va( "view %i", tr.pc.c_numViews ), "%i", parms->numDrawSurfs );
 }
 
 /*
@@ -610,8 +593,14 @@ void idRenderSystemLocal::EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		*backEndMsec = backEnd.pc.msec;
 	}
 
-	// print any other statistics and clear all of them
+	// show any other statistics and clear all of them
 	R_PerformanceCounters();
+
+	if ( !D3::ImGuiHooks::IsImguiEnabled() && !debugOverlay.IsEmpty() ) {
+		debugOverlay.DrawWithoutImGui();
+		guiModel->EmitFullScreen();
+		guiModel->Clear();
+	}
 
 	// check for dynamic changes that require some initialization
 	R_CheckCvars();
@@ -622,6 +611,8 @@ void idRenderSystemLocal::EndFrame( int *frontEndMsec, int *backEndMsec ) {
 
 	// start the back end up again with the new command list
 	R_IssueRenderCommands();
+
+	debugOverlay.EndFrame();
 
 	// use the other buffers next frame, because another CPU
 	// may still be rendering into the current buffers
