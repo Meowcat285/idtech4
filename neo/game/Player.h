@@ -61,11 +61,15 @@ const int	LAND_RETURN_TIME = 300;
 const int	FOCUS_TIME = 300;
 const int	FOCUS_GUI_TIME = 500;
 
-typedef struct {
+typedef struct navLocation_s {
 	int		areaNum;
 	idVec3	pos;
+
+	void	Save( idSaveGame *savefile ) const;
+	void	Restore( idRestoreGame *savefile );
 } navLocation_t;
 
+SAVE_MEMBERS
 class idPlayer : public idActor {
 public:
 	enum {
@@ -82,6 +86,7 @@ public:
 	bool					noclip;
 	bool					godmode;
 
+	NOT_SAVED
 	bool					spawnAnglesSet;		// on first usercmd, we must set deltaAngles
 	idAngles				spawnAngles;
 	idAngles				viewAngles;			// player view angles
@@ -112,7 +117,8 @@ public:
 	idUserInterface *		hud;				// MP: is NULL if not local player
 	idUserInterface *		cursor;
 
-	int						maxHealth;
+	KEY( "maxhealth", "100" )
+	int						maxHealth;			// most health that the player can have
 	idDict					inventory;			// item name -> count
 	int						lastDmgTime;
 
@@ -130,6 +136,7 @@ public:
 	idVec3					firstPersonViewOrigin;
 	idMat3					firstPersonViewAxis;
 
+	NOT_SAVED
 	idDragEntity			dragEntity;
 
 public:
@@ -272,6 +279,7 @@ private:
 
 	// if there is a focusGUIent, the attack button will be changed into mouse clicks
 	idEntity *				focusGUIent;
+	NOT_SAVED
 	idUserInterface *		focusUI;				// focusGUIent->renderEntity.gui, gui2, or gui3
 	int						focusTime;
 	idAFEntity_Vehicle *	focusVehicle;

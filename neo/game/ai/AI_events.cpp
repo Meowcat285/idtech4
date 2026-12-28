@@ -168,45 +168,19 @@ const idEventDef AI_GetReachableEntityPosition( "getReachableEntityPosition", "e
 FIELD_TABLE( idAI )
 	FIELD(			"team",									FIELD_INT,		"1",			"characters of other teams are enemies" )
 	FIELD_OPTIONS(	"navigation",							FIELD_DECL,		"",				"size of the character for finding its way. It walks straight to its goal without one", "navigation" )
-	FIELD(			"turn_rate",							FIELD_FLOAT,	"360",			"how fast it turns, in degrees per second" )
 	FIELD(			"mass",									FIELD_FLOAT,	"100",			"mass in kilograms" )
 	FIELD(			"gravityDir",							FIELD_VECTOR,	"0 0 -1",		"direction that it falls to" )
-	FIELD(			"melee_range",							FIELD_FLOAT,	"64",			"distance at which it can hit an enemy with its hands" )
 	FIELD_OPTIONS(	"def_projectile",						FIELD_DECL,		"",				"what it shoots", "entityDef" )
 	FIELD(			"num_projectiles",						FIELD_INT,		"1",			"number of projectiles of a shot" )
 	FIELD(			"projectile_spread",					FIELD_FLOAT,	"0",			"how much several projectiles spread, in degrees" )
-	FIELD(			"projectile_height_to_distance_ratio",	FIELD_FLOAT,	"1",			"how high it aims for shots that fall, relative to the distance" )
 	FIELD(			"attack_accuracy",						FIELD_FLOAT,	"7",			"how many degrees shots can miss by" )
 	FIELD(			"attack_cone",							FIELD_FLOAT,	"70",			"how many degrees off it can shoot without turning" )
-	FIELD(			"fly_speed",							FIELD_FLOAT,	"100",			"speed of a flying character" )
-	FIELD(			"fly_offset",							FIELD_INT,		"0",			"height above the eyes of the enemy that it flies at" )
-	FIELD(			"fly_bob_strength",						FIELD_FLOAT,	"50",			"how much it sways while flying" )
-	FIELD(			"fly_bob_vert",							FIELD_FLOAT,	"2",			"how fast it sways up and down" )
-	FIELD(			"fly_bob_horz",							FIELD_FLOAT,	"2.7",			"how fast it sways to the sides" )
-	FIELD(			"fly_seek_scale",						FIELD_FLOAT,	"4",			"how directly it flies to its goal" )
-	FIELD(			"fly_roll_scale",						FIELD_FLOAT,	"90",			"how much it rolls when it changes its direction" )
-	FIELD(			"fly_roll_max",							FIELD_FLOAT,	"60",			"most degrees that it rolls" )
-	FIELD(			"fly_pitch_scale",						FIELD_FLOAT,	"45",			"how much it tilts when it changes its speed" )
-	FIELD(			"fly_pitch_max",						FIELD_FLOAT,	"30",			"most degrees that it tilts" )
 	FIELD(			"talks",								FIELD_BOOL,		"0",			"the player can talk to it" )
 	FIELD(			"npc_name",								FIELD_STRING,	"",				"name that the player sees" )
-	FIELD(			"ignore_obstacles",						FIELD_BOOL,		"0",			"doesn't walk around moveable things" )
-	FIELD(			"af_push_moveables",					FIELD_BOOL,		"0",			"its body pushes moveable things" )
-	FIELD(			"kick_force",							FIELD_FLOAT,	"4096",			"force of a kick against things in its way" )
-	FIELD(			"blockedRadius",						FIELD_FLOAT,	"-1",			"how far it has to move to not be blocked, -1 to use its movement" )
-	FIELD(			"blockedMoveTime",						FIELD_INT,		"750",			"milliseconds until it counts as blocked after it starts to move" )
-	FIELD(			"blockedAttackTime",					FIELD_INT,		"750",			"milliseconds until it counts as blocked after an attack" )
 	FIELD(			"noDamage",								FIELD_BOOL,		"0",			"can't be hurt" )
-	FIELD(			"animate_z",							FIELD_BOOL,		"0",			"its animations move it up and down" )
 	FIELD(			"big_monster",							FIELD_BOOL,		"0",			"is large, so it isn't moved by small things" )
 	FIELD(			"hide",									FIELD_BOOL,		"0",			"starts hidden until it is activated" )
 	FIELD(			"look_joint*",							FIELD_ANGLES,	"",				"how much a joint turns when it looks at something" )
-	FIELD(			"look_min",								FIELD_ANGLES,	"-80 -75 0",	"furthest that it looks to one side, in degrees" )
-	FIELD(			"look_max",								FIELD_ANGLES,	"80 75 0",		"furthest that it looks to the other side, in degrees" )
-	FIELD(			"eye_turn_min",							FIELD_ANGLES,	"-10 -30 0",	"furthest that the eyes turn to one side, in degrees" )
-	FIELD(			"eye_turn_max",							FIELD_ANGLES,	"10 30 0",		"furthest that the eyes turn to the other side, in degrees" )
-	FIELD_RANGE(	"eye_focus_rate",						FIELD_FLOAT,	"0.5",			"how fast the eyes follow", 0.0f, 1.0f )
-	FIELD_RANGE(	"head_focus_rate",						FIELD_FLOAT,	"0.1",			"how fast the head follows", 0.0f, 1.0f )
 	FIELD(			"focus_align_time",						FIELD_FLOAT,	"1",			"seconds until the head follows the eyes" )
 	FIELD(			"bone_focus",							FIELD_STRING,	"",				"joint that it looks from" )
 	FIELD(			"bone_orientation",						FIELD_STRING,	"",				"joint that shows its direction" )
@@ -223,6 +197,10 @@ FIELD_TABLE( idAI )
 	FIELD_OPTIONS(	"snd_chatter_combat",					FIELD_DECL,		"",				"sound that it makes while it fights", "sound" )
 	FIELD(			"chatter_combat_min",					FIELD_FLOAT,	"5",			"shortest time between those sounds, in seconds" )
 	FIELD(			"chatter_combat_max",					FIELD_FLOAT,	"10",			"longest time between those sounds, in seconds" )
+	FIELD(			"anim*",								FIELD_STRING,	"",			"animation with this number, for num_cinematics" )
+	FIELD(			"cinematic_no_hide",					FIELD_BOOL,		"0",			"stays visible after the last of these animations" )
+	FIELD(			"teleport",								FIELD_BOOL,		"0",			"starts hidden, for characters that appear with an effect" )
+	FIELD(			"trigger_anim",							FIELD_BOOL,		"0",			"starts hidden until it is activated" )
 	FIELD(			"no_idle_chatter",						FIELD_BOOL,		"0",			"makes no sounds before it was activated" )
 END_FIELD_TABLE
 
@@ -873,7 +851,7 @@ idAI::Event_BecomeSolid
 */
 void idAI::Event_BecomeSolid( void ) {
 	physicsObj.EnableClip();
-	if ( spawnArgs.GetBool( "big_monster" ) ) {
+	if ( GetKeyBool( "big_monster" ) ) {
 		physicsObj.SetContents( 0 );
 	} else if ( use_combat_bbox ) {
 		physicsObj.SetContents( CONTENTS_BODY|CONTENTS_SOLID );
@@ -881,7 +859,7 @@ void idAI::Event_BecomeSolid( void ) {
 		physicsObj.SetContents( CONTENTS_BODY );
 	}
 	physicsObj.GetClipModel()->Link( gameLocal.clip );
-	fl.takedamage = !spawnArgs.GetBool( "noDamage" );
+	fl.takedamage = !GetKeyBool( "noDamage" );
 }
 
 /*
@@ -1342,7 +1320,7 @@ void idAI::Event_EntityInAttackCone( idEntity *ent ) {
 	delta.Normalize();
 	yaw = delta.ToYaw();
 
-	attack_cone = spawnArgs.GetFloat( "attack_cone", "70" );
+	attack_cone = GetKeyFloat( "attack_cone" );
 	relYaw = idMath::AngleNormalize180( ideal_yaw - yaw );
 	if ( idMath::Fabs( relYaw ) < ( attack_cone * 0.5f ) ) {
 		idScriptSystem::ReturnInt( true );
@@ -1912,7 +1890,7 @@ idAI::Event_ClearBurn
 =====================
 */
 void idAI::Event_ClearBurn( void ) {
-	renderEntity.noShadow = spawnArgs.GetBool( "noshadows" );
+	renderEntity.noShadow = GetKeyBool( "noshadows" );
 	renderEntity.shaderParms[ SHADERPARM_TIME_OF_DEATH ] = 0.0f;
 	UpdateVisuals();
 }
@@ -2183,7 +2161,7 @@ idAI::Event_ClearFlyOffset
 ================
 */
 void idAI::Event_ClearFlyOffset( void ) {
-	spawnArgs.GetInt( "fly_offset",	"0", fly_offset );
+	fly_offset = GetKeyInt( "fly_offset" );
 }
 
 /*

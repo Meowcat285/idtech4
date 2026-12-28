@@ -285,6 +285,28 @@ bool idNavFindAttackPosition::TestArea( const idNavMesh *navMesh, int areaNum ) 
 SCRIPT_MIXIN( idAI )
 
 /*
+================
+particleEmitter_s::Save
+================
+*/
+void particleEmitter_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteParticle( particle );
+	savefile->WriteInt( time );
+	savefile->WriteJoint( joint );
+}
+
+/*
+================
+particleEmitter_s::Restore
+================
+*/
+void particleEmitter_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadParticle( particle );
+	savefile->ReadInt( time );
+	savefile->ReadJoint( joint );
+}
+
+/*
 =====================
 idAI::idAI
 =====================
@@ -411,131 +433,6 @@ idAI::Save
 =====================
 */
 void idAI::Save( idSaveGame *savefile ) const {
-	int i;
-
-	move.Save( savefile );
-	savedMove.Save( savefile );
-	savefile->WriteFloat( kickForce );
-	savefile->WriteBool( ignore_obstacles );
-	savefile->WriteFloat( blockedRadius );
-	savefile->WriteInt( blockedMoveTime );
-	savefile->WriteInt( blockedAttackTime );
-
-	savefile->WriteFloat( ideal_yaw );
-	savefile->WriteFloat( current_yaw );
-	savefile->WriteFloat( turnRate );
-	savefile->WriteFloat( turnVel );
-	savefile->WriteFloat( anim_turn_yaw );
-	savefile->WriteFloat( anim_turn_amount );
-	savefile->WriteFloat( anim_turn_angles );
-
-	savefile->WriteStaticObject( physicsObj );
-
-	savefile->WriteFloat( fly_speed );
-	savefile->WriteFloat( fly_bob_strength );
-	savefile->WriteFloat( fly_bob_vert );
-	savefile->WriteFloat( fly_bob_horz );
-	savefile->WriteInt( fly_offset );
-	savefile->WriteFloat( fly_seek_scale );
-	savefile->WriteFloat( fly_roll_scale );
-	savefile->WriteFloat( fly_roll_max );
-	savefile->WriteFloat( fly_roll );
-	savefile->WriteFloat( fly_pitch_scale );
-	savefile->WriteFloat( fly_pitch_max );
-	savefile->WriteFloat( fly_pitch );
-
-	savefile->WriteBool( allowMove );
-	savefile->WriteBool( allowHiddenMovement );
-	savefile->WriteBool( disableGravity );
-	savefile->WriteBool( af_push_moveables );
-
-	savefile->WriteBool( lastHitCheckResult );
-	savefile->WriteInt( lastHitCheckTime );
-	savefile->WriteInt( lastAttackTime );
-	savefile->WriteFloat( melee_range );
-	savefile->WriteFloat( projectile_height_to_distance_ratio );
-
-	savefile->WriteInt( missileLaunchOffset.Num() );
-	for( i = 0; i < missileLaunchOffset.Num(); i++ ) {
-		savefile->WriteVec3( missileLaunchOffset[ i ] );
-	}
-
-	idStr projectileName;
-	spawnArgs.GetString( "def_projectile", "", projectileName );
-	savefile->WriteString( projectileName );
-	savefile->WriteFloat( projectileRadius );
-	savefile->WriteFloat( projectileSpeed );
-	savefile->WriteVec3( projectileVelocity );
-	savefile->WriteVec3( projectileGravity );
-	projectile.Save( savefile );
-	savefile->WriteString( attack );
-
-	savefile->WriteSoundShader( chat_snd );
-	savefile->WriteInt( chat_min );
-	savefile->WriteInt( chat_max );
-	savefile->WriteInt( chat_time );
-	savefile->WriteInt( talk_state );
-	talkTarget.Save( savefile );
-
-	savefile->WriteInt( num_cinematics );
-	savefile->WriteInt( current_cinematic );
-
-	savefile->WriteBool( allowJointMod );
-	focusEntity.Save( savefile );
-	savefile->WriteVec3( currentFocusPos );
-	savefile->WriteInt( focusTime );
-	savefile->WriteInt( alignHeadTime );
-	savefile->WriteInt( forceAlignHeadTime );
-	savefile->WriteAngles( eyeAng );
-	savefile->WriteAngles( lookAng );
-	savefile->WriteAngles( destLookAng );
-	savefile->WriteAngles( lookMin );
-	savefile->WriteAngles( lookMax );
-
-	savefile->WriteInt( lookJoints.Num() );
-	for( i = 0; i < lookJoints.Num(); i++ ) {
-		savefile->WriteJoint( lookJoints[ i ] );
-		savefile->WriteAngles( lookJointAngles[ i ] );
-	}
-
-	savefile->WriteFloat( shrivel_rate );
-	savefile->WriteInt( shrivel_start );
-
-	savefile->WriteInt( particles.Num() );
-	for  ( i = 0; i < particles.Num(); i++ ) {
-		savefile->WriteParticle( particles[i].particle );
-		savefile->WriteInt( particles[i].time );
-		savefile->WriteJoint( particles[i].joint );
-	}
-	savefile->WriteBool( restartParticles );
-	savefile->WriteBool( useBoneAxis );
-
-	enemy.Save( savefile );
-	savefile->WriteVec3( lastVisibleEnemyPos );
-	savefile->WriteVec3( lastVisibleEnemyEyeOffset );
-	savefile->WriteVec3( lastVisibleReachableEnemyPos );
-	savefile->WriteVec3( lastReachableEnemyPos );
-	savefile->WriteBool( wakeOnFlashlight );
-
-	Script_SaveVars( "idAI", this, savefile );
-	savefile->WriteInt( AI_SPECIAL_DAMAGE );
-
-	savefile->WriteAngles( eyeMin );
-	savefile->WriteAngles( eyeMax );
-
-	savefile->WriteFloat( eyeVerticalOffset );
-	savefile->WriteFloat( eyeHorizontalOffset );
-	savefile->WriteFloat( eyeFocusRate );
-	savefile->WriteFloat( headFocusRate );
-	savefile->WriteInt( focusAlignTime );
-
-	savefile->WriteJoint( flashJointWorld );
-	savefile->WriteInt( muzzleFlashEnd );
-
-	savefile->WriteJoint( focusJoint );
-	savefile->WriteJoint( orientationJoint );
-	savefile->WriteJoint( flyTiltJoint );
-
 	savefile->WriteBool( GetPhysics() == static_cast<const idPhysics *>(&physicsObj) );
 }
 
@@ -545,151 +442,15 @@ idAI::Restore
 =====================
 */
 void idAI::Restore( idRestoreGame *savefile ) {
-	bool		restorePhysics;
-	int			i;
-	int			num;
-	idBounds	bounds;
-
-	move.Restore( savefile );
-	savedMove.Restore( savefile );
-	savefile->ReadFloat( kickForce );
-	savefile->ReadBool( ignore_obstacles );
-	savefile->ReadFloat( blockedRadius );
-	savefile->ReadInt( blockedMoveTime );
-	savefile->ReadInt( blockedAttackTime );
-
-	savefile->ReadFloat( ideal_yaw );
-	savefile->ReadFloat( current_yaw );
-	savefile->ReadFloat( turnRate );
-	savefile->ReadFloat( turnVel );
-	savefile->ReadFloat( anim_turn_yaw );
-	savefile->ReadFloat( anim_turn_amount );
-	savefile->ReadFloat( anim_turn_angles );
-
-	savefile->ReadStaticObject( physicsObj );
-
-	savefile->ReadFloat( fly_speed );
-	savefile->ReadFloat( fly_bob_strength );
-	savefile->ReadFloat( fly_bob_vert );
-	savefile->ReadFloat( fly_bob_horz );
-	savefile->ReadInt( fly_offset );
-	savefile->ReadFloat( fly_seek_scale );
-	savefile->ReadFloat( fly_roll_scale );
-	savefile->ReadFloat( fly_roll_max );
-	savefile->ReadFloat( fly_roll );
-	savefile->ReadFloat( fly_pitch_scale );
-	savefile->ReadFloat( fly_pitch_max );
-	savefile->ReadFloat( fly_pitch );
-
-	savefile->ReadBool( allowMove );
-	savefile->ReadBool( allowHiddenMovement );
-	savefile->ReadBool( disableGravity );
-	savefile->ReadBool( af_push_moveables );
-
-	savefile->ReadBool( lastHitCheckResult );
-	savefile->ReadInt( lastHitCheckTime );
-	savefile->ReadInt( lastAttackTime );
-	savefile->ReadFloat( melee_range );
-	savefile->ReadFloat( projectile_height_to_distance_ratio );
-
-	savefile->ReadInt( num );
-	missileLaunchOffset.SetGranularity( 1 );
-	missileLaunchOffset.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		savefile->ReadVec3( missileLaunchOffset[ i ] );
-	}
-
-	idStr projectileName;
-	savefile->ReadString( projectileName );
-	if ( projectileName.Length() ) {
-		projectileDef = gameLocal.FindEntityDefDict( projectileName );
-	} else {
-		projectileDef = NULL;
-	}
-	savefile->ReadFloat( projectileRadius );
-	savefile->ReadFloat( projectileSpeed );
-	savefile->ReadVec3( projectileVelocity );
-	savefile->ReadVec3( projectileGravity );
-	projectile.Restore( savefile );
-	savefile->ReadString( attack );
-
-	savefile->ReadSoundShader( chat_snd );
-	savefile->ReadInt( chat_min );
-	savefile->ReadInt( chat_max );
-	savefile->ReadInt( chat_time );
-	savefile->ReadInt( i );
-	talk_state = static_cast<talkState_t>( i );
-	talkTarget.Restore( savefile );
-
-	savefile->ReadInt( num_cinematics );
-	savefile->ReadInt( current_cinematic );
-
-	savefile->ReadBool( allowJointMod );
-	focusEntity.Restore( savefile );
-	savefile->ReadVec3( currentFocusPos );
-	savefile->ReadInt( focusTime );
-	savefile->ReadInt( alignHeadTime );
-	savefile->ReadInt( forceAlignHeadTime );
-	savefile->ReadAngles( eyeAng );
-	savefile->ReadAngles( lookAng );
-	savefile->ReadAngles( destLookAng );
-	savefile->ReadAngles( lookMin );
-	savefile->ReadAngles( lookMax );
-
-	savefile->ReadInt( num );
-	lookJoints.SetGranularity( 1 );
-	lookJoints.SetNum( num );
-	lookJointAngles.SetGranularity( 1 );
-	lookJointAngles.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		savefile->ReadJoint( lookJoints[ i ] );
-		savefile->ReadAngles( lookJointAngles[ i ] );
-	}
-
-	savefile->ReadFloat( shrivel_rate );
-	savefile->ReadInt( shrivel_start );
-
-	savefile->ReadInt( num );
-	particles.SetNum( num );
-	for  ( i = 0; i < particles.Num(); i++ ) {
-		savefile->ReadParticle( particles[i].particle );
-		savefile->ReadInt( particles[i].time );
-		savefile->ReadJoint( particles[i].joint );
-	}
-	savefile->ReadBool( restartParticles );
-	savefile->ReadBool( useBoneAxis );
-
-	enemy.Restore( savefile );
-	savefile->ReadVec3( lastVisibleEnemyPos );
-	savefile->ReadVec3( lastVisibleEnemyEyeOffset );
-	savefile->ReadVec3( lastVisibleReachableEnemyPos );
-	savefile->ReadVec3( lastReachableEnemyPos );
-
-	savefile->ReadBool( wakeOnFlashlight );
-
-	Script_RestoreVars( "idAI", this, savefile );
-	savefile->ReadInt( AI_SPECIAL_DAMAGE );
-
-	savefile->ReadAngles( eyeMin );
-	savefile->ReadAngles( eyeMax );
-
-	savefile->ReadFloat( eyeVerticalOffset );
-	savefile->ReadFloat( eyeHorizontalOffset );
-	savefile->ReadFloat( eyeFocusRate );
-	savefile->ReadFloat( headFocusRate );
-	savefile->ReadInt( focusAlignTime );
-
-	savefile->ReadJoint( flashJointWorld );
-	savefile->ReadInt( muzzleFlashEnd );
-
-	savefile->ReadJoint( focusJoint );
-	savefile->ReadJoint( orientationJoint );
-	savefile->ReadJoint( flyTiltJoint );
+	bool restorePhysics;
 
 	savefile->ReadBool( restorePhysics );
 
+	const char *projectileName = GetKeyString( "def_projectile" );
+	projectileDef = projectileName[ 0 ] ? gameLocal.FindEntityDefDict( projectileName ) : NULL;
+
 	// Set the navigation mesh if the character has the correct gravity vector
-	idVec3 gravity = spawnArgs.GetVector( "gravityDir", "0 0 -1" );
+	idVec3 gravity = GetKeyVector( "gravityDir" );
 	gravity *= g_gravity.GetFloat();
 	if ( gravity == gameLocal.GetGravity() ) {
 		SetNavMesh();
@@ -724,25 +485,11 @@ void idAI::Spawn( void ) {
 		return;
 	}
 
-	spawnArgs.GetInt(	"team",					"1",		team );
-	spawnArgs.GetInt(	"rank",					"0",		rank );
-	spawnArgs.GetInt(	"fly_offset",			"0",		fly_offset );
-	spawnArgs.GetFloat( "fly_speed",			"100",		fly_speed );
-	spawnArgs.GetFloat( "fly_bob_strength",		"50",		fly_bob_strength );
-	spawnArgs.GetFloat( "fly_bob_vert",			"2",		fly_bob_horz );
-	spawnArgs.GetFloat( "fly_bob_horz",			"2.7",		fly_bob_vert );
-	spawnArgs.GetFloat( "fly_seek_scale",		"4",		fly_seek_scale );
-	spawnArgs.GetFloat( "fly_roll_scale",		"90",		fly_roll_scale );
-	spawnArgs.GetFloat( "fly_roll_max",			"60",		fly_roll_max );
-	spawnArgs.GetFloat( "fly_pitch_scale",		"45",		fly_pitch_scale );
-	spawnArgs.GetFloat( "fly_pitch_max",		"30",		fly_pitch_max );
+	team = GetKeyInt( "team" );
 
-	spawnArgs.GetFloat( "melee_range",			"64",		melee_range );
-	spawnArgs.GetFloat( "projectile_height_to_distance_ratio",	"1", projectile_height_to_distance_ratio );
 
-	spawnArgs.GetFloat( "turn_rate",			"360",		turnRate );
 
-	spawnArgs.GetBool( "talks",					"0",		talks );
+	talks = GetKeyBool( "talks" );
 	if ( spawnArgs.GetString( "npc_name", NULL ) != NULL ) {
 		if ( talks ) {
 			talk_state = TALK_OK;
@@ -753,18 +500,10 @@ void idAI::Spawn( void ) {
 		talk_state = TALK_NEVER;
 	}
 
-	spawnArgs.GetBool( "animate_z",				"0",		disableGravity );
-	spawnArgs.GetBool( "af_push_moveables",		"0",		af_push_moveables );
-	spawnArgs.GetFloat( "kick_force",			"4096",		kickForce );
-	spawnArgs.GetBool( "ignore_obstacles",		"0",		ignore_obstacles );
-	spawnArgs.GetFloat( "blockedRadius",		"-1",		blockedRadius );
-	spawnArgs.GetInt( "blockedMoveTime",		"750",		blockedMoveTime );
-	spawnArgs.GetInt( "blockedAttackTime",		"750",		blockedAttackTime );
 
-	spawnArgs.GetInt(	"num_cinematics",		"0",		num_cinematics );
 	current_cinematic = 0;
 
-	fl.takedamage		= !spawnArgs.GetBool( "noDamage" );
+	fl.takedamage		= !GetKeyBool( "noDamage" );
 	enemy				= NULL;
 	allowMove			= true;
 	allowHiddenMovement = false;
@@ -774,8 +513,6 @@ void idAI::Spawn( void ) {
 	// create combat collision hull for exact collision detection
 	SetCombatModel();
 
-	lookMin	= spawnArgs.GetAngles( "look_min", "-80 -75 0" );
-	lookMax	= spawnArgs.GetAngles( "look_max", "80 75 0" );
 
 	lookJoints.SetGranularity( 1 );
 	lookJointAngles.SetGranularity( 1 );
@@ -803,20 +540,14 @@ void idAI::Spawn( void ) {
 	// calculate joint positions on attack frames so we can do proper "can hit" tests
 	CalculateAttackOffsets();
 
-	eyeMin				= spawnArgs.GetAngles( "eye_turn_min", "-10 -30 0" );
-	eyeMax				= spawnArgs.GetAngles( "eye_turn_max", "10 30 0" );
-	eyeVerticalOffset	= spawnArgs.GetFloat( "eye_verticle_offset", "5" );
-	eyeHorizontalOffset = spawnArgs.GetFloat( "eye_horizontal_offset", "-8" );
-	eyeFocusRate		= spawnArgs.GetFloat( "eye_focus_rate", "0.5" );
-	headFocusRate		= spawnArgs.GetFloat( "head_focus_rate", "0.1" );
-	focusAlignTime		= SEC2MS( spawnArgs.GetFloat( "focus_align_time", "1" ) );
+	focusAlignTime		= SEC2MS( GetKeyFloat( "focus_align_time" ) );
 
 	flashJointWorld = animator.GetJointHandle( "flash" );
 
 	if ( head.GetEntity() ) {
 		idAnimator *headAnimator = head.GetEntity()->GetAnimator();
 
-		jointname = spawnArgs.GetString( "bone_focus" );
+		jointname = GetKeyString( "bone_focus" );
 		if ( *jointname ) {
 			focusJoint = headAnimator->GetJointHandle( jointname );
 			if ( focusJoint == INVALID_JOINT ) {
@@ -824,7 +555,7 @@ void idAI::Spawn( void ) {
 			}
 		}
 	} else {
-		jointname = spawnArgs.GetString( "bone_focus" );
+		jointname = GetKeyString( "bone_focus" );
 		if ( *jointname ) {
 			focusJoint = animator.GetJointHandle( jointname );
 			if ( focusJoint == INVALID_JOINT ) {
@@ -833,7 +564,7 @@ void idAI::Spawn( void ) {
 		}
 	}
 
-	jointname = spawnArgs.GetString( "bone_orientation" );
+	jointname = GetKeyString( "bone_orientation" );
 	if ( *jointname ) {
 		orientationJoint = animator.GetJointHandle( jointname );
 		if ( orientationJoint == INVALID_JOINT ) {
@@ -841,7 +572,7 @@ void idAI::Spawn( void ) {
 		}
 	}
 
-	jointname = spawnArgs.GetString( "bone_flytilt" );
+	jointname = GetKeyString( "bone_flytilt" );
 	if ( *jointname ) {
 		flyTiltJoint = animator.GetJointHandle( jointname );
 		if ( flyTiltJoint == INVALID_JOINT ) {
@@ -853,9 +584,9 @@ void idAI::Spawn( void ) {
 
 	physicsObj.SetSelf( this );
 	physicsObj.SetClipModel( new idClipModel( GetPhysics()->GetClipModel() ), 1.0f );
-	physicsObj.SetMass( spawnArgs.GetFloat( "mass", "100" ) );
+	physicsObj.SetMass( GetKeyFloat( "mass" ) );
 
-	if ( spawnArgs.GetBool( "big_monster" ) ) {
+	if ( GetKeyBool( "big_monster" ) ) {
 		physicsObj.SetContents( 0 );
 		physicsObj.SetClipMask( MASK_MONSTERSOLID & ~CONTENTS_BODY );
 	} else {
@@ -873,7 +604,7 @@ void idAI::Spawn( void ) {
 	if ( num_cinematics ) {
 		physicsObj.SetGravity( vec3_origin );
 	} else {
-		idVec3 gravity = spawnArgs.GetVector( "gravityDir", "0 0 -1" );
+		idVec3 gravity = GetKeyVector( "gravityDir" );
 		gravity *= g_gravity.GetFloat();
 		physicsObj.SetGravity( gravity );
 	}
@@ -905,10 +636,9 @@ void idAI::Spawn( void ) {
 
 	particles.Clear();
 	restartParticles = true;
-	useBoneAxis = spawnArgs.GetBool( "useBoneAxis" );
 	SpawnParticles( "smokeParticleSystem" );
 
-	if ( num_cinematics || spawnArgs.GetBool( "hide" ) || spawnArgs.GetBool( "teleport" ) || spawnArgs.GetBool( "trigger_anim" ) ) {
+	if ( num_cinematics || GetKeyBool( "hide" ) || GetKeyBool( "teleport" ) || GetKeyBool( "trigger_anim" ) ) {
 		fl.takedamage = false;
 		physicsObj.SetContents( 0 );
 		physicsObj.GetClipModel()->Unlink();
@@ -946,10 +676,10 @@ void idAI::InitMuzzleFlash( void ) {
 	const char			*shader;
 	idVec3				flashColor;
 
-	spawnArgs.GetString( "mtr_flashShader", "muzzleflash", &shader );
-	spawnArgs.GetVector( "flashColor", "0 0 0", flashColor );
-	float flashRadius = spawnArgs.GetFloat( "flashRadius" );
-	flashTime = SEC2MS( spawnArgs.GetFloat( "flashTime", "0.25" ) );
+	shader = GetKeyString( "mtr_flashShader" );
+	flashColor = GetKeyVector( "flashColor" );
+	float flashRadius = GetKeyFloat( "flashRadius" );
+	flashTime = SEC2MS( GetKeyFloat( "flashTime" ) );
 
 	memset( &worldMuzzleFlash, 0, sizeof ( worldMuzzleFlash ) );
 
@@ -1292,7 +1022,7 @@ idAI::SetNavMesh
 =====================
 */
 void idAI::SetNavMesh( void ) {
-	const char *type = spawnArgs.GetString( "navigation" );
+	const char *type = GetKeyString( "navigation" );
 
 	navMesh = NULL;
 	if ( !type[0] ) {
@@ -3426,7 +3156,7 @@ void idAI::PlayCinematic( void ) {
 		if ( g_debugCinematic.GetBool() ) {
 			gameLocal.Printf( "%d: '%s' stop\n", gameLocal.framenum, GetName() );
 		}
-		if ( !spawnArgs.GetBool( "cinematic_no_hide" ) ) {
+		if ( !GetKeyBool( "cinematic_no_hide" ) ) {
 			Hide();
 		}
 		current_cinematic = 0;
@@ -4060,10 +3790,10 @@ idProjectile *idAI::LaunchProjectile( const char *jointname, idEntity *target, b
 		return NULL;
 	}
 
-	attack_accuracy = spawnArgs.GetFloat( "attack_accuracy", "7" );
-	attack_cone = spawnArgs.GetFloat( "attack_cone", "70" );
-	projectile_spread = spawnArgs.GetFloat( "projectile_spread", "0" );
-	num_projectiles = spawnArgs.GetInt( "num_projectiles", "1" );
+	attack_accuracy = GetKeyFloat( "attack_accuracy" );
+	attack_cone = GetKeyFloat( "attack_cone" );
+	projectile_spread = GetKeyFloat( "projectile_spread" );
+	num_projectiles = GetKeyInt( "num_projectiles" );
 
 	GetMuzzle( jointname, muzzle, axis );
 
@@ -4465,7 +4195,7 @@ idAI::Show
 */
 void idAI::Show( void ) {
 	idActor::Show();
-	if ( spawnArgs.GetBool( "big_monster" ) ) {
+	if ( GetKeyBool( "big_monster" ) ) {
 		physicsObj.SetContents( 0 );
 	} else if ( use_combat_bbox ) {
 		physicsObj.SetContents( CONTENTS_BODY|CONTENTS_SOLID );
@@ -4473,7 +4203,7 @@ void idAI::Show( void ) {
 		physicsObj.SetContents( CONTENTS_BODY );
 	}
 	physicsObj.GetClipModel()->Link( gameLocal.clip );
-	fl.takedamage = !spawnArgs.GetBool( "noDamage" );
+	fl.takedamage = !GetKeyBool( "noDamage" );
 	SetChatSound();
 	StartSound( "snd_ambient", SND_CHANNEL_AMBIENT, 0, false, NULL );
 }
@@ -4490,12 +4220,12 @@ void idAI::SetChatSound( void ) {
 		snd = NULL;
 	} else if ( enemy.GetEntity() ) {
 		snd = spawnArgs.GetString( "snd_chatter_combat", NULL );
-		chat_min = SEC2MS( spawnArgs.GetFloat( "chatter_combat_min", "5" ) );
-		chat_max = SEC2MS( spawnArgs.GetFloat( "chatter_combat_max", "10" ) );
-	} else if ( !spawnArgs.GetBool( "no_idle_chatter" ) ) {
+		chat_min = SEC2MS( GetKeyFloat( "chatter_combat_min" ) );
+		chat_max = SEC2MS( GetKeyFloat( "chatter_combat_max" ) );
+	} else if ( !GetKeyBool( "no_idle_chatter" ) ) {
 		snd = spawnArgs.GetString( "snd_chatter", NULL );
-		chat_min = SEC2MS( spawnArgs.GetFloat( "chatter_min", "5" ) );
-		chat_max = SEC2MS( spawnArgs.GetFloat( "chatter_max", "10" ) );
+		chat_min = SEC2MS( GetKeyFloat( "chatter_min" ) );
+		chat_max = SEC2MS( GetKeyFloat( "chatter_max" ) );
 	} else {
 		snd = NULL;
 	}
@@ -4530,7 +4260,7 @@ bool idAI::CanPlayChatterSounds( void ) const {
 		return true;
 	}
 
-	if ( spawnArgs.GetBool( "no_idle_chatter" ) ) {
+	if ( GetKeyBool( "no_idle_chatter" ) ) {
 		return false;
 	}
 
@@ -4809,12 +4539,8 @@ idCombatNode
 const idEventDef EV_CombatNode_MarkUsed( "markUsed" );
 
 FIELD_TABLE( idCombatNode )
-	FIELD(			"min",			FIELD_FLOAT,	"0",			"smallest distance that an enemy has to have" )
-	FIELD(			"max",			FIELD_FLOAT,	"0",			"largest distance that an enemy can have" )
 	FIELD(			"height",		FIELD_FLOAT,	"0",			"largest difference in height to an enemy" )
 	FIELD_RANGE(	"fov",			FIELD_FLOAT,	"60",			"field of view in degrees", 0.0f, 360.0f )
-	FIELD(			"offset",		FIELD_VECTOR,	"",				"position of the eyes relative to the origin" )
-	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
 	FIELD(			"use_once",		FIELD_BOOL,		"0",			"can only be used once" )
 END_FIELD_TABLE
 
@@ -4842,40 +4568,6 @@ idCombatNode::idCombatNode( void ) {
 
 /*
 =====================
-idCombatNode::Save
-=====================
-*/
-void idCombatNode::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( min_dist );
-	savefile->WriteFloat( max_dist );
-	savefile->WriteFloat( cone_dist );
-	savefile->WriteFloat( min_height );
-	savefile->WriteFloat( max_height );
-	savefile->WriteVec3( cone_left );
-	savefile->WriteVec3( cone_right );
-	savefile->WriteVec3( offset );
-	savefile->WriteBool( disabled );
-}
-
-/*
-=====================
-idCombatNode::Restore
-=====================
-*/
-void idCombatNode::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( min_dist );
-	savefile->ReadFloat( max_dist );
-	savefile->ReadFloat( cone_dist );
-	savefile->ReadFloat( min_height );
-	savefile->ReadFloat( max_height );
-	savefile->ReadVec3( cone_left );
-	savefile->ReadVec3( cone_right );
-	savefile->ReadVec3( offset );
-	savefile->ReadBool( disabled );
-}
-
-/*
-=====================
 idCombatNode::Spawn
 =====================
 */
@@ -4884,11 +4576,8 @@ void idCombatNode::Spawn( void ) {
 	float yaw;
 	float height;
 
-	min_dist = spawnArgs.GetFloat( "min" );
-	max_dist = spawnArgs.GetFloat( "max" );
-	height = spawnArgs.GetFloat( "height" );
-	fov = spawnArgs.GetFloat( "fov", "60" );
-	offset = spawnArgs.GetVector( "offset" );
+	height = GetKeyFloat( "height" );
+	fov = GetKeyFloat( "fov" );
 
 	const idVec3 &org = GetPhysics()->GetOrigin() + offset;
 	min_height = org.z - height * 0.5f;
@@ -4903,7 +4592,6 @@ void idCombatNode::Spawn( void ) {
 	idAngles rightang( 0.0f, yaw - fov * 0.5f + 90.0f, 0.0f );
 	cone_right = rightang.ToForward();
 
-	disabled = spawnArgs.GetBool( "start_off" );
 }
 
 /*
@@ -5021,7 +4709,7 @@ idCombatNode::Event_MarkUsed
 =====================
 */
 void idCombatNode::Event_MarkUsed( void ) {
-	if ( spawnArgs.GetBool( "use_once" ) ) {
+	if ( GetKeyBool( "use_once" ) ) {
 		disabled = true;
 	}
 }
