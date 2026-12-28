@@ -56,7 +56,7 @@ static nvrhi::TextureHandle		searchImage;
 RB_CreateEffectImage
 ================
 */
-static void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
+void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
 	nvrhi::TextureDesc desc;
 	desc.width = width;
 	desc.height = height;
@@ -259,9 +259,11 @@ void RB_FinishScene() {
 	const bool useBloom = isFirst && r_bloom.GetBool() && environment.bloomStrength > 0.0f && r_showOverDraw.GetInteger() == 0;
 
 	if ( useBloom ) {
+		RB_BeginPass( "Bloom" );
 		RB_DrawBloom( environment, brightness );
 	}
 
+	RB_BeginPass( "Tone mapping" );
 	drawParms_t parms;
 	RB_InitParms( parms );
 	parms.brightness = brightness;
@@ -279,6 +281,7 @@ void RB_FinishScene() {
 	rb->pictureUsed = true;
 
 	if ( isFirst && r_antiAliasing.GetInteger() != 0 ) {
+		RB_BeginPass( "Antialiasing" );
 		RB_SmoothEdges();
 	}
 }

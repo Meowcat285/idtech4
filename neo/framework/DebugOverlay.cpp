@@ -110,10 +110,10 @@ void idDebugOverlay::EndFrame( void ) {
 idDebugOverlay::DrawImGui
 ================
 */
-void idDebugOverlay::DrawImGui( void ) {
+float idDebugOverlay::DrawImGui( void ) {
 #ifndef IMGUI_DISABLE
 	if ( IsEmpty() ) {
-		return;
+		return 0.0f;
 	}
 
 	// don't get narrower while the same sections are shown, so it doesn't move with every digit
@@ -156,8 +156,12 @@ void idDebugOverlay::DrawImGui( void ) {
 		ImGui::EndTable();
 	}
 	lastWidth = ImGui::GetWindowWidth();
+	const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();
 	ImGui::End();
 	ImGui::PopStyleVar();
+	return bottom;
+#else
+	return 0.0f;
 #endif
 }
 

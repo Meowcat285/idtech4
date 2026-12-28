@@ -71,6 +71,8 @@ static const struct {
 	{ "probefilter", "SurfaceVertex", "ProbeSmallerPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeReflectionPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeLightPixel", 1 },
+	{ "softshadow", "SurfaceVertex", "SoftShadowPixel", 2 },
+	{ "softshadow", "SurfaceVertex", "SoftShadowBlurPixel", 2 },
 	{ "bloom", "SurfaceVertex", "BloomStartPixel", 1 },
 	{ "bloom", "SurfaceVertex", "BloomSmallerPixel", 1 },
 	{ "bloom", "SurfaceVertex", "BloomLargerPixel", 1 },
@@ -408,6 +410,7 @@ static void RB_CreatePicture() {
 	rb->target->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
 	setDesc.bindings[0] = nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->scene );
 	rb->target->sceneBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
+	RB_CreateSoftShadows();
 	RB_CreatePostProcess();
 }
 
@@ -423,6 +426,9 @@ static nvrhi::IFramebuffer *RB_ShaderFramebuffer( const drawCall_t &draw ) {
 		return rb->shadowFramebuffer;
 	}
 	switch ( draw.shader ) {
+		case SHADER_SOFT_SHADOW:
+		case SHADER_SOFT_SHADOW_BLUR:
+			return rb->target->sharpSoftShadows.framebuffer;
 		case SHADER_BLOOM_START:
 		case SHADER_BLOOM_SMALLER:
 		case SHADER_BLOOM_LARGER:
@@ -576,6 +582,21 @@ static bool RB_CanDrawTogether( const drawCall_t &a, const drawCall_t &b ) {
 
 /*
 ================
+RB_BeginPass
+================
+*/
+void RB_BeginPass( const char *name ) {
+	if ( !frameProfiler.IsEnabled() ) {
+		return;
+	}
+	if ( !rb->passes.empty() && rb->passes.back().firstDrawCall == rb->drawCalls.size() ) {
+		rb->passes.pop_back();		// nothing was drawn in it
+	}
+	rb->passes.push_back( { name, rb->drawCalls.size() } );
+}
+
+/*
+================
 RB_RecordDrawCalls
 
 Everything since the last time, to the open command list
@@ -583,6 +604,12 @@ Everything since the last time, to the open command list
 */
 static void RB_RecordDrawCalls() {
 	nvrhi::ICommandList *commandList = rb->commandList;
+	size_t nextPass = 0;
+
+	if ( !rb->passes.empty() ) {
+		rb->graphics->StartTimes( commandList, frameProfiler.GetFrame() );
+		rb->graphics->MarkTime( commandList, "Uploads" );
+	}
 
 	for ( const imageUpload_t &upload : rb->uploads ) {
 		const nvrhi::TextureDesc &desc = upload.texture->getDesc();
@@ -627,7 +654,8 @@ static void RB_RecordDrawCalls() {
 		changed |= RB_UploadBuffer( rb->lightParmsBuffer, rb->lightParms, nvrhi::BufferDesc().setStructStride( sizeof( lightParms_t ) ).setDebugName( "Light parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
-		if ( changed || !rb->parmsBindings ) {
+		if ( changed || !rb->parmsBindings || rb->boundSoftShadows != rb->target->softShadows[0].texture ) {
+			rb->boundSoftShadows = rb->target->softShadows[0].texture;
 			nvrhi::BindingSetDesc desc;
 			desc.bindings = {
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 0, rb->parmsBuffer ),
@@ -644,8 +672,16 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 9, rb->areaMatrixTable ),
 				nvrhi::BindingSetItem::Texture_SRV( 10, rb->areaAmountTable ),
 				nvrhi::BindingSetItem::Sampler( 2, rb->tableSampler ),
+				nvrhi::BindingSetItem::Texture_SRV( 11, rb->target->softShadows[0].texture ),
+				nvrhi::BindingSetItem::Texture_SRV( 12, rb->target->softShadows[1].texture ),
+				nvrhi::BindingSetItem::Texture_SRV( 13, rb->target->depthCopy.texture ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
+			// anything that isn't a depth buffer works here
+			desc.bindings[14] = nvrhi::BindingSetItem::Texture_SRV( 11, rb->areaAmountTable );
+			desc.bindings[15] = nvrhi::BindingSetItem::Texture_SRV( 12, rb->areaAmountTable );
+			desc.bindings[16] = nvrhi::BindingSetItem::Texture_SRV( 13, rb->noShadowAtlas );
+			rb->softShadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
 			desc.bindings[6] = nvrhi::BindingSetItem::Texture_SRV( 5, rb->noProbes );
 			desc.bindings[7] = nvrhi::BindingSetItem::Texture_SRV( 6, rb->noProbes );
@@ -658,6 +694,12 @@ static void RB_RecordDrawCalls() {
 	// ends it
 	const drawCall_t *current = NULL;
 	for ( size_t i = 0; i < rb->drawCalls.size(); ) {
+		if ( nextPass < rb->passes.size() && rb->passes[nextPass].firstDrawCall == i ) {
+			rb->graphics->MarkTime( commandList, rb->passes[nextPass].name );
+			nextPass++;
+			current = NULL;
+		}
+		const size_t passEnd = nextPass < rb->passes.size() ? rb->passes[nextPass].firstDrawCall : rb->drawCalls.size();
 		const drawCall_t &draw = rb->drawCalls[i];
 		if ( draw.clearDepth ) {
 			commandList->clearDepthStencilTexture( draw.toShadowAtlas ? rb->shadowAtlas : rb->target->depth, nvrhi::AllSubresources, true, 1.0f, false, 0 );
@@ -693,7 +735,7 @@ static void RB_RecordDrawCalls() {
 		}
 
 		size_t numInstances = 1;
-		while ( i + numInstances < rb->drawCalls.size() && RB_CanDrawTogether( draw, rb->drawCalls[i + numInstances] ) ) {
+		while ( i + numInstances < passEnd && RB_CanDrawTogether( draw, rb->drawCalls[i + numInstances] ) ) {
 			numInstances++;
 		}
 
@@ -709,7 +751,9 @@ static void RB_RecordDrawCalls() {
 			}
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
-			state.bindings = { draw.toShadowAtlas || draw.toProbe ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
+			state.bindings = { draw.toShadowAtlas || draw.toProbe ? rb->shadowParmsBindings
+								: draw.shader == SHADER_SOFT_SHADOW || draw.shader == SHADER_SOFT_SHADOW_BLUR ? rb->softShadowParmsBindings
+								: rb->parmsBindings, draw.images };
 			if ( draw.material ) {
 				state.bindings.push_back( draw.material );
 			}
@@ -727,6 +771,11 @@ static void RB_RecordDrawCalls() {
 		backEnd.pc.c_drawElements++;		// for r_showPrimitives
 		backEnd.pc.c_drawIndexes += draw.geometry.numIndexes * (int)numInstances;
 		i += numInstances;
+	}
+
+	if ( !rb->passes.empty() ) {
+		rb->graphics->MarkTime( commandList, NULL );
+		rb->passes.clear();
 	}
 
 	rb->vertexes.clear();
@@ -842,6 +891,7 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 		return;
 	}
 	const int pictureHeight = rb->target->picture->getDesc().height;
+	RB_BeginPass( "ImGui windows" );
 
 	drawParms_t parms;
 	RB_InitParms( parms );
@@ -894,6 +944,46 @@ void idRenderBackend::DrawImGui( const ImDrawData *drawData ) {
 
 /*
 ================
+RB_UpdateProfiler
+
+After a frame was shown
+================
+*/
+static void RB_UpdateProfiler() {
+	static const struct {
+		const char *	step;				// the names of idWatchedStep
+		const char *	name;
+		profileWait_t	wait;
+	} steps[] = {
+		{ "wait for the GPU", "Wait for the graphics card", PROFILE_WAIT_GPU },
+		{ "next image", "Wait for the window", PROFILE_WAIT_DISPLAY },
+		{ "record the frame", "Record commands", PROFILE_WORK },
+		{ "submit", "Submit", PROFILE_WORK },
+		{ "present", "Present", PROFILE_WAIT_DISPLAY },
+	};
+	static bool wasEnabled = false;
+
+	if ( frameProfiler.IsEnabled() ) {
+		for ( const auto &step : steps ) {
+			const double milliseconds = Watchdog_TakeTime( step.step );
+			// the first ones are from the whole time before
+			if ( wasEnabled ) {
+				frameProfiler.AddTime( step.name, step.wait, milliseconds );
+			}
+		}
+		int frame = 0;
+		std::vector<idGraphicsDevice::gpuTime_t> times;
+		while ( !rb->graphics->HasFailed() && rb->graphics->ReadTimes( frame, times ) ) {
+			for ( const idGraphicsDevice::gpuTime_t &time : times ) {
+				frameProfiler.AddGpuTime( frame, time.name, time.milliseconds );
+			}
+		}
+	}
+	wasEnabled = frameProfiler.IsEnabled();
+}
+
+/*
+================
 RB_ShowPicture
 
 Ends the frame
@@ -920,6 +1010,7 @@ static void RB_ShowPicture() {
 			draw.images = rb->target->pictureBindings;
 			draw.viewport = info.getViewport();
 			draw.scissor = nvrhi::Rect( info.width, info.height );
+			RB_BeginPass( "Copy to the window" );
 			RB_CopyRectangle( draw, parms, 0.0f, 0.0f, 1.0f, 1.0f );
 		}
 		{
@@ -938,6 +1029,7 @@ static void RB_ShowPicture() {
 		}
 	} );
 	RB_CheckDevice();
+	RB_UpdateProfiler();
 	rb->pictureStarted = false;
 	rb->pictureUsed = false;
 	RB_CreatePicture();
@@ -1057,7 +1149,8 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
-							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ) };
+							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;

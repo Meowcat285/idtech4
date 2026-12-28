@@ -55,6 +55,12 @@ StructuredBuffer<shadowView_t>	shadowViews;
 Texture2D<float>				shadowAtlas;
 [[vk::binding( 8, 0 )]]
 Texture2D<float>				cachedShadows;		// kept from earlier views, see ShadowCache.h
+[[vk::binding( 11, 0 )]]
+Texture2D<float4>				softShadows0;		// at half resolution, with one light in each channel. See softshadow.slang
+[[vk::binding( 12, 0 )]]
+Texture2D<float4>				softShadows1;
+[[vk::binding( 13, 0 )]]
+Texture2D<float>				depthCopy;
 [[vk::binding( 128, 0 )]]
 SamplerComparisonState			shadowSampler;
 
@@ -289,4 +295,72 @@ public float AreaShadowFactor( float3 position, float3 normal, float3 lightOrigi
 		}
 	}
 	return sum / float( numSamples );
+}
+
+/*
+===============================================================================
+
+	Soft shadows at half resolution
+
+===============================================================================
+*/
+
+// a place on the screen
+public struct screenPoint_t {
+	public float2				position;			// in pixels
+	public float				depth;
+	public float2				depthSlope;			// how much the depth changes from one pixel to the next one
+};
+
+public screenPoint_t GetScreenPoint( float4 position ) {
+	screenPoint_t screen;
+
+	screen.position = position.xy;
+	screen.depth = position.z;
+	screen.depthSlope = float2( ddx( position.z ), ddy( position.z ) );
+	return screen;
+}
+
+// Distances from the viewer that are farther apart than this belong to different surfaces. It's a part of the distance
+static const float MAX_DEPTH_DIFFERENCE = 0.005;
+
+// If a pixel with this depth is on the same surface. Along a flat surface, the depth changes by the same amount from
+// pixel to pixel. depthParms are from RB_SetDepthParms
+public bool IsSameSurface( screenPoint_t screen, float2 offset, float depth, float2 depthParms ) {
+	let expected = screen.depth + dot( screen.depthSlope, offset );
+	let inverseDistance = screen.depth * depthParms.x + depthParms.y;
+	return abs( ( depth - expected ) * depthParms.x ) < MAX_DEPTH_DIFFERENCE * inverseDistance;
+}
+
+public static const float MIN_SOFT_SHADOW = 2.0 / 255.0;
+
+/*
+	Shadows for a pixel from the image at half resolution, whose pixels are the ones with even coordinates in the
+	picture. Returns false if none of those around it is on the same surface. number counts the lights from 1.
+
+	A pixel that none of the light goes to has a 0 there, and the others are from MIN_SOFT_SHADOW to 1. Otherwise, the
+	side of a box that faces away from the light would change the shadows on the floor next to it.
+*/
+public bool FindSoftShadow( screenPoint_t screen, uint number, float2 depthParms, out float shadow ) {
+	let pixel = int2( screen.position );
+	let isOdd = pixel & 1;
+	let channel = ( number - 1 ) % 4;
+
+	var sum = 0.0;
+	var numFound = 0.0;
+	for ( int y = 0; y <= isOdd.y; y++ ) {
+		for ( int x = 0; x <= isOdd.x; x++ ) {
+			let place = pixel / 2 + int2( x, y );
+			let depth = depthCopy.Load( int3( place * 2, 0 ) );
+			if ( IsSameSurface( screen, float2( place * 2 - pixel ), depth, depthParms ) ) {
+				let found = number <= 4 ? softShadows0.Load( int3( place, 0 ) )[channel] : softShadows1.Load( int3( place, 0 ) )[channel];
+				if ( found > 0.0 ) {
+					sum += found;
+					numFound += 1.0;
+				}
+			}
+		}
+	}
+	shadow = saturate( ( sum / max( numFound, 1.0 ) - MIN_SOFT_SHADOW ) / ( 1.0 - MIN_SOFT_SHADOW ) );
+	return numFound > 0.0;
 }

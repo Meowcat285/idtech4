@@ -42,6 +42,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Licensee.h"
 #include "framework/Console.h"
 #include "framework/DebugOverlay.h"
+#include "framework/FrameProfiler.h"
 #include "framework/Session.h"
 #include "framework/Game.h"
 #include "framework/KeyInput.h"
@@ -191,6 +192,8 @@ public:
 
 	virtual int					GetEngineHz( void ) const;
 	virtual void				ShowDebugStat( const char *section, const char *name, const char *fmt, ... ) id_attribute((format(printf,4,5)));
+	virtual void				BeginProfileScope( const char *name, profileWait_t wait );
+	virtual void				EndProfileScope( void );
 
 	// returns true if that function is available in this version of dhewm3
 	// *out_fnptr will be the function (you'll have to cast it probably)
@@ -356,6 +359,7 @@ void Com_UpdateEngineHz( void ) {
 // DG: waits until com_ticNumber should be increased and then calls Com_UpdateFrameTime() to make that happen
 void Com_WaitForNextTicStart() {
 	D3P_CPUSampleFn();
+	idProfileScope profileScope( "Wait for the next frame", PROFILE_WAIT_LIMIT );
 	if ( nextTicTime != 0.0 ) {
 		Sys_SleepUntilPrecise( nextTicTime );
 	}
@@ -2257,23 +2261,28 @@ idCommonLocal::Frame
 */
 void idCommonLocal::Frame( void ) {
 	D3P_ScopedCPUSample(Common_Frame);
+	frameProfiler.BeginFrame();
 	try {
 		// DG: update tic number here for ticNumAtStart (used below to decide whether to sleep before next frame)
 		Com_UpdateTicNumber();
 		int ticNumAtStart = com_ticNumber;
 
-		// pump all the events
-		Sys_GenerateEvents();
+		{
+			idProfileScope profileScope( "Input and commands" );
 
-		// write config file if anything changed
-		WriteConfiguration();
+			// pump all the events
+			Sys_GenerateEvents();
 
-		// change SIMD implementation if required
-		if ( com_forceGenericSIMD.IsModified() ) {
-			InitSIMD();
+			// write config file if anything changed
+			WriteConfiguration();
+
+			// change SIMD implementation if required
+			if ( com_forceGenericSIMD.IsModified() ) {
+				InitSIMD();
+			}
+
+			eventLoop->RunEventLoop();
 		}
-
-		eventLoop->RunEventLoop();
 
 		Com_UpdateEngineHz();
 
@@ -2282,7 +2291,11 @@ void idCommonLocal::Frame( void ) {
 
 		Com_UpdateFrameTime(); // DG: put updating com_frameTime into a function
 
-		idAsyncNetwork::RunFrame();
+		{
+			// if the network is used, this includes the game
+			idProfileScope profileScope( "Network" );
+			idAsyncNetwork::RunFrame();
+		}
 
 		if ( idAsyncNetwork::IsActive() ) {
 			if ( idAsyncNetwork::serverDedicated.GetInteger() != 1 ) {
@@ -2326,6 +2339,7 @@ void idCommonLocal::Frame( void ) {
 			// the game must not run too fast then
 			const double earliestTicTime = nextTicTime - com_preciseFrameLengthMS * 0.1;
 			if ( now < earliestTicTime ) {
+				idProfileScope profileScope( "Wait for the next frame", PROFILE_WAIT_LIMIT );
 				Sys_SleepUntilPrecise( earliestTicTime );
 				now = earliestTicTime;
 			}
@@ -2369,6 +2383,24 @@ idCommonLocal::GetEngineHz
 */
 int idCommonLocal::GetEngineHz( void ) const {
 	return com_currentEngineHz;
+}
+
+/*
+=================
+idCommonLocal::BeginProfileScope
+=================
+*/
+void idCommonLocal::BeginProfileScope( const char *name, profileWait_t wait ) {
+	frameProfiler.BeginScope( name, wait );
+}
+
+/*
+=================
+idCommonLocal::EndProfileScope
+=================
+*/
+void idCommonLocal::EndProfileScope( void ) {
+	frameProfiler.EndScope();
 }
 
 /*

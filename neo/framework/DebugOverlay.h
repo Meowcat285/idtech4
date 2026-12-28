@@ -52,8 +52,8 @@ public:
 
 	bool			IsEmpty( void ) const { return sections.Num() == 0; }
 
-					// Adds the window to the current ImGui frame.
-	void			DrawImGui( void );
+					// Adds the window to the current ImGui frame. Returns the height at which it ends.
+	float			DrawImGui( void );
 
 					// For builds and programs without ImGui, like the editor.
 	void			DrawWithoutImGui( void ) const;
