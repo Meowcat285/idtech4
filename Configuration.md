@@ -29,6 +29,9 @@ Dear ImGui don't have the settings menu.
 `Shift + Esc` opens and closes the console. On most keyboards the key left of `1` does too. To use that key for
 something else, set `in_ignoreConsoleKey 1`.
 
+`Ctrl + V` pastes text, and so do `Shift + Insert` and, on a Mac, `Cmd + V`. Several lines become one with a `;` between
+the commands, and all of them run when you press Enter.
+
 ModWiki has lists of the [CVars](https://modwiki.dhewm3.org/CVars_%28Doom_3%29) and
 [commands](https://modwiki.dhewm3.org/Commands_%28Doom_3%29) of _Doom 3_. Most of those that aren't about its gameplay
 still exist here.
