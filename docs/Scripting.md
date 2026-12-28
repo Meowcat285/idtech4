@@ -638,6 +638,18 @@ A script error stops the function that caused it and shows the file, the line an
 console. The rest of the game goes on. An entity whose `Think` had an error doesn't think anymore. A loop that never
 waits is an error too.
 
+## Watching values
+
+`Print` writes to the console. For a value that changes all the time, `ShowDebugStat` shows it in the
+[debug overlay](../Configuration.md#debug-overlay) at the top right of the screen instead:
+
+```
+ShowDebugStat( "Lift", "speed", "" + speed );
+```
+
+The first parameter is the heading that the value goes under. Call it in every frame, for example in `Think`. The value
+disappears when the calls stop. C++ code has `common->ShowDebugStat`, which takes a format like `Printf`.
+
 ## CVars and commands of a game
 
 Scripts declare cvars and console commands with global variables:

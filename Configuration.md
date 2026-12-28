@@ -33,6 +33,23 @@ ModWiki has lists of the [CVars](https://modwiki.dhewm3.org/CVars_%28Doom_3%29) 
 [commands](https://modwiki.dhewm3.org/Commands_%28Doom_3%29) of _Doom 3_. Most of those that aren't about its gameplay
 still exist here.
 
+## Debug overlay
+
+These CVars show numbers in a small window at the top right of the screen. It never takes the mouse or the keyboard, and
+several can be on at once.
+
+- `com_showFPS`: the frame rate. `2` adds the average, shortest and longest frame time.
+- `com_speeds`: how long the game and the renderer take per frame.
+- `com_showMemoryUsage`, `com_showAsyncStats`, `com_showSoundDecoders`: memory, network and sounds.
+- `r_showPrimitives`: views, draw calls, triangles and the size of all images.
+- `r_showOcclusion`: what the occlusion culling skipped, and how long that took.
+- `r_showSurfaces`, `r_showDefs`, `r_showLights`: what is in view.
+- `r_showDynamic`, `r_showInteractions`, `r_showUpdates`, `r_showCull`: other work of the renderer.
+- `r_showMemory`, `r_showAlloc`, `r_showVertexCache`: memory of the renderer.
+- `g_showviewpos`: position and angles of the view.
+
+Builds without Dear ImGui show the same numbers as plain text.
+
 ## Gamepads
 
 Every gamepad that SDL3 supports works, including those for Xbox, PlayStation 3 to 5 and Nintendo Switch.
@@ -221,4 +238,4 @@ Configs and the `bind` command use these names:
 - `jobs_numThreads`: number of threads that spread jobs over the CPU cores. The default `-1` leaves one core
   free and uses at most 8 threads. `0` runs everything on the main thread, which can help to find bugs. The console
   command `testJobs` checks that the threads work correctly and shows how much faster they are.
-- `imgui_scale`: size of the settings menu, for example `1.5`. The default `-1` picks a size that fits the screen.
+- `imgui_scale`: size of the settings menu and the debug overlay, for example `1.5`. The default `-1` picks a size that fits the screen.
