@@ -1486,7 +1486,8 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 		editor->lightButton->setChecked( true );
 		Check( "the 3D view shows the level", IsLit( picture( "level_3d" ), 0.05 ) );
 		key( LEVELVIEW_3D, Qt::Key_3, "3" );
-		const QPoint onFace = ( place( LEVELVIEW_3D, 0, -100, 0 ) * editor->window->devicePixelRatio() ).toPoint();
+		// between the lines of the grid
+		const QPoint onFace = ( place( LEVELVIEW_3D, -40, -104, 0 ) * editor->window->devicePixelRatio() ).toPoint();
 		editor->level->ClearHover();
 		const QColor unselected = picture( "level_unselected" ).pixelColor( onFace );
 		click( LEVELVIEW_3D, place( LEVELVIEW_3D, 0, -100, 0 ) );
@@ -1537,7 +1538,9 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 	Check( "a window with changes asks before it closes", questions == 1 && levelWindow->isVisible() && window.decls->Windows().size() == 1 );
 	Check( "and so does the main window", !window.decls->CanClose() && questions == 2 );
 	window.decls->ask = []( const QString &, QMessageBox::StandardButtons ) { return QMessageBox::Discard; };
-	levelWindow->move( levelWindow->pos() + QPoint( 20, 10 ) );
+	// small enough for the screens of the build machines, because Qt makes a window smaller that doesn't fit
+	levelWindow->resize( 800, 480 );
+	levelWindow->move( levelWindow->screen()->availableGeometry().topLeft() + QPoint( 40, 60 ) );
 	Wait( 200 );
 	const QSize size = levelWindow->size();
 	levelWindow->close();
@@ -1555,6 +1558,14 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 		levelWindow = window.decls->Windows().last();
 		Wait( 700 );
 		Check( "the next window has the same size", levelWindow->size() == size );
+		const float wide = editor->views[ LEVELVIEW_TOP ]->view.scale;
+		editor->ShowView( LEVELVIEW_FRONT, false );
+		editor->ShowView( LEVELVIEW_SIDE, false );
+		Wait( 300 );
+		Check( "a view shows the whole level again when it gets larger", editor->views[ LEVELVIEW_TOP ]->view.scale > wide * 1.2f );
+		editor->ShowView( LEVELVIEW_FRONT, true );
+		editor->ShowView( LEVELVIEW_SIDE, true );
+		Wait( 300 );
 		levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level.png" ) );
 		if ( editor->window ) {
 			Check( "the sample is drawn from the player's place", IsLit( picture( "level_sample" ), 0.05 ) );

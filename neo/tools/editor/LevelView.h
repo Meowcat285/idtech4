@@ -67,8 +67,6 @@ public:
 	const levelView_t &		View();
 							// moves it so that a box fits in
 	void					Frame( const float mins[3], const float maxs[3] );
-							// it wasn't visible then, and has to do that when it's drawn
-	bool					FrameLater() const { return frameLater; }
 							// moves the camera while its keys are down. Returns false if it doesn't move
 	bool					Fly( float seconds );
 							// for the mouse, the wheel and the keys. Returns false if it's something else
@@ -92,6 +90,8 @@ protected:
 	QPointF					pressPosition;
 	QPointF					mouse;
 	int						moveAxes;			// under the mouse when the button was pressed
+	bool					frameLater;			// a flat view shows everything when it's drawn for the first time, because it has a size then
+	bool					isFitted;			// and nobody has moved it since, so it does that again after a change of its size
 
 							// the rectangle that is dragged, or NULL
 	const float *			Rect();
@@ -100,7 +100,6 @@ private:
 	QSet<int>				flyKeys;
 	float					speed;				// in units per second
 	float					dragRect[4];
-	bool					frameLater;		// a flat view shows everything when it's opened, which is when it has a size
 	bool					doubleClicked;
 
 	bool					MousePress( QMouseEvent *event );
@@ -130,6 +129,7 @@ public:
 protected:
 	virtual bool			event( QEvent *event ) override;
 	virtual void			paintEvent( QPaintEvent *event ) override;
+	virtual void			resizeEvent( QResizeEvent *event ) override;
 
 private:
 	void					DrawGrid( QPainter &painter );

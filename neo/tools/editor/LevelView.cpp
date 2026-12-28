@@ -60,7 +60,7 @@ idLevelView::idLevelView
 ================
 */
 idLevelView::idLevelView( idLevelEditor &levelEditor, levelViewType_t type ) : view(), editor( levelEditor ), drag( DRAG_NONE ), button( Qt::NoButton ),
-		moveAxes( 0 ), speed( START_SPEED ), dragRect(), frameLater( type != LEVELVIEW_3D ), doubleClicked( false ) {
+		moveAxes( 0 ), frameLater( type != LEVELVIEW_3D ), isFitted( false ), speed( START_SPEED ), dragRect(), doubleClicked( false ) {
 	view.type = type;
 	view.fov = 90.0f;
 	view.scale = 0.5f;
@@ -104,6 +104,7 @@ void idLevelView::Frame( const float mins[3], const float maxs[3] ) {
 	float	size[3];
 	double	radius = 0.0;
 
+	isFitted = false;
 	frameLater = view.type != LEVELVIEW_3D && !Widget()->isVisible();
 	if ( frameLater ) {
 		return;
@@ -163,6 +164,7 @@ By a distance in the view
 ================
 */
 void idLevelView::Pan( const QPointF &distance ) {
+	isFitted = false;
 	if ( view.type == LEVELVIEW_3D ) {
 		const float pitch = qDegreesToRadians( view.pitch );
 		const float yaw = qDegreesToRadians( view.yaw );
@@ -396,6 +398,7 @@ bool idLevelView::Wheel( QWheelEvent *event ) {
 		const float		factor = scale / view.scale;
 		Pan( offset * ( 1.0 - 1.0 / factor ) * -1.0 );
 		view.scale = scale;
+		isFitted = false;
 	} else if ( drag == DRAG_LOOK ) {
 		speed = qBound( 25.0f, speed * (float)qPow( 1.25, steps ), 12800.0f );
 		editor.ShowHint( QString( "Camera speed: %1 units per second" ).arg( qRound( speed ) ) );
@@ -594,6 +597,22 @@ bool idLevelFlatView::event( QEvent *event ) {
 
 /*
 ================
+idLevelFlatView::resizeEvent
+================
+*/
+void idLevelFlatView::resizeEvent( QResizeEvent *event ) {
+	levelSelection_t info;
+
+	QWidget::resizeEvent( event );
+	if ( isFitted && editor.level ) {
+		editor.level->GetSelection( info );
+		// the selection would be shown instead
+		frameLater = ( info.num == 0 );
+	}
+}
+
+/*
+================
 idLevelFlatView::DrawGrid
 ================
 */
@@ -644,11 +663,14 @@ void idLevelFlatView::paintEvent( QPaintEvent * ) {
 	if ( !editor.level ) {
 		return;
 	}
-	if ( FrameLater() ) {
-		float mins[3], maxs[3];
+	if ( frameLater ) {
+		levelSelection_t	info;
+		float				mins[3], maxs[3];
 
 		editor.level->GetBounds( mins, maxs );
 		Frame( mins, maxs );
+		editor.level->GetSelection( info );
+		isFitted = ( info.num == 0 );
 	}
 	View();
 	if ( editor.ShowsGrid() ) {
