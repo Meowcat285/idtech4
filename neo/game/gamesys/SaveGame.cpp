@@ -992,8 +992,9 @@ idRestoreGame::ReadSavedClass
 ================
 */
 void idRestoreGame::ReadSavedClass( const idTypeInfo *cls ) {
-	int		i, j, num;
-	idStr	name, typeName;
+	int			i, j, num;
+	idStr		name, typeName;
+	idStrList	names;
 
 	const typeMember_t *members = cls->description->members;
 
@@ -1004,6 +1005,7 @@ void idRestoreGame::ReadSavedClass( const idTypeInfo *cls ) {
 	for( i = 0; i < num; i++ ) {
 		ReadString( name );
 		ReadString( typeName );
+		names.Append( name );
 		for( j = 0; members[ j ].name; j++ ) {
 			if ( members[ j ].saved && name.Cmp( members[ j ].name ) == 0 ) {
 				break;
@@ -1013,14 +1015,14 @@ void idRestoreGame::ReadSavedClass( const idTypeInfo *cls ) {
 			gameLocal.Warning( "the savegame has the variable '%s' of class '%s', which is gone", name.c_str(), cls->classname );
 			saved.members.Append( NULL );
 		} else if ( members[ j ].saved->getName().Cmp( typeName ) != 0 ) {
-			gameLocal.Warning( "the variable '%s' of class '%s' is a %s in the savegame", name.c_str(), cls->classname, typeName.c_str() );
+			gameLocal.Warning( "the variable '%s' of class '%s' has the type %s in the savegame", name.c_str(), cls->classname, typeName.c_str() );
 			saved.members.Append( NULL );
 		} else {
 			saved.members.Append( &members[ j ] );
 		}
 	}
 	for( j = 0; members[ j ].name; j++ ) {
-		if ( members[ j ].saved && saved.members.FindIndex( &members[ j ] ) == -1 ) {
+		if ( members[ j ].saved && names.FindIndex( members[ j ].name ) == -1 ) {
 			gameLocal.Warning( "the variable '%s' of class '%s' isn't in the savegame", members[ j ].name, cls->classname );
 		}
 	}

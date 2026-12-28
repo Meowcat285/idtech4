@@ -46,7 +46,7 @@ const int INITIAL_RELEASE_BUILD_NUMBER = 1262;
 
 struct typeMember_s;
 
-// where something is in a savegame, for the command testSaveGame
+// where something is in a savegame, for the command testSaveLoad
 typedef struct savePlace_s {
 	int						offset;
 	idStr					name;

@@ -152,9 +152,9 @@ def split_declaration(declaration):
 	i = 0
 	while i < len(declaration):
 		token = declaration[i]
-		if token.text == "(":
+		if token.text == "(" and not depth and not skip:
 			raise ReadError(token.line, "only plain variables can be described, not functions or pointers to them")
-		if token.text in ("[", "{"):
+		if token.text in ("[", "{", "("):
 			i = find_end(declaration, i)
 		elif skip and token.text != ",":
 			pass
@@ -191,7 +191,7 @@ def split_statements(tokens):
 			start = i + 1
 		elif tokens[i].kind == "symbol" and text in CLOSING:
 			end = find_end(tokens, i)
-			if text == "{" and is_function(tokens[start:i]):
+			if text == "{" and is_function(tokens[start:i]) and not is_initializer(tokens[start:i]):
 				statements.append(tokens[start:end + 1])
 				start = end + 1
 			elif i == start + 1 and tokens[start].text in CLASS_PROTOTYPES + DECL_PROTOTYPES:
@@ -201,6 +201,16 @@ def split_statements(tokens):
 	if start < len(tokens):
 		raise ReadError(tokens[start].line, "this can't find the end of the declaration")
 	return statements
+
+
+def is_initializer(tokens):
+	"""Returns True if the { after these tokens belongs to a member in the initializer list of a constructor."""
+	i = 0
+	while i < len(tokens):
+		if tokens[i].text == ":":
+			return tokens[-1].kind == "word" or tokens[-1].text == ">"
+		i = find_end(tokens, i) + 1 if tokens[i].kind == "symbol" and tokens[i].text in CLOSING else i + 1
+	return False
 
 
 def is_function(declaration):
@@ -273,15 +283,20 @@ def read_members(tokens, comments, saves, used):
 		if not marks and not saved:
 			continue
 
-		variables = find_variables(statement[i:])
-		if not variables:
+		if list(marks) == ["NOT_SAVED"] and not is_function(statement[i:]):
+			continue			# can be something that this can't read
+		try:
+			variables = find_variables(statement[i:])
+			names = variable_names(variables, statement[i]) if variables else []
+		except ReadError as error:
+			if marks:
+				raise
+			raise ReadError(error.line, f"{error}. NOT_SAVED leaves it out of savegames")
+		if not names:
 			if marks:
 				mark = next(iter(marks.values()))[0]
 				raise ReadError(mark.line, f"{mark.text} has to be in front of a variable")
 			continue
-		if list(marks) == ["NOT_SAVED"]:
-			continue			# can be something that this can't read
-		names = variable_names(variables, statement[i])
 
 		key = None
 		key_marks = [marks[text] for text in KEY_MARKS if text in marks]

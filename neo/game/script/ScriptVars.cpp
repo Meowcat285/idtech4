@@ -218,6 +218,9 @@ void Script_RegisterVars( asIScriptEngine *engine ) {
 			continue;
 		}
 		for( const typeMember_t *var = types[ i ]->members; var->name; var++ ) {
+			if ( !var->inScripts ) {
+				continue;
+			}
 			const char *	type = Script_VarTypeName( var->type );
 			const bool		isObject = ( var->type == MEMBER_STRING || var->type == MEMBER_VECTOR || var->type == MEMBER_ANGLES );
 

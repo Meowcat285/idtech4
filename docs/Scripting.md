@@ -100,7 +100,7 @@ options can follow the description:
 | `replicated` | the clients get the value in multiplayer games, see [variables](#variables) |
 | `model`, `entity`, `function` | an `idStr` with the name of a model, an entity or a script function |
 
-The keys of the C++ classes are described in the same way, in tables in front of the class, for example
+The keys of the C++ classes are described in a similar way, with `KEY` at a variable of the class, or in tables like
 `FIELD_TABLE( idDoor )` in `neo/game/Mover.cpp`. The console command `listFields func_door` lists all keys that an
 entity type can have, with their type, default and description. Editors get the same list from
 `gameEdit->GetEntityFields()`.

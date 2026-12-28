@@ -1730,26 +1730,26 @@ static idList<savePlace_t>	testSavePlaces[ 2 ];
 
 /*
 ==================
-Cmd_TestSaveGame_f
+Cmd_TestSaveLoad_f
 
 Saves, loads and saves again. Both files have to be the same
 ==================
 */
-static void Cmd_TestSaveGame_f( const idCmdArgs &args ) {
+static void Cmd_TestSaveLoad_f( const idCmdArgs &args ) {
 	// the engine loads savegames, so every step has to be a command
-	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "testSaveGameStep 0; saveGame test_save_1; testSaveGameStep 1; loadGame test_save_1; saveGame test_save_2; testSaveGameStep 2\n" );
+	cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "testSaveLoadStep 0; saveGame test_save_1; testSaveLoadStep 1; loadGame test_save_1; saveGame test_save_2; testSaveLoadStep 2\n" );
 }
 
 /*
 ==================
-Cmd_TestSaveGameStep_f
+Cmd_TestSaveLoadStep_f
 ==================
 */
-static void Cmd_TestSaveGameStep_f( const idCmdArgs &args ) {
+static void Cmd_TestSaveLoadStep_f( const idCmdArgs &args ) {
 	const int	step = atoi( args.Argv( 1 ) );
 	byte *		files[ 2 ];
 	int			lengths[ 2 ];
-	int			i, num;
+	int			i, j, num;
 
 	if ( step < 2 ) {
 		testSavePlaces[ step ].Clear();
@@ -1762,7 +1762,7 @@ static void Cmd_TestSaveGameStep_f( const idCmdArgs &args ) {
 		lengths[ i ] = fileSystem->ReadFile( va( "savegames/test_save_%d.save", i + 1 ), reinterpret_cast<void **>( &files[ i ] ) );
 	}
 	if ( lengths[ 0 ] <= 0 || lengths[ 1 ] <= 0 || !testSavePlaces[ 0 ].Num() || !testSavePlaces[ 1 ].Num() ) {
-		gameLocal.Warning( "testSaveGame: the game couldn't be saved twice" );
+		gameLocal.Warning( "testSaveLoad: the game couldn't be saved twice" );
 	} else {
 		const idList<savePlace_t> &a = testSavePlaces[ 0 ];
 		const idList<savePlace_t> &b = testSavePlaces[ 1 ];
@@ -1776,12 +1776,16 @@ static void Cmd_TestSaveGameStep_f( const idCmdArgs &args ) {
 			}
 			const int lengthA = ( i + 1 < a.Num() ? a[ i + 1 ].offset : lengths[ 0 ] ) - a[ i ].offset;
 			const int lengthB = ( i + 1 < b.Num() ? b[ i + 1 ].offset : lengths[ 1 ] ) - b[ i ].offset;
-			if ( lengthA != lengthB || memcmp( files[ 0 ] + a[ i ].offset, files[ 1 ] + b[ i ].offset, lengthA ) != 0 ) {
-				gameLocal.Printf( "%s\n", a[ i ].name.c_str() );
+			const byte *dataA = files[ 0 ] + a[ i ].offset;
+			const byte *dataB = files[ 1 ] + b[ i ].offset;
+			for( j = 0; j < lengthA && j < lengthB && dataA[ j ] == dataB[ j ]; j++ ) {
+			}
+			if ( j < lengthA || j < lengthB ) {
+				gameLocal.Printf( "%s: byte %d of %d\n", a[ i ].name.c_str(), j, lengthA );
 				num++;
 			}
 		}
-		gameLocal.Printf( "testSaveGame: %d of %d parts are different after loading\n", num, a.Num() );
+		gameLocal.Printf( "testSaveLoad: %d of %d parts are different after loading\n", num, a.Num() );
 	}
 	for( i = 0; i < 2; i++ ) {
 		if ( lengths[ i ] > 0 ) {
@@ -2138,8 +2142,8 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "testPointLight",		Cmd_TestPointLight_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"tests a point light" );
 	cmdSystem->AddCommand( "popLight",				Cmd_PopLight_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes the last created light" );
 	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
-	cmdSystem->AddCommand( "testSaveGame",			Cmd_TestSaveGame_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves, loads and saves again, and lists what is different after loading" );
-	cmdSystem->AddCommand( "testSaveGameStep",		Cmd_TestSaveGameStep_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"used by testSaveGame" );
+	cmdSystem->AddCommand( "testSaveLoad",			Cmd_TestSaveLoad_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"saves, loads and saves again, and lists what is different after loading" );
+	cmdSystem->AddCommand( "testSaveLoadStep",		Cmd_TestSaveLoadStep_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"used by testSaveLoad" );
 	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
 	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<idDeclSkin> );
 	cmdSystem->AddCommand( "testShaderParm",		idTestModel::TestShaderParm_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"sets a shaderParm on an existing testModel" );
