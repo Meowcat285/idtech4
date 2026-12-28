@@ -746,6 +746,7 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 static drawCall_t lightDraw;
 static idImage *lightImages[MAX_SHADER_IMAGES];		// that lightDraw has
 static shadowViews_t lightShadows;
+static std::vector<int> lightNumbers;				// in renderBackendState_t::lightParms, by the stage of the light's material
 
 // Lights on transparent surfaces whose material has a model. They are drawn after the surface itself, because
 // that makes what is behind it darker
@@ -783,9 +784,52 @@ static void RB_SetInteractionSpace( const drawSurf_t *surf, interactionParms_t &
 			parms.modelMatrix[i][j] = surf->space->modelMatrix[j * 4 + i];
 		}
 	}
-	parms.globalLightOrigin.ToVec3() = backEnd.vLight->globalLightOrigin;
-	parms.firstShadowView = lightShadows.first;
-	parms.numShadowViews = lightShadows.num;
+	parms.viewOrigin.ToVec3() = backEnd.viewDef->renderView.vieworg;
+	parms.viewOrigin.w = backEnd.viewDef->floatTime;
+}
+
+/*
+================
+RB_SetInteractionLight
+
+All surfaces that the light shines on share its parameters
+================
+*/
+static void RB_SetInteractionLight( const drawInteraction_t *din, interactionParms_t &parms ) {
+	if ( din->lightStage >= (int)lightNumbers.size() ) {
+		lightNumbers.resize( din->lightStage + 1, -1 );
+	}
+	int &number = lightNumbers[din->lightStage];
+	if ( number == -1 ) {
+		const renderLight_t &light = backEnd.vLight->parms;
+		lightParms_t to;
+		memset( (void *)&to, 0, sizeof( to ) );
+		for ( int i = 0; i < 4; i++ ) {
+			to.projection[i] = din->lightProjection[i].ToVec4();
+		}
+		to.type = light.type;
+		to.origin = backEnd.vLight->globalLightOrigin;
+		to.inverseRadius = 1.0f / Max( light.radius, 1.0f );
+		to.sourceRadius = light.sourceRadius;
+		to.direction = light.axis[0];
+		if ( light.type == LIGHT_VOLUME ) {
+			// the same direction everywhere, stored like the colors of a normal map
+			for ( int i = 0; i < 3; i++ ) {
+				to.direction[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
+			}
+			to.direction.Normalize();
+		} else if ( light.type == LIGHT_SPOT ) {
+			const float outer = cos( DEG2RAD( light.outerAngle ) );
+			to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( light.innerAngle ) ) - outer, 0.001f );
+			to.coneOffset = -outer * to.coneScale;
+		}
+		to.highlights = ( light.noSpecular || light.type == LIGHT_VOLUME ) ? 0.0f : 1.0f;
+		to.firstShadowView = lightShadows.first;
+		to.numShadowViews = lightShadows.num;
+		number = (int)rb->lightParms.size();
+		rb->lightParms.push_back( to );
+	}
+	parms.light = number;
 }
 
 /*
@@ -812,19 +856,12 @@ static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
 	memset( (void *)&parms, 0, sizeof( parms ) );
 	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
 	RB_SetInteractionSpace( surf, parms );
-	memcpy( (void *)&parms.viewOrigin, material.viewOrigin, sizeof( parms.viewOrigin ) );
+	RB_SetInteractionLight( din, parms );
 	for ( int i = 0; i < 4; i++ ) {
-		parms.lightProjection[i] = din->lightProjection[i];
 		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
 		parms.diffuseMatrix[1][i] = material.texMatrixT[i];
 	}
 	parms.diffuseColor = din->diffuseColor;
-	if ( din->ambientLight ) {
-		for ( int i = 0; i < 3; i++ ) {
-			parms.ambientDirection[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
-		}
-		parms.ambientDirection[3] = 1.0f;
-	}
 	parms.vertexColor = material.vertexColor;
 	RB_AddInteraction( surf, parms );
 }
@@ -861,11 +898,8 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	interactionParms_t parms;
 	memset( (void *)&parms, 0, sizeof( parms ) );
 	RB_SetSpace( din->surf->space, parms.mvp, lightDraw.viewport );
-	parms.lightOrigin = din->localLightOrigin;
-	parms.viewOrigin = din->localViewOrigin;
-	for ( int i = 0; i < 4; i++ ) {
-		parms.lightProjection[i] = din->lightProjection[i];
-	}
+	RB_SetInteractionSpace( din->surf, parms );
+	RB_SetInteractionLight( din, parms );
 	for ( int i = 0; i < 2; i++ ) {
 		parms.bumpMatrix[i] = din->bumpMatrix[i];
 		parms.diffuseMatrix[i] = din->diffuseMatrix[i];
@@ -873,19 +907,9 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	}
 	parms.diffuseColor = din->diffuseColor;
 	parms.specularColor = din->specularColor;
-	if ( din->ambientLight ) {
-		// the same direction everywhere, stored like the colors of a normal map
-		for ( int i = 0; i < 3; i++ ) {
-			parms.ambientDirection[i] = tr.ambientLightVector[i] * 2.0f - 1.0f;
-		}
-		parms.ambientDirection[3] = 1.0f;
-	}
 	parms.vertexColor = din->vertexColor == SVC_IGNORE ? VERTEXCOLOR_IGNORE
 						: din->vertexColor == SVC_MODULATE ? VERTEXCOLOR_MODULATE : VERTEXCOLOR_INVERSE_MODULATE;
 
-	if ( lightShadows.num > 0 ) {
-		RB_SetInteractionSpace( din->surf, parms );
-	}
 	RB_AddInteraction( din->surf, parms );
 }
 
@@ -896,6 +920,7 @@ RB_DrawInteractions
 */
 static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const shadowViews_t &shadows ) {
 	lightShadows = shadows;
+	lightNumbers.clear();
 	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
 		if ( surf->geo == NULL || !surf->geo->numIndexes ) {
@@ -929,6 +954,7 @@ static void RB_DrawTranslucentLights( const drawSurf_t *surf ) {
 		lightDraw.scissor = RB_ViewScissor( light.vLight->scissorRect );
 		backEnd.vLight = const_cast<viewLight_t *>( light.vLight );
 		lightShadows = light.shadows;
+		lightNumbers.clear();
 		RB_CreateSingleDrawInteractions( light.surf, RB_DrawInteraction );
 	}
 	lightDraw = drawCall_t();

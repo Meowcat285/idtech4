@@ -78,7 +78,6 @@ void idRenderEntityLocal::RemoveDecals() {
 idRenderLightLocal::idRenderLightLocal() {
 	memset( &parms, 0, sizeof( parms ) );
 	memset( modelMatrix, 0, sizeof( modelMatrix ) );
-	memset( shadowFrustums, 0, sizeof( shadowFrustums ) );
 	memset( lightProject, 0, sizeof( lightProject ) );
 	memset( frustum, 0, sizeof( frustum ) );
 	memset( frustumWindings, 0, sizeof( frustumWindings ) );
@@ -89,9 +88,11 @@ idRenderLightLocal::idRenderLightLocal() {
 	archived				= false;
 	lightShader				= NULL;
 	falloffImage			= NULL;
+	color					= vec3_zero;
 	globalLightOrigin		= vec3_zero;
+	box.Clear();
+	boxRadius				= vec3_zero;
 	frustumTris				= NULL;
-	numShadowFrustums		= 0;
 	viewCount				= 0;
 	viewLight				= NULL;
 	treeHandle				= -1;

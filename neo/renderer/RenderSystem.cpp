@@ -89,7 +89,6 @@ static void R_PerformanceCounters( void ) {
 	if ( r_showInteractions.GetBool() ) {
 		common->ShowDebugStat( "Interactions", "created", "%i", tr.pc.c_createInteractions );
 		common->ShowDebugStat( "Interactions", "light triangles", "%i", tr.pc.c_createLightTris );
-		common->ShowDebugStat( "Interactions", "shadow volumes", "%i", tr.pc.c_createShadowVolumes );
 	}
 	if ( r_showDefs.GetBool() ) {
 		common->ShowDebugStat( "Entities and lights", "entities in view", "%i", tr.pc.c_visibleViewEntities );

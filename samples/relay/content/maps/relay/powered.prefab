@@ -2,16 +2,18 @@ prefab powered {
 	version	1
 	entity light_0 {
 		id	abc8bb90c9fb89c1
-		classname	light
+		classname	light_point
 		origin	0 400 60
-		light_radius	380 260 200
-		_color	0.1 0.5 0.6
+		brightness	10000
+		radius	500
+		_color	0.17 0.83 1
 	}
 	entity light_1 {
 		id	f833032a5e64b2c8
-		classname	light
+		classname	light_point
 		origin	0 800 60
-		light_radius	380 260 200
-		_color	0.1 0.5 0.6
+		brightness	10000
+		radius	500
+		_color	0.17 0.83 1
 	}
 }

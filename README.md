@@ -38,6 +38,7 @@ tools for _Doom Eternal_.
 | AngelScript for new types of decls | works, see [docs/Decls.md](./docs/Decls.md) |
 | Editor | opens a project, shows its assets, edits its decls and moves things in its levels, see [its README](./neo/tools/editor/README.md). Other assets still open in another program |
 | Physically based materials, and a project's own shaders | works, see [docs/Materials.md](./docs/Materials.md) |
+| Point, spot, directional and volume lights with real units | works, see [docs/Lights.md](./docs/Lights.md) |
 | C++ code in projects | works, see [docs/Cpp.md](./docs/Cpp.md) |
 | Asset browser | works: folders, search, types, pictures, a preview, renaming, deleting, and finding what uses an asset |
 | General decl editor | works: a form made from the keys of each type, also those of a game, with inherited values, undo and a text view. Materials only have the text |
@@ -54,6 +55,7 @@ particular game, like its items and rules, is written in the project's scripts.
 - [docs/Scripting.md](./docs/Scripting.md) describes how to write a game in scripts
 - [docs/Decls.md](./docs/Decls.md) describes the format of definitions like sounds, particles and entities
 - [docs/Materials.md](./docs/Materials.md) describes materials, and how to write shaders for them
+- [docs/Lights.md](./docs/Lights.md) describes the kinds of lights and their brightness
 - [docs/Environments.md](./docs/Environments.md) describes the brightness, bloom and colors of a level
 - [docs/Cpp.md](./docs/Cpp.md) describes how to add C++ code to a project
 - [docs/Models.md](./docs/Models.md) describes models, animations and how to export them from Blender

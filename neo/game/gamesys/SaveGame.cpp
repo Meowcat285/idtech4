@@ -633,18 +633,15 @@ void idSaveGame::WriteRenderLight( const renderLight_t &renderLight ) {
 	WriteInt( renderLight.allowLightInViewID );
 	WriteBool( renderLight.noShadows );
 	WriteBool( renderLight.noSpecular );
-	WriteBool( renderLight.pointLight );
-	WriteBool( renderLight.parallel );
-
-	WriteVec3( renderLight.lightRadius );
-	WriteVec3( renderLight.lightCenter );
-
-	WriteVec3( renderLight.target );
-	WriteVec3( renderLight.right );
-	WriteVec3( renderLight.up );
-	WriteVec3( renderLight.start );
-	WriteVec3( renderLight.end );
-
+	WriteInt( renderLight.type );
+	WriteFloat( renderLight.brightness );
+	WriteFloat( renderLight.temperature );
+	WriteFloat( renderLight.radius );
+	WriteFloat( renderLight.sourceRadius );
+	WriteFloat( renderLight.innerAngle );
+	WriteFloat( renderLight.outerAngle );
+	WriteFloat( renderLight.shadowDistance );
+	WriteVec3( renderLight.size );
 
 	WriteInt( renderLight.lightId );
 
@@ -1503,18 +1500,16 @@ void idRestoreGame::ReadRenderLight( renderLight_t &renderLight ) {
 	ReadInt( renderLight.allowLightInViewID );
 	ReadBool( renderLight.noShadows );
 	ReadBool( renderLight.noSpecular );
-	ReadBool( renderLight.pointLight );
-	ReadBool( renderLight.parallel );
-
-	ReadVec3( renderLight.lightRadius );
-	ReadVec3( renderLight.lightCenter );
-
-	ReadVec3( renderLight.target );
-	ReadVec3( renderLight.right );
-	ReadVec3( renderLight.up );
-	ReadVec3( renderLight.start );
-	ReadVec3( renderLight.end );
-
+	ReadInt( i );
+	renderLight.type = (lightType_t)i;
+	ReadFloat( renderLight.brightness );
+	ReadFloat( renderLight.temperature );
+	ReadFloat( renderLight.radius );
+	ReadFloat( renderLight.sourceRadius );
+	ReadFloat( renderLight.innerAngle );
+	ReadFloat( renderLight.outerAngle );
+	ReadFloat( renderLight.shadowDistance );
+	ReadVec3( renderLight.size );
 
 	ReadInt( renderLight.lightId );
 

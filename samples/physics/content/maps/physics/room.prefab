@@ -128,66 +128,75 @@ prefab room {
 	}
 	entity light_0 {
 		id	a79f7e8c963b0579
-		classname	light
-		origin	-480 -200 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	-480 -200 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_1 {
 		id	a32b60a92e1d2856
-		classname	light
-		origin	0 -200 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	0 -200 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_2 {
 		id	e7c48008f3381a1a
-		classname	light
-		origin	480 -200 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	480 -200 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_3 {
 		id	ab930f16303f0027
-		classname	light
-		origin	-480 240 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	-480 240 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_4 {
 		id	bb5df72b09797592
-		classname	light
-		origin	0 240 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	0 240 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_5 {
 		id	a4e640accd344b3f
-		classname	light
-		origin	480 240 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	480 240 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_6 {
 		id	e16363e152fe973f
-		classname	light
-		origin	-480 -760 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	-480 -760 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_7 {
 		id	fd7d6a6d1713ed68
-		classname	light
-		origin	0 -760 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	0 -760 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity light_8 {
 		id	f5d348c71bd5740a
-		classname	light
-		origin	480 -760 330
-		light_radius	480 480 420
-		_color	0.56 0.6 0.67
+		classname	light_point
+		origin	480 -760 290
+		brightness	30000
+		radius	700
+		_color	0.84 0.9 1
 	}
 	entity probe {
 		id	abdc59c89013fbbc

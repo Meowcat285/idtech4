@@ -126,21 +126,6 @@ typedef struct drawSurf_s {
 } drawSurf_t;
 
 
-typedef struct {
-	int		numPlanes;		// this is always 6 for now
-	idPlane	planes[6];
-	// positive sides facing inward
-	// plane 5 is always the plane the projection is going to, the
-	// other planes are just clip planes
-	// all planes are in global coordinates
-
-	bool	makeClippedPlanes;
-	// a projected light with a single frustum needs to make sil planes
-	// from triangles that clip against side planes, but a point light
-	// that has adjacent frustums doesn't need to
-} shadowFrustum_t;
-
-
 // idRenderLight should become the new public interface replacing the qhandle_t to light defs in the idRenderWorld interface
 class idRenderLight {
 public:
@@ -200,15 +185,15 @@ public:
 	const idMaterial *		lightShader;			// guaranteed to be valid, even if parms.shader isn't
 	idImage *				falloffImage;
 
-	idVec3					globalLightOrigin;		// accounting for lightCenter and parallel
+	idVec3					color;					// see R_SetLightColor
+	idVec3					globalLightOrigin;		// a directional light is only very far away
+	idBox					box;					// everything that it can reach is in it
+	idVec3					boxRadius;				// 0 for a spot light, which has a pyramid instead
 
 
 	idPlane					frustum[6];				// in global space, positive side facing out, last two are front/back
 	idWinding *				frustumWindings[6];		// used for culling
 	srfTriangles_t *		frustumTris;			// triangulated frustumWindings[]
-
-	int						numShadowFrustums;		// one for projected lights, usually six for point lights
-	shadowFrustum_t			shadowFrustums[6];
 
 	int						viewCount;				// if == tr.viewCount, the light is on the viewDef->viewLights list
 	struct viewLight_s *	viewLight;
@@ -293,15 +278,8 @@ typedef struct viewLight_s {
 	// shadow drawing, avoiding the draws of the front and rear caps
 	bool					viewInsideLight;
 
-	// true if globalLightOrigin is inside the view frustum, even if it may
-	// be obscured by geometry.  This allows us to skip shadows from non-visible objects
-	bool					viewSeesGlobalLightOrigin;
-
-	// if !viewInsideLight, the corresponding bit for each of the shadowFrustum
-	// projection planes that the view is on the negative side of will be set,
-	// allowing us to skip drawing the projected caps of shadows if we can't see the face
-	int						viewSeesShadowPlaneBits;
-
+	renderLight_t			parms;						// a copy for the back end
+	idVec3					color;						// see R_SetLightColor
 	idVec3					globalLightOrigin;			// global light origin used by backend
 	idPlane					lightProject[4];			// light project used by backend
 	idPlane					fogPlane;					// fog plane for backend fog volume rendering
@@ -437,13 +415,9 @@ typedef struct {
 	idVec4				specularColor;	// linear, with the light's color
 	stageVertexColor_t	vertexColor;	// applies to both diffuse and specular
 
-	int					ambientLight;	// use tr.ambientNormalMap instead of normalization cube map
-	// (not a bool just to avoid an uninitialized memory check of the pad region by valgrind)
+	int					lightStage;		// of the light's material
+	idPlane				lightProjection[4];	// in the world, possibly with a texture matrix baked in
 
-	// these are loaded into the vertex program
-	idVec4				localLightOrigin;
-	idVec4				localViewOrigin;
-	idVec4				lightProjection[4];	// in local coordinates, possibly with a texture matrix baked in
 	idVec4				bumpMatrix[2];
 	idVec4				diffuseMatrix[2];
 	idVec4				specularMatrix[2];
@@ -570,7 +544,6 @@ typedef struct {
 	int		c_box_cull_in, c_box_cull_out;
 	int		c_createInteractions;	// number of calls to idInteraction::CreateInteraction
 	int		c_createLightTris;
-	int		c_createShadowVolumes;
 	int		c_generateMd5;
 	int		c_entityDefCallbacks;
 	int		c_alloc, c_free;	// counts for R_StaticAllc/R_StaticFree
@@ -753,9 +726,6 @@ public:
 	int						origWidth;
 	int						origHeight;
 
-	// DG: taken from the current map's worldspawn ("allow_nospecular")
-	//     true if (unlike in Vanilla Doom3) the "nospecular" parm of a light should be respected
-	bool					allowNoSpecular;
 };
 
 extern backEndState_t		backEnd;
@@ -810,11 +780,7 @@ extern idCVar r_useEntityScissors;		// 1 = use custom scissor rectangle for each
 extern idCVar r_useInteractionCulling;	// 1 = cull interactions
 extern idCVar r_useInteractionScissors;	// 1 = use a custom scissor rectangle for each interaction
 extern idCVar r_useFrustumFarDistance;	// if != 0 force the view frustum far distance to this distance
-extern idCVar r_useShadowCulling;		// try to cull shadows from partially visible lights
 extern idCVar r_usePreciseTriangleInteractions;	// 1 = do winding clipping to determine if each ambiguous tri should be lit
-extern idCVar r_useTurboShadow;			// 1 = use the infinite projection with W technique for dynamic shadows
-extern idCVar r_useExternalShadows;		// 1 = skip drawing caps when outside the light volume
-extern idCVar r_useShadowProjectedCull;	// 1 = discard triangles outside light volume before shadowing
 extern idCVar r_useDeferredTangents;	// 1 = don't always calc tangents after deform
 extern idCVar r_useCachedDynamicModels;	// 1 = cache snapshots of dynamic models
 extern idCVar r_useInfiniteFarZ;		// 1 = use the no-far-clip-plane trick
@@ -824,7 +790,6 @@ extern idCVar r_useEntityCallbacks;		// if 0, issue the callback immediately at 
 extern idCVar r_lightAllBackFaces;		// light all the back faces, even when they would be shadowed
 extern idCVar r_useDepthBoundsTest;     // use depth bounds test to reduce shadow fill
 
-extern idCVar r_supportNoSpecular;		// support nospecular parm of lights
 
 extern idCVar r_skipPostProcess;		// skip all post-process renderings
 extern idCVar r_skipSuppress;			// ignore the per-view suppressions
@@ -900,7 +865,6 @@ extern idCVar r_singleEntity;			// suppress all but one entity
 extern idCVar r_singleSurface;			// suppress all but one surface on each entity
 
 extern idCVar r_jitter;					// randomly subpixel jitter the projection matrix
-extern idCVar r_lightSourceRadius;		// for soft-shadow sampling
 extern idCVar r_lockSurfaces;
 extern idCVar r_orderIndexes;			// perform index reorganization to optimize vertex use
 
@@ -1079,15 +1043,10 @@ viewLight_t *R_SetLightDefViewLight( idRenderLightLocal *def );
 void R_AddDrawSurf( const srfTriangles_t *tri, const viewEntity_t *space, const renderEntity_t *renderEntity,
 					const idMaterial *shader, const idScreenRect &scissor, const float soft_particle_radius = -1.0f ); // soft particles in #3878
 
-// true if shadow maps are used instead of shadow volumes
-bool R_UseShadowMaps( void );
-
 void R_LinkLightSurf( const drawSurf_t **link, const srfTriangles_t *tri, const viewEntity_t *space,
 				   const idRenderLightLocal *light, const idMaterial *shader, const idScreenRect &scissor, bool viewInsideShadow );
 
 bool R_CreateAmbientCache( srfTriangles_t *tri, bool needsLighting );
-void R_CreatePrivateShadowCache( srfTriangles_t *tri );
-void R_CreateVertexProgramShadowCache( srfTriangles_t *tri );
 
 /*
 ============================================================
@@ -1103,6 +1062,8 @@ void R_ModulateLights_f( const idCmdArgs &args );
 
 void R_SetLightProject( idPlane lightProject[4], const idVec3 origin, const idVec3 targetPoint,
 	   const idVec3 rightVector, const idVec3 upVector, const idVec3 start, const idVec3 stop );
+
+void R_SetLightColor( idRenderLightLocal *light );
 
 void R_AddLightSurfaces( void );
 void R_AddModelSurfaces( void );
@@ -1163,44 +1124,6 @@ float R_LinearColor( float value );
 void RB_RestoreLockedView( viewDef_t *viewDef );
 void RB_BindVariableStageImage( const textureStage_t *texture, const float *shaderRegisters );
 void RB_BakeTextureMatrixIntoTexgen( idPlane lightProject[3], const float textureMatrix[16] );
-
-/*
-============================================================
-
-TR_STENCILSHADOWS
-
-"facing" should have one more element than tri->numIndexes / 3, which should be set to 1
-
-============================================================
-*/
-
-void R_MakeShadowFrustums( idRenderLightLocal *def );
-
-typedef enum {
-	SG_DYNAMIC,		// use infinite projections
-	SG_STATIC		// clip to bounds
-} shadowGen_t;
-
-srfTriangles_t *R_CreateShadowVolume( const idRenderEntityLocal *ent,
-									 const srfTriangles_t *tri, const idRenderLightLocal *light,
-									 shadowGen_t optimize, srfCullInfo_t &cullInfo );
-
-/*
-============================================================
-
-TR_TURBOSHADOW
-
-Fast, non-clipped overshoot shadow volumes
-
-"facing" should have one more element than tri->numIndexes / 3, which should be set to 1
-calling this function may modify "facing" based on culling
-
-============================================================
-*/
-
-srfTriangles_t *R_CreateVertexProgramTurboShadowVolume( const idRenderEntityLocal *ent,
-									 const srfTriangles_t *tri, const idRenderLightLocal *light,
-									 srfCullInfo_t &cullInfo );
 
 /*
 ============================================================
@@ -1407,17 +1330,6 @@ typedef struct {
 
 localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float radius, const srfTriangles_t *tri );
 void RB_ShowTrace( drawSurf_t **drawSurfs, int numDrawSurfs );
-
-/*
-=============================================================
-
-TR_SHADOWBOUNDS
-
-=============================================================
-*/
-idScreenRect R_CalcIntersectionScissor( const idRenderLightLocal * lightDef,
-										const idRenderEntityLocal * entityDef,
-										const viewDef_t * viewDef );
 
 //=============================================
 

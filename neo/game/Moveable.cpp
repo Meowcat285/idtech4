@@ -701,7 +701,8 @@ FIELD_TABLE( idExplodingBarrel )
 	FIELD(			"model_damage",			FIELD_STRING,	"",				"model or particle that shows while it burns" )
 	FIELD(			"model_detonate",		FIELD_STRING,	"",				"model or particle of the explosion" )
 	FIELD_OPTIONS(	"mtr_lightexplode",		FIELD_DECL,		"",				"material of the explosion's light", "material" )
-	FIELD(			"light_radius",			FIELD_FLOAT,	"0",			"radius of the explosion's light" )
+	FIELD(			"light_radius",			FIELD_FLOAT,	"0",			"how far the explosion's light reaches" )
+	FIELD(			"light_brightness",		FIELD_FLOAT,	"30000",		"brightness of the explosion's light, in lumens" )
 	FIELD_OPTIONS(	"mtr_burnmark",			FIELD_DECL,		"",				"mark that it leaves on the floor", "material" )
 	FIELD(			"respawn",				FIELD_FLOAT,	"0",			"seconds until it comes back, 0 for never" )
 	FIELD(			"respawn_range",		FIELD_INT,		"256",			"no player can be closer than this when it comes back" )
@@ -870,18 +871,12 @@ void idExplodingBarrel::AddLight( const char *name, bool burn ) {
 	if ( lightDefHandle >= 0 ){
 		gameRenderWorld->FreeLightDef( lightDefHandle );
 	}
-	memset( &light, 0, sizeof ( light ) );
-	light.axis = mat3_identity;
-	light.lightRadius.x = GetKeyFloat( "light_radius" );
-	light.lightRadius.y = light.lightRadius.z = light.lightRadius.x;
+	R_InitRenderLight( &light, LIGHT_POINT );
+	light.brightness = GetKeyFloat( "light_brightness" );
+	light.radius = GetKeyFloat( "light_radius" );
 	light.origin = physicsObj.GetOrigin();
 	light.origin.z += 128;
-	light.pointLight = true;
 	light.shader = declManager->FindMaterial( name );
-	light.shaderParms[ SHADERPARM_RED ] = 2.0f;
-	light.shaderParms[ SHADERPARM_GREEN ] = 2.0f;
-	light.shaderParms[ SHADERPARM_BLUE ] = 2.0f;
-	light.shaderParms[ SHADERPARM_ALPHA ] = 2.0f;
 	lightDefHandle = gameRenderWorld->AddLightDef( &light );
 	lightTime = gameLocal.realClientTime;
 	BecomeActive( TH_THINK );

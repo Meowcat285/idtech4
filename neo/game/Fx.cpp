@@ -390,12 +390,11 @@ void idEntityFx::Run( int time ) {
 			case FX_LIGHT: {
 				if ( useAction->lightDefHandle == -1 ) {
 					if ( fxaction.type == FX_LIGHT ) {
-						memset( &useAction->renderLight, 0, sizeof( renderLight_t ) );
+						R_InitRenderLight( &useAction->renderLight, LIGHT_POINT );
 						useAction->renderLight.origin = GetPhysics()->GetOrigin() + fxaction.offset;
 						useAction->renderLight.axis = GetPhysics()->GetAxis();
-						useAction->renderLight.lightRadius[0] = fxaction.lightRadius;
-						useAction->renderLight.lightRadius[1] = fxaction.lightRadius;
-						useAction->renderLight.lightRadius[2] = fxaction.lightRadius;
+						useAction->renderLight.radius = fxaction.lightRadius;
+						useAction->renderLight.brightness = fxaction.lightBrightness;
 						useAction->renderLight.shader = declManager->FindMaterial( fxaction.data, false );
 						useAction->renderLight.shaderParms[ SHADERPARM_RED ]	= fxaction.lightColor.x;
 						useAction->renderLight.shaderParms[ SHADERPARM_GREEN ]	= fxaction.lightColor.y;
@@ -403,7 +402,6 @@ void idEntityFx::Run( int time ) {
 						useAction->renderLight.shaderParms[ SHADERPARM_TIMESCALE ]	= 1.0f;
 						useAction->renderLight.shaderParms[ SHADERPARM_TIMEOFFSET ] = -MS2SEC( time );
 						useAction->renderLight.referenceSound = refSound.referenceSound;
-						useAction->renderLight.pointLight = true;
 						if ( fxaction.noshadows ) {
 							useAction->renderLight.noShadows = true;
 						}

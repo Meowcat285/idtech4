@@ -1,0 +1,7 @@
+// used for lights without a texture
+material lights/default {
+	{
+		map		_white
+		colored
+	}
+}

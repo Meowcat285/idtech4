@@ -281,7 +281,7 @@ QWidget *idViewportMainWindow::CreateSettings() {
 
 	radiusSlider = new QSlider( Qt::Horizontal );
 	radiusSlider->setRange( 200, 1200 );
-	radiusSlider->setValue( 600 );
+	radiusSlider->setValue( 800 );
 	connect( radiusSlider, &QSlider::valueChanged, this, [this]( int value ) { SetLight( lightColor, value ); } );
 	form->AddProperty( "Light radius", radiusSlider );
 

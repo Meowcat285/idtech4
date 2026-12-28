@@ -119,26 +119,6 @@ def Gray( values ):
 	return Image.fromarray( np.clip( values * 255.0 + 0.5, 0, 255 ).astype( np.uint8 ), "L" ).convert( "RGB" )
 
 
-def MakeLights():
-	size = 128
-	axis = ( np.arange( size ) + 0.5 ) / size * 2.0 - 1.0
-	x, y = np.meshgrid( axis, axis )
-
-	# the border has to be black, because the images are clamped
-	radius = np.sqrt( x * x + y * y )
-	SaveImage( Gray( np.clip( 1.0 - radius * 1.02, 0.0, 1.0 ) ** 0.8 ), "lights/round.tga" )
-	SaveImage( Gray( np.clip( ( 0.95 - radius ) / 0.25, 0.0, 1.0 ) ), "lights/spot.tga" )
-	edge = np.maximum( np.abs( x ), np.abs( y ) )
-	SaveImage( Gray( np.clip( ( 0.97 - edge ) / 0.2, 0.0, 1.0 ) ), "lights/square.tga" )
-
-	falloff = np.clip( 1.0 - np.abs( axis ) * 1.02, 0.0, 1.0 ) ** 0.8
-	SaveImage( Gray( np.tile( falloff, ( 8, 1 ) ) ), "lights/falloff.tga" )
-	# for projected lights: bright at the light, black at the end
-	falloff = np.clip( ( 1.0 - axis ) * 0.51, 0.0, 1.0 ) ** 0.5
-	falloff[ -1 ] = 0.0
-	SaveImage( Gray( np.tile( falloff, ( 8, 1 ) ) ), "lights/falloff_projected.tga" )
-
-
 def MakeGrid( name, dark, light ):
 	"""a 128 unit tile with lines every 32 units, to judge sizes in test maps"""
 	size = 256
@@ -202,7 +182,6 @@ def main():
 		dst.write( src.read() )
 
 	MakeConsoleFont( mono )
-	MakeLights()
 	MakeGuiAssets()
 
 	MakeGrid( "gray", ( 90, 92, 96 ), ( 170, 172, 176 ) )

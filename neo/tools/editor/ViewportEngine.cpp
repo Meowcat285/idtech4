@@ -270,7 +270,7 @@ idViewportEngineLocal::idViewportEngineLocal() {
 	selected = -1;
 	spinning = -1;
 	lightHandle = -1;
-	memset( &light, 0, sizeof( light ) );
+	R_InitRenderLight( &light, LIGHT_POINT );
 }
 
 /*
@@ -384,15 +384,10 @@ void idViewportEngineLocal::BuildScene() {
 	AddObject( "ring", CreateTorus( "_viewport_ring", "viewport/green", 56.0f, 18.0f ), idVec3( 0, 0, 90 ), 0.0f );
 	spinning = objects.Num() - 1;
 
-	light.axis = mat3_identity;
+	R_InitRenderLight( &light, LIGHT_POINT );
 	light.origin.Set( -60.0f, -150.0f, 260.0f );
-	light.pointLight = true;
-	light.lightRadius.Set( 600.0f, 600.0f, 600.0f );
-	light.shader = declManager->FindMaterial( "lights/defaultPointLight" );
-	light.shaderParms[SHADERPARM_RED] = 1.0f;
-	light.shaderParms[SHADERPARM_GREEN] = 1.0f;
-	light.shaderParms[SHADERPARM_BLUE] = 1.0f;
-	light.shaderParms[SHADERPARM_ALPHA] = 1.0f;
+	light.radius = 800.0f;
+	light.brightness = 40000.0f;
 	lightHandle = world->AddLightDef( &light );
 }
 
@@ -405,7 +400,7 @@ void idViewportEngineLocal::SetLight( float red, float green, float blue, float 
 	light.shaderParms[SHADERPARM_RED] = red;
 	light.shaderParms[SHADERPARM_GREEN] = green;
 	light.shaderParms[SHADERPARM_BLUE] = blue;
-	light.lightRadius.Set( radius, radius, radius );
+	light.radius = radius;
 	world->UpdateLightDef( lightHandle, &light );
 }
 

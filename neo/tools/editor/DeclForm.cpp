@@ -223,7 +223,7 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 	} );
 	menu->addSeparator();
 	setupAction = option( "Show Entity Setup Parameters", "Keys for the editor, like the box that stands for an entity in a map", &declFormOptions_t::showSetup );
-	keysAction = option( "Programmer-Friendly Names", "light_radius instead of Light Radius", &declFormOptions_t::showKeys );
+	keysAction = option( "Programmer-Friendly Names", "source_radius instead of Source Radius", &declFormOptions_t::showKeys );
 	favoritesAction = option( "Show Only Favorites", QString(), NULL );
 	changedAction = option( "Show Only Changes", "Hides everything that is inherited or has its default", NULL );
 	menu->addSeparator();

@@ -279,16 +279,18 @@ prefab relay {
 	}
 	entity relay_dim {
 		id	f56e43ef2d6da0ff
-		classname	light
+		classname	light_point
 		origin	0 1040 200
-		light_radius	300 300 260
-		_color	0.3 0.36 0.48
+		brightness	7000
+		radius	500
+		_color	0.62 0.75 1
 	}
 	entity relay_light {
 		id	fed178ace5888e00
-		classname	light
+		classname	light_point
 		origin	0 1100 210
-		light_radius	420 420 320
+		brightness	20000
+		radius	600
 		_color	0.4 0.9 1
 		start_off	1
 	}

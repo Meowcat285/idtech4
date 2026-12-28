@@ -50,7 +50,8 @@ END_FIELD_TABLE
 FIELD_TABLE( idFXAction_Light )
 	FIELD_OPTIONS(	"material",					FIELD_DECL,		"",			"light material", "material" )
 	FIELD(			"color",					FIELD_COLOR,	"0 0 0",	"color of the light" )
-	FIELD(			"radius",					FIELD_FLOAT,	"0",		"radius of the light" )
+	FIELD(			"radius",					FIELD_FLOAT,	"0",		"how far the light reaches" )
+	FIELD(			"brightness",				FIELD_FLOAT,	"3000",		"brightness of the light, in lumens" )
 	FIELD(			"noshadows",				FIELD_BOOL,		"0",		"the light casts no shadows" )
 	FIELD(			"fadeIn",					FIELD_FLOAT,	"0",		"seconds to fade in" )
 	FIELD(			"fadeOut",					FIELD_FLOAT,	"0",		"seconds to fade out" )
@@ -245,6 +246,7 @@ void idDeclFX::ParseAction( const idDeclBlock &block, idFXSingleAction &action )
 	action.shakeIgnoreMaster = block.GetBool( "ignoreMaster" );
 
 	action.lightRadius = block.GetFloat( "radius" );
+	action.lightBrightness = block.GetFloat( "brightness", 3000.0f );
 	action.lightColor = vec3_origin;
 	block.GetFloats( "color", action.lightColor.ToFloatPtr(), 3 );
 
@@ -278,6 +280,7 @@ void idDeclFX::ParseAction( const idDeclBlock &block, idFXSingleAction &action )
 				action.data = events[i].data;
 				action.lightColor = events[i].lightColor;
 				action.lightRadius = events[i].lightRadius;
+				action.lightBrightness = events[i].lightBrightness;
 			}
 		}
 		if ( action.sibling == -1 ) {

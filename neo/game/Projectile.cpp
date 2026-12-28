@@ -87,10 +87,12 @@ FIELD_TABLE( idProjectile )
 	FIELD(			"remove_time",				FIELD_INT,		"1500",			"milliseconds until it is gone after it exploded" )
 	FIELD(			"debris_count",				FIELD_INT,		"0",			"number of pieces that fly away" )
 	FIELD_OPTIONS(	"mtr_light_shader",			FIELD_DECL,		"",				"material of its light", "material" )
-	FIELD(			"light_radius",				FIELD_FLOAT,	"0",			"radius of its light" )
+	FIELD(			"light_radius",				FIELD_FLOAT,	"0",			"how far its light reaches" )
+	FIELD(			"light_brightness",			FIELD_FLOAT,	"3000",			"brightness of its light, in lumens" )
 	FIELD(			"light_color",				FIELD_COLOR,	"1 1 1",		"color of its light" )
 	FIELD_OPTIONS(	"mtr_explode_light_shader",	FIELD_DECL,		"",				"material of the explosion's light", "material" )
-	FIELD(			"explode_light_radius",		FIELD_FLOAT,	"0",			"radius of the explosion's light" )
+	FIELD(			"explode_light_radius",		FIELD_FLOAT,	"0",			"how far the explosion's light reaches" )
+	FIELD(			"explode_light_brightness",	FIELD_FLOAT,	"30000",		"brightness of the explosion's light, in lumens" )
 	FIELD(			"explode_light_color",		FIELD_COLOR,	"1 1 1",		"color of the explosion's light" )
 	FIELD(			"explode_light_fadetime",	FIELD_FLOAT,	"0.5",			"seconds that the explosion's light lasts" )
 END_FIELD_TABLE
@@ -127,7 +129,8 @@ idProjectile::idProjectile( void ) {
 	randomShaderSpin	= false;
 	isTracer			= false;
 	noSplashDamage		= false;
-	memset( &renderLight, 0, sizeof( renderLight ) );
+	R_InitRenderLight( &renderLight, LIGHT_POINT );
+	renderLight.radius = 0.0f;
 
 	// note: for net_instanthit projectiles, we will force this back to false at spawn time
 	fl.networkSync		= true;
@@ -205,14 +208,13 @@ void idProjectile::Create( idEntity *owner, const idVec3 &start, const idVec3 &d
 
 	this->owner = owner;
 
-	memset( &renderLight, 0, sizeof( renderLight ) );
+	R_InitRenderLight( &renderLight, LIGHT_POINT );
+	renderLight.radius = 0.0f;
 	shaderName = GetKeyString( "mtr_light_shader" );
 	if ( *(const char *)shaderName ) {
 		renderLight.shader = declManager->FindMaterial( shaderName, false );
-		renderLight.pointLight = true;
-		renderLight.lightRadius[0] =
-		renderLight.lightRadius[1] =
-		renderLight.lightRadius[2] = GetKeyFloat( "light_radius" );
+		renderLight.brightness = GetKeyFloat( "light_brightness" );
+		renderLight.radius = GetKeyFloat( "light_radius" );
 		light_color = GetKeyVector( "light_color" );
 		renderLight.shaderParms[0] = light_color[0];
 		renderLight.shaderParms[1] = light_color[1];
@@ -439,7 +441,7 @@ void idProjectile::Think( void ) {
 	}
 
 	// add the light
-	if ( renderLight.lightRadius.x > 0.0f && g_projectileLights.GetBool() ) {
+	if ( renderLight.radius > 0.0f && g_projectileLights.GetBool() ) {
 		renderLight.origin = GetPhysics()->GetOrigin() + GetPhysics()->GetAxis() * lightOffset;
 		renderLight.axis = GetPhysics()->GetAxis();
 		if ( ( lightDefHandle != -1 ) ) {
@@ -811,10 +813,8 @@ void idProjectile::Explode( const trace_t &collision, idEntity *ignore ) {
 	light_shader = GetKeyString( "mtr_explode_light_shader" );
 	if ( *light_shader ) {
 		renderLight.shader = declManager->FindMaterial( light_shader, false );
-		renderLight.pointLight = true;
-		renderLight.lightRadius[0] =
-		renderLight.lightRadius[1] =
-		renderLight.lightRadius[2] = GetKeyFloat( "explode_light_radius" );
+		renderLight.brightness = GetKeyFloat( "explode_light_brightness" );
+		renderLight.radius = GetKeyFloat( "explode_light_radius" );
 		lightColor = GetKeyVector( "explode_light_color" );
 		renderLight.shaderParms[SHADERPARM_RED] = lightColor.x;
 		renderLight.shaderParms[SHADERPARM_GREEN] = lightColor.y;
