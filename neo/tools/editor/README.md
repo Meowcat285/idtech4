@@ -191,7 +191,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `AssetWindow` | a window of its own for one asset, with its own menus. Larger editors get one by having a `WindowType()` |
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
 | `LevelEngine`, `LevelSelect` | the engine side of it: reading and drawing a level, and selecting, moving and changing the text |
-| `RenderWindow` | a window inside of a Qt window that the engine draws to |
+| `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |
 | `EditorTest` | the self test |

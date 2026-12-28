@@ -43,7 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/EditorWindow.h"
-#include "tools/editor/RenderWindow.h"
+#include "tools/editor/EngineWindow.h"
 #include "tools/style/EditorStyle.h"
 
 // Only the engine's own base/ has this. Builds of the editor from before it opened projects left a
@@ -104,7 +104,7 @@ int main( int argc, char **argv ) {
 		}
 	}
 
-	idRenderWindow::PrepareApplication();
+	idEngineWindow::PrepareApplication();
 	QApplication app( argc, argv );
 	app.setOrganizationName( "idtech4" );
 	app.setApplicationName( "editor" );

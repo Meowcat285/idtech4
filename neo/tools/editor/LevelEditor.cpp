@@ -193,7 +193,7 @@ idLevelEditor::StartGraphics
 ================
 */
 bool idLevelEditor::StartGraphics() {
-	return levelEngine->StartGraphics( idRenderWindow::Graphics( false ) );
+	return levelEngine->StartGraphics( idEngineWindow::Graphics( false ) );
 }
 
 /*

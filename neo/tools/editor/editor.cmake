@@ -79,8 +79,8 @@ set(src_editor
 	tools/editor/LevelEditor.h
 	tools/editor/LevelView.cpp
 	tools/editor/LevelView.h
-	tools/editor/RenderWindow.cpp
-	tools/editor/RenderWindow.h
+	tools/editor/EngineWindow.cpp
+	tools/editor/EngineWindow.h
 	tools/editor/TableEditor.cpp
 	tools/editor/TableEditor.h
 	tools/editor/Thumbnails.cpp

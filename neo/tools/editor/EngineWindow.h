@@ -27,8 +27,8 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 
-#ifndef __RENDERWINDOW_H__
-#define __RENDERWINDOW_H__
+#ifndef __ENGINEWINDOW_H__
+#define __ENGINEWINDOW_H__
 
 #include <QtGui/QWindow>
 
@@ -46,10 +46,10 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-class idRenderWindow : public QWindow {
+class idEngineWindow : public QWindow {
 public:
-							idRenderWindow();
-	virtual					~idRenderWindow() override { RemoveWindow(); }
+							idEngineWindow();
+	virtual					~idEngineWindow() override { RemoveWindow(); }
 
 							// call this before there is a QApplication
 	static void				PrepareApplication();
@@ -78,4 +78,4 @@ private:
 	static unsigned long long	CreateVulkanSurface( void *vulkanInstance, void *owner );
 };
 
-#endif /* !__RENDERWINDOW_H__ */
+#endif /* !__ENGINEWINDOW_H__ */

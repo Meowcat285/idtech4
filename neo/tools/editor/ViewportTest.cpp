@@ -61,7 +61,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <functional>
 
 #include "tools/editor/EditorTest.h"
-#include "tools/editor/RenderWindow.h"
+#include "tools/editor/EngineWindow.h"
 #include "tools/editor/ViewportEngine.h"
 #include "tools/style/EditorStyle.h"
 #include "tools/style/StyleGallery.h"
@@ -74,7 +74,7 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-class idViewportWindow : public idRenderWindow {
+class idViewportWindow : public idEngineWindow {
 public:
 							idViewportWindow( const viewportCamera_t &startCamera );
 
@@ -609,7 +609,7 @@ ViewportTest
 ================
 */
 int ViewportTest( int argc, char **argv ) {
-	idRenderWindow::PrepareApplication();
+	idEngineWindow::PrepareApplication();
 	QApplication app( argc, argv );
 	app.setApplicationName( "idtech4-viewport" );
 	idEditorStyle::Apply( app );
@@ -626,7 +626,7 @@ int ViewportTest( int argc, char **argv ) {
 	parser.addOption( QCommandLineOption( "viewport", "Show this test instead of the editor." ) );
 	parser.process( app );
 
-	const viewportGraphics_t graphics = idRenderWindow::Graphics( parser.isSet( validationOption ) );
+	const viewportGraphics_t graphics = idEngineWindow::Graphics( parser.isSet( validationOption ) );
 	const QString savePath = QStandardPaths::writableLocation( QStandardPaths::AppDataLocation );
 	QString error;
 	if ( FindBasePath().isEmpty() ) {

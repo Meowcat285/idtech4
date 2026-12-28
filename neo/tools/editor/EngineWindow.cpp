@@ -34,10 +34,10 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPlatformSurfaceEvent>
 
-#include "tools/editor/RenderWindow.h"
+#include "tools/editor/EngineWindow.h"
 
 #if !defined( Q_OS_WIN ) && !defined( Q_OS_MACOS )
-#define RENDERWINDOW_QT_VULKAN
+#define ENGINEWINDOW_QT_VULKAN
 #include <QtGui/QVulkanInstance>
 #endif
 
@@ -47,10 +47,10 @@ void *		Sys_GetMetalLayer( void *view );		// in renderer/NVRHI/MetalLayer.mm
 
 /*
 ================
-idRenderWindow::idRenderWindow
+idEngineWindow::idEngineWindow
 ================
 */
-idRenderWindow::idRenderWindow() : number( -1 ), waiting( false ) {
+idEngineWindow::idEngineWindow() : number( -1 ), waiting( false ) {
 #if defined( Q_OS_WIN )
 	setSurfaceType( QSurface::Direct3DSurface );
 #elif defined( Q_OS_MACOS )
@@ -62,10 +62,10 @@ idRenderWindow::idRenderWindow() : number( -1 ), waiting( false ) {
 
 /*
 ================
-idRenderWindow::PrepareApplication
+idEngineWindow::PrepareApplication
 ================
 */
-void idRenderWindow::PrepareApplication() {
+void idEngineWindow::PrepareApplication() {
 #ifdef Q_OS_MACOS
 	// Qt can hold back images until its own drawing is done, which a Vulkan driver doesn't know about
 	qputenv( "QT_MTL_NO_TRANSACTION", "1" );
@@ -74,10 +74,10 @@ void idRenderWindow::PrepareApplication() {
 
 /*
 ================
-idRenderWindow::Graphics
+idEngineWindow::Graphics
 ================
 */
-viewportGraphics_t idRenderWindow::Graphics( bool validation ) {
+viewportGraphics_t idEngineWindow::Graphics( bool validation ) {
 	viewportGraphics_t graphics = {};
 
 	graphics.validation = validation;
@@ -98,14 +98,14 @@ viewportGraphics_t idRenderWindow::Graphics( bool validation ) {
 
 /*
 ================
-idRenderWindow::CreateVulkanSurface
+idEngineWindow::CreateVulkanSurface
 ================
 */
-unsigned long long idRenderWindow::CreateVulkanSurface( void *vulkanInstance, void *owner ) {
-#ifdef RENDERWINDOW_QT_VULKAN
+unsigned long long idEngineWindow::CreateVulkanSurface( void *vulkanInstance, void *owner ) {
+#ifdef ENGINEWINDOW_QT_VULKAN
 	// Qt needs an object for the engine's instance. It outlives the windows, which use it until they are deleted
 	static QVulkanInstance	instance;
-	idRenderWindow *		window = static_cast<idRenderWindow *>( owner );
+	idEngineWindow *		window = static_cast<idEngineWindow *>( owner );
 
 	if ( !instance.isValid() ) {
 		instance.setVkInstance( (VkInstance)vulkanInstance );
@@ -122,10 +122,10 @@ unsigned long long idRenderWindow::CreateVulkanSurface( void *vulkanInstance, vo
 
 /*
 ================
-idRenderWindow::AddWindow
+idEngineWindow::AddWindow
 ================
 */
-bool idRenderWindow::AddWindow() {
+bool idEngineWindow::AddWindow() {
 	viewportWindow_t window = {};
 
 #if defined( Q_OS_WIN )
@@ -142,10 +142,10 @@ bool idRenderWindow::AddWindow() {
 
 /*
 ================
-idRenderWindow::RemoveWindow
+idEngineWindow::RemoveWindow
 ================
 */
-void idRenderWindow::RemoveWindow() {
+void idEngineWindow::RemoveWindow() {
 	if ( number >= 0 ) {
 		viewportEngine->RemoveWindow( number );
 		number = -1;
@@ -154,10 +154,10 @@ void idRenderWindow::RemoveWindow() {
 
 /*
 ================
-idRenderWindow::event
+idEngineWindow::event
 ================
 */
-bool idRenderWindow::event( QEvent *event ) {
+bool idEngineWindow::event( QEvent *event ) {
 	// docking and undocking can replace the window of the system
 	if ( event->type() == QEvent::PlatformSurface
 			&& static_cast<QPlatformSurfaceEvent *>( event )->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed ) {
@@ -168,10 +168,10 @@ bool idRenderWindow::event( QEvent *event ) {
 
 /*
 ================
-idRenderWindow::DrawNow
+idEngineWindow::DrawNow
 ================
 */
-bool idRenderWindow::DrawNow() {
+bool idEngineWindow::DrawNow() {
 	// a hidden window has nothing to draw to
 	if ( !isExposed() || PixelSize().isEmpty() || *viewportEngine->GetError() != '\0' ) {
 		return false;
@@ -185,10 +185,10 @@ bool idRenderWindow::DrawNow() {
 
 /*
 ================
-idRenderWindow::DrawSoon
+idEngineWindow::DrawSoon
 ================
 */
-void idRenderWindow::DrawSoon() {
+void idEngineWindow::DrawSoon() {
 	if ( !waiting ) {
 		waiting = true;
 		QTimer::singleShot( 0, this, [this]() {
@@ -200,10 +200,10 @@ void idRenderWindow::DrawSoon() {
 
 /*
 ================
-idRenderWindow::exposeEvent
+idEngineWindow::exposeEvent
 ================
 */
-void idRenderWindow::exposeEvent( QExposeEvent * ) {
+void idEngineWindow::exposeEvent( QExposeEvent * ) {
 #ifdef Q_OS_MACOS
 	// This is in the middle of a Core Animation transaction, where a driver that waits for an image would stop the
 	// whole program

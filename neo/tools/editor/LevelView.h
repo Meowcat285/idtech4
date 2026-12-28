@@ -35,7 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QWidget>
 
 #include "tools/editor/LevelEngine.h"
-#include "tools/editor/RenderWindow.h"
+#include "tools/editor/EngineWindow.h"
 
 class idLevelEditor;
 
@@ -135,7 +135,7 @@ private:
 	void					DrawGrid( QPainter &painter );
 };
 
-class idLevelWindow : public idRenderWindow, public idLevelView {
+class idLevelWindow : public idEngineWindow, public idLevelView {
 public:
 	explicit				idLevelWindow( idLevelEditor &levelEditor );
 

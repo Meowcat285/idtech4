@@ -722,5 +722,5 @@ bool idLevelWindow::event( QEvent *event ) {
 		event->accept();
 		return true;
 	}
-	return idRenderWindow::event( event );
+	return idEngineWindow::event( event );
 }
