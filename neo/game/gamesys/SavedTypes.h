@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <type_traits>
 
+#include "idlib/math/Interpolate.h"
 #include "idlib/Reflection.h"
 #include "gamesys/SaveGame.h"
 
@@ -59,6 +60,11 @@ template< class type >
 struct idIsList : std::false_type {};
 template< class type >
 struct idIsList< idList<type> > : std::true_type { typedef type element_t; };
+
+template< class type >
+struct idIsInterpolate : std::false_type {};
+template< class type >
+struct idIsInterpolate< idInterpolate<type> > : std::true_type { typedef type element_t; };
 
 template< class type >
 constexpr bool Save_HasFunctions = requires( type &value, idSaveGame *savefile, idRestoreGame *restorefile ) {
@@ -114,6 +120,11 @@ void Save_WriteValue( idSaveGame *savefile, const type &value ) {
 		for( int i = 0; i < value.Num(); i++ ) {
 			Save_WriteValue( savefile, value[ i ] );
 		}
+	} else if constexpr( idIsInterpolate< type >::value ) {
+		savefile->WriteFloat( value.GetStartTime() );
+		savefile->WriteFloat( value.GetDuration() );
+		Save_WriteValue( savefile, value.GetStartValue() );
+		Save_WriteValue( savefile, value.GetEndValue() );
 	} else if constexpr( std::is_pointer_v< type > ) {
 		typedef std::remove_cv_t< std::remove_pointer_t< type > > target_t;
 
@@ -133,6 +144,8 @@ void Save_WriteValue( idSaveGame *savefile, const type &value ) {
 			savefile->WriteModelDef( value );
 		} else if constexpr( std::is_same_v< target_t, idRenderModel > ) {
 			savefile->WriteModel( value );
+		} else if constexpr( std::is_same_v< target_t, idClipModel > ) {
+			savefile->WriteClipModel( value );
 		} else if constexpr( std::is_same_v< target_t, idUserInterface > ) {
 			savefile->WriteUserInterface( value, value ? value->IsUniqued() : false );
 		} else {
@@ -174,6 +187,8 @@ void Save_WriteValue( idSaveGame *savefile, const type &value ) {
 		savefile->WriteRenderEntity( value );
 	} else if constexpr( std::is_same_v< type, renderLight_t > ) {
 		savefile->WriteRenderLight( value );
+	} else if constexpr( std::is_same_v< type, renderProbe_t > ) {
+		savefile->WriteRenderProbe( value );
 	} else if constexpr( std::is_same_v< type, refSound_t > ) {
 		savefile->WriteRefSound( value );
 	} else if constexpr( std::is_same_v< type, renderView_t > ) {
@@ -212,6 +227,14 @@ void Save_ReadValue( idRestoreGame *savefile, type &value ) {
 		for( int i = 0; i < num; i++ ) {
 			Save_ReadValue( savefile, value[ i ] );
 		}
+	} else if constexpr( idIsInterpolate< type >::value ) {
+		float startTime, duration;
+		typename idIsInterpolate< type >::element_t startValue, endValue;
+		savefile->ReadFloat( startTime );
+		savefile->ReadFloat( duration );
+		Save_ReadValue( savefile, startValue );
+		Save_ReadValue( savefile, endValue );
+		value.Init( startTime, duration, startValue, endValue );
 	} else if constexpr( std::is_pointer_v< type > ) {
 		typedef std::remove_cv_t< std::remove_pointer_t< type > > target_t;
 
@@ -236,6 +259,8 @@ void Save_ReadValue( idRestoreGame *savefile, type &value ) {
 			savefile->ReadModelDef( value );
 		} else if constexpr( std::is_same_v< target_t, idRenderModel > ) {
 			savefile->ReadModel( value );
+		} else if constexpr( std::is_same_v< target_t, idClipModel > ) {
+			savefile->ReadClipModel( value );
 		} else if constexpr( std::is_same_v< target_t, idUserInterface > ) {
 			savefile->ReadUserInterface( value );
 		}
@@ -284,6 +309,8 @@ void Save_ReadValue( idRestoreGame *savefile, type &value ) {
 		savefile->ReadRenderEntity( value );
 	} else if constexpr( std::is_same_v< type, renderLight_t > ) {
 		savefile->ReadRenderLight( value );
+	} else if constexpr( std::is_same_v< type, renderProbe_t > ) {
+		savefile->ReadRenderProbe( value );
 	} else if constexpr( std::is_same_v< type, refSound_t > ) {
 		savefile->ReadRefSound( value );
 	} else if constexpr( std::is_same_v< type, renderView_t > ) {

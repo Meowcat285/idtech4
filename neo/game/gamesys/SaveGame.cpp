@@ -669,6 +669,21 @@ void idSaveGame::WriteRenderLight( const renderLight_t &renderLight ) {
 
 /*
 ================
+idSaveGame::WriteRenderProbe
+================
+*/
+void idSaveGame::WriteRenderProbe( const renderProbe_t &renderProbe ) {
+	WriteVec3( renderProbe.origin );
+	WriteMat3( renderProbe.axis );
+	WriteVec3( renderProbe.radius );
+	WriteVec3( renderProbe.center );
+	WriteFloat( renderProbe.fadeDistance );
+	WriteFloat( renderProbe.strength );
+	WriteInt( renderProbe.captureNum );
+}
+
+/*
+================
 idSaveGame::WriteRefSound
 ================
 */
@@ -1526,6 +1541,21 @@ void idRestoreGame::ReadRenderLight( renderLight_t &renderLight ) {
 
 	ReadInt( index );
 	renderLight.referenceSound = gameSoundWorld->EmitterForIndex( index );
+}
+
+/*
+================
+idRestoreGame::ReadRenderProbe
+================
+*/
+void idRestoreGame::ReadRenderProbe( renderProbe_t &renderProbe ) {
+	ReadVec3( renderProbe.origin );
+	ReadMat3( renderProbe.axis );
+	ReadVec3( renderProbe.radius );
+	ReadVec3( renderProbe.center );
+	ReadFloat( renderProbe.fadeDistance );
+	ReadFloat( renderProbe.strength );
+	ReadInt( renderProbe.captureNum );
 }
 
 /*

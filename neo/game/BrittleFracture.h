@@ -56,6 +56,7 @@ typedef struct shard_s {
 } shard_t;
 
 
+SAVE_MEMBERS
 class idBrittleFracture : public idEntity {
 
 public:
@@ -92,23 +93,36 @@ private:
 	// setttings
 	const idMaterial *			material;
 	const idMaterial *			decalMaterial;
-	float						decalSize;
-	float						maxShardArea;
-	float						maxShatterRadius;
-	float						minShatterRadius;
-	float						linearVelocityScale;
-	float						angularVelocityScale;
-	float						shardMass;
-	float						density;
-	float						friction;
-	float						bouncyness;
-	idStr						fxFracture;
+	KEY( "decalSize", "40" )
+	float						decalSize;				// size of the mark
+	KEY( "maxShardArea", "200" )
+	float						maxShardArea;			// largest area of a piece
+	KEY( "maxShatterRadius", "40" )
+	float						maxShatterRadius;		// largest radius that a hit breaks
+	KEY( "minShatterRadius", "10" )
+	float						minShatterRadius;		// smallest radius that a hit breaks
+	KEY( "linearVelocityScale", "0.1" )
+	float						linearVelocityScale;	// how much of a hit's speed the pieces get
+	KEY( "angularVelocityScale", "40" )
+	float						angularVelocityScale;	// how fast the pieces turn
+	KEY( "shardMass", "20" )
+	float						shardMass;				// mass of a piece
+	KEY( "density", "0.1" )
+	float						density;				// mass per volume of the pieces
+	KEY_RANGE( "friction", "0.4", 0.0f, 1.0f )
+	float						friction;				// how much the pieces resist sliding, from 0 for ice to 1 for rubber
+	KEY_RANGE( "bouncyness", "0.01", 0.0f, 1.0f )
+	float						bouncyness;				// how much the pieces bounce back
+	KEY_OPTIONS( "fx", FIELD_DECL, "", "fx" )
+	idStr						fxFracture;				// effect when it breaks
 
 	// state
 	idPhysics_StaticMulti		physicsObj;
+	NOT_SAVED
 	idList<shard_t *>			shards;
 	idBounds					bounds;
-	bool						disableFracture;
+	KEY( "disableFracture", "0" )
+	bool						disableFracture;		// can't break until it is activated
 
 	// for rendering
 	mutable int					lastRenderEntityUpdate;
