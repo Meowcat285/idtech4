@@ -337,5 +337,8 @@ public float3 LightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<f
 		}
 	}
 
+	if ( all( amount <= 0.0 ) ) {
+		return float3( 0.0 );		// it's outside of the light, so its shadows don't matter
+	}
 	return amount * ShadowFactor( position, viewed.triangleNormal, light.direction, parms.origin, parms.firstShadowView, parms.numShadowViews );
 }

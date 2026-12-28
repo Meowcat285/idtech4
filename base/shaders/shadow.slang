@@ -43,9 +43,10 @@ public struct shadowView_t {
 	public float				blurTexels;
 	public uint					numSamples;
 	public uint					isCached;			// it's in cachedShadows
-	public uint					unused0;
-	public uint					unused1;
-	public uint					unused2;
+	// only for the sides of a cube
+	public float				cubeSize;			// from the middle of the side to its edge in the atlas, for a slope of 1
+	public float				depthScale;			// the depth is depthScale - depthOffset / Q
+	public float				depthOffset;
 };
 
 [[vk::binding( 2, 0 )]]
@@ -58,6 +59,7 @@ Texture2D<float>				cachedShadows;		// kept from earlier views, see ShadowCache.
 SamplerComparisonState			shadowSampler;
 
 static const uint NUM_CUBE_SIDES = 6;
+static const uint NUM_FIRST_SAMPLES = 6;		// if they are all the same, the others are too
 
 // which side of a cube around the light the direction goes through
 uint CubeSide( float3 direction ) {
@@ -77,12 +79,16 @@ float SampleShadow( Texture2D<float> atlas, shadowView_t view, float3 coord ) {
 		return atlas.SampleCmpLevelZero( shadowSampler, coord.xy, coord.z );
 	}
 
-	// evenly spread over a disc
+	// Evenly spread over a disc, from its edge to the middle. Each one is turned by the golden angle
 	var sum = 0.0;
+	var direction = float2( 1.0, 0.0 );
 	for ( uint i = 0; i < view.numSamples; i++ ) {
-		let radius = sqrt( ( float( i ) + 0.5 ) / float( view.numSamples ) ) * view.blur;
-		let angle = float( i ) * 2.39996323;
-		let position = coord.xy + float2( cos( angle ), sin( angle ) ) * radius;
+		if ( i == NUM_FIRST_SAMPLES && ( sum <= 0.0 || sum >= float( NUM_FIRST_SAMPLES ) ) ) {
+			return saturate( sum );		// not at the edge of a shadow, which is true for most pixels
+		}
+		let radius = sqrt( ( float( view.numSamples - i ) - 0.5 ) / float( view.numSamples ) ) * view.blur;
+		let position = coord.xy + direction * radius;
+		direction = float2( direction.x * -0.73736888 - direction.y * 0.67549029, direction.x * 0.67549029 + direction.y * -0.73736888 );
 		sum += atlas.SampleCmpLevelZero( shadowSampler, clamp( position, view.bounds.xy, view.bounds.zw ), coord.z );
 	}
 	return sum / float( view.numSamples );
@@ -135,8 +141,7 @@ public float ShadowFactor( float3 position, float3 normal, float3 toLight, float
 ===============================================================================
 */
 
-static const uint NUM_AREA_SEARCH_SAMPLES = 24;
-static const uint NUM_AREA_SAMPLES = 32;
+static const uint NUM_AREA_SEARCH_SAMPLES = 16;
 static const float MAX_AREA_BLUR = 2.0;			// in sizes of the light
 
 // Evenly spread over a square from -1 to 1. Each pixel has other places, because the edges of the samples would
@@ -151,26 +156,59 @@ float PixelNoise( float2 screenPosition ) {
 	return frac( 52.9829189 * frac( dot( screenPosition, float2( 0.06711056, 0.00583715 ) ) ) );
 }
 
-float LoadDepth( Texture2D<float> atlas, float2 coord ) {
-	uint width, height;
-	atlas.GetDimensions( width, height );
-	return atlas.Load( int3( int2( coord * float2( width, height ) ), 0 ) );
-}
+// What the samples need of the cube around a light. Most samples of a pixel are on the same side, so this only reads
+// another one when that changes. Reading all of shadowView_t for each sample would take longer than the shadow map
+struct shadowCube_t {
+	uint						firstView;
+	float						depthScale;
+	float						depthOffset;
+	uint						side;
+	float4						bounds;
+	float						size;
+	bool						isCached;
+	float2						atlasSize;
 
-// The place in a shadow map, and the distance along the axis of the map's side. False if the map has nothing there
-bool AreaShadowCoord( float3 position, float3 lightOrigin, uint firstView, out shadowView_t view, out float3 coord, out float distance ) {
-	let point = float4( position, 1.0 );
+	[mutating]
+	void SetSide( uint newSide ) {
+		side = newSide;
+		bounds = shadowViews[firstView + side].bounds;
+		size = shadowViews[firstView + side].cubeSize;
+		isCached = shadowViews[firstView + side].isCached != 0;
 
-	view = shadowViews[firstView + CubeSide( position - lightOrigin )];
-	distance = dot( point, view.toAtlas[3] );
-	coord = float3( 0.0 );
-	if ( view.bounds.z <= 0.0 || distance <= 0.0 ) {
-		return false;
+		uint width, height;
+		if ( isCached ) {
+			cachedShadows.GetDimensions( width, height );
+		} else {
+			shadowAtlas.GetDimensions( width, height );
+		}
+		atlasSize = float2( width, height );
 	}
-	coord = float3( dot( point, view.toAtlas[0] ), dot( point, view.toAtlas[1] ), dot( point, view.toAtlas[2] ) ) / distance;
-	coord.xy = clamp( coord.xy, view.bounds.xy, view.bounds.zw );
-	return coord.z < 1.0;
-}
+
+	// without any filter
+	float LoadDepth( float2 coord ) {
+		let texel = int3( int2( coord * atlasSize ), 0 );
+		return isCached ? cachedShadows.Load( texel ) : shadowAtlas.Load( texel );
+	}
+
+	// The place in the shadow map and the depth, and the distance along the axis of the side. False if there is
+	// nothing that throws a shadow. fromLight goes from the light to the place
+	[mutating]
+	bool Find( float3 fromLight, out float3 coord, out float distance ) {
+		let newSide = CubeSide( fromLight );
+		if ( newSide != side ) {
+			SetSide( newSide );
+		}
+
+		// the same as RB_AddCubeSides
+		let axis = side / 2;
+		let place = axis == 0 ? fromLight.xyz : axis == 1 ? fromLight.yzx : fromLight.zxy;
+		distance = max( abs( place.x ), 0.001 );
+		coord.xy = ( bounds.xy + bounds.zw ) * 0.5 + float2( place.y, -place.z ) * ( size / distance );
+		coord.xy = clamp( coord.xy, bounds.xy, bounds.zw );
+		coord.z = depthScale - depthOffset / distance;
+		return bounds.z > 0.0 && coord.z < 1.0;
+	}
+};
 
 /*
 	halfWidth and halfHeight go from the middle of the light to its sides
@@ -181,8 +219,8 @@ public float AreaShadowFactor( float3 position, float3 normal, float3 lightOrigi
 	}
 
 	let toLight = normalize( lightOrigin - position );
-	let middle = shadowViews[firstView + CubeSide( position - lightOrigin )];
-	if ( middle.numSamples <= 1 ) {
+	let numSamples = shadowViews[firstView].numSamples;
+	if ( numSamples <= 1 ) {
 		return ShadowFactor( position, normal, toLight, lightOrigin, firstView, numViews );
 	}
 
@@ -192,61 +230,63 @@ public float AreaShadowFactor( float3 position, float3 normal, float3 lightOrigi
 	let width = halfWidth - slope * dot( halfWidth, normal );
 	let height = halfHeight - slope * dot( halfHeight, normal );
 
-	// a side of the cube without anything that throws shadows has no size for its texels
-	var texelSize = 0.0;
-	for ( uint i = 0; i < NUM_CUBE_SIDES; i++ ) {
-		texelSize = max( texelSize, shadowViews[firstView + i].texelSize );
-	}
-	texelSize *= length( lightOrigin - position );
-	let start = position + normal * ( texelSize * 1.75 * ( 0.3 + sqrt( saturate( 1.0 - cosine * cosine ) ) ) );
+	let texelSize = shadowViews[firstView].texelSize * length( lightOrigin - position );
+	let start = position - lightOrigin + normal * ( texelSize * 1.75 * ( 0.3 + sqrt( saturate( 1.0 - cosine * cosine ) ) ) );
+
+	shadowCube_t cube;
+	cube.firstView = firstView;
+	cube.depthScale = shadowViews[firstView].depthScale;
+	cube.depthOffset = shadowViews[firstView].depthOffset;
+	cube.SetSide( CubeSide( start ) );
 
 	let firstSample = float2( PixelNoise( screenPosition ), PixelNoise( screenPosition.yx + 47.0 ) );
-	shadowView_t view;
 	float3 coord;
 	float distance;
 	var blur = 0.0;
-	var numBlockers = 0.0;
+	var numBlockers = 0;
 	for ( uint i = 0; i < NUM_AREA_SEARCH_SAMPLES; i++ ) {
 		// most of them are close to the middle, to find what is close to the surface
 		let part = float( i ) / float( NUM_AREA_SEARCH_SAMPLES );
 		let place = AreaSample( i, firstSample );
 		let sample = place * ( part * part / max( max( abs( place.x ), abs( place.y ) ), 0.001 ) );
-		if ( !AreaShadowCoord( start + width * sample.x + height * sample.y, lightOrigin, firstView, view, coord, distance ) ) {
+		if ( !cube.Find( start + width * sample.x + height * sample.y, coord, distance ) ) {
 			continue;
 		}
-		let depth = view.isCached != 0 ? LoadDepth( cachedShadows, coord.xy ) : LoadDepth( shadowAtlas, coord.xy );
+		let depth = cube.LoadDepth( coord.xy );
 		if ( depth < coord.z ) {
-			// from the depth back to the distance, see SetPerspectiveDepth
-			let scale = length( view.toAtlas[2].xyz );
-			let blocker = ( scale * view.toAtlas[3].w - view.toAtlas[2].w ) / ( scale - depth );
+			// from the depth back to the distance
+			let blocker = cube.depthOffset / ( cube.depthScale - depth );
 			let blockerBlur = distance / max( blocker, 0.001 ) - 1.0;
 			// If it's too close to the surface for its place here, no light goes from there to the surface. That's
 			// the floor below a wall, for example
 			if ( blockerBlur >= part * part ) {
 				blur += min( blockerBlur, MAX_AREA_BLUR );
-				numBlockers += 1.0;
+				numBlockers++;
 			}
 		}
 	}
-	if ( numBlockers == 0.0 ) {
+	if ( numBlockers == 0 ) {
 		return 1.0;
 	}
-	blur /= numBlockers;
+	blur /= float( numBlockers );
+	if ( numBlockers == NUM_AREA_SEARCH_SAMPLES && blur <= 1.0 ) {
+		return 0.0;			// the samples were on the whole light, and all of it is hidden
+	}
 
 	// not sharper than the shadows of other lights
-	let smallest = middle.blurTexels * texelSize;
+	let smallest = shadowViews[firstView].blurTexels * texelSize;
 	let blurredWidth = width * max( blur, smallest / max( length( width ), 0.001 ) );
 	let blurredHeight = height * max( blur, smallest / max( length( height ), 0.001 ) );
 	var sum = 0.0;
-	for ( uint i = 0; i < NUM_AREA_SAMPLES; i++ ) {
+	for ( uint i = 0; i < numSamples; i++ ) {
 		let sample = AreaSample( i, firstSample );
-		if ( !AreaShadowCoord( start + blurredWidth * sample.x + blurredHeight * sample.y, lightOrigin, firstView, view, coord, distance ) ) {
+		if ( !cube.Find( start + blurredWidth * sample.x + blurredHeight * sample.y, coord, distance ) ) {
 			sum += 1.0;
-		} else if ( view.isCached != 0 ) {
+		} else if ( cube.isCached ) {
 			sum += cachedShadows.SampleCmpLevelZero( shadowSampler, coord.xy, coord.z );
 		} else {
 			sum += shadowAtlas.SampleCmpLevelZero( shadowSampler, coord.xy, coord.z );
 		}
 	}
-	return sum / float( NUM_AREA_SAMPLES );
+	return sum / float( numSamples );
 }

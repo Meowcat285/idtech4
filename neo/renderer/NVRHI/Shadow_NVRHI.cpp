@@ -67,6 +67,8 @@ struct shadowMap_t {
 	idVec3						corners[8];			// of the space that it covers
 	int							numCorners;
 	float						texelSize;			// of the whole width in the world, for a W of 1
+	float						depthScale;			// only for a cube: the depth is depthScale - depthOffset / W
+	float						depthOffset;
 	int							size;
 	int							x;
 	int							y;
@@ -192,13 +194,22 @@ static void SetRow( float matrix[16], int row, const idVec3 &direction, float of
 
 /*
 ================
+NearDistance
+================
+*/
+static float NearDistance( float zFar ) {
+	return idMath::ClampFloat( 1.0f, 8.0f, zFar / 500.0f );
+}
+
+/*
+================
 SetPerspectiveDepth
 
 forward and offset give the distance from the light
 ================
 */
 static void SetPerspectiveDepth( float matrix[16], const idVec3 &forward, float offset, float zFar ) {
-	const float zNear = idMath::ClampFloat( 1.0f, 8.0f, zFar / 500.0f );
+	const float zNear = NearDistance( zFar );
 	const float scale = ( zFar + zNear ) / ( zFar - zNear );
 	SetRow( matrix, 2, forward * scale, offset * scale - 2.0f * zFar * zNear / ( zFar - zNear ) );
 	SetRow( matrix, 3, forward, offset );
@@ -223,7 +234,10 @@ static void RB_AddCubeSides( shadowMap_t map ) {
 
 	// each side covers a bit more than 90 degrees
 	const float scale = COVERED;
+	const float zNear = NearDistance( zFar );
 	map.texelSize = 2.0f / scale;
+	map.depthScale = zFar / ( zFar - zNear );
+	map.depthOffset = zFar * zNear / ( zFar - zNear );
 	for ( int side = 0; side < NUM_CUBE_SIDES; side++ ) {
 		const int axis = side / 2;
 		idVec3 forward( 0.0f, 0.0f, 0.0f );
@@ -548,10 +562,8 @@ static void RB_SetShadowView( const shadowMap_t &map, bool fromCache, shadowView
 	view.toAtlas[1] = rows[1] * -half + rows[3] * ( y / atlasSize + half );
 	view.toAtlas[2] = ( rows[2] + rows[3] ) * 0.5f;
 	view.toAtlas[3] = rows[3];
+	view.cubeSize = COVERED * half;
 	view.bounds.Set( ( x + 0.5f ) / atlasSize, ( y + 0.5f ) / atlasSize, ( x + map.size - 0.5f ) / atlasSize, ( y + map.size - 0.5f ) / atlasSize );
-	view.texelSize = map.texelSize / map.size;
-	view.numSamples = r_shadowMapSamples.GetInteger();
-	view.blurTexels = view.numSamples > 1 ? r_shadowMapBlur.GetFloat() : 0.0f;
 	view.blur = view.blurTexels / atlasSize;
 	view.isCached = fromCache ? 1 : 0;
 }
@@ -756,6 +768,12 @@ void RB_DrawShadowMaps( const viewDef_t *viewDef ) {
 	for ( const shadowMap_t &map : shadowMaps ) {
 		shadowView_t view;
 		memset( (void *)&view, 0, sizeof( view ) );
+		// shadow.slang reads these from the first side of a cube for all of them, so they are also there if it's empty
+		view.texelSize = map.texelSize / map.size;
+		view.numSamples = r_shadowMapSamples.GetInteger();
+		view.blurTexels = view.numSamples > 1 ? r_shadowMapBlur.GetFloat() : 0.0f;
+		view.depthScale = map.depthScale;
+		view.depthOffset = map.depthOffset;
 		if ( !map.casters.empty() ) {
 			RB_SetShadowView( map, false, view );
 			RB_DrawShadowMap( map, false );

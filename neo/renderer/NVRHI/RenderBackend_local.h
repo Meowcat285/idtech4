@@ -170,7 +170,10 @@ struct shadowView_t {
 	float						blurTexels;
 	unsigned int				numSamples;
 	unsigned int				isCached;				// it's in the image of the shadow cache
-	unsigned int				unused[3];
+	// for the sides of a cube, see shadow.slang
+	float						cubeSize;
+	float						depthScale;
+	float						depthOffset;
 };
 
 // the shadow maps that a surface uses, in renderBackendState_t::shadowViews
