@@ -81,10 +81,11 @@ enum shader_t {
 	SHADER_SHADOW,
 	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
-	SHADER_MATERIAL_DEPTH,		// these four are for materials with a model, in the order of modelPass_t
+	SHADER_MATERIAL_DEPTH,		// these five are for materials with a model, in the order of modelPass_t
 	SHADER_MATERIAL_SHADOW,
 	SHADER_MATERIAL_GLOW,
 	SHADER_MATERIAL_LIGHT,
+	SHADER_MATERIAL_CLUSTERED,
 	SHADER_SHOW_DEPTH,			// for r_showDepth
 	SHADER_PROBE_SMALLER,		// these three are for what a probe has captured, see probefilter.slang
 	SHADER_PROBE_REFLECTION,
@@ -143,7 +144,7 @@ struct interactionParms_t {
 	unsigned int				vertexColor;
 	unsigned int				light;
 	unsigned int				hasOwnDepth;
-	unsigned int				unused;
+	unsigned int				flags;
 };
 
 // the same as in light.slang
@@ -164,6 +165,24 @@ struct lightParms_t {
 	float						inverseArea;
 	idVec3						halfHeight;
 	unsigned int				softShadow;
+	idVec3						color;					// from here only for clustered lighting
+	unsigned int				image;
+	unsigned int				falloffImage;
+	unsigned int				firstLocalView;
+	unsigned int				numLocalViews;
+	unsigned int				unused;
+};
+
+// the same as in light.slang
+struct clusterGrid_t {
+	idVec3						viewOrigin;
+	unsigned int				firstCluster;
+	idVec3						viewForward;
+	float						sliceScale;
+	float						tileScale[2];
+	float						tileOffset[2];
+	unsigned int				size[3];
+	float						sliceOffset;
 };
 
 // the same as in shadow.slang
@@ -385,6 +404,8 @@ struct renderBackendState_t {
 	std::vector<lightParms_t>			lightParms;
 	std::vector<shadowView_t>			shadowViews;
 	std::vector<probeParms_t>			probeParms;
+	std::vector<clusterGrid_t>			clusterGrids;
+	std::vector<unsigned int>			clusterLights;
 	std::vector<drawCall_t>				drawCalls;
 	std::vector<renderPass_t>			passes;				// empty if the profiler isn't shown
 
@@ -399,6 +420,11 @@ struct renderBackendState_t {
 	nvrhi::BufferHandle					interactionParmsBuffer;
 	nvrhi::BufferHandle					lightParmsBuffer;
 	nvrhi::BufferHandle					shadowViewsBuffer;
+	nvrhi::BufferHandle					clusterGridsBuffer;
+	nvrhi::BufferHandle					clusterLightsBuffer;
+	nvrhi::TextureHandle				lightImages;		// see Clusters_NVRHI.cpp
+	nvrhi::TextureHandle				noLightImages;
+	nvrhi::SamplerHandle				lightImageSampler;
 	nvrhi::BindingSetHandle				parmsBindings;
 	nvrhi::TextureHandle				boundSoftShadows;	// each window has its own ones
 	nvrhi::BufferHandle					probeParmsBuffer;
@@ -503,6 +529,23 @@ void					RB_CreateSoftShadows();
 void					RB_DrawSoftShadows( const viewDef_t *viewDef );
 						// which one of them the light has, or 0
 int						RB_FindSoftShadow( const viewLight_t *vLight );
+
+// Clusters_NVRHI.cpp
+void					RB_CreateLightImages();
+						// finds the lights for each part of the view. The shadow maps have to be drawn already
+void					RB_StartClusters( const viewDef_t *viewDef );
+						// false if the surface needs a draw call for each light
+bool					RB_UsesClusters( const drawSurf_t *surf );
+						// which grid the current view has, or -1
+int						RB_ClusterGrid();
+						// for interactionParms_t::flags
+unsigned int			RB_LightingTestFlags();
+						// the copy of an image in lightImages + 1, or 0 for a white one
+int						RB_FindLightImage( idImage *image );
+void					RB_UpdateLightingTest( const char *pass, double milliseconds );
+void					RB_FinishLightingTestFrame();
+void					RB_InitClusters();
+void					RB_ShutdownClusters();
 
 // Probe_NVRHI.cpp
 						// between frames, because it can create new ones

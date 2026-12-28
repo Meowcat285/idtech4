@@ -63,6 +63,7 @@ enum modelPass_t {
 	MODEL_SHADOW,					// only if it has holes
 	MODEL_GLOW,						// everything but lights
 	MODEL_LIGHT,
+	MODEL_CLUSTERED,				// all lights at once
 	NUM_MODEL_PASSES
 };
 

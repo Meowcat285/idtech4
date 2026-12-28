@@ -163,28 +163,102 @@ public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 	return float4( parms.linearColor != 0 ? color : ScreenColor( color ), saturate( surface.alpha ) );
 }
 
-// one light, and its color is in diffuseColor
-public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
-	let parms = interactions[input.draw];
-	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
-	let surface = GetSurface( material.model, pixel );
-
-	let lightParms = GetLightParms( parms );
+viewedPoint_t GetViewedPoint( pixel_t pixel, surface_t surface, interpolated_t input ) {
 	viewedPoint_t viewed;
+
 	viewed.position = pixel.position;
 	viewed.triangleNormal = pixel.normal;
 	viewed.normal = surface.normal;
 	viewed.toViewer = pixel.toViewer;
 	viewed.roughness = surface.roughness;
 	viewed.screen = GetScreenPoint( input.position );
+	viewed.positionDx = ddx( input.worldPosition );
+	viewed.positionDy = ddy( input.worldPosition );
+	return viewed;
+}
 
+// of the triangle itself, because the one of the vertexes can be smooth
+float3 GetTriangleNormal( interpolated_t input ) {
+	let normal = normalize( cross( ddx( input.worldPosition ), ddy( input.worldPosition ) ) );
+	return dot( normal, input.normal ) < 0.0 ? -normal : normal;
+}
+
+// one light on a surface, without the light's color
+float3 LightSurface<Model : IMaterialModel, Images : ILightImages>( Model model, pixel_t pixel, surface_t surface, viewedPoint_t viewed, lightParms_t lightParms, Images images ) {
 	light_t light;
-	let amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;
+	let amount = LightAmount( lightParms, viewed, images, light );
 
 	if ( lightParms.type == LIGHT_VOLUME ) {
 		// comes from everywhere, so there is no highlight
 		let toLight = lightParms.direction.x * pixel.tangent + lightParms.direction.y * pixel.bitangent + lightParms.direction.z * pixel.normal;
-		return float4( amount * surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha * saturate( dot( surface.normal, toLight ) ), 0.0 );
+		return amount * surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha * saturate( dot( surface.normal, toLight ) );
 	}
-	return float4( amount * material.model.GetLight( surface, light, pixel.toViewer ), 0.0 );
+	return amount * model.GetLight( surface, light, pixel.toViewer );
+}
+
+// For measuring. It's too dark to see, but the compiler can't leave out the surface
+float3 SurfaceTest( surface_t surface ) {
+	return ( surface.baseColor + surface.normal * 0.5 + 0.5 + surface.roughness + surface.metallic + surface.occlusion ) * 0.000001;
+}
+
+// one light, and its color is in diffuseColor
+public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
+	let parms = interactions[input.draw];
+	let test = ( parms.flags >> LIGHTING_TEST_SHIFT ) & LIGHTING_TEST_MASK;
+	if ( ( parms.flags & LIGHTING_EARLY_OUT ) != 0 && !LightReaches( lights[parms.light], input.worldPosition, GetTriangleNormal( input ) ) ) {
+		return float4( 0.0 );
+	}
+	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
+	let surface = GetSurface( material.model, pixel );
+	let viewed = GetViewedPoint( pixel, surface, input );
+
+	if ( test == LIGHTING_TEST_SURFACE ) {
+		return float4( SurfaceTest( surface ), 0.0 );
+	} else if ( test != 0 ) {
+		return float4( float3( 1.0 / 64.0 ), 0.0 );
+	}
+
+	ownLightImages_t images;
+	images.projectionMap = lightProjection;
+	images.projectionSampler = projectionSampler;
+	images.falloffMap = lightFalloff;
+	images.falloffSampler = falloffSampler;
+	return float4( LightSurface( material.model, pixel, surface, viewed, GetLightParms( parms ), images ) * parms.diffuseColor.rgb, 0.0 );
+}
+
+// all lights at once
+public float4 ClusteredLightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
+	let parms = interactions[input.draw];
+	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
+	let surface = GetSurface( material.model, pixel );
+	let viewed = GetViewedPoint( pixel, surface, input );
+	let cluster = FindCluster( parms.light, pixel.position, input.position.xy );
+
+	let test = ( parms.flags >> LIGHTING_TEST_SHIFT ) & LIGHTING_TEST_MASK;
+	if ( test == LIGHTING_TEST_SURFACE ) {
+		return float4( SurfaceTest( surface ), 0.0 );
+	} else if ( test != 0 ) {
+		return float4( float3( ( test == LIGHTING_TEST_LIGHTS ? float( cluster.num ) : 1.0 ) / 64.0 ), 0.0 );
+	}
+
+	let triangleNormal = GetTriangleNormal( input );
+	var color = float3( 0.0 );
+	for ( uint i = 0; i < cluster.num; i++ ) {
+		var lightParms = lights[clusterLights[cluster.first + i]];
+		if ( !LightReaches( lightParms, pixel.position, triangleNormal ) ) {
+			continue;
+		}
+		if ( ( parms.flags & LIGHTING_LOCAL ) != 0 ) {
+			lightParms.firstShadowView = lightParms.firstLocalView;
+			lightParms.numShadowViews = lightParms.numLocalViews;
+		}
+		if ( ( parms.flags & ( LIGHTING_LOCAL | LIGHTING_NO_SOFT_SHADOWS ) ) != 0 || parms.hasOwnDepth != 0 ) {
+			lightParms.softShadow = 0;
+		}
+		sharedLightImages_t images;
+		images.image = lightParms.image;
+		images.falloffImage = lightParms.falloffImage;
+		color += LightSurface( material.model, pixel, surface, viewed, lightParms, images ) * lightParms.color;
+	}
+	return float4( color, 0.0 );
 }

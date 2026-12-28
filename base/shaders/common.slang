@@ -79,10 +79,22 @@ public struct interactionParms_t {
 	public float4				diffuseColor;
 	public float4				specularColor;
 	public uint					vertexColor;
-	public uint					light;				// see light.slang
+	public uint					light;				// see light.slang. With clustered lighting, the number of the grid
 	public uint					hasOwnDepth;		// a weapon, which isn't where its depth says
-	public uint					unused;
+	public uint					flags;
 };
+
+// for interactionParms_t.flags
+public static const uint LIGHTING_LOCAL = 1;			// gets no shadows from others of its kind
+public static const uint LIGHTING_NO_SOFT_SHADOWS = 2;	// it isn't in the depth buffer
+// These are only for measuring. See r_lightingTest
+public static const uint LIGHTING_TEST_SHIFT = 2;
+public static const uint LIGHTING_TEST_MASK = 3;
+public static const uint LIGHTING_TEST_SURFACE = 1;		// no lights, only what is done before them
+public static const uint LIGHTING_TEST_COUNT = 2;		// how often the surface was calculated
+public static const uint LIGHTING_TEST_LIGHTS = 3;		// how many lights were calculated
+public static const uint LIGHTING_EARLY_OUT = 16;		// stops before the surface where the light doesn't get to
+
 
 [[vk::binding( 0, 0 )]]
 public StructuredBuffer<drawParms_t>		draws;

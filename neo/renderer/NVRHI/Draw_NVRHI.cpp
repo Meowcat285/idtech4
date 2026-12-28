@@ -787,6 +787,7 @@ static void RB_SetInteractionSpace( const drawSurf_t *surf, interactionParms_t &
 	}
 	parms.viewOrigin.ToVec3() = backEnd.viewDef->renderView.vieworg;
 	parms.viewOrigin.w = backEnd.viewDef->floatTime;
+	parms.flags = RB_LightingTestFlags();
 	parms.hasOwnDepth = surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f;
 }
 
@@ -950,6 +951,9 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const sh
 		if ( surf->geo == NULL || !surf->geo->numIndexes ) {
 			continue;
 		}
+		if ( RB_UsesClusters( surf ) ) {
+			continue;			// it gets all lights at once
+		}
 		if ( surf->material->GetModel() != NULL && surf->material->Coverage() == MC_TRANSLUCENT ) {
 			translucentLights[translucentKey_t( surf->space, surf->material, surf->geo->ambientCache )].push_back( { backEnd.vLight, surf, shadows } );
 			continue;
@@ -960,12 +964,63 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const sh
 
 /*
 ================
+RB_DrawClusteredLights
+
+All lights that shine on a surface, with a single draw call
+================
+*/
+static void RB_DrawClusteredLights( const drawSurf_t *surf, int depthFunc ) {
+	const float *regs = surf->shaderRegisters;
+	if ( !surf->geo->numIndexes || !surf->geo->ambientCache || !regs[surf->material->GetStage( 0 )->conditionRegister] ) {
+		return;
+	}
+	lightDraw.scissor = RB_ViewScissor( surf->scissorRect );
+	if ( lightDraw.scissor.minX >= lightDraw.scissor.maxX || lightDraw.scissor.minY >= lightDraw.scissor.maxY || !RB_SetMaterial( surf, MODEL_CLUSTERED, lightDraw ) ) {
+		return;
+	}
+	lightDraw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | depthFunc;
+	lightDraw.cull = RB_CullMode( surf->material->GetCullType() );
+
+	drawParms_t material;
+	RB_InitParms( material );
+	RB_SetMaterialParms( surf, material );
+
+	interactionParms_t parms;
+	memset( (void *)&parms, 0, sizeof( parms ) );
+	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
+	RB_SetInteractionSpace( surf, parms );
+	for ( int i = 0; i < 4; i++ ) {
+		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
+		parms.diffuseMatrix[1][i] = material.texMatrixT[i];
+	}
+	parms.vertexColor = material.vertexColor;
+	parms.light = RB_ClusterGrid();
+	if ( surf->material->TestMaterialFlag( MF_NOSELFSHADOW ) ) {
+		parms.flags |= 1;		// LIGHTING_LOCAL
+	}
+	if ( depthFunc != GLS_DEPTHFUNC_EQUAL ) {
+		parms.flags |= 2;		// LIGHTING_NO_SOFT_SHADOWS
+	}
+	RB_AddInteraction( surf, parms );
+	lightImages[0] = NULL;			// lightDraw has others now
+}
+
+/*
+================
 RB_DrawTranslucentLights
 
 All lights that shine on this surface
 ================
 */
 static void RB_DrawTranslucentLights( const drawSurf_t *surf ) {
+	if ( RB_UsesClusters( surf ) ) {
+		lightDraw = drawCall_t();
+		lightDraw.viewport = RB_ViewViewport();
+		lightDraw.depthTest = true;
+		RB_DrawClusteredLights( surf, GLS_DEPTHFUNC_LESS );
+		lightDraw = drawCall_t();
+		return;
+	}
 	const auto found = translucentLights.find( translucentKey_t( surf->space, surf->material, surf->geo->ambientCache ) );
 	if ( found == translucentLights.end() ) {
 		return;
@@ -998,6 +1053,18 @@ static void RB_DrawLights( const viewDef_t *viewDef ) {
 	lightDraw.viewport = RB_ViewViewport();
 	lightDraw.depthTest = true;
 	translucentLights.clear();
+
+	RB_StartClusters( viewDef );
+	if ( RB_ClusterGrid() != -1 ) {
+		const size_t first = rb->drawCalls.size();
+		for ( int i = 0; i < viewDef->numDrawSurfs; i++ ) {
+			const drawSurf_t *surf = viewDef->drawSurfs[i];
+			if ( RB_UsesClusters( surf ) && surf->material->Coverage() != MC_TRANSLUCENT ) {
+				RB_DrawClusteredLights( surf, GLS_DEPTHFUNC_EQUAL );
+			}
+		}
+		RB_SortDrawCalls( first );
+	}
 
 	for ( viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
 		if ( vLight->lightShader->IsFogLight() || vLight->lightShader->IsBlendLight() ) {

@@ -63,6 +63,25 @@ public struct lightParms_t {
 	public float				inverseArea;		// 1 / the area that is seen from the side where it's the largest
 	public float3				halfHeight;			// only for a rect
 	public uint					softShadow;			// which one in the images at half resolution, or 0. See FindSoftShadow
+	// only for clustered lighting, where a surface has no parameters of its own for each light
+	public float3				color;
+	public uint					image;				// in lightImages + 1, or 0 for a white one
+	public uint					falloffImage;
+	public uint					firstLocalView;		// shadow maps for surfaces that don't get shadows from others of their kind
+	public uint					numLocalViews;
+	public uint					unused;
+};
+
+// the same as in RenderBackend_local.h
+public struct clusterGrid_t {
+	public float3				viewOrigin;
+	public uint					firstCluster;
+	public float3				viewForward;
+	public float				sliceScale;
+	public float2				tileScale;			// from pixels to tiles
+	public float2				tileOffset;
+	public uint3				size;
+	public float				sliceOffset;
 };
 
 [[vk::binding( 7, 0 )]]
@@ -73,6 +92,15 @@ Texture2D<float4>				areaMatrixTable;	// see LtcTables.h
 Texture2D<float4>				areaAmountTable;
 [[vk::binding( 130, 0 )]]
 SamplerState					tableSampler;
+
+[[vk::binding( 14, 0 )]]
+public StructuredBuffer<clusterGrid_t>	clusterGrids;	// one for each view
+[[vk::binding( 15, 0 )]]
+public StructuredBuffer<uint>	clusterLights;		// for each cluster its first one * 256 + their number, and then the numbers of the lights
+[[vk::binding( 16, 0 )]]
+Texture2DArray<float4>			lightImages;		// copies of the textures of all lights
+[[vk::binding( 131, 0 )]]
+SamplerState					lightImageSampler;
 
 static const float AREA_TABLE_SIZE = 64.0;
 
@@ -97,6 +125,89 @@ public lightParms_t GetLightParms( interactionParms_t parms ) {
 		light.softShadow = 0;
 	}
 	return light;
+}
+
+/*
+	Where the images of a light come from
+*/
+public interface ILightImages {
+	float3						GetProjected( float2 coord, float2 dx, float2 dy );
+	float3						GetFalloff( float coord );
+	float3						GetLevel( float2 coord, float level );
+	float2						GetSize();
+};
+
+// textures of its own, which are set for each light
+public struct ownLightImages_t : ILightImages {
+	public Texture2D<float4>	projectionMap;
+	public SamplerState			projectionSampler;
+	public Texture2D<float4>	falloffMap;
+	public SamplerState			falloffSampler;
+
+	public float3 GetProjected( float2 coord, float2 dx, float2 dy ) {
+		return projectionMap.SampleGrad( projectionSampler, coord, dx, dy ).rgb;
+	}
+	public float3 GetFalloff( float coord ) {
+		return falloffMap.SampleLevel( falloffSampler, float2( coord, 0.5 ), 0.0 ).rgb;
+	}
+	public float3 GetLevel( float2 coord, float level ) {
+		return projectionMap.SampleLevel( projectionSampler, coord, level ).rgb;
+	}
+	public float2 GetSize() {
+		uint width, height;
+		projectionMap.GetDimensions( width, height );
+		return float2( width, height );
+	}
+};
+
+// all lights have theirs in the same texture
+public struct sharedLightImages_t : ILightImages {
+	public uint					image;
+	public uint					falloffImage;
+
+	public float3 GetProjected( float2 coord, float2 dx, float2 dy ) {
+		return image == 0 ? float3( 1.0 ) : lightImages.SampleGrad( lightImageSampler, float3( coord, float( image - 1 ) ), dx, dy ).rgb;
+	}
+	public float3 GetFalloff( float coord ) {
+		return falloffImage == 0 ? float3( 1.0 ) : lightImages.SampleLevel( lightImageSampler, float3( coord, 0.5, float( falloffImage - 1 ) ), 0.0 ).rgb;
+	}
+	public float3 GetLevel( float2 coord, float level ) {
+		return image == 0 ? float3( 1.0 ) : lightImages.SampleLevel( lightImageSampler, float3( coord, float( image - 1 ) ), level ).rgb;
+	}
+	public float2 GetSize() {
+		uint width, height, layers;
+		lightImages.GetDimensions( width, height, layers );
+		return float2( width, height );
+	}
+};
+
+/*
+===============================================================================
+
+	Clusters
+
+	The space in front of the viewer is divided into boxes: tiles on the screen, and slices that get longer with the
+	distance. Each of them has a list of the lights that can reach it. See Clusters_NVRHI.cpp
+
+===============================================================================
+*/
+
+public struct cluster_t {
+	public uint					first;				// in clusterLights
+	public uint					num;
+};
+
+public cluster_t FindCluster( uint gridNumber, float3 position, float2 screenPosition ) {
+	let grid = clusterGrids[gridNumber];
+	let distance = max( dot( position - grid.viewOrigin, grid.viewForward ), 1.0 );
+	let place = int3( int2( screenPosition * grid.tileScale + grid.tileOffset ), int( floor( log2( distance ) * grid.sliceScale + grid.sliceOffset ) ) );
+	let cell = uint3( clamp( place, int3( 0 ), int3( grid.size ) - 1 ) );
+	let packed = clusterLights[grid.firstCluster + ( cell.z * grid.size.y + cell.y ) * grid.size.x + cell.x];
+
+	cluster_t cluster;
+	cluster.first = grid.firstCluster + ( packed >> 8 );
+	cluster.num = packed & 255;
+	return cluster;
 }
 
 /*
@@ -217,11 +328,9 @@ void SetCapsuleCorners( lightParms_t parms, float3 toOrigin, inout light_t light
 }
 
 // the color of a rect's texture around a place on it
-float3 RectColor( lightParms_t parms, float3 place, float spread, Texture2D<float4> image, SamplerState imageSampler ) {
-	uint width, height;
-	image.GetDimensions( width, height );
+float3 RectColor<Images : ILightImages>( lightParms_t parms, float3 place, float spread, Images images ) {
 	let size = float2( length( parms.halfWidth ), length( parms.halfHeight ) ) * 2.0;
-	let pixels = float2( width, height );
+	let pixels = images.GetSize();
 	let blurred = clamp( spread * pixels / size, 1.0, pixels );
 	let level = log2( max( blurred.x, blurred.y ) );
 
@@ -231,7 +340,7 @@ float3 RectColor( lightParms_t parms, float3 place, float spread, Texture2D<floa
 	let x = clamp( dot( offset, parms.halfWidth ) / dot( parms.halfWidth, parms.halfWidth ), -limit.x, limit.x );
 	let y = clamp( dot( offset, parms.halfHeight ) / dot( parms.halfHeight, parms.halfHeight ), -limit.y, limit.y );
 	let point = float4( parms.origin + x * parms.halfWidth + y * parms.halfHeight, 1.0 );
-	return image.SampleLevel( imageSampler, float2( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ) ), level ).rgb;
+	return images.GetLevel( float2( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ) ), level );
 }
 
 /*
@@ -262,7 +371,7 @@ public bool FindAreaShadow( lightParms_t parms, float3 position, float3 normal, 
 /*
 	The same as LightAmount, for a rect or a capsule
 */
-float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<float4> projectionMap, SamplerState projectionSampler, inout light_t light ) {
+float3 AreaLightAmount<Images : ILightImages>( lightParms_t parms, viewedPoint_t viewed, Images images, inout light_t light ) {
 	let toOrigin = parms.origin - viewed.position;
 	let width = parms.halfWidth;
 	let height = parms.halfHeight;
@@ -297,8 +406,8 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 	if ( parms.type == LIGHT_RECT ) {
 		let ray = reflect( -viewed.toViewer, viewed.normal );
 		let toReflected = ClosestOnArea( light.corners, ray );
-		let color = RectColor( parms, viewed.position + toClosest, length( toClosest ), projectionMap, projectionSampler );
-		let reflected = RectColor( parms, viewed.position + toReflected, length( toReflected ) * viewed.roughness * viewed.roughness * 2.0, projectionMap, projectionSampler );
+		let color = RectColor( parms, viewed.position + toClosest, length( toClosest ), images );
+		let reflected = RectColor( parms, viewed.position + toReflected, length( toReflected ) * viewed.roughness * viewed.roughness * 2.0, images );
 		amount *= color;
 		light.highlights *= reflected / max( color, 0.001 );
 	}
@@ -317,7 +426,45 @@ public struct viewedPoint_t {
 	public float3				toViewer;
 	public float				roughness;
 	public screenPoint_t		screen;
+	public float3				positionDx;			// how much the position changes from one pixel to the next one
+	public float3				positionDy;
 };
+
+float2 ProjectedCoord( lightParms_t parms, float3 position ) {
+	let point = float4( position, 1.0 );
+	return float2( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ) ) / dot( point, parms.projection[2] );
+}
+
+/*
+	False if none of the light gets to a triangle's pixel, which is a lot faster than finding out how much does. A triangle
+	that faces away from the light gets nothing, even if its normal map has bumps that face the light
+*/
+public bool LightReaches( lightParms_t parms, float3 position, float3 triangleNormal ) {
+	if ( parms.type == LIGHT_VOLUME ) {
+		return true;
+	}
+	if ( parms.type == LIGHT_DIRECTIONAL ) {
+		return dot( triangleNormal, parms.direction ) < 0.0;
+	}
+	let toLight = parms.origin - position;
+	let isArea = parms.type == LIGHT_RECT || parms.type == LIGHT_CAPSULE;
+	let size = isArea ? length( parms.halfWidth ) + length( parms.halfHeight ) : 0.0;
+	let range = ( 1.0 / parms.inverseRadius ) + size;
+	if ( dot( toLight, toLight ) >= range * range ) {
+		return false;
+	}
+	let extra = isArea ? abs( dot( triangleNormal, parms.halfWidth ) ) + abs( dot( triangleNormal, parms.halfHeight ) ) + parms.sourceRadius : 0.0;
+	if ( dot( triangleNormal, toLight ) + extra <= 0.0 ) {
+		return false;
+	}
+	if ( parms.type == LIGHT_RECT ) {
+		return dot( toLight, parms.direction ) < 0.0;
+	}
+	if ( parms.type == LIGHT_SPOT ) {
+		return -dot( toLight, parms.direction ) * parms.coneScale + parms.coneOffset * length( toLight ) > 0.0;
+	}
+	return true;
+}
 
 /*
 	How much light a surface gets that faces the light. It has to be multiplied by the color of the light.
@@ -325,8 +472,7 @@ public struct viewedPoint_t {
 	The light gets darker with the square of the distance, as in the real world, and something like the window from "Real
 	Shading in Unreal Engine 4" by Brian Karis makes it end at its radius.
 */
-public float3 LightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<float4> projectionMap, SamplerState projectionSampler,
-						Texture2D<float4> falloffMap, SamplerState falloffSampler, out light_t light ) {
+public float3 LightAmount<Images : ILightImages>( lightParms_t parms, viewedPoint_t viewed, Images images, out light_t light ) {
 	let position = viewed.position;
 	let point = float4( position, 1.0 );
 	var amount = float3( 1.0 );
@@ -335,7 +481,7 @@ public float3 LightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<f
 	light.direction = viewed.triangleNormal;
 	light.highlights = float3( parms.highlights );
 	if ( parms.type == LIGHT_RECT || parms.type == LIGHT_CAPSULE ) {
-		return AreaLightAmount( parms, viewed, projectionMap, projectionSampler, light );
+		return AreaLightAmount( parms, viewed, images, light );
 	}
 	if ( parms.type == LIGHT_VOLUME ) {
 		// a flat surface gets all of it
@@ -354,15 +500,15 @@ public float3 LightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<f
 	}
 
 	if ( parms.type == LIGHT_SPOT || parms.type == LIGHT_VOLUME ) {
-		let coord = float3( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ), dot( point, parms.projection[2] ) );
-		amount *= projectionMap.Sample( projectionSampler, coord.xy / coord.z ).rgb;
+		let coord = ProjectedCoord( parms, position );
+		amount *= images.GetProjected( coord, ProjectedCoord( parms, position + viewed.positionDx ) - coord, ProjectedCoord( parms, position + viewed.positionDy ) - coord );
 	}
 	if ( parms.type == LIGHT_SPOT ) {
 		let cone = saturate( -dot( light.direction, parms.direction ) * parms.coneScale + parms.coneOffset );
 		amount *= cone * cone;
 	} else if ( parms.type == LIGHT_VOLUME ) {
 		let depth = dot( point, parms.projection[3] );
-		amount *= falloffMap.Sample( falloffSampler, float2( depth, 0.5 ) ).rgb;
+		amount *= images.GetFalloff( depth );
 
 		// not outside of the box
 		let place = float3( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ), depth );

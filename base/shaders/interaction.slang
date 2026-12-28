@@ -113,9 +113,17 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	viewed.toViewer = normalize( parms.viewOrigin.xyz - input.worldPosition );
 	viewed.roughness = 0.8;			// looks about as wide as the highlight below
 	viewed.screen = GetScreenPoint( input.position );
+	viewed.positionDx = ddx( input.worldPosition );
+	viewed.positionDy = ddy( input.worldPosition );
+
+	ownLightImages_t images;
+	images.projectionMap = lightProjection;
+	images.projectionSampler = projectionSampler;
+	images.falloffMap = lightFalloff;
+	images.falloffSampler = falloffSampler;
 
 	light_t light;
-	var amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light );
+	var amount = LightAmount( lightParms, viewed, images, light );
 	let diffuse = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb;
 	if ( lightParms.type == LIGHT_VOLUME ) {
 		// comes from everywhere, so there is no highlight

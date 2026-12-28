@@ -1,0 +1,7 @@
+// for spot lights that shine through a grate
+material textures/relay/grate_light {
+	{
+		map		textures/relay/grate.tga
+		colored
+	}
+}

@@ -1,0 +1,1602 @@
+level {
+	version	1
+	settings {
+		environment	relay
+	}
+	mesh {
+		id	e9be4b45c2d9b34d
+		origin	-656 -656 -16
+		material	1 textures/common/nodraw
+		material	2 textures/relay/floor
+		vertex	1 1312 1312 16
+		vertex	2 1312 1312 0
+		vertex	3 1312 0 16
+		vertex	4 1312 0 0
+		vertex	5 0 1312 16
+		vertex	6 0 1312 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0.125 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0.125 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0.125 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0.125 8 4 3 7
+		face	5 2 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	fa95790b2a6a5b4d
+		origin	-656 -656 256
+		material	1 textures/common/nodraw
+		material	2 textures/relay/ceiling
+		vertex	1 1312 1312 16
+		vertex	2 1312 1312 0
+		vertex	3 1312 0 16
+		vertex	4 1312 0 0
+		vertex	5 0 1312 16
+		vertex	6 0 1312 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	b6e7db6a1d1e9200
+		origin	-656 -640 0
+		material	1 textures/relay/wall
+		material	2 textures/common/nodraw
+		vertex	1 16 1280 256
+		vertex	2 16 1280 0
+		vertex	3 16 0 256
+		vertex	4 16 0 0
+		vertex	5 0 1280 256
+		vertex	6 0 1280 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 2 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 2 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 2 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	fb3673332a5dc2aa
+		origin	640 -640 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		vertex	1 16 1280 256
+		vertex	2 16 1280 0
+		vertex	3 16 0 256
+		vertex	4 16 0 0
+		vertex	5 0 1280 256
+		vertex	6 0 1280 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 2 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	edcbec97aa73cbc4
+		origin	-656 640 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		vertex	1 1312 16 256
+		vertex	2 1312 16 0
+		vertex	3 1312 0 256
+		vertex	4 1312 0 0
+		vertex	5 0 16 256
+		vertex	6 0 16 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 2 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	a94b7a908f74745f
+		origin	-656 -656 0
+		material	1 textures/common/nodraw
+		material	2 textures/relay/wall
+		vertex	1 1312 16 256
+		vertex	2 1312 16 0
+		vertex	3 1312 0 256
+		vertex	4 1312 0 0
+		vertex	5 0 16 256
+		vertex	6 0 16 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 2 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	bc387e11a5f256ce
+		origin	-496 -496 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0.875 8 6 2 4
+	}
+	mesh {
+		id	f464966eb0248ed8
+		origin	-420 -420 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.71875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.28125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.71875 0.0078125 0 0 0.71875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.71875 -0.0078125 0 0 0.28125 8 6 2 4
+	}
+	mesh {
+		id	ef7250656ab3aeda
+		origin	-496 -256 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.875 8 6 2 4
+	}
+	mesh {
+		id	b9a279f71f1af7ed
+		origin	-420 -180 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.59375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.40625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.59375 0.0078125 0 0 0.71875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.59375 -0.0078125 0 0 0.28125 8 6 2 4
+	}
+	mesh {
+		id	e597e2dff0340fb0
+		origin	-496 -16 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.875 8 6 2 4
+	}
+	mesh {
+		id	a4fb880b117c0946
+		origin	-420 60 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.46875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.53125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.46875 0.0078125 0 0 0.71875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.46875 -0.0078125 0 0 0.28125 8 6 2 4
+	}
+	mesh {
+		id	aee2f3bc21fc90a7
+		origin	-496 224 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.75 -0.0078125 0 0 0.875 8 6 2 4
+	}
+	mesh {
+		id	ac4b54b05d9bbc72
+		origin	-420 300 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.34375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.65625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.34375 0.0078125 0 0 0.71875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.34375 -0.0078125 0 0 0.28125 8 6 2 4
+	}
+	mesh {
+		id	e6f560e125f1d609
+		origin	-496 464 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.875 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.125 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.625 0.0078125 0 0 0.125 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0.875 8 6 2 4
+	}
+	mesh {
+		id	ec4b7d65a1d054ec
+		origin	-420 540 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.28125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.71875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.71875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.28125 8 6 2 4
+	}
+	mesh {
+		id	ab8e4e5a3269d1b5
+		origin	-256 -496 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	e08055b3b03b2cd9
+		origin	-180 -420 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.71875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.28125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.40625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.59375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.71875 0.0078125 0 0 0.59375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.71875 -0.0078125 0 0 0.40625 8 6 2 4
+	}
+	mesh {
+		id	a22fdc010974440e
+		origin	-256 -256 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	b9201fed4dd43fbe
+		origin	-180 -180 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.59375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.40625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.40625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.59375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.59375 0.0078125 0 0 0.59375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.59375 -0.0078125 0 0 0.40625 8 6 2 4
+	}
+	mesh {
+		id	b6a8777eeed534c7
+		origin	-256 -16 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	b33bb5797ea2019c
+		origin	-180 60 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.46875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.53125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.40625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.59375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.46875 0.0078125 0 0 0.59375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.46875 -0.0078125 0 0 0.40625 8 6 2 4
+	}
+	mesh {
+		id	e19185b8352bb23b
+		origin	-256 224 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0.75 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	ed77a9bd8d1bf3ac
+		origin	-180 300 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.34375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.65625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.40625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.59375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.34375 0.0078125 0 0 0.59375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.34375 -0.0078125 0 0 0.40625 8 6 2 4
+	}
+	mesh {
+		id	b4820885e3677a95
+		origin	-256 464 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.625 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0 8 6 2 4
+	}
+	mesh {
+		id	fe94e05fdcd0e1e2
+		origin	-180 540 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.40625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.59375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.59375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.40625 8 6 2 4
+	}
+	mesh {
+		id	a58520acd089a074
+		origin	-16 -496 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	fce4c1fc097d6b09
+		origin	60 -420 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.71875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.28125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.71875 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.71875 -0.0078125 0 0 0.53125 8 6 2 4
+	}
+	mesh {
+		id	f437ab367b8053f6
+		origin	-16 -256 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	b9b89e8afb365bc6
+		origin	60 -180 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.59375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.40625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.59375 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.59375 -0.0078125 0 0 0.53125 8 6 2 4
+	}
+	mesh {
+		id	e52d12cfcaab6241
+		origin	-16 -16 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	e9e21188a9e110aa
+		origin	60 60 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.46875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.53125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.46875 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.46875 -0.0078125 0 0 0.53125 8 6 2 4
+	}
+	mesh {
+		id	b552c8898e6a4113
+		origin	-16 224 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.75 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	f18b25d5e4dc779c
+		origin	60 300 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.34375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.65625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.34375 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.34375 -0.0078125 0 0 0.53125 8 6 2 4
+	}
+	mesh {
+		id	ad21df7bfd0cd20b
+		origin	-16 464 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.625 0.0078125 0 0 0.875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0.125 8 6 2 4
+	}
+	mesh {
+		id	f239d455b8be94f8
+		origin	60 540 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.53125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.46875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.46875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.53125 8 6 2 4
+	}
+	mesh {
+		id	b06b3e61ef0e2a8d
+		origin	224 -496 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0.75 3 1 5 7
+		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0.25 8 6 2 4
+	}
+	mesh {
+		id	bd92ed208195e267
+		origin	300 -420 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.71875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.28125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.71875 0.0078125 0 0 0.34375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.71875 -0.0078125 0 0 0.65625 8 6 2 4
+	}
+	mesh {
+		id	f571c8302864c6a3
+		origin	224 -256 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.75 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.25 8 6 2 4
+	}
+	mesh {
+		id	ee1a8be72210d768
+		origin	300 -180 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.59375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.40625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.59375 0.0078125 0 0 0.34375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.59375 -0.0078125 0 0 0.65625 8 6 2 4
+	}
+	mesh {
+		id	aba521178c874b03
+		origin	224 -16 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.75 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.25 8 6 2 4
+	}
+	mesh {
+		id	e498aa6418135858
+		origin	300 60 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.46875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.53125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.46875 0.0078125 0 0 0.34375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.46875 -0.0078125 0 0 0.65625 8 6 2 4
+	}
+	mesh {
+		id	b61b9fd1e552d24c
+		origin	224 224 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.75 3 1 5 7
+		face	6 1 0 0.0078125 0 0.75 -0.0078125 0 0 0.25 8 6 2 4
+	}
+	mesh {
+		id	a7d207f6b89a5cd4
+		origin	300 300 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.34375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.65625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.34375 0.0078125 0 0 0.34375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.34375 -0.0078125 0 0 0.65625 8 6 2 4
+	}
+	mesh {
+		id	f130c32ee734ed7b
+		origin	224 464 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.25 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.75 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.625 0.0078125 0 0 0.75 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0.25 8 6 2 4
+	}
+	mesh {
+		id	ac20915737f22359
+		origin	300 540 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.65625 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.34375 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.34375 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.65625 8 6 2 4
+	}
+	mesh {
+		id	b08e2b1c1e36b3b3
+		origin	464 -496 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.125 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.875 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.125 0.0078125 0 0 0.625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.125 -0.0078125 0 0 0.375 8 6 2 4
+	}
+	mesh {
+		id	ed13bed8b9a1a89a
+		origin	540 -420 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.71875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.28125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.78125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.21875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.71875 0.0078125 0 0 0.21875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.71875 -0.0078125 0 0 0.78125 8 6 2 4
+	}
+	mesh {
+		id	b6b160fffb8d34aa
+		origin	464 -256 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0.625 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0.375 8 6 2 4
+	}
+	mesh {
+		id	bca00529553ee7cb
+		origin	540 -180 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.59375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.40625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.78125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.21875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.59375 0.0078125 0 0 0.21875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.59375 -0.0078125 0 0 0.78125 8 6 2 4
+	}
+	mesh {
+		id	aadd9689bba193d1
+		origin	464 -16 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.875 0.0078125 0 0 0.625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.875 -0.0078125 0 0 0.375 8 6 2 4
+	}
+	mesh {
+		id	f101392ba4dae394
+		origin	540 60 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 40
+		vertex	2 40 40 0
+		vertex	3 40 0 40
+		vertex	4 40 0 0
+		vertex	5 0 40 40
+		vertex	6 0 40 0
+		vertex	7 0 0 40
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.46875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.53125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.78125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.21875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.46875 0.0078125 0 0 0.21875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.46875 -0.0078125 0 0 0.78125 8 6 2 4
+	}
+	mesh {
+		id	f48d49af041e9e04
+		origin	464 224 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.75 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.25 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.75 0.0078125 0 0 0.625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.75 -0.0078125 0 0 0.375 8 6 2 4
+	}
+	mesh {
+		id	b58d54a519654e04
+		origin	540 300 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 60
+		vertex	2 40 40 0
+		vertex	3 40 0 60
+		vertex	4 40 0 0
+		vertex	5 0 40 60
+		vertex	6 0 40 0
+		vertex	7 0 0 60
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.34375 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.65625 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.78125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.21875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.34375 0.0078125 0 0 0.21875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.34375 -0.0078125 0 0 0.78125 8 6 2 4
+	}
+	mesh {
+		id	e9b951dcf46030c1
+		origin	464 464 0
+		material	1 textures/relay/metal
+		vertex	1 32 32 256
+		vertex	2 32 32 0
+		vertex	3 32 0 256
+		vertex	4 32 0 0
+		vertex	5 0 32 256
+		vertex	6 0 32 0
+		vertex	7 0 0 256
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.625 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.375 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.375 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.625 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.625 0.0078125 0 0 0.625 3 1 5 7
+		face	6 1 0 0.0078125 0 0.625 -0.0078125 0 0 0.375 8 6 2 4
+	}
+	mesh {
+		id	f9541ff04e8b7d59
+		origin	540 540 0
+		material	1 textures/relay/metal
+		vertex	1 40 40 80
+		vertex	2 40 40 0
+		vertex	3 40 0 80
+		vertex	4 40 0 0
+		vertex	5 0 40 80
+		vertex	6 0 40 0
+		vertex	7 0 0 80
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.21875 0 0 -0.0078125 0 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.78125 0 0 -0.0078125 0 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.78125 0 0 -0.0078125 0 2 6 5 1
+		face	4 1 0.0078125 0 0 0.21875 0 0 -0.0078125 0 8 4 3 7
+		face	5 1 0 0.0078125 0 0.21875 0.0078125 0 0 0.21875 3 1 5 7
+		face	6 1 0 0.0078125 0 0.21875 -0.0078125 0 0 0.78125 8 6 2 4
+	}
+	entity start {
+		id	af2e1b2a18561b61
+		classname	info_player_start
+		origin	0 -600 8
+		angle	90
+	}
+	entity lamp_0 {
+		id	ffbd1f043e97e1f0
+		classname	light_point
+		origin	-560 -560 110
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.55
+	}
+	entity lamp_1 {
+		id	b6ad831c93c3edab
+		classname	light_point
+		origin	-560 -336 150
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.68
+	}
+	entity lamp_2 {
+		id	e7b1eca35cdb40de
+		classname	light_point
+		origin	-560 -112 190
+		brightness	1800
+		radius	260
+		_color	0.81 0.55 1.00
+	}
+	entity lamp_3 {
+		id	ee8916b330da801b
+		classname	light_point
+		origin	-560 112 110
+		brightness	1800
+		radius	260
+		_color	1.00 0.94 0.55
+	}
+	entity lamp_4 {
+		id	e6539ccf38ecb071
+		classname	light_point
+		origin	-560 336 150
+		brightness	1800
+		radius	260
+		_color	0.55 0.92 1.00
+	}
+	entity lamp_5 {
+		id	a680454012c9b1d2
+		classname	light_point
+		origin	-560 560 190
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.79
+	}
+	entity lamp_6 {
+		id	e5223fba5c4734f3
+		classname	light_point
+		origin	-336 -560 110
+		brightness	1800
+		radius	260
+		_color	0.66 1.00 0.55
+	}
+	entity lamp_7 {
+		id	aa0abebb5083616e
+		classname	light_point
+		origin	-336 -336 150
+		brightness	1800
+		radius	260
+		_color	0.57 0.55 1.00
+	}
+	entity lamp_8 {
+		id	ef82c8bac687df06
+		classname	light_point
+		origin	-336 -112 190
+		brightness	1800
+		radius	260
+		_color	1.00 0.70 0.55
+	}
+	entity lamp_9 {
+		id	b4263a6415daac72
+		classname	light_point
+		origin	-336 112 110
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.83
+	}
+	entity lamp_10 {
+		id	b328fe64d2257798
+		classname	light_point
+		origin	-336 336 150
+		brightness	1800
+		radius	260
+		_color	0.96 0.55 1.00
+	}
+	entity lamp_11 {
+		id	b39fdcbb6ede83c2
+		classname	light_point
+		origin	-336 560 190
+		brightness	1800
+		radius	260
+		_color	0.91 1.00 0.55
+	}
+	entity lamp_12 {
+		id	f4139b4e68a9a0d0
+		classname	light_point
+		origin	-112 -560 110
+		brightness	1800
+		radius	260
+		_color	0.55 0.77 1.00
+	}
+	entity lamp_13 {
+		id	e602bd5052542e67
+		classname	light_point
+		origin	-112 -336 150
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.64
+	}
+	entity lamp_14 {
+		id	f1cfe694b3e6c308
+		classname	light_point
+		origin	-112 -112 190
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.59
+	}
+	entity lamp_15 {
+		id	f68f8b198b167c2e
+		classname	light_point
+		origin	-112 112 110
+		brightness	1800
+		radius	260
+		_color	0.72 0.55 1.00
+	}
+	entity lamp_16 {
+		id	ae78248c4739574f
+		classname	light_point
+		origin	-112 336 150
+		brightness	1800
+		radius	260
+		_color	1.00 0.85 0.55
+	}
+	entity lamp_17 {
+		id	aab5da98a1bbfe09
+		classname	light_point
+		origin	-112 560 190
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.98
+	}
+	entity lamp_18 {
+		id	fc7ca8e83327f52b
+		classname	light_point
+		origin	112 -560 110
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.89
+	}
+	entity lamp_19 {
+		id	f74ec935c7aa485c
+		classname	light_point
+		origin	112 -336 150
+		brightness	1800
+		radius	260
+		_color	0.76 1.00 0.55
+	}
+	entity lamp_20 {
+		id	b0e9a38f9200f9bd
+		classname	light_point
+		origin	112 -112 190
+		brightness	1800
+		radius	260
+		_color	0.55 0.62 1.00
+	}
+	entity lamp_21 {
+		id	ebc123c5c0c6d4cb
+		classname	light_point
+		origin	112 112 110
+		brightness	1800
+		radius	260
+		_color	1.00 0.61 0.55
+	}
+	entity lamp_22 {
+		id	fbaf223b3138d5ee
+		classname	light_point
+		origin	112 336 150
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.74
+	}
+	entity lamp_23 {
+		id	b43f507d1a64a31b
+		classname	light_point
+		origin	112 560 190
+		brightness	1800
+		radius	260
+		_color	0.87 0.55 1.00
+	}
+	entity lamp_24 {
+		id	b5e732000699553b
+		classname	light_point
+		origin	336 -560 110
+		brightness	1800
+		radius	260
+		_color	1.00 1.00 0.55
+	}
+	entity lamp_25 {
+		id	a014b4a43374a72e
+		classname	light_point
+		origin	336 -336 150
+		brightness	1800
+		radius	260
+		_color	0.55 0.87 1.00
+	}
+	entity lamp_26 {
+		id	eac4503deb101bc8
+		classname	light_point
+		origin	336 -112 190
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.74
+	}
+	entity lamp_27 {
+		id	fc917921dad52104
+		classname	light_point
+		origin	336 112 110
+		brightness	1800
+		radius	260
+		_color	0.60 1.00 0.55
+	}
+	entity lamp_28 {
+		id	e3b3f71c6d194eee
+		classname	light_point
+		origin	336 336 150
+		brightness	1800
+		radius	260
+		_color	0.63 0.55 1.00
+	}
+	entity lamp_29 {
+		id	bf50f20c9bc57756
+		classname	light_point
+		origin	336 560 190
+		brightness	1800
+		radius	260
+		_color	1.00 0.76 0.55
+	}
+	entity lamp_30 {
+		id	a9cdad1b86f132e7
+		classname	light_point
+		origin	560 -560 110
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.89
+	}
+	entity lamp_31 {
+		id	e3f0adebcabaf272
+		classname	light_point
+		origin	560 -336 150
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.98
+	}
+	entity lamp_32 {
+		id	b867f64cb0714803
+		classname	light_point
+		origin	560 -112 190
+		brightness	1800
+		radius	260
+		_color	0.85 1.00 0.55
+	}
+	entity lamp_33 {
+		id	bf608e40a2673d2e
+		classname	light_point
+		origin	560 112 110
+		brightness	1800
+		radius	260
+		_color	0.55 0.72 1.00
+	}
+	entity lamp_34 {
+		id	e011d71515540361
+		classname	light_point
+		origin	560 336 150
+		brightness	1800
+		radius	260
+		_color	1.00 0.55 0.59
+	}
+	entity lamp_35 {
+		id	a4ea359fa61cc0fb
+		classname	light_point
+		origin	560 560 190
+		brightness	1800
+		radius	260
+		_color	0.55 1.00 0.65
+	}
+	entity spot_0 {
+		id	ed98cff56930de86
+		classname	light_spot
+		origin	-360 -400 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.70 1.00 0.55
+	}
+	entity spot_1 {
+		id	a89b1283e4dc50d6
+		classname	light_spot
+		origin	-360 -160 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 0.57 1.00
+	}
+	entity spot_2 {
+		id	b0defea55a42bc81
+		classname	light_spot
+		origin	-360 80 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	1.00 0.66 0.55
+	}
+	entity spot_3 {
+		id	a4dbd3cb2a88d9bd
+		classname	light_spot
+		origin	-360 320 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 1.00 0.80
+	}
+	entity spot_4 {
+		id	fc519cc992047846
+		classname	light_spot
+		origin	-120 -400 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.93 0.55 1.00
+	}
+	entity spot_5 {
+		id	acaa8490d773829a
+		classname	light_spot
+		origin	-120 -160 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.94 1.00 0.55
+	}
+	entity spot_6 {
+		id	b14b5b324e256289
+		classname	light_spot
+		origin	-120 80 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 0.81 1.00
+	}
+	entity spot_7 {
+		id	a1620d848b803ab9
+		classname	light_spot
+		origin	-120 320 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	1.00 0.55 0.68
+	}
+	entity spot_8 {
+		id	fc5af6c85c99ccec
+		classname	light_spot
+		origin	120 -400 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 1.00 0.55
+	}
+	entity spot_9 {
+		id	fdf97f9e9ec7942f
+		classname	light_spot
+		origin	120 -160 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.68 0.55 1.00
+	}
+	entity spot_10 {
+		id	a9d2cc5ab1c6977b
+		classname	light_spot
+		origin	120 80 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	1.00 0.82 0.55
+	}
+	entity spot_11 {
+		id	efd1e667a7c46943
+		classname	light_spot
+		origin	120 320 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 1.00 0.95
+	}
+	entity spot_12 {
+		id	acfecf5561a2eccc
+		classname	light_spot
+		origin	360 -400 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	1.00 0.55 0.92
+	}
+	entity spot_13 {
+		id	f78843fd82db65b6
+		classname	light_spot
+		origin	360 -160 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.79 1.00 0.55
+	}
+	entity spot_14 {
+		id	e1a93c6648b1fbff
+		classname	light_spot
+		origin	360 80 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	0.55 0.66 1.00
+	}
+	entity spot_15 {
+		id	f1d70189d52b8836
+		classname	light_spot
+		origin	360 320 250
+		rotation	0 0 -1 0 1 0 1 0 0
+		brightness	4000
+		radius	400
+		inner_angle	25
+		outer_angle	35
+		texture	textures/relay/grate_light
+		_color	1.00 0.57 0.55
+	}
+	entity panel_0 {
+		id	f013b447be0591c2
+		classname	light_rect
+		origin	-639 -120 128
+		rotation	1 0 0 0 1 0 0 0 1
+		width	96
+		height	48
+		brightness	6000
+		radius	400
+	}
+	entity panel_1 {
+		id	b20a7f8b641cefd8
+		classname	light_rect
+		origin	-639 240 128
+		rotation	1 0 0 0 1 0 0 0 1
+		width	96
+		height	48
+		brightness	6000
+		radius	400
+	}
+	entity panel_2 {
+		id	e73369e3598f7e66
+		classname	light_rect
+		origin	639 -120 128
+		rotation	-1 0 0 0 -1 0 0 0 1
+		width	96
+		height	48
+		brightness	6000
+		radius	400
+	}
+	entity panel_3 {
+		id	a948460758472b7b
+		classname	light_rect
+		origin	639 240 128
+		rotation	-1 0 0 0 -1 0 0 0 1
+		width	96
+		height	48
+		brightness	6000
+		radius	400
+	}
+}

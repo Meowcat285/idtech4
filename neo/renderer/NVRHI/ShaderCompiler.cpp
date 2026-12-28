@@ -415,7 +415,7 @@ idShaderCompiler::GetPassName
 ================
 */
 const char *idShaderCompiler::GetPassName( modelPass_t pass ) {
-	static const char *names[NUM_MODEL_PASSES] = { "MaterialDepthPixel", "MaterialShadowPixel", "MaterialGlowPixel", "MaterialLightPixel" };
+	static const char *names[NUM_MODEL_PASSES] = { "MaterialDepthPixel", "MaterialShadowPixel", "MaterialGlowPixel", "MaterialLightPixel", "MaterialClusteredPixel" };
 
 	return names[pass];
 }
@@ -472,7 +472,9 @@ std::string idShaderCompiler::GetModelSource( const std::string &name ) {
 		"[shader( \"fragment\" )]\n"
 		"float4 MaterialGlowPixel( interpolated_t input ) : SV_Target { return GlowPixel( material, input ); }\n"
 		"[shader( \"fragment\" )]\n"
-		"float4 MaterialLightPixel( interpolated_t input ) : SV_Target { return LightPixel( material, input ); }\n";
+		"float4 MaterialLightPixel( interpolated_t input ) : SV_Target { return LightPixel( material, input ); }\n"
+		"[shader( \"fragment\" )]\n"
+		"float4 MaterialClusteredPixel( interpolated_t input ) : SV_Target { return ClusteredLightPixel( material, input ); }\n";
 }
 
 /*

@@ -67,6 +67,7 @@ static const struct {
 	{ "materialpass", "MaterialVertex", NULL, 1 },
 	{ "materialpass", "MaterialVertex", NULL, 1 },
 	{ "materialpass", "MaterialLightVertex", NULL, 2 },
+	{ "materialpass", "MaterialLightVertex", NULL, 1 },
 	{ "surface", "SurfaceVertex", "ShowDepthPixel", 2 },
 	{ "probefilter", "SurfaceVertex", "ProbeSmallerPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeReflectionPixel", 1 },
@@ -654,6 +655,8 @@ static void RB_RecordDrawCalls() {
 		changed |= RB_UploadBuffer( rb->lightParmsBuffer, rb->lightParms, nvrhi::BufferDesc().setStructStride( sizeof( lightParms_t ) ).setDebugName( "Light parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		changed |= RB_UploadBuffer( rb->clusterGridsBuffer, rb->clusterGrids, nvrhi::BufferDesc().setStructStride( sizeof( clusterGrid_t ) ).setDebugName( "Cluster grids" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		changed |= RB_UploadBuffer( rb->clusterLightsBuffer, rb->clusterLights, nvrhi::BufferDesc().setStructStride( sizeof( unsigned int ) ).setDebugName( "Lights of the clusters" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		if ( changed || !rb->parmsBindings || rb->boundSoftShadows != rb->target->softShadows[0].texture ) {
 			rb->boundSoftShadows = rb->target->softShadows[0].texture;
 			nvrhi::BindingSetDesc desc;
@@ -675,6 +678,10 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 11, rb->target->softShadows[0].texture ),
 				nvrhi::BindingSetItem::Texture_SRV( 12, rb->target->softShadows[1].texture ),
 				nvrhi::BindingSetItem::Texture_SRV( 13, rb->target->depthCopy.texture ),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV( 14, rb->clusterGridsBuffer ),
+				nvrhi::BindingSetItem::StructuredBuffer_SRV( 15, rb->clusterLightsBuffer ),
+				nvrhi::BindingSetItem::Texture_SRV( 16, rb->lightImages ),
+				nvrhi::BindingSetItem::Sampler( 3, rb->lightImageSampler ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			// anything that isn't a depth buffer works here
@@ -686,6 +693,7 @@ static void RB_RecordDrawCalls() {
 			desc.bindings[6] = nvrhi::BindingSetItem::Texture_SRV( 5, rb->noProbes );
 			desc.bindings[7] = nvrhi::BindingSetItem::Texture_SRV( 6, rb->noProbes );
 			desc.bindings[10] = nvrhi::BindingSetItem::Texture_SRV( 8, rb->noShadowAtlas );
+			desc.bindings[19] = nvrhi::BindingSetItem::Texture_SRV( 16, rb->noLightImages );
 			rb->shadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 		}
 	}
@@ -786,6 +794,8 @@ static void RB_RecordDrawCalls() {
 	rb->interactionParms.clear();
 	rb->lightParms.clear();
 	rb->shadowViews.clear();
+	rb->clusterGrids.clear();
+	rb->clusterLights.clear();
 	rb->probeParms.clear();
 	RB_StartProbes();
 	rb->drawCalls.clear();
@@ -976,7 +986,9 @@ static void RB_UpdateProfiler() {
 		while ( !rb->graphics->HasFailed() && rb->graphics->ReadTimes( frame, times ) ) {
 			for ( const idGraphicsDevice::gpuTime_t &time : times ) {
 				frameProfiler.AddGpuTime( frame, time.name, time.milliseconds );
+				RB_UpdateLightingTest( time.name, time.milliseconds );
 			}
+			RB_FinishLightingTestFrame();
 		}
 	}
 	wasEnabled = frameProfiler.IsEnabled();
@@ -1150,7 +1162,9 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ),
-							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ) };
+							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 14 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 15 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 16 ), nvrhi::BindingLayoutItem::Sampler( 3 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1165,6 +1179,7 @@ static bool RB_CreateObjects( std::string &error ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
+	RB_CreateLightImages();
 
 	rb->areaMatrixTable = RB_CreateLookupImage( "Area light matrices", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcMatrixTable, sizeof( ltcMatrixTable ) );
 	rb->areaAmountTable = RB_CreateLookupImage( "Area light amounts", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcAmountTable, sizeof( ltcAmountTable ) );
@@ -1280,6 +1295,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 		watchdogStarted = true;
 	}
 	cmdSystem->AddCommand( "reloadShaders", R_ReloadShaders_f, CMD_FL_RENDERER, "compiles the shaders again" );
+	RB_InitClusters();
 	// they are printed to the console instead
 	graphicsMessages.printToStderr = false;
 
@@ -1309,7 +1325,7 @@ bool idRenderBackend::Init( const renderWindow_t &window ) {
 					// some drivers only read the shaders now
 					started = true;
 					for ( int i = 0; i < NUM_SHADERS && started; i++ ) {
-						if ( i >= SHADER_MATERIAL_DEPTH && i <= SHADER_MATERIAL_LIGHT ) {
+						if ( i >= SHADER_MATERIAL_DEPTH && i <= SHADER_MATERIAL_CLUSTERED ) {
 							continue;		// their pixel shaders are in the material models
 						}
 						drawCall_t draw;
@@ -1357,6 +1373,7 @@ void idRenderBackend::Shutdown() {
 	}
 	RB_ShutdownShadowMaps();
 	RB_ShutdownProbes();
+	RB_ShutdownClusters();
 	RB_ShutdownPostProcess();
 	// nothing can be freed safely after the graphics system has stopped working
 	if ( !rb->graphics || ( !rb->graphics->HasFailed() && rb->graphics->WaitForIdle() ) ) {
