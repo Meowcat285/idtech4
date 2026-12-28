@@ -49,6 +49,7 @@ If you have questions concerning this license or the applicable additional terms
 const double	MESH_AREA_EPSILON		= 1e-4;		// of the cross product of two edges
 const float		MESH_PLANE_EPSILON		= 0.01f;
 const float		MESH_VERTEX_EPSILON		= 0.01f;
+const float		MESH_TEXTURE_SCALE		= 1.0f / 128.0f;	// repeats per unit
 
 static const char *collisionNames[] = { "auto", "mesh", "hull", "none" };
 
@@ -473,12 +474,12 @@ int idMapMesh::FindVertex( const idVec3 &v ) {
 
 /*
 ================
-idMapMesh::SetOrigin
+idMapMesh::FindOrigin
 
 Puts the origin into the lowest corner of a new mesh
 ================
 */
-void idMapMesh::SetOrigin( void ) {
+void idMapMesh::FindOrigin( void ) {
 	idBounds bounds;
 
 	bounds.Clear();
@@ -630,7 +631,7 @@ idMapMesh *idMapMesh::FromBrush( const idMapBrush &brush ) {
 			mesh->faces.Append( face );
 		}
 	}
-	mesh->SetOrigin();
+	mesh->FindOrigin();
 	return mesh;
 }
 
@@ -711,7 +712,7 @@ idMapMesh *idMapMesh::FromPatch( const idMapPatch &patch ) {
 			edge.verts[1] = edges[i].verts[1];
 		}
 	}
-	mesh->SetOrigin();
+	mesh->FindOrigin();
 	return mesh;
 }
 
@@ -940,6 +941,144 @@ void idMapMesh::TriangulateFace( int faceNum, idList<int> &corners ) const {
 		corners.Append( left[best] );
 		corners.Append( left[( best + 1 ) % num] );
 		left.RemoveIndex( best );
+	}
+}
+
+/*
+================
+idMapMesh::AlignFace
+
+Puts the texture onto a face along the two axes of the world that fit best, so that it goes on in the faces next to it
+================
+*/
+void idMapMesh::AlignFace( mapMeshFace_t &face ) const {
+	const idVec3 normal = GetFaceNormal( &face - faces.Ptr() );
+	const float x = idMath::Fabs( normal.x );
+	const float y = idMath::Fabs( normal.y );
+	const float z = idMath::Fabs( normal.z );
+	const bool isFloor = ( z >= x && z >= y );
+
+	face.unwrapped = false;
+	face.texVec[0].Zero();
+	face.texVec[1].Zero();
+	face.texVec[0][ ( isFloor || y >= x ) ? 0 : 1 ] = MESH_TEXTURE_SCALE;
+	face.texVec[1][ isFloor ? 1 : 2 ] = -MESH_TEXTURE_SCALE;
+	for ( int i = 0; i < 2; i++ ) {
+		const float offset = face.texVec[i].ToVec3() * origin;
+		face.texVec[i].ToVec3() *= axis.Transpose();
+		face.texVec[i][3] = offset - idMath::Floor( offset );
+	}
+}
+
+/*
+================
+idMapMesh::AddFace
+================
+*/
+void idMapMesh::AddFace( const idVec3 *points, int numPoints, const char *material ) {
+	const int	index = faces.Num();
+	idPlane		plane;
+
+	mapMeshFace_t &face = faces.Alloc();
+	face.number = index + 1;
+	face.unwrapped = false;
+	face.verts.Clear();
+	face.st.Clear();
+	face.colors.Clear();
+	for ( int i = 0; i < numPoints; i++ ) {
+		const int vert = FindVertex( points[i] );
+		if ( !face.verts.Num() || ( face.verts[ face.verts.Num() - 1 ] != vert && ( i < numPoints - 1 || face.verts[0] != vert ) ) ) {
+			face.verts.Append( vert );
+		}
+	}
+	if ( face.verts.Num() < 3 || !GetFacePlane( index, plane ) ) {
+		faces.SetNum( index, false );
+		return;
+	}
+	face.material = FindMaterial( material );
+
+	bool flat = true;
+	for ( int i = 0; i < face.verts.Num(); i++ ) {
+		flat = flat && ( idMath::Fabs( plane.Distance( GetVertex( face.verts[i] ) ) ) < MESH_PLANE_EPSILON );
+	}
+	if ( flat ) {
+		AlignFace( face );
+		return;
+	}
+
+	idList<int> corners;
+	TriangulateFace( index, corners );
+	const mapMeshFace_t whole = face;
+	faces.SetNum( index, false );
+	for ( int i = 0; i + 2 < corners.Num(); i += 3 ) {
+		mapMeshFace_t &triangle = faces.Alloc();
+		triangle = whole;
+		triangle.number = faces.Num();
+		triangle.verts.SetNum( 3 );
+		for ( int j = 0; j < 3; j++ ) {
+			triangle.verts[j] = whole.verts[ corners[i + j] ];
+		}
+		AlignFace( triangle );
+	}
+}
+
+/*
+================
+idMapMesh::SmoothEdges
+================
+*/
+void idMapMesh::SmoothEdges( float angle ) {
+	const float			minCos = idMath::Cos( DEG2RAD( angle ) ) + 0.0001f;
+	idList<meshEdge_t>	edges;
+	idHashIndex			edgeHash;
+	idList<int>			cornerFaces;
+	idList<idVec3>		normals;
+
+	softEdges.Clear();
+	cornerNormals.Clear();
+	firstCorners.Clear();
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		idPlane plane;
+
+		plane.Zero();
+		GetFacePlane( i, plane );
+		normals.Append( plane.Normal() );
+		AddFaceEdges( edges, edgeHash, faces[i], cornerFaces.Num() );
+		for ( int j = 0; j < faces[i].verts.Num(); j++ ) {
+			cornerFaces.Append( i );
+		}
+	}
+	for ( int i = 0; i < edges.Num(); i++ ) {
+		const meshEdge_t &edge = edges[i];
+
+		if ( edge.forward == 1 && edge.backward == 1 && normals[ cornerFaces[ edge.corners[0] ] ] * normals[ cornerFaces[ edge.corners[2] ] ] > minCos ) {
+			softEdge_t &softEdge = softEdges.Alloc();
+			softEdge.verts[0] = edge.verts[0];
+			softEdge.verts[1] = edge.verts[1];
+		}
+	}
+}
+
+/*
+================
+idMapMesh::FlipFaces
+================
+*/
+void idMapMesh::FlipFaces( void ) {
+	cornerNormals.Clear();
+	firstCorners.Clear();
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		mapMeshFace_t &face = faces[i];
+
+		for ( int j = 0, k = face.verts.Num() - 1; j < k; j++, k-- ) {
+			idSwap( face.verts[j], face.verts[k] );
+			if ( face.st.Num() ) {
+				idSwap( face.st[j], face.st[k] );
+			}
+			if ( face.colors.Num() ) {
+				idSwap( face.colors[j], face.colors[k] );
+			}
+		}
 	}
 }
 

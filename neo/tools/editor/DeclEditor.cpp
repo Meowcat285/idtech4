@@ -841,7 +841,7 @@ bool idDeclPanel::Open( const asset_t &asset, bool asDecl ) {
 		delete table;
 	}
 	if ( idLevelEditor::CanOpen( asset ) ) {
-		idLevelEditor *levelEditor = new idLevelEditor( asset, projectContent );
+		idLevelEditor *levelEditor = new idLevelEditor( asset, projectContent, picker );
 		if ( !levelEditor->Load() ) {
 			delete levelEditor;
 			ask( QString( "%1 can't be opened.\n\n%2" ).arg( asset.file, QString::fromUtf8( levelEngine->GetError() ) ), QMessageBox::Ok );

@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDirIterator>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -39,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QScreen>
+#include <QtGui/QVector3D>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialogButtonBox>
@@ -1277,6 +1279,437 @@ static QByteArray TestLevelBox( const QByteArray &head, int x, int y, int z ) {
 
 /*
 ================
+CheckMesh
+
+Counts the edges that don't have as many faces on one side as on the other, and gets the volume and the bounds from the text of
+a mesh. The volume is negative if the faces point inward
+================
+*/
+static int CheckMesh( const QByteArray &text, double &volume, double size[3] ) {
+	QHash<int, QVector3D>		vertexes;
+	QHash<QPair<int, int>, int>	edges;
+	QVector3D					mins( 1e9f, 1e9f, 1e9f ), maxs( -1e9f, -1e9f, -1e9f );
+	int							open = 0;
+
+	volume = 0.0;
+	for ( const QByteArray &line : text.split( '\n' ) ) {
+		const QByteArrayList words = line.simplified().split( ' ' );
+		if ( words[0] == "vertex" && words.size() == 5 ) {
+			const QVector3D v( words[2].toFloat(), words[3].toFloat(), words[4].toFloat() );
+			vertexes[ words[1].toInt() ] = v;
+			for ( int i = 0; i < 3; i++ ) {
+				mins[i] = qMin( mins[i], v[i] );
+				maxs[i] = qMax( maxs[i], v[i] );
+			}
+		} else if ( words[0] == "face" ) {
+			const int first = words.contains( "uv" ) ? 4 : 11;
+			for ( int i = first; i < words.size(); i++ ) {
+				const int a = words[i].toInt();
+				const int b = words[ i + 1 < words.size() ? i + 1 : first ].toInt();
+				edges[ qMakePair( a, b ) ]++;
+				volume += QVector3D::dotProduct( vertexes[ words[ first ].toInt() ], QVector3D::crossProduct( vertexes[a], vertexes[b] ) ) / 6.0;
+			}
+		}
+	}
+	for ( auto i = edges.begin(); i != edges.end(); ++i ) {
+		open += ( i.value() != edges.value( qMakePair( i.key().second, i.key().first ) ) );
+	}
+	for ( int i = 0; i < 3; i++ ) {
+		size[i] = maxs[i] - mins[i];
+	}
+	return edges.isEmpty() ? -1 : open;
+}
+
+/*
+================
+TestLevelCreate
+
+The create tool and the panel with the properties
+================
+*/
+static void TestLevelCreate( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editorcreate.level";
+	const QByteArray	levelText = "level {\n\tversion\t1\n\tsettings {\n\t}\n" + TestLevelBox( "\t\tid\ta000000000000010\n\t\torigin\t-512 -512 -16\n\t\tmaterial\t1 textures/dev/gray\n", 1024, 1024, 16 )
+			+ "\tentity lamp {\n\t\tid\ta000000000000011\n\t\tclassname\tfunc_static\n\t\torigin\t-300 -300 32\n\t}\n"
+			"\tentity button {\n\t\tid\ta000000000000012\n\t\tclassname\ttarget_show\n\t\torigin\t-300 300 32\n\t\ttarget0\tlamp\n\t}\n"
+			"\tprefab box {\n\t\tid\ta000000000000013\n\t\tsource\tprefabs/editorcrate\n\t\torigin\t300 300 0\n\t}\n}\n";
+
+	WriteFile( levelFile, levelText );
+	WriteFile( content + "/prefabs/editorcrate.prefab", "prefab editorcrate {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta000000000000006\n\t\torigin\t-32 -32 0\n\t\tmaterial\t1 textures/dev/gray\n", 64, 64, 64 ) + "}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorcreate.level" );
+	Check( "open a level to create things in", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	Wait( 500 );
+	editor->snapButton->setChecked( true );
+	editor->gridBox->setCurrentIndex( editor->gridBox->findText( "16" ) );
+	for ( int i = LEVELVIEW_TOP; i < NUM_LEVELVIEWS; i++ ) {
+		levelView_t &v = editor->views[i]->view;
+		editor->views[i]->View();
+		v.origin[0] = v.origin[1] = v.origin[2] = 0.0f;
+		v.scale = qMin( v.width, v.height ) / 900.0f;
+	}
+
+	const auto text = [editor]() { return editor->Text( 0 ); };
+	const auto place = [editor]( int view, float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->views[ view ]->View(), position, viewX, viewY );
+		return QPointF( viewX, viewY );
+	};
+	const auto target = [editor]( int view ) { return view == LEVELVIEW_3D ? static_cast<QObject *>( editor->window ) : static_cast<QObject *>( editor->views[ view ]->Widget() ); };
+	const auto mouse = [target]( int view, QEvent::Type type, const QPointF &position ) {
+		const bool move = ( type == QEvent::MouseMove );
+		QMouseEvent event( type, position, position, position, move ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier );
+		QCoreApplication::sendEvent( target( view ), &event );
+	};
+	const auto click = [mouse]( int view, const QPointF &position ) {
+		mouse( view, QEvent::MouseButtonPress, position );
+		mouse( view, QEvent::MouseButtonRelease, position );
+	};
+	const auto dragTo = [mouse]( int view, const QPointF &from, const QPointF &to ) {
+		mouse( view, QEvent::MouseButtonPress, from );
+		mouse( view, QEvent::MouseMove, from + ( to - from ) * 0.5 );
+		mouse( view, QEvent::MouseMove, to );
+		mouse( view, QEvent::MouseButtonRelease, to );
+	};
+	const auto key = [target]( int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		QKeyEvent event( QEvent::KeyPress, code, modifiers );
+		QCoreApplication::sendEvent( target( LEVELVIEW_TOP ), &event );
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info;
+	};
+	const auto block = [editor]() {
+		levelBlock_t found;
+		return editor->level->GetSelectedBlock( found ) ? editor->Text( found.file ).mid( found.start, found.length ) : QByteArray();
+	};
+	const auto edit = [editor]( const char *name ) { return editor->properties->form ? editor->properties->form->form->FindEdit( name ) : NULL; };
+	const auto shapeEdit = [editor]( const char *name ) { return editor->create->shapeForm->form->FindEdit( name ); };
+	const auto view3D = [editor]() {
+		levelView_t &view = editor->window->view;
+		view.origin[0] = -420.0f;
+		view.origin[1] = -420.0f;
+		view.origin[2] = 420.0f;
+		view.pitch = 35.0f;
+		view.yaw = 45.0f;
+	};
+	double volume, size[3];
+
+	// a box, drawn in the top view and pulled up in the front one
+	key( Qt::Key_B );
+	Check( "B starts the create tool", editor->HasCreateTool() && editor->level->NeedsBox() && editor->create->isVisible() && !editor->create->createButton->isEnabled() );
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -65, -63, 0 ), place( LEVELVIEW_TOP, 66, 127, 0 ) );
+	Check( "drag a box", editor->status->text().contains( QString::fromUtf8( "128 \xC3\x97 192" ) ) && text() == levelText );
+	float mins[3] = {}, maxs[3] = {};
+	editor->level->GetCreateBox( mins, maxs );
+	dragTo( LEVELVIEW_FRONT, place( LEVELVIEW_FRONT, 0, 0, maxs[2] ), place( LEVELVIEW_FRONT, 0, 0, mins[2] + 95 ) );
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "pull it up", maxs[2] - mins[2] == 96.0f && maxs[0] == 64.0f && mins[1] == -64.0f );
+	Check( "the form shows the size", shapeEdit( "size" ) && shapeEdit( "size" )->Value() == "128 192 96" );
+	if ( shapeEdit( "size" ) ) {
+		shapeEdit( "size" )->Enter( "128 192 112" );
+	}
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "and changes it", maxs[2] - mins[2] == 112.0f );
+	// something small has its handles around it, and the one in the middle still moves it
+	const float flat[2][3] = { { -64, -64, 0 }, { 64, 128, 16 } };
+	editor->level->SetCreateBox( flat[0], flat[1] );
+	const QPointF middle = place( LEVELVIEW_FRONT, 0, 0, 8 );
+	dragTo( LEVELVIEW_FRONT, middle, middle + place( LEVELVIEW_FRONT, 0, 0, 40 ) - place( LEVELVIEW_FRONT, 0, 0, 8 ) );
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "move something flat", maxs[2] == 48.0f && mins[2] == 32.0f );
+	editor->level->SetCreateBox( flat[0], flat[1] );
+	dragTo( LEVELVIEW_FRONT, middle - QPointF( 0, 15 ), middle - QPointF( 0, 15 ) + place( LEVELVIEW_FRONT, 0, 0, 112 ) - place( LEVELVIEW_FRONT, 0, 0, 16 ) );
+	editor->level->GetCreateBox( mins, maxs );
+	Check( "pull something flat up", maxs[2] == 112.0f && mins[2] == 0.0f );
+	Wait( 100 );
+	levelWindow->grab().save( pictures.filePath( "level_create.png" ) );
+	key( Qt::Key_Return );
+	Check( "Enter creates it", !editor->HasCreateTool() && text().contains( "shape BoxShape" ) && text().startsWith( levelText.left( levelText.lastIndexOf( '}' ) ) ) && selected().num == 1 );
+	Check( "it fits the box", CheckMesh( block(), volume, size ) == 0 && qAbs( volume - 128.0 * 192.0 * 112.0 ) < 1.0 && size[0] == 128.0 && size[1] == 192.0 && size[2] == 112.0 );
+	Check( "its properties are shown", editor->properties->isVisible() && edit( "size" ) && edit( "inside" ) && edit( "size" )->Value() == "128 192 112" );
+	const QByteArray created = text();
+	levelWindow->undoAction->trigger();
+	Check( "undo removes it", text() == levelText );
+	levelWindow->redoAction->trigger();
+	Check( "redo brings it back", text() == created );
+
+	// another size
+	if ( selected().num == 0 ) {
+		click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 32, 96, 0 ) );
+	}
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 64, 32, 0 ), place( LEVELVIEW_TOP, 127, 32, 0 ) );
+	Check( "drag a side of it", CheckMesh( block(), volume, size ) == 0 && size[0] == 192.0 && size[1] == 192.0 && block().contains( "shape BoxShape" ) && edit( "size" ) && edit( "size" )->Value() == "192 192 112" );
+	if ( edit( "size" ) ) {
+		edit( "size" )->Enter( "64 32 16" );
+	}
+	Check( "type a size", CheckMesh( block(), volume, size ) == 0 && qAbs( volume - 64.0 * 32.0 * 16.0 ) < 1.0 );
+	levelWindow->undoAction->trigger();
+	key( Qt::Key_F, Qt::ShiftModifier );
+	Check( "Shift+F turns the faces around", CheckMesh( block(), volume, size ) == 0 && volume < 0.0 && block().contains( "shape BoxShape" ) && editor->properties->form->form->IsSet( "inside" ) );
+	levelWindow->undoAction->trigger();
+	Check( "undo turns them back", CheckMesh( block(), volume, size ) == 0 && volume > 0.0 && size[0] == 192.0 );
+	editor->properties->collisionEdit->onEdited( "hull" );
+	Check( "change the collision", block().contains( "collision\thull" ) );
+	editor->properties->collisionEdit->onEdited( "auto" );
+	Check( "and change it back", !block().contains( "collision" ) );
+
+	// moving corners ends the shape
+	const QByteArray withShape = text();
+	key( Qt::Key_1 );
+	editor->level->SelectNone();
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 128, 128, 0 ) );
+	key( Qt::Key_Right );
+	Check( "moved corners remove the shape", selected().num == 2 && !text().contains( "shape BoxShape" ) && editor->hint->text().contains( "shape" ) );
+	levelWindow->undoAction->trigger();
+	Check( "undo brings it back", text() == withShape );
+	key( Qt::Key_5 );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 0, -64, 0 ) );
+
+	// copies
+	key( Qt::Key_D, Qt::ControlModifier );
+	Check( "duplicate", text().count( "shape BoxShape" ) == 2 && selected().num == 1 );
+	key( Qt::Key_Left );
+	Check( "only the copy moves", selected().maxs[0] == 112.0f && text().contains( withShape.mid( withShape.indexOf( "shape BoxShape" ), 60 ) ) );
+	key( Qt::Key_Delete );
+	Check( "delete", text() == withShape && selected().num == 0 );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 0, -64, 0 ) );
+	key( Qt::Key_X, Qt::ControlModifier );
+	Check( "cut", text() == levelText );
+	key( Qt::Key_V, Qt::ControlModifier );
+	Check( "paste", text().count( "shape BoxShape" ) == 1 && selected().num == 1 );
+	key( Qt::Key_Delete );
+
+	// every shape
+	const float box[2][3] = { { -128, -64, 0 }, { 128, 64, 160 } };
+	QStringList classes;
+	levelShape_t shape;
+	for ( int i = 0; levelEngine->GetShape( i, shape ); i++ ) {
+		classes.append( QString::fromUtf8( shape.name ) );
+	}
+	Check( "the nine shapes are there", classes.size() >= 9 && classes.contains( "SpiralStairsShape" ) );
+	for ( const QString &name : classes ) {
+		for ( const char *up : { "z", "-x", "y" } ) {
+			editor->SetCreating( true );
+			editor->create->SetShape( name );
+			editor->level->SetCreateBox( box[0], box[1] );
+			editor->create->Apply();
+			if ( shapeEdit( "up" ) ) {
+				shapeEdit( "up" )->onEdited( up );
+			} else if ( strcmp( up, "z" ) != 0 ) {
+				continue;
+			}
+			editor->FinishCreate();
+			const int open = CheckMesh( block(), volume, size );
+			const QByteArray what = ( name + ", " + up ).toUtf8();
+			// rings of an odd number of sides and round parts can be a bit smaller
+			const bool fits = size[0] <= 256.01 && size[1] <= 128.01 && size[2] <= 160.01 && size[0] > 100.0 && size[1] > 60.0 && size[2] > 60.0;
+			Check( ( "make the shape " + what ).constData(), block().contains( "shape" ) && open == 0 && volume > 1000.0 && fits );
+			if ( open != 0 || volume <= 1000.0 || !fits ) {
+				printf( "    %d open edges, volume %g, size %g %g %g, %s\n", open, volume, size[0], size[1], size[2], qPrintable( editor->hint->text() ) );
+			}
+			if ( editor->window && strcmp( up, "z" ) == 0 ) {
+				view3D();
+				if ( editor->window->DrawNow() ) {
+					const QSize pixels = editor->window->PixelSize();
+					QImage image( pixels, QImage::Format_RGBX8888 );
+					viewportEngine->ReadPicture( pixels.width(), pixels.height(), image.bits() );
+					image.transformed( QTransform::fromScale( 1.0, -1.0 ) ).convertToFormat( QImage::Format_RGB32 ).save( pictures.filePath( "shape_" + name + ".png" ) );
+				}
+			}
+			key( Qt::Key_Delete );
+		}
+	}
+	Check( "everything is gone again", text() == levelText );
+	editor->create->SetShape( "BoxShape" );
+	editor->SetCreating( false );
+
+	// a volume that isn't convex isn't possible
+	editor->SetCreating( true );
+	editor->create->SetKind( CREATE_VOLUME );
+	editor->create->SetShape( "ArchShape" );
+	editor->level->SetCreateBox( box[0], box[1] );
+	editor->create->Apply();
+	Check( "an arch can't be a volume", editor->hint->text().contains( "convex" ) );
+	editor->create->SetShape( "CylinderShape" );
+	editor->FinishCreate();
+	Check( "but a cylinder can", block().startsWith( "volume" ) && block().count( "side" ) == 18 && edit( "material" ) && edit( "material" )->Value() == "textures/common/clip" );
+	key( Qt::Key_Delete );
+
+	// entities
+	editor->SetCreating( true );
+	editor->create->SetShape( "BoxShape" );
+	editor->create->SetKind( CREATE_ENTITY );
+	editor->create->SetEntity( "trigger_multiple" );
+	Check( "a trigger fills a box", editor->level->NeedsBox() );
+	dragTo( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 0, 0, 0 ), place( LEVELVIEW_TOP, 128, 128, 0 ) );
+	key( Qt::Key_Return );
+	Check( "create a trigger", block().startsWith( "entity trigger_multiple_1 {" ) && block().contains( "textures/common/trigger" ) && editor->properties->classBox->Name() == "trigger_multiple" && editor->properties->nameEdit->text() == "trigger_multiple_1" );
+	Check( "its fields come from its class", edit( "wait" ) != NULL && edit( "target*" ) == NULL );
+	if ( edit( "wait" ) ) {
+		edit( "wait" )->Enter( "3" );
+	}
+	Check( "change a key of an entity", block().contains( "wait\t3" ) || block().contains( "\"wait\"" ) );
+	editor->ReplaceBlock( QByteArray( block() ).replace( "\t\torigin", "\t\ttarget0\tbutton\n\t\torigin" ), "Test" );
+	Check( "an entity key", edit( "target0" ) != NULL );
+	Wait( 100 );
+	levelWindow->grab().save( pictures.filePath( "level_entity.png" ) );
+	// the next click is for the key
+	QToolButton *pick = NULL;
+	for ( QToolButton *b : edit( "target0" ) ? edit( "target0" )->findChildren<QToolButton *>() : QList<QToolButton *>() ) {
+		pick = b->text() == "Pick" ? b : pick;
+	}
+	Check( "it can be picked in a view", pick != NULL );
+	if ( pick ) {
+		pick->click();
+		click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -300, -300, 0 ) );
+		Check( "pick an entity", !editor->IsPicking() && block().contains( "target0\tlamp" ) && editor->properties->nameEdit->text() == "trigger_multiple_1" );
+	}
+	const QByteArray withTrigger = text();
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -300, -300, 0 ) );
+	Check( "select the target", editor->properties->nameEdit->text() == "lamp" );
+	Check( "rename it", editor->Rename( "torch" ) && text().count( "target0\ttorch" ) == 2 && !text().contains( "lamp" ) );
+	Check( "a name can only be there once", !editor->Rename( "button" ) && editor->hint->text().contains( "already" ) );
+	levelWindow->undoAction->trigger();
+	Check( "undo the name", text() == withTrigger );
+
+	// one that has no size
+	editor->SetCreating( true );
+	editor->create->SetEntity( "info_player_start" );
+	Check( "a start point has no box", !editor->level->NeedsBox() && editor->level->IsCreating() );
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 201, -199, 0 ) );
+	Check( "a click places it", block().startsWith( "entity info_player_start_1 {" ) && block().contains( "origin\t208 -192" ) && !editor->HasCreateTool() );
+
+	// a prefab
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 332, 300, 0 ) );
+	Check( "the properties of a prefab", editor->properties->switchBox->isVisible() && editor->properties->switchBox->currentIndex() == 0 && edit( "source" ) && edit( "source" )->Value() == "prefabs/editorcrate" );
+	editor->properties->switchBox->setCurrentIndex( 2 );
+	Q_EMIT editor->properties->switchBox->activated( 2 );
+	Check( "make it switchable", block().contains( "enabled\t0" ) );
+	Q_EMIT editor->properties->switchBox->activated( 0 );
+	Check( "and part of the level again", !block().contains( "enabled" ) );
+
+	// assets from the browser
+	const auto drop = [editor, &window]( const char *type, const char *name, int view, const QPointF &position ) {
+		const asset_t *found = FindAsset( window.assets, type, name );
+		QMimeData data;
+		data.setData( idAssetModel::MIME_TYPE, found ? found->Key().toUtf8() : QByteArray() );
+		QObject *to = view == LEVELVIEW_3D ? static_cast<QObject *>( editor->window ) : static_cast<QObject *>( editor->views[ view ]->Widget() );
+		QDragEnterEvent enter( dragPoint_t( position.x(), position.y() ), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier );
+		QCoreApplication::sendEvent( to, &enter );
+		QDropEvent event( position, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier );
+		QCoreApplication::sendEvent( to, &event );
+	};
+	drop( "Prefab", "editorcrate.prefab", LEVELVIEW_TOP, place( LEVELVIEW_TOP, -96, 200, 0 ) );
+	Check( "drop a prefab", block().startsWith( "prefab editorcrate {" ) && block().contains( "source\tprefabs/editorcrate\n" ) );
+	drop( "entityDef", "func_door", LEVELVIEW_TOP, place( LEVELVIEW_TOP, 0, -304, 0 ) );
+	Check( "drop an entity", block().startsWith( "entity func_door_1 {" ) && block().contains( "shape BoxShape" ) );
+	if ( editor->window ) {
+		view3D();
+		editor->window->View();
+		drop( "Prefab", "editorcrate.prefab", LEVELVIEW_3D, place( LEVELVIEW_3D, -200, 0, 0 ) );
+		Check( "drop a prefab in the 3D view", block().startsWith( "prefab editorcrate_2 {" ) && selected().mins[2] == 0.0f );
+		// a box on the floor
+		editor->SetCreating( true );
+		editor->create->SetKind( CREATE_MESH );
+		dragTo( LEVELVIEW_3D, place( LEVELVIEW_3D, -120, -120, 0 ), place( LEVELVIEW_3D, -40, -40, 0 ) );
+		Check( "drag a box in the 3D view", editor->level->GetCreateBox( mins, maxs ) && mins[2] == 0.0f && maxs[0] - mins[0] == 80.0f );
+		const float before = maxs[2];
+		const QPointF top = place( LEVELVIEW_3D, ( mins[0] + maxs[0] ) * 0.5f, ( mins[1] + maxs[1] ) * 0.5f, maxs[2] );
+		dragTo( LEVELVIEW_3D, top, place( LEVELVIEW_3D, ( mins[0] + maxs[0] ) * 0.5f, ( mins[1] + maxs[1] ) * 0.5f, maxs[2] + 64.0f ) );
+		editor->level->GetCreateBox( mins, maxs );
+		Check( "pull it up in the 3D view", maxs[2] >= before + 48.0f && maxs[2] <= before + 80.0f );
+		Wait( 200 );
+		levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_create_3d.png" ) );
+		key( Qt::Key_Escape );
+		Check( "Escape removes the box first", editor->HasCreateTool() && !editor->level->GetCreateBox( mins, maxs ) );
+		key( Qt::Key_Escape );
+		Check( "and then ends the tool", !editor->HasCreateTool() );
+	}
+	// in a prefab that is turned
+	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 332, 300, 0 ) );
+	if ( edit( "angle" ) ) {
+		edit( "angle" )->Enter( "90" );
+	}
+	Check( "turn a prefab", block().contains( "angle\t90" ) );
+	const QPointF crate = place( LEVELVIEW_TOP, 332, 300, 0 );
+	Check( "go into the prefab", editor->level->EnterPrefab( editor->views[ LEVELVIEW_TOP ]->View(), crate.x(), crate.y() ) );
+	const float turned[2][3] = { { 304, 320, 64 }, { 400, 352, 96 } };
+	editor->SetCreating( true );
+	editor->create->SetKind( CREATE_MESH );
+	editor->create->SetShape( "WedgeShape" );
+	editor->level->SetCreateBox( turned[0], turned[1] );
+	editor->create->Apply();
+	editor->FinishCreate();
+	levelSelection_t made = selected();
+	bool same = ( made.num == 1 );
+	for ( int i = 0; i < 3; i++ ) {
+		same &= qAbs( made.mins[i] - turned[0][i] ) < 0.01f && qAbs( made.maxs[i] - turned[1][i] ) < 0.01f;
+	}
+	Check( "create something in a turned prefab", same && editor->Text( 1 ).contains( "WedgeShape" ) && !text().contains( "WedgeShape" ) && CheckMesh( block(), volume, size ) == 0 && volume > 0.0 );
+	key( Qt::Key_D, Qt::ControlModifier );
+	Check( "and duplicate it", editor->Text( 1 ).count( "WedgeShape" ) == 2 );
+	levelWindow->undoAction->trigger();
+	editor->Escape();
+	editor->Escape();
+
+	// a shape from the project
+	const QString		scriptFile = content + "/script/EditorShape.as";
+	const QByteArray	script = "[shape \"for the test\"]\nclass BlockShape : idMeshShape {\n\t[field \"part of the height\" min 0 max 1]\n\tfloat part = 0.5f;\n\n"
+			"\tvoid Build( idMeshBuilder@ mesh, const idVec3 &in size ) {\n\t\tarray<idVec3> floor = { idVec3( 0, 0, 0 ), idVec3( size.x, 0, 0 ), idVec3( size.x, size.y, 0 ), idVec3( 0, size.y, 0 ) };\n"
+			"\t\tmesh.Extrude( floor, idVec3( 0, 0, size.z * part ) );\n\t}\n}\n";
+	const auto tall = [&block, &volume, &size]() { return CheckMesh( block(), volume, size ) == 0 ? size[2] : -1.0; };
+	WriteFile( scriptFile, script );
+	window.Refresh();
+	Check( "a script adds a shape", idShapeBox::IsKnown( "BlockShape" ) );
+	editor->SetCreating( true );
+	editor->create->SetShape( "BlockShape" );
+	editor->level->SetCreateBox( box[0], box[1] );
+	editor->create->Apply();
+	editor->FinishCreate();
+	Check( "create it", tall() == 80.0 && edit( "part" ) );
+	if ( edit( "part" ) ) {
+		edit( "part" )->Enter( "0.25" );
+	}
+	Check( "change its setting", tall() == 40.0 );
+	WriteFile( scriptFile, QByteArray( script ).replace( "size.z * part", "size.z * part * 2" ) );
+	window.Refresh();
+	Check( "another version of the script leaves the mesh alone", tall() == 40.0 );
+	editor->RebuildShapes();
+	Check( "until it's built again", tall() == 80.0 );
+	editor->RebuildShapes();
+	Check( "which does nothing the second time", editor->hint->text().contains( "already" ) );
+	WriteFile( scriptFile, QByteArray( script ).replace( "mesh.Extrude(", "while ( size.x > 0 ) {}\n\t\tmesh.Extrude(" ) );
+	window.Refresh();
+	QElapsedTimer timer;
+	timer.start();
+	if ( edit( "part" ) ) {
+		edit( "part" )->Enter( "1" );
+	}
+	Check( "a script that never ends is stopped", tall() == 80.0 && timer.elapsed() < 10000 && !editor->hint->text().isEmpty() && edit( "part" ) && edit( "part" )->Value() == "0.25" );
+	QFile::remove( scriptFile );
+	window.Refresh();
+	Check( "without the script the mesh stays", !idShapeBox::IsKnown( "BlockShape" ) && tall() == 80.0 && editor->properties->message->isVisible() && !editor->properties->form->isEnabled() );
+	Check( "save what was created", window.decls->Save( editor ) && ReadFile( levelFile ) == text() );
+	window.decls->Close( editor );
+	QFile::remove( levelFile );
+	QFile::remove( content + "/prefabs/editorcrate.prefab" );
+	window.Refresh();
+}
+
+/*
+================
 TestLevels
 ================
 */
@@ -1609,6 +2042,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 
 	TestTables( window, content, pictures );
 	TestLevels( window, content, pictures );
+	TestLevelCreate( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

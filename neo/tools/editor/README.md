@@ -137,8 +137,8 @@ Double-click a level or a prefab. It opens in a window of its own with a 3D view
 from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
 saving and *Play* (`F5`) in its menus are for that level.
 
-This is the first part of the map editor. It selects and moves what is in a level. It can't add or delete anything yet, or
-change materials and the keys of entities.
+It creates, moves and deletes what is in a level, and changes its properties. Cutting and extruding meshes and putting
+materials on single faces will come later.
 
 | Keys and mouse | What they do |
 |---|---|
@@ -151,6 +151,12 @@ change materials and the keys of entities.
 | Arrow keys, `Page Up`, `Page Down` | move the selection by one step of the grid |
 | `[`, `]` | make the grid smaller or larger |
 | `F` | show the selection |
+| `B` | create something, or stop that |
+| `Enter`, `Escape` | finish what is being created, or cancel it |
+| `Delete` | delete the selected meshes and objects |
+| `Ctrl + D` | duplicate them. The copies are selected and still in the same place, so move them away |
+| `Ctrl + C`, `X`, `V` | copy, cut and paste them, also from one level to another |
+| `Shift + F` | turn the faces of meshes around, so that a box becomes a room |
 | Right button in the 3D view | look around, and fly with `W`, `A`, `S`, `D`, `Q` and `E`. `Shift` is faster, and the wheel changes the speed |
 | Middle or right button in the other views | move the view. The wheel zooms |
 
@@ -158,11 +164,38 @@ change materials and the keys of entities.
 - Double-click a prefab to change what is in it. The rest of the level turns gray and can't be selected. The line below the
   toolbar shows how many copies of the prefab the level has, because a change applies to all of them. `Escape` without a
   selection, or a click on the name of the level in that line, goes back.
+- With whole meshes or objects selected, the handles around them change their size.
 - *Snap* turns the grid off for moving. *Lighting* switches between the lights of the level and one at the camera.
 - Saving writes the level and the prefabs that were changed. Only the lines of what was moved are different then. Comments,
   the order and the spacing of everything else stay. If something in a changed file has no id yet, it gets one.
 - If another program has changed a file, the level shows it right away, or asks when it's saved if it has unsaved changes.
 - Without Vulkan there is no 3D view, but the others work.
+
+### Creating something
+
+Press `B`, choose a shape on the right, and drag a box in any view. In the 3D view, keep the button down for the floor of the
+box, then pull its top up with the arrow. The handles and the numbers on the right still change it. `Enter` creates it, and
+the next box you drag uses the same settings.
+
+- **Meshes** are the visible geometry. There are boxes, ramps, cylinders, cones, spheres, arches, stairs, spiral stairs and
+  pipes, and a project can [add shapes with scripts](../../../docs/Scripting.md#shapes-for-the-map-editor).
+- **Volumes** are invisible, and their material decides what they do, for example water. They have to be convex, so an arch
+  can't be one.
+- **Entities** that need a volume, like triggers, get the box you drag. For others, click where they should be.
+
+You can also drag a prefab, a model or an entityDef from the asset browser into a view.
+
+### Properties
+
+The panel on the right shows the properties of the selected mesh, entity, model, volume or prefab, with the same form as the
+decl editor.
+
+- A mesh keeps the settings of its shape, so you can still give a cylinder more sides after you moved it. Moving single
+  corners, edges or faces ends that, because the settings don't fit the mesh anymore. Undo brings them back.
+- When the script of a shape changes, its meshes in the level stay as they are. *Rebuild All Shapes* makes them again.
+- If you rename an entity, the keys in the same file that name it change too. Scripts don't.
+- Keys that name another entity have a button to pick it: click on it in a view. Arrows in the views show these connections.
+- *Switchable* is for placed prefabs that scripts [enable and disable](../../../docs/Levels.md#enabling-and-disabling).
 
 ## Tests
 
@@ -190,7 +223,8 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `TableEditor`, `CurveView` | the table editor, and its graph, which other editors can use for their curves too |
 | `AssetWindow` | a window of its own for one asset, with its own menus. Larger editors get one by having a `WindowType()` |
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
-| `LevelEngine`, `LevelSelect` | the engine side of it: reading and drawing a level, and selecting, moving and changing the text |
+| `LevelPanel` | the create tool's panel and the one with the properties |
+| `LevelEngine`, `LevelSelect`, `LevelCreate` | the engine side of it: reading and drawing a level, selecting and moving, and everything that adds or changes blocks |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |

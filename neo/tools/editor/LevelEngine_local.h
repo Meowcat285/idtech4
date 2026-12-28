@@ -149,6 +149,9 @@ typedef struct levelItem_s {
 	idJointMat *			joints;
 	idBounds				bounds;				// of an entity
 	idVec3					color;
+	bool					isPreview;			// of the create tool
+	idStr					name;				// of an entity, with the prefabs that it's in
+	idStrList				targets;			// names of the entities that its keys are for
 } levelItem_t;
 
 // a corner, an edge, a face or something whole
@@ -170,6 +173,16 @@ typedef struct levelDraggedMesh_s {
 	idList<int>				verts;
 	idList<idVec3>			positions;			// where they were, relative to the mesh
 } levelDraggedMesh_t;
+
+// Turning and turning back leaves a tiny difference, which shouldn't get into the file
+ID_INLINE float SnapWhole( float value ) {
+	const float rounded = idMath::Rint( value );
+	return idMath::Fabs( value - rounded ) < 0.001f ? rounded : value;
+}
+
+ID_INLINE idVec3 SnapWhole( const idVec3 &v ) {
+	return idVec3( SnapWhole( v.x ), SnapWhole( v.y ), SnapWhole( v.z ) );
+}
 
 typedef struct levelTextEdit_s {
 	int						start;
@@ -212,6 +225,23 @@ public:
 	virtual void			CancelMove();
 	virtual bool			EndMove( idLevelEditVisitor &visitor );
 	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor );
+	virtual bool			SetCreate( const levelCreate_t *create );
+	virtual bool			IsCreating() const { return creating; }
+	virtual bool			NeedsBox() const { return creating && createEntityKind != ENTITY_POINT; }
+	virtual bool			GetCreateBox( float mins[3], float maxs[3] ) const;
+	virtual void			SetCreateBox( const float *mins, const float *maxs );
+	virtual bool			FinishCreate( idLevelEditVisitor &visitor );
+	virtual bool			Place( const levelCreate_t &create, const levelView_t &view, float x, float y, float grid, idLevelEditVisitor &visitor );
+	virtual bool			Delete( idLevelEditVisitor &visitor );
+	virtual bool			Duplicate( idLevelEditVisitor &visitor );
+	virtual const char *	Copy();
+	virtual bool			Paste( const char *text, idLevelEditVisitor &visitor );
+	virtual bool			Flip( idLevelEditVisitor &visitor );
+	virtual bool			Rename( const char *name, idLevelEditVisitor &visitor );
+	virtual bool			GetSelectedBlock( levelBlock_t &block );
+	virtual bool			ChangeShape( const char *shape, idLevelEditVisitor &visitor );
+	virtual bool			RebuildShapes( idLevelEditVisitor &visitor );
+	virtual const char *	GetEntityName( const levelView_t &view, float x, float y );
 	virtual void			GetBounds( float mins[3], float maxs[3] );
 	virtual void			GetStart( levelView_t &view );
 	virtual bool			HasLights() const;
@@ -241,6 +271,29 @@ private:
 	idVec3					moveReference;		// ends up on the grid
 	idVec3					moveDistance;
 	idList<levelDraggedMesh_t>	draggedMeshes;
+	idBounds				moveBounds;			// the box when its sides started to move
+	idBounds				resizedBounds;
+	idLevelObject *			resized;			// the mesh or volume that gets another size, or NULL
+	idMapMesh *				resizedMesh;		// what it was before, if it's made from a shape
+
+	bool					creating;
+	levelCreateKind_t		createKind;
+	levelEntityKind_t		createEntityKind;	// what is in the box
+	idStr					createName;
+	idStr					createShape;
+	idStr					createMaterial;
+	bool					hasCreateBox;
+	bool					hadCreateBox;		// when the mouse was pressed
+	bool					createFailed;		// don't run the script again until something changes
+	idBounds				createBox;
+	idBounds				lastBox;			// new boxes are as deep as this one, and in flat views at the same place
+	levelFile_t				createFile;			// what will be added, only for drawing it
+	idStrList				newIds;				// of what is selected after the text has changed
+
+	idStr					copiedText;
+	idStr					entityName;
+	idStrList				knownDefs;			// for GetEntityKeys
+	idList<idStrList>		knownKeys;
 
 	idRenderWorld *			world;
 	bool					lighting;
@@ -254,6 +307,7 @@ private:
 
 	// the files, in LevelEngine.cpp
 	int						FindFile( const char *name );
+	void					ClearFile( levelFile_t &file );
 	bool					ParseFile( int fileNum, const char *text, int length );
 	void					ParseObjects( const idDeclBlock &parentBlock, const levelFile_t &file, idLevelObject *parent, idList<idLevelObject *> &objects );
 	bool					ParseObject( idLevelObject &object, const char *fileName );
@@ -265,6 +319,9 @@ private:
 
 	// what is drawn, in LevelEngine.cpp
 	void					UpdateItems( void );
+	void					GetItemName( levelItem_t &item, const idDict &args );
+	const idStrList &		GetEntityKeys( const char *classname );
+	static bool				IsEntityKey( const idStrList &keys, const char *key );
 	void					MakeItem( levelItem_t &item );
 	void					GetKeys( const levelItem_t &item, const idLevelObject &object, idDict &args ) const;
 	void					PlaceItem( levelItem_t &item );
@@ -304,8 +361,9 @@ private:
 	idVec3					ToEntity( const idLevelObject &object, const idVec3 &distance ) const;
 
 	// text, in LevelSelect.cpp
-	void					AddValueEdit( idList<levelTextEdit_t> &edits, const idDeclBlock &block, const char *key, const char *value ) const;
-	void					AddIdEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &block, idHashIndex &hash, idStrList &ids ) const;
+	void					AddValueEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, const char *key, const char *value ) const;
+	void					AddIdEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, idHashIndex &hash, idStrList &ids ) const;
+	bool					VisitEdits( idList<levelTextEdit_t> &edits, int file, idLevelEditVisitor &visitor ) const;
 	void					MakeMoveEdits( idList<levelTextEdit_t> &edits ) const;
 
 	// lines over the picture, in LevelSelect.cpp
@@ -315,6 +373,34 @@ private:
 	void					DrawCorner( const levelView_t &view, const idVec3 &position, const idVec4 &color );
 	void					DrawGrid( const levelView_t &view, float grid );
 	void					DrawRect( const levelView_t &view, const float *rect );
+	void					DrawBox( const levelView_t &view, const idBounds &box, const idVec4 &color );
+	void					GetTargetLines( const levelView_t &view, bool selected, idList<idVec3> &list ) const;
+
+	// boxes and what the create tool makes, in LevelCreate.cpp
+	static int				MoveAxes( int axes );
+	static idBounds			DragSides( const idBounds &box, int axes, const idVec3 &distance, float grid );
+	bool					GetResizeBox( idBounds &box, idLevelObject **object = NULL ) const;
+	static void				GetSideHandles( const levelView_t &view, const idBounds &box, idList<int> &axes, idList<idVec3> &positions );
+	static int				FindSideHandle( const levelView_t &view, const idBounds &box, float x, float y );
+	bool					BeginBoxMove( const levelView_t &view, float x, float y, int axes );
+	void					DragBoxMove( const idVec3 &point, float grid );
+	void					StartResize( void );
+	void					SetResize( const idBounds &box );
+	void					EndResize( void );
+	void					MakeResizeEdits( idList<levelTextEdit_t> &edits );
+	bool					TraceSurface( const levelView_t &view, float x, float y, idVec3 &point, int &axis, float &side ) const;
+	idVec3					ToFile( const idVec3 &position ) const;
+	bool					BuildShape( const char *shape, const idVec3 &origin, const idMat3 &axis, const idVec3 &size, const char *material, idDeclBlock &mesh );
+	bool					MakeNewBlock( const levelCreate_t &create, levelEntityKind_t kind, const idBounds &box, idDeclBlock &parent );
+	bool					UpdatePreview( void );
+	void					AddBlocksEdit( idList<levelTextEdit_t> &edits, const idStr &text ) const;
+	void					AddRemoveEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block ) const;
+	void					AddNameEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block );
+	void					AddReferenceEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &blocks, const idStrList &oldNames, const idStrList &newNames );
+	bool					RenewBlocks( const idStr &blocks, idStrList &results );
+	bool					AddMeshEdit( idList<levelTextEdit_t> &edits, const levelFile_t &file, const idLevelObject &object, idMapMesh &mesh ) const;
+	void					SelectNew( void );
+	static idStr			NewId( void );
 
 	friend class idLevelEngineLocal;
 };

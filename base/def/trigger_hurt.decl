@@ -2,6 +2,7 @@ entityDef trigger_hurt {
 	"editor_color"				"0.5 0.5 0.5"
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
+	"editor_volume"				"textures/common/trigger"
 	"editor_usage"				"Hurts everything inside it. Trigger it to turn it on or off."
 
 	"spawnclass"				"idTrigger_Hurt"

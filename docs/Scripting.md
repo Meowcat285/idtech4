@@ -107,6 +107,7 @@ entity type can have, with their type, default and description. Editors get the 
 
 An entity definition can describe more keys, for example ones that a script reads with `GetKey`:
 `"editor_float height"  "how high it flies"`.
+`"editor_volume"  "textures/common/trigger"` makes the map editor give a new entity a volume with this material.
 
 ### Events
 
@@ -413,6 +414,51 @@ class BurningPlayer : idPlayer {
 - Returning 0 prevents the loss of health. Players still get the knockback and the effects on their view.
 - If it damages an entity itself, that entity's `TakeDamage` is called too, so an entity that always damages itself in
   it never ends and causes an error.
+
+## Shapes for the map editor
+
+The boxes, cylinders and stairs that the [map editor](../neo/tools/editor/README.md#creating-something) creates are script
+classes in [`MeshShapes.as`](../base/script/MeshShapes.as). A class of your own with `[shape]` in front is in the same list:
+
+```
+[shape "a table with four legs"]
+class TableShape : idMeshShape {
+	[field "how thick the top is" min 1]
+	float	top = 4;
+
+	[field "how thick the legs are" min 1]
+	float	leg = 4;
+
+	void Build( idMeshBuilder@ mesh, const idVec3 &in size ) {
+		Box( mesh, idVec3( 0, 0, size.z - top ), idVec3( size.x, size.y, top ) );
+		for ( int i = 0; i < 4; i++ ) {
+			idVec3 corner( i % 2 == 0 ? 0 : size.x - leg, i < 2 ? 0 : size.y - leg, 0 );
+			Box( mesh, corner, idVec3( leg, leg, size.z - top ) );
+		}
+	}
+
+	void Box( idMeshBuilder@ mesh, const idVec3 &in start, const idVec3 &in size ) {
+		array<idVec3> floor = { start, start + idVec3( size.x, 0, 0 ), start + idVec3( size.x, size.y, 0 ), start + idVec3( 0, size.y, 0 ) };
+		mesh.Extrude( floor, idVec3( 0, 0, size.z ) );
+	}
+}
+```
+
+`Build` fills the box from `0 0 0` to `size`, with Z up. The `[field]` variables are the settings in the editor, with the
+same [descriptions](#fields) as those of entities. If the class inherits from `idTurnedShape`, it also gets settings to turn
+it, and the engine does the turning.
+
+| `idMeshBuilder` | |
+| --- | --- |
+| `Extrude( outline, direction )` | something solid from a flat outline, which can be concave |
+| `Revolve( outline, center, scale, sides, startAngle = 0, arc = 360 )` | turns an outline around a vertical axis. The X of its points is the distance from the axis and Z is the height. The outline has to go around counter-clockwise if X points to the right and Z up |
+| `AddFace( points )` | one flat face. Its points are counter-clockwise from the front |
+| `SetMaterial( name )` | for the faces that follow. An empty name is the material chosen in the editor |
+| `SmoothEdges( angle = 45 )` | shades edges as a round surface if the angle between their faces is smaller |
+| `Flip()` | turns all faces around |
+
+The level stores the finished mesh, so the game never runs these classes, and a level still loads if one is gone. A mesh
+that is already in a level only changes when you change its settings, or with *Rebuild All Shapes*.
 
 ## Threads
 

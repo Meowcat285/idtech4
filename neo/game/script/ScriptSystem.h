@@ -213,6 +213,10 @@ public:
 	asIScriptObject *		FindDecl( const char *typeName, const char *name );
 	int						GetNumDecls( const char *typeName );
 	asIScriptObject *		GetDecl( const char *typeName, int index );
+							// Goes through the shapes for the map editor. Start with 0. Returns NULL after the last one
+	asITypeInfo *			GetMeshShape( int index ) const;
+							// Runs the Build function of a shape. Returns false after an error, which is in the console
+	bool					BuildMeshShape( const idDeclBlock &shape, const idVec3 &size, const char *material, idMapMesh &mesh );
 							// adds the fields of a decl class, or of the blocks with this path in it
 	bool					GetBlockFields( asITypeInfo *type, const char *path, idFieldList &list );
 	void					AttachEntity( idEntity *ent, const idScriptClass *scriptClass );

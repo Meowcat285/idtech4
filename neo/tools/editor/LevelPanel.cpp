@@ -1,0 +1,731 @@
+/*
+===========================================================================
+
+Doom 3 GPL Source Code
+Copyright (C) 1999-2011 id Software LLC, a ZeniMax Media company.
+
+This file is part of the Doom 3 GPL Source Code ("Doom 3 Source Code").
+
+Doom 3 Source Code is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Doom 3 Source Code is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
+
+In addition, the Doom 3 Source Code is also subject to certain additional terms. You should have received a copy of these additional terms immediately following the terms and conditions of the GNU General Public License which accompanied the Doom 3 Source Code.  If not, please request a copy in writing from id Software at the address below.
+
+If you have questions concerning this license or the applicable additional terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite 120, Rockville, Maryland 20850 USA.
+
+===========================================================================
+*/
+
+#include <algorithm>
+#include <cstring>
+
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QFormLayout>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QVBoxLayout>
+
+#include "tools/editor/LevelEditor.h"
+#include "tools/editor/LevelPanel.h"
+#include "tools/style/EditorStyle.h"
+
+static const char *	DEFAULT_SHAPE		= "BoxShape";
+static const char *	SHAPE_SUFFIX		= "Shape";
+static const char *	PREFAB_EXTENSION	= ".prefab";
+
+/*
+===============================================================================
+
+	idLevelPicker
+
+===============================================================================
+*/
+
+/*
+================
+idLevelPicker::FromFile
+================
+*/
+QString idLevelPicker::FromFile( const fieldInfo_t &field, const QString &value ) {
+	return field.name == "source" && value.endsWith( PREFAB_EXTENSION, Qt::CaseInsensitive ) ? value.chopped( (int)strlen( PREFAB_EXTENSION ) ) : value;
+}
+
+/*
+================
+idLevelPicker::ToFile
+================
+*/
+QString idLevelPicker::ToFile( const fieldInfo_t &field, const QString &value ) {
+	return field.name == "source" && !value.isEmpty() && !value.section( '/', -1 ).contains( '.' ) ? value + PREFAB_EXTENSION : value;
+}
+
+/*
+================
+idLevelPicker::PickEntity
+================
+*/
+void idLevelPicker::PickEntity( const std::function<void( const QString &name )> &picked ) {
+	editor.PickEntity( picked );
+}
+
+/*
+===============================================================================
+
+	Lists
+
+===============================================================================
+*/
+
+/*
+================
+idShapeBox::DisplayName
+
+SpiralStairsShape is Spiral Stairs
+================
+*/
+QString idShapeBox::DisplayName( const QString &className ) {
+	QString name = className;
+
+	if ( name.endsWith( SHAPE_SUFFIX ) && name.size() > (int)strlen( SHAPE_SUFFIX ) ) {
+		name.chop( (int)strlen( SHAPE_SUFFIX ) );
+	}
+	return idDeclForm::DisplayName( name );
+}
+
+/*
+================
+idShapeBox::IsKnown
+================
+*/
+bool idShapeBox::IsKnown( const QString &className ) {
+	levelShape_t shape;
+
+	for ( int i = 0; levelEngine->GetShape( i, shape ); i++ ) {
+		if ( className == QString::fromUtf8( shape.name ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idShapeBox::FindClass
+================
+*/
+QString idShapeBox::FindClass( const QString &displayName ) {
+	levelShape_t shape;
+
+	for ( int i = 0; levelEngine->GetShape( i, shape ); i++ ) {
+		const QString name = QString::fromUtf8( shape.name );
+		if ( DisplayName( name ) == displayName ) {
+			return name;
+		}
+	}
+	return QString();
+}
+
+/*
+================
+idShapeBox::CreateList
+================
+*/
+idListPopup *idShapeBox::CreateList() {
+	levelShape_t		shape;
+	QList<QStringList>	list;
+
+	for ( int i = 0; levelEngine->GetShape( i, shape ); i++ ) {
+		list.append( { DisplayName( QString::fromUtf8( shape.name ) ), QString::fromUtf8( shape.description ) } );
+	}
+	return new idListPopup( "Search shapes", { "Shape", "Description" }, { 130, 300 }, list, this );
+}
+
+/*
+================
+idEntityDefBox::CreateList
+================
+*/
+idListPopup *idEntityDefBox::CreateList() {
+	static const char *	kinds[] = { "Point", "Mesh", "Volume" };
+	levelEntityDef_t	def;
+	QList<QStringList>	list;
+
+	for ( int i = levelEngine->NextEntityDef( 0, def ); i != -1; i = levelEngine->NextEntityDef( i, def ) ) {
+		list.append( { QString::fromUtf8( def.name ), kinds[ def.kind ], QString::fromUtf8( def.description ).simplified() } );
+	}
+	std::sort( list.begin(), list.end(), []( const QStringList &a, const QStringList &b ) { return a[0].compare( b[0], Qt::CaseInsensitive ) < 0; } );
+	return new idListPopup( "Search entities", { "Entity", "Shape", "Description" }, { 170, 60, 360 }, list, this );
+}
+
+/*
+===============================================================================
+
+	idLevelForm
+
+===============================================================================
+*/
+
+/*
+================
+LevelAsset
+
+Only the type matters, because the text isn't from a decl
+================
+*/
+static asset_t LevelAsset( const QString &type ) {
+	asset_t asset = asset_t();
+
+	asset.kind = ASSET_DECL;
+	asset.type = type;
+	return asset;
+}
+
+/*
+================
+idLevelForm::idLevelForm
+================
+*/
+idLevelForm::idLevelForm( const QString &type, idAssetPicker *picker, QUndoStack &steps ) : document( LevelAsset( type ) ) {
+	document.steps = &steps;
+	QVBoxLayout *layout = new QVBoxLayout( this );
+	layout->setContentsMargins( 0, 0, 0, 0 );
+	header = new QFormLayout;
+	layout->addLayout( header );
+	form = new idDeclForm( document, picker, header );
+	form->SetSearchHint( type == "levelShape" ? "Shape Settings" : "Properties" );
+	form->showGroups = ( type == "levelEntity" );
+	form->hiddenKeys = QStringList( { "id", "classname", "name", "enabled" } );
+	layout->addWidget( form, 1 );
+}
+
+/*
+================
+idLevelForm::SetText
+================
+*/
+void idLevelForm::SetText( const QByteArray &text ) {
+	document.LoadText( text );
+	form->Update();
+}
+
+/*
+===============================================================================
+
+	idCreatePanel
+
+===============================================================================
+*/
+
+/*
+================
+idCreatePanel::idCreatePanel
+================
+*/
+idCreatePanel::idCreatePanel( idLevelEditor &levelEditor, idAssetPicker *picker ) : editor( levelEditor ), materials{ "textures/dev/gray", "textures/common/clip" }, takingSize( false ) {
+	kindBox = new QComboBox;
+	kindBox->addItems( { "Mesh", "Volume", "Entity" } );
+	kindBox->setAccessibleName( "Kind" );
+	kindBox->setToolTip( "Meshes can be seen. Volumes are invisible, and their material decides what they do" );
+	connect( kindBox, &QComboBox::activated, this, [this]() { Apply(); } );
+
+	entityBox = new idEntityDefBox;
+	entityBox->setAccessibleName( "Entity" );
+	entityBox->setPlaceholderText( "Choose an entity" );
+	entityBox->onPick = [this]( const QString &name ) { SetEntity( name ); };
+	shapeBox = new idShapeBox;
+	shapeBox->setAccessibleName( "Shape" );
+	shapeBox->onPick = [this]( const QString &name ) { SetShape( idShapeBox::FindClass( name ) ); };
+	shapeBox->SetShape( DEFAULT_SHAPE );
+
+	fieldInfo_t material = fieldInfo_t();
+	material.name = "material";
+	material.type = EDITFIELD_DECL;
+	material.options.append( "material" );
+	materialEdit = new idValueEdit( material, picker );
+	materialEdit->onEdited = [this]( const QString &name ) { SetMaterial( name ); };
+
+	shapeForm = new idLevelForm( "levelShape", picker, editor.Undo() );
+	shapeForm->document.onEdit = [this]( const QByteArray &text, const QString & ) { ShapeEdited( text ); };
+
+	help = new QLabel;
+	help->setWordWrap( true );
+	help->setTextFormat( Qt::PlainText );
+	createButton = new QPushButton( "Create" );
+	createButton->setToolTip( "Adds what is in the box to the level (Enter)" );
+	connect( createButton, &QPushButton::clicked, this, [this]() { editor.FinishCreate(); } );
+	QPushButton *cancelButton = new QPushButton( "Cancel" );
+	cancelButton->setToolTip( "Ends the create tool (Escape)" );
+	connect( cancelButton, &QPushButton::clicked, this, [this]() { editor.SetCreating( false ); } );
+	QHBoxLayout *buttons = new QHBoxLayout;
+	buttons->addStretch( 1 );
+	buttons->addWidget( createButton );
+	buttons->addWidget( cancelButton );
+
+	rows = new QFormLayout;
+	rows->addRow( "Create", kindBox );
+	rows->addRow( "Entity", entityBox );
+	rows->addRow( "Shape", shapeBox );
+	rows->addRow( "Material", materialEdit );
+	QVBoxLayout *layout = new QVBoxLayout( this );
+	layout->setContentsMargins( 6, 6, 6, 6 );
+	layout->addLayout( rows );
+	layout->addWidget( shapeForm, 1 );
+	layout->addWidget( help );
+	layout->addLayout( buttons );
+}
+
+/*
+================
+idCreatePanel::Kind
+================
+*/
+levelCreateKind_t idCreatePanel::Kind() const {
+	return (levelCreateKind_t)kindBox->currentIndex();
+}
+
+/*
+================
+idCreatePanel::Apply
+================
+*/
+void idCreatePanel::Apply() {
+	const QString shape = shapeBox->Shape();
+
+	// it can be gone after a script was changed
+	if ( !idShapeBox::IsKnown( shape ) ) {
+		shapeBox->SetShape( DEFAULT_SHAPE );
+	}
+	QByteArray &text = shapeTexts[ shapeBox->Shape() ];
+	if ( text.isEmpty() ) {
+		text = "shape " + shapeBox->Shape().toUtf8() + " {\n}";
+	}
+	shapeForm->SetText( text );
+
+	const levelCreateKind_t	kind = Kind();
+	const QByteArray		name = entityDef.toUtf8();
+	const QByteArray		material = materials[ kind == CREATE_VOLUME ].toUtf8();
+	const levelCreate_t		create = { kind, name, text, material };
+	if ( kind == CREATE_ENTITY && entityDef.isEmpty() ) {
+		editor.level->SetCreate( NULL );
+	} else if ( !editor.level->SetCreate( &create ) ) {
+		editor.ShowHint( QString::fromUtf8( editor.level->GetError() ) );
+	} else {
+		editor.ShowHint( QString() );
+	}
+	UpdateRows();
+	BoxChanged();
+	editor.SelectionChanged();
+}
+
+/*
+================
+idCreatePanel::UpdateRows
+================
+*/
+void idCreatePanel::UpdateRows() {
+	const levelCreateKind_t	kind = Kind();
+	const bool				needsBox = editor.level->NeedsBox();
+	levelEntityKind_t		entityKind = ENTITY_POINT;
+
+	if ( kind == CREATE_ENTITY && !entityDef.isEmpty() ) {
+		levelEngine->GetEntityKind( entityDef.toUtf8(), entityKind );
+	}
+	entityBox->SetName( entityDef );
+	materialEdit->SetValue( materials[ kind == CREATE_VOLUME ] );
+	rows->setRowVisible( entityBox, kind == CREATE_ENTITY );
+	rows->setRowVisible( shapeBox, needsBox );
+	rows->setRowVisible( materialEdit, needsBox && ( kind != CREATE_ENTITY || entityKind == ENTITY_MESH ) );
+	shapeForm->setVisible( needsBox );
+	createButton->setVisible( needsBox );
+}
+
+/*
+================
+idCreatePanel::BoxChanged
+================
+*/
+void idCreatePanel::BoxChanged() {
+	float		mins[3], maxs[3];
+	const bool	hasBox = editor.level->GetCreateBox( mins, maxs );
+
+	createButton->setEnabled( hasBox );
+	if ( editor.level->NeedsBox() ) {
+		help->setText( hasBox ? "Drag the handles to change the size, and press Enter to create it." : "Drag a box in a view." );
+	} else if ( editor.level->IsCreating() ) {
+		help->setText( "Click where it should be." );
+	} else {
+		help->setText( QString() );
+	}
+	if ( !hasBox ) {
+		return;
+	}
+	QStringList size;
+	for ( int i = 0; i < 3; i++ ) {
+		size.append( QString::number( qRound64( ( maxs[i] - mins[i] ) * 1000.0 ) / 1000.0 ) );
+	}
+	// the box has this size already
+	const int index = shapeForm->document.Root().Find( "size" );
+	takingSize = true;
+	if ( index >= 0 ) {
+		shapeForm->document.SetValue( blockPath_t(), index, size.join( ' ' ) );
+	} else {
+		shapeForm->document.AddValue( blockPath_t(), "size", size.join( ' ' ) );
+	}
+	takingSize = false;
+}
+
+/*
+================
+idCreatePanel::ShapeEdited
+================
+*/
+void idCreatePanel::ShapeEdited( const QByteArray &text ) {
+	float mins[3], maxs[3];
+
+	shapeForm->SetText( text );
+	if ( takingSize ) {
+		shapeTexts[ shapeBox->Shape() ] = text;
+		return;
+	}
+	const docBlock_t &	root = shapeForm->document.Root();
+	const int			index = root.Find( "size" );
+	const QStringList	size = index >= 0 ? root.values[ index ].value.split( ' ', Qt::SkipEmptyParts ) : QStringList();
+
+	shapeTexts[ shapeBox->Shape() ] = text;
+	if ( editor.level->GetCreateBox( mins, maxs ) ) {
+		for ( int i = 0; i < 3; i++ ) {
+			const float value = size.size() == 3 ? size[i].toFloat() : 0.0f;
+			maxs[i] = value > 0.0f ? mins[i] + value : maxs[i];
+		}
+		editor.level->SetCreateBox( mins, maxs );
+	}
+	Apply();
+}
+
+/*
+================
+idCreatePanel::SetKind
+================
+*/
+void idCreatePanel::SetKind( levelCreateKind_t kind ) {
+	kindBox->setCurrentIndex( kind );
+	Apply();
+}
+
+/*
+================
+idCreatePanel::SetShape
+================
+*/
+void idCreatePanel::SetShape( const QString &className ) {
+	if ( !className.isEmpty() ) {
+		shapeBox->SetShape( className );
+		Apply();
+	}
+}
+
+/*
+================
+idCreatePanel::SetEntity
+================
+*/
+void idCreatePanel::SetEntity( const QString &name ) {
+	entityDef = name;
+	Apply();
+}
+
+/*
+================
+idCreatePanel::SetMaterial
+================
+*/
+void idCreatePanel::SetMaterial( const QString &material ) {
+	materials[ Kind() == CREATE_VOLUME ] = material;
+	Apply();
+}
+
+/*
+================
+idCreatePanel::ToggleInside
+================
+*/
+bool idCreatePanel::ToggleInside() {
+	idValueEdit *edit = editor.level->NeedsBox() ? shapeForm->form->FindEdit( "inside" ) : NULL;
+
+	if ( !edit ) {
+		return false;
+	}
+	edit->Toggle();
+	return true;
+}
+
+/*
+===============================================================================
+
+	idLevelProperties
+
+===============================================================================
+*/
+
+/*
+================
+idLevelProperties::idLevelProperties
+================
+*/
+idLevelProperties::idLevelProperties( idLevelEditor &levelEditor, idAssetPicker *assetPicker ) : form( NULL ), editor( levelEditor ), picker( assetPicker ), mesh( LevelAsset( "levelMesh" ) ) {
+	mesh.steps = &editor.Undo();
+	mesh.onEdit = [this]( const QByteArray &text, const QString &action ) { BlockEdited( text, action ); };
+
+	title = new QLabel;
+	title->setTextFormat( Qt::PlainText );
+	QFont bold = title->font();
+	bold.setBold( true );
+	title->setFont( bold );
+
+	nameEdit = new QLineEdit;
+	nameEdit->setAccessibleName( "Name" );
+	nameEdit->setToolTip( "Scripts and other entities use this name. Keys in the same file that have it change too" );
+	connect( nameEdit, &QLineEdit::editingFinished, this, [this]() { Rename(); } );
+	classBox = new idEntityDefBox;
+	classBox->setAccessibleName( "Class" );
+	classBox->onPick = [this]( const QString &name ) {
+		const int index = form ? form->document.Root().Find( "classname" ) : -1;
+		if ( index >= 0 ) {
+			form->document.SetValue( blockPath_t(), index, name );
+		}
+	};
+
+	fieldInfo_t collision = fieldInfo_t();
+	collision.name = "collision";
+	collision.type = EDITFIELD_CHOICE;
+	collision.options = QStringList( { "auto", "mesh", "hull", "none" } );
+	collisionEdit = new idValueEdit( collision, picker );
+	collisionEdit->setToolTip( "auto is solid if the mesh is closed and convex, mesh collides with the faces, and hull is the smallest convex shape around it" );
+	collisionEdit->onEdited = [this]( const QString &value ) {
+		const int index = mesh.Root().Find( "collision" );
+		if ( index < 0 ) {
+			mesh.AddValue( blockPath_t(), "collision", value );
+		} else if ( value == "auto" ) {
+			mesh.RemoveValue( blockPath_t(), index );
+		} else {
+			mesh.SetValue( blockPath_t(), index, value );
+		}
+	};
+
+	switchBox = new QComboBox;
+	switchBox->addItems( { "No", "Yes, starts enabled", "Yes, starts disabled" } );
+	switchBox->setAccessibleName( "Switchable" );
+	switchBox->setToolTip( "If scripts can enable and disable it. Otherwise it becomes a part of the level when that is built, which is faster to draw" );
+	connect( switchBox, &QComboBox::activated, this, [this]( int index ) { SetSwitchable( index ); } );
+
+	rebuildButton = new QPushButton( "Rebuild All Shapes" );
+	rebuildButton->setToolTip( "Makes all meshes in the level again that come from a shape, after its script was changed" );
+	connect( rebuildButton, &QPushButton::clicked, this, [this]() { editor.RebuildShapes(); } );
+	message = new QLabel;
+	message->setWordWrap( true );
+	message->setTextFormat( Qt::PlainText );
+	message->setAlignment( Qt::AlignTop );
+
+	rows = new QFormLayout;
+	rows->addRow( "Name", nameEdit );
+	rows->addRow( "Class", classBox );
+	rows->addRow( "Collision", collisionEdit );
+	rows->addRow( "Switchable", switchBox );
+	QVBoxLayout *layout = new QVBoxLayout( this );
+	layout->setContentsMargins( 6, 6, 6, 6 );
+	layout->addWidget( title );
+	layout->addLayout( rows );
+	layout->addWidget( message );
+	layout->addStretch( 0 );
+	layout->addWidget( rebuildButton );
+}
+
+/*
+================
+idLevelProperties::SetForm
+================
+*/
+void idLevelProperties::SetForm( const QString &type ) {
+	if ( type == formType ) {
+		return;
+	}
+	if ( form ) {
+		// one of its fields can be the one that was changed, and hiding it can still report another change
+		idLevelForm *old = form;
+		form = NULL;
+		old->hide();
+		old->deleteLater();
+	}
+	formType = type;
+	formText.clear();
+	if ( type.isEmpty() ) {
+		return;
+	}
+	idLevelForm *now = form = new idLevelForm( type, picker, editor.Undo() );
+	form->document.onEdit = [this, now]( const QByteArray &text, const QString &action ) {
+		if ( now != form ) {
+			return;
+		}
+		if ( formType == "levelShape" ) {
+			ShapeEdited( text );
+		} else {
+			BlockEdited( text, action );
+		}
+	};
+	QVBoxLayout *box = static_cast<QVBoxLayout *>( layout() );
+	box->insertWidget( box->count() - 2, form, 1 );
+}
+
+/*
+================
+idLevelProperties::Update
+================
+*/
+void idLevelProperties::Update( bool always ) {
+	levelBlock_t		block;
+	levelSelection_t	info;
+	const bool			found = editor.level->GetSelectedBlock( block );
+	const QString		type = found ? QString::fromUtf8( block.type ).toLower() : QString();
+	QByteArray			text;
+
+	if ( found ) {
+		text = editor.Text( block.file ).mid( block.start, block.length );
+		text.replace( "\r\n", "\n" );
+	}
+	const bool isEntity = ( type == "entity" );
+	const bool isMesh = ( type == "mesh" );
+	const bool isPrefab = ( type == "prefab" );
+	QString formFor = isEntity ? "levelEntity" : type == "model" ? "levelModel" : isPrefab ? "levelPrefab" : type == "volume" ? "levelVolume" : QString();
+	QString words;
+
+	title->setText( type.isEmpty() ? QString() : type.left( 1 ).toUpper() + type.mid( 1 ) );
+	title->setVisible( found );
+	rows->setRowVisible( nameEdit, isEntity || isPrefab || type == "model" );
+	rows->setRowVisible( classBox, isEntity );
+	rows->setRowVisible( collisionEdit, isMesh );
+	rows->setRowVisible( switchBox, isPrefab );
+
+	bool hasShape = false;
+	if ( isMesh ) {
+		mesh.LoadText( text );
+		const int index = mesh.Root().Find( "collision" );
+		collisionEdit->SetValue( index >= 0 ? mesh.Root().values[ index ].value : QString( "auto" ) );
+		collisionEdit->SetModified( index >= 0 );
+		for ( int i = 0; i < (int)mesh.Root().blocks.size(); i++ ) {
+			const docBlock_t &shape = mesh.Root().blocks[i];
+			if ( shape.type.compare( "shape", Qt::CaseInsensitive ) == 0 ) {
+				formFor = "levelShape";
+				hasShape = idShapeBox::IsKnown( shape.name );
+				text = mesh.BlockText( { i } );
+				title->setText( "Mesh, " + idShapeBox::DisplayName( shape.name ) );
+				if ( !hasShape ) {
+					words = QString( "The script with the shape %1 is gone, so its settings can't be changed." ).arg( shape.name );
+				}
+			}
+		}
+	} else if ( !found ) {
+		editor.level->GetSelection( info );
+		words = info.num == 0 ? "Select something to see its properties, or press B to create something new."
+				: editor.level->GetSelectMode() < SELECT_MESHES ? "Properties are for whole meshes (4) and objects (5)." : "More than one thing is selected.";
+	}
+	rebuildButton->setVisible( hasShape );
+
+	SetForm( formFor );
+	if ( form && text == formText && !always ) {
+		return;
+	}
+	message->setText( words );
+	message->setVisible( !words.isEmpty() );
+	if ( !form ) {
+		return;
+	}
+	form->setEnabled( !isMesh || hasShape );
+	formText = text;
+	form->SetText( text );
+	const docBlock_t &root = form->document.Root();
+	if ( !nameEdit->hasFocus() || !nameEdit->isModified() ) {
+		nameEdit->setText( root.name );
+	}
+	if ( isEntity ) {
+		const int index = root.Find( "classname" );
+		const QString className = index >= 0 ? root.values[ index ].value : QString();
+		levelEntityKind_t kind;
+		classBox->SetName( className );
+		if ( !levelEngine->GetEntityKind( className.toUtf8(), kind ) ) {
+			message->setText( QString( "The project has no entityDef with the name %1." ).arg( className ) );
+			message->show();
+		}
+	} else if ( isPrefab ) {
+		const int index = root.Find( "enabled" );
+		switchBox->setCurrentIndex( index < 0 ? 0 : root.values[ index ].value == "0" ? 2 : 1 );
+	}
+}
+
+/*
+================
+idLevelProperties::BlockEdited
+================
+*/
+void idLevelProperties::BlockEdited( const QByteArray &text, const QString &action ) {
+	if ( !editor.ReplaceBlock( text, action ) ) {
+		// the fields show what is in the level again
+		Update( true );
+	}
+}
+
+/*
+================
+idLevelProperties::ShapeEdited
+================
+*/
+void idLevelProperties::ShapeEdited( const QByteArray &text ) {
+	if ( !editor.ChangeShape( text ) ) {
+		Update( true );
+	}
+}
+
+/*
+================
+idLevelProperties::SetSwitchable
+================
+*/
+void idLevelProperties::SetSwitchable( int choice ) {
+	if ( !form ) {
+		return;
+	}
+	const int index = form->document.Root().Find( "enabled" );
+	if ( choice == 0 ) {
+		form->document.RemoveValue( blockPath_t(), index );
+	} else if ( index >= 0 ) {
+		form->document.SetValue( blockPath_t(), index, choice == 1 ? "1" : "0" );
+	} else {
+		form->document.AddValue( blockPath_t(), "enabled", choice == 1 ? "1" : "0" );
+	}
+}
+
+/*
+================
+idLevelProperties::Rename
+================
+*/
+void idLevelProperties::Rename() {
+	if ( !nameEdit->isModified() ) {
+		return;
+	}
+	nameEdit->setModified( false );
+	if ( !editor.Rename( nameEdit->text().trimmed() ) ) {
+		Update( true );
+	}
+}

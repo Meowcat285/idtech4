@@ -28,7 +28,6 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include <algorithm>
-#include <random>
 #include <vector>
 
 #include "sys/platform.h"
@@ -56,6 +55,8 @@ static const unsigned int	COLOR_VOLUME		= 0xc87832;
 static const unsigned int	COLOR_SELECTED		= 0xffb428;
 static const unsigned int	COLOR_HOVER			= 0x5ac8ff;
 static const unsigned int	COLOR_CORNER		= 0x7890b0;
+static const unsigned int	COLOR_TARGET		= 0x4a7a54;
+static const unsigned int	COLOR_TARGET_SELECTED = 0x78dc8c;
 
 static const int			boxLines[12][2]		= { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 } };
 
@@ -375,6 +376,9 @@ bool idEngineLevelLocal::TraceItem( const levelItem_t &item, const idVec3 &start
 	float			boxDistance;
 
 	face = -1;
+	if ( item.isPreview ) {
+		return false;
+	}
 	if ( item.object->mesh ) {
 		if ( !item.object->IsVisible() || !item.object->GetMeshBounds().Expand( 1.0f ).LineIntersection( localStart, localStart + localDir * ( FLAT_VIEW_DEPTH * 2.0f ) ) ) {
 			return false;
@@ -478,6 +482,9 @@ What a click on this item is for, or NULL if it can't be selected
 idLevelObject *idEngineLevelLocal::SelectableObject( const levelItem_t &item ) const {
 	const levelInstance_t &instance = instances[ item.instance ];
 
+	if ( item.isPreview ) {
+		return NULL;
+	}
 	if ( mode == SELECT_OBJECTS ) {
 		return !instance.isOpen ? instance.selectable : item.object->parent ? item.object->parent : item.object;
 	}
@@ -1109,7 +1116,7 @@ idEngineLevelLocal::GetSelection
 ================
 */
 void idEngineLevelLocal::GetSelection( levelSelection_t &info ) {
-	const idBounds bounds = GetElementBounds( selection );
+	const idBounds bounds = hasCreateBox ? createBox : GetElementBounds( selection );
 
 	info.num = selection.Num();
 	for ( int i = 0; i < 3; i++ ) {
@@ -1283,31 +1290,15 @@ void idEngineLevelLocal::GetStart( levelView_t &view ) {
 
 /*
 ================
-SnapWhole
-
-Turning and turning back leaves a tiny difference, which shouldn't get into the file
-================
-*/
-static float SnapWhole( float value ) {
-	const float rounded = idMath::Rint( value );
-	return idMath::Fabs( value - rounded ) < 0.001f ? rounded : value;
-}
-
-static idVec3 SnapWhole( const idVec3 &v ) {
-	return idVec3( SnapWhole( v.x ), SnapWhole( v.y ), SnapWhole( v.z ) );
-}
-
-/*
-================
 idEngineLevelLocal::GetHandles
 ================
 */
 bool idEngineLevelLocal::GetHandles( const levelView_t &view, idVec3 &origin, float &size ) const {
-	const idBounds	bounds = GetElementBounds( selection );
+	const idBounds	bounds = !creating ? GetElementBounds( selection ) : hasCreateBox ? createBox : bounds_zero;
 	idVec2			position;
 	float			depth;
 
-	if ( bounds.IsCleared() ) {
+	if ( creating ? !hasCreateBox : bounds.IsCleared() ) {
 		return false;
 	}
 	origin = bounds.GetCenter();
@@ -1326,8 +1317,18 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 	idVec2				position;
 	float				size, depth;
 	bool				inPrefab;
+	idBounds			box;
 	int					axes = 0;
 
+	if ( creating && !hasCreateBox ) {
+		return NeedsBox() ? MOVE_CREATE : 0;
+	}
+	if ( creating ? NeedsBox() : GetResizeBox( box ) ) {
+		axes = FindSideHandle( view, creating ? createBox : box, x, y );
+		if ( axes ) {
+			return axes;
+		}
+	}
 	if ( !GetHandles( view, origin, size ) ) {
 		return 0;
 	}
@@ -1337,6 +1338,9 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 		ToView( view, origin, position, depth );
 		if ( ( position - idVec2( x, y ) ).Length() <= HANDLE_PIXELS ) {
 			return viewAxes;
+		}
+		if ( creating ) {
+			return MOVE_CREATE;
 		}
 		// flat faces fill the view, so they are only moved with the handle
 		if ( mode == SELECT_FACES ) {
@@ -1374,7 +1378,7 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 			axes = 1 << i;
 		}
 	}
-	return axes;
+	return axes || !creating ? axes : MOVE_CREATE;
 }
 
 /*
@@ -1385,7 +1389,8 @@ What the mouse is at on the axis or the plane that the selection is moved along
 ================
 */
 bool idEngineLevelLocal::GetMovePoint( const levelView_t &view, float x, float y, idVec3 &point ) const {
-	idVec3 start, dir;
+	const int	axes = MoveAxes( moveAxes );
+	idVec3		start, dir;
 
 	MouseRay( view, x, y, start, dir );
 	if ( view.type != LEVELVIEW_3D ) {
@@ -1393,7 +1398,7 @@ bool idEngineLevelLocal::GetMovePoint( const levelView_t &view, float x, float y
 		return true;
 	}
 	for ( int i = 0; i < 3; i++ ) {
-		if ( moveAxes == ( 7 & ~( 1 << i ) ) ) {
+		if ( axes == ( 7 & ~( 1 << i ) ) ) {
 			if ( idMath::Fabs( dir[i] ) < 0.0001f ) {
 				return false;
 			}
@@ -1401,7 +1406,7 @@ bool idEngineLevelLocal::GetMovePoint( const levelView_t &view, float x, float y
 			point = start + dir * distance;
 			return distance > 0.0f && distance < MAX_MOVE;
 		}
-		if ( moveAxes == ( 1 << i ) ) {
+		if ( axes == ( 1 << i ) ) {
 			// the point of the axis that is closest to the ray
 			const float a = dir[i];
 			const float det = 1.0f - a * a;
@@ -1526,7 +1531,14 @@ idEngineLevelLocal::BeginMove
 */
 void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, int axes ) {
 	CancelMove();
-	if ( selection.Num() == 0 || axes == 0 ) {
+	if ( axes == 0 ) {
+		return;
+	}
+	if ( creating || ( axes & RESIZE_SIDES ) ) {
+		moving = BeginBoxMove( view, x, y, axes );
+		return;
+	}
+	if ( selection.Num() == 0 ) {
 		return;
 	}
 	StartMove();
@@ -1547,6 +1559,10 @@ void idEngineLevelLocal::DragMove( const levelView_t &view, float x, float y, fl
 	if ( !moving || !GetMovePoint( view, x, y, point ) ) {
 		return;
 	}
+	if ( creating || resized ) {
+		DragBoxMove( point, grid );
+		return;
+	}
 	idVec3 distance = point - moveStart;
 	for ( int i = 0; i < 3; i++ ) {
 		if ( !( moveAxes & ( 1 << i ) ) || idMath::Fabs( distance[i] ) < 0.001f ) {
@@ -1564,8 +1580,15 @@ idEngineLevelLocal::CancelMove
 ================
 */
 void idEngineLevelLocal::CancelMove() {
-	if ( moving ) {
-		SetMoveDistance( vec3_origin );
+	if ( creating && moving ) {
+		moving = false;
+		SetCreateBox( hadCreateBox ? moveBounds[0].ToFloatPtr() : NULL, moveBounds[1].ToFloatPtr() );
+	} else if ( moving ) {
+		if ( resized ) {
+			EndResize();
+		} else {
+			SetMoveDistance( vec3_origin );
+		}
 		moving = false;
 		draggedMeshes.Clear();
 	}
@@ -1577,31 +1600,23 @@ idEngineLevelLocal::EndMove
 ================
 */
 bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
-	const int				file = instances[ openInstance ].file;
 	idList<levelTextEdit_t>	edits;
-	std::vector<int>		order;
 
-	if ( !moving || moveDistance == vec3_origin ) {
+	if ( creating && moving ) {
+		moving = false;		// only the box has changed
+		return false;
+	}
+	if ( !moving || ( resized ? resizedBounds == moveBounds : moveDistance == vec3_origin ) ) {
 		CancelMove();
 		return false;
 	}
-	MakeMoveEdits( edits );
+	if ( resized ) {
+		MakeResizeEdits( edits );
+	} else {
+		MakeMoveEdits( edits );
+	}
 	CancelMove();
-
-	for ( int i = 0; i < edits.Num(); i++ ) {
-		order.push_back( i );
-	}
-	std::stable_sort( order.begin(), order.end(), [&edits]( int a, int b ) { return edits[a].start < edits[b].start; } );
-	for ( const int i : order ) {
-		levelEdit_t edit;
-		edit.file = file;
-		edit.start = edits[i].start;
-		edit.oldLength = edits[i].end - edits[i].start;
-		edit.newText = edits[i].text;
-		edit.newLength = edits[i].text.Length();
-		visitor.Edit( edit );
-	}
-	return edits.Num() > 0;
+	return VisitEdits( edits, instances[ openInstance ].file, visitor );
 }
 
 /*
@@ -1629,13 +1644,36 @@ bool idEngineLevelLocal::Move( const float distance[3], idLevelEditVisitor &visi
 
 /*
 ================
+idEngineLevelLocal::VisitEdits
+================
+*/
+bool idEngineLevelLocal::VisitEdits( idList<levelTextEdit_t> &edits, int file, idLevelEditVisitor &visitor ) const {
+	std::vector<int> order;
+
+	for ( int i = 0; i < edits.Num(); i++ ) {
+		order.push_back( i );
+	}
+	std::stable_sort( order.begin(), order.end(), [&edits]( int a, int b ) { return edits[a].start < edits[b].start; } );
+	for ( const int i : order ) {
+		levelEdit_t edit;
+		edit.file = file;
+		edit.start = edits[i].start;
+		edit.oldLength = edits[i].end - edits[i].start;
+		edit.newText = edits[i].text;
+		edit.newLength = edits[i].text.Length();
+		visitor.Edit( edit );
+	}
+	return edits.Num() > 0;
+}
+
+/*
+================
 idEngineLevelLocal::AddValueEdit
 
 A new key comes after the id
 ================
 */
-void idEngineLevelLocal::AddValueEdit( idList<levelTextEdit_t> &edits, const idDeclBlock &block, const char *key, const char *value ) const {
-	const idStr &		text = files[ instances[ openInstance ].file ]->text;
+void idEngineLevelLocal::AddValueEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, const char *key, const char *value ) const {
 	const int			index = block.FindValue( key );
 	levelTextEdit_t		edit;
 
@@ -1695,9 +1733,7 @@ idEngineLevelLocal::AddIdEdits
 Whoever changes a file gives an id to everything in it that has none, or the same one as something else
 ================
 */
-void idEngineLevelLocal::AddIdEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &block, idHashIndex &hash, idStrList &ids ) const {
-	static std::random_device random;
-
+void idEngineLevelLocal::AddIdEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, idHashIndex &hash, idStrList &ids ) const {
 	const auto isUsed = [&hash, &ids]( const idStr &id ) {
 		for ( int i = hash.First( hash.GenerateKey( id, false ) ); i != -1; i = hash.Next( i ) ) {
 			if ( ids[i].Icmp( id ) == 0 ) {
@@ -1715,13 +1751,13 @@ void idEngineLevelLocal::AddIdEdits( idList<levelTextEdit_t> &edits, const idDec
 		const idStr	oldId = child.GetString( "id" );
 		idStr		id = oldId;
 		while ( id.Length() == 0 || isUsed( id ) ) {
-			id = va( "%08x%08x", (unsigned int)random() | 0xa0000000, (unsigned int)random() );
+			id = NewId();
 		}
 		hash.Add( hash.GenerateKey( id, false ), ids.Append( id ) );
 		if ( id != oldId ) {
-			AddValueEdit( edits, child, "id", id );
+			AddValueEdit( edits, text, child, "id", id );
 		}
-		AddIdEdits( edits, child, hash, ids );
+		AddIdEdits( edits, text, child, hash, ids );
 	}
 }
 
@@ -1733,11 +1769,12 @@ Only the lines with a position that is different now
 ================
 */
 void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
-	idHashIndex	hash;
-	idStrList	ids;
-	idStr		text;
+	const levelFile_t &	file = *files[ instances[ openInstance ].file ];
+	idHashIndex			hash;
+	idStrList			ids;
+	idStr				text;
 
-	AddIdEdits( edits, *files[ instances[ openInstance ].file ]->block, hash, ids );
+	AddIdEdits( edits, file.text, *file.block, hash, ids );
 
 	for ( int i = 0; i < draggedMeshes.Num(); i++ ) {
 		const levelDraggedMesh_t &	dragged = draggedMeshes[i];
@@ -1758,13 +1795,17 @@ void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
 			MapFile_AppendFloats( edit.text, dragged.object->mesh->GetLocalVertex( vertex ).ToFloatPtr(), 3 );
 			edits.Append( edit );
 		}
+		// it isn't what the shape makes anymore
+		for ( int j = 0; j < block.NumBlocks(); j++ ) {
+			AddRemoveEdit( edits, file.text, block.GetBlock( j ) );
+		}
 	}
 
 	for ( int i = 0; i < selection.Num(); i++ ) {
 		const idLevelObject &	object = *selection[i].object;
 		const idDeclBlock &		block = *object.block;
 
-		if ( selection[i].kind < SELECT_MESHES ) {
+		if ( selection[i].kind < SELECT_MESHES || resized ) {
 			continue;
 		}
 		const idVec3 distance = ToEntity( object, moveDistance );
@@ -1772,7 +1813,7 @@ void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
 		if ( object.type == LEVELOBJECT_MESH ) {
 			const idVec3 origin = SnapWhole( object.mesh->GetOrigin() + distance );
 			MapFile_AppendFloats( text, origin.ToFloatPtr(), 3 );
-			AddValueEdit( edits, block, "origin", text );
+			AddValueEdit( edits, file.text, block, "origin", text );
 		} else if ( object.type == LEVELOBJECT_VOLUME ) {
 			for ( int j = block.FindValue( "side" ); j != -1; j = block.FindValue( "side", j ) ) {
 				const declValue_t &	value = block.GetValue( j );
@@ -1808,7 +1849,7 @@ void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
 				const idKeyValue *	kv = moved.epairs.GetKeyVal( j );
 				const idKeyValue *	old = oldKeys.FindKey( kv->GetKey() );
 				if ( !old || old->GetValue() != kv->GetValue() ) {
-					AddValueEdit( edits, block, kv->GetKey(), kv->GetValue() );
+					AddValueEdit( edits, file.text, block, kv->GetKey(), kv->GetValue() );
 				}
 			}
 		}
@@ -1963,6 +2004,77 @@ void idEngineLevelLocal::DrawRect( const levelView_t &view, const float *rect ) 
 
 /*
 ================
+idEngineLevelLocal::DrawBox
+================
+*/
+void idEngineLevelLocal::DrawBox( const levelView_t &view, const idBounds &box, const idVec4 &color ) {
+	idVec3 corners[8];
+
+	box.ToPoints( corners );
+	for ( int i = 0; i < 12; i++ ) {
+		DrawOnTop( view, color, corners[ boxLines[i][0] ], corners[ boxLines[i][1] ] );
+	}
+}
+
+/*
+================
+idEngineLevelLocal::GetTargetLines
+
+From each entity to those that it triggers or needs, with an arrow in the middle
+================
+*/
+void idEngineLevelLocal::GetTargetLines( const levelView_t &view, bool selected, idList<idVec3> &list ) const {
+	idHashIndex	hash;
+	idVec3		forward, right, up;
+
+	list.SetNum( 0, false );
+	ViewAxis( view, forward, right, up );
+	for ( int i = 0; i < items.Num(); i++ ) {
+		if ( items[i]->name.Length() ) {
+			hash.Add( hash.GenerateKey( items[i]->name, false ), i );
+		}
+	}
+	for ( int i = 0; i < items.Num(); i++ ) {
+		const levelItem_t &item = *items[i];
+		for ( int j = 0; j < item.targets.Num(); j++ ) {
+			for ( int k = hash.First( hash.GenerateKey( item.targets[j], false ) ); k != -1; k = hash.Next( k ) ) {
+				const levelItem_t &target = *items[k];
+				if ( target.name.Icmp( item.targets[j] ) != 0 ) {
+					continue;
+				}
+				const auto isSelected = [this]( const levelItem_t &entity ) {
+					const idLevelObject *object = instances[ entity.instance ].isOpen ? entity.object : instances[ entity.instance ].selectable;
+					for ( int n = 0; n < selection.Num(); n++ ) {
+						if ( object && ( selection[n].object == object || selection[n].object->parent == object ) ) {
+							return true;
+						}
+					}
+					return false;
+				};
+				if ( ( isSelected( item ) || isSelected( target ) ) != selected ) {
+					continue;
+				}
+				const idVec3	start = item.bounds.GetCenter() * item.axis + item.origin;
+				const idVec3	end = target.bounds.GetCenter() * target.axis + target.origin;
+				idVec3			dir = end - start;
+				const float		length = dir.Normalize();
+				const idVec3	middle = ( start + end ) * 0.5f;
+				const float		size = Min( UnitsPerPixel( view, middle ) * 9.0f, length * 0.25f );
+				idVec3			side = dir.Cross( forward );
+				side.Normalize();
+				list.Append( start );
+				list.Append( end );
+				for ( int n = -1; n <= 1; n += 2 ) {
+					list.Append( middle + dir * size );
+					list.Append( middle - dir * size + side * ( size * n ) );
+				}
+			}
+		}
+	}
+}
+
+/*
+================
 idEngineLevelLocal::DrawOverlay
 ================
 */
@@ -2037,6 +2149,28 @@ void idEngineLevelLocal::DrawOverlay( const levelView_t &view, bool showGrid, fl
 		}
 	}
 
+	for ( int i = 0; i < 2; i++ ) {
+		GetTargetLines( view, i == 1, list );
+		if ( i == 0 ) {
+			drawLines( ToColor( COLOR_TARGET ) );
+			continue;
+		}
+		for ( int j = 0; j < list.Num(); j += 2 ) {
+			DrawOnTop( view, ToColor( COLOR_TARGET_SELECTED ), list[j], list[ j + 1 ] );
+		}
+	}
+	if ( hasCreateBox ) {
+		DrawBox( view, createBox, ToColor( COLOR_SELECTED ) );
+	}
+	idBounds box = createBox;
+	if ( hasCreateBox || GetResizeBox( box ) ) {
+		idList<int> sides;
+		GetSideHandles( view, box, sides, list );
+		for ( int i = 0; i < list.Num(); i++ ) {
+			DrawCorner( view, list[i], ToColor( moving && moveAxes == sides[i] ? 0xffffff : COLOR_SELECTED ) );
+		}
+	}
+
 	if ( GetHandles( view, origin, size ) ) {
 		static const unsigned int colors[3] = { 0xff4848, 0x50d850, 0x5088ff };
 		idVec3 forward, right, up;
@@ -2105,7 +2239,9 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 				continue;
 			}
 			unsigned int color = outside ? COLOR_OUTSIDE : instance.isOpen ? COLOR_MESH : COLOR_PREFAB;
-			if ( !outside && items[i]->object->type == LEVELOBJECT_VOLUME ) {
+			if ( items[i]->isPreview ) {
+				color = COLOR_SELECTED;
+			} else if ( !outside && items[i]->object->type == LEVELOBJECT_VOLUME ) {
 				color = COLOR_VOLUME;
 			} else if ( !outside && IsBox( *items[i] ) ) {
 				color = FromColor( items[i]->color );
@@ -2140,6 +2276,19 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 			for ( int k = 0; k < list.Num(); k += 2 ) {
 				add( list[k], list[ k + 1 ], color, !isHover );
 			}
+		}
+	}
+	for ( int i = 0; i < 2; i++ ) {
+		GetTargetLines( view, i == 1, list );
+		for ( int j = 0; j < list.Num(); j += 2 ) {
+			add( list[j], list[ j + 1 ], i == 1 ? COLOR_TARGET_SELECTED : COLOR_TARGET, false );
+		}
+	}
+	if ( hasCreateBox ) {
+		idVec3 corners[8];
+		createBox.ToPoints( corners );
+		for ( int i = 0; i < 12; i++ ) {
+			add( corners[ boxLines[i][0] ], corners[ boxLines[i][1] ], COLOR_SELECTED, true );
 		}
 	}
 	num = lines.Num();
@@ -2187,6 +2336,14 @@ const levelPoint_t *idEngineLevelLocal::GetPoints( const levelView_t &view, int 
 	}
 	if ( GetHandles( view, origin, size ) ) {
 		add( origin, 0xffffff );
+	}
+	idBounds box = createBox;
+	if ( hasCreateBox || GetResizeBox( box ) ) {
+		idList<int> sides;
+		GetSideHandles( view, box, sides, list );
+		for ( int i = 0; i < list.Num(); i++ ) {
+			add( list[i], COLOR_SELECTED );
+		}
 	}
 	num = points.Num();
 	return points.Ptr();

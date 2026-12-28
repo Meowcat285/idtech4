@@ -33,11 +33,14 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QElapsedTimer>
 
 #include "tools/editor/DeclEditor.h"
+#include "tools/editor/LevelPanel.h"
 #include "tools/editor/LevelView.h"
 
 class QComboBox;
 class QHBoxLayout;
+class QMimeData;
 class QSplitter;
+class QStackedWidget;
 class QTimer;
 
 // Replaces a part of a file. The positions of several ones are those before the first one was done
@@ -61,7 +64,7 @@ typedef struct levelChange_s {
 
 class idLevelEditor : public idAssetEditor {
 public:
-							idLevelEditor( const asset_t &levelAsset, const QString &projectContent );
+							idLevelEditor( const asset_t &levelAsset, const QString &projectContent, idAssetPicker *assetPicker );
 	virtual					~idLevelEditor();
 
 	static bool				CanOpen( const asset_t &asset );
@@ -96,6 +99,34 @@ public:
 	void					ShowHint( const QString &text );
 	void					ShowView( int type, bool show );
 
+							// The create tool. A click makes something that only has a place, everything else needs a box first
+	void					SetCreating( bool create );
+	bool					HasCreateTool() const;
+	void					ClickCreate( const levelView_t &view, float x, float y );
+	void					FinishCreate();
+
+	void					Delete();
+	void					Duplicate();
+	bool					Copy();
+	void					Paste();
+	void					Flip();
+	void					RebuildShapes();
+
+							// The next click chooses an entity, and this gets its name
+	void					PickEntity( const std::function<void( const QString &name )> &picked );
+	bool					IsPicking() const { return onPicked != NULL; }
+	void					ClickEntity( const levelView_t &view, float x, float y );
+
+							// an asset from the browser
+	static bool				CanDrop( const QMimeData *data );
+	void					Drop( const QMimeData *data, const levelView_t &view, float x, float y );
+
+							// These change the block that is selected. They return false if nothing has changed
+	bool					ReplaceBlock( QByteArray text, const QString &action );
+	bool					ChangeShape( const QByteArray &shape );
+	bool					Rename( const QString &name );
+	QByteArray				Text( int file ) const;
+
 							// for the command that is in the list of steps
 	bool					Replace( const QList<levelChange_t> &changes, bool forward );
 
@@ -109,8 +140,12 @@ public:
 	QToolButton *			snapButton;
 	QToolButton *			gridButton;
 	QToolButton *			lightButton;
+	QToolButton *			createButton;
 	QComboBox *				gridBox;
 	QLabel *				status;
+	QLabel *				hint;
+	idCreatePanel *			create;
+	idLevelProperties *		properties;
 	QList<QToolButton *>	path;				// the prefabs that are open
 
 private:
@@ -128,13 +163,17 @@ private:
 	QTimer *				flyTimer;
 	qint64					flyTime;
 
+	idLevelPicker			picker;
+	std::function<void( const QString &name )>	onPicked;
+
 	QToolButton *			saveButton;
 	QToolButton *			undoButton;
 	QToolButton *			redoButton;
 	QHBoxLayout *			pathLayout;
 	QLabel *				copies;
-	QLabel *				hint;
 	QSplitter *				rows[2];
+	QSplitter *				sides;				// the views, and the panel beside them
+	QStackedWidget *		panels;
 	QWidget *				panes[NUM_LEVELVIEWS];
 	QString					pathText;
 
@@ -142,8 +181,10 @@ private:
 	void					CreateViews();
 	void					Changed();
 	void					UpdatePath();
-	QByteArray				Text( int file ) const;
 	void					FindFiles();
+							// Does something that makes edits as one step. Without a hint, the engine says why it didn't work
+	bool					Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
+	void					UpdateModeButtons();
 	void					Push( const QList<levelChange_t> &changes, const QString &action );
 	QString					Name() const;
 	static bool				ReadFile( const QString &path, QByteArray &text );
