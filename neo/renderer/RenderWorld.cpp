@@ -293,6 +293,7 @@ void idRenderWorldLocal::UpdateEntityDef( qhandle_t entityHandle, const renderEn
 	R_AxisToModelMatrix( def->parms.axis, def->parms.origin, def->modelMatrix );
 
 	def->lastModifiedFrameNum = tr.frameCount;
+	def->settling.Move( Sys_Milliseconds() );
 	if ( session->writeDemo && def->archived ) {
 		WriteFreeEntity( entityHandle );
 		def->archived = false;
@@ -445,6 +446,7 @@ void idRenderWorldLocal::UpdateLightDef( qhandle_t lightHandle, const renderLigh
 	}
 
 	if (!justUpdate) {
+		light->settling.Move( Sys_Milliseconds() );
 		R_DeriveLightData( light );
 		R_CreateLightRefs( light );
 	}

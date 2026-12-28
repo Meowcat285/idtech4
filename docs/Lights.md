@@ -108,6 +108,19 @@ light.FadeOutLight( 2 );
 
 `SetRadius` and `SetConeAngles( inner, outer )` change the other settings.
 
+## Shadows of things that don't move
+
+Lights and models that haven't moved for two seconds keep their shadow maps, so only what moves is drawn again. That
+makes these lights a lot cheaper:
+
+- A lamp that doesn't move is cheap even in a room with many models. Its brightness and color can change.
+- Something that moves near it costs only its own shadow. If it stops and starts more than twice, its shadow is only
+  kept after 30 seconds without a move.
+- A light that moves draws everything again for each picture. So does a `light_directional`, because its shadow maps
+  follow the viewer.
+
+`r_showShadowCache 1` shows how many lights in view use this.
+
 ## Finding out what is slow
 
 `r_showLights 1` counts the lights in view, and `2` also draws their boxes. `r_showLightCount 1` colors every pixel by

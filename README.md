@@ -185,6 +185,9 @@ from it. So do parts of the renderer. The map compiler, `mapcompiler`, is modele
 The variable frame rate is modeled on the one in _Doom 3 BFG Edition_. Many of the places in the game code that needed
 changes for it were found by the work on high frame rates in dhewm3 and [The Dark Mod](https://www.thedarkmod.com).
 
+The way shadow maps are kept for what doesn't move is based on the shadow cache of
+[s&box](https://github.com/Facepunch/sbox-public) by Facepunch Studios, which is under the MIT license.
+
 Smooth edges come from [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez and others.
 
 Connections between players use [GameNetworkingSockets](https://github.com/ValveSoftware/GameNetworkingSockets) by Valve.
@@ -238,6 +241,30 @@ THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+## s&box (shadow cache)
+
+neo/renderer/ShadowCache.* are based on its design
+
+Copyright (c) 2025 Facepunch Studios Ltd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## SMAA
 

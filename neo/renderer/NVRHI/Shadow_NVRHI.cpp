@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/ParallelJobList.h"
 
 static idCVar r_shadowMapAtlasSize( "r_shadowMapAtlasSize", "4096", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "width and height of the image with all shadow maps", 1024, 16384 );
-static idCVar r_shadowMapImageSize( "r_shadowMapImageSize", "1024", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "largest width and height of one shadow map. A light that shines in all directions has six", 128, 4096 );
 static idCVar r_shadowMapSamples( "r_shadowMapSamples", "16", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "how often a shadow map is read for the soft edges. 1 = hard edges", 1, 64 );
 static idCVar r_shadowMapBlur( "r_shadowMapBlur", "2.5", CVAR_RENDERER | CVAR_FLOAT | CVAR_ARCHIVE, "how soft the edges of shadows are, in pixels of the shadow map", 0.0f, 6.0f );
 static idCVar r_shadowMapSplits( "r_shadowMapSplits", "4", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "number of shadow maps for a light with parallel rays. Each one covers a larger distance", 1, 5 );
@@ -45,11 +44,12 @@ static idCVar r_shadowMapSplits( "r_shadowMapSplits", "4", CVAR_RENDERER | CVAR_
 	than the distance there is in the shadow. All shadow maps of a view are squares in one image, the
 	atlas, which is drawn again for the next view.
 
+	Those of lights that don't move are kept in a second image, see ShadowCache.h. They only have what doesn't
+	move either. If something else is in one of them, it's copied to the atlas and gets that on top.
+
 ===============================================================================
 */
 
-static const int NUM_CUBE_SIDES = 6;
-static const int MIN_SHADOW_SIZE = 64;
 static const float COVERED = 0.95f;			// the rest at the edges is for the blur
 static const int SNAP_PIXELS = 8;			// stays a whole pixel if the shadow map gets smaller
 static const float SPLIT_WEIGHT = 0.9f;		// 0 = all splits are equally long, 1 = each one is longer by the same factor
@@ -70,13 +70,17 @@ struct shadowMap_t {
 	int							size;
 	int							x;
 	int							y;
-	std::vector<shadowCaster_t>	casters;
+	bool						isCached;
+	int							cachedX;
+	int							cachedY;
+	std::vector<shadowCaster_t>	casters;			// without those that the cached one already has
 };
 
 struct lightShadows_t {
 	const viewLight_t *			vLight;
 	bool						withLocal;
 	float						distance;			// to the viewer
+	bool						isCached;			// so its size is fixed
 	shadowViews_t				views;
 	int							firstMap;
 };
@@ -98,10 +102,10 @@ static int LimitSize( int size ) {
 
 /*
 ================
-RB_CreateShadowAtlas
+RB_CreateAtlas
 ================
 */
-void RB_CreateShadowAtlas() {
+static void RB_CreateAtlas() {
 	const uint32_t size = r_shadows.GetBool() ? LimitSize( r_shadowMapAtlasSize.GetInteger() ) : 1;
 	if ( rb->shadowAtlas && rb->shadowAtlas->getDesc().width == size ) {
 		return;
@@ -127,6 +131,35 @@ void RB_CreateShadowAtlas() {
 	rb->shadowAtlas = rb->device->createTexture( desc );
 	rb->shadowFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().setDepthAttachment( rb->shadowAtlas ) );
 	rb->parmsBindings = nullptr;
+}
+
+/*
+================
+RB_CreateShadowCache
+================
+*/
+static void RB_CreateShadowCache() {
+	const uint32_t size = shadowCache.ImageSize();
+	if ( rb->cachedShadows && rb->cachedShadows->getDesc().width == size ) {
+		return;
+	}
+	nvrhi::TextureDesc desc = rb->noShadowAtlas->getDesc();
+	desc.width = desc.height = size;
+	desc.debugName = "Cached shadow maps";
+	rb->cachedShadows = rb->device->createTexture( desc );
+	rb->cachedShadowsFramebuffer = rb->device->createFramebuffer( nvrhi::FramebufferDesc().setDepthAttachment( rb->cachedShadows ) );
+	rb->parmsBindings = nullptr;
+	shadowCache.Clear();
+}
+
+/*
+================
+RB_CreateShadowAtlas
+================
+*/
+void RB_CreateShadowAtlas() {
+	RB_CreateAtlas();
+	RB_CreateShadowCache();
 }
 
 /*
@@ -315,29 +348,6 @@ static void RB_AddSplits( shadowMap_t map ) {
 
 /*
 ================
-RB_LightDistance
-
-From the viewer to the space that the light can reach
-================
-*/
-static float RB_LightDistance( const viewLight_t *vLight, float &radius ) {
-	const idVec3 &viewOrigin = backEnd.viewDef->renderView.vieworg;
-	idBounds bounds;
-	bounds.Clear();
-	for ( int i = 0; i < vLight->frustumTris->numVerts; i++ ) {
-		bounds.AddPoint( vLight->frustumTris->verts[i].xyz );
-	}
-	radius = ( bounds[1] - bounds[0] ).Length() * 0.5f;
-
-	idVec3 nearest;
-	for ( int i = 0; i < 3; i++ ) {
-		nearest[i] = idMath::ClampFloat( bounds[0][i], bounds[1][i], viewOrigin[i] );
-	}
-	return ( viewOrigin - nearest ).Length();
-}
-
-/*
-================
 RB_FitShadowMaps
 
 Makes shadow maps smaller until all of them fit into the atlas. Starts with the largest ones, and with
@@ -356,7 +366,7 @@ static void RB_FitShadowMaps() {
 		const lightShadows_t *worst = NULL;
 		for ( const lightShadows_t &shadows : lightShadowViews ) {
 			const int size = shadowMaps[shadows.firstMap].size;
-			if ( size > MIN_SHADOW_SIZE && ( worst == NULL || size > shadowMaps[worst->firstMap].size
+			if ( size > MIN_SHADOW_SIZE && !shadows.isCached && ( worst == NULL || size > shadowMaps[worst->firstMap].size
 					|| ( size == shadowMaps[worst->firstMap].size && shadows.distance > worst->distance ) ) ) {
 				worst = &shadows;
 			}
@@ -512,7 +522,7 @@ static void RB_PlaceShadowMaps() {
 		map->y *= MIN_SHADOW_SIZE;
 		position += cells * cells;
 		if ( map->x + map->size > atlasSize || map->y + map->size > atlasSize ) {
-			map->casters.clear();		// only with thousands of lights, see RB_FitShadowMaps
+			map->casters.clear();		// only with very many lights, see RB_FitShadowMaps
 		}
 	}
 }
@@ -522,8 +532,10 @@ static void RB_PlaceShadowMaps() {
 RB_SetShadowView
 ================
 */
-static void RB_SetShadowView( const shadowMap_t &map, shadowView_t &view ) {
-	const float atlasSize = (float)rb->shadowAtlas->getDesc().width;
+static void RB_SetShadowView( const shadowMap_t &map, bool fromCache, shadowView_t &view ) {
+	const float atlasSize = (float)( fromCache ? rb->cachedShadows : rb->shadowAtlas )->getDesc().width;
+	const int x = fromCache ? map.cachedX : map.x;
+	const int y = fromCache ? map.cachedY : map.y;
 	idVec4 rows[4];
 	for ( int i = 0; i < 4; i++ ) {
 		for ( int j = 0; j < 4; j++ ) {
@@ -532,22 +544,23 @@ static void RB_SetShadowView( const shadowMap_t &map, shadowView_t &view ) {
 	}
 
 	const float half = map.size * 0.5f / atlasSize;
-	view.toAtlas[0] = rows[0] * half + rows[3] * ( map.x / atlasSize + half );
-	view.toAtlas[1] = rows[1] * -half + rows[3] * ( map.y / atlasSize + half );
+	view.toAtlas[0] = rows[0] * half + rows[3] * ( x / atlasSize + half );
+	view.toAtlas[1] = rows[1] * -half + rows[3] * ( y / atlasSize + half );
 	view.toAtlas[2] = ( rows[2] + rows[3] ) * 0.5f;
 	view.toAtlas[3] = rows[3];
-	view.bounds.Set( ( map.x + 0.5f ) / atlasSize, ( map.y + 0.5f ) / atlasSize, ( map.x + map.size - 0.5f ) / atlasSize, ( map.y + map.size - 0.5f ) / atlasSize );
+	view.bounds.Set( ( x + 0.5f ) / atlasSize, ( y + 0.5f ) / atlasSize, ( x + map.size - 0.5f ) / atlasSize, ( y + map.size - 0.5f ) / atlasSize );
 	view.texelSize = map.texelSize / map.size;
 	view.numSamples = r_shadowMapSamples.GetInteger();
 	view.blurTexels = view.numSamples > 1 ? r_shadowMapBlur.GetFloat() : 0.0f;
 	view.blur = view.blurTexels / atlasSize;
+	view.isCached = fromCache ? 1 : 0;
 }
 
 /*
 ================
 RB_InitShadowDrawCall
 
-Everything that is drawn to the atlas has to use this, also when the engine starts. SHADER_SHADOW has no pixel
+Everything that is drawn to the atlas or the shadow cache has to use this, also when the engine starts. SHADER_SHADOW has no pixel
 shader, and for those, KosmicKrisp (Mesa 26.3 on macOS) takes any pipeline that it already has with the same vertex
 shader, even if that one doesn't write the depth. Then there are no shadows
 ================
@@ -562,22 +575,40 @@ void RB_InitShadowDrawCall( drawCall_t &draw, shader_t shader ) {
 /*
 ================
 RB_DrawShadowMap
+
+Returns false if something couldn't be drawn
 ================
 */
-static void RB_DrawShadowMap( const shadowMap_t &map ) {
+static bool RB_DrawShadowMap( const shadowMap_t &map, bool toCache ) {
+	const int x = toCache ? map.cachedX : map.x;
+	const int y = toCache ? map.cachedY : map.y;
 	drawCall_t draw;
 	RB_InitShadowDrawCall( draw, SHADER_SHADOW );
-	draw.viewport = nvrhi::Viewport( (float)map.x, (float)( map.x + map.size ), (float)map.y, (float)( map.y + map.size ), 0.0f, 1.0f );
-	draw.scissor = nvrhi::Rect( map.x, map.x + map.size, map.y, map.y + map.size );
+	draw.viewport = nvrhi::Viewport( (float)x, (float)( x + map.size ), (float)y, (float)( y + map.size ), 0.0f, 1.0f );
+	draw.scissor = nvrhi::Rect( x, x + map.size, y, y + map.size );
 	backendImage_t *image = RB_FindImage( globalImages->whiteImage );
 	if ( image == NULL ) {
-		return;
+		return false;
 	}
 	draw.images = RB_GetImageBindings( *image );
+	bool complete = true;
+
+	if ( toCache ) {
+		// Only this part of the image has to be cleared. The shader is the one with a pixel shader, see RB_InitShadowDrawCall
+		draw.framebuffer = rb->cachedShadowsFramebuffer;
+		drawCall_t clear = draw;
+		clear.shader = SHADER_SHADOW_TEST;
+		clear.stateBits = GLS_DEPTHFUNC_ALWAYS;
+		drawParms_t parms;
+		RB_InitParms( parms );
+		parms.mvp[14] = 1.0f;		// the largest depth
+		RB_CopyRectangle( clear, parms, 0.0f, 0.0f, 1.0f, 1.0f );
+	}
 
 	const size_t first = rb->drawCalls.size();
 	for ( const shadowCaster_t &caster : map.casters ) {
 		if ( caster.surf->geo->ambientCache == NULL ) {
+			complete = false;
 			continue;
 		}
 		const idMaterial *material = caster.surf->material;
@@ -593,6 +624,7 @@ static void RB_DrawShadowMap( const shadowMap_t &map ) {
 		}
 	}
 	RB_SortDrawCalls( first );
+	return complete;
 }
 
 /*
@@ -606,19 +638,15 @@ static void RB_AddLightShadows( const viewLight_t *vLight, bool withLocal ) {
 	shadowMap_t map = {};
 	map.vLight = vLight;
 	map.withLocal = withLocal;
-	map.size = Min( LimitSize( r_shadowMapImageSize.GetInteger() ), (int)rb->shadowAtlas->getDesc().width / 4 );
 
 	lightShadows_t shadows;
 	shadows.vLight = vLight;
 	shadows.withLocal = withLocal;
 	shadows.firstMap = (int)shadowMaps.size();
-	float radius = 0.0f;
-	shadows.distance = RB_LightDistance( vLight, radius );
-	if ( vLight->parms.type != LIGHT_DIRECTIONAL ) {
-		// lights that are far away get smaller shadow maps
-		for ( float limit = Max( radius, 1.0f ); shadows.distance > limit && map.size > MIN_SHADOW_SIZE * 2; limit *= 2.0f ) {
-			map.size /= 2;
-		}
+	shadows.isCached = vLight->shadowCache.state != SHADOWCACHE_NONE;
+	map.size = R_ShadowMapSize( vLight, backEnd.viewDef, rb->shadowAtlas->getDesc().width / 4, shadows.distance );
+	if ( shadows.isCached ) {
+		map.size = vLight->shadowCache.size;
 	}
 	shadows.views.first = (int)( rb->shadowViews.size() + shadowMaps.size() );
 
@@ -630,6 +658,12 @@ static void RB_AddLightShadows( const viewLight_t *vLight, bool withLocal ) {
 		RB_AddCubeSides( map );
 	}
 	shadows.views.num = (int)( shadowMaps.size() - shadows.firstMap );
+	for ( int i = 0; i < shadows.views.num && shadows.isCached; i++ ) {
+		shadowMap_t &cached = shadowMaps[shadows.firstMap + i];
+		cached.isCached = true;
+		cached.cachedX = vLight->shadowCache.x[i];
+		cached.cachedY = vLight->shadowCache.y[i];
+	}
 	lightShadowViews.push_back( shadows );
 }
 
@@ -648,14 +682,40 @@ static void RB_AddShadowMaps( const viewDef_t *viewDef ) {
 			continue;
 		}
 		if ( vLight->globalInteractions != NULL || vLight->translucentInteractions != NULL ) {
-			if ( vLight->globalShadows != NULL || vLight->localShadows != NULL ) {
+			if ( vLight->globalShadows != NULL || vLight->localShadows != NULL || vLight->shadowCache.state != SHADOWCACHE_NONE ) {
 				RB_AddLightShadows( vLight, true );
 			}
 		}
-		if ( vLight->localInteractions != NULL && vLight->globalShadows != NULL ) {
+		if ( vLight->localInteractions != NULL && ( vLight->globalShadows != NULL || vLight->shadowCache.state != SHADOWCACHE_NONE ) ) {
 			RB_AddLightShadows( vLight, false );
 		}
 	}
+}
+
+/*
+================
+RB_UpdateShadowCache
+
+Draws what the view has for the shadow cache
+================
+*/
+static void RB_UpdateShadowCache( const viewDef_t *viewDef ) {
+	for ( const viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+		if ( vLight->shadowCache.state != SHADOWCACHE_DRAW ) {
+			continue;
+		}
+		shadowMaps.clear();
+		RB_AddLightShadows( vLight, true );
+		bool complete = true;
+		for ( shadowMap_t &map : shadowMaps ) {
+			RB_AddCasters( &map, vLight->cachedShadows );
+			complete &= RB_DrawShadowMap( map, true );
+		}
+		if ( complete ) {
+			shadowCache.Finish( vLight->shadowCache.slot, vLight->shadowCache.drawing );
+		}
+	}
+	lightShadowViews.clear();
 }
 
 /*
@@ -669,6 +729,7 @@ void RB_DrawShadowMaps( const viewDef_t *viewDef ) {
 		return;
 	}
 
+	RB_UpdateShadowCache( viewDef );
 	RB_AddShadowMaps( viewDef );
 	if ( shadowMaps.empty() ) {
 		return;
@@ -682,11 +743,24 @@ void RB_DrawShadowMaps( const viewDef_t *viewDef ) {
 	clear.toShadowAtlas = true;
 	rb->drawCalls.push_back( clear );
 	for ( const shadowMap_t &map : shadowMaps ) {
+		if ( map.isCached && !map.casters.empty() ) {
+			drawCall_t copy;
+			copy.copyShadowSize = map.size;
+			copy.copyFrom[0] = map.cachedX;
+			copy.copyFrom[1] = map.cachedY;
+			copy.copyTo[0] = map.x;
+			copy.copyTo[1] = map.y;
+			rb->drawCalls.push_back( copy );
+		}
+	}
+	for ( const shadowMap_t &map : shadowMaps ) {
 		shadowView_t view;
 		memset( (void *)&view, 0, sizeof( view ) );
 		if ( !map.casters.empty() ) {
-			RB_SetShadowView( map, view );
-			RB_DrawShadowMap( map );
+			RB_SetShadowView( map, false, view );
+			RB_DrawShadowMap( map, false );
+		} else if ( map.isCached ) {
+			RB_SetShadowView( map, true, view );
 		} else {
 			view.toAtlas[3].w = 1.0f;		// nothing is in the shadow there
 		}

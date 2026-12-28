@@ -38,6 +38,7 @@ class idScreenRect; // yay for include recursion
 #include "renderer/ModelOverlay.h"
 #include "renderer/RenderSystem.h"
 #include "renderer/RenderWorld.h"
+#include "renderer/ShadowCache.h"
 
 class idRenderWorldLocal;
 
@@ -201,6 +202,9 @@ public:
 	int						treeHandle;				// in the light tree of the world, -1 = not in it
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
+
+	idSettling				settling;				// its shadow maps are only kept if it doesn't move
+	int						shadowSlot;				// in the shadow cache, -1 = not in it
 };
 
 
@@ -255,6 +259,8 @@ public:
 	int						treeHandle;				// in the entity tree of the world, -1 = not in it
 	idInteraction *			firstInteraction;		// doubly linked list
 	idInteraction *			lastInteraction;
+
+	idSettling				settling;				// see idInteraction::CanCacheShadows
 };
 
 
@@ -288,7 +294,9 @@ typedef struct viewLight_s {
 	const float	*			shaderRegisters;			// shader registers used by backend
 	idImage *				falloffImage;				// falloff image used by backend
 
-	const struct drawSurf_s	*globalShadows;				// shadow everything
+	viewShadowCache_t		shadowCache;
+	const struct drawSurf_s	*cachedShadows;				// for SHADOWCACHE_DRAW. They shadow everything, too
+	const struct drawSurf_s	*globalShadows;				// shadow everything, without those that are in the cache
 	const struct drawSurf_s	*localInteractions;			// don't get local shadows
 	const struct drawSurf_s	*localShadows;				// don't shadow local Surfaces
 	const struct drawSurf_s	*globalInteractions;		// get shadows from everything
@@ -775,6 +783,7 @@ extern idCVar r_showProbes;				// draw the boxes of the probes
 extern idCVar r_useOcclusionCulling;	// skip what is hidden behind other things
 extern idCVar r_occlusionTriangles;
 extern idCVar r_showOcclusion;
+extern idCVar r_showShadowCache;
 extern idCVar r_useEntityCulling;		// 0 = none, 1 = box
 extern idCVar r_useEntityScissors;		// 1 = use custom scissor rectangle for each entity
 extern idCVar r_useInteractionCulling;	// 1 = cull interactions
