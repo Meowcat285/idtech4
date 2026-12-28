@@ -33,7 +33,9 @@ If you have questions concerning this license or the applicable additional terms
 #include "Game_local.h"
 
 #include "anim/Anim.h"
+#include "script/ScriptTypes.h"
 
+SCRIPT_CONSTANTS( ANIMCHANNEL_ALL, ANIMCHANNEL_TORSO, ANIMCHANNEL_LEGS, ANIMCHANNEL_HEAD, ANIMCHANNEL_EYELIDS )
 
 /***********************************************************************
 

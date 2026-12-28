@@ -9,6 +9,7 @@ endif()
 # Like the dedicated server it has no window, renderer or sound. It also never loads the game library
 add_executable(mapcompiler EXCLUDE_FROM_ALL
 	${src_core}
+	${src_core_generated}
 	${src_mapcompiler}
 	${src_stub_openal}
 	${src_stub_glimp}

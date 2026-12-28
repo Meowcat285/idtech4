@@ -49,6 +49,9 @@ If you have questions concerning this license or the applicable additional terms
 			FIELD_OPTIONS(	"skin",		FIELD_DECL,		"",		"skin of the model", "skin" )
 		END_FIELD_TABLE
 
+	If a key is only copied to a variable of the class, KEY at the variable in the
+	header does both, see idlib/ReflectionMarks.h.
+
 	Lists can also be put together at runtime, and all values are text like in an
 	idDict.
 
@@ -122,7 +125,8 @@ public:
 							// does nothing and returns false if there is one with this name already, so a class has
 							// to come before the ones that it inherits from
 	bool					Add( const idField &field );
-							// adds the C++ table of a class, returns false if it has none
+							// adds the C++ table of a class and its variables with a KEY, returns false if it
+							// has none
 	bool					AddTable( const char *className );
 
 							// returns -1 if no field describes the key
@@ -138,6 +142,8 @@ public:
 							idFieldTable( const char *className, const fieldDef_t *defs );
 
 	static const idFieldTable *Find( const char *className );
+							// returns NULL if no row describes the key
+	const fieldDef_t *		FindDef( const char *key ) const;
 
 	const char *			className;
 	const fieldDef_t *		defs;			// ends with an entry without a name

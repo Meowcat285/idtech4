@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Player.h"
 
 #include "Mover.h"
+#include "script/ScriptTypes.h"
 
 // a mover will update any gui entities in it's target list with
 // a key/val pair of "mover" "state" from below.. guis can represent
@@ -52,11 +53,24 @@ idMover
 ===============================================================================
 */
 
+SCRIPT_CONSTANT( UP, DIR_UP )
+SCRIPT_CONSTANT( DOWN, DIR_DOWN )
+SCRIPT_CONSTANT( LEFT, DIR_LEFT )
+SCRIPT_CONSTANT( RIGHT, DIR_RIGHT )
+SCRIPT_CONSTANT( FORWARD, DIR_FORWARD )
+SCRIPT_CONSTANT( BACK, DIR_BACK )
+SCRIPT_CONSTANT( REL_UP, DIR_REL_UP )
+SCRIPT_CONSTANT( REL_DOWN, DIR_REL_DOWN )
+SCRIPT_CONSTANT( REL_LEFT, DIR_REL_LEFT )
+SCRIPT_CONSTANT( REL_RIGHT, DIR_REL_RIGHT )
+SCRIPT_CONSTANT( REL_FORWARD, DIR_REL_FORWARD )
+SCRIPT_CONSTANT( REL_BACK, DIR_REL_BACK )
+
 const idEventDef EV_FindGuiTargets( "<FindGuiTargets>", NULL );
-const idEventDef EV_TeamBlocked( "<teamblocked>", "ee" );
-const idEventDef EV_PartBlocked( "<partblocked>", "e" );
-const idEventDef EV_ReachedPos( "<reachedpos>", NULL );
-const idEventDef EV_ReachedAng( "<reachedang>", NULL );
+const idEventDef EV_TeamBlocked( "teamBlocked", "ee" );
+const idEventDef EV_PartBlocked( "partBlocked", "e" );
+const idEventDef EV_ReachedPos( "reachedPos", NULL );
+const idEventDef EV_ReachedAng( "reachedAng", NULL );
 const idEventDef EV_PostRestore( "<postrestore>", "ddddd" );
 const idEventDef EV_StopMoving( "stopMoving", NULL );
 const idEventDef EV_StopRotating( "stopRotating", NULL );
@@ -87,15 +101,13 @@ const idEventDef EV_DisableSplineAngles( "disableSplineAngles", NULL );
 const idEventDef EV_RemoveInitialSplineAngles( "removeInitialSplineAngles", NULL );
 const idEventDef EV_StartSpline( "startSpline", "e" );
 const idEventDef EV_StopSpline( "stopSpline", NULL );
-const idEventDef EV_IsMoving( "isMoving", NULL, 'd' );
-const idEventDef EV_IsRotating( "isRotating", NULL, 'd' );
+const idEventDef EV_IsMoving( "isMoving", NULL, 'b' );
+const idEventDef EV_IsRotating( "isRotating", NULL, 'b' );
 
 FIELD_TABLE( idMover )
 	FIELD(			"move_time",	FIELD_FLOAT,	"1",			"seconds that every move takes" )
-	FIELD(			"move_speed",	FIELD_FLOAT,	"0",			"units per second, used instead of move_time" )
 	FIELD(			"accel_time",	FIELD_FLOAT,	"0",			"seconds to speed up" )
 	FIELD(			"decel_time",	FIELD_FLOAT,	"0",			"seconds to slow down" )
-	FIELD(			"damage",		FIELD_FLOAT,	"0",			"damage to things that block it" )
 	FIELD(			"solid",		FIELD_BOOL,		"1",			"other things collide with it" )
 	FIELD(			"nopush",		FIELD_BOOL,		"0",			"doesn't push other things" )
 	FIELD_OPTIONS(	"guiTarget*",	FIELD_ENTITY,	"",				"entity whose screens show the state of this one", "idEntity" )
@@ -166,6 +178,58 @@ static void CrushEntity( idEntity *mover, idEntity *blockingEntity, float damage
 
 /*
 ================
+idMover::moveState_s::Save
+================
+*/
+void idMover::moveState_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteInt( stage );
+	savefile->WriteInt( acceleration );
+	savefile->WriteInt( movetime );
+	savefile->WriteInt( deceleration );
+	savefile->WriteVec3( dir );
+}
+
+/*
+================
+idMover::moveState_s::Restore
+================
+*/
+void idMover::moveState_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadInt( (int &)stage );
+	savefile->ReadInt( acceleration );
+	savefile->ReadInt( movetime );
+	savefile->ReadInt( deceleration );
+	savefile->ReadVec3( dir );
+}
+
+/*
+================
+idMover::rotationState_s::Save
+================
+*/
+void idMover::rotationState_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteInt( stage );
+	savefile->WriteInt( acceleration );
+	savefile->WriteInt( movetime );
+	savefile->WriteInt( deceleration );
+	savefile->WriteAngles( rot );
+}
+
+/*
+================
+idMover::rotationState_s::Restore
+================
+*/
+void idMover::rotationState_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadInt( (int &)stage );
+	savefile->ReadInt( acceleration );
+	savefile->ReadInt( movetime );
+	savefile->ReadInt( deceleration );
+	savefile->ReadAngles( rot );
+}
+
+/*
+================
 idMover::idMover
 ================
 */
@@ -197,62 +261,19 @@ idMover::Save
 ================
 */
 void idMover::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteStaticObject( physicsObj );
-
-	savefile->WriteInt( move.stage );
-	savefile->WriteInt( move.acceleration );
-	savefile->WriteInt( move.movetime );
-	savefile->WriteInt( move.deceleration );
-	savefile->WriteVec3( move.dir );
-
-	savefile->WriteInt( rot.stage );
-	savefile->WriteInt( rot.acceleration );
-	savefile->WriteInt( rot.movetime );
-	savefile->WriteInt( rot.deceleration );
-	savefile->WriteFloat( rot.rot.pitch );
-	savefile->WriteFloat( rot.rot.yaw );
-	savefile->WriteFloat( rot.rot.roll );
-
-	savefile->WriteInt( move_thread );
-	savefile->WriteInt( rotate_thread );
-
-	savefile->WriteAngles( dest_angles );
-	savefile->WriteAngles( angle_delta );
-	savefile->WriteVec3( dest_position );
-	savefile->WriteVec3( move_delta );
-
-	savefile->WriteFloat( move_speed );
-	savefile->WriteInt( move_time );
-	savefile->WriteInt( deceltime );
-	savefile->WriteInt( acceltime );
-	savefile->WriteBool( stopRotation );
-	savefile->WriteBool( useSplineAngles );
-	savefile->WriteInt( lastCommand );
-	savefile->WriteFloat( damage );
-
-	savefile->WriteInt( soundOpening );
 	if ( soundOpening > 0 ) {
 		savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( soundOpening ) );
-	}
-
-	savefile->WriteInt( guiTargets.Num() );
-	for( i = 0; i < guiTargets.Num(); i++ ) {
-		guiTargets[ i ].Save( savefile );
 	}
 
 	if ( splineEnt.GetEntity() && splineEnt.GetEntity()->GetSpline() ) {
 		idCurve_Spline<idVec3> *spline = physicsObj.GetSpline();
 
 		savefile->WriteBool( true );
-		splineEnt.Save( savefile );
 		savefile->WriteInt( spline->GetTime( 0 ) );
 		savefile->WriteInt( spline->GetTime( spline->GetNumValues() - 1 ) - spline->GetTime( 0 ) );
 		savefile->WriteInt( physicsObj.GetSplineAcceleration() );
 		savefile->WriteInt( physicsObj.GetSplineDeceleration() );
 		savefile->WriteInt( (int)physicsObj.UsingSplineAngles() );
-
 	} else {
 		savefile->WriteBool( false );
 	}
@@ -264,55 +285,14 @@ idMover::Restore
 ================
 */
 void idMover::Restore( idRestoreGame *savefile ) {
-	int i, num;
 	bool hasSpline = false;
 
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 
-	savefile->ReadInt( (int&)move.stage );
-	savefile->ReadInt( move.acceleration );
-	savefile->ReadInt( move.movetime );
-	savefile->ReadInt( move.deceleration );
-	savefile->ReadVec3( move.dir );
-
-	savefile->ReadInt( (int&)rot.stage );
-	savefile->ReadInt( rot.acceleration );
-	savefile->ReadInt( rot.movetime );
-	savefile->ReadInt( rot.deceleration );
-	savefile->ReadFloat( rot.rot.pitch );
-	savefile->ReadFloat( rot.rot.yaw );
-	savefile->ReadFloat( rot.rot.roll );
-
-	savefile->ReadInt( move_thread );
-	savefile->ReadInt( rotate_thread );
-
-	savefile->ReadAngles( dest_angles );
-	savefile->ReadAngles( angle_delta );
-	savefile->ReadVec3( dest_position );
-	savefile->ReadVec3( move_delta );
-
-	savefile->ReadFloat( move_speed );
-	savefile->ReadInt( move_time );
-	savefile->ReadInt( deceltime );
-	savefile->ReadInt( acceltime );
-	savefile->ReadBool( stopRotation );
-	savefile->ReadBool( useSplineAngles );
-	savefile->ReadInt( (int &)lastCommand );
-	savefile->ReadFloat( damage );
-
-	savefile->ReadInt( soundOpening );
 	if ( soundOpening > 0 ) {
 		bool openingClosed = false;
 		savefile->ReadBool( openingClosed );
 		gameLocal.SetSoundOpeningClosed( soundOpening, openingClosed );
-	}
-
-	guiTargets.Clear();
-	savefile->ReadInt( num );
-	guiTargets.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		guiTargets[ i ].Restore( savefile );
 	}
 
 	savefile->ReadBool( hasSpline );
@@ -323,7 +303,6 @@ void idMover::Restore( idRestoreGame *savefile ) {
 		int decel;
 		int useAngles;
 
-		splineEnt.Restore( savefile );
 		savefile->ReadInt( starttime );
 		savefile->ReadInt( totaltime );
 		savefile->ReadInt( accel );
@@ -369,12 +348,9 @@ void idMover::Spawn( void ) {
 	stopRotation	= false;
 	lastCommand		= MOVER_NONE;
 
-	acceltime		= 1000.0f * spawnArgs.GetFloat( "accel_time", "0" );
-	deceltime		= 1000.0f * spawnArgs.GetFloat( "decel_time", "0" );
-	move_time		= 1000.0f * spawnArgs.GetFloat( "move_time", "1" );	// safe default value
-	move_speed		= spawnArgs.GetFloat( "move_speed", "0" );
-
-	spawnArgs.GetFloat( "damage" , "0", damage );
+	acceltime		= 1000.0f * GetKeyFloat( "accel_time" );
+	deceltime		= 1000.0f * GetKeyFloat( "decel_time" );
+	move_time		= 1000.0f * GetKeyFloat( "move_time" );	// safe default value
 
 	dest_position = GetPhysics()->GetOrigin();
 	dest_angles = GetPhysics()->GetAxis().ToAngles();
@@ -384,10 +360,10 @@ void idMover::Spawn( void ) {
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "solid", "1" ) ) {
+	if ( !GetKeyBool( "solid" ) ) {
 		physicsObj.SetContents( 0 );
 	}
-	if ( !renderEntity.hModel || !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !renderEntity.hModel || !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( EXTRAPOLATION_NONE, 0, 0, dest_position, vec3_origin, vec3_origin );
@@ -406,7 +382,7 @@ void idMover::Spawn( void ) {
 		}
 	}
 
-	health = spawnArgs.GetInt( "health" );
+	health = GetKeyInt( "health" );
 	if ( health ) {
 		fl.takedamage = true;
 	}
@@ -430,7 +406,7 @@ idMover::Show
 */
 void idMover::Show( void ) {
 	idEntity::Show();
-	if ( spawnArgs.GetBool( "solid", "1" ) ) {
+	if ( GetKeyBool( "solid" ) ) {
 		physicsObj.SetContents( CONTENTS_SOLID );
 	}
 	SetPhysics( &physicsObj );
@@ -1604,13 +1580,11 @@ const idEventDef EV_PostArrival( "postArrival", NULL );
 const idEventDef EV_GotoFloor( "gotoFloor", "d" );
 
 FIELD_TABLE( idElevator )
-	FIELD(			"floor",		FIELD_INT,		"1",			"floor that it starts on" )
 	FIELD(			"floorPos_*",	FIELD_VECTOR,	"",				"position of the floor with this number" )
+	FIELD_OPTIONS(	"floorDoor_*",	FIELD_ENTITY,	"",				"door of the floor with this number", "idDoor" )
 	FIELD_OPTIONS(	"innerdoor",	FIELD_ENTITY,	"",				"door that is part of the elevator", "idDoor" )
 	FIELD(			"trigger",		FIELD_BOOL,		"0",			"activating it moves it to triggerFloor" )
 	FIELD(			"triggerFloor",	FIELD_INT,		"0",			"floor that it goes to when it is activated" )
-	FIELD(			"returnFloor",	FIELD_INT,		"0",			"floor that it goes back to" )
-	FIELD(			"returnTime",	FIELD_FLOAT,	"0",			"seconds until it goes back" )
 	FIELD(			"pauseOnFloor",	FIELD_INT,		"-1",			"floor that it waits on when it passes it, -1 for none" )
 	FIELD(			"pauseTime",	FIELD_FLOAT,	"0",			"seconds that it waits there" )
 	FIELD_OPTIONS(	"statusGui*",	FIELD_ENTITY,	"",				"entity whose screens show the floor", "idEntity" )
@@ -1624,6 +1598,28 @@ CLASS_DECLARATION( idMover, idElevator )
 	EVENT( EV_GotoFloor,			idElevator::Event_GotoFloor )
 	EVENT( EV_Touch,				idElevator::Event_Touch )
 END_CLASS
+
+/*
+================
+floorInfo_s::Save
+================
+*/
+void floorInfo_s::Save( idSaveGame *savefile ) const {
+	savefile->WriteVec3( pos );
+	savefile->WriteString( door );
+	savefile->WriteInt( floor );
+}
+
+/*
+================
+floorInfo_s::Restore
+================
+*/
+void floorInfo_s::Restore( idRestoreGame *savefile ) {
+	savefile->ReadVec3( pos );
+	savefile->ReadString( door );
+	savefile->ReadInt( floor );
+}
 
 /*
 ================
@@ -1644,62 +1640,6 @@ idElevator::idElevator( void ) {
 
 /*
 ================
-idElevator::Save
-================
-*/
-void idElevator::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteInt( (int)state );
-
-	savefile->WriteInt( floorInfo.Num() );
-	for ( i = 0; i < floorInfo.Num(); i++ ) {
-		savefile->WriteVec3( floorInfo[ i ].pos );
-		savefile->WriteString( floorInfo[ i ].door );
-		savefile->WriteInt( floorInfo[ i ].floor );
-	}
-
-	savefile->WriteInt( currentFloor );
-	savefile->WriteInt( pendingFloor );
-	savefile->WriteInt( lastFloor );
-	savefile->WriteBool( controlsDisabled );
-	savefile->WriteFloat( returnTime );
-	savefile->WriteInt( returnFloor );
-	savefile->WriteInt( lastTouchTime );
-}
-
-/*
-================
-idElevator::Restore
-================
-*/
-void idElevator::Restore( idRestoreGame *savefile ) {
-	int i, num;
-
-	savefile->ReadInt( (int &)state );
-
-	savefile->ReadInt( num );
-	for ( i = 0; i < num; i++ ) {
-		floorInfo_s floor;
-
-		savefile->ReadVec3( floor.pos );
-		savefile->ReadString( floor.door );
-		savefile->ReadInt( floor.floor );
-
-		floorInfo.Append( floor );
-	}
-
-	savefile->ReadInt( currentFloor );
-	savefile->ReadInt( pendingFloor );
-	savefile->ReadInt( lastFloor );
-	savefile->ReadBool( controlsDisabled );
-	savefile->ReadFloat( returnTime );
-	savefile->ReadInt( returnFloor );
-	savefile->ReadInt( lastTouchTime );
-}
-
-/*
-================
 idElevator::Spawn
 ================
 */
@@ -1709,11 +1649,8 @@ void idElevator::Spawn( void ) {
 
 	lastFloor = 0;
 	currentFloor = 0;
-	pendingFloor = spawnArgs.GetInt( "floor", "1" );
 	SetGuiStates( ( pendingFloor == 1 ) ? guiBinaryMoverStates[0] : guiBinaryMoverStates[1]);
 
-	returnTime = spawnArgs.GetFloat( "returnTime" );
-	returnFloor = spawnArgs.GetInt( "returnFloor" );
 
 	len1 = strlen( "floorPos_" );
 	const idKeyValue *kv = spawnArgs.MatchPrefix( "floorPos_", NULL );
@@ -1754,8 +1691,8 @@ void idElevator::Event_Touch( idEntity *other, trace_t *trace ) {
 		return;
 	}
 
-	int triggerFloor = spawnArgs.GetInt( "triggerFloor" );
-	if ( spawnArgs.GetBool( "trigger" ) && triggerFloor != currentFloor ) {
+	int triggerFloor = GetKeyInt( "triggerFloor" );
+	if ( GetKeyBool( "trigger" ) && triggerFloor != currentFloor ) {
 		PostEventSec( &EV_GotoFloor, 0.25f, triggerFloor );
 	}
 }
@@ -1768,7 +1705,7 @@ idElevator::Think
 void idElevator::Think( void ) {
 	idVec3 masterOrigin;
 	idMat3 masterAxis;
-	idDoor *doorent = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+	idDoor *doorent = GetDoor( GetKeyString( "innerdoor" ) );
 	if ( state == INIT ) {
 		state = IDLE;
 		if ( doorent ) {
@@ -1812,8 +1749,8 @@ idElevator::Event_Activate
 ================
 */
 void idElevator::Event_Activate( idEntity *activator ) {
-	int triggerFloor = spawnArgs.GetInt( "triggerFloor" );
-	if ( spawnArgs.GetBool( "trigger" ) && triggerFloor != currentFloor ) {
+	int triggerFloor = GetKeyInt( "triggerFloor" );
+	if ( GetKeyBool( "trigger" ) && triggerFloor != currentFloor ) {
 		Event_GotoFloor( triggerFloor );
 	}
 }
@@ -1829,7 +1766,7 @@ void idElevator::Event_TeamBlocked( idEntity *blockedEntity, idEntity *blockingE
 	} else if ( blockedEntity && blockedEntity->IsType( idDoor::Type ) ) {
 		// open the inner doors if one is blocked
 		idDoor *blocked = static_cast<idDoor *>( blockedEntity );
-		idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+		idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 		if ( door && blocked->GetMoveMaster() == door->GetMoveMaster() ) {
 			door->SetBlocked(true);
 			OpenInnerDoor();
@@ -1867,7 +1804,7 @@ bool idElevator::HandleSingleGuiCommand( idEntity *entityGui, idLexer *src ) {
 				OpenInnerDoor();
 				OpenFloorDoor( currentFloor );
 			} else {
-				idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+				idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 				if ( door && door->IsOpen() ) {
 					PostEventSec( &EV_GotoFloor, 0.5f, newFloor );
 				} else {
@@ -1903,7 +1840,7 @@ idElevator::OpenInnerDoor
 ================
 */
 void idElevator::OpenInnerDoor( void ) {
-	idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+	idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 	if ( door ) {
 		door->Open();
 	}
@@ -1931,7 +1868,7 @@ idElevator::Event_GotoFloor
 void idElevator::Event_GotoFloor( int floor ) {
 	floorInfo_s *fi = GetFloorInfo( floor );
 	if ( fi ) {
-		idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+		idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 		if ( door ) {
 			if ( door->IsBlocked() || door->IsOpen() ) {
 				PostEventSec( &EV_GotoFloor, 0.5f, floor );
@@ -2038,8 +1975,8 @@ void idElevator::DoneMoving( void ) {
 		}
 		kv = spawnArgs.MatchPrefix( "statusGui", kv );
 	}
-	if ( spawnArgs.GetInt( "pauseOnFloor", "-1" ) == currentFloor ) {
-		PostEventSec( &EV_PostArrival, spawnArgs.GetFloat( "pauseTime" ) );
+	if ( GetKeyInt( "pauseOnFloor" ) == currentFloor ) {
+		PostEventSec( &EV_PostArrival, GetKeyFloat( "pauseTime" ) );
 	} else {
 		Event_PostFloorArrival();
 	}
@@ -2051,7 +1988,7 @@ idElevator::CloseAllDoors
 ================
 */
 void idElevator::CloseAllDoors( void ) {
-	idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+	idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 	if ( door ) {
 		door->Close();
 	}
@@ -2069,7 +2006,7 @@ idElevator::DisableAllDoors
 ================
 */
 void idElevator::DisableAllDoors( void ) {
-	idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+	idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 	if ( door ) {
 		door->Enable( false );
 	}
@@ -2087,7 +2024,7 @@ idElevator::EnableProperDoors
 ================
 */
 void idElevator::EnableProperDoors( void ) {
-	idDoor *door = GetDoor( spawnArgs.GetString( "innerdoor" ) );
+	idDoor *door = GetDoor( GetKeyString( "innerdoor" ) );
 	if ( door ) {
 		door->Enable( true );
 	}
@@ -2120,10 +2057,7 @@ const idEventDef EV_Mover_Enable( "enable", NULL );
 const idEventDef EV_Mover_Disable( "disable", NULL );
 
 FIELD_TABLE( idMover_Binary )
-	FIELD(			"wait",				FIELD_FLOAT,	"0",			"seconds until it goes back, -1 to stay" )
-	FIELD(			"team",				FIELD_STRING,	"",				"all movers with the same team move together" )
 	FIELD_OPTIONS(	"buddy*",			FIELD_ENTITY,	"",				"light or other entity that changes together with it", "idEntity" )
-	FIELD(			"updateStatus",		FIELD_INT,		"0",			"shows its lock on screens and lights, 1 when it is locked and unlocked, 2 also when it opens" )
 	FIELD(			"toggle",			FIELD_BOOL,		"0",			"stays until it is activated again" )
 	FIELD(			"continuous",		FIELD_BOOL,		"0",			"opens and closes all the time" )
 	FIELD(			"solid",			FIELD_BOOL,		"1",			"other things collide with it" )
@@ -2216,53 +2150,8 @@ idMover_Binary::Save
 ================
 */
 void idMover_Binary::Save( idSaveGame *savefile ) const {
-	int i;
-
-	savefile->WriteVec3( pos1 );
-	savefile->WriteVec3( pos2 );
-	savefile->WriteInt( (moverState_t)moverState );
-
-	savefile->WriteObject( moveMaster );
-	savefile->WriteObject( activateChain );
-
-	savefile->WriteInt( soundPos1 );
-	savefile->WriteInt( sound1to2 );
-	savefile->WriteInt( sound2to1 );
-	savefile->WriteInt( soundPos2 );
-	savefile->WriteInt( soundLoop );
-
-	savefile->WriteFloat( wait );
-	savefile->WriteFloat( damage );
-
-	savefile->WriteInt( duration );
-	savefile->WriteInt( accelTime );
-	savefile->WriteInt( decelTime );
-
-	activatedBy.Save( savefile );
-
-	savefile->WriteInt( stateStartTime );
-	savefile->WriteString( team );
-	savefile->WriteBool( enabled );
-
-	savefile->WriteInt( move_thread );
-	savefile->WriteInt( updateStatus );
-
-	savefile->WriteInt( buddies.Num() );
-	for ( i = 0; i < buddies.Num(); i++ ) {
-		savefile->WriteString( buddies[ i ] );
-	}
-
-	savefile->WriteStaticObject( physicsObj );
-
-	savefile->WriteInt( soundOpening );
 	if ( soundOpening ) {
 		savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( soundOpening ) );
-	}
-	savefile->WriteBool( blocked );
-
-	savefile->WriteInt( guiTargets.Num() );
-	for( i = 0; i < guiTargets.Num(); i++ ) {
-		guiTargets[ i ].Save( savefile );
 	}
 }
 
@@ -2272,61 +2161,12 @@ idMover_Binary::Restore
 ================
 */
 void idMover_Binary::Restore( idRestoreGame *savefile ) {
-	int		i, num;
-	bool	openingClosed;
-	idStr	temp;
-
-	savefile->ReadVec3( pos1 );
-	savefile->ReadVec3( pos2 );
-	savefile->ReadInt( (int &)moverState );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( moveMaster ) );
-	savefile->ReadObject( reinterpret_cast<idClass *&>( activateChain ) );
-
-	savefile->ReadInt( soundPos1 );
-	savefile->ReadInt( sound1to2 );
-	savefile->ReadInt( sound2to1 );
-	savefile->ReadInt( soundPos2 );
-	savefile->ReadInt( soundLoop );
-
-	savefile->ReadFloat( wait );
-	savefile->ReadFloat( damage );
-
-	savefile->ReadInt( duration );
-	savefile->ReadInt( accelTime );
-	savefile->ReadInt( decelTime );
-
-	activatedBy.Restore( savefile );
-
-	savefile->ReadInt( stateStartTime );
-
-	savefile->ReadString( team );
-	savefile->ReadBool( enabled );
-
-	savefile->ReadInt( move_thread );
-	savefile->ReadInt( updateStatus );
-
-	savefile->ReadInt( num );
-	for ( i = 0; i < num; i++ ) {
-		savefile->ReadString( temp );
-		buddies.Append( temp );
-	}
-
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 
-	savefile->ReadInt( soundOpening );
 	if ( soundOpening ) {
+		bool openingClosed = false;
 		savefile->ReadBool( openingClosed );
 		gameLocal.SetSoundOpeningClosed( soundOpening, openingClosed );
-	}
-	savefile->ReadBool( blocked );
-
-	guiTargets.Clear();
-	savefile->ReadInt( num );
-	guiTargets.SetNum( num );
-	for( i = 0; i < num; i++ ) {
-		guiTargets[ i ].Restore( savefile );
 	}
 }
 
@@ -2342,7 +2182,6 @@ Base class for all movers.
 */
 void idMover_Binary::Spawn( void ) {
 	idEntity	*ent;
-	const char	*temp;
 
 	move_thread		= 0;
 	enabled			= true;
@@ -2350,9 +2189,7 @@ void idMover_Binary::Spawn( void ) {
 
 	activateChain = NULL;
 
-	spawnArgs.GetFloat( "wait", "0", wait );
 
-	spawnArgs.GetInt( "updateStatus", "0", updateStatus );
 
 	const idKeyValue *kv = spawnArgs.MatchPrefix( "buddy", NULL );
 	while( kv ) {
@@ -2360,15 +2197,12 @@ void idMover_Binary::Spawn( void ) {
 		kv = spawnArgs.MatchPrefix( "buddy", kv );
 	}
 
-	spawnArgs.GetString( "team", "", &temp );
-	team = temp;
-
 	if ( !team.Length() ) {
 		ent = this;
 	} else {
 		// find the first entity spawned on this team (which could be us)
 		for( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-			if ( ent->IsType( idMover_Binary::Type ) && !idStr::Icmp( static_cast<idMover_Binary *>(ent)->team.c_str(), temp ) ) {
+			if ( ent->IsType( idMover_Binary::Type ) && !idStr::Icmp( static_cast<idMover_Binary *>(ent)->team.c_str(), team.c_str() ) ) {
 				break;
 			}
 		}
@@ -2388,10 +2222,10 @@ void idMover_Binary::Spawn( void ) {
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "solid", "1" ) ) {
+	if ( !GetKeyBool( "solid" ) ) {
 		physicsObj.SetContents( 0 );
 	}
-	if ( !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( EXTRAPOLATION_NONE, 0, 0, GetPhysics()->GetOrigin(), vec3_origin, vec3_origin );
@@ -2683,7 +2517,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 
 		UpdateBuddies( 1 );
 
-		if ( enabled && wait >= 0 && !spawnArgs.GetBool( "toggle" ) ) {
+		if ( enabled && wait >= 0 && !GetKeyBool( "toggle" ) ) {
 			// return to pos1 after a delay
 			PostEventSec( &EV_Mover_ReturnToPos1, wait );
 		}
@@ -2708,7 +2542,7 @@ void idMover_Binary::Event_Reached_BinaryMover( void ) {
 			ProcessEvent( &EV_Mover_CloseSoundOpening );
 		}
 
-		if ( enabled && wait >= 0 && spawnArgs.GetBool( "continuous" ) ) {
+		if ( enabled && wait >= 0 && GetKeyBool( "continuous" ) ) {
 			PostEventSec( &EV_Activate, wait, this );
 		}
 
@@ -2744,7 +2578,7 @@ void idMover_Binary::GotoPosition1( void ) {
 		for ( slave = this; slave != NULL; slave = slave->activateChain ) {
 			slave->CancelEvents( &EV_Mover_ReturnToPos1 );
 		}
-		if ( !spawnArgs.GetBool( "toggle" ) ) {
+		if ( !GetKeyBool( "toggle" ) ) {
 			ProcessEvent( &EV_Mover_ReturnToPos1 );
 		}
 		return;
@@ -2892,7 +2726,7 @@ void idMover_Binary::Use_BinaryMover( idEntity *activator ) {
 
 		for ( slave = this; slave != NULL; slave = slave->activateChain ) {
 			slave->CancelEvents( &EV_Mover_ReturnToPos1 );
-			slave->PostEventSec( &EV_Mover_ReturnToPos1, spawnArgs.GetBool( "toggle" ) ? 0 : wait );
+			slave->PostEventSec( &EV_Mover_ReturnToPos1, GetKeyBool( "toggle" ) ? 0 : wait );
 		}
 		return;
 	}
@@ -3155,8 +2989,8 @@ const idEventDef EV_Door_SpawnSoundTrigger( "<spawnSoundTrigger>", NULL );
 const idEventDef EV_Door_Open( "open", NULL );
 const idEventDef EV_Door_Close( "close", NULL );
 const idEventDef EV_Door_Lock( "lock", "d" );
-const idEventDef EV_Door_IsOpen( "isOpen", NULL, 'f' );
-const idEventDef EV_Door_IsLocked( "isLocked", NULL, 'f' );
+const idEventDef EV_Door_IsOpen( "isOpen", NULL, 'b' );
+const idEventDef EV_Door_IsLocked( "isLocked", NULL, 'b' );
 
 FIELD_TABLE( idDoor )
 	FIELD(			"movedir",			FIELD_FLOAT,	"0",			"direction that it opens to: an angle, -1 for up, -2 for down" )
@@ -3165,14 +2999,8 @@ FIELD_TABLE( idDoor )
 	FIELD(			"wait",				FIELD_FLOAT,	"3",			"seconds until it closes, -1 stays open" )
 	FIELD(			"lip",				FIELD_FLOAT,	"8",			"units that stay visible when it is open" )
 	FIELD(			"damage",			FIELD_FLOAT,	"0",			"damage to things that block it" )
-	FIELD(			"crusher",			FIELD_BOOL,		"0",			"doesn't open again when something blocks it" )
-	FIELD(			"triggersize",		FIELD_FLOAT,	"120",			"distance at which it opens" )
-	FIELD(			"no_touch",			FIELD_BOOL,		"0",			"only opens when it is activated" )
 	FIELD(			"start_open",		FIELD_BOOL,		"0",			"starts open" )
 	FIELD_RANGE(	"locked",			FIELD_INT,		"0",			"1 is locked and opens when it is activated, 2 is locked and only gets unlocked by that", 0.0f, 2.0f )
-	FIELD(			"requires",			FIELD_STRING,	"",				"item that the player needs to open it" )
-	FIELD(			"removeItem",		FIELD_INT,		"0",			"takes the needed item away" )
-	FIELD_OPTIONS(	"syncLock",			FIELD_ENTITY,	"",				"other door that this one doesn't open together with", "idDoor" )
 	FIELD(			"delay",			FIELD_FLOAT,	"0",			"seconds until it opens for the first time, with continuous" )
 	FIELD_OPTIONS(	"snd_locked",		FIELD_DECL,		"",				"sound of a locked door", "sound" )
 	FIELD_OPTIONS(	"triggerOpened*",	FIELD_ENTITY,	"",				"entity that it activates when it is open", "idEntity" )
@@ -3214,7 +3042,7 @@ idDoor::idDoor( void ) {
 	nextSndTriggerTime = 0;
 	localTriggerOrigin.Zero();
 	localTriggerAxis.Identity();
-	requires.Clear();
+	requiredItem.Clear();
 	removeItem = 0;
 	syncLock.Clear();
 	companionDoor = NULL;
@@ -3237,61 +3065,13 @@ idDoor::~idDoor( void ) {
 
 /*
 ================
-idDoor::Save
-================
-*/
-void idDoor::Save( idSaveGame *savefile ) const {
-
-	savefile->WriteFloat( triggersize );
-	savefile->WriteBool( crusher );
-	savefile->WriteBool( noTouch );
-	savefile->WriteBool( navAreasClosed );
-	savefile->WriteBounds( navBounds );
-	savefile->WriteString( buddyStr );
-	savefile->WriteInt( nextSndTriggerTime );
-
-	savefile->WriteVec3( localTriggerOrigin );
-	savefile->WriteMat3( localTriggerAxis );
-
-	savefile->WriteString( requires );
-	savefile->WriteInt( removeItem );
-	savefile->WriteString( syncLock );
-
-	savefile->WriteClipModel( trigger );
-	savefile->WriteClipModel( sndTrigger );
-
-	savefile->WriteObject( companionDoor );
-}
-
-/*
-================
 idDoor::Restore
 ================
 */
 void idDoor::Restore( idRestoreGame *savefile ) {
-
-	savefile->ReadFloat( triggersize );
-	savefile->ReadBool( crusher );
-	savefile->ReadBool( noTouch );
-	savefile->ReadBool( navAreasClosed );
-	savefile->ReadBounds( navBounds );
 	if ( navAreasClosed ) {
 		gameLocal.SetNavAreasClosed( navBounds, true );
 	}
-	savefile->ReadString( buddyStr );
-	savefile->ReadInt( nextSndTriggerTime );
-
-	savefile->ReadVec3( localTriggerOrigin );
-	savefile->ReadMat3( localTriggerAxis );
-
-	savefile->ReadString( requires );
-	savefile->ReadInt( removeItem );
-	savefile->ReadString( syncLock );
-
-	savefile->ReadClipModel( trigger );
-	savefile->ReadClipModel( sndTrigger );
-
-	savefile->ReadObject( reinterpret_cast<idClass *&>( companionDoor ) );
 }
 
 /*
@@ -3319,37 +3099,31 @@ void idDoor::Spawn( void ) {
 		// no movedir, so angle defines movement direction and not orientation,
 		// a la oldschool Quake
 		SetAxis( prefabRotation );
-		spawnArgs.GetFloat( "angle", "0", dir );
+		dir = GetKeyFloat( "angle" );
 	}
 	GetMovedir( dir, movedir );
 	movedir *= prefabRotation;
 
 	// default speed of 400
-	spawnArgs.GetFloat( "speed", "400", speed );
+	speed = GetKeyFloat( "speed" );
 
 	// default wait of 2 seconds
-	spawnArgs.GetFloat( "wait", "3", wait );
+	wait = GetKeyFloat( "wait" );
 
 	// default lip of 8 units
-	spawnArgs.GetFloat( "lip", "8", lip );
+	lip = GetKeyFloat( "lip" );
 
 	// by default no damage
-	spawnArgs.GetFloat( "damage", "0", damage );
+	damage = GetKeyFloat( "damage" );
 
 	// trigger size
-	spawnArgs.GetFloat( "triggersize", "120", triggersize );
 
-	spawnArgs.GetBool( "crusher", "0", crusher );
-	spawnArgs.GetBool( "start_open", "0", start_open );
-	spawnArgs.GetBool( "no_touch", "0", noTouch );
+	start_open = GetKeyBool( "start_open" );
 
 	// expects syncLock to be a door that must be closed before this door will open
-	spawnArgs.GetString( "syncLock", "", syncLock );
 
 	spawnArgs.GetString( "buddy", "", buddyStr );
 
-	spawnArgs.GetString( "requires", "", requires );
-	spawnArgs.GetInt( "removeItem", "0", removeItem );
 
 	// ever separate piece of a door is considered solid when other team mates push entities
 	fl.solidForTeam = true;
@@ -3385,8 +3159,8 @@ void idDoor::Spawn( void ) {
 			// non touch/shoot doors
 			PostEventMS( &EV_Mover_MatchTeam, 0, moverState, gameLocal.time );
 
-			const char *sndtemp = spawnArgs.GetString( "snd_locked" );
-			if ( spawnArgs.GetInt( "locked" ) && sndtemp && *sndtemp ) {
+			const char *sndtemp = GetKeyString( "snd_locked" );
+			if ( GetKeyInt( "locked" ) && sndtemp && *sndtemp ) {
 				PostEventMS( &EV_Door_SpawnSoundTrigger, 0 );
 			}
 		} else {
@@ -3402,14 +3176,14 @@ void idDoor::Spawn( void ) {
 		ProcessEvent( &EV_Mover_CloseSoundOpening );
 	}
 
-	int locked = spawnArgs.GetInt( "locked" );
+	int locked = GetKeyInt( "locked" );
 	if ( locked ) {
 		// make sure all members of the team get locked
 		PostEventMS( &EV_Door_Lock, 0, locked );
 	}
 
-	if ( spawnArgs.GetBool( "continuous" ) ) {
-		PostEventSec( &EV_Activate, spawnArgs.GetFloat( "delay" ), this );
+	if ( GetKeyBool( "continuous" ) ) {
+		PostEventSec( &EV_Activate, GetKeyFloat( "delay" ), this );
 	}
 
 	// sounds have a habit of stuttering when sound openings close, so make them unoccluded
@@ -3583,7 +3357,7 @@ idDoor::Use
 ================
 */
 void idDoor::Use( idEntity *other, idEntity *activator ) {
-	if ( gameLocal.RequirementMet( activator, requires, removeItem ) ) {
+	if ( gameLocal.RequirementMet( activator, requiredItem, removeItem ) ) {
 		if ( syncLock.Length() ) {
 			idEntity *sync = gameLocal.FindEntity( syncLock );
 			if ( sync && sync->IsType( idDoor::Type ) ) {
@@ -3657,7 +3431,7 @@ idDoor::IsLocked
 ================
 */
 int idDoor::IsLocked( void ) {
-	return spawnArgs.GetInt( "locked" );
+	return GetKeyInt( "locked" );
 }
 
 /*
@@ -3732,7 +3506,7 @@ void idDoor::Event_StartOpen( void ) {
 	pos1 = pos2;
 	pos2 = GetPhysics()->GetOrigin();
 
-	spawnArgs.GetFloat( "speed", "400", speed );
+	speed = GetKeyFloat( "speed" );
 
 	if ( spawnArgs.GetFloat( "time", "1", time ) ) {
 		InitTime( pos1, pos2, time, 0, 0 );
@@ -3779,8 +3553,8 @@ void idDoor::Event_SpawnDoorTrigger( void ) {
 		return;
 	}
 
-	const char *sndtemp = spawnArgs.GetString( "snd_locked" );
-	if ( spawnArgs.GetInt( "locked" ) && sndtemp && *sndtemp ) {
+	const char *sndtemp = GetKeyString( "snd_locked" );
+	if ( GetKeyInt( "locked" ) && sndtemp && *sndtemp ) {
 		PostEventMS( &EV_Door_SpawnSoundTrigger, 0 );
 	}
 
@@ -3921,7 +3695,7 @@ idDoor::Event_Activate
 void idDoor::Event_Activate( idEntity *activator ) {
 	int old_lock;
 
-	if ( spawnArgs.GetInt( "locked" ) ) {
+	if ( GetKeyInt( "locked" ) ) {
 		if ( !trigger ) {
 			PostEventMS( &EV_Door_SpawnDoorTrigger, 0 );
 		}
@@ -3933,7 +3707,7 @@ void idDoor::Event_Activate( idEntity *activator ) {
 			}
 		}
 
-		old_lock = spawnArgs.GetInt( "locked" );
+		old_lock = GetKeyInt( "locked" );
 		Lock( 0 );
 		if ( old_lock == 2 ) {
 			return;
@@ -4002,7 +3776,7 @@ idDoor::Event_Locked
 ================
 */
 void idDoor::Event_Locked( void ) {
-	idScriptSystem::ReturnFloat( spawnArgs.GetInt("locked") );
+	idScriptSystem::ReturnFloat( GetKeyInt( "locked" ) );
 }
 
 /*
@@ -4102,28 +3876,6 @@ idPlat::~idPlat( void ) {
 
 /*
 ===============
-idPlat::Save
-===============
-*/
-void idPlat::Save( idSaveGame *savefile ) const {
-	savefile->WriteClipModel( trigger );
-	savefile->WriteVec3( localTriggerOrigin );
-	savefile->WriteMat3( localTriggerAxis );
-}
-
-/*
-===============
-idPlat::Restore
-===============
-*/
-void idPlat::Restore( idRestoreGame *savefile ) {
-	savefile->ReadClipModel( trigger );
-	savefile->ReadVec3( localTriggerOrigin );
-	savefile->ReadMat3( localTriggerAxis );
-}
-
-/*
-===============
 idPlat::Spawn
 ===============
 */
@@ -4136,19 +3888,19 @@ void idPlat::Spawn( void ) {
 	float	decel;
 	bool	noTouch;
 
-	spawnArgs.GetFloat( "speed", "100", speed );
-	spawnArgs.GetFloat( "damage", "0", damage );
-	spawnArgs.GetFloat( "wait", "1", wait );
-	spawnArgs.GetFloat( "lip", "8", lip );
-	spawnArgs.GetFloat( "accel_time", "0.25", accel );
-	spawnArgs.GetFloat( "decel_time", "0.25", decel );
+	speed = GetKeyFloat( "speed" );
+	damage = GetKeyFloat( "damage" );
+	wait = GetKeyFloat( "wait" );
+	lip = GetKeyFloat( "lip" );
+	accel = GetKeyFloat( "accel_time" );
+	decel = GetKeyFloat( "decel_time" );
 
 	// create second position
 	if ( !spawnArgs.GetFloat( "height", "0", height ) ) {
 		height = ( GetPhysics()->GetBounds()[1][2] - GetPhysics()->GetBounds()[0][2] ) - lip;
 	}
 
-	spawnArgs.GetBool( "no_touch", "0", noTouch );
+	noTouch = GetKeyBool( "no_touch" );
 
 	// pos1 is the rest (bottom) position, pos2 is the top
 	pos2 = GetPhysics()->GetOrigin();
@@ -4310,7 +4062,6 @@ idMover_Periodic
 */
 
 FIELD_TABLE( idMover_Periodic )
-	FIELD(			"damage",	FIELD_FLOAT,	"0",			"damage to things that block it" )
 	FIELD(			"solid",	FIELD_BOOL,		"1",			"other things collide with it" )
 	FIELD(			"nopush",	FIELD_BOOL,		"0",			"doesn't push other things" )
 END_FIELD_TABLE
@@ -4337,20 +4088,9 @@ idMover_Periodic::Spawn
 ===============
 */
 void idMover_Periodic::Spawn( void ) {
-	spawnArgs.GetFloat( "damage", "0", damage );
-	if ( !spawnArgs.GetBool( "solid", "1" ) ) {
+	if ( !GetKeyBool( "solid" ) ) {
 		GetPhysics()->SetContents( 0 );
 	}
-}
-
-/*
-===============
-idMover_Periodic::Save
-===============
-*/
-void idMover_Periodic::Save( idSaveGame *savefile ) const {
-	savefile->WriteFloat( damage );
-	savefile->WriteStaticObject( physicsObj );
 }
 
 /*
@@ -4359,8 +4099,6 @@ idMover_Periodic::Restore
 ===============
 */
 void idMover_Periodic::Restore( idRestoreGame *savefile ) {
-	savefile->ReadFloat( damage );
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 }
 
@@ -4460,34 +4198,16 @@ void idRotater::Spawn( void ) {
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( EXTRAPOLATION_NONE, gameLocal.time, 0, GetPhysics()->GetOrigin(), vec3_origin, vec3_origin );
 	physicsObj.SetAngularExtrapolation( extrapolation_t(EXTRAPOLATION_LINEAR|EXTRAPOLATION_NOSTOP), gameLocal.time, 0, GetPhysics()->GetAxis().ToAngles(), ang_zero, ang_zero );
 	SetPhysics( &physicsObj );
 
-	if ( spawnArgs.GetBool( "start_on" ) ) {
+	if ( GetKeyBool( "start_on" ) ) {
 		ProcessEvent( &EV_Activate, this );
 	}
-}
-
-/*
-===============
-idRotater::Save
-===============
-*/
-void idRotater::Save( idSaveGame *savefile ) const {
-	activatedBy.Save( savefile );
-}
-
-/*
-===============
-idRotater::Restore
-===============
-*/
-void idRotater::Restore( idRestoreGame *savefile ) {
-	activatedBy.Restore( savefile );
 }
 
 /*
@@ -4507,9 +4227,9 @@ void idRotater::Event_Activate( idEntity *activator ) {
 
 	if ( !spawnArgs.GetBool( "rotate" ) ) {
 		spawnArgs.Set( "rotate", "1" );
-		spawnArgs.GetFloat( "speed", "100", speed );
-		spawnArgs.GetBool( "x_axis", "0", x_axis );
-		spawnArgs.GetBool( "y_axis", "0", y_axis );
+		speed = GetKeyFloat( "speed" );
+		x_axis = GetKeyBool( "x_axis" );
+		y_axis = GetKeyBool( "y_axis" );
 
 		// set the axis of rotation
 		if ( x_axis ) {
@@ -4567,11 +4287,11 @@ void idBobber::Spawn( void ) {
 	bool	y_axis;
 	idVec3	delta;
 
-	spawnArgs.GetFloat( "speed", "4", speed );
-	spawnArgs.GetFloat( "height", "32", height );
-	spawnArgs.GetFloat( "phase", "0", phase );
-	spawnArgs.GetBool( "x_axis", "0", x_axis );
-	spawnArgs.GetBool( "y_axis", "0", y_axis );
+	speed = GetKeyFloat( "speed" );
+	height = GetKeyFloat( "height" );
+	phase = GetKeyFloat( "phase" );
+	x_axis = GetKeyBool( "x_axis" );
+	y_axis = GetKeyBool( "y_axis" );
 
 	// set the axis of bobbing
 	delta = vec3_origin;
@@ -4588,7 +4308,7 @@ void idBobber::Spawn( void ) {
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( extrapolation_t(EXTRAPOLATION_DECELSINE|EXTRAPOLATION_NOSTOP), phase * 1000, speed * 500, GetPhysics()->GetOrigin(), delta * 2.0f, vec3_origin );
@@ -4632,8 +4352,8 @@ void idPendulum::Spawn( void ) {
 	float	length;
 	float	phase;
 
-	spawnArgs.GetFloat( "speed", "30", speed );
-	spawnArgs.GetFloat( "phase", "0", phase );
+	speed = GetKeyFloat( "speed" );
+	phase = GetKeyFloat( "phase" );
 
 	if ( spawnArgs.GetFloat( "freq", "", freq ) ) {
 		if ( freq <= 0.0f ) {
@@ -4654,7 +4374,7 @@ void idPendulum::Spawn( void ) {
 	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( EXTRAPOLATION_NONE, 0, 0, GetPhysics()->GetOrigin(), vec3_origin, vec3_origin );
@@ -4702,10 +4422,10 @@ void idRiser::Spawn( void ) {
 	physicsObj.SetAxis( GetPhysics()->GetAxis() );
 
 	physicsObj.SetClipMask( MASK_SOLID );
-	if ( !spawnArgs.GetBool( "solid", "1" ) ) {
+	if ( !GetKeyBool( "solid" ) ) {
 		physicsObj.SetContents( 0 );
 	}
-	if ( !spawnArgs.GetBool( "nopush" ) ) {
+	if ( !GetKeyBool( "nopush" ) ) {
 		physicsObj.SetPusher( 0 );
 	}
 	physicsObj.SetLinearExtrapolation( EXTRAPOLATION_NONE, 0, 0, GetPhysics()->GetOrigin(), vec3_origin, vec3_origin );
@@ -4719,7 +4439,7 @@ idRiser::Event_Activate
 */
 void idRiser::Event_Activate( idEntity *activator ) {
 
-	if ( !IsHidden() && spawnArgs.GetBool("hide")  ) {
+	if ( !IsHidden() && GetKeyBool( "hide" )  ) {
 		Hide();
 	} else {
 		Show();
@@ -4727,8 +4447,8 @@ void idRiser::Event_Activate( idEntity *activator ) {
 		float	height;
 		idVec3	delta;
 
-		spawnArgs.GetFloat( "time", "4", time );
-		spawnArgs.GetFloat( "height", "32", height );
+		time = GetKeyFloat( "time" );
+		height = GetKeyFloat( "height" );
 
 		delta = vec3_origin;
 		delta[ 2 ] = height;

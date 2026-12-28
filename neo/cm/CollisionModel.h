@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/math/Matrix.h"
 #include "idlib/bv/Bounds.h"
 #include "idlib/MapFile.h"
+#include "idlib/ReflectionMarks.h"
 
 class idMaterial;
 
@@ -79,10 +80,12 @@ typedef struct {
 } contactInfo_t;
 
 // trace result
+SCRIPT_TYPE
 typedef struct trace_s {
-	float					fraction;		// fraction of movement completed, 1.0 = didn't hit anything
-	idVec3					endpos;			// final position of trace model
+	SCRIPT_VAR float		fraction;		// fraction of movement completed, 1.0 = didn't hit anything
+	SCRIPT_VAR idVec3		endpos;			// final position of trace model
 	idMat3					endAxis;		// final axis of trace model
+	SCRIPT_VARS_INSIDE( point, normal, contents )
 	contactInfo_t			c;				// contact information, only valid if fraction < 1.0
 } trace_t;
 

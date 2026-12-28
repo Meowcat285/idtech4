@@ -11,10 +11,6 @@ set(src_editor_style
 )
 
 add_library(editor_style STATIC ${src_editor_style})
-set_target_properties(editor_style PROPERTIES
-	CXX_STANDARD 17
-	CXX_STANDARD_REQUIRED ON
-)
 target_compile_definitions(editor_style PRIVATE QT_NO_KEYWORDS)
 target_link_libraries(editor_style PUBLIC Qt6::Widgets)
 

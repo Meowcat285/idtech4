@@ -35,9 +35,8 @@ If you have questions concerning this license or the applicable additional terms
 	Boundary between the engine and the Qt side of the editor.
 
 	Neither side includes the other's headers: idlib redefines common names
-	(strcmp, Min, Max, ...) that Qt also uses, and the engine is built as C++11
-	while Qt 6 needs C++17. So only plain types are allowed in here. All text is
-	UTF-8, and pointers to text are valid until the next call.
+	(strcmp, Min, Max, ...) that Qt also uses. So only plain types are allowed in here.
+	All text is UTF-8, and pointers to text are valid until the next call.
 
 	The engine runs without a map, a session or a window. It loads the game
 	library of the project, which compiles the scripts and with them the decl
@@ -137,6 +136,18 @@ typedef struct editorCommand_s {
 	float					valueMax;
 } editorCommand_t;
 
+// a curve through points, like a table
+typedef struct editorCurve_s {
+	const char *			type;				// linear, spline or step
+	const float *			points;				// x and y of each one
+	int						numPoints;
+	bool					clamp;
+	float					xMin;				// SampleCurve changes the range of x if it comes from the points
+	float					xMax;
+	float					yMin;
+	float					yMax;
+} editorCurve_t;
+
 class idCommandVisitor {
 public:
 	virtual					~idCommandVisitor() {}
@@ -187,6 +198,9 @@ public:
 
 	virtual int				NumDeclTypes() const = 0;
 	virtual const char *	GetDeclTypeName( int type ) const = 0;
+							// what the type is for, can be empty
+	virtual const char *	GetDeclTypeDescription( int type ) const = 0;
+	virtual bool			IsScriptDeclType( int type ) const = 0;
 							// goes through all decls that are in a file. Start with an index of -1. Returns the next
 							// index and fills in the decl, or returns -1 after the last one
 	virtual int				NextDecl( int type, int index, editorDecl_t &decl ) = 0;
@@ -218,6 +232,9 @@ public:
 	virtual void			FreeImage( unsigned char *pixels ) = 0;
 							// the image that stands for a material, or an empty text
 	virtual const char *	GetMaterialImage( const char *name ) = 0;
+
+							// Calculates the curve like the game does, but without repeating it outside of its range
+	virtual void			SampleCurve( editorCurve_t &curve, const float *inputs, float *outputs, int num ) = 0;
 };
 
 extern idEditorEngine *		editorEngine;

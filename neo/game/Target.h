@@ -209,14 +209,12 @@ idTarget_FadeEntity
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTarget_FadeEntity : public idTarget {
 public:
 	CLASS_PROTOTYPE( idTarget_FadeEntity );
 
 						idTarget_FadeEntity( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Think( void );
 
@@ -322,12 +320,10 @@ idTarget_SetFov
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTarget_SetFov : public idTarget {
 public:
 	CLASS_PROTOTYPE( idTarget_SetFov );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Think( void );
 

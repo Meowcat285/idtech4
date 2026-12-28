@@ -66,6 +66,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idPlayerStart : public idEntity {
 public:
 	CLASS_PROTOTYPE( idPlayerStart );
@@ -78,9 +79,6 @@ public:
 						idPlayerStart( void );
 
 	void				Spawn( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	virtual bool		ClientReceiveEvent( int event, int time, const idBitMsg &msg );
 
@@ -104,19 +102,20 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idActivator : public idEntity {
 public:
 	CLASS_PROTOTYPE( idActivator );
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
 	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Think( void );
 
 private:
-	bool				stay_on;
+	KEY( "stay_on", "0" )
+	bool				stay_on;	// keeps the area around it active
 
 	void				Event_Activate( idEntity *activator );
 };
@@ -152,20 +151,19 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idDamagable : public idEntity {
 public:
 	CLASS_PROTOTYPE( idDamagable );
 
 						idDamagable( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 	void				Spawn( void );
 	void				Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
 
 private:
-	int					count;
+	KEY( "count", "1" )
+	int					count;	// how often it can break, -1 for forever
 	int					nextTriggerTime;
 
 	void				BecomeBroken( idEntity *activator );
@@ -206,6 +204,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idSpring : public idEntity {
 public:
 	CLASS_PROTOTYPE( idSpring );
@@ -213,7 +212,6 @@ public:
 							idSpring(); //ivan
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const; //ivan
 	void					Restore( idRestoreGame *savefile ); //ivan
 
 	virtual void			Think( void );
@@ -221,10 +219,14 @@ public:
 private:
 	idEntityPtr<idEntity>	ent1;
 	idEntityPtr<idEntity>	ent2;
-	int						id1;
-	int						id2;
-	idVec3					p1;
-	idVec3					p2;
+	KEY( "id1", "0" )
+	int						id1;	// body of the first entity
+	KEY( "id2", "0" )
+	int						id2;	// body of the second entity
+	KEY( "point1", "0 0 0" )
+	idVec3					p1;		// where the spring is attached to the first entity
+	KEY( "point2", "0 0 0" )
+	idVec3					p2;		// where the spring is attached to the second entity
 	idForce_Spring			spring;
 	bool					enabled; //ivan
 
@@ -241,12 +243,10 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idForceField : public idEntity {
 public:
 	CLASS_PROTOTYPE( idForceField );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Spawn( void );
 
@@ -271,6 +271,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idAnimated : public idAFEntity_Gibbable {
 public:
 	CLASS_PROTOTYPE( idAnimated );
@@ -278,19 +279,18 @@ public:
 							idAnimated();
 							~idAnimated();
 
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
-
 	void					Spawn( void );
 	virtual bool			LoadAF( void );
 	bool					StartRagdoll( void );
 	virtual bool			GetPhysicsToSoundTransform( idVec3 &origin, idMat3 &axis );
 
 private:
-	int						num_anims;
+	KEY( "num_anims", "0" )
+	int						num_anims;		// number of animations that activating it goes through
 	int						current_anim_index;
 	int						anim;
-	int						blendFrames;
+	KEY( "blend_in", "0" )
+	int						blendFrames;	// frames that it takes to change to an animation
 	jointHandle_t			soundJoint;
 	idEntityPtr<idEntity>	activator;
 	bool					activated;
@@ -315,14 +315,12 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idStaticEntity : public idEntity {
 public:
 	CLASS_PROTOTYPE( idStaticEntity );
 
 						idStaticEntity( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Spawn( void );
 	void				ShowEditingDialog( void );
@@ -343,7 +341,8 @@ private:
 	idVec4				fadeTo;
 	int					fadeStart;
 	int					fadeEnd;
-	bool				runGui;
+	KEY( "runGui", "0" )
+	bool				runGui;	// its screens react when it is activated
 };
 
 
@@ -355,14 +354,12 @@ idFuncEmitter
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idFuncEmitter : public idStaticEntity {
 public:
 	CLASS_PROTOTYPE( idFuncEmitter );
 
 						idFuncEmitter( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	void				Spawn( void );
 	void				Event_Activate( idEntity *activator );
@@ -384,6 +381,7 @@ idFuncSmoke
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idFuncSmoke : public idEntity {
 public:
 	CLASS_PROTOTYPE( idFuncSmoke );
@@ -391,9 +389,6 @@ public:
 							idFuncSmoke();
 
 	void					Spawn( void );
-
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
 
 	virtual void			Think( void );
 	void					Event_Activate( idEntity *activator );
@@ -435,20 +430,20 @@ idTextEntity
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idTextEntity : public idEntity {
 public:
 	CLASS_PROTOTYPE( idTextEntity );
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 	virtual void		Think( void );
 
 private:
-	idStr				text;
-	bool				playerOriented;
+	KEY( "text", "" )
+	idStr				text;			// text that it shows for developers
+	KEY( "playerOriented", "0" )
+	bool				playerOriented;	// always faces the player
 };
 
 
@@ -460,6 +455,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idBeam : public idEntity {
 public:
 	CLASS_PROTOTYPE( idBeam );
@@ -467,9 +463,6 @@ public:
 						idBeam();
 
 	void				Spawn( void );
-
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Think( void );
 
@@ -504,9 +497,6 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
-	void				Restore( idRestoreGame *savefile );
-
 private:
 	void				Event_Touch( idEntity *other, trace_t *trace );
 };
@@ -520,6 +510,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idShaking : public idEntity {
 public:
 	CLASS_PROTOTYPE( idShaking );
@@ -528,7 +519,6 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
 	void					Restore( idRestoreGame *savefile );
 
 private:
@@ -548,6 +538,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idEarthQuake : public idEntity {
 public:
 	CLASS_PROTOTYPE( idEarthQuake );
@@ -556,7 +547,6 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
 	void				Restore( idRestoreGame *savefile );
 
 	virtual void		Think( void );
@@ -564,12 +554,17 @@ public:
 private:
 	int					nextTriggerTime;
 	int					shakeStopTime;
-	float				wait;
-	float				random;
-	bool				triggered;
-	bool				playerOriented;
+	KEY( "wait", "15" )
+	float				wait;				// seconds between earthquakes
+	KEY( "random", "5" )
+	float				random;				// random seconds that are added to wait or taken off
+	KEY( "triggered", "0" )
+	bool				triggered;			// only shakes when it is activated
+	KEY( "playerOriented", "0" )
+	bool				playerOriented;		// is always where the player is
 	bool				disabled;
-	float				shakeTime;
+	KEY( "shakeTime", "0" )
+	float				shakeTime;			// seconds that it pushes things close to it
 
 	void				Event_Activate( idEntity *activator );
 };
@@ -602,6 +597,7 @@ public:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idSoundOpening : public idEntity {
 public:
 	CLASS_PROTOTYPE( idSoundOpening );
@@ -660,11 +656,16 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idLocationVolume : public idShapedVolume {
 public:
 	CLASS_PROTOTYPE( idLocationVolume );
 
-	const char *		Location( void ) const;
+	const char *		Location( void ) const { return location; }
+
+private:
+	KEY( "location", "" )
+	idStr				location;		// name of the place, which the player sees
 };
 
 /*
@@ -677,12 +678,21 @@ public:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idEnvironmentVolume : public idShapedVolume {
 public:
 	CLASS_PROTOTYPE( idEnvironmentVolume );
 
+						idEnvironmentVolume();
+
 	const idDeclEnvironment *	Environment( void ) const;
-	int					FadeTime( void ) const;
+	int					FadeTime( void ) const { return SEC2MS( fade ); }
+
+private:
+	KEY_OPTIONS( "environment", FIELD_DECL, "", "environment" )
+	idStr				environment;	// brightness, bloom and colors of the picture inside, or nothing for the engine's defaults
+	KEY_RANGE( "fade", "1", 0.0f, 60.0f )
+	float				fade;			// seconds that the change takes when the view gets in, and when it leaves for a place without another volume
 };
 
 /*
@@ -693,6 +703,7 @@ public:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idEnvironmentProbe : public idEntity {
 public:
 	CLASS_PROTOTYPE( idEnvironmentProbe );
@@ -702,11 +713,11 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
 	void				Restore( idRestoreGame *savefile );
 
 private:
 	renderProbe_t		renderProbe;
+	NOT_SAVED
 	qhandle_t			probeDefHandle;
 
 	void				Event_Activate( idEntity *activator );
@@ -720,6 +731,7 @@ private:
 ===============================================================================
 */
 
+SAVE_MEMBERS
 class idFuncNavObstacle : public idEntity {
 public:
 	CLASS_PROTOTYPE( idFuncNavObstacle );
@@ -729,11 +741,11 @@ public:
 
 	void				Spawn( void );
 
-	void				Save( idSaveGame *savefile ) const;
 	void				Restore( idRestoreGame *savefile );
 
 private:
-	bool				state;
+	KEY( "start_on", "0" )
+	bool				state;	// starts as an obstacle
 
 	void				Event_Activate( idEntity *activator );
 };

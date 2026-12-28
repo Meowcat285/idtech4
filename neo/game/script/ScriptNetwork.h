@@ -26,7 +26,6 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
-
 #ifndef __SCRIPTNETWORK_H__
 #define __SCRIPTNETWORK_H__
 

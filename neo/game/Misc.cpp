@@ -113,24 +113,6 @@ void idPlayerStart::Spawn( void ) {
 
 /*
 ================
-idPlayerStart::Save
-================
-*/
-void idPlayerStart::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( teleportStage );
-}
-
-/*
-================
-idPlayerStart::Restore
-================
-*/
-void idPlayerStart::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( teleportStage );
-}
-
-/*
-================
 idPlayerStart::ClientReceiveEvent
 ================
 */
@@ -167,7 +149,7 @@ void idPlayerStart::Event_TeleportStage( idEntity *_player ) {
 		return;
 	}
 	player = static_cast<idPlayer*>(_player);
-	float teleportDelay = spawnArgs.GetFloat( "teleportDelay" );
+	float teleportDelay = GetKeyFloat( "teleportDelay" );
 	switch ( teleportStage ) {
 		case 0:
 			player->playerView.Flash( colorWhite, 125 );
@@ -197,9 +179,9 @@ idPlayerStart::TeleportPlayer
 ================
 */
 void idPlayerStart::TeleportPlayer( idPlayer *player ) {
-	float pushVel = spawnArgs.GetFloat( "push", "300" );
-	float f = spawnArgs.GetFloat( "visualEffect", "0" );
-	const char *viewName = spawnArgs.GetString( "visualView", "" );
+	float pushVel = GetKeyFloat( "push" );
+	float f = GetKeyFloat( "visualEffect" );
+	const char *viewName = GetKeyString( "visualView" );
 	idEntity *ent = viewName ? gameLocal.FindEntity( viewName ) : NULL;
 
 	if ( f && ent ) {
@@ -237,7 +219,7 @@ void idPlayerStart::Event_TeleportPlayer( idEntity *activator ) {
 		player = gameLocal.GetLocalPlayer();
 	}
 	if ( player ) {
-		if ( spawnArgs.GetBool( "visualFx" ) ) {
+		if ( GetKeyBool( "visualFx" ) ) {
 
 			teleportStage = 0;
 			Event_TeleportStage( player );
@@ -268,7 +250,6 @@ void idPlayerStart::Event_TeleportPlayer( idEntity *activator ) {
 */
 
 FIELD_TABLE( idActivator )
-	FIELD(			"stay_on",		FIELD_BOOL,		"0",			"keeps the area around it active" )
 	FIELD(			"start_off",	FIELD_BOOL,		"0",			"starts turned off" )
 END_FIELD_TABLE
 
@@ -278,21 +259,10 @@ END_CLASS
 
 /*
 ===============
-idActivator::Save
-================
-*/
-void idActivator::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( stay_on );
-}
-
-/*
-===============
 idActivator::Restore
 ================
 */
 void idActivator::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( stay_on );
-
 	if ( stay_on ) {
 		BecomeActive( TH_THINK );
 	}
@@ -306,8 +276,7 @@ idActivator::Spawn
 void idActivator::Spawn( void ) {
 	bool start_off;
 
-	spawnArgs.GetBool( "stay_on", "0", stay_on );
-	spawnArgs.GetBool( "start_off", "0", start_off );
+	start_off = GetKeyBool( "start_off" );
 
 	GetPhysics()->SetClipBox( idBounds( vec3_origin ).Expand( 4 ), 1.0f );
 	GetPhysics()->SetContents( 0 );
@@ -442,7 +411,6 @@ const idEventDef EV_RestoreDamagable( "<RestoreDamagable>" );
 
 FIELD_TABLE( idDamagable )
 	FIELD(			"health",			FIELD_INT,		"5",			"damage that it takes until it breaks" )
-	FIELD(			"count",			FIELD_INT,		"1",			"how often it can break, -1 for forever" )
 	FIELD(			"broken",			FIELD_MODEL,	"",				"model that it gets when it breaks" )
 	FIELD(			"hideWhenBroken",	FIELD_BOOL,		"0",			"disappears until it can be damaged again" )
 	FIELD(			"numstates",		FIELD_INT,		"1",			"number of states that its material has" )
@@ -468,38 +436,17 @@ idDamagable::idDamagable( void ) {
 
 /*
 ================
-idDamagable::Save
-================
-*/
-void idDamagable::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( count );
-	savefile->WriteInt( nextTriggerTime );
-}
-
-/*
-================
-idDamagable::Restore
-================
-*/
-void idDamagable::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( count );
-	savefile->ReadInt( nextTriggerTime );
-}
-
-/*
-================
 idDamagable::Spawn
 ================
 */
 void idDamagable::Spawn( void ) {
 	idStr broken;
 
-	health = spawnArgs.GetInt( "health", "5" );
-	spawnArgs.GetInt( "count", "1", count );
+	health = GetKeyInt( "health" );
 	nextTriggerTime = 0;
 
 	// make sure the model gets cached
-	spawnArgs.GetString( "broken", "", broken );
+	broken = GetKeyString( "broken" );
 	if ( broken.Length() && !renderModelManager->CheckModel( broken ) ) {
 		gameLocal.Error( "idDamagable '%s' at (%s): cannot load broken model '%s'", name.c_str(), GetPhysics()->GetOrigin().ToString(0), broken.c_str() );
 	}
@@ -523,20 +470,20 @@ void idDamagable::BecomeBroken( idEntity *activator ) {
 		return;
 	}
 
-	spawnArgs.GetFloat( "wait", "0.1", wait );
+	wait = GetKeyFloat( "wait" );
 	nextTriggerTime = gameLocal.time + SEC2MS( wait );
 	if ( count > 0 ) {
 		count--;
 		if ( !count ) {
 			fl.takedamage = false;
 		} else {
-			health = spawnArgs.GetInt( "health", "5" );
+			health = GetKeyInt( "health" );
 		}
 	}
 
 	idStr	broken;
 
-	spawnArgs.GetString( "broken", "", broken );
+	broken = GetKeyString( "broken" );
 	if ( broken.Length() ) {
 		SetModel( broken );
 	}
@@ -544,9 +491,9 @@ void idDamagable::BecomeBroken( idEntity *activator ) {
 	// offset the start time of the shader to sync it to the gameLocal time
 	renderEntity.shaderParms[ SHADERPARM_TIMEOFFSET ] = -MS2SEC( gameLocal.time );
 
-	spawnArgs.GetInt( "numstates", "1", numStates );
-	spawnArgs.GetInt( "cycle", "0", cycle );
-	spawnArgs.GetFloat( "forcestate", "0", forceState );
+	numStates = GetKeyInt( "numstates" );
+	cycle = GetKeyInt( "cycle" );
+	forceState = GetKeyFloat( "forcestate" );
 
 	// set the state parm
 	if ( cycle ) {
@@ -564,7 +511,7 @@ void idDamagable::BecomeBroken( idEntity *activator ) {
 
 	ActivateTargets( activator );
 
-	if ( spawnArgs.GetBool( "hideWhenBroken" ) ) {
+	if ( GetKeyBool( "hideWhenBroken" ) ) {
 		Hide();
 		PostEventMS( &EV_RestoreDamagable, nextTriggerTime - gameLocal.time );
 		BecomeActive( TH_THINK );
@@ -600,7 +547,7 @@ idDamagable::Event_RestoreDamagable
 ================
 */
 void idDamagable::Event_RestoreDamagable( void ) {
-	health = spawnArgs.GetInt( "health", "5" );
+	health = GetKeyInt( "health" );
 	Show();
 }
 
@@ -675,10 +622,6 @@ void idExplodable::Event_Explode( idEntity *activator ) {
 FIELD_TABLE( idSpring )
 	FIELD_OPTIONS(	"ent1",			FIELD_ENTITY,	"",				"entity at one end", "idEntity" )
 	FIELD_OPTIONS(	"ent2",			FIELD_ENTITY,	"",				"entity at the other end", "idEntity" )
-	FIELD(			"id1",			FIELD_INT,		"0",			"body of the first entity" )
-	FIELD(			"id2",			FIELD_INT,		"0",			"body of the second entity" )
-	FIELD(			"point1",		FIELD_VECTOR,	"0 0 0",		"where the spring is attached to the first entity" )
-	FIELD(			"point2",		FIELD_VECTOR,	"0 0 0",		"where the spring is attached to the second entity" )
 	FIELD(			"constant",		FIELD_FLOAT,	"100",			"how strong the spring is" )
 	FIELD(			"damping",		FIELD_FLOAT,	"10",			"how fast it comes to rest" )
 	FIELD(			"restlength",	FIELD_FLOAT,	"0",			"length without any force" )
@@ -757,8 +700,8 @@ idSpring::Event_LinkSpring
 void idSpring::Event_LinkSpring( void ) {
 	idStr name1, name2;
 
-	spawnArgs.GetString( "ent1", "", name1 );
-	spawnArgs.GetString( "ent2", "", name2 );
+	name1 = GetKeyString( "ent1" );
+	name2 = GetKeyString( "ent2" );
 
 	if ( name1.Length() ) {
 		ent1 = gameLocal.FindEntity( name1 );
@@ -797,18 +740,14 @@ void idSpring::Spawn( void ) {
 	float Kstretch, Kcompress, damping, restLength, maxLength;
 	bool pullEnt1 = true;
 
-	enabled = !spawnArgs.GetBool( "start_off" );
-	spawnArgs.GetInt( "id1", "0", id1 );
-	spawnArgs.GetInt( "id2", "0", id2 );
-	spawnArgs.GetVector( "point1", "0 0 0", p1 );
-	spawnArgs.GetVector( "point2", "0 0 0", p2 );
-	spawnArgs.GetFloat( "constant", "100.0f", Kstretch );
-	spawnArgs.GetFloat( "damping", "10.0f", damping );
-	spawnArgs.GetFloat( "restlength", "0.0f", restLength );
-	spawnArgs.GetFloat( "maxLength", "200.0f", maxLength );
+	enabled = !GetKeyBool( "start_off" );
+	Kstretch = GetKeyFloat( "constant" );
+	damping = GetKeyFloat( "damping" );
+	restLength = GetKeyFloat( "restlength" );
+	maxLength = GetKeyFloat( "maxLength" );
 	// DG: added compress and pullEntity1 so the corresponding parameter of idForce_Spring can be set
-	spawnArgs.GetFloat( "compress", "0.0f", Kcompress );
-	spawnArgs.GetBool( "pullEnt1", "1", pullEnt1 );
+	Kcompress = GetKeyFloat( "compress" );
+	pullEnt1 = GetKeyBool( "pullEnt1" );
 
 	spring.InitSpring( Kstretch, Kcompress, damping, restLength, maxLength, pullEnt1 );
 
@@ -833,37 +772,10 @@ void idSpring::Event_Activate( idEntity *activator ) {
 
 /*
 ================
-idSpring::Save
-================
-*/
-void idSpring::Save( idSaveGame *savefile ) const {
-	ent1.Save( savefile );
-	ent2.Save( savefile );
-	savefile->WriteInt( id1 );
-	savefile->WriteInt( id2 );
-	savefile->WriteVec3( p1 );
-	savefile->WriteVec3( p2 );
-	savefile->WriteBool( enabled );
-
-	savefile->WriteStaticObject( spring );
-}
-
-/*
-================
 idSpring::Restore
 ================
 */
 void idSpring::Restore( idRestoreGame *savefile ) {
-	ent1.Restore( savefile );
-	ent2.Restore( savefile );
-	savefile->ReadInt( id1 );
-	savefile->ReadInt( id2 );
-	savefile->ReadVec3( p1 );
-	savefile->ReadVec3( p2 );
-	savefile->ReadBool( enabled );
-
-	savefile->ReadStaticObject( spring );
-
 	PostEventMS( &EV_PostSpawn, 0 ); //initialize the spring asap but not now!
 }
 
@@ -925,24 +837,6 @@ void idForceField::Think( void ) {
 
 /*
 ================
-idForceField::Save
-================
-*/
-void idForceField::Save( idSaveGame *savefile ) const {
-	savefile->WriteStaticObject( forceField );
-}
-
-/*
-================
-idForceField::Restore
-================
-*/
-void idForceField::Restore( idRestoreGame *savefile ) {
-	savefile->ReadStaticObject( forceField );
-}
-
-/*
-================
 idForceField::Spawn
 ================
 */
@@ -962,16 +856,16 @@ void idForceField::Spawn( void ) {
 		forceField.RandomTorque( randomTorque );
 	}
 
-	if ( spawnArgs.GetBool( "applyForce", "0" ) ) {
+	if ( GetKeyBool( "applyForce" ) ) {
 		forceField.SetApplyType( FORCEFIELD_APPLY_FORCE );
-	} else if ( spawnArgs.GetBool( "applyImpulse", "0" ) ) {
+	} else if ( GetKeyBool( "applyImpulse" ) ) {
 		forceField.SetApplyType( FORCEFIELD_APPLY_IMPULSE );
 	} else {
 		forceField.SetApplyType( FORCEFIELD_APPLY_VELOCITY );
 	}
 
-	forceField.SetPlayerOnly( spawnArgs.GetBool( "playerOnly", "0" ) );
-	forceField.SetMonsterOnly( spawnArgs.GetBool( "monsterOnly", "0" ) );
+	forceField.SetPlayerOnly( GetKeyBool( "playerOnly" ) );
+	forceField.SetMonsterOnly( GetKeyBool( "monsterOnly" ) );
 
 	// set the collision model on the force field
 	forceField.SetClipModel( new idClipModel( GetPhysics()->GetClipModel() ) );
@@ -979,7 +873,7 @@ void idForceField::Spawn( void ) {
 	// remove the collision model from the physics object
 	GetPhysics()->SetClipModel( NULL, 1.0f );
 
-	if ( spawnArgs.GetBool( "start_on" ) ) {
+	if ( GetKeyBool( "start_on" ) ) {
 		BecomeActive( TH_THINK );
 	}
 }
@@ -1037,10 +931,8 @@ const idEventDef EV_StartRagdoll( "startRagdoll" );
 
 FIELD_TABLE( idAnimated )
 	FIELD(			"start_anim",		FIELD_STRING,	"",				"animation that it starts with" )
-	FIELD(			"num_anims",		FIELD_INT,		"0",			"number of animations that activating it goes through" )
 	FIELD(			"anim*",			FIELD_STRING,	"",				"animation with this number, or the only one" )
 	FIELD(			"cycle",			FIELD_INT,		"1",			"how often an animation plays, -1 for forever" )
-	FIELD(			"blend_in",			FIELD_INT,		"0",			"frames that it takes to change to an animation" )
 	FIELD(			"auto_advance",		FIELD_BOOL,		"0",			"goes on with the next animation without being activated" )
 	FIELD(			"loop_last_anim",	FIELD_BOOL,		"0",			"repeats the last animation" )
 	FIELD(			"wait",				FIELD_FLOAT,	"-1",			"seconds until it starts by itself, -1 for never" )
@@ -1049,6 +941,7 @@ FIELD_TABLE( idAnimated )
 	FIELD(			"combatModel",		FIELD_BOOL,		"0",			"shots hit its model" )
 	FIELD(			"takeDamage",		FIELD_BOOL,		"0",			"can be damaged" )
 	FIELD(			"sound_bone",		FIELD_STRING,	"origin",		"joint that sounds come from" )
+	FIELD(			"velocityTime",		FIELD_INT,		"0",			"milliseconds of its last animation that give the ragdoll its speed" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idAFEntity_Gibbable, idAnimated )
@@ -1092,36 +985,6 @@ idAnimated::~idAnimated() {
 
 /*
 ===============
-idAnimated::Save
-================
-*/
-void idAnimated::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( current_anim_index );
-	savefile->WriteInt( num_anims );
-	savefile->WriteInt( anim );
-	savefile->WriteInt( blendFrames );
-	savefile->WriteJoint( soundJoint );
-	activator.Save( savefile );
-	savefile->WriteBool( activated );
-}
-
-/*
-===============
-idAnimated::Restore
-================
-*/
-void idAnimated::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( current_anim_index );
-	savefile->ReadInt( num_anims );
-	savefile->ReadInt( anim );
-	savefile->ReadInt( blendFrames );
-	savefile->ReadJoint( soundJoint );
-	activator.Restore( savefile );
-	savefile->ReadBool( activated );
-}
-
-/*
-===============
 idAnimated::Spawn
 ================
 */
@@ -1131,7 +994,7 @@ void idAnimated::Spawn( void ) {
 	float		wait;
 	const char	*joint;
 
-	joint = spawnArgs.GetString( "sound_bone", "origin" );
+	joint = GetKeyString( "sound_bone" );
 	soundJoint = animator.GetJointHandle( joint );
 	if ( soundJoint == INVALID_JOINT ) {
 		gameLocal.Warning( "idAnimated '%s' at (%s): cannot find joint '%s' for sound playback", name.c_str(), GetPhysics()->GetOrigin().ToString(0), joint );
@@ -1140,21 +1003,19 @@ void idAnimated::Spawn( void ) {
 	LoadAF();
 
 	// allow bullets to collide with a combat model
-	if ( spawnArgs.GetBool( "combatModel", "0" ) ) {
+	if ( GetKeyBool( "combatModel" ) ) {
 		combatModel = new idClipModel( modelDefHandle );
 	}
 
 	// allow the entity to take damage
-	if ( spawnArgs.GetBool( "takeDamage", "0" ) ) {
+	if ( GetKeyBool( "takeDamage" ) ) {
 		fl.takedamage = true;
 	}
 
 	blendFrames = 0;
 
 	current_anim_index = 0;
-	spawnArgs.GetInt( "num_anims", "0", num_anims );
 
-	blendFrames = spawnArgs.GetInt( "blend_in" );
 
 	animname = spawnArgs.GetString( num_anims ? "anim1" : "anim" );
 	if ( !animname.Length() ) {
@@ -1166,7 +1027,7 @@ void idAnimated::Spawn( void ) {
 		}
 	}
 
-	if ( spawnArgs.GetBool( "hide" ) ) {
+	if ( GetKeyBool( "hide" ) ) {
 		Hide();
 
 		if ( !num_anims ) {
@@ -1187,7 +1048,7 @@ void idAnimated::Spawn( void ) {
 		}
 	}
 
-	spawnArgs.GetFloat( "wait", "-1", wait );
+	wait = GetKeyFloat( "wait" );
 
 	if ( wait >= 0 ) {
 		PostEventSec( &EV_Activate, wait, this );
@@ -1240,7 +1101,7 @@ bool idAnimated::StartRagdoll( void ) {
 	GetPhysics()->DisableClip();
 
 	// start using the AF
-	af.StartFromCurrentPose( spawnArgs.GetInt( "velocityTime", "0" ) );
+	af.StartFromCurrentPose( GetKeyInt( "velocityTime" ) );
 
 	return true;
 }
@@ -1257,7 +1118,7 @@ void idAnimated::PlayNextAnim( void ) {
 
 	if ( current_anim_index >= num_anims ) {
 		Hide();
-		if ( spawnArgs.GetBool( "remove" ) ) {
+		if ( GetKeyBool( "remove" ) ) {
 			PostEventMS( &EV_Remove, 0 );
 		} else {
 			current_anim_index = 0;
@@ -1285,8 +1146,8 @@ void idAnimated::PlayNextAnim( void ) {
 		gameLocal.Printf( "%d: '%s' start anim '%s'\n", gameLocal.framenum, GetName(), animname );
 	}
 
-	spawnArgs.GetInt( "cycle", "1", cycle );
-	if ( ( current_anim_index == num_anims ) && spawnArgs.GetBool( "loop_last_anim" ) ) {
+	cycle = GetKeyInt( "cycle" );
+	if ( ( current_anim_index == num_anims ) && GetKeyBool( "loop_last_anim" ) ) {
 		cycle = -1;
 	}
 
@@ -1327,10 +1188,10 @@ void idAnimated::Event_AnimDone( int animindex ) {
 		gameLocal.Printf( "%d: '%s' end anim '%s'\n", gameLocal.framenum, GetName(), animPtr ? animPtr->Name() : "" );
 	}
 
-	if ( ( animindex >= num_anims ) && spawnArgs.GetBool( "remove" ) ) {
+	if ( ( animindex >= num_anims ) && GetKeyBool( "remove" ) ) {
 		Hide();
 		PostEventMS( &EV_Remove, 0 );
-	} else if ( spawnArgs.GetBool( "auto_advance" ) ) {
+	} else if ( GetKeyBool( "auto_advance" ) ) {
 		PlayNextAnim();
 	} else {
 		activated = false;
@@ -1382,7 +1243,7 @@ void idAnimated::Event_Start( void ) {
 			const idAnim *animPtr = animator.GetAnim( anim );
 			gameLocal.Printf( "%d: '%s' start anim '%s'\n", gameLocal.framenum, GetName(), animPtr ? animPtr->Name() : "" );
 		}
-		spawnArgs.GetInt( "cycle", "1", cycle );
+		cycle = GetKeyInt( "cycle" );
 		animator.CycleAnim( ANIMCHANNEL_ALL, anim, gameLocal.time, FRAME2MS( blendFrames ) );
 		animator.CurrentAnim( ANIMCHANNEL_ALL )->SetCycleCount( cycle );
 
@@ -1501,7 +1362,6 @@ void idAnimated::Event_LaunchMissiles( const char *projectilename, const char *s
 
 FIELD_TABLE( idStaticEntity )
 	FIELD(			"solid",	FIELD_BOOL,		"0",			"other things collide with it" )
-	FIELD(			"runGui",	FIELD_BOOL,		"0",			"its screens react when it is activated" )
 END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idStaticEntity )
@@ -1525,36 +1385,6 @@ idStaticEntity::idStaticEntity( void ) {
 
 /*
 ===============
-idStaticEntity::Save
-===============
-*/
-void idStaticEntity::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( spawnTime );
-	savefile->WriteBool( active );
-	savefile->WriteVec4( fadeFrom );
-	savefile->WriteVec4( fadeTo );
-	savefile->WriteInt( fadeStart );
-	savefile->WriteInt( fadeEnd );
-	savefile->WriteBool( runGui );
-}
-
-/*
-===============
-idStaticEntity::Restore
-===============
-*/
-void idStaticEntity::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( spawnTime );
-	savefile->ReadBool( active );
-	savefile->ReadVec4( fadeFrom );
-	savefile->ReadVec4( fadeTo );
-	savefile->ReadInt( fadeStart );
-	savefile->ReadInt( fadeEnd );
-	savefile->ReadBool( runGui );
-}
-
-/*
-===============
 idStaticEntity::Spawn
 ===============
 */
@@ -1562,8 +1392,8 @@ void idStaticEntity::Spawn( void ) {
 	bool solid;
 	bool hidden;
 
-	solid = spawnArgs.GetBool( "solid" );
-	hidden = spawnArgs.GetBool( "hide" );
+	solid = GetKeyBool( "solid" );
+	hidden = GetKeyBool( "hide" );
 
 	if ( solid && !hidden ) {
 		GetPhysics()->SetContents( CONTENTS_SOLID );
@@ -1574,7 +1404,7 @@ void idStaticEntity::Spawn( void ) {
 	spawnTime = gameLocal.time;
 	active = false;
 
-	idStr model = spawnArgs.GetString( "model" );
+	idStr model = GetKeyString( "model" );
 	if ( model.Find( ".prt" ) >= 0 ) {
 		// we want the parametric particles out of sync with each other
 		renderEntity.shaderParms[ SHADERPARM_TIMEOFFSET ] = gameLocal.random.RandomInt( 32767 );
@@ -1586,7 +1416,6 @@ void idStaticEntity::Spawn( void ) {
 	fadeEnd	= 0;
 
 	// NOTE: this should be used very rarely because it is expensive
-	runGui = spawnArgs.GetBool( "runGui" );
 	if ( runGui ) {
 		BecomeActive( TH_THINK );
 	}
@@ -1664,7 +1493,7 @@ idStaticEntity::Show
 */
 void idStaticEntity::Show( void ) {
 	idEntity::Show();
-	if ( spawnArgs.GetBool( "solid" ) ) {
+	if ( GetKeyBool( "solid" ) ) {
 		GetPhysics()->SetContents( CONTENTS_SOLID );
 	}
 }
@@ -1770,7 +1599,7 @@ idFuncEmitter::Spawn
 ===============
 */
 void idFuncEmitter::Spawn( void ) {
-	if ( spawnArgs.GetBool( "start_off" ) ) {
+	if ( GetKeyBool( "start_off" ) ) {
 		hidden = true;
 		renderEntity.shaderParms[SHADERPARM_PARTICLE_STOPTIME] = MS2SEC( 1 );
 		UpdateVisuals();
@@ -1780,30 +1609,12 @@ void idFuncEmitter::Spawn( void ) {
 }
 
 /*
-===============
-idFuncEmitter::Save
-===============
-*/
-void idFuncEmitter::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( hidden );
-}
-
-/*
-===============
-idFuncEmitter::Restore
-===============
-*/
-void idFuncEmitter::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( hidden );
-}
-
-/*
 ================
 idFuncEmitter::Event_Activate
 ================
 */
 void idFuncEmitter::Event_Activate( idEntity *activator ) {
-	if ( hidden || spawnArgs.GetBool( "cycleTrigger" ) ) {
+	if ( hidden || GetKeyBool( "cycleTrigger" ) ) {
 		renderEntity.shaderParms[SHADERPARM_PARTICLE_STOPTIME] = 0;
 		renderEntity.shaderParms[SHADERPARM_TIMEOFFSET] = -MS2SEC( gameLocal.time );
 		hidden = false;
@@ -1887,13 +1698,13 @@ idFuncSplat::Event_Splat
 */
 void idFuncSplat::Event_Splat( void ) {
 	const char *splat = NULL;
-	int count = spawnArgs.GetInt( "splatCount", "1" );
+	int count = GetKeyInt( "splatCount" );
 	for ( int i = 0; i < count; i++ ) {
 		splat = spawnArgs.RandomPrefix( "mtr_splat", gameLocal.random );
 		if ( splat && *splat ) {
-			float size = spawnArgs.GetFloat( "splatSize", "128" );
-			float dist = spawnArgs.GetFloat( "splatDistance", "128" );
-			float angle = spawnArgs.GetFloat( "splatAngle", "0" );
+			float size = GetKeyFloat( "splatSize" );
+			float dist = GetKeyFloat( "splatDistance" );
+			float angle = GetKeyFloat( "splatAngle" );
 			gameLocal.ProjectDecal( GetPhysics()->GetOrigin(), GetPhysics()->GetAxis()[2], dist, true, size, splat, angle );
 		}
 	}
@@ -1907,7 +1718,7 @@ idFuncSplat::Event_Activate
 */
 void idFuncSplat::Event_Activate( idEntity *activator ) {
 	idFuncEmitter::Event_Activate( activator );
-	PostEventSec( &EV_Splat, spawnArgs.GetFloat( "splatDelay", "0.25" ) );
+	PostEventSec( &EV_Splat, GetKeyFloat( "splatDelay" ) );
 	StartSound( "snd_spurt", SND_CHANNEL_ANY, 0, false, NULL );
 }
 
@@ -1941,39 +1752,17 @@ idFuncSmoke::idFuncSmoke() {
 
 /*
 ===============
-idFuncSmoke::Save
-===============
-*/
-void idFuncSmoke::Save(	idSaveGame *savefile ) const {
-	savefile->WriteInt( smokeTime );
-	savefile->WriteParticle( smoke );
-	savefile->WriteBool( restart );
-}
-
-/*
-===============
-idFuncSmoke::Restore
-===============
-*/
-void idFuncSmoke::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( smokeTime );
-	savefile->ReadParticle( smoke );
-	savefile->ReadBool( restart );
-}
-
-/*
-===============
 idFuncSmoke::Spawn
 ===============
 */
 void idFuncSmoke::Spawn( void ) {
-	const char *smokeName = spawnArgs.GetString( "smoke" );
+	const char *smokeName = GetKeyString( "smoke" );
 	if ( *smokeName != '\0' ) {
-		smoke = static_cast<const idDeclParticle *>( declManager->FindType( DECL_PARTICLE, smokeName ) );
+		smoke = static_cast<const idDeclParticle *>( declManager->FindType( idDeclParticle::DeclType(), smokeName ) );
 	} else {
 		smoke = NULL;
 	}
-	if ( spawnArgs.GetBool( "start_off" ) ) {
+	if ( GetKeyBool( "start_off" ) ) {
 		smokeTime = 0;
 		restart = false;
 	} else if ( smoke ) {
@@ -2035,8 +1824,6 @@ void idFuncSmoke::Think( void ) {
 */
 
 FIELD_TABLE( idTextEntity )
-	FIELD(			"text",				FIELD_STRING,	"",				"text that it shows for developers" )
-	FIELD(			"playerOriented",	FIELD_BOOL,		"0",			"always faces the player" )
 	FIELD(			"force",			FIELD_BOOL,		"0",			"also shows without the developer cvar" )
 END_FIELD_TABLE
 
@@ -2050,32 +1837,10 @@ idTextEntity::Spawn
 */
 void idTextEntity::Spawn( void ) {
 	// these are cached as the are used each frame
-	text = spawnArgs.GetString( "text" );
-	playerOriented = spawnArgs.GetBool( "playerOriented" );
-	bool force = spawnArgs.GetBool( "force" );
+	bool force = GetKeyBool( "force" );
 	if ( developer.GetBool() || force ) {
 		BecomeActive(TH_THINK);
 	}
-}
-
-/*
-================
-idTextEntity::Save
-================
-*/
-void idTextEntity::Save( idSaveGame *savefile ) const {
-	savefile->WriteString( text );
-	savefile->WriteBool( playerOriented );
-}
-
-/*
-================
-idTextEntity::Restore
-================
-*/
-void idTextEntity::Restore( idRestoreGame *savefile ) {
-	savefile->ReadString( text );
-	savefile->ReadBool( playerOriented );
 }
 
 /*
@@ -2123,26 +1888,6 @@ idBeam::idBeam
 idBeam::idBeam() {
 	target = NULL;
 	master = NULL;
-}
-
-/*
-===============
-idBeam::Save
-===============
-*/
-void idBeam::Save( idSaveGame *savefile ) const {
-	target.Save( savefile );
-	master.Save( savefile );
-}
-
-/*
-===============
-idBeam::Restore
-===============
-*/
-void idBeam::Restore( idRestoreGame *savefile ) {
-	target.Restore( savefile );
-	master.Restore( savefile );
 }
 
 /*
@@ -2254,7 +1999,7 @@ void idBeam::Event_MatchTarget( void ) {
 
 	target = targetBeam;
 	targetBeam->SetMaster( this );
-	if ( !spawnArgs.GetBool( "start_off" ) ) {
+	if ( !GetKeyBool( "start_off" ) ) {
 		Show();
 	}
 }
@@ -2318,25 +2063,6 @@ END_CLASS
 
 /*
 ================
-idLiquid::Save
-================
-*/
-void idLiquid::Save( idSaveGame *savefile ) const {
-	// Nothing to save
-}
-
-/*
-================
-idLiquid::Restore
-================
-*/
-void idLiquid::Restore( idRestoreGame *savefile ) {
-	//FIXME: NO!
-	Spawn();
-}
-
-/*
-================
 idLiquid::Spawn
 ================
 */
@@ -2396,22 +2122,10 @@ idShaking::idShaking() {
 
 /*
 ===============
-idShaking::Save
-===============
-*/
-void idShaking::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( active );
-	savefile->WriteStaticObject( physicsObj );
-}
-
-/*
-===============
 idShaking::Restore
 ===============
 */
 void idShaking::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( active );
-	savefile->ReadStaticObject( physicsObj );
 	RestorePhysics( &physicsObj );
 }
 
@@ -2429,7 +2143,7 @@ void idShaking::Spawn( void ) {
 	SetPhysics( &physicsObj );
 
 	active = false;
-	if ( !spawnArgs.GetBool( "start_off" ) ) {
+	if ( !GetKeyBool( "start_off" ) ) {
 		BeginShaking();
 	}
 }
@@ -2447,7 +2161,7 @@ void idShaking::BeginShaking( void ) {
 	active = true;
 	phase = gameLocal.random.RandomInt( 1000 );
 	shake = spawnArgs.GetAngles( "shake", "0.5 0.5 0.5" );
-	period = spawnArgs.GetFloat( "period", "0.05" ) * 1000;
+	period = GetKeyFloat( "period" ) * 1000;
 	physicsObj.SetAngularExtrapolation( extrapolation_t(EXTRAPOLATION_DECELSINE|EXTRAPOLATION_NOSTOP), phase, period * 0.25f, GetPhysics()->GetAxis().ToAngles(), shake, ang_zero );
 }
 
@@ -2474,11 +2188,6 @@ void idShaking::Event_Activate( idEntity *activator ) {
 */
 
 FIELD_TABLE( idEarthQuake )
-	FIELD(			"wait",				FIELD_FLOAT,	"15",			"seconds between earthquakes" )
-	FIELD(			"random",			FIELD_FLOAT,	"5",			"random seconds that are added to wait or taken off" )
-	FIELD(			"shakeTime",		FIELD_FLOAT,	"0",			"seconds that it pushes things close to it" )
-	FIELD(			"triggered",		FIELD_BOOL,		"0",			"only shakes when it is activated" )
-	FIELD(			"playerOriented",	FIELD_BOOL,		"0",			"is always where the player is" )
 	FIELD_OPTIONS(	"snd_quake",		FIELD_DECL,		"",				"sound of an earthquake", "sound" )
 END_FIELD_TABLE
 
@@ -2504,35 +2213,10 @@ idEarthQuake::idEarthQuake() {
 
 /*
 ===============
-idEarthQuake::Save
-===============
-*/
-void idEarthQuake::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( nextTriggerTime );
-	savefile->WriteInt( shakeStopTime );
-	savefile->WriteFloat( wait );
-	savefile->WriteFloat( random );
-	savefile->WriteBool( triggered );
-	savefile->WriteBool( playerOriented );
-	savefile->WriteBool( disabled );
-	savefile->WriteFloat( shakeTime );
-}
-
-/*
-===============
 idEarthQuake::Restore
 ===============
 */
 void idEarthQuake::Restore( idRestoreGame *savefile ) {
-	savefile->ReadInt( nextTriggerTime );
-	savefile->ReadInt( shakeStopTime );
-	savefile->ReadFloat( wait );
-	savefile->ReadFloat( random );
-	savefile->ReadBool( triggered );
-	savefile->ReadBool( playerOriented );
-	savefile->ReadBool( disabled );
-	savefile->ReadFloat( shakeTime );
-
 	if ( shakeStopTime > gameLocal.time ) {
 		BecomeActive( TH_THINK );
 	}
@@ -2546,15 +2230,10 @@ idEarthQuake::Spawn
 void idEarthQuake::Spawn( void ) {
 	nextTriggerTime = 0;
 	shakeStopTime = 0;
-	wait = spawnArgs.GetFloat( "wait", "15" );
-	random = spawnArgs.GetFloat( "random", "5" );
-	triggered = spawnArgs.GetBool( "triggered" );
-	playerOriented = spawnArgs.GetBool( "playerOriented" );
 	disabled = false;
-	shakeTime = spawnArgs.GetFloat( "shakeTime", "0" );
 
 	if ( !triggered ){
-		PostEventSec( &EV_Activate, spawnArgs.GetFloat( "wait" ), this );
+		PostEventSec( &EV_Activate, wait, this );
 	}
 	BecomeInactive( TH_THINK );
 }
@@ -2593,7 +2272,7 @@ void idEarthQuake::Event_Activate( idEntity *activator ) {
 
 	ActivateTargets( activator );
 
-	const idSoundShader *shader = declManager->FindSound( spawnArgs.GetString( "snd_quake" ) );
+	const idSoundShader *shader = declManager->FindSound( GetKeyString( "snd_quake" ) );
 	if ( playerOriented ) {
 		player->StartSoundShader( shader, SND_CHANNEL_ANY, SSF_GLOBAL, false, NULL );
 	} else {
@@ -2684,7 +2363,6 @@ idSoundOpening::Save
 ===============
 */
 void idSoundOpening::Save( idSaveGame *savefile ) const {
-	savefile->WriteInt( opening );
 	savefile->WriteBool( gameRenderWorld->SoundVolumes().IsOpeningClosed( opening ) );
 }
 
@@ -2696,7 +2374,6 @@ idSoundOpening::Restore
 void idSoundOpening::Restore( idRestoreGame *savefile ) {
 	bool closed;
 
-	savefile->ReadInt( opening );
 	savefile->ReadBool( closed );
 	gameLocal.SetSoundOpeningClosed( opening, closed );
 }
@@ -2798,21 +2475,8 @@ const idShapedVolume *idShapedVolume::Find( const idTypeInfo &type, const idVec3
 ===============================================================================
 */
 
-FIELD_TABLE( idLocationVolume )
-	FIELD(			"location",	FIELD_STRING,	"",				"name of the place, which the player sees" )
-END_FIELD_TABLE
-
 CLASS_DECLARATION( idShapedVolume, idLocationVolume )
 END_CLASS
-
-/*
-===============
-idLocationVolume::Location
-===============
-*/
-const char *idLocationVolume::Location( void ) const {
-	return spawnArgs.GetString( "location" );
-}
 
 /*
 ===============================================================================
@@ -2822,13 +2486,17 @@ const char *idLocationVolume::Location( void ) const {
 ===============================================================================
 */
 
-FIELD_TABLE( idEnvironmentVolume )
-	FIELD_OPTIONS(	"environment",	FIELD_DECL,	"",				"brightness, bloom and colors of the picture inside, or nothing for the engine's defaults", "environment" )
-	FIELD_RANGE(	"fade",			FIELD_FLOAT, "1",			"seconds that the change takes when the view gets in, and when it leaves for a place without another volume", 0.0f, 60.0f )
-END_FIELD_TABLE
-
 CLASS_DECLARATION( idShapedVolume, idEnvironmentVolume )
 END_CLASS
+
+/*
+===============
+idEnvironmentVolume::idEnvironmentVolume
+===============
+*/
+idEnvironmentVolume::idEnvironmentVolume() {
+	fade = 0.0f;
+}
 
 /*
 ===============
@@ -2836,17 +2504,7 @@ idEnvironmentVolume::Environment
 ===============
 */
 const idDeclEnvironment *idEnvironmentVolume::Environment( void ) const {
-	const char *environment = spawnArgs.GetString( "environment" );
-	return environment[0] ? static_cast<const idDeclEnvironment *>( declManager->FindType( DECL_ENVIRONMENT, environment ) ) : NULL;
-}
-
-/*
-===============
-idEnvironmentVolume::FadeTime
-===============
-*/
-int idEnvironmentVolume::FadeTime( void ) const {
-	return SEC2MS( spawnArgs.GetFloat( "fade", "1" ) );
+	return environment.Length() ? static_cast<const idDeclEnvironment *>( declManager->FindType( idDeclEnvironment::DeclType(), environment ) ) : NULL;
 }
 
 /*
@@ -2893,30 +2551,10 @@ idEnvironmentProbe::~idEnvironmentProbe() {
 
 /*
 ===============
-idEnvironmentProbe::Save
-===============
-*/
-void idEnvironmentProbe::Save( idSaveGame *savefile ) const {
-	savefile->WriteVec3( renderProbe.origin );
-	savefile->WriteMat3( renderProbe.axis );
-	savefile->WriteVec3( renderProbe.radius );
-	savefile->WriteVec3( renderProbe.center );
-	savefile->WriteFloat( renderProbe.fadeDistance );
-	savefile->WriteFloat( renderProbe.strength );
-}
-
-/*
-===============
 idEnvironmentProbe::Restore
 ===============
 */
 void idEnvironmentProbe::Restore( idRestoreGame *savefile ) {
-	savefile->ReadVec3( renderProbe.origin );
-	savefile->ReadMat3( renderProbe.axis );
-	savefile->ReadVec3( renderProbe.radius );
-	savefile->ReadVec3( renderProbe.center );
-	savefile->ReadFloat( renderProbe.fadeDistance );
-	savefile->ReadFloat( renderProbe.strength );
 	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
 }
 
@@ -2928,10 +2566,10 @@ idEnvironmentProbe::Spawn
 void idEnvironmentProbe::Spawn( void ) {
 	renderProbe.origin = GetPhysics()->GetOrigin();
 	renderProbe.axis = GetPhysics()->GetAxis();
-	renderProbe.radius = spawnArgs.GetVector( "probe_radius", "0 0 0" );
-	renderProbe.center = spawnArgs.GetVector( "probe_center", "0 0 0" );
-	renderProbe.fadeDistance = spawnArgs.GetFloat( "probe_fade", "8" );
-	renderProbe.strength = spawnArgs.GetFloat( "probe_strength", "1" );
+	renderProbe.radius = GetKeyVector( "probe_radius" );
+	renderProbe.center = GetKeyVector( "probe_center" );
+	renderProbe.fadeDistance = GetKeyFloat( "probe_fade" );
+	renderProbe.strength = GetKeyFloat( "probe_strength" );
 	probeDefHandle = gameRenderWorld->AddProbeDef( &renderProbe );
 }
 
@@ -2956,10 +2594,6 @@ void idEnvironmentProbe::Event_Activate( idEntity *activator ) {
 
 ===============================================================================
 */
-
-FIELD_TABLE( idFuncNavObstacle )
-	FIELD(			"start_on",	FIELD_BOOL,		"0",			"starts as an obstacle" )
-END_FIELD_TABLE
 
 CLASS_DECLARATION( idEntity, idFuncNavObstacle )
 	EVENT( EV_Activate,				idFuncNavObstacle::Event_Activate )
@@ -2987,20 +2621,10 @@ idFuncNavObstacle::~idFuncNavObstacle() {
 
 /*
 ===============
-idFuncNavObstacle::Save
-===============
-*/
-void idFuncNavObstacle::Save( idSaveGame *savefile ) const {
-	savefile->WriteBool( state );
-}
-
-/*
-===============
 idFuncNavObstacle::Restore
 ===============
 */
 void idFuncNavObstacle::Restore( idRestoreGame *savefile ) {
-	savefile->ReadBool( state );
 	if ( state ) {
 		gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), state );
 	}
@@ -3012,7 +2636,6 @@ idFuncNavObstacle::Spawn
 ===============
 */
 void idFuncNavObstacle::Spawn( void ) {
-	state = spawnArgs.GetBool( "start_on" );
 	if ( state ) {
 		gameLocal.SetNavAreasClosed( GetPhysics()->GetAbsBounds(), state );
 	}

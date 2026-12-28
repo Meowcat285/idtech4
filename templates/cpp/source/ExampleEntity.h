@@ -11,6 +11,7 @@ An entity type in C++. It floats up and down.
 
 #include "Entity.h"
 
+SAVE_MEMBERS
 class ExampleEntity : public idEntity {
 public:
 	CLASS_PROTOTYPE( ExampleEntity );
@@ -19,15 +20,14 @@ public:
 
 	void					Spawn( void );
 
-	void					Save( idSaveGame *savefile ) const;
-	void					Restore( idRestoreGame *savefile );
-
 	virtual void			Think( void );
 
 private:
 	idVec3					startOrigin;
-	float					height;
-	float					cycleTime;			// in seconds
+	KEY( "height", "16" )
+	SCRIPT_VAR float		height;				// how far it moves up and down
+	KEY( "cycleTime", "2" )
+	SCRIPT_VAR float		cycleTime;			// seconds for the way up and down
 
 	void					Event_SetHeight( float newHeight );
 };

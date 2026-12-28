@@ -96,7 +96,7 @@ those, so keys that you add later also reach players who have played before.
 | Folder | |
 | --- | --- |
 | `def/` | entity definitions |
-| `materials/` | [materials](./Materials.md) and tables |
+| `materials/` | [materials](./Materials.md) and [tables](./Decls.md#tables) |
 | `environments/` | the [brightness, bloom and colors](./Environments.md) of levels |
 | `shaders/materials/` | the project's own [material models](./Materials.md#your-own-models), written in Slang |
 | `sound/` | sound shaders and the sounds |

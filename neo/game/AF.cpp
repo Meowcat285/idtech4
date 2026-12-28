@@ -826,7 +826,7 @@ bool idAF::Load( idEntity *ent, const char *fileName ) {
 	name = fileName;
 	name.StripFileExtension();
 
-	file = static_cast<const idDeclAF *>( declManager->FindType( DECL_AF, name ) );
+	file = static_cast<const idDeclAF *>( declManager->FindType( idDeclAF::DeclType(), name ) );
 	if ( !file ) {
 		gameLocal.Warning( "Couldn't load af '%s' for entity '%s' at (%s)\n", name.c_str(), ent->name.c_str(), ent->GetPhysics()->GetOrigin().ToString(0) );
 		return false;

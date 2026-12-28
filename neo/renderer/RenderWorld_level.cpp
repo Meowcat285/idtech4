@@ -44,11 +44,12 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-// parts of the world are split until they aren't larger than this, or have so few triangles that they are
-// better drawn in one go
-static const float	LEVEL_CHUNK_SIZE			= 512.0f;
-static const int	LEVEL_CHUNK_MIN_TRIANGLES	= 512;
-static const float	LEVEL_CHUNK_MAX_SIZE		= 2048.0f;	// never larger, no matter how few they are
+// Parts of the world are split until they aren't larger than this, or have so few triangles that they are better
+// drawn in one go. The second limit has to be low: walls and floors are often just two triangles, so a whole
+// level can have only a few hundred, and what is in one part is never culled on its own.
+static const float	LEVEL_CHUNK_SIZE			= 256.0f;
+static const int	LEVEL_CHUNK_MIN_TRIANGLES	= 32;
+static const float	LEVEL_CHUNK_MAX_SIZE		= 512.0f;	// never larger, no matter how few they are
 static const int	LEVEL_CHUNK_SPLITS			= 16;		// that are tried on each axis
 
 typedef struct levelFace_s {

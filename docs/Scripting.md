@@ -100,7 +100,7 @@ options can follow the description:
 | `replicated` | the clients get the value in multiplayer games, see [variables](#variables) |
 | `model`, `entity`, `function` | an `idStr` with the name of a model, an entity or a script function |
 
-The keys of the C++ classes are described in the same way, in tables in front of the class, for example
+The keys of the C++ classes are described in a similar way, with `KEY` at a variable of the class, or in tables like
 `FIELD_TABLE( idDoor )` in `neo/game/Mover.cpp`. The console command `listFields func_door` lists all keys that an
 entity type can have, with their type, default and description. Editors get the same list from
 `gameEdit->GetEntityFields()`.
@@ -125,7 +125,8 @@ class LoudDoor : idDoor {
 
 `Activate` runs when something triggers the entity and `Touch` when something touches it. All entities have these two.
 
-The console command `writeScriptApi` writes a list of all classes and functions to `script_api.txt` in the save folder.
+The console command `writeScriptApi` writes a list of all classes, functions and constants to `script_api.txt` in
+the save folder.
 
 ### References to entities
 
@@ -153,7 +154,7 @@ something happens to the entity:
 SetSignal( FindEntity( "gate" ), SIG_MOVER_POS2, threadFunc_t( this.OnGateOpen ) );
 ```
 
-`script/Constants.as` has the list of signals. The function stays set until `ClearSignal( entity, signal )` or until
+The command `writeScriptApi` lists the signals with the other constants. The function stays set until `ClearSignal( entity, signal )` or until
 the entity is removed.
 
 ## Players and AI
@@ -251,7 +252,8 @@ also [enable and disable prefabs](./Levels.md#enabling-and-disabling).
 
 ## Decl types
 
-A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys:
+A class that inherits from `idDecl` is a new type of decl with the same name. Its fields are the keys. The description in
+front of the class is optional, and the editor shows it where the type of a new decl is chosen:
 
 ```
 class FireMode {
@@ -261,6 +263,7 @@ class FireMode {
 	float		rate = 1;
 }
 
+[decl "what a weapon fires, and how"]
 class WeaponDef : idDecl {
 	[field "health that a hit takes" min 0]
 	int			damage = 10;
@@ -316,6 +319,9 @@ name. `reloadDecls` reads changed files and sets the new values in the same obje
 
 Global variables can't call `FindDecl` for their first value, because the scripts are compiled before the decls are
 read. An `abstract` class isn't a type, but others can inherit its fields.
+
+`TableLookup( name, input )` returns the value of a [table](./Decls.md#tables), for example for a fade or the speed of a
+movement. It's an error if there is no such table.
 
 ### Damage
 
@@ -512,7 +518,7 @@ votes to kick a player. The class of the map inherits from `MultiplayerMap` and 
 class ArenaMap : MultiplayerMap {
 	void PlayerKilled( idEntity@ player, idEntity@ attacker ) {
 		MultiplayerMap::PlayerKilled( player, attacker );
-		StartSound( "snd_killed", SND_CHANNEL_ANY, true );
+		StartSound( "snd_killed", SND_CHANNEL_ANY, 1 );
 	}
 	bool CanJoinTeam( idPlayer@ player, int team ) {
 		return team != player.GetTeam();

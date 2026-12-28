@@ -61,11 +61,15 @@ const int	LAND_RETURN_TIME = 300;
 const int	FOCUS_TIME = 300;
 const int	FOCUS_GUI_TIME = 500;
 
-typedef struct {
+typedef struct navLocation_s {
 	int		areaNum;
 	idVec3	pos;
+
+	void	Save( idSaveGame *savefile ) const;
+	void	Restore( idRestoreGame *savefile );
 } navLocation_t;
 
+SAVE_MEMBERS
 class idPlayer : public idActor {
 public:
 	enum {
@@ -82,6 +86,7 @@ public:
 	bool					noclip;
 	bool					godmode;
 
+	NOT_SAVED
 	bool					spawnAnglesSet;		// on first usercmd, we must set deltaAngles
 	idAngles				spawnAngles;
 	idAngles				viewAngles;			// player view angles
@@ -91,30 +96,29 @@ public:
 	int						oldButtons;
 	int						oldFlags;
 
-	bool					AI_FORWARD;
-	bool					AI_BACKWARD;
-	bool					AI_STRAFE_LEFT;
-	bool					AI_STRAFE_RIGHT;
-	bool					AI_ATTACK_HELD;
-	bool					AI_JUMP;
-	bool					AI_CROUCH;
-	bool					AI_ONGROUND;
-	bool					AI_ONLADDER;
-	bool					AI_DEAD;
-	bool					AI_RUN;
-	bool					AI_PAIN;
-	bool					AI_HARDLANDING;
-	bool					AI_SOFTLANDING;
-	bool					AI_TELEPORT;
-	bool					AI_TURN_LEFT;
-	bool					AI_TURN_RIGHT;
-
-	static const scriptBool_t scriptBools[];		// the ones above
+	SCRIPT_VAR bool			AI_FORWARD;
+	SCRIPT_VAR bool			AI_BACKWARD;
+	SCRIPT_VAR bool			AI_STRAFE_LEFT;
+	SCRIPT_VAR bool			AI_STRAFE_RIGHT;
+	SCRIPT_VAR bool			AI_ATTACK_HELD;
+	SCRIPT_VAR bool			AI_JUMP;
+	SCRIPT_VAR bool			AI_CROUCH;
+	SCRIPT_VAR bool			AI_ONGROUND;
+	SCRIPT_VAR bool			AI_ONLADDER;
+	SCRIPT_VAR bool			AI_DEAD;
+	SCRIPT_VAR bool			AI_RUN;
+	SCRIPT_VAR bool			AI_PAIN;
+	SCRIPT_VAR bool			AI_HARDLANDING;
+	SCRIPT_VAR bool			AI_SOFTLANDING;
+	SCRIPT_VAR bool			AI_TELEPORT;
+	SCRIPT_VAR bool			AI_TURN_LEFT;
+	SCRIPT_VAR bool			AI_TURN_RIGHT;
 
 	idUserInterface *		hud;				// MP: is NULL if not local player
 	idUserInterface *		cursor;
 
-	int						maxHealth;
+	KEY( "maxhealth", "100" )
+	int						maxHealth;			// most health that the player can have
 	idDict					inventory;			// item name -> count
 	int						lastDmgTime;
 
@@ -132,6 +136,7 @@ public:
 	idVec3					firstPersonViewOrigin;
 	idMat3					firstPersonViewAxis;
 
+	NOT_SAVED
 	idDragEntity			dragEntity;
 
 public:
@@ -274,6 +279,7 @@ private:
 
 	// if there is a focusGUIent, the attack button will be changed into mouse clicks
 	idEntity *				focusGUIent;
+	NOT_SAVED
 	idUserInterface *		focusUI;				// focusGUIent->renderEntity.gui, gui2, or gui3
 	int						focusTime;
 	idAFEntity_Vehicle *	focusVehicle;

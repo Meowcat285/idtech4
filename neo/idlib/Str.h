@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 #define __STR_H__
 
 #include "idlib/CmdArgs.h"
+#include "idlib/ReflectionMarks.h"
 
 /*
 ===============================================================================
@@ -126,6 +127,7 @@ typedef enum {
 	MEASURE_BANDWIDTH
 } Measure_t;
 
+SCRIPT_TYPE
 class idStr {
 
 public:

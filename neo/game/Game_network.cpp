@@ -27,12 +27,14 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "framework/DeclEntityDef.h"
 #include "framework/FileSystem.h"
 #include "framework/async/NetworkSystem.h"
 #include "renderer/RenderSystem.h"
 
 #include "gamesys/SysCmds.h"
 #include "gamesys/SysCvar.h"
+#include "DeclDamage.h"
 #include "Entity.h"
 #include "Light.h"
 #include "Player.h"
@@ -90,8 +92,8 @@ void idGameLocal::InitAsyncNetwork( void ) {
 	eventQueue.Init();
 	savedEventQueue.Init();
 
-	entityDefBits = -( idMath::BitsForInteger( declManager->GetNumDecls( DECL_ENTITYDEF ) ) + 1 );
-	damageBits = -( idMath::BitsForInteger( declManager->GetNumDecls( DECL_DAMAGE ) ) + 1 );
+	entityDefBits = -( idMath::BitsForInteger( declManager->GetNumDecls( idDeclEntityDef::DeclType() ) ) + 1 );
+	damageBits = -( idMath::BitsForInteger( declManager->GetNumDecls( idDeclDamage::DeclType() ) ) + 1 );
 	localClientNum = 0; // on a listen server SetLocalUser will set this right
 	realClientTime = 0;
 	isNewFrame = true;
@@ -136,7 +138,7 @@ void idGameLocal::InitClientDeclRemap( int clientNum ) {
 	for ( type = 0; type < declManager->GetNumDeclTypes(); type++ ) {
 
 		// only implicit materials and sound shaders decls are used
-		if ( type != DECL_MATERIAL && type != DECL_SOUND ) {
+		if ( type != idMaterial::DeclType() && type != idSoundShader::DeclType() ) {
 			continue;
 		}
 
@@ -192,7 +194,7 @@ void idGameLocal::ServerSendDeclRemapToClient( int clientNum, declType_t type, i
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
 	outMsg.BeginWriting();
 	outMsg.WriteByte( GAME_RELIABLE_MESSAGE_REMAP_DECL );
-	outMsg.WriteByte( type );
+	outMsg.WriteString( declManager->GetDeclNameFromType( type ) );
 	outMsg.WriteInt( index );
 	outMsg.WriteString( decl->GetName() );
 	networkSystem->ServerSendReliableMessage( clientNum, outMsg );
@@ -206,7 +208,7 @@ idGameLocal::ServerRemapDecl
 int idGameLocal::ServerRemapDecl( int clientNum, declType_t type, int index ) {
 
 	// only implicit materials and sound shaders decls are used
-	if ( type != DECL_MATERIAL && type != DECL_SOUND ) {
+	if ( type != idMaterial::DeclType() && type != idSoundShader::DeclType() ) {
 		return index;
 	}
 
@@ -228,7 +230,7 @@ idGameLocal::ClientRemapDecl
 int idGameLocal::ClientRemapDecl( declType_t type, int index ) {
 
 	// only implicit materials and sound shaders decls are used
-	if ( type != DECL_MATERIAL && type != DECL_SOUND ) {
+	if ( type != idMaterial::DeclType() && type != idSoundShader::DeclType() ) {
 		return index;
 	}
 
@@ -746,7 +748,7 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 
 		deltaMsg.WriteBits( spawnIds[ ent->entityNumber ], 32 - GENTITYNUM_BITS );
 		deltaMsg.WriteBits( ent->GetType()->typeNum, idClass::GetTypeNumBits() );
-		deltaMsg.WriteBits( ServerRemapDecl( -1, DECL_ENTITYDEF, ent->entityDefNumber ), entityDefBits );
+		deltaMsg.WriteBits( ServerRemapDecl( -1, idDeclEntityDef::DeclType(), ent->entityDefNumber ), entityDefBits );
 
 		// write the class specific data to the snapshot
 		ent->WriteToSnapshot( deltaMsg );
@@ -1087,7 +1089,7 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 
 		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
 		typeNum = deltaMsg.ReadBits( idClass::GetTypeNumBits() );
-		entityDefNumber = ClientRemapDecl( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
+		entityDefNumber = ClientRemapDecl( idDeclEntityDef::DeclType(), deltaMsg.ReadBits( entityDefBits ) );
 
 		typeInfo = idClass::GetType( typeNum );
 		if ( !typeInfo ) {
@@ -1113,10 +1115,10 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 			args.Set( "name", va( "entity%d", i ) );
 
 			if ( entityDefNumber >= 0 ) {
-				if ( entityDefNumber >= declManager->GetNumDecls( DECL_ENTITYDEF ) ) {
-					Error( "server has %d entityDefs instead of %d", entityDefNumber, declManager->GetNumDecls( DECL_ENTITYDEF ) );
+				if ( entityDefNumber >= declManager->GetNumDecls( idDeclEntityDef::DeclType() ) ) {
+					Error( "server has %d entityDefs instead of %d", entityDefNumber, declManager->GetNumDecls( idDeclEntityDef::DeclType() ) );
 				}
-				classname = declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false )->GetName();
+				classname = declManager->DeclByIndex( idDeclEntityDef::DeclType(), entityDefNumber, false )->GetName();
 				args.Set( "classname", classname );
 				if ( !SpawnEntityDef( args, &ent ) || !entities[i] || entities[i]->GetType()->typeNum != typeNum ) {
 					Error( "Failed to spawn entity with classname '%s' of type '%s'", classname, typeInfo->classname );
@@ -1143,9 +1145,8 @@ void idGameLocal::ClientReadSnapshot( int clientNum, int sequence, const int gam
 
 #if ASYNC_WRITE_TAGS
 		if ( msg.ReadInt() != tagRandom.RandomInt() ) {
-			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "writeGameState" );
-			if ( entityDefNumber >= 0 && entityDefNumber < declManager->GetNumDecls( DECL_ENTITYDEF ) ) {
-				classname = declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false )->GetName();
+			if ( entityDefNumber >= 0 && entityDefNumber < declManager->GetNumDecls( idDeclEntityDef::DeclType() ) ) {
+				classname = declManager->DeclByIndex( idDeclEntityDef::DeclType(), entityDefNumber, false )->GetName();
 				Error( "write to and read from snapshot out of sync for classname '%s' of type '%s'", classname, typeInfo->classname );
 			} else {
 				Error( "write to and read from snapshot out of sync for type '%s'", typeInfo->classname );
@@ -1316,16 +1317,19 @@ void idGameLocal::ClientProcessReliableMessage( int clientNum, const idBitMsg &m
 			break;
 		}
 		case GAME_RELIABLE_MESSAGE_REMAP_DECL: {
-			int type, index;
+			int index;
+			char typeName[MAX_STRING_CHARS];
 			char name[MAX_STRING_CHARS];
 
-			type = msg.ReadByte();
+			// the server can have other numbers for the types
+			msg.ReadString( typeName, sizeof( typeName ) );
+			const declType_t type = declManager->GetDeclTypeFromName( typeName );
 			index = msg.ReadInt();
 			msg.ReadString( name, sizeof( name ) );
 
 			// see ServerRemapDecl()
-			if ( ( type != DECL_MATERIAL && type != DECL_SOUND ) || index < 0 || index >= MAX_REMAPPED_DECLS ) {
-				Error( "server tried to remap bad decl index %d of type %d", index, type );
+			if ( ( type != idMaterial::DeclType() && type != idSoundShader::DeclType() ) || index < 0 || index >= MAX_REMAPPED_DECLS ) {
+				Error( "server tried to remap bad decl index %d of type %s", index, typeName );
 			}
 
 			const idDecl *decl = declManager->FindType( (declType_t)type, name, false );

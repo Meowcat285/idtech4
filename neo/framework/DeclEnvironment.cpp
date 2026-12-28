@@ -32,14 +32,6 @@ If you have questions concerning this license or the applicable additional terms
 
 FIELD_TABLE( idDeclEnvironment )
 	FIELD_OPTIONS(	"inherit",			FIELD_DECL,		"",			"environment that this one gets all settings from that it doesn't have itself", "environment" )
-	FIELD_RANGE(	"exposure",			FIELD_FLOAT,	"0",		"each step of 1 doubles the light, and -1 halves it", -8.0f, 8.0f )
-	FIELD_OPTIONS(	"toneMapping",		FIELD_CHOICE,	"neutral",	"what happens to light that is brighter than the screen: none cuts it off, neutral only changes bright colors, filmic has more contrast", "none;neutral;filmic" )
-	FIELD_RANGE(	"bloomStrength",	FIELD_FLOAT,	"0.4",		"how much bright places glow, 0 turns it off", 0.0f, 2.0f )
-	FIELD_RANGE(	"bloomThreshold",	FIELD_FLOAT,	"1",		"only what is brighter than this glows. 1 is as bright as the screen can be", 0.0f, 10.0f )
-	FIELD_RANGE(	"bloomSpread",		FIELD_FLOAT,	"0.6",		"how far the glow reaches", 0.0f, 1.0f )
-	FIELD(			"tint",				FIELD_COLOR,	"1 1 1",	"the picture is multiplied by this color" )
-	FIELD_RANGE(	"saturation",		FIELD_FLOAT,	"1",		"0 is black and white", 0.0f, 2.0f )
-	FIELD_RANGE(	"contrast",			FIELD_FLOAT,	"1",		"above 1, dark places get darker and bright ones brighter", 0.5f, 2.0f )
 END_FIELD_TABLE
 
 // headings in editors
@@ -57,7 +49,7 @@ static const struct {
 	{ "contrast",		"Color" }
 };
 
-static const char *toneMappingNames[] = { "none", "neutral", "filmic", NULL };
+DECL_DECLARATION( idDeclEnvironment );
 
 /*
 =================
@@ -99,14 +91,7 @@ idDeclEnvironment::SetDefaults
 =================
 */
 void idDeclEnvironment::SetDefaults( environment_t &settings ) {
-	settings.exposure = 0.0f;
-	settings.toneMapping = TONEMAP_NEUTRAL;
-	settings.bloomStrength = 0.4f;
-	settings.bloomThreshold = 1.0f;
-	settings.bloomSpread = 0.6f;
-	settings.tint.Set( 1.0f, 1.0f, 1.0f );
-	settings.saturation = 1.0f;
-	settings.contrast = 1.0f;
+	idDeclBlock().SetMembers( "environment_t", &settings );
 }
 
 /*
@@ -143,7 +128,7 @@ idDeclEnvironment::GetBlockFields
 =================
 */
 bool idDeclEnvironment::GetBlockFields( const char *blockType, idFieldList &fields ) const {
-	if ( blockType[0] || !fields.AddTable( "idDeclEnvironment" ) ) {
+	if ( blockType[0] || !fields.AddTable( "idDeclEnvironment" ) || !fields.AddTable( "environment_t" ) ) {
 		return false;
 	}
 	for ( int i = 0; i < (int)( sizeof( environmentGroups ) / sizeof( environmentGroups[0] ) ); i++ ) {
@@ -179,19 +164,12 @@ bool idDeclEnvironment::Parse( const char *text, const int textLength ) {
 	}
 	inheritedChecksum = AddInherited( block, true );
 
-	SetDefaults( settings );
-	settings.exposure = idMath::ClampFloat( -16.0f, 16.0f, block.GetFloat( "exposure", settings.exposure ) );
-	const char *toneMapping = block.GetString( "toneMapping", toneMappingNames[settings.toneMapping] );
-	for ( int i = 0; toneMappingNames[i] != NULL; i++ ) {
-		if ( !idStr::Icmp( toneMapping, toneMappingNames[i] ) ) {
-			settings.toneMapping = (toneMapping_t)i;
-		}
-	}
-	settings.bloomStrength = Max( block.GetFloat( "bloomStrength", settings.bloomStrength ), 0.0f );
-	settings.bloomThreshold = Max( block.GetFloat( "bloomThreshold", settings.bloomThreshold ), 0.0f );
-	settings.bloomSpread = idMath::ClampFloat( 0.0f, 1.0f, block.GetFloat( "bloomSpread", settings.bloomSpread ) );
-	block.GetFloats( "tint", settings.tint.ToFloatPtr(), 3 );
-	settings.saturation = Max( block.GetFloat( "saturation", settings.saturation ), 0.0f );
-	settings.contrast = Max( block.GetFloat( "contrast", settings.contrast ), 0.0f );
+	block.SetMembers( "environment_t", &settings, GetFileName() );
+	settings.exposure = idMath::ClampFloat( -16.0f, 16.0f, settings.exposure );
+	settings.bloomStrength = Max( settings.bloomStrength, 0.0f );
+	settings.bloomThreshold = Max( settings.bloomThreshold, 0.0f );
+	settings.bloomSpread = idMath::ClampFloat( 0.0f, 1.0f, settings.bloomSpread );
+	settings.saturation = Max( settings.saturation, 0.0f );
+	settings.contrast = Max( settings.contrast, 0.0f );
 	return true;
 }
