@@ -155,6 +155,10 @@ struct lightParms_t {
 	unsigned int				firstShadowView;
 	unsigned int				numShadowViews;
 	unsigned int				unused[2];
+	idVec3						halfWidth;				// see light.slang
+	float						inverseArea;
+	idVec3						halfHeight;
+	unsigned int				unused2;
 };
 
 // the same as in shadow.slang
@@ -385,6 +389,9 @@ struct renderBackendState_t {
 	nvrhi::FramebufferHandle			cachedShadowsFramebuffer;
 	nvrhi::TextureHandle				noShadowAtlas;
 	nvrhi::SamplerHandle				shadowSampler;
+	nvrhi::TextureHandle				areaMatrixTable;	// for rects and capsules, see light.slang
+	nvrhi::TextureHandle				areaAmountTable;
+	nvrhi::SamplerHandle				tableSampler;
 
 	int									probeCapacity = 0;		// of the next two
 	nvrhi::TextureHandle				probeReflections;	// cube maps, see probe.slang
@@ -477,6 +484,7 @@ void					RB_ShutdownProbes();
 
 // PostProcess_NVRHI.cpp
 						// for the size of the current target's picture
+nvrhi::TextureHandle	RB_CreateLookupImage( const char *name, int width, int height, nvrhi::Format format, const byte *data, int size );
 void					RB_CreatePostProcess();
 						// puts the scene of the current view in the picture
 void					RB_FinishScene();

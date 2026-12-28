@@ -1061,3 +1061,23 @@ END_FIELD_TABLE
 
 CLASS_DECLARATION( idLight, idVolumeLight )
 END_CLASS
+
+FIELD_TABLE( idRectLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens. A larger light with the same brightness glows less" )
+	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away from its sides than this gets light" )
+	FIELD(			"width",			FIELD_FLOAT,	"48",			"along the Y axis" )
+	FIELD(			"height",			FIELD_FLOAT,	"24",			"along the Z axis" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idRectLight )
+END_CLASS
+
+FIELD_TABLE( idCapsuleLight )
+	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens. A larger light with the same brightness glows less" )
+	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away from it than this gets light" )
+	FIELD(			"length",			FIELD_FLOAT,	"48",			"along the X axis, without the round ends" )
+	FIELD(			"source_radius",	FIELD_FLOAT,	"1",			"how thick it is, from the middle to its surface" )
+END_FIELD_TABLE
+
+CLASS_DECLARATION( idLight, idCapsuleLight )
+END_CLASS

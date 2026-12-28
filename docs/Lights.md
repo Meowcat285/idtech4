@@ -1,12 +1,14 @@
 # Lights
 
-A light is an entity. There are four kinds:
+A light is an entity. There are six kinds:
 
 | Entity | |
 | --- | --- |
 | `light_point` | shines in all directions, like a light bulb |
 | `light_spot` | shines in a cone, like a flashlight |
 | `light_directional` | shines everywhere from the same direction, like the sun |
+| `light_rect` | a panel that shines to one side, like a screen, a window or a ceiling lamp |
+| `light_capsule` | a tube, like a neon light |
 | `light_volume` | a box with fog, or with light that comes from everywhere |
 
 ```
@@ -21,8 +23,8 @@ entity lamp {
 
 ## Brightness
 
-`brightness` has a real unit. For `light_point` and `light_spot` it's lumens, which is printed on the package of every
-light bulb. For the other two it's lux, the light that arrives on a surface.
+`brightness` has a real unit. For most lights it's lumens, which is printed on the package of every light
+bulb. For `light_directional` and `light_volume` it's lux, the light that arrives on a surface.
 
 | Light | |
 | --- | --- |
@@ -52,7 +54,7 @@ All kinds have these:
 | `brightness` | 1500 or 100 | in lumens or lux, see above |
 | `_color` | `1 1 1` | color of the light |
 | `temperature` | 6500 | tints the light like a lamp of this temperature in Kelvin, without making it darker. 2700 is a warm bulb, 4000 an office, 6500 is neutral, and higher ones are blue |
-| `texture` | `lights/default` | a material, for lights that flicker. In a spot light and a volume, its image is visible too |
+| `texture` | `lights/default` | a material, for lights that flicker. In a `light_spot`, a `light_rect` and a `light_volume`, its image is visible too |
 | `noshadows` | 0 | nothing throws a shadow. That's a lot faster |
 | `nospecular` | 0 | no highlights |
 | `start_off` | 0 | off until something triggers it |
@@ -76,6 +78,24 @@ east.
 
 The angles don't change how bright the middle is, so you can adjust the cone without having to change `brightness`.
 
+`light_rect`:
+
+| Key | Default | |
+| --- | --- | --- |
+| `radius` | 300 | nothing farther away from its sides than this gets light |
+| `width` | 48 | along the Y axis |
+| `height` | 24 | along the Z axis |
+
+`light_capsule`:
+
+| Key | Default | |
+| --- | --- | --- |
+| `radius` | 300 | nothing farther away from it than this gets light |
+| `length` | 48 | along the X axis, without the round ends |
+| `source_radius` | 1 | how thick it is, from the middle to its surface |
+
+See [Rects and capsules](#rects-and-capsules) for when to use them.
+
 `light_directional`:
 
 | Key | Default | |
@@ -94,6 +114,33 @@ It never has shadows or highlights. Fog needs a material with `fogLight` as its 
 
 [Probes](Materials.md#ambient-light-and-reflections) look better as the ambient light of a level,
 because they get it from the surroundings.
+
+## Rects and capsules
+
+These two have a shape. Smooth surfaces show a reflection of the whole lamp, and shadows get softer the farther they are
+from what throws them.
+
+```
+entity screen {
+	classname	light_rect
+	origin	0 0 80
+	width	64
+	height	36
+	brightness	3000
+	texture	lights/screen
+}
+```
+
+- They take more work for each pixel than a `light_point` or a `light_spot`, most of all with shadows. Use them where the
+  shape is visible, and `noshadows` where nobody would miss the shadows.
+- The light is invisible itself, like all others. Put a model or a surface with a glowing material where it is. A model
+  around the light has to be behind it or not throw shadows, or the light stays inside.
+- A `light_rect` only shines along its X axis. Nothing behind it gets light.
+- `brightness` is for the whole lamp, so a larger one with the same `brightness` glows less in each place.
+- With a `texture`, surfaces get light in the colors of the closest part of the image, and reflections show the image.
+  A dark image makes the light darker.
+- The shadows are an estimate, because shadow maps only see the light from its middle. They are good for lamps that are
+  small compared to the room, and can be wrong right next to a large one.
 
 ## Scripts
 

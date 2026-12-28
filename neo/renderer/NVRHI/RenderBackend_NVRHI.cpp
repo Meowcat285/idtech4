@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "RenderBackend_local.h"
+#include "renderer/LTC/LtcTables.h"
 
 idRenderBackend renderBackend;
 
@@ -640,6 +641,9 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Sampler( 1, rb->probeSampler ),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 7, rb->lightParmsBuffer ),
 				nvrhi::BindingSetItem::Texture_SRV( 8, rb->cachedShadows ),
+				nvrhi::BindingSetItem::Texture_SRV( 9, rb->areaMatrixTable ),
+				nvrhi::BindingSetItem::Texture_SRV( 10, rb->areaAmountTable ),
+				nvrhi::BindingSetItem::Sampler( 2, rb->tableSampler ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
@@ -1052,7 +1056,8 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1067,6 +1072,10 @@ static bool RB_CreateObjects( std::string &error ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
+
+	rb->areaMatrixTable = RB_CreateLookupImage( "Area light matrices", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcMatrixTable, sizeof( ltcMatrixTable ) );
+	rb->areaAmountTable = RB_CreateLookupImage( "Area light amounts", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcAmountTable, sizeof( ltcAmountTable ) );
+	rb->tableSampler = rb->device->createSampler( nvrhi::SamplerDesc().setAllFilters( true ).setMipFilter( false ).setAllAddressModes( nvrhi::SamplerAddressMode::Clamp ) );
 
 	const uint32_t stride = sizeof( idDrawVert );
 	const nvrhi::VertexAttributeDesc attributes[] = {

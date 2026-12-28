@@ -35,7 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 
 // by lightType_t, for the key light_type
-static const char *lightTypeNames[NUM_LIGHT_TYPES] = { "point", "spot", "directional", "volume" };
+static const char *lightTypeNames[NUM_LIGHT_TYPES] = { "point", "spot", "directional", "volume", "rect", "capsule" };
 
 /*
 ================
@@ -55,7 +55,14 @@ void R_InitRenderLight( renderLight_t *renderLight, lightType_t type ) {
 	renderLight->innerAngle = 30.0f;
 	renderLight->outerAngle = 45.0f;
 	renderLight->shadowDistance = 4096.0f;
-	renderLight->size.Set( 600.0f, 600.0f, 600.0f );
+	if ( type == LIGHT_RECT ) {
+		renderLight->size.Set( 0.0f, 48.0f, 24.0f );
+	} else if ( type == LIGHT_CAPSULE ) {
+		renderLight->size.Set( 48.0f, 0.0f, 0.0f );
+		renderLight->sourceRadius = 1.0f;
+	} else {
+		renderLight->size.Set( 600.0f, 600.0f, 600.0f );
+	}
 	for ( int i = 0; i < 4; i++ ) {
 		renderLight->shaderParms[i] = 1.0f;
 	}
@@ -111,7 +118,10 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 		{ "source_radius",		&renderLight->sourceRadius,		0.0f,		MAX_WORLD_COORD },
 		{ "outer_angle",		&renderLight->outerAngle,		1.0f,		85.0f },
 		{ "inner_angle",		&renderLight->innerAngle,		0.0f,		85.0f },
-		{ "shadow_distance",	&renderLight->shadowDistance,	64.0f,		MAX_WORLD_COORD }
+		{ "shadow_distance",	&renderLight->shadowDistance,	64.0f,		MAX_WORLD_COORD },
+		{ "width",				&renderLight->size.y,			0.5f,		MAX_WORLD_COORD },
+		{ "height",				&renderLight->size.z,			0.5f,		MAX_WORLD_COORD },
+		{ "length",				&renderLight->size.x,			0.0f,		MAX_WORLD_COORD }
 	};
 	for ( const auto &number : numbers ) {
 		if ( args->FindKey( number.key ) != NULL ) {
@@ -121,7 +131,7 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 	renderLight->innerAngle = Min( renderLight->innerAngle, renderLight->outerAngle );
 
 	idVec3 vector;
-	if ( args->GetVector( "size", "", vector ) ) {
+	if ( type == LIGHT_VOLUME && args->GetVector( "size", "", vector ) ) {
 		renderLight->size.Set( Max( vector.x, 1.0f ), Max( vector.y, 1.0f ), Max( vector.z, 1.0f ) );
 	}
 

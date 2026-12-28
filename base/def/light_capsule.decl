@@ -1,0 +1,10 @@
+entityDef light_capsule {
+	"editor_color"				"0 1 0"
+	"editor_mins"				"-8 -8 -8"
+	"editor_maxs"				"8 8 8"
+	"editor_usage"				"A tube, like a neon light. It costs more than a light_point."
+	"editor_light"				"1"
+
+	"spawnclass"				"idCapsuleLight"
+	"light_type"				"capsule"
+}

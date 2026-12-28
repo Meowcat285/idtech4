@@ -321,7 +321,7 @@ How bright a white surface is that faces the light, at a distance of one unit if
 the brightest that the screen shows with an exposure of 0, and stands for 100 lux.
 
 A spot light has the same brightness in its middle for every angle, like a lamp with a cover that only
-blocks the light
+blocks the light. Rects and capsules have the brightness that they have from the side where they look the largest
 =================
 */
 void R_SetLightColor( idRenderLightLocal *light ) {
@@ -330,7 +330,15 @@ void R_SetLightColor( idRenderLightLocal *light ) {
 
 	float scale = light->parms.brightness / WHITE_LUX;
 	if ( R_IsLightInLumens( light->parms.type ) ) {
-		const float solidAngle = light->parms.type == LIGHT_SPOT ? idMath::PI : 4.0f * idMath::PI;
+		float solidAngle = 4.0f * idMath::PI;
+		if ( light->parms.type == LIGHT_SPOT || light->parms.type == LIGHT_RECT ) {
+			solidAngle = idMath::PI;
+		} else if ( light->parms.type == LIGHT_CAPSULE ) {
+			// the whole surface shines, compared to what is seen of it
+			const float radius = light->parms.sourceRadius;
+			const float length = light->parms.size.x;
+			solidAngle = idMath::PI * ( idMath::TWO_PI * length + 4.0f * idMath::PI * radius ) / ( 2.0f * length + idMath::PI * radius );
+		}
 		scale /= solidAngle * Square( UNITS_TO_METERS );
 	}
 	light->color = R_TemperatureColor( light->parms.temperature ) * scale;
@@ -375,6 +383,12 @@ void R_DeriveLightData( idRenderLightLocal *light ) {
 		} else if ( parms.type == LIGHT_VOLUME ) {
 			// a bit larger, so floors and walls right at its sides belong to it
 			light->boxRadius = parms.size * 0.5f + idVec3( 0.5f, 0.5f, 0.5f );
+		} else if ( parms.type == LIGHT_RECT ) {
+			// nothing behind it gets light
+			light->boxRadius.Set( ( parms.radius + 0.5f ) * 0.5f, parms.size.y * 0.5f + parms.radius, parms.size.z * 0.5f + parms.radius );
+			origin += axis[0] * ( ( parms.radius - 0.5f ) * 0.5f );
+		} else if ( parms.type == LIGHT_CAPSULE ) {
+			light->boxRadius.Set( parms.size.x * 0.5f + parms.radius, parms.radius, parms.radius );
 		} else {
 			axis.Identity();
 			origin.Zero();
@@ -409,7 +423,24 @@ void R_DeriveLightData( idRenderLightLocal *light ) {
 	}
 
 	// what only needs a place to come from, like the culling of triangles, gets one that is very far away
-	light->globalLightOrigin = parms.type == LIGHT_DIRECTIONAL ? parms.axis[0] * ( -4.0f * MAX_WORLD_COORD ) : origin;
+	light->globalLightOrigin = parms.type == LIGHT_DIRECTIONAL ? parms.axis[0] * ( -4.0f * MAX_WORLD_COORD ) : parms.origin;
+
+	light->halfWidth.Zero();
+	light->halfHeight.Zero();
+	if ( parms.type == LIGHT_CAPSULE ) {
+		light->halfWidth = parms.axis[0] * ( parms.size.x * 0.5f );
+	} else if ( parms.type == LIGHT_RECT ) {
+		light->halfWidth = parms.axis[1] * ( parms.size.y * 0.5f );
+		light->halfHeight = parms.axis[2] * ( parms.size.z * 0.5f );
+
+		// its image is on the rect itself. Seen from the front, the Y axis points to the right
+		const idVec3 s = parms.axis[1] / parms.size.y;
+		const idVec3 t = -parms.axis[2] / parms.size.z;
+		light->lightProject[0].Normal() = s;
+		light->lightProject[0][3] = 0.5f - s * parms.origin;
+		light->lightProject[1].Normal() = t;
+		light->lightProject[1][3] = 0.5f - t * parms.origin;
+	}
 
 	R_FreeLightDefFrustum( light );
 

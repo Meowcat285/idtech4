@@ -423,6 +423,7 @@ void idRenderWorldLocal::UpdateLightDef( qhandle_t lightHandle, const renderLigh
 		// any of our derived data, because shader parms are calculated every frame
 		if ( rlight->type == light->parms.type && rlight->axis == light->parms.axis && rlight->origin == light->parms.origin &&
 			 rlight->radius == light->parms.radius && rlight->outerAngle == light->parms.outerAngle && rlight->size == light->parms.size &&
+			 ( rlight->sourceRadius == light->parms.sourceRadius || rlight->type != LIGHT_CAPSULE ) &&
 			 rlight->noShadows == light->parms.noShadows && rlight->shader == light->parms.shader ) {
 			justUpdate = true;
 		} else {

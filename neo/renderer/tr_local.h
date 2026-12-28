@@ -188,6 +188,8 @@ public:
 
 	idVec3					color;					// see R_SetLightColor
 	idVec3					globalLightOrigin;		// a directional light is only very far away
+	idVec3					halfWidth;				// from the middle of a rect to its side, or of a capsule to the middle of its end
+	idVec3					halfHeight;				// only for a rect
 	idBox					box;					// everything that it can reach is in it
 	idVec3					boxRadius;				// 0 for a spot light, which has a pyramid instead
 

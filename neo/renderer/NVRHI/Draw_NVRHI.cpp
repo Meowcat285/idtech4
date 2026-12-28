@@ -822,7 +822,13 @@ static void RB_SetInteractionLight( const drawInteraction_t *din, interactionPar
 			const float outer = cos( DEG2RAD( light.outerAngle ) );
 			to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( light.innerAngle ) ) - outer, 0.001f );
 			to.coneOffset = -outer * to.coneScale;
+		} else if ( light.type == LIGHT_RECT ) {
+			to.inverseArea = 1.0f / ( light.size.y * light.size.z );
+		} else if ( light.type == LIGHT_CAPSULE ) {
+			to.inverseArea = 1.0f / ( light.sourceRadius * ( 2.0f * light.size.x + idMath::PI * light.sourceRadius ) );
 		}
+		to.halfWidth = backEnd.vLight->lightDef->halfWidth;
+		to.halfHeight = backEnd.vLight->lightDef->halfHeight;
 		to.highlights = ( light.noSpecular || light.type == LIGHT_VOLUME ) ? 0.0f : 1.0f;
 		to.firstShadowView = lightShadows.first;
 		to.numShadowViews = lightShadows.num;
