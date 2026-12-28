@@ -56,7 +56,7 @@ const int	DEFAULT_FLY_OFFSET			= 68;
 #define ATTACK_ON_ACTIVATE		2
 #define ATTACK_ON_SIGHT			4
 
-// AI.cpp lists them for scripts
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	MOVETYPE_DEAD,
 	MOVETYPE_ANIM,
@@ -97,8 +97,8 @@ typedef enum {
 
 //
 // status results from move commands
-// AI.cpp lists them for scripts
 //
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
 	MOVE_STATUS_DONE,
 	MOVE_STATUS_MOVING,
@@ -247,7 +247,6 @@ private:
 class idAI : public idActor {
 public:
 	CLASS_PROTOTYPE( idAI );
-	SCRIPT_VARS_PROTOTYPE( idAI );
 
 							idAI();
 							~idAI();
@@ -401,25 +400,25 @@ protected:
 	bool					wakeOnFlashlight;
 
 	// script variables
-	bool					AI_TALK;
-	bool					AI_DAMAGE;
-	bool					AI_PAIN;
+	SCRIPT_VAR bool			AI_TALK;
+	SCRIPT_VAR bool			AI_DAMAGE;
+	SCRIPT_VAR bool			AI_PAIN;
 	int						AI_SPECIAL_DAMAGE;
-	bool					AI_DEAD;
-	bool					AI_ENEMY_VISIBLE;
-	bool					AI_ENEMY_IN_FOV;
-	bool					AI_ENEMY_DEAD;
-	bool					AI_MOVE_DONE;
-	bool					AI_ONGROUND;
-	bool					AI_ACTIVATED;
-	bool					AI_FORWARD;
-	bool					AI_JUMP;
-	bool					AI_ENEMY_REACHABLE;
-	bool					AI_BLOCKED;
-	bool					AI_OBSTACLE_IN_PATH;
-	bool					AI_DEST_UNREACHABLE;
-	bool					AI_HIT_ENEMY;
-	bool					AI_PUSHED;
+	SCRIPT_VAR bool			AI_DEAD;
+	SCRIPT_VAR bool			AI_ENEMY_VISIBLE;
+	SCRIPT_VAR bool			AI_ENEMY_IN_FOV;
+	SCRIPT_VAR bool			AI_ENEMY_DEAD;
+	SCRIPT_VAR bool			AI_MOVE_DONE;
+	SCRIPT_VAR bool			AI_ONGROUND;
+	SCRIPT_VAR bool			AI_ACTIVATED;
+	SCRIPT_VAR bool			AI_FORWARD;
+	SCRIPT_VAR bool			AI_JUMP;
+	SCRIPT_VAR bool			AI_ENEMY_REACHABLE;
+	SCRIPT_VAR bool			AI_BLOCKED;
+	SCRIPT_VAR bool			AI_OBSTACLE_IN_PATH;
+	SCRIPT_VAR bool			AI_DEST_UNREACHABLE;
+	SCRIPT_VAR bool			AI_HIT_ENEMY;
+	SCRIPT_VAR bool			AI_PUSHED;
 
 	//
 	// ai/ai.cpp

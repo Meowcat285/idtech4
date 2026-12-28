@@ -150,26 +150,6 @@ static void ReadInterpolate( idRestoreGame *savefile, idInterpolate<float> &inte
 }
 
 // variables that scripts can use
-SCRIPT_VARS( idPlayer )
-	SCRIPT_VAR( AI_FORWARD )
-	SCRIPT_VAR( AI_BACKWARD )
-	SCRIPT_VAR( AI_STRAFE_LEFT )
-	SCRIPT_VAR( AI_STRAFE_RIGHT )
-	SCRIPT_VAR( AI_ATTACK_HELD )
-	SCRIPT_VAR( AI_JUMP )
-	SCRIPT_VAR( AI_CROUCH )
-	SCRIPT_VAR( AI_ONGROUND )
-	SCRIPT_VAR( AI_ONLADDER )
-	SCRIPT_VAR( AI_DEAD )
-	SCRIPT_VAR( AI_RUN )
-	SCRIPT_VAR( AI_PAIN )
-	SCRIPT_VAR( AI_HARDLANDING )
-	SCRIPT_VAR( AI_SOFTLANDING )
-	SCRIPT_VAR( AI_TELEPORT )
-	SCRIPT_VAR( AI_TURN_LEFT )
-	SCRIPT_VAR( AI_TURN_RIGHT )
-END_SCRIPT_VARS( idPlayer )
-
 /*
 ==============
 idPlayer::idPlayer
@@ -516,7 +496,7 @@ void idPlayer::Save( idSaveGame *savefile ) const {
 	savefile->WriteAngles( viewAngles );
 	savefile->WriteAngles( cmdAngles );
 
-	idScriptVarTable::Save( scriptVars, this, savefile );
+	Script_SaveVars( "idPlayer", this, savefile );
 
 	savefile->WriteInt( buttonMask );
 	savefile->WriteInt( oldButtons );
@@ -618,7 +598,7 @@ void idPlayer::Restore( idRestoreGame *savefile ) {
 	SetViewAngles( viewAngles );
 	spawnAnglesSet = true;
 
-	idScriptVarTable::Restore( scriptVars, this, savefile );
+	Script_RestoreVars( "idPlayer", this, savefile );
 
 	savefile->ReadInt( buttonMask );
 	savefile->ReadInt( oldButtons );

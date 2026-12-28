@@ -35,7 +35,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "script/ScriptSystem.h"
 #include "script/ScriptVars.h"
 
-const idScriptVarTable *idScriptVarTable::tables = NULL;
 const idScriptMixin *idScriptMixin::mixins = NULL;
 
 /*
@@ -43,103 +42,103 @@ const idScriptMixin *idScriptMixin::mixins = NULL;
 Script_VarTypeName
 ================
 */
-const char *Script_VarTypeName( scriptVarType_t type ) {
+const char *Script_VarTypeName( memberType_t type ) {
 	switch( type ) {
-	case SCRIPT_VAR_BOOL :		return "bool";
-	case SCRIPT_VAR_INT :		return "int";
-	case SCRIPT_VAR_FLOAT :		return "float";
-	case SCRIPT_VAR_STRING :	return "idStr";
-	case SCRIPT_VAR_VECTOR :	return "idVec3";
-	case SCRIPT_VAR_ANGLES :	return "idAngles";
+	case MEMBER_BOOL :		return "bool";
+	case MEMBER_INT :		return "int";
+	case MEMBER_FLOAT :		return "float";
+	case MEMBER_STRING :	return "idStr";
+	case MEMBER_VECTOR :	return "idVec3";
+	case MEMBER_ANGLES :	return "idAngles";
 	}
 	return "";
 }
 
 /*
 ================
-idScriptVarTable::idScriptVarTable
+GetVars
+
+Returns a list that ends with an entry without a name
 ================
 */
-idScriptVarTable::idScriptVarTable( const char *className, const scriptVar_t *vars ) {
-	this->className = className;
-	this->vars = vars;
-	next = tables;
-	tables = this;
+static const typeMember_t *GetVars( const char *className ) {
+	static const typeMember_t none = { NULL, MEMBER_BOOL, 0 };
+
+	const idTypeDescription *type = idTypeDescription::Find( className );
+	return ( type && type->use == TYPE_ENTITY ) ? type->members : &none;
 }
 
 /*
 ================
-idScriptVarTable::Find
+GetAddress
 ================
 */
-const scriptVar_t *idScriptVarTable::Find( const char *className ) {
-	for( const idScriptVarTable *table = tables; table; table = table->next ) {
-		if ( idStr::Cmp( table->className, className ) == 0 ) {
-			return table->vars;
-		}
-	}
-	return NULL;
+static void *GetAddress( const idEntity *ent, const typeMember_t &var ) {
+	return Type_GetMember( static_cast<idClass *>( const_cast<idEntity *>( ent ) ), var );
 }
 
 /*
 ================
-idScriptVarTable::Clear
+Script_ClearVars
 ================
 */
-void idScriptVarTable::Clear( const scriptVar_t *vars, idEntity *ent ) {
+void Script_ClearVars( const char *className, idEntity *ent ) {
 	int i;
 
+	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
-		void *address = vars[ i ].address( ent );
+		void *address = GetAddress( ent, vars[ i ] );
 		switch( vars[ i ].type ) {
-		case SCRIPT_VAR_BOOL :		*static_cast<bool *>( address ) = false; break;
-		case SCRIPT_VAR_INT :		*static_cast<int *>( address ) = 0; break;
-		case SCRIPT_VAR_FLOAT :		*static_cast<float *>( address ) = 0.0f; break;
-		case SCRIPT_VAR_STRING :	static_cast<idStr *>( address )->Clear(); break;
-		case SCRIPT_VAR_VECTOR :	static_cast<idVec3 *>( address )->Zero(); break;
-		case SCRIPT_VAR_ANGLES :	static_cast<idAngles *>( address )->Zero(); break;
-		}
-	}
-}
-
-/*
-================
-idScriptVarTable::Save
-================
-*/
-void idScriptVarTable::Save( const scriptVar_t *vars, const idEntity *ent, idSaveGame *savefile ) {
-	int i;
-
-	for( i = 0; vars[ i ].name; i++ ) {
-		const void *address = vars[ i ].address( const_cast<idEntity *>( ent ) );
-		switch( vars[ i ].type ) {
-		case SCRIPT_VAR_BOOL :		savefile->WriteBool( *static_cast<const bool *>( address ) ); break;
-		case SCRIPT_VAR_INT :		savefile->WriteInt( *static_cast<const int *>( address ) ); break;
-		case SCRIPT_VAR_FLOAT :		savefile->WriteFloat( *static_cast<const float *>( address ) ); break;
-		case SCRIPT_VAR_STRING :	savefile->WriteString( *static_cast<const idStr *>( address ) ); break;
-		case SCRIPT_VAR_VECTOR :	savefile->WriteVec3( *static_cast<const idVec3 *>( address ) ); break;
-		case SCRIPT_VAR_ANGLES :	savefile->WriteAngles( *static_cast<const idAngles *>( address ) ); break;
+		case MEMBER_BOOL :		*static_cast<bool *>( address ) = false; break;
+		case MEMBER_INT :		*static_cast<int *>( address ) = 0; break;
+		case MEMBER_FLOAT :		*static_cast<float *>( address ) = 0.0f; break;
+		case MEMBER_STRING :	static_cast<idStr *>( address )->Clear(); break;
+		case MEMBER_VECTOR :	static_cast<idVec3 *>( address )->Zero(); break;
+		case MEMBER_ANGLES :	static_cast<idAngles *>( address )->Zero(); break;
 		}
 	}
 }
 
 /*
 ================
-idScriptVarTable::Restore
+Script_SaveVars
 ================
 */
-void idScriptVarTable::Restore( const scriptVar_t *vars, idEntity *ent, idRestoreGame *savefile ) {
+void Script_SaveVars( const char *className, const idEntity *ent, idSaveGame *savefile ) {
 	int i;
 
+	const typeMember_t *vars = GetVars( className );
 	for( i = 0; vars[ i ].name; i++ ) {
-		void *address = vars[ i ].address( ent );
+		const void *address = GetAddress( ent, vars[ i ] );
 		switch( vars[ i ].type ) {
-		case SCRIPT_VAR_BOOL :		savefile->ReadBool( *static_cast<bool *>( address ) ); break;
-		case SCRIPT_VAR_INT :		savefile->ReadInt( *static_cast<int *>( address ) ); break;
-		case SCRIPT_VAR_FLOAT :		savefile->ReadFloat( *static_cast<float *>( address ) ); break;
-		case SCRIPT_VAR_STRING :	savefile->ReadString( *static_cast<idStr *>( address ) ); break;
-		case SCRIPT_VAR_VECTOR :	savefile->ReadVec3( *static_cast<idVec3 *>( address ) ); break;
-		case SCRIPT_VAR_ANGLES :	savefile->ReadAngles( *static_cast<idAngles *>( address ) ); break;
+		case MEMBER_BOOL :		savefile->WriteBool( *static_cast<const bool *>( address ) ); break;
+		case MEMBER_INT :		savefile->WriteInt( *static_cast<const int *>( address ) ); break;
+		case MEMBER_FLOAT :		savefile->WriteFloat( *static_cast<const float *>( address ) ); break;
+		case MEMBER_STRING :	savefile->WriteString( *static_cast<const idStr *>( address ) ); break;
+		case MEMBER_VECTOR :	savefile->WriteVec3( *static_cast<const idVec3 *>( address ) ); break;
+		case MEMBER_ANGLES :	savefile->WriteAngles( *static_cast<const idAngles *>( address ) ); break;
+		}
+	}
+}
+
+/*
+================
+Script_RestoreVars
+================
+*/
+void Script_RestoreVars( const char *className, idEntity *ent, idRestoreGame *savefile ) {
+	int i;
+
+	const typeMember_t *vars = GetVars( className );
+	for( i = 0; vars[ i ].name; i++ ) {
+		void *address = GetAddress( ent, vars[ i ] );
+		switch( vars[ i ].type ) {
+		case MEMBER_BOOL :		savefile->ReadBool( *static_cast<bool *>( address ) ); break;
+		case MEMBER_INT :		savefile->ReadInt( *static_cast<int *>( address ) ); break;
+		case MEMBER_FLOAT :		savefile->ReadFloat( *static_cast<float *>( address ) ); break;
+		case MEMBER_STRING :	savefile->ReadString( *static_cast<idStr *>( address ) ); break;
+		case MEMBER_VECTOR :	savefile->ReadVec3( *static_cast<idVec3 *>( address ) ); break;
+		case MEMBER_ANGLES :	savefile->ReadAngles( *static_cast<idAngles *>( address ) ); break;
 		}
 	}
 }
@@ -152,17 +151,17 @@ Called by the generated classes, with the variable as auxiliary pointer and the 
 ================
 */
 static void GetVar( asIScriptGeneric *gen ) {
-	const scriptVar_t *	var = static_cast<const scriptVar_t *>( gen->GetAuxiliary() );
-	const void *		address = var->address( Script_NeedSelf( gen->GetArgDWord( 0 ) ) );
+	const typeMember_t *	var = static_cast<const typeMember_t *>( gen->GetAuxiliary() );
+	const void *		address = GetAddress( Script_NeedSelf( gen->GetArgDWord( 0 ) ), *var );
 	void *				result = gen->GetAddressOfReturnLocation();
 
 	switch( var->type ) {
-	case SCRIPT_VAR_BOOL :		new( result ) bool( *static_cast<const bool *>( address ) ); break;
-	case SCRIPT_VAR_INT :		new( result ) int( *static_cast<const int *>( address ) ); break;
-	case SCRIPT_VAR_FLOAT :		new( result ) float( *static_cast<const float *>( address ) ); break;
-	case SCRIPT_VAR_STRING :	new( result ) idStr( *static_cast<const idStr *>( address ) ); break;
-	case SCRIPT_VAR_VECTOR :	new( result ) idVec3( *static_cast<const idVec3 *>( address ) ); break;
-	case SCRIPT_VAR_ANGLES :	new( result ) idAngles( *static_cast<const idAngles *>( address ) ); break;
+	case MEMBER_BOOL :		new( result ) bool( *static_cast<const bool *>( address ) ); break;
+	case MEMBER_INT :		new( result ) int( *static_cast<const int *>( address ) ); break;
+	case MEMBER_FLOAT :		new( result ) float( *static_cast<const float *>( address ) ); break;
+	case MEMBER_STRING :	new( result ) idStr( *static_cast<const idStr *>( address ) ); break;
+	case MEMBER_VECTOR :	new( result ) idVec3( *static_cast<const idVec3 *>( address ) ); break;
+	case MEMBER_ANGLES :	new( result ) idAngles( *static_cast<const idAngles *>( address ) ); break;
 	}
 }
 
@@ -172,41 +171,45 @@ SetVar
 ================
 */
 static void SetVar( asIScriptGeneric *gen ) {
-	const scriptVar_t *	var = static_cast<const scriptVar_t *>( gen->GetAuxiliary() );
-	void *				address = var->address( Script_NeedSelf( gen->GetArgDWord( 0 ) ) );
+	const typeMember_t *	var = static_cast<const typeMember_t *>( gen->GetAuxiliary() );
+	void *				address = GetAddress( Script_NeedSelf( gen->GetArgDWord( 0 ) ), *var );
 
 	switch( var->type ) {
-	case SCRIPT_VAR_BOOL :		*static_cast<bool *>( address ) = ( gen->GetArgByte( 1 ) != 0 ); break;
-	case SCRIPT_VAR_INT :		*static_cast<int *>( address ) = gen->GetArgDWord( 1 ); break;
-	case SCRIPT_VAR_FLOAT :		*static_cast<float *>( address ) = gen->GetArgFloat( 1 ); break;
-	case SCRIPT_VAR_STRING :	*static_cast<idStr *>( address ) = *static_cast<const idStr *>( gen->GetArgAddress( 1 ) ); break;
-	case SCRIPT_VAR_VECTOR :	*static_cast<idVec3 *>( address ) = *static_cast<const idVec3 *>( gen->GetArgAddress( 1 ) ); break;
-	case SCRIPT_VAR_ANGLES :	*static_cast<idAngles *>( address ) = *static_cast<const idAngles *>( gen->GetArgAddress( 1 ) ); break;
+	case MEMBER_BOOL :		*static_cast<bool *>( address ) = ( gen->GetArgByte( 1 ) != 0 ); break;
+	case MEMBER_INT :		*static_cast<int *>( address ) = gen->GetArgDWord( 1 ); break;
+	case MEMBER_FLOAT :		*static_cast<float *>( address ) = gen->GetArgFloat( 1 ); break;
+	case MEMBER_STRING :	*static_cast<idStr *>( address ) = *static_cast<const idStr *>( gen->GetArgAddress( 1 ) ); break;
+	case MEMBER_VECTOR :	*static_cast<idVec3 *>( address ) = *static_cast<const idVec3 *>( gen->GetArgAddress( 1 ) ); break;
+	case MEMBER_ANGLES :	*static_cast<idAngles *>( address ) = *static_cast<const idAngles *>( gen->GetArgAddress( 1 ) ); break;
 	}
 }
 
 /*
 ================
-idScriptVarTable::Register
+Script_RegisterVars
 
 Makes two global functions for every variable, only for the generated classes
 ================
 */
-void idScriptVarTable::Register( asIScriptEngine *engine ) {
-	int		i;
-	idStr	decl;
+void Script_RegisterVars( asIScriptEngine *engine ) {
+	int									i;
+	idList<const idTypeDescription *>	types;
+	idStr								decl;
 
+	idTypeDescription::GetTypes( types );
 	engine->SetDefaultNamespace( "__var" );
-	for( const idScriptVarTable *table = tables; table; table = table->next ) {
-		for( i = 0; table->vars[ i ].name; i++ ) {
-			const scriptVar_t &	var = table->vars[ i ];
-			const char *		type = Script_VarTypeName( var.type );
-			const bool			isObject = ( var.type == SCRIPT_VAR_STRING || var.type == SCRIPT_VAR_VECTOR || var.type == SCRIPT_VAR_ANGLES );
+	for( i = 0; i < types.Num(); i++ ) {
+		if ( types[ i ]->use != TYPE_ENTITY ) {
+			continue;
+		}
+		for( const typeMember_t *var = types[ i ]->members; var->name; var++ ) {
+			const char *	type = Script_VarTypeName( var->type );
+			const bool		isObject = ( var->type == MEMBER_STRING || var->type == MEMBER_VECTOR || var->type == MEMBER_ANGLES );
 
-			decl = va( "%s Get_%s_%s( int self )", type, table->className, var.name );
-			Script_CheckResult( engine->RegisterGlobalFunction( decl, asFUNCTION( GetVar ), asCALL_GENERIC, const_cast<scriptVar_t *>( &var ) ), decl );
-			decl = va( isObject ? "void Set_%s_%s( int self, const %s &in value )" : "void Set_%s_%s( int self, %s value )", table->className, var.name, type );
-			Script_CheckResult( engine->RegisterGlobalFunction( decl, asFUNCTION( SetVar ), asCALL_GENERIC, const_cast<scriptVar_t *>( &var ) ), decl );
+			decl = va( "%s Get_%s_%s( int self )", type, types[ i ]->name, var->name );
+			Script_CheckResult( engine->RegisterGlobalFunction( decl, asFUNCTION( GetVar ), asCALL_GENERIC, const_cast<typeMember_t *>( var ) ), decl );
+			decl = va( isObject ? "void Set_%s_%s( int self, const %s &in value )" : "void Set_%s_%s( int self, %s value )", types[ i ]->name, var->name, type );
+			Script_CheckResult( engine->RegisterGlobalFunction( decl, asFUNCTION( SetVar ), asCALL_GENERIC, const_cast<typeMember_t *>( var ) ), decl );
 		}
 	}
 	engine->SetDefaultNamespace( "" );
@@ -214,14 +217,14 @@ void idScriptVarTable::Register( asIScriptEngine *engine ) {
 
 /*
 ================
-idScriptVarTable::Generate
+Script_GenerateVars
 ================
 */
-void idScriptVarTable::Generate( const char *className, idStr &source ) {
+void Script_GenerateVars( const char *className, idStr &source ) {
 	int i;
 
-	const scriptVar_t *vars = Find( className );
-	for( i = 0; vars && vars[ i ].name; i++ ) {
+	const typeMember_t *vars = GetVars( className );
+	for( i = 0; vars[ i ].name; i++ ) {
 		source += va( "\t%s %s {\n", Script_VarTypeName( vars[ i ].type ), vars[ i ].name );
 		source += va( "\t\tget const { return __var::Get_%s_%s( __id ); }\n", className, vars[ i ].name );
 		source += va( "\t\tset { __var::Set_%s_%s( __id, value ); }\n\t}\n", className, vars[ i ].name );

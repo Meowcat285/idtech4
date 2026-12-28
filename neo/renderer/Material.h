@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/containers/List.h"
 #include "idlib/Lexer.h"
+#include "idlib/ReflectionMarks.h"
 #include "framework/DeclManager.h"
 
 /*
@@ -253,30 +254,31 @@ typedef enum {
 	MF_EDITOR_VISIBLE			= BIT(6)	// in use (visible) per editor
 } materialFlags_t;
 
-// contents flags. Game_local.cpp lists the ones that scripts can use
+// contents flags
+SCRIPT_ENUM_CONSTANTS
 typedef enum {
-	CONTENTS_SOLID				= BIT(0),	// an eye is never valid in a solid
-	CONTENTS_OPAQUE				= BIT(1),	// blocks visibility (for ai)
-	CONTENTS_WATER				= BIT(2),	// used for water
-	CONTENTS_PLAYERCLIP			= BIT(3),	// solid to players
-	CONTENTS_MONSTERCLIP		= BIT(4),	// solid to monsters
-	CONTENTS_MOVEABLECLIP		= BIT(5),	// solid to moveable entities
-	CONTENTS_IKCLIP				= BIT(6),	// solid to IK
-	CONTENTS_BLOOD				= BIT(7),	// used to detect blood decals
-	CONTENTS_BODY				= BIT(8),	// used for actors
-	CONTENTS_PROJECTILE			= BIT(9),	// used for projectiles
-	CONTENTS_CORPSE				= BIT(10),	// used for dead bodies
-	CONTENTS_RENDERMODEL		= BIT(11),	// used for render models for collision detection
-	CONTENTS_TRIGGER			= BIT(12),	// used for triggers
-	CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
-	CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
-	CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
+	CONTENTS_SOLID								= BIT(0),	// an eye is never valid in a solid
+	CONTENTS_OPAQUE								= BIT(1),	// blocks visibility (for ai)
+	CONTENTS_WATER								= BIT(2),	// used for water
+	CONTENTS_PLAYERCLIP							= BIT(3),	// solid to players
+	CONTENTS_MONSTERCLIP						= BIT(4),	// solid to monsters
+	CONTENTS_MOVEABLECLIP						= BIT(5),	// solid to moveable entities
+	CONTENTS_IKCLIP								= BIT(6),	// solid to IK
+	NOT_IN_SCRIPTS CONTENTS_BLOOD				= BIT(7),	// used to detect blood decals
+	CONTENTS_BODY								= BIT(8),	// used for actors
+	CONTENTS_PROJECTILE							= BIT(9),	// used for projectiles
+	CONTENTS_CORPSE								= BIT(10),	// used for dead bodies
+	CONTENTS_RENDERMODEL						= BIT(11),	// used for render models for collision detection
+	CONTENTS_TRIGGER							= BIT(12),	// used for triggers
+	NOT_IN_SCRIPTS CONTENTS_NAV_SOLID			= BIT(13),	// solid for the navigation of AI, but nothing collides with it
+	NOT_IN_SCRIPTS CONTENTS_NAV_OBSTACLE		= BIT(14),	// for func_nav_obstacle, which closes areas of the navigation mesh
+	NOT_IN_SCRIPTS CONTENTS_FLASHLIGHT_TRIGGER	= BIT(15),	// used for triggers that are activated by the flashlight
 
 	// contents used by utils
-	CONTENTS_AREAPORTAL			= BIT(20),	// brushes in maps of older engines that separated areas, left out by the importer
-	CONTENTS_NOCSG				= BIT(21),	// don't cut this brush with CSG operations in the editor
+	NOT_IN_SCRIPTS CONTENTS_AREAPORTAL			= BIT(20),	// brushes in maps of older engines that separated areas, left out by the importer
+	NOT_IN_SCRIPTS CONTENTS_NOCSG				= BIT(21),	// don't cut this brush with CSG operations in the editor
 
-	CONTENTS_REMOVE_UTIL		= ~(CONTENTS_AREAPORTAL|CONTENTS_NOCSG)
+	NOT_IN_SCRIPTS CONTENTS_REMOVE_UTIL			= ~(CONTENTS_AREAPORTAL|CONTENTS_NOCSG)
 } contentsFlags_t;
 
 // surface types

@@ -50,7 +50,7 @@ If you have questions concerning this license or the applicable additional terms
 		}
 
 	A method names the class, and the first parameter is the object. It can be one
-	of the types from SCRIPT_TYPE or an entity class:
+	of the types with the mark SCRIPT_TYPE or an entity class:
 
 		SCRIPT_METHOD( float, idBobber, GetHeight, ( const idBobber &self ) ) {
 			...

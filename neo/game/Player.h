@@ -91,25 +91,23 @@ public:
 	int						oldButtons;
 	int						oldFlags;
 
-	bool					AI_FORWARD;
-	bool					AI_BACKWARD;
-	bool					AI_STRAFE_LEFT;
-	bool					AI_STRAFE_RIGHT;
-	bool					AI_ATTACK_HELD;
-	bool					AI_JUMP;
-	bool					AI_CROUCH;
-	bool					AI_ONGROUND;
-	bool					AI_ONLADDER;
-	bool					AI_DEAD;
-	bool					AI_RUN;
-	bool					AI_PAIN;
-	bool					AI_HARDLANDING;
-	bool					AI_SOFTLANDING;
-	bool					AI_TELEPORT;
-	bool					AI_TURN_LEFT;
-	bool					AI_TURN_RIGHT;
-
-	SCRIPT_VARS_PROTOTYPE( idPlayer );				// the ones above
+	SCRIPT_VAR bool			AI_FORWARD;
+	SCRIPT_VAR bool			AI_BACKWARD;
+	SCRIPT_VAR bool			AI_STRAFE_LEFT;
+	SCRIPT_VAR bool			AI_STRAFE_RIGHT;
+	SCRIPT_VAR bool			AI_ATTACK_HELD;
+	SCRIPT_VAR bool			AI_JUMP;
+	SCRIPT_VAR bool			AI_CROUCH;
+	SCRIPT_VAR bool			AI_ONGROUND;
+	SCRIPT_VAR bool			AI_ONLADDER;
+	SCRIPT_VAR bool			AI_DEAD;
+	SCRIPT_VAR bool			AI_RUN;
+	SCRIPT_VAR bool			AI_PAIN;
+	SCRIPT_VAR bool			AI_HARDLANDING;
+	SCRIPT_VAR bool			AI_SOFTLANDING;
+	SCRIPT_VAR bool			AI_TELEPORT;
+	SCRIPT_VAR bool			AI_TURN_LEFT;
+	SCRIPT_VAR bool			AI_TURN_RIGHT;
 
 	idUserInterface *		hud;				// MP: is NULL if not local player
 	idUserInterface *		cursor;

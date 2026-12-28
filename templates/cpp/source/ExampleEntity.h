@@ -26,8 +26,8 @@ public:
 
 private:
 	idVec3					startOrigin;
-	float					height;
-	float					cycleTime;			// in seconds
+	SCRIPT_VAR float		height;
+	SCRIPT_VAR float		cycleTime;			// in seconds
 
 	void					Event_SetHeight( float newHeight );
 };

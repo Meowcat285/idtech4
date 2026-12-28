@@ -37,12 +37,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "ai/AI.h"
 #include "script/ScriptTypes.h"
 
-SCRIPT_CONSTANTS( MOVETYPE_DEAD, MOVETYPE_ANIM, MOVETYPE_SLIDE, MOVETYPE_FLY, MOVETYPE_STATIC )
-
-SCRIPT_CONSTANTS( MOVE_STATUS_DONE, MOVE_STATUS_MOVING, MOVE_STATUS_WAITING, MOVE_STATUS_DEST_NOT_FOUND,
-	MOVE_STATUS_DEST_UNREACHABLE, MOVE_STATUS_BLOCKED_BY_WALL, MOVE_STATUS_BLOCKED_BY_OBJECT,
-	MOVE_STATUS_BLOCKED_BY_ENEMY, MOVE_STATUS_BLOCKED_BY_MONSTER )
-
 static const char *moveCommandString[ NUM_MOVE_COMMANDS ] = {
 	"MOVE_NONE",
 	"MOVE_FACE_ENEMY",
@@ -288,27 +282,6 @@ bool idNavFindAttackPosition::TestArea( const idNavMesh *navMesh, int areaNum ) 
 	return self->GetAimDir( fromPos, target, self, dir );
 }
 
-SCRIPT_VARS( idAI )
-	SCRIPT_VAR( AI_TALK )
-	SCRIPT_VAR( AI_DAMAGE )
-	SCRIPT_VAR( AI_PAIN )
-	SCRIPT_VAR( AI_DEAD )
-	SCRIPT_VAR( AI_ENEMY_VISIBLE )
-	SCRIPT_VAR( AI_ENEMY_IN_FOV )
-	SCRIPT_VAR( AI_ENEMY_DEAD )
-	SCRIPT_VAR( AI_MOVE_DONE )
-	SCRIPT_VAR( AI_ONGROUND )
-	SCRIPT_VAR( AI_ACTIVATED )
-	SCRIPT_VAR( AI_FORWARD )
-	SCRIPT_VAR( AI_JUMP )
-	SCRIPT_VAR( AI_ENEMY_REACHABLE )
-	SCRIPT_VAR( AI_BLOCKED )
-	SCRIPT_VAR( AI_OBSTACLE_IN_PATH )
-	SCRIPT_VAR( AI_DEST_UNREACHABLE )
-	SCRIPT_VAR( AI_HIT_ENEMY )
-	SCRIPT_VAR( AI_PUSHED )
-END_SCRIPT_VARS( idAI )
-
 SCRIPT_MIXIN( idAI )
 
 /*
@@ -317,7 +290,7 @@ idAI::idAI
 =====================
 */
 idAI::idAI() {
-	idScriptVarTable::Clear( scriptVars, this );
+	Script_ClearVars( "idAI", this );
 	AI_SPECIAL_DAMAGE	= 0;
 
 	navMesh					= NULL;
@@ -544,7 +517,7 @@ void idAI::Save( idSaveGame *savefile ) const {
 	savefile->WriteVec3( lastReachableEnemyPos );
 	savefile->WriteBool( wakeOnFlashlight );
 
-	idScriptVarTable::Save( scriptVars, this, savefile );
+	Script_SaveVars( "idAI", this, savefile );
 	savefile->WriteInt( AI_SPECIAL_DAMAGE );
 
 	savefile->WriteAngles( eyeMin );
@@ -694,7 +667,7 @@ void idAI::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadBool( wakeOnFlashlight );
 
-	idScriptVarTable::Restore( scriptVars, this, savefile );
+	Script_RestoreVars( "idAI", this, savefile );
 	savefile->ReadInt( AI_SPECIAL_DAMAGE );
 
 	savefile->ReadAngles( eyeMin );

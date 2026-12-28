@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/math/Random.h"
 #include "idlib/math/Simd.h"
 #include "idlib/Heap.h"
+#include "idlib/ReflectionMarks.h"
 
 /*
 ===============================================================================
@@ -318,11 +319,12 @@ ID_INLINE float *idVec2::ToFloatPtr( void ) {
 //
 //===============================================================
 
+SCRIPT_TYPE
 class idVec3 {
 public:
-	float			x;
-	float			y;
-	float			z;
+	SCRIPT_VAR float	x;
+	SCRIPT_VAR float	y;
+	SCRIPT_VAR float	z;
 
 					idVec3( void );
 					explicit idVec3( const float x, const float y, const float z );
