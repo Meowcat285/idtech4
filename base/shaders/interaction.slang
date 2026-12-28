@@ -101,6 +101,9 @@ interpolated_t InteractionVertex( vertex_t input ) {
 float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	let parms = interactions[input.draw];
 	let lightParms = GetLightParms( parms );
+	if ( !LightReaches( lightParms, input.worldPosition ) ) {
+		return float4( 0.0 );
+	}
 
 	// the X axis is in the alpha channel
 	let bump = normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
