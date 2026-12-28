@@ -103,6 +103,7 @@ private:
 	static void				VisitCVar( const char *name );
 	static void				VisitArgument( const char *line ) { argumentVisitor->Argument( line ); }
 	bool					ParseBlock( const char *text, idDeclBlock &block );
+	bool					GetLevelFields( const char *type, const char *text, idFieldList &fields, idFieldVisitor &visitor );
 	const idDeclEntityDef *	InheritedEntityDef( const idDeclBlock &block );
 };
 
@@ -570,6 +571,89 @@ const idDeclEntityDef *idEditorEngineLocal::InheritedEntityDef( const idDeclBloc
 }
 
 /*
+===============================================================================
+
+	What is in a level can be edited like a decl, with the types levelEntity,
+	levelModel, levelPrefab, levelVolume and levelShape
+
+===============================================================================
+*/
+
+FIELD_TABLE( levelModel )
+	FIELD(			"model",		FIELD_MODEL,	"",			"file of the model" )
+	FIELD(			"origin",		FIELD_VECTOR,	"0 0 0",	"position" )
+	FIELD_RANGE(	"angle",		FIELD_FLOAT,	"0",		"turns it around the Z axis, in degrees", 0.0f, 360.0f )
+	FIELD_OPTIONS(	"skin",			FIELD_DECL,		"",			"replaces its materials", "skin" )
+	FIELD(			"merge",		FIELD_BOOL,		"0",		"drawn together with the meshes of the level. For models that are only there once or twice" )
+	FIELD(			"noshadows",	FIELD_BOOL,		"0",		"casts no shadow" )
+	FIELD(			"solid",		FIELD_BOOL,		"1",		"things collide with it" )
+	FIELD(			"clipmodel",	FIELD_MODEL,	"",			"another model for collisions, such as one with fewer triangles" )
+END_FIELD_TABLE
+
+FIELD_TABLE( levelPrefab )
+	FIELD_OPTIONS(	"source",		FIELD_FILE,		"",			"file of the prefab", "prefab;level" )
+	FIELD(			"origin",		FIELD_VECTOR,	"0 0 0",	"position" )
+	FIELD_RANGE(	"angle",		FIELD_FLOAT,	"0",		"turns it around the Z axis, in degrees", 0.0f, 360.0f )
+	FIELD_OPTIONS(	"load",			FIELD_CHOICE,	"always",	"when it's loaded: together with the level, or when a script needs it", "always;script" )
+END_FIELD_TABLE
+
+FIELD_TABLE( levelVolume )
+	FIELD_OPTIONS(	"material",		FIELD_DECL,		"",			"decides what the volume does, like a trigger or something that only stops players", "material" )
+END_FIELD_TABLE
+
+/*
+================
+idEditorEngineLocal::GetLevelFields
+
+Returns false if it isn't the type of something in a level
+================
+*/
+bool idEditorEngineLocal::GetLevelFields( const char *type, const char *text, idFieldList &fields, idFieldVisitor &visitor ) {
+	const char *	className;
+	idDeclBlock		block;
+
+	if ( idStr::Icmpn( type, "level", 5 ) != 0 || declManager->GetDeclTypeFromName( type ) != DECL_MAX_TYPES || !ParseBlock( text, block ) ) {
+		return false;
+	}
+	if ( idStr::Icmp( type, "levelShape" ) == 0 ) {
+		idFieldList	settings;
+		idField		size;
+		size.name = "size";
+		size.type = FIELD_VECTOR;
+		size.description = "size of the box that it fills";
+		fields.Add( size );
+		gameEdit->GetMeshShapeFields( block.GetName(), settings );
+		for( int i = 0; i < settings.Num(); i++ ) {
+			fields.Add( settings[ i ] );
+		}
+		return true;
+	}
+	if ( idStr::Icmp( type, "levelEntity" ) != 0 ) {
+		return fields.AddTable( type );
+	}
+
+	className = block.GetString( "classname" );
+	const idDict *dict = gameEdit->FindEntityDefDict( className, false );
+	if ( !dict ) {
+		return true;
+	}
+	gameEdit->GetEntityFields( className, fields );
+	for( int i = 0; i < fields.Num(); i++ ) {
+		if ( fields[ i ].source.Length() == 0 ) {
+			fields[ i ].source = "Entity";
+		}
+	}
+	for( int i = 0; i < dict->GetNumKeyVals(); i++ ) {
+		const idKeyValue *kv = dict->GetKeyVal( i );
+		const idStr &key = kv->GetKey();
+		if ( fields.Find( key ) == -1 && key.Icmpn( "editor_", 7 ) != 0 && key.Icmp( "classname" ) != 0 && key.Icmp( "spawnclass" ) != 0 && key.Icmp( "inherit" ) != 0 ) {
+			visitor.Inherited( key, kv->GetValue() );
+		}
+	}
+	return true;
+}
+
+/*
 ================
 idEditorEngineLocal::GetDeclFields
 ================
@@ -582,11 +666,16 @@ bool idEditorEngineLocal::GetDeclFields( const char *type, const char *name, con
 	int				i, j;
 
 	const declType_t declType = declManager->GetDeclTypeFromName( type );
-	if ( declType == DECL_MAX_TYPES || declType == idMaterial::DeclType() ) {
+	if ( declType == idMaterial::DeclType() ) {
 		return false;
 	}
 	try {
-		if ( declType == idDeclEntityDef::DeclType() ) {
+		if ( declType == DECL_MAX_TYPES ) {
+			if ( !GetLevelFields( type, text, fields, visitor ) ) {
+				return false;
+			}
+			found = true;
+		} else if ( declType == idDeclEntityDef::DeclType() ) {
 			if ( blockPath[0] || !ParseBlock( text, block ) ) {
 				return false;
 			}

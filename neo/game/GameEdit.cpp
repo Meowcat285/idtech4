@@ -27,6 +27,11 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "idlib/DeclBlock.h"
+#include "idlib/MapFile.h"
+
+#include <angelscript.h>
+
 #include "gamesys/SysCvar.h"
 #include "physics/Physics_Monster.h"
 #include "ai/AI.h"
@@ -863,6 +868,62 @@ idGameEdit::GetScriptDeclDescription
 */
 const char *idGameEdit::GetScriptDeclDescription( const char *typeName ) const {
 	return gameLocal.scriptSystem.GetDeclDescription( typeName );
+}
+
+/*
+================
+idGameEdit::GetMeshShape
+================
+*/
+bool idGameEdit::GetMeshShape( int index, meshShape_t &shape ) const {
+	const asITypeInfo *type = gameLocal.scriptSystem.GetMeshShape( index );
+
+	if ( !type ) {
+		return false;
+	}
+	shape.name = type->GetName();
+	shape.description = gameLocal.scriptSystem.GetFields().GetDeclDescription( type->GetName() );
+	return true;
+}
+
+/*
+================
+idGameEdit::GetMeshShapeFields
+================
+*/
+bool idGameEdit::GetMeshShapeFields( const char *className, idFieldList &fields ) const {
+	asITypeInfo *type;
+
+	fields.Clear();
+	for( int i = 0; ( type = gameLocal.scriptSystem.GetMeshShape( i ) ) != NULL; i++ ) {
+		if ( idStr::Icmp( type->GetName(), className ) == 0 ) {
+			return gameLocal.scriptSystem.GetBlockFields( type, "", fields );
+		}
+	}
+	return false;
+}
+
+/*
+================
+idGameEdit::BuildMeshShape
+================
+*/
+bool idGameEdit::BuildMeshShape( const idDeclBlock &shape, const idVec3 &origin, const idMat3 &axis, const idVec3 &size, const char *material, idDeclBlock &block ) const {
+	idMapMesh	mesh;
+	idStr		text;
+
+	// before the faces, because the textures depend on them
+	mesh.SetOrigin( origin );
+	mesh.SetAxis( axis );
+	if ( !gameLocal.scriptSystem.BuildMeshShape( shape, size, material, mesh ) ) {
+		return false;
+	}
+	shape.Write( text );
+	mesh.SetShape( text );
+	block.Clear();
+	block.SetType( "mesh" );
+	mesh.ToBlock( block );
+	return true;
 }
 
 /*

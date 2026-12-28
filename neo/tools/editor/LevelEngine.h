@@ -124,8 +124,55 @@ typedef struct levelSelection_s {
 enum {
 	MOVE_X					= 1,
 	MOVE_Y					= 2,
-	MOVE_Z					= 4
+	MOVE_Z					= 4,
+	// the sides of a box, the ones for Y and Z follow
+	RESIZE_MIN_X			= 8,
+	RESIZE_MAX_X			= 64,
+	RESIZE_SIDES			= 504,
+	// drags a new box with the create tool
+	MOVE_CREATE				= 512
 };
+
+typedef enum {
+	CREATE_MESH,
+	CREATE_VOLUME,
+	CREATE_ENTITY,
+	CREATE_MODEL,
+	CREATE_PREFAB
+} levelCreateKind_t;
+
+// Something new. Meshes, volumes and entities that have one of them fill a box, the others only have a place
+typedef struct levelCreate_s {
+	levelCreateKind_t		kind;
+	const char *			name;				// the entityDef, or the file of a model or prefab
+	const char *			shape;				// the block of a shape for what fills a box, like: shape BoxShape { }
+	const char *			material;			// for a mesh or a volume
+} levelCreate_t;
+
+typedef enum {
+	ENTITY_POINT,
+	ENTITY_MESH,
+	ENTITY_VOLUME
+} levelEntityKind_t;
+
+typedef struct levelEntityDef_s {
+	const char *			name;
+	const char *			description;
+	levelEntityKind_t		kind;
+} levelEntityDef_t;
+
+typedef struct levelShape_s {
+	const char *			name;
+	const char *			description;
+} levelShape_t;
+
+// the text of something that is selected
+typedef struct levelBlock_s {
+	const char *			type;				// mesh, volume, entity, model or prefab
+	int						file;
+	int						start;				// in bytes
+	int						length;
+} levelBlock_t;
 
 class idEngineLevel {
 public:
@@ -183,6 +230,42 @@ public:
 	virtual bool			EndMove( idLevelEditVisitor &visitor ) = 0;
 	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor ) = 0;
 
+							// Starts or changes what the create tool makes, or ends it with NULL. If it fills a box, FindMove and
+							// the functions for moving work on the box. Returns false if the shape can't be made
+	virtual bool			SetCreate( const levelCreate_t *create ) = 0;
+	virtual bool			IsCreating() const = 0;
+							// if the new thing fills a box
+	virtual bool			NeedsBox() const = 0;
+							// returns false if there is no box yet
+	virtual bool			GetCreateBox( float mins[3], float maxs[3] ) const = 0;
+							// NULL removes it
+	virtual void			SetCreateBox( const float *mins, const float *maxs ) = 0;
+							// These return false after an error. What is new is selected after its text has been replaced.
+							// FinishCreate makes what fills the box, and Place puts something under the mouse
+	virtual bool			FinishCreate( idLevelEditVisitor &visitor ) = 0;
+	virtual bool			Place( const levelCreate_t &create, const levelView_t &view, float x, float y, float grid, idLevelEditVisitor &visitor ) = 0;
+
+							// Meshes, volumes and objects. They return false if there is nothing that this is possible for
+	virtual bool			Delete( idLevelEditVisitor &visitor ) = 0;
+	virtual bool			Duplicate( idLevelEditVisitor &visitor ) = 0;
+							// the selection as text, which can be pasted into any level. Empty if there is nothing to copy
+	virtual const char *	Copy() = 0;
+	virtual bool			Paste( const char *text, idLevelEditVisitor &visitor ) = 0;
+							// the front of the selected meshes is on the other side then
+	virtual bool			Flip( idLevelEditVisitor &visitor ) = 0;
+
+							// Names the selected entity, model or prefab. Keys of entities in the same file that have its name change too
+	virtual bool			Rename( const char *name, idLevelEditVisitor &visitor ) = 0;
+
+							// the text of the selection. Returns false if it isn't exactly one mesh, volume or object
+	virtual bool			GetSelectedBlock( levelBlock_t &block ) = 0;
+							// makes the selected mesh again with other settings, which are the text of its shape block
+	virtual bool			ChangeShape( const char *shape, idLevelEditVisitor &visitor ) = 0;
+							// makes all meshes in all files again whose shape has another result now, because its script changed
+	virtual bool			RebuildShapes( idLevelEditVisitor &visitor ) = 0;
+							// what the key of another entity in the open file calls the entity under the mouse, or an empty text
+	virtual const char *	GetEntityName( const levelView_t &view, float x, float y ) = 0;
+
 							// the selection, or everything if there is none
 	virtual void			GetBounds( float mins[3], float maxs[3] ) = 0;
 							// where the 3D view starts
@@ -215,6 +298,14 @@ public:
 							// Reads a .level or .prefab file, relative to the content folder. Returns NULL if that isn't possible
 	virtual idEngineLevel *	Open( const char *fileName ) = 0;
 	virtual const char *	GetError() const = 0;
+
+							// The shapes of the create tool. Start with 0. Returns false after the last one
+	virtual bool			GetShape( int index, levelShape_t &shape ) = 0;
+							// what an entity gets from the create tool. Returns false if there is no such entityDef
+	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind ) = 0;
+							// The entityDefs that can be in a level. Start with 0, and go on with what it returns. That's -1
+							// after the last one
+	virtual int				NextEntityDef( int index, levelEntityDef_t &def ) = 0;
 };
 
 extern idLevelEngine *		levelEngine;

@@ -87,6 +87,8 @@ public:
 
 							// returns false if the decl doesn't exist anymore
 	bool					Load();
+							// for a text that isn't in a file of its own, together with onEdit
+	void					LoadText( const QByteArray &newText ) { ChangeText( newText ); }
 							// Loads it again if another program changed it. Changes that aren't saved stay
 	void					CheckFile( const asset_t *newAsset );
 							// Writes it into the project, also if it comes from the engine. After a conflict, force
@@ -125,8 +127,11 @@ public:
 	void					ReorderValues( const blockPath_t &path, const QList<int> &places, const QList<int> &order );
 
 	QUndoStack				undo;
+	QUndoStack *			steps;				// what groups several changes. This is another one if onEdit puts them there
 							// the text has changed
 	std::function<void()>	onChanged;
+							// Changes go here instead of into the text and its undo, for one that belongs to something else
+	std::function<void( const QByteArray &newText, const QString &action )>	onEdit;
 
 private:
 	friend class idDeclCommand;

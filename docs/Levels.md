@@ -95,6 +95,7 @@ mesh {
 | `uv` | the number of a face, and two texture coordinates for each of its corners |
 | `color` | the number of a face, and a color like `ff8000ff` for each of its corners |
 | `soft` | two vertices. The faces on both sides of this edge are shaded as one smooth surface |
+| `shape` | a block with the settings that the map editor made the mesh from. The game ignores it |
 
 The vertices of a face are in counter-clockwise order when looking at its front. A face can be concave, but it can't have
 a hole. For an opening, go from the outer edge to the inner one and back, so that two vertices are in the list twice.

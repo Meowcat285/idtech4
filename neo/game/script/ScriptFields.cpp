@@ -457,7 +457,7 @@ void idFieldReader::ReadAttribute( const char *className, idList<scriptField_t> 
 ================
 idFieldReader::ReadDeclType
 
-Reads the description of a decl type, and leaves the class that follows
+Reads the description of a decl type or a mesh shape, and leaves the class that follows
 ================
 */
 void idFieldReader::ReadDeclType( idList<scriptDeclType_t> &declTypes ) {
@@ -468,10 +468,11 @@ void idFieldReader::ReadDeclType( idList<scriptDeclType_t> &declTypes ) {
 	Position( start, declType.line, declType.column );
 
 	ReadToken();
-	if ( token != "decl" || isString ) {
-		Error( "expected 'decl'" );
+	if ( ( token != "decl" && token != "shape" ) || isString ) {
+		Error( "expected 'decl' or 'shape'" );
 		return;
 	}
+	declType.isShape = ( token == "shape" );
 	ReadToken();
 	if ( !isString ) {
 		Error( "expected a description in quotes" );
@@ -786,8 +787,9 @@ bool idScriptFields::FindTypes( asIScriptModule *module ) {
 	for( i = 0; i < declTypes.Num(); i++ ) {
 		const scriptDeclType_t &declType = declTypes[ i ];
 		const asITypeInfo *type = module->GetTypeInfoByName( declType.className );
-		if ( !type || !Fields_InheritsFrom( type, "idDecl" ) ) {
-			engine->WriteMessage( declType.fileName, declType.line, declType.column, asMSGTYPE_ERROR, va( "'%s' isn't a decl type, because it doesn't inherit from idDecl", declType.className.c_str() ) );
+		if ( !type || !Fields_InheritsFrom( type, declType.isShape ? "idMeshShape" : "idDecl" ) ) {
+			engine->WriteMessage( declType.fileName, declType.line, declType.column, asMSGTYPE_ERROR, va( "'%s' isn't a %s, because it doesn't inherit from %s", declType.className.c_str(),
+									declType.isShape ? "shape" : "decl type", declType.isShape ? "idMeshShape" : "idDecl" ) );
 			ok = false;
 		}
 	}

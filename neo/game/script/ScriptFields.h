@@ -48,6 +48,8 @@ If you have questions concerning this license or the applicable additional terms
 		[decl "what a weapon fires, and how"]
 		class WeaponDef : idDecl {
 
+	A shape for the map editor has one with the word shape, see ScriptMesh.cpp.
+
 	The variables of decl classes can also be lists, and a list of objects holds
 	blocks. A class that is only used for blocks can have fields too.
 
@@ -83,6 +85,7 @@ typedef struct scriptField_s {
 typedef struct {
 	idStr					className;
 	idStr					description;
+	bool					isShape;		// for the map editor
 	idStr					fileName;
 	int						line;
 	int						column;
@@ -124,7 +127,7 @@ public:
 	const asITypeInfo *		FindBlockClass( const asITypeInfo *type, const char *path ) const;
 							// adds the types of the blocks that a class can have
 	void					GetBlockTypes( const asITypeInfo *type, idStrList &types ) const;
-							// what a decl type is for, empty if its class doesn't say it
+							// what a decl type or a shape is for, empty if its class doesn't say it
 	const char *			GetDeclDescription( const char *className ) const;
 
 	int						NumFrameCommands( void ) const { return frameCommands.Num(); }

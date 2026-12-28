@@ -214,7 +214,8 @@ public:
 	virtual bool			ParseDecl( const char *type, const char *text, idDeclVisitor &visitor ) = 0;
 							// Goes through the keys that a block can have. The path has the types of the blocks around it
 							// too, like "column/text", and is empty for the decl itself. The text is needed because
-							// the keys of an entityDef depend on its class. Returns false if the type has no list of keys
+							// the keys of an entityDef depend on its class. Returns false if the type has no list of keys.
+							// What is in a level also has types for this, like levelEntity
 	virtual bool			GetDeclFields( const char *type, const char *name, const char *text, const char *blockPath, idFieldVisitor &visitor ) = 0;
 							// Goes through the classes that an entityDef can have, first the ones from scripts. Start
 							// with 0. Returns false after the last one

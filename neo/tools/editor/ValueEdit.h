@@ -85,6 +85,10 @@ public:
 	virtual void			ShowAssetFile( const fieldInfo_t &field, const QString &value ) = 0;
 							// names of all values that fit, for completing what is typed
 	virtual QStringList		AssetNames( const fieldInfo_t &field ) = 0;
+
+							// in a level, the user can click on the entity for a key. The name is what the key needs
+	virtual bool			CanPickEntity() const { return false; }
+	virtual void			PickEntity( const std::function<void( const QString &name )> & ) {}
 };
 
 class QMimeData;

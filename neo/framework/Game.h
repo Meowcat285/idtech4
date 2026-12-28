@@ -237,6 +237,11 @@ typedef struct entityClass_s {
 	bool						isScript;
 } entityClass_t;
 
+typedef struct {
+	idStr						name;			// of the script class
+	idStr						description;
+} meshShape_t;
+
 class idGameEdit {
 public:
 	virtual						~idGameEdit( void ) {}
@@ -321,6 +326,14 @@ public:
 	virtual bool				GetEntityClass( int index, entityClass_t &entityClass ) const;
 								// what a decl type from a script is for, which can be empty. NULL if it isn't from a script
 	virtual const char *		GetScriptDeclDescription( const char *typeName ) const;
+
+								// Shapes that scripts make meshes for. Start with 0. Returns false after the last one
+	virtual bool				GetMeshShape( int index, meshShape_t &shape ) const;
+								// returns false if there is no such shape
+	virtual bool				GetMeshShapeFields( const char *className, idFieldList &fields ) const;
+								// Makes the block of a mesh from the block of a shape. The size is for the mesh and not for
+								// the shape, which can be turned. Returns false after an error, which is in the console
+	virtual bool				BuildMeshShape( const idDeclBlock &shape, const idVec3 &origin, const idMat3 &axis, const idVec3 &size, const char *material, idDeclBlock &mesh ) const;
 };
 
 extern idGameEdit *				gameEdit;

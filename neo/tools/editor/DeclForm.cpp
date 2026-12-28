@@ -177,11 +177,11 @@ QString idDeclForm::DisplayName( const QString &key ) {
 idDeclForm::idDeclForm
 ================
 */
-idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : showGroups( true ), document( declDocument ), picker( assetPicker ), form( NULL ),
+idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker, QFormLayout *headerLayout ) : showGroups( true ), searchHint( "Decl Properties" ), document( declDocument ), picker( assetPicker ), form( NULL ),
 							header( headerLayout ), headerVisible( true ), rebuild( false ), folded( lastFolded ), selected( -1 ), dropPlace( -1 ), dropLine( 0 ), hoverLine( -1 ) {
 	ask = [this]( const QString &question ) { return QMessageBox::question( window(), "Decl Editor", question ) == QMessageBox::Yes; };
 	tell = [this]( const QString &message ) { QMessageBox::information( window(), "Decl Editor", message ); };
-	search = CreateSearchField( "Decl Properties" );
+	search = CreateSearchField( searchHint );
 	search->setAccessibleName( "Search properties" );
 
 	menuButton = new QToolButton;
@@ -271,7 +271,7 @@ idDeclForm::idDeclForm( idDeclDocument &declDocument, idAssetPicker *assetPicker
 			// so that nobody wonders where the rest is
 			const bool favorites = favoritesAction->isChecked();
 			const bool changes = changedAction->isChecked();
-			search->setPlaceholderText( favorites && changes ? "Decl Properties (only changed favorites)" : favorites ? "Decl Properties (only favorites)" : changes ? "Decl Properties (only changes)" : "Decl Properties" );
+			search->setPlaceholderText( searchHint + ( favorites && changes ? " (only changed favorites)" : favorites ? " (only favorites)" : changes ? " (only changes)" : "" ) );
 			Filter();
 		} );
 	}
@@ -1236,6 +1236,16 @@ bool idDeclForm::eventFilter( QObject *object, QEvent *event ) {
 
 /*
 ================
+idDeclForm::SetSearchHint
+================
+*/
+void idDeclForm::SetSearchHint( const QString &hint ) {
+	searchHint = hint;
+	search->setPlaceholderText( hint );
+}
+
+/*
+================
 idDeclForm::ShowHeader
 ================
 */
@@ -1434,7 +1444,7 @@ void idDeclForm::ChangeParent( const row_t &row, const QString &value ) {
 		}
 	}
 	const bool takeAll = !value.isEmpty() && !own.isEmpty() && ask( QString( "Take all properties from %1? This removes everything that %2 sets itself." ).arg( value, self ) );
-	document.undo.beginMacro( "Change the parent" );
+	document.steps->beginMacro( "Change the parent" );
 	for ( int i = own.size() - 1; takeAll && i >= 0; i-- ) {
 		document.RemoveValue( blockPath_t(), own[ i ] );
 	}
@@ -1446,7 +1456,7 @@ void idDeclForm::ChangeParent( const row_t &row, const QString &value ) {
 	} else {
 		document.AddValue( row.block, "inherit", value );
 	}
-	document.undo.endMacro();
+	document.steps->endMacro();
 }
 
 /*
@@ -1603,7 +1613,7 @@ void idDeclForm::PasteInto( const blockPath_t &here ) {
 			: QString( "The properties come from the type %1, and this is a %2. Paste them anyway?" ).arg( type, document.Asset().type ) ) ) ) {
 		return;
 	}
-	document.undo.beginMacro( "Paste" );
+	document.steps->beginMacro( "Paste" );
 	for ( int i = 0; i < list.size(); i++ ) {
 		const QJsonObject	entry = list[ i ].toObject();
 		const docBlock_t *	block = document.Block( places[ i ] );
@@ -1627,7 +1637,7 @@ void idDeclForm::PasteInto( const blockPath_t &here ) {
 			document.AddValue( places[ i ], key, value );
 		}
 	}
-	document.undo.endMacro();
+	document.steps->endMacro();
 }
 
 /*
@@ -1782,11 +1792,11 @@ idDeclForm::InsertItem
 void idDeclForm::InsertItem( int head, int before ) {
 	const QString path = rows[ head ].path;
 
-	document.undo.beginMacro( "Insert " + rows[ head ].key );
+	document.steps->beginMacro( "Insert " + rows[ head ].key );
 	AddItem( head );
 	const int now = FindRow( path );
 	MoveItems( now, { (int)ItemRows( now ).size() - 1 }, before );
-	document.undo.endMacro();
+	document.steps->endMacro();
 }
 
 /*
@@ -1799,7 +1809,7 @@ Each copy comes after what it was made from
 void idDeclForm::DuplicateItems( int head, const QList<int> &items ) {
 	const row_t row = rows[ head ];
 
-	document.undo.beginMacro( "Duplicate " + row.key );
+	document.steps->beginMacro( "Duplicate " + row.key );
 	for ( int i = items.size() - 1; i >= 0; i-- ) {
 		const int	now = FindRow( row.path );
 		const row_t	item = rows[ ItemRows( now )[ items[ i ] ] ];
@@ -1822,7 +1832,7 @@ void idDeclForm::DuplicateItems( int head, const QList<int> &items ) {
 			}
 		}
 	}
-	document.undo.endMacro();
+	document.steps->endMacro();
 }
 
 /*
@@ -1844,12 +1854,12 @@ void idDeclForm::RemoveItems( int head, const QList<int> &items ) {
 	}
 	selection.clear();
 	selected = -1;
-	document.undo.beginMacro( "Remove " + rows[ head ].key );
+	document.steps->beginMacro( "Remove " + rows[ head ].key );
 	// from the end, so that the places of the others stay the same
 	for ( int i = removed.size() - 1; i >= 0; i-- ) {
 		document.RemoveValue( removed[ i ].block, removed[ i ].index );
 	}
-	document.undo.endMacro();
+	document.steps->endMacro();
 	UpdateMarker();
 }
 
@@ -1948,11 +1958,11 @@ void idDeclForm::ChangeCount( int head, int count ) {
 		return;
 	}
 	if ( count > all.size() ) {
-		document.undo.beginMacro( "Add " + row.key );
+		document.steps->beginMacro( "Add " + row.key );
 		for ( int i = all.size(); i < count; i++ ) {
 			AddItem( FindRow( row.path ) );
 		}
-		document.undo.endMacro();
+		document.steps->endMacro();
 	}
 }
 

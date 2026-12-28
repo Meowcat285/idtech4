@@ -2,6 +2,7 @@ entityDef trigger_multiple {
 	"editor_color"				"0.5 0.5 0.5"
 	"editor_mins"				"?"
 	"editor_maxs"				"?"
+	"editor_volume"				"textures/common/trigger"
 	"editor_usage"				"Activates its targets every time something enters it."
 
 	"spawnclass"				"idTrigger_Multi"
