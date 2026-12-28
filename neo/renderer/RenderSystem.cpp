@@ -84,6 +84,9 @@ static void R_PerformanceCounters( void ) {
 		common->ShowDebugStat( "Occlusion culling", "occluder triangles", "%i", tr.pc.c_occluderTriangles );
 		common->ShowDebugStat( "Occlusion culling", "time", "%.2f ms", tr.pc.c_findVisibleMicroSec * 0.001f );
 	}
+	if ( r_showShadowCache.GetBool() ) {
+		shadowCache.ShowStats();
+	}
 	if ( r_showAlloc.GetBool() ) {
 		common->ShowDebugStat( "Renderer allocations", "allocated", "%i", tr.pc.c_alloc );
 		common->ShowDebugStat( "Renderer allocations", "freed", "%i", tr.pc.c_free );

@@ -56,7 +56,7 @@ static nvrhi::TextureHandle		searchImage;
 RB_CreateEffectImage
 ================
 */
-static void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
+void RB_CreateEffectImage( effectImage_t &image, const char *name, int width, int height, nvrhi::Format format ) {
 	nvrhi::TextureDesc desc;
 	desc.width = width;
 	desc.height = height;
@@ -91,9 +91,11 @@ static nvrhi::BindingSetHandle RB_CreateEffectBindings( const std::vector<nvrhi:
 /*
 ================
 RB_CreateLookupImage
+
+For tables that shaders read
 ================
 */
-static nvrhi::TextureHandle RB_CreateLookupImage( const char *name, int width, int height, nvrhi::Format format, const byte *data, int size ) {
+nvrhi::TextureHandle RB_CreateLookupImage( const char *name, int width, int height, nvrhi::Format format, const byte *data, int size ) {
 	nvrhi::TextureDesc desc;
 	desc.width = width;
 	desc.height = height;

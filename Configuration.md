@@ -45,6 +45,7 @@ several can be on at once.
 - `com_speeds`: how long the game and the renderer take per frame.
 - `com_showMemoryUsage`, `com_showAsyncStats`, `com_showSoundDecoders`: memory, network and sounds.
 - `r_showPrimitives`: views, draw calls, triangles and the size of all images.
+- `r_showShadowCache`: how many lights use shadow maps that were kept from earlier pictures, and how full their image is.
 - `r_showOcclusion`: what the occlusion culling skipped, and how long that took.
 - `r_showSurfaces`, `r_showDefs`, `r_showLights`: what is in view.
 - `r_showDynamic`, `r_showInteractions`, `r_showUpdates`, `r_showCull`: other work of the renderer.
@@ -62,8 +63,9 @@ keyboard either.
   `com_engineHz`.
 - The graph has a gray bar for each of the last 240 frames. The blue line is the CPU without waiting, and the orange line
   is the graphics card.
-- *Graphics card* lists the passes of the renderer. Reading the shadow maps for soft shadows counts as *Lights and their
-  shadows*, and *Shadow maps* is only for drawing them.
+- *Graphics card* lists the passes of the renderer. *Shadow maps* is only for drawing them, and reading them for soft
+  shadows counts as *Lights and their shadows*. For rects and capsules, most of that is in *Half size soft shadows*
+  instead, unless `r_halfSizeSoftShadows` is `0`.
 - *CPU* lists the work of the main thread. Sound and other threads aren't included.
 - *CPU waits* is time in which the main thread had nothing to do. *Present* can include waiting for the display.
 
@@ -213,6 +215,11 @@ Configs and the `bind` command use these names:
 - `r_shadowMapAtlasSize`: width and height of the image that all shadow maps share (default: 4096). If they don't fit,
   they get smaller, starting with those of the lights that are farthest away. 4096 needs 64 MB of video memory, 8192
   needs 256 MB.
+- `r_shadowCache`: `1` keeps the shadow maps of lights and models that don't move (default), so they aren't drawn again
+  for each picture. `0` turns that off, for example to compare.
+- `r_shadowCacheSize`: width and height of the image with the shadow maps that are kept (default: 4096). It needs video
+  memory in addition to `r_shadowMapAtlasSize`, just as much for the same size. A larger one gives sharper shadows in
+  places with many lights.
 - `r_antiAliasing`: `1` makes edges smooth with SMAA (default), `0` turns it off
 - `r_bloom`: `1` lets bright places glow, as much as the level's [environment](./docs/Environments.md) says (default).
   `0` turns it off

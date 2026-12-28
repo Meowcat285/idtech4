@@ -506,6 +506,10 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.Flip();
 		return true;
 	}
+	if ( key == Qt::Key_H && event->modifiers() == Qt::ShiftModifier ) {
+		editor.ShowAll();
+		return true;
+	}
 	// the keypad has the arrows too
 	if ( event->modifiers() & ~Qt::KeypadModifier ) {
 		return false;
@@ -543,6 +547,12 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_F:
 			editor.Frame();
+			return true;
+		case Qt::Key_H:
+			editor.HideSelection();
+			return true;
+		case Qt::Key_O:
+			editor.SetOverriding( !editor.level->IsOverriding() );
 			return true;
 		case Qt::Key_Escape:
 			editor.Escape();
@@ -628,6 +638,65 @@ bool idLevelView::HandleEvent( QEvent *event ) {
 			return false;
 		default:
 			return false;
+	}
+}
+
+/*
+===============================================================================
+
+	idLevelPane
+
+===============================================================================
+*/
+
+static const int PANE_BORDER = 3;
+
+/*
+================
+idLevelPane::idLevelPane
+================
+*/
+idLevelPane::idLevelPane( const QString &viewName, QWidget *view ) : name( viewName ) {
+	QVBoxLayout *layout = new QVBoxLayout( this );
+
+	layout->setContentsMargins( PANE_BORDER, fontMetrics().height() + 4, PANE_BORDER, PANE_BORDER );
+	layout->addWidget( view );
+}
+
+/*
+================
+idLevelPane::SetOutline
+================
+*/
+void idLevelPane::SetOutline( const QString &outlineText, const QColor &outlineColor ) {
+	if ( outlineText != text || outlineColor != color ) {
+		text = outlineText;
+		color = outlineColor;
+		setToolTip( text );
+		update();
+	}
+}
+
+/*
+================
+idLevelPane::paintEvent
+================
+*/
+void idLevelPane::paintEvent( QPaintEvent * ) {
+	QPainter	painter( this );
+	const int	line = fontMetrics().height() + 4;
+	QRect		area( 6, 0, width() - 12, line );
+	const bool	isOpen = !text.isEmpty();
+
+	painter.fillRect( rect(), isOpen ? color : idEditorStyle::Color( COLOR_TITLE ) );
+	painter.setPen( isOpen ? QColor( Qt::white ) : idEditorStyle::Color( COLOR_TEXT_DISABLED ) );
+	painter.drawText( area, Qt::AlignLeft | Qt::AlignVCenter, name );
+	if ( isOpen ) {
+		QFont bold = font();
+		bold.setBold( true );
+		area.setLeft( area.left() + fontMetrics().horizontalAdvance( name ) + 12 );
+		painter.setFont( bold );
+		painter.drawText( area, Qt::AlignLeft | Qt::AlignVCenter, painter.fontMetrics().elidedText( text, Qt::ElideRight, area.width() ) );
 	}
 }
 
@@ -727,7 +796,6 @@ idLevelFlatView::paintEvent
 ================
 */
 void idLevelFlatView::paintEvent( QPaintEvent * ) {
-	static const char *	names[NUM_LEVELVIEWS] = { "", "Top", "Front", "Side" };
 	QPainter			painter( this );
 	int					num;
 
@@ -769,8 +837,6 @@ void idLevelFlatView::paintEvent( QPaintEvent * ) {
 		painter.setPen( QPen( idEditorStyle::Color( COLOR_ACCENT_BRIGHT ), 1.0, Qt::DashLine ) );
 		painter.drawRect( QRectF( QPointF( box[0], box[1] ), QPointF( box[2], box[3] ) ) );
 	}
-	painter.setPen( idEditorStyle::Color( COLOR_TEXT_DISABLED ) );
-	painter.drawText( QPointF( 8, 8 + painter.fontMetrics().ascent() ), names[ view.type ] );
 }
 
 /*

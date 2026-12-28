@@ -338,6 +338,17 @@ void idEditorIconEngine::AddLines( QPainterPath &path ) const {
 			line( { { 5.6, 6.4 }, { 9.6, 10.4 } } );
 			line( { { 6.5, 13.5 }, { 13.5, 13.5 } } );
 			break;
+		case ICON_VISIBLE:
+		case ICON_HIDDEN:
+			// an eye
+			path.moveTo( 1.5, 8 );
+			path.quadTo( 8, 0.5, 14.5, 8 );
+			path.quadTo( 8, 15.5, 1.5, 8 );
+			path.addEllipse( QPointF( 8, 8 ), 2.0, 2.0 );
+			if ( icon == ICON_HIDDEN ) {
+				line( { { 3, 13.5 }, { 13, 2.5 } } );
+			}
+			break;
 		case ICON_FAVORITE:
 			path.moveTo( 8, 13.5 );
 			path.cubicTo( 1, 8.5, 1.5, 3, 5, 3 );

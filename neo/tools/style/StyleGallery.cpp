@@ -229,6 +229,8 @@ QWidget *idStyleGallery::CreateProperties() {
 		layout->addWidget( new QLineEdit( name ), 1 );
 		layout->addWidget( ToolButton( ICON_FOLDER, "Choose", false ) );
 		layout->addWidget( ToolButton( ICON_CLEAR, "Clear", false ) );
+		layout->addWidget( ToolButton( ICON_VISIBLE, "Visible", false ) );
+		layout->addWidget( ToolButton( ICON_HIDDEN, "Hidden", false ) );
 		return layout;
 	};
 

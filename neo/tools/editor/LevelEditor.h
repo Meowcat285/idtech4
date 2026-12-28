@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/DeclEditor.h"
 #include "tools/editor/LevelPanel.h"
+#include "tools/editor/LevelTree.h"
 #include "tools/editor/LevelView.h"
 
 class QComboBox;
@@ -97,6 +98,8 @@ public:
 	void					StartFlying();
 	void					UpdateViews();
 	void					ShowHint( const QString &text );
+							// for something that can't be done in only one copy of a prefab. The views say it too
+	void					RefuseOverride( const QString &text );
 	void					ShowView( int type, bool show );
 
 							// The create tool. A click makes something that only has a place, everything else needs a box first
@@ -112,6 +115,20 @@ public:
 	void					Flip();
 	void					RebuildShapes();
 
+							// what the tree does
+	bool					SelectPaths( const QList<QByteArray> &paths );
+	void					OpenPath( const QByteArray &path );
+							// the selected prefab, or the one that something was selected in from outside
+	void					EnterSelected();
+	void					SetTreeState( const QByteArray &path, int flag, bool enable );
+	void					HideSelection();
+	void					ShowAll();
+							// asks for the file of a new prefab
+	void					AskMakePrefab();
+	bool					MakePrefab( const QString &fileName );
+	void					Collapse();
+	void					ResetOverrides();
+
 							// The next click chooses an entity, and this gets its name
 	void					PickEntity( const std::function<void( const QString &name )> &picked );
 	bool					IsPicking() const { return onPicked != NULL; }
@@ -125,6 +142,10 @@ public:
 	bool					ReplaceBlock( QByteArray text, const QString &action );
 	bool					ChangeShape( const QByteArray &shape );
 	bool					Rename( const QString &name );
+							// changes the selection in one copy of a prefab
+	bool					ChangeCopy( const QByteArray &values );
+							// if changes in the open prefab are for all copies or for one
+	void					SetOverriding( bool enable );
 	QByteArray				Text( int file ) const;
 
 							// for the command that is in the list of steps
@@ -144,9 +165,14 @@ public:
 	QComboBox *				gridBox;
 	QLabel *				status;
 	QLabel *				hint;
+	idLevelTree *			tree;
 	idCreatePanel *			create;
 	idLevelProperties *		properties;
 	QList<QToolButton *>	path;				// the prefabs that are open
+	QToolButton *			editButton;			// beside them, for which copies changes are
+	QToolButton *			overrideButton;
+	idLevelPane *			panes[NUM_LEVELVIEWS];
+	bool					isRefused;			// they show that, until something else happens
 
 private:
 	typedef struct levelFileState_s {
@@ -170,11 +196,10 @@ private:
 	QToolButton *			undoButton;
 	QToolButton *			redoButton;
 	QHBoxLayout *			pathLayout;
-	QLabel *				copies;
 	QSplitter *				rows[2];
 	QSplitter *				sides;				// the views, and the panel beside them
+	QSplitter *				column;				// the tree above the panels
 	QStackedWidget *		panels;
-	QWidget *				panes[NUM_LEVELVIEWS];
 	QString					pathText;
 
 	QWidget *				CreateToolBar();
@@ -184,6 +209,10 @@ private:
 	void					FindFiles();
 							// Does something that makes edits as one step. Without a hint, the engine says why it didn't work
 	bool					Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
+							// the same without a check if changes are only for one copy
+	bool					MakeChange( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
+							// why the selection can't be deleted or duplicated
+	QString					FailHint( const QString &action ) const;
 	void					UpdateModeButtons();
 	void					Push( const QList<levelChange_t> &changes, const QString &action );
 	QString					Name() const;

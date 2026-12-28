@@ -76,6 +76,17 @@ void R_CalcInteractionFacing( const idRenderEntityLocal *ent, const srfTriangles
 
 	// exact geometric cull against face
 	SIMDProcessor->Dot( planeSide, localLightOrigin, tri->facePlanes, numFaces );
+	if ( R_IsAreaLight( light->parms.type ) ) {
+		// a face also gets light if it only faces a part of the light
+		idVec3 halfWidth, halfHeight;
+		R_GlobalVectorToLocal( ent->modelMatrix, light->halfWidth, halfWidth );
+		R_GlobalVectorToLocal( ent->modelMatrix, light->halfHeight, halfHeight );
+		const float radius = light->parms.type == LIGHT_CAPSULE ? light->parms.sourceRadius : 0.0f;
+		for ( int i = 0; i < numFaces; i++ ) {
+			const idVec3 &normal = tri->facePlanes[i].Normal();
+			planeSide[i] += idMath::Fabs( normal * halfWidth ) + idMath::Fabs( normal * halfHeight ) + radius;
+		}
+	}
 	SIMDProcessor->CmpGE( cullInfo.facing, planeSide, 0.0f, numFaces );
 
 	cullInfo.facing[ numFaces ] = 1;	// for dangling edges to reference
@@ -443,6 +454,8 @@ idInteraction::idInteraction( void ) {
 	entityPrev				= NULL;
 	dynamicModelFrameCount	= 0;
 	frustumState			= FRUSTUM_UNINITIALIZED;
+	inShadowCache			= false;
+	hasOtherShadows			= false;
 }
 
 /*
@@ -469,6 +482,7 @@ idInteraction *idInteraction::AllocAndLink( idRenderEntityLocal *edef, idRenderL
 	interaction->surfaces = NULL;
 
 	interaction->frustumState = idInteraction::FRUSTUM_UNINITIALIZED;
+	interaction->ClearShadowCache();
 
 	// link at the start of the entity's list
 	interaction->lightNext = ldef->firstInteraction;
@@ -511,6 +525,10 @@ will be regenerated automatically
 ===============
 */
 void idInteraction::FreeSurfaces( void ) {
+	if ( inShadowCache ) {
+		shadowCache.ModelChanged( lightDef );
+		ClearShadowCache();
+	}
 	if ( this->surfaces ) {
 		for ( int i = 0 ; i < this->numSurfaces ; i++ ) {
 			surfaceInteraction_t *sint = &this->surfaces[i];
@@ -710,6 +728,11 @@ bool idInteraction::CullInteractionByViewFrustum( const idFrustum &viewFrustum )
 	}
 
 	if ( frustumState == idInteraction::FRUSTUM_UNINITIALIZED ) {
+		if ( R_IsAreaLight( lightDef->parms.type ) ) {
+			// its light and its soft shadows reach places that the frustum from its middle doesn't have
+			frustumState = idInteraction::FRUSTUM_INVALID;
+			return false;
+		}
 
 		frustum.FromProjection( idBox( entityDef->referenceBounds, entityDef->parms.origin, entityDef->parms.axis ), lightDef->globalLightOrigin, MAX_WORLD_SIZE );
 
@@ -861,24 +884,64 @@ bool idInteraction::IsShadowSuppressed( void ) const {
 
 /*
 ==================
+idInteraction::CanCacheShadows
+==================
+*/
+bool idInteraction::CanCacheShadows( void ) const {
+	const renderEntity_t &parms = entityDef->parms;
+
+	return parms.callback == NULL && parms.joints == NULL && parms.hModel->IsDynamicModel() == DM_STATIC && !parms.weaponDepthHack
+			&& parms.suppressShadowInViewID == 0 && parms.xrayIndex == 0 && entityDef->settling.IsSettled( Sys_Milliseconds() );
+}
+
+/*
+==================
+CanCacheShadow
+
+True if the shadow of the surface is always the same
+==================
+*/
+static bool CanCacheShadow( const idMaterial *material ) {
+	if ( material->Deform() != DFRM_NONE || material->TestMaterialFlag( MF_NOSELFSHADOW ) ) {
+		return false;
+	}
+	return material->ConstantRegisters() != NULL || ( material->Coverage() != MC_PERFORATED && material->GetModel() == NULL );
+}
+
+/*
+==================
 idInteraction::AddShadowMapSurface
 
 The surface itself is drawn to the light's shadow maps, so it's also needed if it isn't in view
 ==================
 */
-void idInteraction::AddShadowMapSurface( surfaceInteraction_t *sint ) {
+void idInteraction::AddShadowMapSurface( surfaceInteraction_t *sint, bool canCache ) {
 	srfTriangles_t *tri = sint->ambientTris;
+	viewLight_t *vLight = lightDef->viewLight;
 
 	if ( tri->numIndexes == 0 || IsShadowSuppressed() ) {
 		return;
 	}
+
+	bool toCache = false;
+	if ( canCache && CanCacheShadow( sint->shader ) ) {
+		if ( vLight->shadowCache.state == SHADOWCACHE_DRAW ) {
+			toCache = true;
+		} else if ( inShadowCache ) {
+			return;
+		} else {
+			shadowCache.ModelSettled( lightDef );
+		}
+	} else {
+		hasOtherShadows = true;
+	}
+
 	if ( !tri->ambientCache && !R_CreateAmbientCache( tri, sint->shader->ReceivesLighting() ) ) {
 		return;		// out of vertex memory
 	}
 	vertexCache.Touch( tri->ambientCache );
 
-	viewLight_t *vLight = lightDef->viewLight;
-	R_LinkLightSurf( sint->shader->TestMaterialFlag( MF_NOSELFSHADOW ) ? &vLight->localShadows : &vLight->globalShadows,
+	R_LinkLightSurf( toCache ? &vLight->cachedShadows : sint->shader->TestMaterialFlag( MF_NOSELFSHADOW ) ? &vLight->localShadows : &vLight->globalShadows,
 		tri, entityDef->viewEntity, lightDef, sint->shader, vLight->scissorRect, false );
 }
 
@@ -902,6 +965,14 @@ void idInteraction::AddActiveInteraction( void ) {
 	vLight = lightDef->viewLight;
 	vEntity = entityDef->viewEntity;
 
+	const shadowCacheState_t cacheState = vLight->shadowCache.state;
+	const bool canCache = cacheState != SHADOWCACHE_NONE && HasShadows() && CanCacheShadows();
+	const bool drawToCache = canCache && cacheState == SHADOWCACHE_DRAW;
+
+	if ( canCache && !drawToCache && inShadowCache && !hasOtherShadows && vEntity->scissorRect.IsEmpty() ) {
+		return;		// it would only be here for its shadow
+	}
+
 	// do not waste time culling the interaction frustum if there will be no shadows
 	if ( !HasShadows() ) {
 
@@ -909,7 +980,8 @@ void idInteraction::AddActiveInteraction( void ) {
 		shadowScissor = vEntity->scissorRect;
 
 	// culling does not seem to be worth it for static world models
-	} else if ( entityDef->parms.hModel->IsStaticWorldModel() ) {
+	// The shadow cache needs everything that the light reaches, because it's also for other views
+	} else if ( drawToCache || entityDef->parms.hModel->IsStaticWorldModel() ) {
 
 		// use the light scissor rectangle
 		shadowScissor = vLight->scissorRect;
@@ -928,7 +1000,7 @@ void idInteraction::AddActiveInteraction( void ) {
 	}
 
 	// get out before making the dynamic model if the shadow scissor rectangle is empty
-	if ( shadowScissor.IsEmpty() ) {
+	if ( shadowScissor.IsEmpty() && !drawToCache ) {
 		return;
 	}
 
@@ -957,6 +1029,10 @@ void idInteraction::AddActiveInteraction( void ) {
 	lightScissor.Intersect( vEntity->scissorRect );
 
 	bool lightScissorsEmpty = lightScissor.IsEmpty();
+
+	if ( drawToCache ) {
+		inShadowCache = true;
+	}
 
 	// for each surface of this entity / light interaction
 	for ( int i = 0; i < numSurfaces; i++ ) {
@@ -1018,7 +1094,7 @@ void idInteraction::AddActiveInteraction( void ) {
 		}
 
 		if ( sint->castsShadow && r_shadows.GetBool() ) {
-			AddShadowMapSurface( sint );
+			AddShadowMapSurface( sint, canCache );
 		}
 	}
 }

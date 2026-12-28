@@ -129,6 +129,9 @@ typedef struct levelInstance_s {
 	idMat3					axis;
 	bool					isOpen;				// its objects can be selected
 	idLevelObject *			selectable;			// the prefab in the open file that this one is in, or NULL
+	bool					hidden;				// it, or a prefab around it
+	bool					locked;
+	int						switchable;			// the outermost instance around it that scripts can disable, or -1
 } levelInstance_t;
 
 typedef struct levelItem_s {
@@ -150,6 +153,7 @@ typedef struct levelItem_s {
 	idBounds				bounds;				// of an entity
 	idVec3					color;
 	bool					isPreview;			// of the create tool
+	bool					locked;
 	idStr					name;				// of an entity, with the prefabs that it's in
 	idStrList				targets;			// names of the entities that its keys are for
 } levelItem_t;
@@ -206,6 +210,7 @@ public:
 	virtual void			Refresh();
 	virtual int				NumOpenPrefabs() const { return openPrefabs.Num() + 1; }
 	virtual const char *	GetOpenPrefab( int index ) const;
+	virtual int				GetOpenFile() const { return instances[ openInstance ].file; }
 	virtual int				NumCopies() const;
 	virtual bool			EnterPrefab( const levelView_t &view, float x, float y );
 	virtual void			LeavePrefabs( int index );
@@ -242,6 +247,22 @@ public:
 	virtual bool			ChangeShape( const char *shape, idLevelEditVisitor &visitor );
 	virtual bool			RebuildShapes( idLevelEditVisitor &visitor );
 	virtual const char *	GetEntityName( const levelView_t &view, float x, float y );
+	virtual void			GetTree( idLevelTreeVisitor &visitor );
+	virtual bool			SelectPaths( const char * const *paths, int num );
+	virtual bool			OpenPath( const char *path );
+	virtual void			SetTreeState( const char *path, int flag, bool enable );
+	virtual bool			HideSelection();
+	virtual void			ShowAll();
+	virtual bool			GetInside( levelInside_t &info );
+	virtual void			SetOverriding( bool enable );
+	virtual bool			IsOverriding() const { return overriding && openInstance != 0; }
+	virtual bool			GetCopy( levelInside_t &info );
+	virtual bool			ChangeCopy( const char *text, idLevelEditVisitor &visitor );
+	virtual bool			CanOverride() const;
+	virtual bool			GetOverride( int index, levelOverride_t &override );
+	virtual bool			ResetOverrides( const char *name, idLevelEditVisitor &visitor );
+	virtual bool			MakePrefab( const char *fileName, float grid, idLevelEditVisitor &visitor );
+	virtual bool			Collapse( idLevelEditVisitor &visitor );
 	virtual void			GetBounds( float mins[3], float maxs[3] );
 	virtual void			GetStart( levelView_t &view );
 	virtual bool			HasLights() const;
@@ -259,10 +280,19 @@ private:
 	idList<levelItem_t *>	items;
 	idList<idLevelObject *>	openPrefabs;		// each one is in the file of the one before it
 	int						openInstance;
+	bool					overriding;			// Changes are for one copy, if a prefab is open. Set again whenever another one is
 
 	selectMode_t			mode;
 	idList<levelElement_t>	selection;
 	idList<levelElement_t>	hover;
+	idStr					insidePath;			// something in a prefab that isn't open, if nothing else is selected
+	int						insideInstance;
+	idLevelObject *			insideObject;		// NULL if there is none
+	idStr					insideName;
+	idStr					insidePrefab;
+	idStr					insideText;
+	idStrList				hiddenPaths;
+	idStrList				lockedPaths;
 
 	bool					moving;
 	int						moveAxes;
@@ -315,6 +345,7 @@ private:
 	void					FreeObject( idLevelObject *object );
 	void					AddInstance( int fileNum, int parent, idLevelObject *prefab );
 	void					PlaceInstances( void );
+	idVec3					DragOf( int instance, const idLevelObject &object ) const;
 	void					Update( void );
 
 	// what is drawn, in LevelEngine.cpp
@@ -323,6 +354,7 @@ private:
 	const idStrList &		GetEntityKeys( const char *classname );
 	static bool				IsEntityKey( const idStrList &keys, const char *key );
 	void					MakeItem( levelItem_t &item );
+	void					GetOwnKeys( int instance, const idLevelObject &object, idDict &args, int outermost ) const;
 	void					GetKeys( const levelItem_t &item, const idLevelObject &object, idDict &args ) const;
 	void					PlaceItem( levelItem_t &item );
 	void					FreeLight( levelItem_t &item );
@@ -393,14 +425,44 @@ private:
 	bool					BuildShape( const char *shape, const idVec3 &origin, const idMat3 &axis, const idVec3 &size, const char *material, idDeclBlock &mesh );
 	bool					MakeNewBlock( const levelCreate_t &create, levelEntityKind_t kind, const idBounds &box, idDeclBlock &parent );
 	bool					UpdatePreview( void );
-	void					AddBlocksEdit( idList<levelTextEdit_t> &edits, const idStr &text ) const;
-	void					AddRemoveEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block ) const;
+	static void				UseLineEnds( idStr &text, const idStr &file );
+	static void				AddNames( const idDeclBlock &file, idStrList &names );
+	static idStr			UniqueName( const char *name, const idStrList &names );
+	static bool				LineIndent( const idStr &text, int position, idStr &indent );
+	static void				RemoveEditsInside( idList<levelTextEdit_t> &edits, int start, int end );
+	static void				AddBlocksEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &into, const idStr &blocks );
+	static void				AddRemoveEdit( idList<levelTextEdit_t> &edits, const idStr &text, int start, int end );
+	static void				AddWordEdit( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block, const char *name );
 	void					AddNameEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &block );
-	void					AddReferenceEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &blocks, const idStrList &oldNames, const idStrList &newNames );
+	bool					RenameInFile( int fileNum, const idStr &name, const idStrList &oldNames, const idStrList &newNames, idStr &result );
+	void					AddReferenceEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idDeclBlock &blocks, int fileNum, const idStrList &oldNames, const idStrList &newNames );
+	void					VisitRenames( const idStrList &oldNames, const idStrList &newNames, idLevelEditVisitor &visitor );
 	bool					RenewBlocks( const idStr &blocks, idStrList &results );
 	bool					AddMeshEdit( idList<levelTextEdit_t> &edits, const levelFile_t &file, const idLevelObject &object, idMapMesh &mesh ) const;
 	void					SelectNew( void );
 	static idStr			NewId( void );
+
+	// prefabs and the tree, in LevelPrefabs.cpp
+	static idStr			PrefabFile( const idDeclBlock &block );
+	static idStr			PrefabName( const char *name );
+	static idStr			ApplyEdits( const idStr &text, const idList<levelTextEdit_t> &edits, int start, int end );
+	static bool				IsSwitchable( const idDeclBlock &prefab );
+	const idLevelObject *	FindNamed( int fileNum, const char *name );
+	idStr					ObjectPath( int instance, const idLevelObject &object ) const;
+	bool					FindPath( const char *path, int &instance, idLevelObject *&object ) const;
+	bool					HasState( const idStrList &paths, int instance, const idLevelObject &object ) const;
+	bool					IsBlocked( int instance, const idLevelObject &object ) const;
+	void					UpdateStates( void );
+	void					RenamePaths( const idStr &oldKey, const idStr &newKey );
+	void					AddTreeItems( idLevelTreeVisitor &visitor, int instance, int parent, int &nextInstance, int &numItems );
+	void					OpenInstance( int instance );
+	void					StartOverriding( bool isInside );
+	void					ClearInside( void );
+	bool					IsInside( const levelItem_t &item ) const;
+	idStr					OverrideName( int instance, const idLevelObject &object, int &outermost ) const;
+	void					MakeOverrideEdits( idList<levelTextEdit_t> &edits ) const;
+	void					AddPlaceEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idLevelObject &object, const idDeclBlock &prefab, const idMat3 &rotation, const idVec3 &translation );
+	void					GetSwitchableBoxes( idList<idBounds> &boxes ) const;
 
 	friend class idLevelEngineLocal;
 };

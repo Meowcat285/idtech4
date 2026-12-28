@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "RenderBackend_local.h"
+#include "renderer/LTC/LtcTables.h"
 
 idRenderBackend renderBackend;
 
@@ -70,6 +71,8 @@ static const struct {
 	{ "probefilter", "SurfaceVertex", "ProbeSmallerPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeReflectionPixel", 1 },
 	{ "probefilter", "SurfaceVertex", "ProbeLightPixel", 1 },
+	{ "softshadow", "SurfaceVertex", "SoftShadowPixel", 2 },
+	{ "softshadow", "SurfaceVertex", "SoftShadowBlurPixel", 2 },
 	{ "bloom", "SurfaceVertex", "BloomStartPixel", 1 },
 	{ "bloom", "SurfaceVertex", "BloomSmallerPixel", 1 },
 	{ "bloom", "SurfaceVertex", "BloomLargerPixel", 1 },
@@ -407,6 +410,7 @@ static void RB_CreatePicture() {
 	rb->target->pictureBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
 	setDesc.bindings[0] = nvrhi::BindingSetItem::Texture_SRV( 0, rb->target->scene );
 	rb->target->sceneBindings = rb->device->createBindingSet( setDesc, rb->imageLayouts[1] );
+	RB_CreateSoftShadows();
 	RB_CreatePostProcess();
 }
 
@@ -422,6 +426,9 @@ static nvrhi::IFramebuffer *RB_ShaderFramebuffer( const drawCall_t &draw ) {
 		return rb->shadowFramebuffer;
 	}
 	switch ( draw.shader ) {
+		case SHADER_SOFT_SHADOW:
+		case SHADER_SOFT_SHADOW_BLUR:
+			return rb->target->sharpSoftShadows.framebuffer;
 		case SHADER_BLOOM_START:
 		case SHADER_BLOOM_SMALLER:
 		case SHADER_BLOOM_LARGER:
@@ -555,7 +562,7 @@ True if only the geometry and the parameters are different
 ================
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearTexture && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
+	return !b.clearDepth && !b.copyDepth && !b.clearTexture && b.copyShadowSize == 0 && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
 			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;
@@ -647,7 +654,8 @@ static void RB_RecordDrawCalls() {
 		changed |= RB_UploadBuffer( rb->lightParmsBuffer, rb->lightParms, nvrhi::BufferDesc().setStructStride( sizeof( lightParms_t ) ).setDebugName( "Light parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
-		if ( changed || !rb->parmsBindings ) {
+		if ( changed || !rb->parmsBindings || rb->boundSoftShadows != rb->target->softShadows[0].texture ) {
+			rb->boundSoftShadows = rb->target->softShadows[0].texture;
 			nvrhi::BindingSetDesc desc;
 			desc.bindings = {
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 0, rb->parmsBuffer ),
@@ -660,11 +668,24 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 6, rb->probeLight ),
 				nvrhi::BindingSetItem::Sampler( 1, rb->probeSampler ),
 				nvrhi::BindingSetItem::StructuredBuffer_SRV( 7, rb->lightParmsBuffer ),
+				nvrhi::BindingSetItem::Texture_SRV( 8, rb->cachedShadows ),
+				nvrhi::BindingSetItem::Texture_SRV( 9, rb->areaMatrixTable ),
+				nvrhi::BindingSetItem::Texture_SRV( 10, rb->areaAmountTable ),
+				nvrhi::BindingSetItem::Sampler( 2, rb->tableSampler ),
+				nvrhi::BindingSetItem::Texture_SRV( 11, rb->target->softShadows[0].texture ),
+				nvrhi::BindingSetItem::Texture_SRV( 12, rb->target->softShadows[1].texture ),
+				nvrhi::BindingSetItem::Texture_SRV( 13, rb->target->depthCopy.texture ),
 			};
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
+			// anything that isn't a depth buffer works here
+			desc.bindings[14] = nvrhi::BindingSetItem::Texture_SRV( 11, rb->areaAmountTable );
+			desc.bindings[15] = nvrhi::BindingSetItem::Texture_SRV( 12, rb->areaAmountTable );
+			desc.bindings[16] = nvrhi::BindingSetItem::Texture_SRV( 13, rb->noShadowAtlas );
+			rb->softShadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			desc.bindings[3] = nvrhi::BindingSetItem::Texture_SRV( 3, rb->noShadowAtlas );
 			desc.bindings[6] = nvrhi::BindingSetItem::Texture_SRV( 5, rb->noProbes );
 			desc.bindings[7] = nvrhi::BindingSetItem::Texture_SRV( 6, rb->noProbes );
+			desc.bindings[10] = nvrhi::BindingSetItem::Texture_SRV( 8, rb->noShadowAtlas );
 			rb->shadowParmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 		}
 	}
@@ -693,6 +714,19 @@ static void RB_RecordDrawCalls() {
 			continue;
 		}
 
+		if ( draw.copyShadowSize > 0 ) {
+			nvrhi::TextureSlice from, to;
+			from.x = draw.copyFrom[0];
+			from.y = draw.copyFrom[1];
+			to.x = draw.copyTo[0];
+			to.y = draw.copyTo[1];
+			from.width = from.height = to.width = to.height = draw.copyShadowSize;
+			commandList->copyTexture( rb->shadowAtlas, to, rb->cachedShadows, from );
+			current = NULL;
+			i++;
+			continue;
+		}
+
 		if ( draw.clearTexture ) {
 			commandList->clearTextureFloat( draw.clearTexture, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
 			current = NULL;
@@ -706,7 +740,7 @@ static void RB_RecordDrawCalls() {
 		}
 
 		if ( current == NULL || !RB_HasSameState( *current, draw ) ) {
-			nvrhi::IFramebuffer *framebuffer = draw.toShadowAtlas ? rb->shadowFramebuffer : draw.framebuffer ? draw.framebuffer
+			nvrhi::IFramebuffer *framebuffer = draw.framebuffer ? draw.framebuffer : draw.toShadowAtlas ? rb->shadowFramebuffer
 												: draw.toScene ? rb->target->sceneFramebuffer : rb->target->pictureFramebuffer;
 			nvrhi::GraphicsState state;
 			state.pipeline = RB_GetPipeline( draw, framebuffer );
@@ -717,7 +751,9 @@ static void RB_RecordDrawCalls() {
 			}
 			state.framebuffer = framebuffer;
 			state.viewport.addViewport( draw.viewport ).addScissorRect( draw.scissor );
-			state.bindings = { draw.toShadowAtlas || draw.toProbe ? rb->shadowParmsBindings : rb->parmsBindings, draw.images };
+			state.bindings = { draw.toShadowAtlas || draw.toProbe ? rb->shadowParmsBindings
+								: draw.shader == SHADER_SOFT_SHADOW || draw.shader == SHADER_SOFT_SHADOW_BLUR ? rb->softShadowParmsBindings
+								: rb->parmsBindings, draw.images };
 			if ( draw.material ) {
 				state.bindings.push_back( draw.material );
 			}
@@ -1112,7 +1148,9 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 2 ), nvrhi::BindingLayoutItem::Texture_SRV( 3 ), nvrhi::BindingLayoutItem::Sampler( 0 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 4 ), nvrhi::BindingLayoutItem::Texture_SRV( 5 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 6 ), nvrhi::BindingLayoutItem::Sampler( 1 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 7 ), nvrhi::BindingLayoutItem::Texture_SRV( 8 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ),
+							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
@@ -1127,6 +1165,10 @@ static bool RB_CreateObjects( std::string &error ) {
 		return false;
 	}
 	RB_CheckStaticVertexes();
+
+	rb->areaMatrixTable = RB_CreateLookupImage( "Area light matrices", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcMatrixTable, sizeof( ltcMatrixTable ) );
+	rb->areaAmountTable = RB_CreateLookupImage( "Area light amounts", LTC_TABLE_SIZE, LTC_TABLE_SIZE, nvrhi::Format::RGBA16_FLOAT, (const byte *)ltcAmountTable, sizeof( ltcAmountTable ) );
+	rb->tableSampler = rb->device->createSampler( nvrhi::SamplerDesc().setAllFilters( true ).setMipFilter( false ).setAllAddressModes( nvrhi::SamplerAddressMode::Clamp ) );
 
 	const uint32_t stride = sizeof( idDrawVert );
 	const nvrhi::VertexAttributeDesc attributes[] = {

@@ -90,6 +90,8 @@ idRenderLightLocal::idRenderLightLocal() {
 	falloffImage			= NULL;
 	color					= vec3_zero;
 	globalLightOrigin		= vec3_zero;
+	halfWidth				= vec3_zero;
+	halfHeight				= vec3_zero;
 	box.Clear();
 	boxRadius				= vec3_zero;
 	frustumTris				= NULL;
@@ -98,6 +100,7 @@ idRenderLightLocal::idRenderLightLocal() {
 	treeHandle				= -1;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
+	shadowSlot				= -1;
 }
 
 void idRenderLightLocal::FreeRenderLight() {
