@@ -52,6 +52,9 @@ several can be on at once.
 - `r_showMemory`, `r_showAlloc`, `r_showVertexCache`: memory of the renderer.
 - `g_showviewpos`: position and angles of the view.
 
+The 3D view of the [level editor](neo/tools/editor/README.md#map-editor) shows them too, except for `com_speeds` and
+what comes from a running game.
+
 Builds without Dear ImGui show the same numbers as plain text.
 
 ## Gamepads

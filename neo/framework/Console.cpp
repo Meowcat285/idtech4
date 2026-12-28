@@ -65,6 +65,7 @@ public:
 	virtual	void		Close( void );
 	virtual	void		Print( const char *text );
 	virtual	void		Draw( bool forceFullScreen );
+	virtual	void		ShowStats( void );
 
 	void				Dump( const char *toFile );
 	void				Clear();
@@ -163,7 +164,8 @@ idCVar idConsoleLocal::con_noPrint( "con_noPrint", "1", CVAR_BOOL|CVAR_SYSTEM|CV
 SCR_ShowFPS
 ==================
 */
-#define	FPS_FRAMES	64
+static const int FPS_FRAMES = 64;
+static const float FPS_MAX_FRAME_MSEC = 2000.0f;
 static void SCR_ShowFPS( void ) {
 	static float previousTimes[FPS_FRAMES];
 	static int	index;
@@ -175,30 +177,37 @@ static void SCR_ShowFPS( void ) {
 	float frameTime = t - previous;
 	previous = t;
 
+	// nothing was drawn for a while, for example because it was switched off
+	if ( frameTime > FPS_MAX_FRAME_MSEC ) {
+		index = 0;
+		// the level editor goes on drawing as long as there is something to show
+		common->ShowDebugStat( "Frame rate", "fps", "-" );
+		return;
+	}
+
 	previousTimes[index % FPS_FRAMES] = frameTime;
 	index++;
-	if ( index > FPS_FRAMES ) {
-		// average multiple frames together to smooth changes out a bit
-		float total = 0.0f;
-		float minTime = 10000;
-		float maxTime = 0;
-		for ( int i = 0 ; i < FPS_FRAMES ; i++ ) {
-			float pt = previousTimes[i];
-			total += pt;
-			minTime = Min( minTime, pt );
-			maxTime = Max( maxTime, pt );
-		}
-		if ( total == 0.0f ) {
-			total = 0.1f;
-		}
-		float fps = (1000.0f * FPS_FRAMES) / total;
 
-		common->ShowDebugStat( "Frame rate", "fps", "%.2f", fps );
-		if ( com_showFPS.GetInteger() > 1 ) {
-			common->ShowDebugStat( "Frame rate", "average", "%.2f ms", total * ( 1.0f / FPS_FRAMES ) );
-			common->ShowDebugStat( "Frame rate", "shortest", "%.2f ms", minTime );
-			common->ShowDebugStat( "Frame rate", "longest", "%.2f ms", maxTime );
-		}
+	// average multiple frames together to smooth changes out a bit
+	const int numFrames = Min( index, FPS_FRAMES );
+	float total = 0.0f;
+	float minTime = FPS_MAX_FRAME_MSEC;
+	float maxTime = 0;
+	for ( int i = 0 ; i < numFrames ; i++ ) {
+		float pt = previousTimes[i];
+		total += pt;
+		minTime = Min( minTime, pt );
+		maxTime = Max( maxTime, pt );
+	}
+	if ( total == 0.0f ) {
+		total = 0.1f;
+	}
+
+	common->ShowDebugStat( "Frame rate", "fps", "%.2f", 1000.0f * numFrames / total );
+	if ( com_showFPS.GetInteger() > 1 ) {
+		common->ShowDebugStat( "Frame rate", "average", "%.2f ms", total / numFrames );
+		common->ShowDebugStat( "Frame rate", "shortest", "%.2f ms", minTime );
+		common->ShowDebugStat( "Frame rate", "longest", "%.2f ms", maxTime );
 	}
 }
 
@@ -1274,6 +1283,15 @@ void	idConsoleLocal::Draw( bool forceFullScreen ) {
 		}
 	}
 
+	ShowStats();
+}
+
+/*
+==============
+idConsoleLocal::ShowStats
+==============
+*/
+void idConsoleLocal::ShowStats( void ) {
 	if ( com_showFPS.GetBool() ) {
 		SCR_ShowFPS();
 	}

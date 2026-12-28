@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <QtCore/QPointF>
 #include <QtCore/QSet>
+#include <QtCore/QTimer>
 #include <QtWidgets/QWidget>
 
 #include "tools/editor/LevelEngine.h"
@@ -161,7 +162,7 @@ public:
 	explicit				idLevelWindow( idLevelEditor &levelEditor );
 
 	virtual QWidget *		Widget() override { return container; }
-	virtual void			UpdateView() override { DrawSoon(); }
+	virtual void			UpdateView() override;
 	virtual void			SetViewCursor( Qt::CursorShape shape ) override { setCursor( shape ); }
 	virtual QSize			ViewSize() const override { return size(); }
 	virtual void			TakeFocus() override { requestActivate(); }
@@ -172,6 +173,7 @@ protected:
 
 private:
 	QWidget *				container;			// owns the window
+	QTimer					statsTimer;			// draws the next frame while the debug overlay is shown
 };
 
 #endif /* !__LEVELVIEW_H__ */

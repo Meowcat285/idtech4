@@ -172,6 +172,10 @@ materials on single faces will come later.
   the order and the spacing of everything else stay. If something in a changed file has no id yet, it gets one.
 - If another program has changed a file, the level shows it right away, or asks when it's saved if it has unsaved changes.
 - Without Vulkan there is no 3D view, but the others work.
+- `com_showFPS 1`, `r_showPrimitives 1` and most other CVars of the [debug overlay](../../../Configuration.md#debug-overlay)
+  work in the 3D view. Enter them in the console. The view is usually only drawn when something changes, but while such
+  numbers are shown it's drawn all the time, at most as often as the display shows. So the frame rate is that of the editor's
+  view, not of the game. If several levels are open, it counts the frames of all of them.
 
 ### The tree and prefabs
 

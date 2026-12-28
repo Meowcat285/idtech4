@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "framework/Common.h"
+#include "framework/Console.h"
+#include "framework/DebugOverlay.h"
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclEnvironment.h"
 #include "framework/DeclManager.h"
@@ -1343,8 +1345,11 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		}
 
 		renderBackend.UseWindow( window );
+		glConfig.winWidth = view.width;
+		glConfig.winHeight = view.height;
 		renderSystem->BeginFrame( width, height );
 		world->RenderScene( &renderView );
+		console->ShowStats();
 		renderSystem->EndFrame( NULL, NULL );
 	}
 	catch( idException &e ) {
@@ -1370,6 +1375,7 @@ public:
 	virtual const char *	GetGraphicsError() const { return graphicsError; }
 	virtual idEngineLevel *	Open( const char *fileName );
 	virtual const char *	GetError() const { return error; }
+	virtual bool			ShowsStats() const { return !debugOverlay.IsEmpty(); }
 	virtual bool			GetShape( int index, levelShape_t &shape );
 	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind );
 	virtual int				NextEntityDef( int index, levelEntityDef_t &def );

@@ -200,6 +200,20 @@ void idEngineWindow::DrawSoon() {
 
 /*
 ================
+idEngineWindow::DrawAllSoon
+================
+*/
+void idEngineWindow::DrawAllSoon() {
+	for ( QWindow *window : QGuiApplication::allWindows() ) {
+		idEngineWindow *engineWindow = dynamic_cast<idEngineWindow *>( window );
+		if ( engineWindow ) {
+			engineWindow->DrawSoon();
+		}
+	}
+}
+
+/*
+================
 idEngineWindow::exposeEvent
 ================
 */

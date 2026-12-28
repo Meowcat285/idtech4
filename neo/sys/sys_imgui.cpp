@@ -216,7 +216,7 @@ bool Init(void* _sdlWindow)
 	static idStr iniPath;
 	iniPath = cvarSystem->GetCVarString( "fs_configpath" );
 	iniPath += "/imgui.ini";
-	io.IniFilename = iniPath.c_str();
+	io.IniFilename = sdlWindow ? iniPath.c_str() : NULL;
 
 // Setup styles
 	SetImGuiStyle( Style::Dhewm3 );
@@ -238,7 +238,7 @@ bool Init(void* _sdlWindow)
 #endif
 
 	// Setup Platform backend. renderBackend draws
-	if ( ! ImGui_ImplSDL3_InitForOther( sdlWindow ) ) {
+	if ( sdlWindow && ! ImGui_ImplSDL3_InitForOther( sdlWindow ) ) {
 		ImGui::DestroyContext( imguiCtx );
 		imguiCtx = NULL;
 		common->Warning( "Failed to initialize ImGui SDL platform backend!\n" );
@@ -265,14 +265,17 @@ bool Init(void* _sdlWindow)
 	//ImFont* font = io.Fonts->AddFontFromFileTTF("c:\\Windows\\Fonts\\ArialUni.ttf", 18.0f, nullptr, io.Fonts->GetGlyphRangesJapanese());
 	//IM_ASSERT(font != nullptr);
 
-	const char* f10bind = idKeyInput::GetBinding( K_F10 );
-	if ( f10bind && f10bind[0] != '\0' ) {
-		if ( idStr::Icmp( f10bind, "dhewm3Settings" ) != 0 ) {
-			// if F10 is already bound, but not to dhewm3Settings, show a message
-			common->Printf( "... the F10 key is already bound to '%s', otherwise it could be used to open the dhewm3 Settings Menu\n" , f10bind );
+	// the editor has no key bindings
+	if ( sdlWindow ) {
+		const char* f10bind = idKeyInput::GetBinding( K_F10 );
+		if ( f10bind && f10bind[0] != '\0' ) {
+			if ( idStr::Icmp( f10bind, "dhewm3Settings" ) != 0 ) {
+				// if F10 is already bound, but not to dhewm3Settings, show a message
+				common->Printf( "... the F10 key is already bound to '%s', otherwise it could be used to open the dhewm3 Settings Menu\n" , f10bind );
+			}
+		} else {
+			idKeyInput::SetBinding( K_F10, "dhewm3Settings" );
 		}
-	} else {
-		idKeyInput::SetBinding( K_F10, "dhewm3Settings" );
 	}
 
 	imgui_initialized = true;
@@ -300,12 +303,28 @@ void Shutdown()
 		}
 		ImGui::GetIO().BackendRendererName = NULL;
 		ImGui::GetIO().BackendFlags &= ~( ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset );
-		ImGui_ImplSDLx_Shutdown();
+		if ( sdlWindow ) {
+			ImGui_ImplSDLx_Shutdown();
+		}
 		ImGui::DestroyContext( imguiCtx );
 		imguiCtx = NULL;
 		haveNewFrame = false;
 		imgui_initialized = false;
 	}
+}
+
+// does what the SDL backend does if there is an SDL window
+static void NewFrameWithoutWindow()
+{
+	static double lastTime = 0.0;
+	const double now = Sys_MillisecondsPrecise();
+	ImGuiIO& io = ImGui::GetIO();
+
+	// every frame can be for another window
+	io.DisplaySize = ImVec2( glConfig.winWidth, glConfig.winHeight );
+	io.DisplayFramebufferScale = ImVec2( glConfig.vidWidth / glConfig.winWidth, glConfig.vidHeight / glConfig.winHeight );
+	io.DeltaTime = idMath::ClampFloat( 0.001f, 1.0f, (float)( now - lastTime ) * 0.001f );
+	lastTime = now;
 }
 
 // NewFrame() is called once per D3 frame, after all events have been gotten
@@ -353,7 +372,11 @@ void NewFrame()
 	else
 		ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 
-	ImGui_ImplSDLx_NewFrame();
+	if ( sdlWindow ) {
+		ImGui_ImplSDLx_NewFrame();
+	} else {
+		NewFrameWithoutWindow();
+	}
 	ImGui::NewFrame();
 	haveNewFrame = true;
 
@@ -538,6 +561,9 @@ void OpenWindow( D3ImGuiWindow win )
 {
 	if ( openImguiWindows & win )
 		return; // already open
+
+	if ( !sdlWindow )
+		return; // it wouldn't get any input
 
 	ImGui::SetNextWindowFocus();
 
