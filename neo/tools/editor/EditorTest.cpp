@@ -2266,6 +2266,19 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 		Check( "com_showFPS shows the frame rate in the 3D view", wait( true ) && picture( "level_stats" ).copy( corner ) != withoutStats.copy( corner ) );
 		editorEngine->ExecuteCommand( "com_showFPS 0" );
 		Check( "and it goes away again", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
+		editorEngine->ExecuteCommand( "com_showProfiler 1" );
+		idEngineWindow::DrawAllSoon();
+		// it has no numbers at first
+		bool showsProfiler = false;
+		QElapsedTimer profilerTime;
+		profilerTime.start();
+		while ( !showsProfiler && profilerTime.elapsed() < 60000 ) {
+			QCoreApplication::processEvents( QEventLoop::AllEvents, 100 );
+			showsProfiler = picture( "level_profiler" ).copy( corner ) != withoutStats.copy( corner );
+		}
+		Check( "com_showProfiler shows the profiler there", showsProfiler && levelEngine->ShowsStats() );
+		editorEngine->ExecuteCommand( "com_showProfiler 0" );
+		Check( "and it goes away too", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
 	}
 
 	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ) );

@@ -60,7 +60,7 @@ Builds without Dear ImGui show the same numbers as plain text.
 ## Profiler
 
 `com_showProfiler 1` shows where the time of a frame goes, below the debug overlay. It doesn't take the mouse or the
-keyboard either.
+keyboard either, and works in the 3D view of the level editor too.
 
 - *Limited by* is what would have to be faster for more frames per second: the graphics card, the CPU, the display or
   `com_engineHz`.
