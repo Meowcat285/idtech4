@@ -272,6 +272,25 @@ public:
 							// the edges between faces with a smaller angle than this get soft, all others hard
 	void					SmoothEdges( float angle );
 	void					FlipFaces( void );
+
+							// For changing one. Corners and faces keep their numbers, and new ones get numbers that aren't in
+							// use. The indices stay the same until Clean is called
+	int						GetVertexNumber( int i ) const { return vertNumbers[i]; }
+							// relative to the mesh, also if there is already one in the same place
+	int						AddVertex( const idVec3 &v );
+							// A face with the material of another one, and the texture aligned to the world. If it isn't flat it
+							// becomes triangles. Returns how many faces were added, which is 0 if it has no area
+	int						AddFace( const idList<int> &faceVerts, int material );
+							// returns the index of a new face that is the same
+	int						CopyFace( int faceNum );
+							// one without corners is removed by Clean
+	mapMeshFace_t &			EditFace( int faceNum );
+	bool					IsEdgeSoft( int v1, int v2 ) const;
+	void					SetEdgeSoft( int v1, int v2, bool soft );
+							// Removes corners that a face has twice in a row or goes back from, faces with less than three
+							// corners, vertices that no face uses, and soft edges that aren't there
+	void					Clean( void );
+
 	void					SetOrigin( const idVec3 &newOrigin ) { origin = newOrigin; }
 	void					SetAxis( const idMat3 &newAxis ) { axis = newAxis; cornerNormals.Clear(); }
 							// The text of the block that says how it was made, only for the editor. Empty if there is none
@@ -305,6 +324,7 @@ private:
 	int						FindVertex( const idVec3 &v );
 	void					FindOrigin( void );
 	void					AlignFace( mapMeshFace_t &face ) const;
+	void					ClearNormals( void ) { cornerNormals.Clear(); firstCorners.Clear(); }
 	idVec3					GetFaceNormal( int faceNum ) const;
 	void					CalculateNormals( void ) const;
 };

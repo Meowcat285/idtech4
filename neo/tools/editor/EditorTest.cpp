@@ -43,6 +43,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QMouseEvent>
 #include <QtGui/QScreen>
 #include <QtGui/QVector3D>
+#include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QSpinBox>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialogButtonBox>
@@ -2259,6 +2261,268 @@ static void TestLevelLights( idEditorWindow &window, const QString &content, con
 
 /*
 ================
+TestLevelMeshTools
+
+What changes the corners, edges and faces of meshes
+================
+*/
+static void TestLevelMeshTools( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString levelFile = content + "/maps/editormesh.level";
+
+	// the second mesh is two boxes with a gap of 64 units between them
+	QByteArray two = TestLevelBox( "\t\tid\ta000000000000051\n\t\torigin\t0 512 0\n\t\tmaterial\t1 textures/dev/gray\n", 64, 64, 64 );
+	two.chop( 3 );
+	for ( const QByteArray &line : TestLevelBox( "", 64, 64, 64 ).split( '\n' ) ) {
+		QList<QByteArray> words = line.trimmed().replace( '\t', ' ' ).split( ' ' );
+		if ( words[0] == "vertex" ) {
+			words[1] = QByteArray::number( words[1].toInt() + 8 );
+			words[2] = QByteArray::number( words[2].toInt() + 128 );
+		} else if ( words[0] == "face" ) {
+			words[1] = QByteArray::number( words[1].toInt() + 6 );
+			for ( int i = 11; i < words.size(); i++ ) {
+				words[i] = QByteArray::number( words[i].toInt() + 8 );
+			}
+		} else {
+			continue;
+		}
+		two += "\t\t" + words.join( '\t' ) + '\n';
+	}
+	two += "\t}\n";
+	WriteFile( levelFile, "level {\n\tversion\t1\n\tsettings {\n\t}\n" + TestLevelBox( "\t\tid\ta000000000000050\n\t\torigin\t0 0 0\n\t\tmaterial\t1 textures/dev/gray\n", 64, 64, 64 ) + two + "}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editormesh.level" );
+	Check( "open a level with meshes to change", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 1; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, false );
+	}
+	Wait( 300 );
+
+	const auto look = [editor]( float x, float y, float z, float pitch, float yaw ) {
+		levelView_t &camera = editor->window->view;
+		camera.origin[0] = x;
+		camera.origin[1] = y;
+		camera.origin[2] = z;
+		camera.pitch = pitch;
+		camera.yaw = yaw;
+	};
+	const auto text = [editor]() { return editor->Text( 0 ); };
+	const auto place = [editor]( float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		return QPointF( viewX, viewY );
+	};
+	const auto pick = [editor, place]( float x, float y, float z, bool add = false ) {
+		const QPointF position = place( x, y, z );
+		editor->Select( editor->window->View(), position.x(), position.y(), add ? CHANGE_ADD : CHANGE_SELECT, false );
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info.num;
+	};
+	const auto mouse = [editor]( QEvent::Type type, const QPointF &position, Qt::KeyboardModifiers modifiers ) {
+		QMouseEvent event( type, position, position, position, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, modifiers );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	const auto extrude = [mouse, place]( float x1, float y1, float z1, float x2, float y2, float z2 ) {
+		mouse( QEvent::MouseButtonPress, place( x1, y1, z1 ), Qt::ShiftModifier );
+		mouse( QEvent::MouseMove, place( ( x1 + x2 ) * 0.5f, ( y1 + y2 ) * 0.5f, ( z1 + z2 ) * 0.5f ), Qt::ShiftModifier );
+		mouse( QEvent::MouseMove, place( x2, y2, z2 ), Qt::ShiftModifier );
+		mouse( QEvent::MouseButtonRelease, place( x2, y2, z2 ), Qt::ShiftModifier );
+	};
+	const auto key = [editor]( int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		QKeyEvent event( QEvent::KeyPress, code, modifiers );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	// if a mesh is closed, with this volume and number of corners and faces
+	const auto isMesh = [text]( const char *id, double expected, int numVerts, int numFaces ) {
+		const QByteArray	all = text();
+		const int			start = all.lastIndexOf( "mesh {", all.indexOf( id ) );
+		const QByteArray	mesh = all.mid( start, all.indexOf( "\n\t}", start ) - start );
+		double				volume, size[3];
+		const int			numOpen = CheckMesh( mesh, volume, size );
+		const bool			result = ( numOpen == 0 && qAbs( volume - expected ) < 1.0 && mesh.count( "vertex" ) == numVerts && mesh.count( "face\t" ) == numFaces );
+		if ( !result ) {
+			qWarning( "%d open edges, volume %f, %d corners, %d faces", numOpen, volume, (int)mesh.count( "vertex" ), (int)mesh.count( "face\t" ) );
+		}
+		return result;
+	};
+	const auto undo = [levelWindow]() { levelWindow->undoAction->trigger(); };
+	const char *	box = "a000000000000050";
+	const double	cube = 64.0 * 64.0 * 64.0;
+	const QByteArray before = text();
+
+	editor->gridBox->setCurrentText( "16" );
+	editor->meshTools->widthBox->setValue( 8.0 );
+	editor->meshTools->stepsBox->setValue( 1 );
+	editor->meshTools->angleBox->setValue( 40.0 );
+	look( -120, -120, 180, 45, 45 );
+
+	// faces
+	editor->SetMode( SELECT_FACES );
+	Check( "the tools for faces are there", editor->meshTools->isVisible() && editor->meshTools->buttons[ MESHTOOL_BRIDGE ]->isEnabled() && !editor->meshTools->buttons[ MESHTOOL_BEVEL ]->isEnabled() );
+	pick( 8, 8, 64 );
+	extrude( 8, 8, 64, 8, 8, 96 );
+	Check( "extrude a face with Shift", isMesh( box, cube * 1.5, 12, 10 ) && selected() == 1 );
+	extrude( 8, 8, 96, 8, 8, 112 );
+	Check( "and again", isMesh( box, cube * 1.75, 16, 14 ) && selected() == 1 );
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_extrude.png" ) );
+	undo();
+	Check( "undo keeps the face selected", isMesh( box, cube * 1.5, 12, 10 ) && selected() == 1 );
+	undo();
+	Check( "undo it all", text() == before && selected() == 1 );
+	{
+		// two sides would have no area
+		const QPointF from = place( 32, 32, 64 ), to = place( 64, 32, 64 );
+		editor->level->BeginMove( editor->window->View(), from.x(), from.y(), MOVE_EXTRUDE | MOVE_X );
+		editor->level->DragMove( editor->window->View(), to.x(), to.y(), 16 );
+		editor->EndMove( "Extrude" );
+		Check( "a face can't be extruded sideways", text() == before && selected() == 1 && editor->hint->text().contains( "no area" ) );
+	}
+	key( Qt::Key_Delete );
+	const auto hasOpening = [text]() {
+		const QByteArray all = text();
+		double volume, size[3];
+		return CheckMesh( all.left( all.indexOf( "\n\t}", all.indexOf( "mesh {" ) ) ), volume, size ) == 4;
+	};
+	Check( "delete a face", hasOpening() && selected() == 0 );
+
+	// edges
+	editor->SetMode( SELECT_EDGES );
+	pick( 32, 0, 64 );
+	key( Qt::Key_P );
+	Check( "fill the opening again", isMesh( box, cube, 8, 6 ) && editor->level->GetSelectMode() == SELECT_FACES && selected() == 1 );
+	undo();
+	editor->SetMode( SELECT_EDGES );
+	pick( 32, 0, 64 );
+	const QPointF arrow = place( 32, 0, 64 );
+	const int axes = editor->level->FindExtrude( editor->window->View(), arrow.x(), arrow.y() );
+	Check( "the arrows of an edge can extrude it", ( axes & MOVE_EXTRUDE ) != 0 );
+	const QPointF top = place( 32, 0, 80 );
+	editor->level->BeginMove( editor->window->View(), arrow.x(), arrow.y(), MOVE_EXTRUDE | MOVE_Z );
+	editor->level->DragMove( editor->window->View(), top.x(), top.y(), 16 );
+	editor->EndMove( "Extrude" );
+	Check( "extrude an open edge", text().count( "vertex" ) == 26 && text().count( "face\t" ) == 18 && selected() == 1 );
+	undo();
+	undo();
+	Check( "and back", text() == before );
+
+	pick( 32, 0, 64 );
+	key( Qt::Key_L );
+	Check( "bevel an edge", isMesh( box, cube - 64.0 * 32.0, 10, 7 ) && selected() == 2 );
+	undo();
+	pick( 32, 0, 64 );
+	pick( 0, 32, 64, true );
+	pick( 32, 64, 64, true );
+	pick( 64, 32, 64, true );
+	key( Qt::Key_L );
+	Check( "bevel all edges of a side", isMesh( box, 64.0 * 64.0 * 56.0 + 8.0 / 3.0 * ( 64.0 * 64.0 + 48.0 * 48.0 + 64.0 * 48.0 ), 12, 10 ) );
+	undo();
+	editor->meshTools->stepsBox->setValue( 4 );
+	pick( 32, 0, 64 );
+	key( Qt::Key_L );
+	// what the four parts of a quarter circle leave open
+	Check( "round an edge", isMesh( box, cube - 64.0 * ( 64.0 - 4.0 * 32.0 * qSin( qDegreesToRadians( 22.5 ) ) ), 16, 10 ) && text().count( "soft\t" ) == 5 );
+	undo();
+	pick( 32, 0, 64 );
+	pick( 0, 32, 64, true );
+	pick( 0, 0, 32, true );
+	key( Qt::Key_L );
+	Check( "round a corner", text().count( "vertex" ) > 40 && text() != before );
+	{
+		double volume, size[3];
+		const QByteArray all = text();
+		Check( "which stays closed", CheckMesh( all.left( all.indexOf( "\n\t}", all.indexOf( "mesh {" ) ) ), volume, size ) == 0 && volume < cube && volume > cube * 0.97 );
+	}
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_bevel.png" ) );
+	undo();
+	editor->meshTools->widthBox->setValue( 80.0 );
+	pick( 32, 0, 64 );
+	key( Qt::Key_L );
+	Check( "a bevel that is too wide", text() == before && editor->hint->text().contains( "too wide" ) );
+	editor->meshTools->widthBox->setValue( 8.0 );
+	editor->meshTools->stepsBox->setValue( 1 );
+
+	pick( 32, 0, 64 );
+	key( Qt::Key_S );
+	Check( "make an edge soft", text().count( "soft\t" ) == 1 && selected() == 1 );
+	key( Qt::Key_S );
+	Check( "and hard again", text().count( "soft\t" ) == 0 && selected() == 1 );
+	undo();
+	undo();
+
+	pick( 32, 0, 64 );
+	pick( 32, 64, 64, true );
+	key( Qt::Key_V );
+	Check( "cut a face between two edges", isMesh( box, cube, 10, 7 ) && selected() == 1 );
+	key( Qt::Key_Delete, Qt::ShiftModifier );
+	Check( "dissolve that", isMesh( box, cube, 8, 6 ) );
+	undo();
+	undo();
+	pick( 32, 0, 64 );
+	key( Qt::Key_Delete, Qt::ShiftModifier );
+	Check( "an edge that has to stay", text() == before && !editor->hint->text().isEmpty() );
+	key( Qt::Key_M );
+	Check( "merge an edge", isMesh( box, cube * 0.75, 7, 6 ) && editor->level->GetSelectMode() == SELECT_CORNERS && selected() == 1 );
+	undo();
+
+	// corners
+	editor->SetMode( SELECT_CORNERS );
+	pick( 0, 0, 64 );
+	pick( 64, 64, 64, true );
+	key( Qt::Key_V );
+	Check( "cut a face between two corners", isMesh( box, cube, 8, 7 ) && selected() == 2 );
+	undo();
+
+	// two boxes in one mesh
+	const char *boxes = "a000000000000051";
+	editor->SetMode( SELECT_FACES );
+	look( 96, 300, 32, 0, 60 );
+	pick( 128, 544, 32 );
+	look( 96, 300, 32, 0, 120 );
+	pick( 64, 544, 32, true );
+	key( Qt::Key_J );
+	Check( "connect two faces", isMesh( boxes, cube * 3.0, 16, 14 ) && selected() == 4 );
+	look( -60, 380, 200, 40, 50 );
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_bridge.png" ) );
+	undo();
+	Check( "undo that too", text() == before );
+	look( 96, 300, 32, 0, 60 );
+	pick( 128, 544, 32 );
+	look( 96, 300, 32, 0, 120 );
+	pick( 64, 544, 32, true );
+	key( Qt::Key_Delete );
+	editor->SetMode( SELECT_EDGES );
+	look( 96, 300, 32, 0, 60 );
+	pick( 128, 512, 32 );
+	look( 96, 300, 32, 0, 120 );
+	pick( 64, 512, 32, true );
+	editor->level->SelectLoop();
+	Check( "select the edges of both openings", selected() == 8 );
+	key( Qt::Key_J );
+	Check( "connect two openings", isMesh( boxes, cube * 3.0, 16, 14 ) );
+	for ( int i = 0; i < 20 && levelWindow->undoAction->isEnabled(); i++ ) {
+		undo();
+	}
+	Check( "the level is like before", text() == before );
+	levelWindow->close();
+}
+
+/*
+================
 TestLevels
 ================
 */
@@ -2597,6 +2861,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelPrefabs( window, content, pictures );
 	TestLevelSpecial( window, content, pictures );
 	TestLevelLights( window, content, pictures );
+	TestLevelMeshTools( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

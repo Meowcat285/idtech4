@@ -39,9 +39,11 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/PickBox.h"
 
 class QComboBox;
+class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QPushButton;
+class QSpinBox;
 class idLevelEditor;
 
 /*
@@ -165,6 +167,35 @@ private:
 
 	void					ShapeEdited( const QByteArray &text );
 	void					UpdateRows();
+};
+
+/*
+===============================================================================
+
+	The tools for corners, edges and faces, with their settings.
+
+===============================================================================
+*/
+
+class idMeshPanel : public QWidget {
+public:
+	explicit				idMeshPanel( idLevelEditor &levelEditor );
+
+							// only the tools for this mode can be used
+	void					SetMode( selectMode_t mode );
+	levelMeshToolSettings_t	Settings() const;
+
+	// for the self test
+	QPushButton *			buttons[NUM_MESHTOOLS];
+	QPushButton *			deleteButton;
+	QDoubleSpinBox *		widthBox;
+	QSpinBox *				stepsBox;
+	QDoubleSpinBox *		angleBox;
+
+private:
+	QLabel *				help;
+
+	void					SaveSettings();
 };
 
 /*

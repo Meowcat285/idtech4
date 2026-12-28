@@ -266,7 +266,8 @@ bool idLevelView::MousePress( QMouseEvent *event ) {
 	doubleClicked = false;
 	if ( button == Qt::LeftButton ) {
 		drag = DRAG_CLICK;
-		moveAxes = event->modifiers() == Qt::NoModifier ? editor.level->FindMove( View(), mouse.x(), mouse.y() ) : 0;
+		moveAxes = event->modifiers() == Qt::NoModifier ? editor.level->FindMove( View(), mouse.x(), mouse.y() )
+				: event->modifiers() == Qt::ShiftModifier ? editor.level->FindExtrude( View(), mouse.x(), mouse.y() ) : 0;
 	} else if ( button == Qt::RightButton || button == Qt::MiddleButton ) {
 		drag = view.type == LEVELVIEW_3D && button == Qt::RightButton ? DRAG_LOOK : DRAG_PAN;
 		SetViewCursor( drag == DRAG_LOOK ? Qt::BlankCursor : Qt::ClosedHandCursor );
@@ -374,7 +375,7 @@ bool idLevelView::MouseRelease( QMouseEvent *event ) {
 	} else if ( old == DRAG_CLICK && !doubleClicked ) {
 		editor.Select( View(), x, y, change, modifiers & Qt::AltModifier );
 	} else if ( old == DRAG_MOVE ) {
-		editor.EndMove();
+		editor.EndMove( moveAxes & MOVE_EXTRUDE ? "Extrude" : "Move" );
 	} else if ( old == DRAG_RECT ) {
 		editor.level->SelectRect( View(), pressPosition.x(), pressPosition.y(), x, y, change );
 		editor.SelectionChanged();
@@ -491,6 +492,11 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.Copy();
 		return true;
 	}
+	// for whole objects, this cuts on some systems
+	if ( ( key == Qt::Key_Delete || key == Qt::Key_Backspace ) && event->modifiers() == Qt::ShiftModifier && editor.level->GetSelectMode() < SELECT_MESHES ) {
+		editor.UseMeshTool( MESHTOOL_DISSOLVE );
+		return true;
+	}
 	if ( event->matches( QKeySequence::Cut ) ) {
 		if ( editor.Copy() ) {
 			editor.Delete();
@@ -556,6 +562,24 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_O:
 			editor.SetOverriding( !editor.level->IsOverriding() );
+			return true;
+		case Qt::Key_L:
+			editor.UseMeshTool( MESHTOOL_BEVEL );
+			return true;
+		case Qt::Key_J:
+			editor.UseMeshTool( MESHTOOL_BRIDGE );
+			return true;
+		case Qt::Key_P:
+			editor.UseMeshTool( MESHTOOL_FILL );
+			return true;
+		case Qt::Key_V:
+			editor.UseMeshTool( MESHTOOL_CONNECT );
+			return true;
+		case Qt::Key_M:
+			editor.UseMeshTool( MESHTOOL_MERGE );
+			return true;
+		case Qt::Key_S:
+			editor.UseMeshTool( MESHTOOL_SMOOTH );
 			return true;
 		case Qt::Key_T:
 			editor.SetShowSpecial( view.type, !view.showSpecial );

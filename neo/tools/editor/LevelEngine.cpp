@@ -575,6 +575,8 @@ bool idEngineLevelLocal::ReplaceText( const levelEdit_t *edits, int num ) {
 		for ( int i = 0; i < changedFiles.Num(); i++ ) {
 			oldTexts.Append( files[ changedFiles[i] ]->text );
 		}
+		// corners and faces can get other indices
+		SelectionToNumbers();
 		for ( parsed = 0; parsed < changedFiles.Num(); parsed++ ) {
 			const idStr &	oldText = oldTexts[ parsed ];
 			idStr			text;
@@ -595,16 +597,20 @@ bool idEngineLevelLocal::ReplaceText( const levelEdit_t *edits, int num ) {
 		const bool valid = ( parsed == changedFiles.Num() );
 		if ( !valid ) {
 			newIds.Clear();
+			newElements.Clear();
 		}
 		for ( int i = 0; i < parsed && !valid; i++ ) {
 			ParseFile( changedFiles[i], oldTexts[i], oldTexts[i].Length() );
 		}
+		SelectionFromNumbers();
 		Update();
 		SelectNew();
+		SelectNewElements();
 		return valid;
 	}
 	catch( idException &e ) {
 		error = e.error;
+		selection.SetNum( 0, false );
 	}
 	return false;
 }
