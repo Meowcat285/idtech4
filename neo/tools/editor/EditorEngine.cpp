@@ -140,6 +140,7 @@ void Editor_InitSystems( const char *basePath, const char *savePath, const char 
 	cmdSystem->Init();
 	cvarSystem->Init();
 	idCVar::RegisterStaticVars();
+	statSystem->Init();
 
 	cvarSystem->SetCVarString( "fs_basepath", basePath );
 	cvarSystem->SetCVarString( "fs_savepath", savePath );

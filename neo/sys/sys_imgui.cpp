@@ -540,7 +540,9 @@ void EndFrame()
 	haveNewFrame = false;
 
 	// here instead of in NewFrame(), so it has the values of this frame
-	frameProfiler.DrawImGui( debugOverlay.DrawImGui() );
+	float left, bottom;
+	debugOverlay.DrawImGui( left, bottom );
+	frameProfiler.DrawImGui( left, bottom );
 	ImGui::Render();
 
 	ImDrawData* drawData = ImGui::GetDrawData();

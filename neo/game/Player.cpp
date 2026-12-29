@@ -42,6 +42,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "Fx.h"
 #include "Misc.h"
 
+static idStatGroup stat_view( "view", "position and angles of the view" );
+
 /*
 ===============================================================================
 
@@ -2699,7 +2701,7 @@ void idPlayer::CalculateRenderView( void ) {
 		common->Error( "renderView->fov_y == 0" );
 	}
 
-	if ( g_showviewpos.GetBool() ) {
+	if ( stat_view.IsShown() ) {
 		common->ShowDebugStat( "View", "position", "%s", renderView->vieworg.ToString() );
 		common->ShowDebugStat( "View", "angles", "%s", renderView->viewaxis.ToAngles().ToString() );
 	}

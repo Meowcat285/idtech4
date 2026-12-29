@@ -27,19 +27,78 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
-#include "framework/CVarSystem.h"
+#include "framework/StatSystem.h"
 #include "renderer/RenderSystem.h"
 #include "sys/sys_imgui.h"
 #include "sys/sys_public.h"
 
 #include "framework/FrameProfiler.h"
 
-static idCVar com_showProfiler( "com_showProfiler", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_NOCHEAT, "show how long the parts of a frame take on the CPU and the graphics card" );
+static idStatGroup stat_unit( "unit", "how long a frame takes on the CPU and the graphics card, and what limits the frame rate" );
+static idStatGroup stat_unitGraph( "unitGraph", "the same as a graph of the last frames" );
+static idStatGroup stat_cpu( "cpu", "how long the parts of the CPU's work take" );
+static idStatGroup stat_gpu( "gpu", "how long the passes of the renderer take on the graphics card" );
 
 // the numbers couldn't be read if they changed in every frame
 static const double UPDATE_MSEC = 500.0;
+// of the text, smaller can't be read
+static const float MIN_SCALE = 0.7f;
+// in letters
+static const float PROFILER_WIDTH = 31.0f;
 
 idFrameProfiler	frameProfiler;
+
+/*
+==================
+ShowFrameRate
+==================
+*/
+static const int FPS_FRAMES = 64;
+static const float FPS_MAX_FRAME_MSEC = 2000.0f;
+static void ShowFrameRate( void ) {
+	static float previousTimes[FPS_FRAMES];
+	static int	index;
+	static double previous;
+
+	// don't use serverTime, because that will be drifting to
+	// correct for internet lag changes, timescales, timedemos, etc
+	double t = Sys_MillisecondsPrecise();
+	float frameTime = t - previous;
+	previous = t;
+
+	// nothing was drawn for a while, for example because it was switched off
+	if ( frameTime > FPS_MAX_FRAME_MSEC ) {
+		index = 0;
+		// the level editor goes on drawing as long as there is something to show
+		common->ShowDebugStat( "Frame rate", "fps", "-" );
+		return;
+	}
+
+	previousTimes[index % FPS_FRAMES] = frameTime;
+	index++;
+
+	// average multiple frames together to smooth changes out a bit
+	const int numFrames = Min( index, FPS_FRAMES );
+	float total = 0.0f;
+	float minTime = FPS_MAX_FRAME_MSEC;
+	float maxTime = 0;
+	for ( int i = 0 ; i < numFrames ; i++ ) {
+		float pt = previousTimes[i];
+		total += pt;
+		minTime = Min( minTime, pt );
+		maxTime = Max( maxTime, pt );
+	}
+	if ( total == 0.0f ) {
+		total = 0.1f;
+	}
+
+	common->ShowDebugStat( "Frame rate", "fps", "%.2f", 1000.0f * numFrames / total );
+	common->ShowDebugStat( "Frame rate", "average", "%.2f ms", total / numFrames );
+	common->ShowDebugStat( "Frame rate", "shortest", "%.2f ms", minTime );
+	common->ShowDebugStat( "Frame rate", "longest", "%.2f ms", maxTime );
+}
+
+static idStatGroup stat_fps( "fps", "frames per second, and how long they take", ShowFrameRate );
 
 /*
 ================
@@ -69,7 +128,6 @@ void idFrameProfiler::Clear( void ) {
 	highestFrame = 0.0f;
 	averageGpu = -1.0f;
 	highestGpu = 0.0f;
-	numViews = numDrawCalls = numTriangles = numLights = 0;
 	fullHeight = 0.0f;
 	lastScale = 1.0f;
 	for ( int i = 0; i < NUM_PROFILE_WAITS; i++ ) {
@@ -88,7 +146,7 @@ idFrameProfiler::BeginFrame
 ================
 */
 void idFrameProfiler::BeginFrame( void ) {
-	const bool wanted = com_showProfiler.GetBool() && D3::ImGuiHooks::IsImguiEnabled();
+	const bool wanted = stat_unit.IsShown() || stat_unitGraph.IsShown() || stat_cpu.IsShown() || stat_gpu.IsShown();
 	if ( !wanted ) {
 		enabled = false;
 		return;
@@ -114,6 +172,9 @@ void idFrameProfiler::BeginFrame( void ) {
 	frameMsec[slot] = 0.0f;
 	waitMsec[slot] = 0.0f;
 	gpuMsec[slot] = -1.0f;
+	if ( !D3::ImGuiHooks::IsImguiEnabled() ) {
+		ShowWithoutImGui();
+	}
 	table_t * const tables[3] = { &cpu, &waits, &gpu };
 	for ( table_t *table : tables ) {
 		for ( int i = 0; i < table->numRows; i++ ) {
@@ -252,18 +313,6 @@ void idFrameProfiler::AddGpuTime( int gpuFrame, const char *pass, double msec ) 
 
 /*
 ================
-idFrameProfiler::SetCounts
-================
-*/
-void idFrameProfiler::SetCounts( int views, int drawCalls, int triangles, int lights ) {
-	numViews = views;
-	numDrawCalls = drawCalls;
-	numTriangles = triangles;
-	numLights = lights;
-}
-
-/*
-================
 idFrameProfiler::UpdateRows
 
 Known has a negative number for each frame without times
@@ -364,6 +413,50 @@ const char *idFrameProfiler::GetLimit( void ) const {
 	return "the CPU";
 }
 
+/*
+================
+idFrameProfiler::ShowRowsWithoutImGui
+================
+*/
+void idFrameProfiler::ShowRowsWithoutImGui( const char *section, const table_t &table ) const {
+	for ( int i = 0; i < table.numRows; i++ ) {
+		const row_t &row = table.rows[i];
+		if ( row.highest >= 0.05f ) {
+			common->ShowDebugStat( section, row.name, "%.2f ms", row.average );
+		}
+	}
+}
+
+/*
+================
+idFrameProfiler::ShowWithoutImGui
+
+Only the averages, as text in the debug overlay
+================
+*/
+void idFrameProfiler::ShowWithoutImGui( void ) const {
+	if ( averageFrame <= 0.0f ) {
+		return;
+	}
+	if ( stat_unit.IsShown() || stat_unitGraph.IsShown() ) {
+		float averageWaits = 0.0f;
+		for ( int i = 0; i < NUM_PROFILE_WAITS; i++ ) {
+			averageWaits += averageWait[i];
+		}
+		common->ShowDebugStat( "Frame", "limited by", "%s", GetLimit() );
+		common->ShowDebugStat( "Frame", "all", "%.2f ms", averageFrame );
+		common->ShowDebugStat( "Frame", "CPU", "%.2f ms", averageFrame - averageWaits );
+		common->ShowDebugStat( "Frame", "graphics card", "%s", averageGpu >= 0.0f ? va( "%.2f ms", averageGpu ) : "unknown" );
+	}
+	if ( stat_cpu.IsShown() ) {
+		ShowRowsWithoutImGui( "CPU", cpu );
+		ShowRowsWithoutImGui( "CPU waits", waits );
+	}
+	if ( stat_gpu.IsShown() ) {
+		ShowRowsWithoutImGui( "Graphics card", gpu );
+	}
+}
+
 #ifndef IMGUI_DISABLE
 
 // blue and orange can also be told apart by people who are color blind
@@ -459,13 +552,15 @@ void idFrameProfiler::DrawRow( const char *name, int indent, float average, floa
 idFrameProfiler::DrawRows
 ================
 */
-void idFrameProfiler::DrawRows( const table_t &table, int parent, int indent ) const {
+void idFrameProfiler::DrawRows( const table_t &table, int parent, int indent, bool withChildren ) const {
 	for ( int i = 0; i < table.numRows; i++ ) {
 		const row_t &row = table.rows[i];
 		// what is always this short only takes space
 		if ( row.parent == parent && row.highest >= 0.05f ) {
 			DrawRow( row.name, indent, row.average, row.highest );
-			DrawRows( table, i, indent + 1 );
+			if ( withChildren ) {
+				DrawRows( table, i, indent + 1, true );
+			}
 		}
 	}
 }
@@ -474,15 +569,17 @@ void idFrameProfiler::DrawRows( const table_t &table, int parent, int indent ) c
 ================
 idFrameProfiler::DrawTable
 
-With the sum of all rows at the top
+With the sum of all rows at the top. The table can be NULL for only that
 ================
 */
-void idFrameProfiler::DrawTable( const char *name, const ImVec4 &color, const table_t &table, float average, float highest ) const {
+void idFrameProfiler::DrawTable( const char *name, const ImVec4 &color, float average, float highest, const table_t *table, bool withChildren ) const {
 	ImGui::PushStyleColor( ImGuiCol_PlotHistogram, color );
 	ImGui::PushStyleColor( ImGuiCol_Text, color );
 	DrawRow( name, 0, average, highest );
 	ImGui::PopStyleColor();
-	DrawRows( table, -1, 1 );
+	if ( table ) {
+		DrawRows( *table, -1, 1, withChildren );
+	}
 	ImGui::PopStyleColor();
 }
 
@@ -493,7 +590,7 @@ void idFrameProfiler::DrawTable( const char *name, const ImVec4 &color, const ta
 idFrameProfiler::DrawImGui
 ================
 */
-void idFrameProfiler::DrawImGui( float top ) {
+void idFrameProfiler::DrawImGui( float overlayLeft, float overlayBottom ) {
 #ifndef IMGUI_DISABLE
 	if ( !enabled || averageFrame <= 0.0f ) {
 		return;
@@ -502,16 +599,23 @@ void idFrameProfiler::DrawImGui( float top ) {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	const float normalSize = ImGui::GetFontSize();
 	const float border = normalSize * 0.5f;
-	const float y = Max( top, viewport->WorkPos.y ) + border;
+	float right = viewport->WorkPos.x + viewport->WorkSize.x - border;
+	float y = Max( overlayBottom, viewport->WorkPos.y ) + border;
 
 	// all of it has to be visible, because it can't be scrolled
-	const float space = viewport->WorkPos.y + viewport->WorkSize.y - border - y;
-	const float wantedScale = fullHeight > space ? Max( space / fullHeight, 0.5f ) : 1.0f;
+	float space = viewport->WorkPos.y + viewport->WorkSize.y - border - y;
+	if ( fullHeight * MIN_SCALE > space ) {
+		// rather over the debug overlay than outside of the screen
+		right = Max( overlayLeft - border, viewport->WorkPos.x + normalSize * PROFILER_WIDTH + border );
+		y = viewport->WorkPos.y + border;
+		space = viewport->WorkSize.y - border * 2.0f;
+	}
+	const float wantedScale = fullHeight > space ? Max( space / fullHeight, MIN_SCALE ) : 1.0f;
 	// only whole pixels, because every size needs its own images of the letters
 	const float scale = idMath::Floor( normalSize * wantedScale ) / normalSize;
 
-	ImGui::SetNextWindowPos( ImVec2( viewport->WorkPos.x + viewport->WorkSize.x - border, y ), ImGuiCond_Always, ImVec2( 1.0f, 0.0f ) );
-	ImGui::SetNextWindowSize( ImVec2( normalSize * scale * 31.0f, 0.0f ) );
+	ImGui::SetNextWindowPos( ImVec2( right, y ), ImGuiCond_Always, ImVec2( 1.0f, 0.0f ) );
+	ImGui::SetNextWindowSize( ImVec2( normalSize * scale * PROFILER_WIDTH, 0.0f ) );
 	ImGui::SetNextWindowBgAlpha( 0.7f );
 	ImGui::PushFont( NULL, ImGui::GetStyle().FontSizeBase * scale );
 	ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2( border * 0.5f, 0.0f ) );
@@ -523,11 +627,25 @@ void idFrameProfiler::DrawImGui( float top ) {
 	if ( ImGui::Begin( "Profiler", NULL, flags ) ) {
 		const float fontSize = ImGui::GetFontSize();
 
-		ImGui::Text( "%.1f fps, %.2f ms per frame", 1000.0f / averageFrame, averageFrame );
-		ImGui::Text( "Limited by %s", GetLimit() );
-		ImGui::Text( "%i x %i, %i views, %i lights", renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight(), numViews, numLights );
-		ImGui::Text( "%i draw calls, %i triangles", numDrawCalls, numTriangles );
-		DrawGraph();
+		const bool showUnit = stat_unit.IsShown();
+		const bool showCpu = stat_cpu.IsShown();
+		const bool showGpu = stat_gpu.IsShown();
+
+		if ( showUnit ) {
+			ImGui::Text( "Limited by %s", GetLimit() );
+			ImGui::Text( "%i x %i", renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
+		}
+		if ( stat_unitGraph.IsShown() ) {
+			DrawGraph();
+			if ( !showUnit && !showCpu && !showGpu ) {
+				// the table would explain the colors
+				ImGui::TextColored( COLOR_CPU, "CPU" );
+				ImGui::SameLine();
+				ImGui::TextColored( COLOR_GPU, "Graphics card" );
+				ImGui::SameLine();
+				ImGui::TextColored( COLOR_WAIT, "Frame" );
+			}
+		}
 
 		float averageWaits = 0.0f;
 		for ( int i = 0; i < NUM_PROFILE_WAITS; i++ ) {
@@ -541,7 +659,7 @@ void idFrameProfiler::DrawImGui( float top ) {
 			highestWaits = Max( highestWaits, waitMsec[slot] );
 		}
 
-		if ( ImGui::BeginTable( "times", 4 ) ) {
+		if ( ( showUnit || showCpu || showGpu ) && ImGui::BeginTable( "times", 4 ) ) {
 			ImGui::TableSetupColumn( "name", ImGuiTableColumnFlags_WidthStretch );
 			ImGui::TableSetupColumn( "average", ImGuiTableColumnFlags_WidthFixed, fontSize * 4.0f );
 			ImGui::TableSetupColumn( "highest", ImGuiTableColumnFlags_WidthFixed, fontSize * 4.0f );
@@ -554,14 +672,19 @@ void idFrameProfiler::DrawImGui( float top ) {
 			ImGui::TableNextColumn();
 			ImGui::TextColored( COLOR_WAIT, "%7s", "highest" );
 
-			if ( averageGpu >= 0.0f ) {
-				DrawTable( "Graphics card", COLOR_GPU, gpu, averageGpu, highestGpu );
+			if ( showUnit ) {
+				DrawTable( "Frame", COLOR_WAIT, averageFrame, highestFrame, NULL, false );
 			}
-			DrawTable( "CPU", COLOR_CPU, cpu, averageFrame - averageWaits, highestCpu );
-			DrawTable( "CPU waits", COLOR_WAIT, waits, averageWaits, highestWaits );
+			if ( ( showUnit || showGpu ) && averageGpu >= 0.0f ) {
+				DrawTable( "Graphics card", COLOR_GPU, averageGpu, highestGpu, showGpu ? &gpu : NULL, true );
+			}
+			if ( showUnit || showCpu ) {
+				DrawTable( "CPU", COLOR_CPU, averageFrame - averageWaits, highestCpu, &cpu, showCpu );
+				DrawTable( "CPU waits", COLOR_WAIT, averageWaits, highestWaits, showCpu ? &waits : NULL, true );
+			}
 			ImGui::EndTable();
 		}
-		if ( averageGpu < 0.0f ) {
+		if ( ( showUnit || showGpu ) && averageGpu < 0.0f ) {
 			ImGui::TextColored( COLOR_GPU, "No times from the graphics driver" );
 		}
 	}

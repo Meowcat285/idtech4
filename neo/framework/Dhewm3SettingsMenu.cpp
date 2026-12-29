@@ -13,6 +13,7 @@
 #include "KeyInput.h"
 #include "UsercmdGen.h" // key bindings
 #include "DeclEntityDef.h"
+#include "StatSystem.h"
 #include "Session_local.h" // sessLocal.GetActiveMenu()
 
 #include "sys/sys_imgui.h"
@@ -2171,14 +2172,12 @@ static CVarOption gameOptions[] = {
 	CVarOption( "in_toggleZoom", "Toggle Zoom", OT_BOOL ),
 	CVarOption( "Visual" ),
 	CVarOption( "g_showHud", "Show HUD", OT_BOOL ),
-	CVarOption( "com_showFPS", []( idCVar& cvar ) {
-		int curFormat = idMath::ClampInt( 0, 2, cvar.GetInteger() );
-		const char* choices = "Don't show framerate\0Show only framerate\0Show framerate and frame times (avg/min/max)\0";
-		if ( ImGui::Combo( "Show Framerate (FPS)", &curFormat, choices ) ) {
-			cvar.SetInteger( curFormat );
+	CVarOption( "com_stats", []( idCVar& cvar ) {
+		bool showFps = statSystem->IsShown( "fps" );
+		if ( ImGui::Checkbox( "Show Framerate (FPS)", &showFps ) ) {
+			statSystem->SetShown( "fps", showFps );
 		}
-		AddTooltip( "com_showFPS" );
-		AddDescrTooltip( cvar.GetDescription() );
+		AddTooltip( "stat fps" );
 	} ),
 	CVarOption( "g_decals", "Show Decals", OT_BOOL ),
 	CVarOption( "g_bloodEffects", "Show Blood and Gibs", OT_BOOL ),

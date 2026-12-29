@@ -65,7 +65,6 @@ public:
 	virtual	void		Close( void );
 	virtual	void		Print( const char *text );
 	virtual	void		Draw( bool forceFullScreen );
-	virtual	void		ShowStats( void );
 
 	void				Dump( const char *toFile );
 	void				Clear();
@@ -150,159 +149,6 @@ idCVar idConsoleLocal::con_noPrint( "con_noPrint", "1", CVAR_BOOL|CVAR_SYSTEM|CV
 #endif
 
 
-
-/*
-=============================================================================
-
-	Misc stats
-
-=============================================================================
-*/
-
-/*
-==================
-SCR_ShowFPS
-==================
-*/
-static const int FPS_FRAMES = 64;
-static const float FPS_MAX_FRAME_MSEC = 2000.0f;
-static void SCR_ShowFPS( void ) {
-	static float previousTimes[FPS_FRAMES];
-	static int	index;
-	static double previous;
-
-	// don't use serverTime, because that will be drifting to
-	// correct for internet lag changes, timescales, timedemos, etc
-	double t = Sys_MillisecondsPrecise();
-	float frameTime = t - previous;
-	previous = t;
-
-	// nothing was drawn for a while, for example because it was switched off
-	if ( frameTime > FPS_MAX_FRAME_MSEC ) {
-		index = 0;
-		// the level editor goes on drawing as long as there is something to show
-		common->ShowDebugStat( "Frame rate", "fps", "-" );
-		return;
-	}
-
-	previousTimes[index % FPS_FRAMES] = frameTime;
-	index++;
-
-	// average multiple frames together to smooth changes out a bit
-	const int numFrames = Min( index, FPS_FRAMES );
-	float total = 0.0f;
-	float minTime = FPS_MAX_FRAME_MSEC;
-	float maxTime = 0;
-	for ( int i = 0 ; i < numFrames ; i++ ) {
-		float pt = previousTimes[i];
-		total += pt;
-		minTime = Min( minTime, pt );
-		maxTime = Max( maxTime, pt );
-	}
-	if ( total == 0.0f ) {
-		total = 0.1f;
-	}
-
-	common->ShowDebugStat( "Frame rate", "fps", "%.2f", 1000.0f * numFrames / total );
-	if ( com_showFPS.GetInteger() > 1 ) {
-		common->ShowDebugStat( "Frame rate", "average", "%.2f ms", total / numFrames );
-		common->ShowDebugStat( "Frame rate", "shortest", "%.2f ms", minTime );
-		common->ShowDebugStat( "Frame rate", "longest", "%.2f ms", maxTime );
-	}
-}
-
-/*
-==================
-SCR_ShowMemoryUsage
-==================
-*/
-static void SCR_ShowMemoryUsage( void ) {
-	memoryStats_t allocs, frees;
-
-	Mem_GetStats( allocs );
-	common->ShowDebugStat( "Memory", "total", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
-
-	Mem_GetFrameStats( allocs, frees );
-	common->ShowDebugStat( "Memory", "allocated in this frame", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
-	common->ShowDebugStat( "Memory", "freed in this frame", "%d, %lld kB", frees.num, frees.totalSize>>10 );
-
-	Mem_ClearFrameStats();
-}
-
-/*
-==================
-SCR_ShowAsyncStats
-==================
-*/
-static void SCR_ShowAsyncStats( void ) {
-	int i, outgoingRate, incomingRate;
-
-	if ( idAsyncNetwork::server.IsActive() ) {
-
-		common->ShowDebugStat( "Network, server", "delay", "%d ms", idAsyncNetwork::server.GetDelay() );
-		common->ShowDebugStat( "Network, server", "outgoing", "%d kB/s", idAsyncNetwork::server.GetOutgoingRate() >> 10 );
-		common->ShowDebugStat( "Network, server", "incoming", "%d kB/s", idAsyncNetwork::server.GetIncomingRate() >> 10 );
-
-		for ( i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
-
-			outgoingRate = idAsyncNetwork::server.GetClientOutgoingRate( i );
-			incomingRate = idAsyncNetwork::server.GetClientIncomingRate( i );
-
-			if ( outgoingRate != -1 && incomingRate != -1 ) {
-				common->ShowDebugStat( "Network, server", va( "client %d", i ), "out %d B/s, in %d B/s", outgoingRate, incomingRate );
-			}
-		}
-
-		idStr msg;
-		idAsyncNetwork::server.GetAsyncStatsAvgMsg( msg );
-		common->ShowDebugStat( "Network, server", "average", "%s", msg.c_str() );
-
-	} else if ( idAsyncNetwork::client.IsActive() ) {
-
-		outgoingRate = idAsyncNetwork::client.GetOutgoingRate();
-		incomingRate = idAsyncNetwork::client.GetIncomingRate();
-
-		if ( outgoingRate != -1 && incomingRate != -1 ) {
-			common->ShowDebugStat( "Network, client", "outgoing", "%d B/s", outgoingRate );
-			common->ShowDebugStat( "Network, client", "incoming", "%d B/s", incomingRate );
-		}
-
-		common->ShowDebugStat( "Network, client", "packet loss", "%d%%", (int)idAsyncNetwork::client.GetIncomingPacketLoss() );
-		common->ShowDebugStat( "Network, client", "prediction", "%d ms", idAsyncNetwork::client.GetPrediction() );
-		common->ShowDebugStat( "Network, client", "predicted frames", "%d", idAsyncNetwork::client.GetPredictedFrames() );
-	}
-}
-
-/*
-==================
-SCR_ShowSoundDecoders
-==================
-*/
-static void SCR_ShowSoundDecoders( void ) {
-	int index, numActiveDecoders;
-	soundDecoderInfo_t decoderInfo;
-
-	index = -1;
-	numActiveDecoders = 0;
-	while( ( index = soundSystem->GetSoundDecoderInfo( index, decoderInfo ) ) != -1 ) {
-		int localTime = decoderInfo.current44kHzTime - decoderInfo.start44kHzTime;
-		int sampleTime = decoderInfo.num44kHzSamples / decoderInfo.numChannels;
-		int percent;
-		if ( localTime > sampleTime ) {
-			if ( decoderInfo.looping ) {
-				percent = ( localTime % sampleTime ) * 100 / sampleTime;
-			} else {
-				percent = 100;
-			}
-		} else {
-			percent = localTime * 100 / sampleTime;
-		}
-		common->ShowDebugStat( "Sound decoders", va( "%d", numActiveDecoders ), "%3d%% (%1.2f) %s: %s (%d kB)", percent, decoderInfo.lastVolume, decoderInfo.format.c_str(), decoderInfo.name.c_str(), decoderInfo.numBytes >> 10 );
-		numActiveDecoders++;
-	}
-}
-
-//=========================================================================
 
 /*
 ==============
@@ -1281,30 +1127,5 @@ void	idConsoleLocal::Draw( bool forceFullScreen ) {
 		if ( !con_noPrint.GetBool() ) {
 			DrawNotify();
 		}
-	}
-
-	ShowStats();
-}
-
-/*
-==============
-idConsoleLocal::ShowStats
-==============
-*/
-void idConsoleLocal::ShowStats( void ) {
-	if ( com_showFPS.GetBool() ) {
-		SCR_ShowFPS();
-	}
-
-	if ( com_showMemoryUsage.GetBool() ) {
-		SCR_ShowMemoryUsage();
-	}
-
-	if ( com_showAsyncStats.GetBool() ) {
-		SCR_ShowAsyncStats();
-	}
-
-	if ( com_showSoundDecoders.GetBool() ) {
-		SCR_ShowSoundDecoders();
 	}
 }

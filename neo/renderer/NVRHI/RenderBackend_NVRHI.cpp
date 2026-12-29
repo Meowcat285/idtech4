@@ -768,7 +768,7 @@ static void RB_RecordDrawCalls() {
 		commandList->drawIndexed( nvrhi::DrawArguments().setVertexCount( draw.geometry.numIndexes ).setInstanceCount( (uint32_t)numInstances )
 									.setStartIndexLocation( draw.geometry.firstIndex ).setStartVertexLocation( draw.geometry.firstVertex )
 									.setStartInstanceLocation( (uint32_t)i ) );
-		backEnd.pc.c_drawElements++;		// for r_showPrimitives
+		backEnd.pc.c_drawElements++;		// for stat sceneRendering
 		backEnd.pc.c_drawIndexes += draw.geometry.numIndexes * (int)numInstances;
 		i += numInstances;
 	}
