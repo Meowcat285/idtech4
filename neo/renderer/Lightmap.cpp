@@ -25,12 +25,12 @@ If you have questions concerning this license or the applicable additional terms
 
 ===========================================================================
 */
-#include "renderer/Lightmap.h"
-
+// these have to come before idlib/Str.h
 #include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "sys/platform.h"
 #include "framework/Session.h"
@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/Unwrap.h"
+#include "renderer/Lightmap.h"
 
 idCVar r_bakedLighting( "r_bakedLighting", "1", CVAR_RENDERER | CVAR_BOOL, "use what bakeLighting has calculated" );
 

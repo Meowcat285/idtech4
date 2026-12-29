@@ -36,7 +36,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/Occlusion.h"
 #include "renderer/NVRHI/RenderBackend.h"
-#include "renderer/Lightmap.h"
 
 #include "Model_local.h"
 

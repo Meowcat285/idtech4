@@ -55,7 +55,6 @@ If you have questions concerning this license or the applicable additional terms
 
 // for idDrawVert::lightmap
 static const int LIGHTMAP_COORD_SCALE = 16;
-static const int LIGHTMAP_NOT_STATIC = 0xFFFF;		// instead of a page. Page 0 is none, too
 
 // the next ones are the same as in lightmapbake.slang
 
@@ -151,11 +150,5 @@ private:
 };
 
 extern idCVar r_bakedLighting;
-
-								// How much of the light is baked now. A light that isn't in the baked light is movable
-lightMobility_t					R_BakedMobility( const idRenderLightLocal *light );
-void							R_InitLightmaps();
-								// brightness and color, without an image
-idVec3							R_FindLampColor( const idRenderLightLocal *light );
 
 #endif /* !__LIGHTMAP_H__ */

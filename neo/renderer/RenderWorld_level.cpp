@@ -31,7 +31,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclSkin.h"
 #include "idlib/geometry/Winding.h"
 #include "idlib/hashing/CRC32.h"
-#include "renderer/Lightmap.h"
 #include "renderer/ModelManager.h"
 #include "renderer/RenderWorld_local.h"
 

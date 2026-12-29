@@ -1350,4 +1350,22 @@ void RB_ShowTrace( drawSurf_t **drawSurfs, int numDrawSurfs );
 
 //=============================================
 
+/*
+============================================================
+
+LIGHTMAPS
+
+See Lightmap.h. Visual Studio can't compile its <vector> after idlib/Str.h, so what other files need is here
+
+============================================================
+*/
+
+static const int LIGHTMAP_NOT_STATIC = 0xFFFF;		// instead of a page. Page 0 is none, too
+
+								// How much of the light is baked now. A light that isn't in the baked light is movable
+lightMobility_t					R_BakedMobility( const idRenderLightLocal *light );
+void							R_InitLightmaps();
+								// brightness and color, without an image
+idVec3							R_FindLampColor( const idRenderLightLocal *light );
+
 #endif /* !__TR_LOCAL_H__ */

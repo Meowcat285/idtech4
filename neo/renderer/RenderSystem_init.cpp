@@ -41,7 +41,6 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/MaterialModel.h"
 #include "renderer/NVRHI/RenderBackend.h"
-#include "renderer/Lightmap.h"
 
 #include "framework/GameCallbacks_local.h"
 #include "framework/Game.h"
