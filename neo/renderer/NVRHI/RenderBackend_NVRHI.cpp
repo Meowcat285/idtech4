@@ -63,6 +63,7 @@ static const struct {
 	{ "surface", "SurfaceVertex", NULL, 1 },
 	{ "surface", "SurfaceVertex", "ShadowTestPixel", 1 },
 	{ "interaction", "InteractionVertex", "InteractionPixel", MAX_SHADER_IMAGES },
+	{ "interaction", "InteractionVertex", "ShowInteractionPixel", MAX_SHADER_IMAGES },
 	{ "materialpass", "MaterialVertex", NULL, 1 },
 	{ "materialpass", "MaterialVertex", NULL, 1 },
 	{ "materialpass", "MaterialVertex", NULL, 1 },
@@ -274,8 +275,8 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 	const int stateBits = draw.stateBits;
 	const float offsetFactor = draw.polygonOffset != 0.0f ? r_offsetFactor.GetFloat() : 0.0f;
 	const int offsetUnits = idMath::Ftoi( r_offsetUnits.GetFloat() * draw.polygonOffset );
-	const std::array<int, 10> key = { draw.shader, draw.model, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
-										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat, draw.lines ? 1 : 0 };
+	const std::array<int, 11> key = { draw.shader, draw.model, stateBits, draw.depthTest ? 1 : 0, (int)draw.cull, offsetUnits,
+										idMath::Ftoi( offsetFactor * 1000.0f ), info.colorFormats.empty() ? 0 : (int)info.colorFormats[0], (int)info.depthFormat, draw.lines ? 1 : 0, draw.wireframe ? 1 : 0 };
 	nvrhi::GraphicsPipelineHandle &pipeline = rb->pipelines[key];
 	if ( pipeline ) {
 		return pipeline;
@@ -295,6 +296,7 @@ static nvrhi::IGraphicsPipeline *RB_GetPipeline( const drawCall_t &draw, nvrhi::
 		desc.bindingLayouts.push_back( RB_GetModelLayout( draw.model ) );
 	}
 	desc.renderState.rasterState.cullMode = draw.cull;
+	desc.renderState.rasterState.fillMode = draw.wireframe ? nvrhi::RasterFillMode::Wireframe : nvrhi::RasterFillMode::Solid;
 	desc.renderState.rasterState.scissorEnable = true;
 	desc.renderState.rasterState.depthClipEnable = true;
 	desc.renderState.rasterState.depthBias = offsetUnits;
@@ -562,7 +564,7 @@ True if only the geometry and the parameters are different
 ================
 */
 static bool RB_HasSameState( const drawCall_t &a, const drawCall_t &b ) {
-	return !b.clearDepth && !b.copyDepth && !b.clearTexture && b.copyShadowSize == 0 && a.lines == b.lines && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
+	return !b.clearDepth && !b.copyDepth && !b.clearTexture && b.copyShadowSize == 0 && a.lines == b.lines && a.wireframe == b.wireframe && a.toScene == b.toScene && a.toShadowAtlas == b.toShadowAtlas && a.toProbe == b.toProbe
 			&& a.shader == b.shader && a.stateBits == b.stateBits && a.images == b.images && a.material == b.material && a.framebuffer == b.framebuffer
 			&& a.geometry.isStatic == b.geometry.isStatic && a.depthTest == b.depthTest && a.cull == b.cull && a.polygonOffset == b.polygonOffset
 			&& a.viewport == b.viewport && a.scissor == b.scissor;

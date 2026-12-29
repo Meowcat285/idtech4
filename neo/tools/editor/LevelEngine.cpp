@@ -1505,6 +1505,8 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		renderView.viewaxis = idAngles( view.pitch, view.yaw, 0.0f ).ToMat3();
 		renderView.vieworg.Set( view.origin[0], view.origin[1], view.origin[2] );
 		renderView.time = time;
+		renderView.viewMode = (viewMode_t)view.mode;
+		const bool countsLights = R_FindViewMode( renderView ) == VIEWMODE_LIGHT_COMPLEXITY;
 		for ( int i = 0; i < 4; i++ ) {
 			renderView.shaderParms[i] = 1.0f;
 		}
@@ -1513,7 +1515,7 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		renderEntity.origin = renderView.vieworg + renderView.viewaxis[0] * 64.0f;
 		world->UpdateEntityDef( anchor, &renderEntity );
 
-		if ( lighting && HasLights() ) {
+		if ( countsLights || ( lighting && HasLights() ) ) {
 			if ( cameraLight != -1 ) {
 				world->FreeLightDef( cameraLight );
 				cameraLight = -1;
@@ -1583,6 +1585,7 @@ public:
 	virtual idEngineLevel *	Open( const char *fileName );
 	virtual const char *	GetError() const { return error; }
 	virtual bool			ShowsStats() const { return !debugOverlay.IsEmpty() || frameProfiler.IsEnabled(); }
+	virtual bool			GetViewMode( int index, levelViewMode_t &mode ) const;
 	virtual bool			GetShape( int index, levelShape_t &shape );
 	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind );
 	virtual int				NextEntityDef( int index, levelEntityDef_t &def );
@@ -1641,6 +1644,23 @@ idEngineLevel *idLevelEngineLocal::Open( const char *fileName ) {
 		idStr::Copynz( error, e.error, sizeof( error ) );
 	}
 	return NULL;
+}
+
+/*
+================
+idLevelEngineLocal::GetViewMode
+================
+*/
+bool idLevelEngineLocal::GetViewMode( int index, levelViewMode_t &mode ) const {
+	if ( index < 0 || index >= NUM_VIEWMODES ) {
+		return false;
+	}
+	const viewModeInfo_t &info = R_GetViewModeInfo( (viewMode_t)index );
+	mode.name = info.name;
+	mode.label = info.label;
+	mode.group = info.group;
+	mode.description = info.help;
+	return true;
 }
 
 /*

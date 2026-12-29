@@ -57,6 +57,16 @@ what comes from a running game.
 
 Builds without Dear ImGui show the same numbers as plain text.
 
+## View modes
+
+`viewMode <name>` changes what the game draws, like the command of the same name in the Unreal Engine, and `viewMode lit` is the
+normal picture again. Without a name it lists the modes: `unlit`, `wireframe`, `detailLighting`, `lightingOnly`, `reflections`,
+`lightComplexity`, `overdraw`, `baseColor`, `roughness`, `metallic`, `occlusion`, `emissive`, `worldNormal` and `depth`. What they
+show is in the [editor's documentation](neo/tools/editor/README.md#view-modes), which has them in the menu of its 3D view.
+
+`r_viewMode` has the current one. It isn't saved, and like other cheats it doesn't work in multiplayer unless the server
+allows it.
+
 ## Profiler
 
 `com_showProfiler 1` shows where the time of a frame goes, below the debug overlay. It doesn't take the mouse or the

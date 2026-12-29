@@ -494,6 +494,7 @@ set(src_renderer
 	renderer/ShadowCache.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
+	renderer/ViewModes.cpp
 	renderer/tr_backend.cpp
 	renderer/tr_deform.cpp
 	renderer/tr_font.cpp

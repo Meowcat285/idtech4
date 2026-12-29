@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QSettings>
 #include <QtCore/QMimeData>
 #include <QtCore/QTimer>
+#include <QtGui/QActionGroup>
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QButtonGroup>
@@ -388,6 +389,9 @@ void idLevelEditor::CreateViews() {
 			views[i]->view.showSpecial = specialActions[i]->isChecked();
 			menu->setToolTipsVisible( true );
 			connect( specialActions[i], &QAction::triggered, this, [this, i]( bool checked ) { SetShowSpecial( i, checked ); } );
+			if ( i == LEVELVIEW_3D ) {
+				CreateViewModes( menu );
+			}
 		}
 		panes[i] = new idLevelPane( viewNames[i], widgets[i], menu );
 		rows[ i / 2 ]->addWidget( panes[i] );
@@ -400,6 +404,9 @@ void idLevelEditor::CreateViews() {
 			viewButtons[i]->setChecked( true );
 		}
 		panes[i]->setVisible( viewButtons[i]->isChecked() );
+	}
+	if ( window ) {
+		ShowViewMode();
 	}
 	for ( int i = 0; i < 2; i++ ) {
 		rows[i]->setVisible( viewButtons[ i * 2 ]->isChecked() || viewButtons[ i * 2 + 1 ]->isChecked() );
@@ -440,6 +447,107 @@ void idLevelEditor::SetShowSpecial( int type, bool enable ) {
 	SaveSettings();
 }
 
+// the same as in Unreal. The keys without Alt choose what to select
+static const struct {
+	int				key;
+	const char *	mode;
+} viewModeKeys[] = {
+	{ Qt::Key_2, "wireframe" },
+	{ Qt::Key_3, "unlit" },
+	{ Qt::Key_4, "lit" },
+	{ Qt::Key_5, "detailLighting" },
+	{ Qt::Key_6, "lightingOnly" },
+	{ Qt::Key_7, "lightComplexity" },
+	{ Qt::Key_8, "overdraw" }
+};
+
+/*
+================
+idLevelEditor::CreateViewModes
+
+Adds them to the menu of the 3D view, one of them is always on
+================
+*/
+void idLevelEditor::CreateViewModes( QMenu *menu ) {
+	const QString	saved = QSettings().value( "levelEditor/viewMode" ).toString();
+	QActionGroup *	group = new QActionGroup( menu );
+	QString			heading;
+	levelViewMode_t	mode;
+
+	menu->addSeparator();
+	for ( int i = 0; levelEngine->GetViewMode( i, mode ); i++ ) {
+		QString text = mode.label;
+		if ( heading != mode.group ) {
+			heading = mode.group;
+			menu->addSection( heading );
+		}
+		for ( const auto &shortcut : viewModeKeys ) {
+			if ( !strcmp( shortcut.mode, mode.name ) ) {
+				text += '\t' + QKeySequence( Qt::ALT | (Qt::Key)shortcut.key ).toString( QKeySequence::NativeText );
+			}
+		}
+		QAction *action = menu->addAction( text );
+		action->setToolTip( mode.description );
+		action->setCheckable( true );
+		action->setChecked( i == 0 || saved == mode.name );
+		group->addAction( action );
+		if ( action->isChecked() ) {
+			window->view.mode = i;
+		}
+		viewModeActions.append( action );
+		connect( action, &QAction::triggered, this, [this, i]() { SetViewMode( i ); } );
+	}
+}
+
+/*
+================
+idLevelEditor::ShowViewMode
+
+A picture that looks wrong should say why, so everything but the normal mode is next to the view's name
+================
+*/
+void idLevelEditor::ShowViewMode() {
+	levelViewMode_t mode;
+
+	levelEngine->GetViewMode( window->view.mode, mode );
+	panes[ LEVELVIEW_3D ]->SetName( window->view.mode == 0 ? QString( viewNames[ LEVELVIEW_3D ] ) : QString( "%1: %2" ).arg( viewNames[ LEVELVIEW_3D ], mode.label ) );
+}
+
+/*
+================
+idLevelEditor::SetViewMode
+================
+*/
+void idLevelEditor::SetViewMode( int mode ) {
+	if ( !window || mode < 0 || mode >= viewModeActions.size() ) {
+		return;
+	}
+	window->view.mode = mode;
+	viewModeActions[ mode ]->setChecked( true );
+	ShowViewMode();
+	window->UpdateView();
+	SaveSettings();
+}
+
+/*
+================
+idLevelEditor::SetViewModeForKey
+================
+*/
+bool idLevelEditor::SetViewModeForKey( int key ) {
+	levelViewMode_t mode;
+
+	for ( const auto &shortcut : viewModeKeys ) {
+		for ( int i = 0; shortcut.key == key && levelEngine->GetViewMode( i, mode ); i++ ) {
+			if ( !strcmp( shortcut.mode, mode.name ) ) {
+				SetViewMode( i );
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 /*
 ================
 idLevelEditor::SaveSettings
@@ -459,6 +567,10 @@ void idLevelEditor::SaveSettings() const {
 	}
 	settings.setValue( "levelEditor/views", shown.join( ',' ) );
 	settings.setValue( "levelEditor/specialMaterials", special.join( ',' ) );
+	levelViewMode_t mode;
+	if ( window && levelEngine->GetViewMode( window->view.mode, mode ) ) {
+		settings.setValue( "levelEditor/viewMode", mode.name );
+	}
 	settings.setValue( "levelEditor/snap", snapButton->isChecked() );
 	settings.setValue( "levelEditor/grid", gridBox->currentText() );
 	settings.setValue( "levelEditor/showGrid", gridButton->isChecked() );

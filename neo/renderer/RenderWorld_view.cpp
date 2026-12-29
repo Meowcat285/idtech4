@@ -219,7 +219,7 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 	lightTree.FindInPlanes( tr.viewDef->frustum, 4, lights );	// lights aren't near clipped
 
 	occlusionBuffer.Begin( tr.viewDef );
-	if ( r_useOcclusionCulling.GetBool() ) {
+	if ( r_useOcclusionCulling.GetBool() && !( R_GetViewModeInfo( tr.viewDef->renderView.viewMode ).flags & VMF_THROUGH_WALLS ) ) {
 		for ( int i = 0; i < entities.Num(); i++ ) {
 			const idRenderEntityLocal *entity = entityDefs[ entities[i] ];
 			if ( !R_CanEntityOcclude( entity ) ) {

@@ -97,6 +97,18 @@ interpolated_t InteractionVertex( vertex_t input ) {
 	return output;
 }
 
+float3 GetBump( interpolated_t input ) {
+	// the X axis is in the alpha channel
+	return normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
+}
+
+float3 GetNormal( interpolated_t input, float3 bump ) {
+	return normalize( bump.x * input.tangent + bump.y * input.bitangent + bump.z * input.normal );
+}
+
+// these surfaces have no roughness of their own
+static const float ROUGHNESS = 0.8;			// looks about as wide as the highlight
+
 [shader( "fragment" )]
 float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	let parms = interactions[input.draw];
@@ -104,17 +116,18 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	if ( !LightReaches( lightParms, input.worldPosition ) ) {
 		return float4( 0.0 );
 	}
-
-	// the X axis is in the alpha channel
-	let bump = normalize( bumpMap.Sample( bumpSampler, input.bumpCoord ).agb * 2.0 - 1.0 );
-	let normal = normalize( bump.x * input.tangent + bump.y * input.bitangent + bump.z * input.normal );
+	if ( parms.viewMode == VIEWMODE_LIGHT_COMPLEXITY ) {
+		return float4( 1.0, 0.0, 0.0, 0.0 );
+	}
+	let bump = GetBump( input );
+	let normal = GetNormal( input, bump );
 
 	viewedPoint_t viewed;
 	viewed.position = input.worldPosition;
 	viewed.triangleNormal = normalize( input.normal );
 	viewed.normal = normal;
 	viewed.toViewer = normalize( parms.viewOrigin.xyz - input.worldPosition );
-	viewed.roughness = 0.8;			// looks about as wide as the highlight below
+	viewed.roughness = ROUGHNESS;
 	viewed.screen = GetScreenPoint( input.position );
 
 	light_t light;
@@ -132,4 +145,28 @@ float4 InteractionPixel( interpolated_t input ) : SV_Target {
 	let specular = highlight * highlight * 4.0 * light.highlights * specularMap.Sample( specularSampler, input.specularCoord ).rgb * parms.specularColor.rgb;
 
 	return float4( amount * ( diffuse + specular ) * input.color.rgb, 0.0 );
+}
+
+// the view modes that show one value of a surface, see ShowSurface in materialpass.slang
+[shader( "fragment" )]
+float4 ShowInteractionPixel( interpolated_t input ) : SV_Target {
+	let parms = interactions[input.draw];
+	var color = float3( 0.0 );
+
+	switch ( parms.viewMode ) {
+		case VIEWMODE_UNLIT:
+		case VIEWMODE_BASE_COLOR:
+			color = diffuseMap.Sample( diffuseSampler, input.diffuseCoord ).rgb * parms.diffuseColor.rgb * input.color.rgb;
+			break;
+		case VIEWMODE_ROUGHNESS:
+			color = LinearColor( float3( ROUGHNESS ) );
+			break;
+		case VIEWMODE_OCCLUSION:
+			color = float3( 1.0 );
+			break;
+		case VIEWMODE_WORLD_NORMAL:
+			color = LinearColor( GetNormal( input, GetBump( input ) ) * 0.5 + 0.5 );
+			break;
+	}
+	return float4( color, 1.0 );
 }

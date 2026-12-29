@@ -2126,6 +2126,51 @@ static void TestLevelSpecial( idEditorWindow &window, const QString &content, co
 	key( LEVELVIEW_3D );
 	Check( "T hides them again", !differs( pixel( -64, 24, 100 ), clip ) && !differs( pixel( -64, 216, 100 ), nodraw ) );
 	editor->SetShowSpecial( LEVELVIEW_TOP, false );
+
+	// view modes, with the floor in front of the boxes
+	const float floor[3] = { -140.0f, -140.0f, 0.0f };
+	const auto altKey = [editor]( int number ) {
+		QKeyEvent event( QEvent::KeyPress, number, Qt::AltModifier );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	const auto floorPixel = [&]() { return pixel( floor[0], floor[1], floor[2] ); };
+	const auto setMode = [editor]( const char *name ) {
+		levelViewMode_t mode;
+		for ( int i = 0; levelEngine->GetViewMode( i, mode ); i++ ) {
+			if ( !strcmp( mode.name, name ) ) {
+				editor->viewModeActions[i]->trigger();
+				return true;
+			}
+		}
+		return false;
+	};
+	altKey( Qt::Key_4 );
+	const QColor lit = floorPixel();
+	Check( "a view starts with the lit mode", editor->window->view.mode == 0 && editor->viewModeActions[0]->isChecked() && editor->panes[ LEVELVIEW_3D ]->Name() == "3D" );
+	altKey( Qt::Key_2 );
+	Check( "Alt+2 shows wireframes", !editor->viewModeActions[0]->isChecked() && editor->panes[ LEVELVIEW_3D ]->Name() == "3D: Wireframe" );
+	Check( "it is saved too", QSettings().value( "levelEditor/viewMode" ).toString() == "wireframe" );
+	Check( "nothing is filled", differs( floorPixel(), lit ) && editor->level->GetSelectMode() == SELECT_OBJECTS );
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_wireframe.png" ) );
+	Check( "the menu shows normals", setMode( "worldNormal" ) );
+	const QColor normal = floorPixel();
+	Check( "the floor's normal is up", qAbs( normal.red() - 128 ) < 12 && qAbs( normal.green() - 128 ) < 12 && normal.blue() > 240 );
+	setMode( "metallic" );
+	Check( "the floor isn't metal", floorPixel().value() < 12 );
+	setMode( "occlusion" );
+	Check( "and has no occlusion", floorPixel().value() > 240 );
+	setMode( "lightComplexity" );
+	Check( "no lights reach it", floorPixel().value() < 12 );
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_light_complexity.png" ) );
+	QMenu *menu = editor->panes[ LEVELVIEW_3D ]->findChild<QToolButton *>( "viewMenu" )->menu();
+	menu->popup( editor->panes[ LEVELVIEW_3D ]->mapToGlobal( QPoint( 0, 24 ) ) );
+	Wait( 200 );
+	menu->grab().save( pictures.filePath( "level_view_menu.png" ) );
+	menu->hide();
+	altKey( Qt::Key_4 );
+	Check( "Alt+4 is the normal picture again", !differs( floorPixel(), lit ) && editor->panes[ LEVELVIEW_3D ]->Name() == "3D" );
 }
 
 /*
