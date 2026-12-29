@@ -1171,8 +1171,15 @@ bool idEngineLevelLocal::SetHover( const levelView_t &view, float x, float y ) {
 	idList<levelHit_t>		hits;
 	idList<levelElement_t>	elements;
 	bool					inPrefab;
+	levelElement_t			face;
 
-	Pick( view, x, y, hits, inPrefab );
+	if ( painting ) {
+		if ( FindFace( view, x, y, face ) ) {
+			elements.Append( face );
+		}
+	} else {
+		Pick( view, x, y, hits, inPrefab );
+	}
 	if ( hits.Num() ) {
 		elements.Append( hits[0].element );
 		AddStacked( view, elements );

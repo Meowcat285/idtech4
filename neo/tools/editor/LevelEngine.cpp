@@ -276,6 +276,8 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	lastBox = idBounds( idVec3( -64.0f, -64.0f, 0.0f ), idVec3( 64.0f, 64.0f, 64.0f ) );
 	createFile.name = "create";
 	createFile.block = NULL;
+	painting = false;
+	memset( &paintTexture, 0, sizeof( paintTexture ) );
 	world = NULL;
 	lighting = true;
 	showSpecial = false;

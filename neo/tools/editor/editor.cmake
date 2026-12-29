@@ -29,6 +29,7 @@ add_library(engine_editor OBJECT
 	tools/editor/LevelEngine_local.h
 	tools/editor/LevelLights.cpp
 	tools/editor/LevelMesh.cpp
+	tools/editor/LevelTexture.cpp
 	tools/editor/LevelTransform.cpp
 	tools/editor/LevelPrefabs.cpp
 	tools/editor/LevelSelect.cpp

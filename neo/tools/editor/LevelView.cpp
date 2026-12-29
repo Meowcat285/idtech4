@@ -226,9 +226,9 @@ void idLevelView::Hover() {
 		SetViewCursor( Qt::PointingHandCursor );
 		return;
 	}
-	const int axes = editor.level->FindMove( View(), mouse.x(), mouse.y() );
+	const int axes = editor.level->IsPainting() ? 0 : editor.level->FindMove( View(), mouse.x(), mouse.y() );
 
-	SetViewCursor( axes == MOVE_CLIP || ( editor.level->IsCreating() && ( !axes || ( axes & MOVE_CREATE ) ) ) ? Qt::CrossCursor : axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
+	SetViewCursor( axes == MOVE_CLIP || editor.level->IsPainting() || ( editor.level->IsCreating() && ( !axes || ( axes & MOVE_CREATE ) ) ) ? Qt::CrossCursor : axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
 	if ( axes || editor.level->IsCreating() ? editor.level->ClearHover() : editor.level->SetHover( View(), mouse.x(), mouse.y() ) ) {
 		editor.UpdateViews();
 	}
@@ -267,7 +267,7 @@ bool idLevelView::MousePress( QMouseEvent *event ) {
 	doubleClicked = false;
 	if ( button == Qt::LeftButton ) {
 		drag = DRAG_CLICK;
-		moveAxes = event->modifiers() == Qt::NoModifier ? editor.level->FindMove( View(), mouse.x(), mouse.y() )
+		moveAxes = editor.level->IsPainting() ? 0 : event->modifiers() == Qt::NoModifier ? editor.level->FindMove( View(), mouse.x(), mouse.y() )
 				: event->modifiers() == Qt::ShiftModifier ? editor.level->FindExtrude( View(), mouse.x(), mouse.y() ) : 0;
 	} else if ( button == Qt::RightButton || button == Qt::MiddleButton ) {
 		drag = view.type == LEVELVIEW_3D && button == Qt::RightButton ? DRAG_LOOK : DRAG_PAN;
@@ -290,7 +290,7 @@ void idLevelView::StartDrag( Qt::KeyboardModifiers modifiers ) {
 	const float x = pressPosition.x();
 	const float y = pressPosition.y();
 
-	if ( editor.IsPicking() || ( editor.HasCreateTool() && !editor.level->NeedsBox() ) ) {
+	if ( editor.IsPicking() || editor.level->IsPainting() || ( editor.HasCreateTool() && !editor.level->NeedsBox() ) ) {
 		// it's still a click
 		return;
 	}
@@ -371,6 +371,8 @@ bool idLevelView::MouseRelease( QMouseEvent *event ) {
 	drag = DRAG_NONE;
 	if ( old == DRAG_CLICK && editor.IsPicking() ) {
 		editor.ClickEntity( View(), x, y );
+	} else if ( old == DRAG_CLICK && editor.level->IsPainting() ) {
+		editor.ClickPaint( View(), x, y, modifiers );
 	} else if ( old == DRAG_CLICK && editor.HasCreateTool() ) {
 		editor.ClickCreate( View(), x, y );
 	} else if ( old == DRAG_CLICK && !doubleClicked ) {
@@ -393,7 +395,7 @@ idLevelView::DoubleClick
 */
 bool idLevelView::DoubleClick( QMouseEvent *event ) {
 	MousePress( event );
-	if ( button == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !editor.IsPicking() && !editor.HasCreateTool() ) {
+	if ( button == Qt::LeftButton && event->modifiers() == Qt::NoModifier && !editor.IsPicking() && !editor.HasCreateTool() && !editor.level->IsPainting() ) {
 		// the button is still down
 		doubleClicked = true;
 		editor.DoubleClick( View(), mouse.x(), mouse.y() );
@@ -516,6 +518,10 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.Flip();
 		return true;
 	}
+	if ( key == Qt::Key_T && event->modifiers() == Qt::ShiftModifier ) {
+		editor.ApplyMaterial();
+		return true;
+	}
 	if ( key == Qt::Key_H && event->modifiers() == Qt::ShiftModifier ) {
 		editor.ShowAll();
 		return true;
@@ -543,6 +549,9 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_C:
 			editor.NextClip();
+			return true;
+		case Qt::Key_X:
+			editor.SetPainting( !editor.level->IsPainting() );
 			return true;
 		case Qt::Key_Return:
 		case Qt::Key_Enter:
