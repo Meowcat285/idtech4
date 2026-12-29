@@ -29,12 +29,17 @@ If you have questions concerning this license or the applicable additional terms
 #include <algorithm>
 #include <cstring>
 
+#include <QtCore/QSettings>
+#include <QtGui/QKeySequence>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QFormLayout>
+#include <QtWidgets/QGridLayout>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QSpinBox>
 #include <QtWidgets/QVBoxLayout>
 
 #include "tools/editor/LevelEditor.h"
@@ -469,6 +474,140 @@ bool idCreatePanel::ToggleInside() {
 	}
 	edit->Toggle();
 	return true;
+}
+
+/*
+===============================================================================
+
+	idMeshPanel
+
+===============================================================================
+*/
+
+typedef struct meshTool_s {
+	const char *			name;
+	const char *			key;
+	int						modes;			// bits for corners, edges and faces
+	const char *			tip;
+} meshTool_t;
+
+static const int MESHMODE_CORNERS	= 1 << SELECT_CORNERS;
+static const int MESHMODE_EDGES		= 1 << SELECT_EDGES;
+static const int MESHMODE_FACES		= 1 << SELECT_FACES;
+
+static const meshTool_t meshTools[NUM_MESHTOOLS] = {
+	{ "Bevel",		"L",				MESHMODE_EDGES,						"Cuts off the selected edges, or makes them round with more than one step" },
+	{ "Bridge",		"J",				MESHMODE_EDGES | MESHMODE_FACES,	"Connects two faces with a tunnel, or two rows of edges at openings with new faces" },
+	{ "Fill",		"P",				MESHMODE_EDGES,						"Closes the opening that the selected edge is at" },
+	{ "Connect",	"V",				MESHMODE_CORNERS | MESHMODE_EDGES,	"Cuts faces between two of their corners, or between the middles of the selected edges" },
+	{ "Merge",		"M",				MESHMODE_CORNERS | MESHMODE_EDGES,	"Makes one corner of the selected ones, in the middle between them. Each edge becomes a corner" },
+	{ "Dissolve",	"Shift+Delete",		MESHMODE_CORNERS | MESHMODE_EDGES | MESHMODE_FACES,	"Removes corners or edges, and makes one face of those around them. Faces beside each other become one" },
+	{ "Smooth",		"S",				MESHMODE_EDGES | MESHMODE_FACES,	"Makes the light on edges soft, or hard again. With faces, the angle decides which of the edges between them are soft" }
+};
+
+/*
+================
+idMeshPanel::idMeshPanel
+================
+*/
+idMeshPanel::idMeshPanel( idLevelEditor &editor ) {
+	const QSettings	settings;
+	QGridLayout *	grid = new QGridLayout;
+
+	QLabel *title = new QLabel( "Mesh Tools" );
+	QFont bold = title->font();
+	bold.setBold( true );
+	title->setFont( bold );
+
+	for ( int i = 0; i < NUM_MESHTOOLS; i++ ) {
+		buttons[i] = new QPushButton( meshTools[i].name );
+		buttons[i]->setToolTip( QString( "%1 (%2)" ).arg( meshTools[i].tip, QKeySequence( meshTools[i].key ).toString( QKeySequence::NativeText ) ) );
+		buttons[i]->setFocusPolicy( Qt::NoFocus );
+		connect( buttons[i], &QPushButton::clicked, this, [&editor, i]() { editor.UseMeshTool( (levelMeshTool_t)i ); } );
+		grid->addWidget( buttons[i], i / 2, i % 2 );
+	}
+	deleteButton = new QPushButton( "Delete" );
+	deleteButton->setToolTip( "Deletes faces, also those that the selected corners or edges belong to (Delete)" );
+	deleteButton->setFocusPolicy( Qt::NoFocus );
+	connect( deleteButton, &QPushButton::clicked, this, [&editor]() { editor.Delete(); } );
+	grid->addWidget( deleteButton, NUM_MESHTOOLS / 2, NUM_MESHTOOLS % 2 );
+
+	widthBox = new QDoubleSpinBox;
+	widthBox->setRange( 0.125, 1024.0 );
+	widthBox->setDecimals( 3 );
+	widthBox->setValue( settings.value( "levelEditor/bevelWidth", 8.0 ).toDouble() );
+	widthBox->setToolTip( "How much of the faces beside an edge a bevel takes" );
+	widthBox->setAccessibleName( "Bevel width" );
+	stepsBox = new QSpinBox;
+	stepsBox->setRange( 1, 32 );
+	stepsBox->setValue( settings.value( "levelEditor/bevelSteps", 1 ).toInt() );
+	stepsBox->setToolTip( "How many faces a bevel has. With more than one, the edge is round" );
+	stepsBox->setAccessibleName( "Bevel steps" );
+	angleBox = new QDoubleSpinBox;
+	angleBox->setRange( 0.0, 180.0 );
+	angleBox->setDecimals( 1 );
+	angleBox->setValue( settings.value( "levelEditor/smoothAngle", 40.0 ).toDouble() );
+	angleBox->setToolTip( "In degrees. Smooth makes the edges between faces with a larger angle hard" );
+	angleBox->setAccessibleName( "Smooth angle" );
+	connect( widthBox, &QDoubleSpinBox::valueChanged, this, [this]() { SaveSettings(); } );
+	connect( stepsBox, &QSpinBox::valueChanged, this, [this]() { SaveSettings(); } );
+	connect( angleBox, &QDoubleSpinBox::valueChanged, this, [this]() { SaveSettings(); } );
+	QFormLayout *rows = new QFormLayout;
+	rows->addRow( "Bevel Width", widthBox );
+	rows->addRow( "Bevel Steps", stepsBox );
+	rows->addRow( "Smooth Angle", angleBox );
+
+	help = new QLabel;
+	help->setTextFormat( Qt::PlainText );
+	help->setWordWrap( true );
+
+	QVBoxLayout *layout = new QVBoxLayout( this );
+	layout->setContentsMargins( 6, 6, 6, 6 );
+	layout->addWidget( title );
+	layout->addLayout( grid );
+	layout->addLayout( rows );
+	layout->addWidget( help );
+	layout->addStretch( 1 );
+}
+
+/*
+================
+idMeshPanel::SetMode
+================
+*/
+void idMeshPanel::SetMode( selectMode_t mode ) {
+	for ( int i = 0; i < NUM_MESHTOOLS; i++ ) {
+		buttons[i]->setEnabled( ( meshTools[i].modes & ( 1 << mode ) ) != 0 );
+	}
+	help->setText( mode == SELECT_FACES ? "Hold Shift and drag selected faces, or their arrows, to extrude them."
+					: mode == SELECT_EDGES ? "Hold Shift and drag the arrows of edges at an opening to extrude them." : "" );
+}
+
+/*
+================
+idMeshPanel::Settings
+================
+*/
+levelMeshToolSettings_t idMeshPanel::Settings() const {
+	levelMeshToolSettings_t settings;
+
+	settings.bevelWidth = widthBox->value();
+	settings.bevelSteps = stepsBox->value();
+	settings.smoothAngle = angleBox->value();
+	return settings;
+}
+
+/*
+================
+idMeshPanel::SaveSettings
+================
+*/
+void idMeshPanel::SaveSettings() {
+	QSettings settings;
+
+	settings.setValue( "levelEditor/bevelWidth", widthBox->value() );
+	settings.setValue( "levelEditor/bevelSteps", stepsBox->value() );
+	settings.setValue( "levelEditor/smoothAngle", angleBox->value() );
 }
 
 /*
