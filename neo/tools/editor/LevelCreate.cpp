@@ -140,7 +140,7 @@ bool idEngineLevelLocal::GetResizeBox( idBounds &box, idLevelObject **found ) co
 		box = resizedBounds;
 		return true;
 	}
-	if ( creating || moving || IsOverriding() || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
+	if ( creating || moving || clip != CLIP_NONE || IsOverriding() || GetTransform() == TRANSFORM_ROTATE || selection.Num() != 1 || selection[0].kind < SELECT_MESHES ) {
 		return false;
 	}
 	object = selection[0].object;

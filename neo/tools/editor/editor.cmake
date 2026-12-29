@@ -22,12 +22,14 @@ add_library(engine_editor OBJECT
 	tools/editor/EditorEngine.h
 	tools/editor/EditorEngine.cpp
 	tools/editor/EngineSystems.h
+	tools/editor/LevelClip.cpp
 	tools/editor/LevelCreate.cpp
 	tools/editor/LevelEngine.cpp
 	tools/editor/LevelEngine.h
 	tools/editor/LevelEngine_local.h
 	tools/editor/LevelLights.cpp
 	tools/editor/LevelMesh.cpp
+	tools/editor/LevelTransform.cpp
 	tools/editor/LevelPrefabs.cpp
 	tools/editor/LevelSelect.cpp
 	tools/editor/MeshTools.cpp

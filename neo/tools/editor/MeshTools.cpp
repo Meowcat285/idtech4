@@ -45,6 +45,7 @@ idMeshTools::idMeshTools
 */
 idMeshTools::idMeshTools( idMapMesh &toolMesh ) : mesh( toolMesh ) {
 	hasGap = false;
+	isUncut = false;
 	numWrong = CountWrong();
 }
 
@@ -1157,11 +1158,17 @@ int idMeshTools::CutFace( int faceNum, int corner1, int corner2 ) {
 ================
 idMeshTools::SplitEdge
 
-Puts a corner into the middle of an edge
+Puts a corner into an edge
 ================
 */
-int idMeshTools::SplitEdge( int v1, int v2 ) {
-	const int vert = mesh.AddVertex( ( mesh.GetLocalVertex( v1 ) + mesh.GetLocalVertex( v2 ) ) * 0.5f );
+int idMeshTools::SplitEdge( int v1, int v2, double fraction ) {
+	idVec3 position;
+
+	for ( int i = 0; i < 3; i++ ) {
+		const double start = mesh.GetLocalVertex( v1 )[i];
+		position[i] = SnapWhole( (float)( start + ( mesh.GetLocalVertex( v2 )[i] - start ) * fraction ) );
+	}
+	const int vert = mesh.AddVertex( position );
 
 	if ( mesh.IsEdgeSoft( v1, v2 ) ) {
 		mesh.SetEdgeSoft( v1, v2, false );
@@ -1175,7 +1182,8 @@ int idMeshTools::SplitEdge( int v1, int v2 ) {
 
 			if ( ( verts[j] == v1 && verts[ next ] == v2 ) || ( verts[j] == v2 && verts[ next ] == v1 ) ) {
 				mapMeshFace_t &	face = mesh.EditFace( i );
-				const idVec2	st = face.st.Num() ? ( face.st[j] + face.st[ next ] ) * 0.5f : vec2_origin;
+				const float		along = (float)( face.verts[j] == v1 ? fraction : 1.0 - fraction );
+				const idVec2	st = face.st.Num() ? face.st[j] + ( face.st[ next ] - face.st[j] ) * along : vec2_origin;
 				InsertCorner( face, j + 1, vert, st, face.colors.Num() ? face.colors[j] : 0 );
 				j++;
 			}
@@ -1583,6 +1591,437 @@ bool idMeshTools::SmoothFaces( const idList<int> &faces, float angle ) {
 		const meshToolEdge_t &edge = edges[i];
 		if ( edge.numFaces == 2 && ( !faces.Num() || ( faces.FindIndex( edge.faces[0] ) != -1 && faces.FindIndex( edge.faces[1] ) != -1 ) ) ) {
 			mesh.SetEdgeSoft( edge.verts[0], edge.verts[1], FaceNormal( edge.faces[0] ) * FaceNormal( edge.faces[1] ) >= minCos );
+		}
+	}
+	return true;
+}
+
+/*
+================
+idMeshTools::PlaneSide
+
+1 in front of the plane, -1 behind it and 0 on it
+================
+*/
+int idMeshTools::PlaneSide( const double plane[4], int vert ) const {
+	const double distance = PlaneDistance( plane, vert );
+
+	return distance > MIN_LENGTH ? 1 : distance < -MIN_LENGTH ? -1 : 0;
+}
+
+/*
+================
+idMeshTools::PlaneDistance
+================
+*/
+double idMeshTools::PlaneDistance( const double plane[4], int vert ) const {
+	const idVec3 &v = mesh.GetLocalVertex( vert );
+
+	return plane[0] * v.x + plane[1] * v.y + plane[2] * v.z + plane[3];
+}
+
+/*
+================
+idMeshTools::CutPlane
+
+Faces beside those that are cut get a corner more, so that nothing opens between them
+================
+*/
+bool idMeshTools::CutPlane( const double plane[4], const idList<int> &faces ) {
+	idList<int>	left = faces;
+	bool		found = false;
+
+	for ( int i = 0; i < mesh.GetNumFaces() && faces.Num() == 0; i++ ) {
+		left.Append( i );
+	}
+	const int numFaces = left.Num();
+	for ( int i = 0; i < numFaces; i++ ) {
+		for ( int j = 0; j < mesh.GetFace( left[i] ).verts.Num(); j++ ) {
+			const idList<int> &	verts = mesh.GetFace( left[i] ).verts;
+			const int			v1 = verts[j];
+			const int			v2 = verts[ ( j + 1 ) % verts.Num() ];
+
+			if ( PlaneSide( plane, v1 ) * PlaneSide( plane, v2 ) < 0 ) {
+				const double distance = PlaneDistance( plane, v1 );
+				SplitEdge( v1, v2, distance / ( distance - PlaneDistance( plane, v2 ) ) );
+				found = true;
+			}
+		}
+	}
+
+	// a concave face can fall into more than two pieces
+	while( left.Num() ) {
+		const int			faceNum = left[ left.Num() - 1 ];
+		const idList<int> &	verts = mesh.GetFace( faceNum ).verts;
+		idList<int>			corners;
+		int					copy = -1;
+
+		for ( int i = 0; i < verts.Num(); i++ ) {
+			if ( PlaneSide( plane, verts[i] ) == 0 ) {
+				corners.Append( i );
+			}
+		}
+		for ( int i = 0; copy == -1 && i < corners.Num() && corners.Num() < verts.Num(); i++ ) {
+			for ( int j = i + 1; j < corners.Num() && copy == -1; j++ ) {
+				if ( IsInsideFace( faceNum, corners[i], corners[j] ) ) {
+					copy = CutFace( faceNum, corners[i], corners[j] );
+				}
+			}
+		}
+		if ( copy != -1 ) {
+			left.Append( copy );
+			found = true;
+		} else {
+			left.SetNum( left.Num() - 1, false );
+		}
+	}
+	isUncut = !found;
+	return found ? Finish() : Fail( "The line doesn't cross what is selected." );
+}
+
+/*
+================
+idMeshTools::KeepSide
+
+Removes everything behind the plane, and closes the mesh there. No face can cross the plane, so CutPlane comes first
+================
+*/
+bool idMeshTools::KeepSide( const double plane[4] ) {
+	const idVec3		normal( (float)plane[0], (float)plane[1], (float)plane[2] );
+	idList<int>			open;			// two corners for each edge that was open already
+	idList<int>			starts, ends;	// of the edges that the new faces need
+	idList<int>			materials;
+	idList< idList<int> >	loops;
+	idList<int>			loopMaterials;
+
+	FindEdges();
+	for ( int i = 0; i < edges.Num(); i++ ) {
+		if ( edges[i].numFaces == 1 ) {
+			open.Append( Min( edges[i].verts[0], edges[i].verts[1] ) );
+			open.Append( Max( edges[i].verts[0], edges[i].verts[1] ) );
+		}
+	}
+	for ( int i = 0; i < mesh.GetNumFaces(); i++ ) {
+		const idList<int> &	verts = mesh.GetFace( i ).verts;
+		bool				front = false, back = false;
+
+		for ( int j = 0; j < verts.Num(); j++ ) {
+			const int side = PlaneSide( plane, verts[j] );
+			front |= ( side > 0 );
+			back |= ( side < 0 );
+		}
+		if ( front && back ) {
+			return Fail( "A face that isn't flat can't be cut here." );
+		}
+		// one that is on the plane goes if what is behind it does
+		if ( back || ( !front && FaceNormal( i ) * normal > 0.0f ) ) {
+			mesh.EditFace( i ).verts.Clear();
+		}
+	}
+
+	FindEdges();
+	for ( int i = 0; i < edges.Num(); i++ ) {
+		const int	low = Min( edges[i].verts[0], edges[i].verts[1] );
+		const int	high = Max( edges[i].verts[0], edges[i].verts[1] );
+		bool		wasOpen = ( edges[i].numFaces != 1 || PlaneSide( plane, low ) != 0 || PlaneSide( plane, high ) != 0 );
+
+		for ( int j = 0; j < open.Num() && !wasOpen; j += 2 ) {
+			wasOpen = ( open[j] == low && open[ j + 1 ] == high );
+		}
+		if ( !wasOpen ) {
+			starts.Append( edges[i].verts[1] );
+			ends.Append( edges[i].verts[0] );
+			materials.Append( mesh.GetFace( edges[i].faces[0] ).material );
+		}
+	}
+
+	// the new faces look away from what stays
+	const idVec3 facing = normal * -1.0f;
+	while( starts.Num() ) {
+		idList<int>	loop;
+		const int	first = starts[0];
+		const int	material = materials[0];
+		int			next = 0;
+
+		while( next != -1 ) {
+			const int	from = starts[ next ];
+			const int	at = ends[ next ];
+			double		best = 0.0;
+
+			loop.Append( from );
+			starts.RemoveIndex( next );
+			ends.RemoveIndex( next );
+			materials.RemoveIndex( next );
+			next = -1;
+			if ( at == first ) {
+				break;
+			}
+			// where parts touch in one corner, the sharpest turn to the left stays in the same part
+			for ( int i = 0; i < starts.Num(); i++ ) {
+				if ( starts[i] != at ) {
+					continue;
+				}
+				const idVec3	dir1 = mesh.GetLocalVertex( at ) - mesh.GetLocalVertex( from );
+				const idVec3	dir2 = mesh.GetLocalVertex( ends[i] ) - mesh.GetLocalVertex( at );
+				const double	turn = atan2( dir1.Cross( dir2 ) * facing, dir1 * dir2 );
+				if ( next == -1 || turn > best ) {
+					best = turn;
+					next = i;
+				}
+			}
+			if ( next == -1 ) {
+				loop.Clear();		// a mesh that was open stays open here
+			}
+		}
+		if ( loop.Num() >= 3 ) {
+			loops.Append( loop );
+			loopMaterials.Append( material );
+		}
+	}
+	if ( !FillLoops( loops, loopMaterials, facing ) ) {
+		return false;
+	}
+	return hasGap ? Fail( "Some of the new faces would have no area." ) : Finish();
+}
+
+/*
+================
+Cross
+
+Positive if p is to the left of the line from a to b
+================
+*/
+static double Cross( const idVec2 &a, const idVec2 &b, const idVec2 &p ) {
+	return (double)( b.x - a.x ) * ( p.y - a.y ) - (double)( b.y - a.y ) * ( p.x - a.x );
+}
+
+/*
+================
+Touches
+
+If the lines from a to b and from p to q have something in common, except for an end that is the same place in both
+================
+*/
+static bool Touches( const idVec2 &a, const idVec2 &b, const idVec2 &p, const idVec2 &q ) {
+	const float	length = ( b - a ).Length();
+	const float	otherLength = ( q - p ).Length();
+	const auto	isOnLine = []( const idVec2 &start, const idVec2 &end, float size, const idVec2 &point ) {
+		const float along = ( ( point - start ) * ( end - start ) ) / size;
+		return point != start && point != end && along > -MIN_LENGTH && along < size + MIN_LENGTH && idMath::Fabs( Cross( start, end, point ) ) < MIN_LENGTH * size;
+	};
+
+	if ( length < MIN_LENGTH || otherLength < MIN_LENGTH ) {
+		return false;
+	}
+	if ( isOnLine( a, b, length, p ) || isOnLine( a, b, length, q ) || isOnLine( p, q, otherLength, a ) || isOnLine( p, q, otherLength, b ) ) {
+		return true;
+	}
+	if ( a == p || a == q || b == p || b == q ) {
+		return ( a == p && b == q ) || ( a == q && b == p );
+	}
+	return ( Cross( a, b, p ) > 0.0 ) != ( Cross( a, b, q ) > 0.0 ) && ( Cross( p, q, a ) > 0.0 ) != ( Cross( p, q, b ) > 0.0 );
+}
+
+/*
+================
+IsInsideCorner
+
+If the direction to a point starts inside of the polygon, which is on the left of its edges
+================
+*/
+static bool IsInsideCorner( const idList<idVec2> &points, const idList<int> &loop, int corner, const idVec2 &target ) {
+	const idVec2 &	at = points[ loop[ corner ] ];
+	const idVec2 &	previous = points[ loop[ ( corner + loop.Num() - 1 ) % loop.Num() ] ];
+	const idVec2 &	next = points[ loop[ ( corner + 1 ) % loop.Num() ] ];
+
+	if ( Cross( previous, at, next ) > 0.0 ) {
+		return Cross( at, next, target ) > 0.0 && Cross( at, target, previous ) > 0.0;
+	}
+	return !( Cross( at, previous, target ) >= 0.0 && Cross( at, target, next ) >= 0.0 );
+}
+
+/*
+================
+CountRepeats
+================
+*/
+static int CountRepeats( const idList<int> &loop ) {
+	int count = 0;
+
+	for ( int i = 0; i < loop.Num(); i++ ) {
+		count += ( loop.FindIndex( loop[i] ) != i );
+	}
+	return count;
+}
+
+/*
+================
+idMeshTools::FillLoops
+
+A face can't have a hole, so a ring becomes more than one face
+================
+*/
+bool idMeshTools::FillLoops( const idList< idList<int> > &loops, const idList<int> &materials, const idVec3 &normal ) {
+	idList<idVec2>			points;
+	idList< idList<int> >	outer, holes;
+	idList<int>				outerMaterials;
+	idVec3					right, up;
+
+	normal.NormalVectors( right, up );
+	if ( right.Cross( up ) * normal < 0.0f ) {
+		up = -up;
+	}
+	for ( int i = 0; i < mesh.GetNumVertices(); i++ ) {
+		points.Append( idVec2( mesh.GetLocalVertex( i ) * right, mesh.GetLocalVertex( i ) * up ) );
+	}
+	const auto area = [&points]( const idList<int> &loop ) {
+		double sum = 0.0;
+		for ( int i = 1; i + 1 < loop.Num(); i++ ) {
+			sum += Cross( points[ loop[0] ], points[ loop[i] ], points[ loop[ i + 1 ] ] );
+		}
+		return sum;
+	};
+	const auto isInside = [&points]( const idList<int> &loop, const idVec2 &p ) {
+		bool inside = false;
+		for ( int i = 0; i < loop.Num(); i++ ) {
+			const idVec2 &a = points[ loop[i] ];
+			const idVec2 &b = points[ loop[ ( i + 1 ) % loop.Num() ] ];
+			if ( ( a.y > p.y ) != ( b.y > p.y ) && p.x < (double)( b.x - a.x ) * ( p.y - a.y ) / ( b.y - a.y ) + a.x ) {
+				inside = !inside;
+			}
+		}
+		return inside;
+	};
+
+	for ( int i = 0; i < loops.Num(); i++ ) {
+		if ( area( loops[i] ) > 0.0 ) {
+			outer.Append( loops[i] );
+			outerMaterials.Append( materials[i] );
+		} else {
+			holes.Append( loops[i] );
+		}
+	}
+
+	for ( int i = 0; i < outer.Num(); i++ ) {
+		idList< idList<int> >	inside, parts;
+
+		for ( int j = holes.Num() - 1; j >= 0; j-- ) {
+			// the one that belongs to it is the smallest around the hole
+			const idVec2	point = points[ holes[j][0] ];
+			bool			belongs = isInside( outer[i], point );
+			for ( int k = 0; k < outer.Num() && belongs; k++ ) {
+				belongs = ( k == i || !isInside( outer[k], point ) || area( outer[k] ) > area( outer[i] ) );
+			}
+			if ( belongs ) {
+				inside.Append( holes[j] );
+				holes.RemoveIndex( j );
+			}
+		}
+
+		// a line to each hole makes one polygon of them, which goes there and back
+		idList<int> loop = outer[i];
+		while( inside.Num() ) {
+			double	bestLength = 0.0;
+			int		best[3] = { -1, -1, -1 };
+
+			for ( int j = 0; j < inside.Num(); j++ ) {
+				for ( int k = 0; k < inside[j].Num(); k++ ) {
+					for ( int l = 0; l < loop.Num(); l++ ) {
+						const idVec2 &	a = points[ loop[l] ];
+						const idVec2 &	b = points[ inside[j][k] ];
+						const double	length = ( b - a ).LengthSqr();
+						if ( ( best[0] != -1 && length >= bestLength ) || !IsInsideCorner( points, loop, l, b ) ) {
+							continue;
+						}
+						bool blocked = false;
+						for ( int m = 0; m < loop.Num() && !blocked; m++ ) {
+							blocked = Touches( a, b, points[ loop[m] ], points[ loop[ ( m + 1 ) % loop.Num() ] ] );
+						}
+						for ( int n = 0; n < inside.Num() && !blocked; n++ ) {
+							for ( int m = 0; m < inside[n].Num() && !blocked; m++ ) {
+								blocked = Touches( a, b, points[ inside[n][m] ], points[ inside[n][ ( m + 1 ) % inside[n].Num() ] ] );
+							}
+						}
+						if ( !blocked ) {
+							bestLength = length;
+							best[0] = j;
+							best[1] = k;
+							best[2] = l;
+						}
+					}
+				}
+			}
+			if ( best[0] == -1 ) {
+				return Fail( "The opening here can't be closed." );
+			}
+			const idList<int> &	hole = inside[ best[0] ];
+			idList<int>			joined;
+			for ( int j = 0; j <= best[2]; j++ ) {
+				joined.Append( loop[j] );
+			}
+			for ( int j = 0; j <= hole.Num(); j++ ) {
+				joined.Append( hole[ ( best[1] + j ) % hole.Num() ] );
+			}
+			for ( int j = best[2]; j < loop.Num(); j++ ) {
+				joined.Append( loop[j] );
+			}
+			loop = joined;
+			inside.RemoveIndex( best[0] );
+		}
+
+		// divides it until no corner is in the same face twice
+		parts.Append( loop );
+		while( parts.Num() ) {
+			const idList<int>	part = parts[ parts.Num() - 1 ];
+			const int			repeats = CountRepeats( part );
+			double				bestLength = 0.0;
+			int					bestRepeats = repeats;
+			idList<int>			best[2];
+
+			parts.SetNum( parts.Num() - 1, false );
+			if ( repeats == 0 ) {
+				AddNewFaces( part, outerMaterials[i] );
+				continue;
+			}
+			for ( int j = 0; j < part.Num(); j++ ) {
+				for ( int k = j + 2; k < part.Num(); k++ ) {
+					const idVec2 &	a = points[ part[j] ];
+					const idVec2 &	b = points[ part[k] ];
+					const double	length = ( b - a ).LengthSqr();
+					idList<int>		halves[2];
+
+					if ( part[j] == part[k] || ( j == 0 && k == part.Num() - 1 ) || !IsInsideCorner( points, part, j, b ) || !IsInsideCorner( points, part, k, a ) ) {
+						continue;
+					}
+					for ( int l = 0; l < part.Num(); l++ ) {
+						if ( l >= j && l <= k ) {
+							halves[0].Append( part[l] );
+						}
+						if ( l <= j || l >= k ) {
+							halves[1].Append( part[l] );
+						}
+					}
+					const int count = CountRepeats( halves[0] ) + CountRepeats( halves[1] );
+					if ( count > bestRepeats || ( count == bestRepeats && ( best[0].Num() == 0 || length >= bestLength ) ) ) {
+						continue;
+					}
+					bool blocked = false;
+					for ( int l = 0; l < part.Num() && !blocked; l++ ) {
+						blocked = Touches( a, b, points[ part[l] ], points[ part[ ( l + 1 ) % part.Num() ] ] );
+					}
+					if ( !blocked ) {
+						bestRepeats = count;
+						bestLength = length;
+						best[0] = halves[0];
+						best[1] = halves[1];
+					}
+				}
+			}
+			if ( best[0].Num() == 0 ) {
+				return Fail( "The opening here can't be closed." );
+			}
+			parts.Append( best[0] );
+			parts.Append( best[1] );
 		}
 	}
 	return true;

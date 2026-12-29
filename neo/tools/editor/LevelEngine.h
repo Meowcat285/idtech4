@@ -145,8 +145,30 @@ enum {
 	// new faces are made between the selection and where it was
 	MOVE_EXTRUDE			= 1 << 24,
 	// along the direction that the selected faces look in
-	MOVE_NORMAL				= 1 << 25
+	MOVE_NORMAL				= 1 << 25,
+	// around the axis
+	MOVE_ROTATE				= 1 << 26,
+	MOVE_SCALE				= 1 << 27,
+	// the line of the clip tool
+	MOVE_CLIP				= 1 << 28
 };
+
+// what stays when the clip tool is used. The sides are those of the line, from where it starts
+typedef enum {
+	CLIP_NONE,					// the tool isn't used
+	CLIP_BOTH,
+	CLIP_LEFT,
+	CLIP_RIGHT,
+	NUM_CLIPS
+} levelClip_t;
+
+// what the handles of the selection do
+typedef enum {
+	TRANSFORM_MOVE,
+	TRANSFORM_ROTATE,
+	TRANSFORM_SCALE,
+	NUM_TRANSFORMS
+} levelTransform_t;
 
 // for the corners, edges and faces of meshes
 typedef enum {
@@ -343,6 +365,18 @@ public:
 	virtual bool			Paste( const char *text, idLevelEditVisitor &visitor ) = 0;
 							// the front of the selected meshes is on the other side then
 	virtual bool			Flip( idLevelEditVisitor &visitor ) = 0;
+							// turns meshes and volumes into their mirror image along an axis from 0 to 2
+	virtual bool			Mirror( int axis, idLevelEditVisitor &visitor ) = 0;
+							// The clip tool, whose line is dragged like everything else. Faces are only cut, so both
+							// sides always stay then
+	virtual void			SetClip( levelClip_t newClip ) = 0;
+	virtual levelClip_t		GetClip() const = 0;
+	virtual bool			HasClipLine() const = 0;
+	virtual void			ClearClipLine() = 0;
+	virtual bool			Clip( idLevelEditVisitor &visitor ) = 0;
+							// What the handles do. Only corners, edges and faces can be scaled, others move then
+	virtual levelTransform_t	GetTransform() const = 0;
+	virtual void			SetTransform( levelTransform_t newTransform ) = 0;
 
 							// Names the selected entity, model or prefab. Keys of entities in the same file that have its name change too
 	virtual bool			Rename( const char *name, idLevelEditVisitor &visitor ) = 0;

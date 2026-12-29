@@ -2261,6 +2261,466 @@ static void TestLevelLights( idEditorWindow &window, const QString &content, con
 
 /*
 ================
+TestLevelTransform
+
+Turning, scaling and mirroring
+================
+*/
+static void TestLevelTransform( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editorturn.level";
+	const QByteArray	material = "\t\tmaterial\t1 textures/dev/gray\n";
+	QByteArray			child = TestLevelBox( "\t\tid\ta000000000000064\n\t\torigin\t-8 -40 0\n" + material, 16, 80, 32 );
+
+	child.replace( "\n\t", "\n\t\t" );
+	WriteFile( content + "/prefabs/editorturn.prefab", "prefab {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta000000000000071\n\t\torigin\t16 0 0\n" + material, 64, 32, 32 )
+			+ "\tentity lamp {\n\t\tid\ta000000000000072\n\t\tclassname\tlight_point\n\t\torigin\t32 64 0\n\t\tradius\t32\n\t}\n}\n" );
+	WriteFile( levelFile, "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelBox( "\t\tid\ta000000000000061\n\t\torigin\t0 0 0\n" + material, 128, 64, 32 )
+			+ "\tvolume {\n\t\tid\ta000000000000062\n\t\tmaterial\ttextures/common/clip\n\t\tside\t1 0 0 -320\n\t\tside\t-1 0 0 256\n\t\tside\t0 1 0 -128\n\t\tside\t0 -1 0 0\n\t\tside\t0 0 1 -32\n\t\tside\t0 0 -1 0\n\t}\n"
+			"\tentity door {\n\t\tid\ta000000000000063\n\t\tclassname\tfunc_static\n\t\torigin\t-256 0 0\n\t\tmodel\tdoor\n\t" + child + "\t}\n"
+			"\tprefab house {\n\t\tid\ta000000000000065\n\t\torigin\t0 -256 0\n\t\tangle\t90\n\t\tsource\tprefabs/editorturn\n\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorturn.level" );
+	Check( "open a level to turn things in", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	Wait( 300 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = -300.0f;
+	camera.origin[1] = -300.0f;
+	camera.origin[2] = 400.0f;
+	camera.pitch = 42.0f;
+	camera.yaw = 45.0f;
+	// in a small window, handles at the side would be outside of the view
+	editor->views[ LEVELVIEW_TOP ]->view.scale *= 0.5f;
+
+	const auto text = [editor]( int file = 0 ) { return editor->Text( file ); };
+	const auto undo = [levelWindow]() { levelWindow->undoAction->trigger(); };
+	const auto key = [editor]( int code ) {
+		QKeyEvent event( QEvent::KeyPress, code, Qt::NoModifier );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info;
+	};
+	const auto select = [editor]( const QByteArray &names ) { editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( names ) ).path } ); };
+	const auto pick = [editor]( int type, float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->views[ type ]->View(), position, viewX, viewY );
+		editor->Select( editor->views[ type ]->View(), viewX, viewY, CHANGE_SELECT, false );
+	};
+	const auto isSame = []( const levelSelection_t &a, const levelSelection_t &b ) {
+		bool same = ( a.num == b.num );
+		for ( int i = 0; i < 3; i++ ) {
+			same &= ( qAbs( a.mins[i] - b.mins[i] ) < 0.02f && qAbs( a.maxs[i] - b.maxs[i] ) < 0.02f );
+		}
+		return same;
+	};
+	// Drags a handle in the view from the top, from one angle and distance around the pivot to another. What is shown before the
+	// button is released has to be what comes out of it
+	const float handle = 80.0f;
+	bool isAsShown = true;
+	const auto drag = [&]( float pivotX, float pivotY, float fromAngle, float fromSize, float toAngle, float toSize, float grid ) {
+		const levelView_t	view = editor->views[ LEVELVIEW_TOP ]->View();
+		const float			pivot[3] = { pivotX, pivotY, 0.0f };
+		float				x = 0.0f, y = 0.0f;
+
+		editor->level->GetViewPosition( view, pivot, x, y );
+		const auto mouse = [x, y, handle]( float angle, float size ) {
+			return QPointF( x + qCos( qDegreesToRadians( angle ) ) * size * handle, y - qSin( qDegreesToRadians( angle ) ) * size * handle );
+		};
+		const QPointF	start = mouse( fromAngle, fromSize );
+		const QPointF	end = mouse( toAngle, toSize );
+		const int		axes = editor->level->FindMove( view, start.x(), start.y() );
+		if ( !( axes & ( MOVE_ROTATE | MOVE_SCALE ) ) ) {
+			return QString( "no handle" );
+		}
+		editor->level->BeginMove( view, start.x(), start.y(), axes );
+		editor->level->DragMove( view, end.x(), end.y(), grid );
+		const QString			result = editor->level->GetMoveText();
+		const levelSelection_t	shown = selected();
+		editor->EndMove( "Rotate" );
+		if ( !isSame( shown, selected() ) ) {
+			const levelSelection_t now = selected();
+			qWarning( "%s: shown %f %f %f to %f %f %f, but it is %f %f %f to %f %f %f", qPrintable( result ), shown.mins[0], shown.mins[1], shown.mins[2], shown.maxs[0], shown.maxs[1], shown.maxs[2],
+					now.mins[0], now.mins[1], now.mins[2], now.maxs[0], now.maxs[1], now.maxs[2] );
+			isAsShown = false;
+		}
+		return result;
+	};
+	const auto bounds = [selected]( float x1, float y1, float x2, float y2 ) {
+		const levelSelection_t info = selected();
+		return qAbs( info.mins[0] - x1 ) < 0.02f && qAbs( info.mins[1] - y1 ) < 0.02f && qAbs( info.maxs[0] - x2 ) < 0.02f && qAbs( info.maxs[1] - y2 ) < 0.02f;
+	};
+	const auto volume = [text]() {
+		const QByteArray	all = text();
+		const int			start = all.lastIndexOf( "mesh {", all.indexOf( "a000000000000061" ) );
+		double				result = 0.0, size[3];
+		return CheckMesh( all.mid( start, all.indexOf( "\n\t}", start ) - start ), result, size ) == 0 ? result : -1.0;
+	};
+	const QByteArray	before = text();
+	const double		box = 128.0 * 64.0 * 32.0;
+	QString				result;
+
+	// whole objects
+	editor->SetMode( SELECT_OBJECTS );
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	key( Qt::Key_R );
+	Check( "R turns things", editor->level->GetTransform() == TRANSFORM_ROTATE && editor->transformButton->text() == "Rotate" );
+	result = drag( 64, 32, 10, 1, 103, 1, 16 );
+	Check( "turn a mesh in steps", result == "turned by 90 degrees" && bounds( 32, -32, 96, 96 ) && text().contains( "rotation\t0 1 0 -1 0 0 0 0 1" ) );
+	Check( "its corners stay in the file", text().count( "vertex" ) == before.count( "vertex" ) && qAbs( volume() - box ) < 1.0 );
+	undo();
+	Check( "undo it", text() == before );
+	result = drag( 64, 32, 10, 1, 47, 1, 0 );
+	Check( "turn it freely", result.startsWith( "turned by 3" ) && result != "turned by 30 degrees" );
+	undo();
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	drag( 64, 32, 10, 1, 40, 1, 16 );
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_turn.png" ) );
+	undo();
+
+	editor->SetShowSpecial( LEVELVIEW_3D, true );
+	select( "Volume" );
+	result = drag( 288, 64, 10, 1, 100, 1, 16 );
+	Check( "turn a volume", result == "turned by 90 degrees" && bounds( 224, 32, 352, 96 ) && text().contains( "side\t0 1 0 -96" ) );
+	undo();
+	select( "Volume" );
+	drag( 288, 64, 10, 1, 40, 1, 16 );
+	undo();
+
+	select( "door" );
+	result = drag( -256, 0, 10, 1, 100, 1, 16 );
+	Check( "turn an entity with a mesh around its origin", result == "turned by 90 degrees" && bounds( -296, -8, -216, 8 ) );
+	undo();
+	select( "door" );
+	drag( -256, 0, 10, 1, 40, 1, 16 );
+	undo();
+
+	select( "house" );
+	result = drag( 0, -256, 10, 1, 100, 1, 16 );
+	Check( "turn a prefab", result == "turned by 90 degrees" && text().contains( "rotation\t-1 0 0 0 -1 0 0 0 1" ) && !text().contains( "angle" ) );
+	undo();
+	select( "house" );
+	drag( 0, -256, 10, 1, 40, 1, 16 );
+	Check( "what is shown while turning is what comes out", isAsShown );
+	undo();
+	Check( "undo all of that", text() == before );
+
+	// only one copy of a prefab
+	select( "house" );
+	editor->EnterSelected();
+	editor->SetOverriding( true );
+	select( "house/lamp" );
+	isAsShown = true;
+	result = drag( -64, -224, 10, 1, 100, 1, 16 );
+	Check( "turn an entity in one copy of a prefab", result == "turned by 90 degrees" && text().contains( "override" ) && isAsShown );
+	undo();
+	// all copies, and the prefab is turned itself
+	editor->SetOverriding( false );
+	editor->SetMode( SELECT_OBJECTS );
+	pick( LEVELVIEW_3D, -16, -208, 32 );
+	isAsShown = true;
+	result = drag( -16, -208, 10, 1, 40, 1, 16 );
+	Check( "turn a mesh in a turned prefab", result == "turned by 30 degrees" && isAsShown && text() == before );
+	undo();
+	key( Qt::Key_Escape );
+	key( Qt::Key_Escape );
+
+	// parts
+	editor->SetMode( SELECT_FACES );
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	isAsShown = true;
+	result = drag( 64, 32, 10, 1, 40, 1, 16 );
+	Check( "turn a face", result == "turned by 30 degrees" && isAsShown && !text().contains( "rotation" ) && volume() > 0.0 && volume() < box );
+	undo();
+	key( Qt::Key_E );
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	result = drag( 64, 32, 0, 1, 0, 1.5f, 16 );
+	Check( "scale a face along X", result == "scaled to 150%" && bounds( -32, 0, 160, 64 ) && isAsShown && qAbs( volume() - box * 1.25 ) < 1.0 );
+	undo();
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	result = drag( 64, 32, 0, 0, 0, 100.0f / handle, 16 );
+	Check( "and in all directions", result == "scaled to 200%" && bounds( -64, -32, 192, 96 ) && isAsShown );
+	undo();
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	result = drag( 64, 32, 0, 1, 180, 3, 16 );
+	Check( "never to nothing", result == "scaled to 12.5%" && volume() > 0.0 );
+	undo();
+	Check( "undo the parts", text() == before );
+	editor->SetMode( SELECT_OBJECTS );
+	Check( "whole objects move instead", editor->level->GetTransform() == TRANSFORM_MOVE );
+	key( Qt::Key_W );
+
+	// mirror
+	editor->SetMode( SELECT_FACES );
+	pick( LEVELVIEW_3D, 64, 32, 32 );
+	editor->mirrorActions[0]->trigger();
+	Check( "a face can't be mirrored", text() == before && editor->hint->text().contains( "whole meshes" ) );
+	editor->SetMode( SELECT_CORNERS );
+	pick( LEVELVIEW_TOP, 128, 64, 32 );
+	const float distance[3] = { 0.0f, 0.0f, 32.0f };
+	editor->Move( distance );
+	const double cut = volume();
+	editor->SetMode( SELECT_OBJECTS );
+	pick( LEVELVIEW_3D, 32, 32, 32 );
+	const levelSelection_t	size = selected();
+	const QByteArray		uneven = text();
+	editor->mirrorActions[0]->trigger();
+	Check( "mirror a mesh", text() != uneven && isSame( size, selected() ) && qAbs( volume() - cut ) < 1.0 );
+	editor->mirrorActions[0]->trigger();
+	Check( "twice gives the same shape", isSame( size, selected() ) && qAbs( volume() - cut ) < 1.0 );
+	while( levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+	select( "Volume" );
+	editor->mirrorActions[1]->trigger();
+	Check( "mirror a volume", bounds( 256, 0, 320, 128 ) );
+	select( "house" );
+	const QByteArray last = text();
+	editor->mirrorActions[0]->trigger();
+	Check( "a prefab can't be mirrored", text() == last && editor->hint->text().contains( "Only meshes" ) );
+	while( levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+	Check( "undo everything that was turned", text() == before );
+}
+
+/*
+================
+TestLevelClip
+================
+*/
+static void TestLevelClip( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editorclip.level";
+	const QByteArray	material = "\t\tmaterial\t1 textures/dev/gray\n";
+	QByteArray			child = TestLevelBox( "\t\tid\ta000000000000084\n\t\torigin\t-32 -32 0\n" + material, 64, 64, 64 );
+	QByteArray			tube = "\tmesh {\n\t\tid\ta000000000000085\n\t\torigin\t-256 0 0\n" + material;
+
+	child.replace( "\n\t", "\n\t\t" );
+	// a box of 96 with a square hole of 32 from top to bottom
+	for ( int i = 0; i < 16; i++ ) {
+		static const int corners[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+		const int start = i & 4 ? 32 : 0;
+		const int size = i & 4 ? 32 : 96;
+		tube += QString( "\t\tvertex\t%1 %2 %3 %4\n" ).arg( i + 1 ).arg( start + corners[ i & 3 ][0] * size ).arg( start + corners[ i & 3 ][1] * size ).arg( i & 8 ? 96 : 0 ).toUtf8();
+	}
+	for ( int i = 0; i < 4; i++ ) {
+		const int next = ( i + 1 ) % 4;
+		const int faces[4][4] = { { i, next, next + 8, i + 8 }, { next + 4, i + 4, i + 12, next + 12 }, { i + 8, next + 8, next + 12, i + 12 }, { next, i, i + 4, next + 4 } };
+		for ( int j = 0; j < 4; j++ ) {
+			tube += QString( "\t\tface\t%1 1 0 0.0078125 0 0 0.0078125 0 0 0 %2 %3 %4 %5\n" ).arg( i * 4 + j + 1 ).arg( faces[j][0] + 1 ).arg( faces[j][1] + 1 ).arg( faces[j][2] + 1 ).arg( faces[j][3] + 1 ).toUtf8();
+		}
+	}
+	tube += "\t}\n";
+	WriteFile( content + "/prefabs/editorclip.prefab", "prefab {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta000000000000091\n\t\torigin\t0 0 0\n" + material, 64, 128, 64 ) + "}\n" );
+	WriteFile( levelFile, "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelBox( "\t\tid\ta000000000000081\n\t\torigin\t0 0 0\n" + material, 128, 64, 64 )
+			+ "\tvolume {\n\t\tid\ta000000000000082\n\t\tmaterial\ttextures/common/clip\n\t\tside\t1 0 0 -320\n\t\tside\t-1 0 0 256 // left\n\t\tside\t0 1 0 -64\n\t\tside\t0 -1 0 0\n\t\tside\t0 0 1 -64\n\t\tside\t0 0 -1 0\n\t}\n"
+			"\tentity door {\n\t\tid\ta000000000000083\n\t\tclassname\tfunc_static\n\t\torigin\t0 256 0\n\t\tmodel\tdoor\n\t" + child + "\t}\n" + tube
+			+ "\tprefab house {\n\t\tid\ta000000000000086\n\t\torigin\t256 256 0\n\t\tangle\t30\n\t\tsource\tprefabs/editorclip\n\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorclip.level" );
+	Check( "open a level to clip meshes in", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, true );
+	}
+	Wait( 300 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = -250.0f;
+	camera.origin[1] = -300.0f;
+	camera.origin[2] = 450.0f;
+	camera.pitch = 45.0f;
+	camera.yaw = 45.0f;
+
+	const auto text = [editor]( int file = 0 ) { return editor->Text( file ); };
+	const auto undo = [levelWindow]() { levelWindow->undoAction->trigger(); };
+	const auto key = [editor]( int code ) {
+		QKeyEvent event( QEvent::KeyPress, code, Qt::NoModifier );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	const auto selected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info;
+	};
+	const auto pick = [editor]( float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		editor->Select( editor->window->View(), viewX, viewY, CHANGE_SELECT, false );
+	};
+	const auto line = [editor]( int type, float x1, float y1, float z1, float x2, float y2, float z2 ) {
+		const levelView_t	view = editor->views[ type ]->View();
+		const float			from[3] = { x1, y1, z1 };
+		const float			to[3] = { x2, y2, z2 };
+		float				x = 0.0f, y = 0.0f;
+
+		editor->level->GetViewPosition( view, from, x, y );
+		const int axes = editor->level->FindMove( view, x, y );
+		editor->level->BeginMove( view, x, y, axes );
+		editor->level->GetViewPosition( view, to, x, y );
+		editor->level->DragMove( view, x, y, 8.0f );
+		editor->EndMove( "Move" );
+		return ( axes & MOVE_CLIP ) != 0;
+	};
+	// the volumes of all closed meshes in the file, or nothing if one is open
+	const auto volumes = [text]( int file ) {
+		const QByteArray	all = text( file );
+		QList<double>		result;
+
+		for ( int start = all.indexOf( "mesh {" ); start != -1; start = all.indexOf( "mesh {", start + 1 ) ) {
+			double volume, size[3];
+			if ( CheckMesh( all.mid( start, all.indexOf( "}", start ) - start ), volume, size ) != 0 ) {
+				return QList<double>();
+			}
+			result.append( qRound( volume ) );
+		}
+		return result;
+	};
+	const QByteArray	before = text();
+	const double		box = 128.0 * 64.0 * 64.0;
+	const double		cube = 64.0 * 64.0 * 64.0;
+	const double		ring = ( 96.0 * 96.0 - 32.0 * 32.0 ) * 96.0;
+
+	Check( "the meshes are closed", volumes( 0 ) == QList<double>( { box, cube, ring } ) );
+	editor->SetMode( SELECT_OBJECTS );
+	pick( 64, 32, 64 );
+	key( Qt::Key_C );
+	Check( "C starts the clip tool", editor->clipButton->isChecked() && editor->level->GetClip() == CLIP_BOTH && editor->hint->text().contains( "divides" ) );
+	key( Qt::Key_Return );
+	Check( "it needs a line", text() == before && editor->hint->text().contains( "Drag a line" ) );
+	Check( "drag one", line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 ) && editor->level->HasClipLine() );
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_clip.png" ) );
+	key( Qt::Key_Return );
+	Check( "Enter divides a mesh", volumes( 0 ) == QList<double>( { box * 0.25, box * 0.75, cube, ring } ) && selected().num == 2 );
+	Check( "both have an id", text().count( "id\ta000000000000081" ) == 1 && text().count( "\tid\t" ) == before.count( "\tid\t" ) + 1 );
+	Check( "the tool is still there", editor->level->GetClip() == CLIP_BOTH && !editor->level->HasClipLine() );
+	undo();
+	Check( "undo it", text() == before );
+
+	pick( 64, 32, 64 );
+	key( Qt::Key_C );
+	line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "keep the left side", volumes( 0 ).value( 0 ) == box * 0.25 && volumes( 0 ).size() == 3 );
+	undo();
+	pick( 64, 32, 64 );
+	key( Qt::Key_C );
+	line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "keep the right side", editor->level->GetClip() == CLIP_RIGHT && volumes( 0 ).value( 0 ) == box * 0.75 );
+	undo();
+	pick( 64, 32, 64 );
+	line( LEVELVIEW_FRONT, 0, 0, 0, 64, 0, 64 );
+	key( Qt::Key_Return );
+	Check( "cut in another view, at an angle", volumes( 0 ).value( 0 ) == box * 0.75 );
+	undo();
+	pick( 64, 32, 64 );
+	line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 );
+	key( Qt::Key_Escape );
+	Check( "Escape removes the line", !editor->level->HasClipLine() && editor->level->GetClip() == CLIP_RIGHT && selected().num == 1 );
+	line( LEVELVIEW_TOP, 128, -32, 0, 128, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "a line beside it does nothing", text() == before && editor->hint->text().contains( "doesn't cross" ) );
+	key( Qt::Key_Escape );
+	key( Qt::Key_C );
+	Check( "C starts over with both", editor->level->GetClip() == CLIP_BOTH );
+
+	// a mesh with a hole
+	pick( -240, 16, 96 );
+	line( LEVELVIEW_FRONT, -300, 0, 32, -100, 0, 32 );
+	key( Qt::Key_Return );
+	Check( "cut a tube into two rings", volumes( 0 ) == QList<double>( { box, cube, ring / 3.0, ring * 2.0 / 3.0 } ) || volumes( 0 ) == QList<double>( { box, cube, ring * 2.0 / 3.0, ring / 3.0 } ) );
+	Check( "no face goes around the hole", !text().contains( "nan" ) && text().count( "face\t" ) == before.count( "face\t" ) + 12 );
+	undo();
+	pick( -240, 16, 96 );
+	line( LEVELVIEW_TOP, -208, -32, 0, -208, 128, 0 );
+	key( Qt::Key_Return );
+	Check( "cut it along the hole", volumes( 0 ) == QList<double>( { box, cube, ring * 0.5, ring * 0.5 } ) );
+	undo();
+	pick( -240, 16, 96 );
+	line( LEVELVIEW_TOP, -224, -32, 0, -224, 128, 0 );
+	key( Qt::Key_Return );
+	Check( "cut it along a side of the hole", volumes( 0 ).size() == 4 && qAbs( volumes( 0 )[2] + volumes( 0 )[3] - ring ) < 1.0 && qMin( volumes( 0 )[2], volumes( 0 )[3] ) == 32.0 * 96.0 * 96.0 );
+	undo();
+
+	// volumes and what is in entities and prefabs
+	editor->SetShowSpecial( LEVELVIEW_3D, true );
+	editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( "Volume" ) ).path } );
+	line( LEVELVIEW_TOP, 288, -32, 0, 288, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "divide a volume", text().count( "volume {" ) == 2 && text().contains( "side\t1 0 0 -288" ) && text().contains( "side\t-1 0 0 288" ) && text().count( "side\t" ) == 12 && selected().num == 2 );
+	undo();
+	editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( "Volume" ) ).path } );
+	line( LEVELVIEW_TOP, 256, 32, 0, 288, 0, 0 );
+	key( Qt::Key_Return );
+	Check( "cut off a corner of one", text().count( "side\t" ) == 7 + 5 && text().count( "// left" ) == 2 );
+	undo();
+	editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( "door" ) ).path } );
+	line( LEVELVIEW_TOP, 0, 200, 0, 0, 320, 0 );
+	key( Qt::Key_Return );
+	Check( "divide the mesh of an entity", volumes( 0 ) == QList<double>( { box, cube * 0.5, cube * 0.5, ring } ) && selected().num == 1 && editor->level->GetSelectMode() == SELECT_OBJECTS );
+	undo();
+	Check( "undo all cuts", text() == before );
+	key( Qt::Key_Escape );
+	Check( "Escape ends the tool", editor->level->GetClip() == CLIP_NONE && !editor->clipButton->isChecked() );
+	editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( "house" ) ).path } );
+	editor->EnterSelected();
+	key( Qt::Key_C );
+	Check( "not in one copy of a prefab", editor->level->GetClip() == CLIP_NONE && !editor->clipButton->isChecked() );
+	editor->SetOverriding( false );
+	editor->SelectPaths( { editor->tree->model->Item( editor->tree->Find( "house/Mesh" ) ).path } );
+	key( Qt::Key_C );
+	line( LEVELVIEW_TOP, 200, 320, 0, 360, 320, 0 );
+	key( Qt::Key_Return );
+	Check( "cut a mesh in a turned prefab", volumes( 1 ).size() == 2 && qAbs( volumes( 1 ).value( 0 ) + volumes( 1 ).value( 1 ) - 64.0 * 128.0 * 64.0 ) < 40.0 );
+	undo();
+	key( Qt::Key_Escape );
+	key( Qt::Key_Escape );
+	key( Qt::Key_Escape );
+
+	// faces
+	editor->SetMode( SELECT_FACES );
+	pick( 64, 32, 64 );
+	key( Qt::Key_C );
+	line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "cut only a face", text().count( "face\t" ) == before.count( "face\t" ) + 1 && volumes( 0 ).value( 0 ) == box && selected().num == 2 );
+	undo();
+	editor->SetMode( SELECT_EDGES );
+	line( LEVELVIEW_TOP, 32, -32, 0, 32, 96, 0 );
+	key( Qt::Key_Return );
+	Check( "edges can't be cut", text() == before && editor->hint->text().contains( "whole meshes" ) );
+	editor->SetClip( CLIP_NONE );
+	while( levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+	Check( "undo everything that was cut", text() == before );
+}
+
+/*
+================
 TestLevelMeshTools
 
 What changes the corners, edges and faces of meshes
@@ -2894,6 +3354,8 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelPrefabs( window, content, pictures );
 	TestLevelSpecial( window, content, pictures );
 	TestLevelLights( window, content, pictures );
+	TestLevelTransform( window, content, pictures );
+	TestLevelClip( window, content, pictures );
 	TestLevelMeshTools( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );

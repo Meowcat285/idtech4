@@ -48,6 +48,16 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+// Turning and turning back leaves a tiny difference, which shouldn't get into the file
+ID_INLINE float SnapWhole( float value ) {
+	const float rounded = idMath::Rint( value );
+	return idMath::Fabs( value - rounded ) < 0.001f ? rounded : value;
+}
+
+ID_INLINE idVec3 SnapWhole( const idVec3 &v ) {
+	return idVec3( SnapWhole( v.x ), SnapWhole( v.y ), SnapWhole( v.z ) );
+}
+
 typedef struct meshToolEdge_s {
 	int						verts[2];			// in the direction of the first face
 	int						numFaces;
@@ -91,6 +101,13 @@ public:
 	bool					DeleteEdges( const idList<int> &edges );
 	bool					DeleteFaces( const idList<int> &faces );
 
+							// Cuts these faces along a plane, or all of them if there are none. The plane is relative to the mesh.
+							// KeepSide then removes what is behind it, and closes the opening
+	bool					CutPlane( const double plane[4], const idList<int> &faces );
+	bool					KeepSide( const double plane[4] );
+							// if CutPlane failed only because there was nothing to cut
+	bool					IsUncut( void ) const { return isUncut; }
+
 							// makes edges soft, or hard if they are soft already
 	bool					SmoothEdges( const idList<int> &edges );
 							// the edges between these faces, or all of the mesh if there are none
@@ -107,6 +124,7 @@ private:
 	idHashIndex				edgeHash;
 	idList< idList<int> >	arcs;				// of the bevel tool, which belong to more than one edge
 	int						numWrong;			// faces without an area, and edges with too many faces, before the change
+	bool					isUncut;
 	bool					hasGap;				// a new face had no area, so it's missing
 
 	bool					Fail( const char *text );
@@ -124,7 +142,11 @@ private:
 	static void				InsertCorner( mapMeshFace_t &face, int index, int vert, const idVec2 &st, dword color );
 	bool					IsInsideFace( int faceNum, int corner1, int corner2 ) const;
 	int						CutFace( int faceNum, int corner1, int corner2 );
-	int						SplitEdge( int v1, int v2 );
+							// returns the new corner, which is in the middle if there is no other fraction
+	int						SplitEdge( int v1, int v2, double fraction = 0.5 );
+	int						PlaneSide( const double plane[4], int vert ) const;
+	double					PlaneDistance( const double plane[4], int vert ) const;
+	bool					FillLoops( const idList< idList<int> > &loops, const idList<int> &materials, const idVec3 &normal );
 	bool					JoinFaces( int v1, int v2 );
 	void					RemoveStraightVerts( const idList<int> &verts );
 	void					AddArc( int start, int end, int vert, const idVec3 &dir, int numSteps, idList<int> &arc );

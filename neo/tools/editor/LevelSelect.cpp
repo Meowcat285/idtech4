@@ -1322,7 +1322,7 @@ bool idEngineLevelLocal::GetHandles( const levelView_t &view, idVec3 &origin, fl
 	if ( creating ? !hasCreateBox : bounds.IsCleared() ) {
 		return false;
 	}
-	origin = bounds.GetCenter();
+	origin = creating ? bounds.GetCenter() : GetPivot();
 	size = HANDLE_LENGTH * UnitsPerPixel( view, origin );
 	return ToView( view, origin, position, depth );
 }
@@ -1341,6 +1341,9 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 	idBounds			box;
 	int					axes = 0;
 
+	if ( clip != CLIP_NONE ) {
+		return FindClip( view, x, y );
+	}
 	if ( creating && !hasCreateBox ) {
 		return NeedsBox() ? MOVE_CREATE : 0;
 	}
@@ -1353,6 +1356,9 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 	axes = FindLightHandle( view, x, y );
 	if ( axes ) {
 		return axes;
+	}
+	if ( GetTransform() != TRANSFORM_MOVE ) {
+		return FindTurnHandle( view, x, y );
 	}
 	if ( !GetHandles( view, origin, size ) ) {
 		return 0;
@@ -1481,6 +1487,7 @@ void idEngineLevelLocal::StartMove( void ) {
 	const idBounds bounds = GetElementBounds( selection );
 
 	moving = true;
+	turning = false;
 	moveDistance.Zero();
 	moveOrigin = bounds.GetCenter();
 	moveReference = bounds[0];
@@ -1592,6 +1599,10 @@ void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, i
 	if ( axes == 0 ) {
 		return;
 	}
+	if ( axes & MOVE_CLIP ) {
+		BeginClip( view, x, y, axes );
+		return;
+	}
 	if ( creating || ( axes & RESIZE_SIDES ) ) {
 		moving = BeginBoxMove( view, x, y, axes );
 		return;
@@ -1605,6 +1616,10 @@ void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, i
 	}
 	if ( axes & MOVE_EXTRUDE ) {
 		moving = BeginExtrude( view, x, y, axes );
+		return;
+	}
+	if ( axes & ( MOVE_ROTATE | MOVE_SCALE ) ) {
+		moving = BeginTurn( view, x, y, axes );
 		return;
 	}
 	StartMove();
@@ -1622,8 +1637,16 @@ idEngineLevelLocal::DragMove
 void idEngineLevelLocal::DragMove( const levelView_t &view, float x, float y, float grid ) {
 	idVec3 point;
 
+	if ( moving && ( moveAxes & MOVE_CLIP ) ) {
+		DragClip( view, x, y, grid );
+		return;
+	}
 	if ( moving && movingLight ) {
 		DragLightMove( view, x, y, grid );
+		return;
+	}
+	if ( moving && turning ) {
+		DragTurn( view, x, y, grid );
 		return;
 	}
 	if ( !moving || !GetMovePoint( view, x, y, point ) ) {
@@ -1660,12 +1683,16 @@ idEngineLevelLocal::CancelMove
 ================
 */
 void idEngineLevelLocal::CancelMove() {
-	if ( creating && moving ) {
+	if ( moving && ( moveAxes & MOVE_CLIP ) ) {
+		CancelClip();
+	} else if ( creating && moving ) {
 		moving = false;
 		SetCreateBox( hadCreateBox ? moveBounds[0].ToFloatPtr() : NULL, moveBounds[1].ToFloatPtr() );
 	} else if ( moving ) {
 		if ( movingLight ) {
 			EndLightMove();
+		} else if ( turning ) {
+			EndTurn();
 		} else if ( resized ) {
 			EndResize();
 		} else {
@@ -1685,8 +1712,8 @@ idEngineLevelLocal::EndMove
 bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
 	idList<levelTextEdit_t>	edits;
 
-	if ( creating && moving ) {
-		moving = false;		// only the box has changed
+	if ( moving && ( ( moveAxes & MOVE_CLIP ) || creating ) ) {
+		moving = false;		// only the box or the line has changed
 		return false;
 	}
 	if ( moving && movingLight ) {
@@ -1697,7 +1724,7 @@ bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
 		CancelMove();
 		return VisitEdits( edits, file, visitor );
 	}
-	if ( !moving || ( resized ? resizedBounds == moveBounds : moveDistance == vec3_origin ) ) {
+	if ( !moving || ( turning ? !IsTurned() : resized ? resizedBounds == moveBounds : moveDistance == vec3_origin ) ) {
 		CancelMove();
 		return false;
 	}
@@ -1903,6 +1930,10 @@ void idEngineLevelLocal::MakeMoveEdits( idList<levelTextEdit_t> &edits ) const {
 		const idDeclBlock &		block = *object.block;
 
 		if ( selection[i].kind < SELECT_MESHES || resized ) {
+			continue;
+		}
+		if ( turning ) {
+			AddTurnEdits( edits, file, object );
 			continue;
 		}
 		const idVec3 distance = ToEntity( object, moveDistance );
@@ -2307,7 +2338,16 @@ void idEngineLevelLocal::DrawOverlay( const levelView_t &view, bool showGrid, fl
 		}
 	}
 
-	if ( GetHandles( view, origin, size ) ) {
+	idList<unsigned int> turnColors;
+	GetTurnLines( view, list, turnColors );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		DrawOnTop( view, ToColor( turnColors[ i / 2 ] ), list[i], list[ i + 1 ] );
+	}
+	GetClipLines( view, list );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		DrawOnTop( view, ToColor( COLOR_HOVER ), list[i], list[ i + 1 ] );
+	}
+	if ( clip == CLIP_NONE && GetTransform() == TRANSFORM_MOVE && GetHandles( view, origin, size ) ) {
 		static const unsigned int colors[3] = { 0xff4848, 0x50d850, 0x5088ff };
 		idVec3 forward, right, up;
 
@@ -2441,6 +2481,15 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 	for ( int i = 0; i < list.Num(); i += 2 ) {
 		add( list[i], list[ i + 1 ], COLOR_SELECTED, true );
 	}
+	idList<unsigned int> turnColors;
+	GetTurnLines( view, list, turnColors );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		add( list[i], list[ i + 1 ], turnColors[ i / 2 ], true );
+	}
+	GetClipLines( view, list );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		add( list[i], list[ i + 1 ], COLOR_HOVER, true );
+	}
 	if ( hasCreateBox ) {
 		idVec3 corners[8];
 		createBox.ToPoints( corners );
@@ -2538,8 +2587,11 @@ const levelPoint_t *idEngineLevelLocal::GetPoints( const levelView_t &view, int 
 			}
 		}
 	}
-	if ( GetHandles( view, origin, size ) ) {
+	if ( clip == CLIP_NONE && GetHandles( view, origin, size ) ) {
 		add( origin, 0xffffff );
+	}
+	for ( int i = 0; i < 2 && hasClipLine; i++ ) {
+		add( clipPoints[i], COLOR_HOVER );
 	}
 	idList<int> lightHandles;
 	GetLightHandles( view, lightHandles, list );

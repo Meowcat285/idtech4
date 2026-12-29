@@ -228,7 +228,7 @@ void idLevelView::Hover() {
 	}
 	const int axes = editor.level->FindMove( View(), mouse.x(), mouse.y() );
 
-	SetViewCursor( editor.level->IsCreating() && ( !axes || ( axes & MOVE_CREATE ) ) ? Qt::CrossCursor : axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
+	SetViewCursor( axes == MOVE_CLIP || ( editor.level->IsCreating() && ( !axes || ( axes & MOVE_CREATE ) ) ) ? Qt::CrossCursor : axes ? Qt::SizeAllCursor : Qt::ArrowCursor );
 	if ( axes || editor.level->IsCreating() ? editor.level->ClearHover() : editor.level->SetHover( View(), mouse.x(), mouse.y() ) ) {
 		editor.UpdateViews();
 	}
@@ -296,7 +296,7 @@ void idLevelView::StartDrag( Qt::KeyboardModifiers modifiers ) {
 	}
 	if ( editor.level->IsCreating() ) {
 		moveAxes = moveAxes ? moveAxes : MOVE_CREATE;
-	} else if ( !moveAxes && view.type != LEVELVIEW_3D && modifiers == Qt::NoModifier ) {
+	} else if ( !moveAxes && editor.level->GetTransform() == TRANSFORM_MOVE && view.type != LEVELVIEW_3D && modifiers == Qt::NoModifier ) {
 		// something that isn't selected yet can be dragged right away
 		editor.Select( View(), x, y, CHANGE_SELECT, false );
 		moveAxes = editor.level->FindMove( View(), x, y );
@@ -376,7 +376,7 @@ bool idLevelView::MouseRelease( QMouseEvent *event ) {
 	} else if ( old == DRAG_CLICK && !doubleClicked ) {
 		editor.Select( View(), x, y, change, modifiers & Qt::AltModifier );
 	} else if ( old == DRAG_MOVE ) {
-		editor.EndMove( moveAxes & MOVE_EXTRUDE ? "Extrude" : "Move" );
+		editor.EndMove( moveAxes & MOVE_EXTRUDE ? "Extrude" : moveAxes & MOVE_ROTATE ? "Rotate" : moveAxes & MOVE_SCALE ? "Scale" : "Move" );
 	} else if ( old == DRAG_RECT ) {
 		editor.level->SelectRect( View(), pressPosition.x(), pressPosition.y(), x, y, change );
 		editor.SelectionChanged();
@@ -538,8 +538,15 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		case Qt::Key_B:
 			editor.SetCreating( !editor.HasCreateTool() );
 			return true;
+		case Qt::Key_C:
+			editor.NextClip();
+			return true;
 		case Qt::Key_Return:
 		case Qt::Key_Enter:
+			if ( editor.level->GetClip() != CLIP_NONE ) {
+				editor.FinishClip();
+				return true;
+			}
 			if ( !editor.level->IsCreating() ) {
 				return false;
 			}
@@ -563,6 +570,15 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 			return true;
 		case Qt::Key_O:
 			editor.SetOverriding( !editor.level->IsOverriding() );
+			return true;
+		case Qt::Key_W:
+			editor.SetTransform( TRANSFORM_MOVE );
+			return true;
+		case Qt::Key_R:
+			editor.SetTransform( TRANSFORM_ROTATE );
+			return true;
+		case Qt::Key_E:
+			editor.SetTransform( TRANSFORM_SCALE );
 			return true;
 		case Qt::Key_L:
 			editor.UseMeshTool( MESHTOOL_BEVEL );

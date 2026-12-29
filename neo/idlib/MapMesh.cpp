@@ -1257,6 +1257,8 @@ void idMapMesh::SmoothEdges( float angle ) {
 /*
 ================
 idMapMesh::FlipFaces
+
+The first corner stays the first one, because the triangles of a face that isn't flat can depend on it
 ================
 */
 void idMapMesh::FlipFaces( void ) {
@@ -1265,7 +1267,7 @@ void idMapMesh::FlipFaces( void ) {
 	for ( int i = 0; i < faces.Num(); i++ ) {
 		mapMeshFace_t &face = faces[i];
 
-		for ( int j = 0, k = face.verts.Num() - 1; j < k; j++, k-- ) {
+		for ( int j = 1, k = face.verts.Num() - 1; j < k; j++, k-- ) {
 			idSwap( face.verts[j], face.verts[k] );
 			if ( face.st.Num() ) {
 				idSwap( face.st[j], face.st[k] );

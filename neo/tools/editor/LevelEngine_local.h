@@ -36,6 +36,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/RenderWorld.h"
 
 #include "tools/editor/LevelEngine.h"
+#include "tools/editor/MeshTools.h"
 
 /*
 ===============================================================================
@@ -89,7 +90,8 @@ public:
 	idStr					source;				// file of a prefab
 	idVec3					origin;				// where a prefab is
 	idMat3					axis;
-	idVec3					drag;				// how far it is moved at the moment, in the file
+	idMat3					turn;				// how it is turned and moved at the moment, in the file
+	idVec3					drag;
 
 							// what follows from the mesh, in the space of the entity
 	const idList<levelTriangle_t> &	GetTriangles( void );
@@ -197,15 +199,11 @@ typedef struct levelNewElement_s {
 	int						b;
 } levelNewElement_t;
 
-// Turning and turning back leaves a tiny difference, which shouldn't get into the file
-ID_INLINE float SnapWhole( float value ) {
-	const float rounded = idMath::Rint( value );
-	return idMath::Fabs( value - rounded ) < 0.001f ? rounded : value;
-}
-
-ID_INLINE idVec3 SnapWhole( const idVec3 &v ) {
-	return idVec3( SnapWhole( v.x ), SnapWhole( v.y ), SnapWhole( v.z ) );
-}
+// a point p goes to p * matrix + offset
+typedef struct levelAffine_s {
+	idMat3					matrix;
+	idVec3					offset;
+} levelAffine_t;
 
 typedef struct levelTextEdit_s {
 	int						start;
@@ -264,6 +262,14 @@ public:
 	virtual const char *	Copy();
 	virtual bool			Paste( const char *text, idLevelEditVisitor &visitor );
 	virtual bool			Flip( idLevelEditVisitor &visitor );
+	virtual bool			Mirror( int axis, idLevelEditVisitor &visitor );
+	virtual void			SetClip( levelClip_t newClip );
+	virtual levelClip_t		GetClip() const;
+	virtual bool			HasClipLine() const;
+	virtual void			ClearClipLine();
+	virtual bool			Clip( idLevelEditVisitor &visitor );
+	virtual levelTransform_t	GetTransform() const;
+	virtual void			SetTransform( levelTransform_t newTransform );
 	virtual bool			Rename( const char *name, idLevelEditVisitor &visitor );
 	virtual bool			GetSelectedBlock( levelBlock_t &block );
 	virtual bool			ChangeShape( const char *shape, idLevelEditVisitor &visitor );
@@ -324,6 +330,18 @@ private:
 	idVec3					moveReference;		// ends up on the grid
 	idVec3					moveDistance;
 	idVec3					moveNormal;			// if it goes along the selected faces
+	levelClip_t				clip;
+	bool					hasClipLine;
+	int						clipViewType;		// the view it was made in
+	idVec3					clipPoints[2];		// in the world
+	bool					hadClipLine;		// before the mouse was pressed
+	int						oldClipViewType;
+	idVec3					oldClipPoints[2];
+	idVec2					clipStart;
+	levelTransform_t		transform;
+	bool					turning;			// or scaling
+	float					turnStart;			// what was under the mouse
+	levelAffine_t			turnAffine;			// in the world
 	idList<levelExtrudedMesh_t>	extrudedMeshes;
 	idList<levelDraggedMesh_t>	draggedMeshes;
 	idBounds				moveBounds;			// the box when its sides started to move
@@ -385,7 +403,7 @@ private:
 	unsigned int			GetSpecialColor( const char *material );
 	void					AddInstance( int fileNum, int parent, idLevelObject *prefab );
 	void					PlaceInstances( void );
-	idVec3					DragOf( int instance, const idLevelObject &object ) const;
+	void					AddDrag( int instance, const idLevelObject &object, idVec3 &origin, idMat3 &axis ) const;
 	void					Update( void );
 
 	// what is drawn, in LevelEngine.cpp
@@ -447,6 +465,36 @@ private:
 	void					DrawRect( const levelView_t &view, const float *rect );
 	void					DrawBox( const levelView_t &view, const idBounds &box, const idVec4 &color );
 	void					GetTargetLines( const levelView_t &view, bool selected, idList<idVec3> &list ) const;
+
+	// turning, scaling and mirroring, in LevelTransform.cpp
+	static levelAffine_t	ToLocal( const levelAffine_t &affine, const idVec3 &origin, const idMat3 &axis );
+	levelAffine_t			ToObject( const levelAffine_t &affine, const idLevelObject &object ) const;
+	static idMat3			TurnMatrix( int axis, float degrees );
+	static int				GetViewAxes( const levelView_t &view, bool turn );
+	static void				GetCircle( const idVec3 &origin, float radius, int axis, idList<idVec3> &list );
+	idVec3					GetPivot( void ) const;
+	int						FindTurnHandle( const levelView_t &view, float x, float y ) const;
+	void					GetTurnLines( const levelView_t &view, idList<idVec3> &list, idList<unsigned int> &colors ) const;
+	bool					GetTurnValue( const levelView_t &view, float x, float y, float &value ) const;
+	bool					BeginTurn( const levelView_t &view, float x, float y, int axes );
+	void					DragTurn( const levelView_t &view, float x, float y, float grid );
+	bool					IsTurned( void ) const;
+	void					SetTurn( const levelAffine_t &affine );
+	void					EndTurn( void );
+	static bool				IsDoor( const idDict &keys );
+	void					TurnKeys( const idLevelObject &object, idDict &keys ) const;
+	void					AddSideEdits( idList<levelTextEdit_t> &edits, const idDeclBlock &block, const levelAffine_t &local ) const;
+	void					AddTurnEdits( idList<levelTextEdit_t> &edits, const levelFile_t &file, const idLevelObject &object ) const;
+
+	// the clip tool, in LevelClip.cpp
+	int						FindClip( const levelView_t &view, float x, float y ) const;
+	idVec3					GetClipPoint( const levelView_t &view, float x, float y, float grid ) const;
+	void					BeginClip( const levelView_t &view, float x, float y, int axes );
+	void					DragClip( const levelView_t &view, float x, float y, float grid );
+	void					CancelClip( void );
+	idVec3					GetClipNormal( void ) const;
+	void					GetClipLines( const levelView_t &view, idList<idVec3> &list ) const;
+	bool					ClipVolume( const idStr &text, const idList<levelTextEdit_t> &oldEdits, const idLevelObject &object, const double plane[4], int side, idStr &result ) const;
 
 	// lights, in LevelLights.cpp
 	renderLight_t			GetWorldLight( const levelItem_t &item ) const;
