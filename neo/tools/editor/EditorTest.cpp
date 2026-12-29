@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QFileInfo>
 #include <QtCore/QSettings>
 #include <QtCore/QSortFilterProxyModel>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtCore/QMimeData>
 #include <QtGui/QClipboard>
@@ -72,6 +73,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorEngine.h"
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/FlagsBox.h"
+#include "tools/editor/LevelCheckPanel.h"
 #include "tools/editor/LevelEditor.h"
 #include "tools/editor/ViewportEngine.h"
 #include "tools/editor/TableEditor.h"
@@ -2772,6 +2774,117 @@ static bool TextureAtCorner( const QByteArray &text, int faceNum, const QVector3
 
 /*
 ================
+TestLevelSheet
+
+One face, which is open on all sides
+================
+*/
+static QByteArray TestLevelSheet( const char *id, const char *origin, int width, int height, int lift ) {
+	return "\tmesh {\n\t\tid\t" + QByteArray( id ) + "\n\t\torigin\t" + origin + "\n\t\tmaterial\t1 textures/dev/gray\n\t\tvertex\t1 0 0 0\n\t\tvertex\t2 " + QByteArray::number( width )
+			+ " 0 0\n\t\tvertex\t3 " + QByteArray::number( width ) + ' ' + QByteArray::number( height ) + ' ' + QByteArray::number( lift ) + "\n\t\tvertex\t4 0 " + QByteArray::number( height )
+			+ " 0\n\t\tface\t1 1 0.0078125 0 0 0 0 -0.0078125 0 0 1 2 3 4\n\t}\n";
+}
+
+/*
+================
+TestLevelCheck
+
+The list of problems, and what the game gets to play with unsaved changes
+================
+*/
+static void TestLevelCheck( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editorcheck.level";
+	const QByteArray	levelText = "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelSheet( "a0000000000000c1", "0 0 0", 128, 128, 0 )
+			// one corner is in the middle of an edge of the first one
+			+ TestLevelSheet( "a0000000000000c2", "128 0 0", 64, 64, 0 )
+			// too far to the left
+			+ TestLevelSheet( "a0000000000000c3", "-64.1 0 0", 64, 128, 0 )
+			// not flat
+			+ TestLevelSheet( "a0000000000000c4", "0 512 0", 64, 64, 16 )
+			+ TestLevelBox( "\t\tid\ta0000000000000c5\n\t\torigin\t0 -256 0\n\t\tmaterial\t1 textures/dev/missing_check\n", 64, 64, 64 )
+			+ "\tprefab one {\n\t\tid\ta0000000000000c6\n\t\torigin\t-512 0 0\n\t\tsource\tprefabs/editorcheck\n\t}\n"
+			"\tprefab two {\n\t\tid\ta0000000000000c7\n\t\torigin\t-512 256 0\n\t\tsource\tprefabs/editorcheck\n\t}\n}\n";
+
+	WriteFile( content + "/prefabs/editorcheck.prefab", "prefab {\n\tversion\t1\n" + TestLevelSheet( "a0000000000000d1", "0 0 0", 64, 64, 0 ) + "}\n" );
+	WriteFile( levelFile, levelText );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorcheck.level" );
+	Check( "open a level with problems", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->move( 0, 0 );
+	levelWindow->resize( 1280, 800 );
+
+	const auto kinds = [editor]() {
+		QList<int>		list;
+		levelProblem_t	problem;
+		for ( int i = 0; editor->level->GetProblem( i, problem ); i++ ) {
+			list.append( problem.kind );
+		}
+		return list;
+	};
+	const auto where = [editor]( int index ) { return editor->check->list->topLevelItem( index )->text( 1 ); };
+	const auto numSelected = [editor]() {
+		levelSelection_t info;
+		editor->level->GetSelection( info );
+		return info.num;
+	};
+
+	editor->checkButton->click();
+	Wait( 300 );
+	const QList<int> expected = { PROBLEM_START, PROBLEM_TWISTED, PROBLEM_MATERIAL, PROBLEM_GAP, PROBLEM_GAP, PROBLEM_TOUCH, PROBLEM_OPEN, PROBLEM_OPEN, PROBLEM_OPEN, PROBLEM_OPEN, PROBLEM_OPEN };
+	const bool found = editor->check->isVisible() && kinds() == expected && editor->check->NumProblems() == expected.size();
+	Check( "the problems of a level, with a prefab only once", found );
+	if ( !found ) {
+		for ( int i = 0; i < editor->check->NumProblems(); i++ ) {
+			printf( "%s: %s\n", qPrintable( editor->check->list->topLevelItem( i )->text( 0 ) ), qPrintable( where( i ) ) );
+		}
+		return;
+	}
+	editor->check->Show( 0 );
+	Check( "the player start is nowhere", numSelected() == 0 && !editor->hint->text().isEmpty() );
+	editor->check->Show( 1 );
+	Check( "go to a face that isn't flat", editor->level->GetSelectMode() == SELECT_FACES && numSelected() == 1 );
+	Wait( 400 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_check.png" ) );
+	editor->check->Show( 3 );
+	Check( "go to corners that miss another mesh", editor->level->GetSelectMode() == SELECT_CORNERS && numSelected() == 2 );
+	editor->check->Show( 5 );
+	Check( "go to a corner in the middle of an edge", editor->level->GetSelectMode() == SELECT_CORNERS && numSelected() == 1 );
+	editor->check->Show( 10 );
+	Check( "go to open edges in a prefab", where( 10 ).startsWith( "one/" ) && editor->level->GetSelectMode() == SELECT_EDGES && numSelected() == 4 && editor->level->NumOpenPrefabs() == 2 );
+	editor->level->LeavePrefabs( 0 );
+
+	// what the game gets
+	editor->check->Show( 1 );
+	editor->Delete();
+	Wait( 700 );
+	Check( "the list follows changes", kinds().size() == expected.size() - 2 && !kinds().contains( PROBLEM_TWISTED ) );
+	QTemporaryDir	copies;
+	QByteArray		copy, saved;
+	bool			any = false;
+	Check( "copies of what isn't saved", window.decls->SaveCopies( copies.filePath( "content" ), any ) && any );
+	QFile copyFile( copies.filePath( "content/maps/editorcheck.level" ) );
+	QFile savedFile( levelFile );
+	if ( copyFile.open( QIODevice::ReadOnly ) && savedFile.open( QIODevice::ReadOnly ) ) {
+		copy = copyFile.readAll();
+		saved = savedFile.readAll();
+	}
+	Check( "the game gets the changes, and the project doesn't", copy == editor->Text( 0 ) && saved == levelText && levelWindow->isWindowModified()
+			&& !QFile::exists( copies.filePath( "content/prefabs/editorcheck.prefab" ) ) );
+	Check( "where to play from", !editor->window || editor->PlayFrom().split( ',' ).size() == 5 );
+	levelWindow->undoAction->trigger();
+	Check( "nothing to copy without changes", window.decls->SaveCopies( copies.filePath( "none" ), any ) && !QFile::exists( copies.filePath( "none/maps/editorcheck.level" ) ) );
+	editor->checkButton->click();
+	window.decls->Close( editor );
+}
+
+/*
+================
 TestLevelTextures
 ================
 */
@@ -3667,6 +3780,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelClip( window, content, pictures );
 	TestLevelMeshTools( window, content, pictures );
 	TestLevelTextures( window, content, pictures );
+	TestLevelCheck( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

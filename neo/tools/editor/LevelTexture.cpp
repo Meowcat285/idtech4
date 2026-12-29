@@ -491,6 +491,18 @@ bool idEngineLevelLocal::GetTexture( levelTexture_t &texture ) {
 
 /*
 ================
+idEngineLevelLocal::HasMaterial
+
+Drawing a face with a missing material makes one, which is implicit
+================
+*/
+bool idEngineLevelLocal::HasMaterial( const char *material ) {
+	const idDecl *decl = declManager->FindType( idMaterial::DeclType(), material, false );
+	return decl && !decl->IsImplicit();
+}
+
+/*
+================
 idEngineLevelLocal::CheckMaterial
 ================
 */
@@ -499,7 +511,7 @@ bool idEngineLevelLocal::CheckMaterial( const char *material ) {
 		error = "Choose a material first.";
 		return false;
 	}
-	if ( !declManager->FindType( idMaterial::DeclType(), material, false ) ) {
+	if ( !HasMaterial( material ) ) {
 		error = va( "The project has no material with the name %s.", material );
 		return false;
 	}

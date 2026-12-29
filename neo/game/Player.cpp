@@ -565,6 +565,57 @@ void idPlayer::EnterGame( void ) {
 
 /*
 ==============
+idPlayer::FindPlayFromPoint
+==============
+*/
+bool idPlayer::FindPlayFromPoint( idVec3 &origin, idAngles &angles ) {
+	idVec3	eye;
+	trace_t	trace;
+
+	if ( gameLocal.isMultiplayer || !g_playFrom.GetString()[0] ) {
+		return false;
+	}
+	angles.Zero();
+	const bool valid = sscanf( g_playFrom.GetString(), "%f,%f,%f,%f,%f", &eye.x, &eye.y, &eye.z, &angles.pitch, &angles.yaw ) == 5;
+	// the next map starts as usual
+	g_playFrom.SetString( "" );
+	if ( !valid ) {
+		gameLocal.Warning( "g_playFrom needs x,y,z,pitch,yaw" );
+		return false;
+	}
+
+	const float halfWidth = pm_bboxwidth.GetFloat() * 0.5f;
+	const idBounds bounds( idVec3( -halfWidth, -halfWidth, 0.0f ), idVec3( halfWidth, halfWidth, pm_normalheight.GetFloat() ) );
+
+	// outside of the level the player would fall forever
+	if ( !gameLocal.clip.TracePoint( trace, eye, eye - idVec3( 0.0f, 0.0f, 2.0f * MAX_WORLD_COORD ), MASK_PLAYERSOLID, this ) ) {
+		gameLocal.Warning( "There is no floor below the camera, so the map starts at the player start" );
+		return false;
+	}
+
+	// a camera can be closer to walls, floors and ceilings than a player
+	for ( int i = 0; i < 17; i++ ) {
+		idVec3 view = eye;
+		if ( i > 0 ) {
+			view += idAngles( 0.0f, ( i - 1 ) * 45.0f, 0.0f ).ToForward() * ( i <= 8 ? halfWidth : halfWidth * 2.0f );
+			// not on the other side of a wall
+			if ( gameLocal.clip.TracePoint( trace, eye, view, MASK_PLAYERSOLID, this ) ) {
+				continue;
+			}
+		}
+		gameLocal.clip.TracePoint( trace, view, view - idVec3( 0.0f, 0.0f, pm_normalviewheight.GetFloat() ), MASK_PLAYERSOLID, this );
+		origin = trace.endpos;
+		origin.z += CM_CLIP_EPSILON;
+		if ( !gameLocal.clip.TraceBounds( trace, origin, origin, bounds, MASK_PLAYERSOLID, this ) ) {
+			return true;
+		}
+	}
+	gameLocal.Warning( "There is no room for the player at the camera, so the map starts at the player start" );
+	return false;
+}
+
+/*
+==============
 idPlayer::SelectInitialSpawnPoint
 ==============
 */
@@ -591,6 +642,9 @@ void idPlayer::SelectInitialSpawnPoint( idVec3 &origin, idAngles &angles ) {
 	// activate the spawn locations targets
 	spot->PostEventMS( &EV_ActivateTargets, 0, this );
 
+	if ( FindPlayFromPoint( origin, angles ) ) {
+		return;
+	}
 	origin = spot->GetPhysics()->GetOrigin();
 	origin[2] += 4.0f + CM_BOX_EPSILON;		// move up to make sure the player is at least an epsilon above the floor
 	angles = spot->GetPhysics()->GetAxis().ToAngles();
@@ -2017,8 +2071,8 @@ void idPlayer::Think( void ) {
 		usercmd.upmove = 0;
 	}
 
-	// freelook centering
-	if ( ( usercmd.buttons ^ oldCmd.buttons ) & BUTTON_MLOOK ) {
+	// freelook centering when it ends. It also starts with the first commands of a map, which must not change the angles
+	if ( ( oldCmd.buttons & ~usercmd.buttons ) & BUTTON_MLOOK ) {
 		centerView.Init( gameLocal.time, 200, viewAngles.pitch, 0 );
 	}
 

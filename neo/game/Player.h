@@ -157,6 +157,8 @@ public:
 	virtual void			Restart( void );
 							// the player joined, or the map started again
 	void					EnterGame( void );
+							// where g_playFrom says, or as close as there is room for the player
+	bool					FindPlayFromPoint( idVec3 &origin, idAngles &angles );
 	void					SelectInitialSpawnPoint( idVec3 &origin, idAngles &angles );
 	void					SpawnFromSpawnSpot( void );
 	void					SpawnToPoint( const idVec3	&spawn_origin, const idAngles &spawn_angles );

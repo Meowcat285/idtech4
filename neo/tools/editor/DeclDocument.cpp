@@ -285,6 +285,44 @@ saveResult_t idDeclDocument::Save( const QString &projectContent, bool force, QS
 
 /*
 ================
+idDeclDocument::SaveCopy
+================
+*/
+bool idDeclDocument::SaveCopy( const QString &folder, QString &saveError ) const {
+	const QString target = folder + '/' + asset.file;
+
+	// a missing brace would also break the other decls in the file
+	if ( !editorEngine->CheckDeclText( asset.type.toUtf8(), asset.name.toUtf8(), text ) ) {
+		saveError = QString::fromUtf8( editorEngine->GetError() );
+		return false;
+	}
+	// another decl of the same file can be there already
+	QFile source( QFile::exists( target ) ? target : asset.path );
+	if ( !source.open( QIODevice::ReadOnly ) ) {
+		saveError = source.errorString();
+		return false;
+	}
+	QByteArray content = source.readAll();
+	source.close();
+
+	const int position = content.indexOf( fileText );
+	if ( position < 0 ) {
+		saveError = "It was changed by another program since it was opened here.";
+		return false;
+	}
+	content.replace( position, fileText.size(), ToFileText() );
+
+	QDir().mkpath( QFileInfo( target ).path() );
+	QFile file( target );
+	if ( !file.open( QIODevice::WriteOnly ) || file.write( content ) != content.size() ) {
+		saveError = QString( "%1: %2" ).arg( QDir::toNativeSeparators( target ), file.errorString() );
+		return false;
+	}
+	return true;
+}
+
+/*
+================
 idDeclDocument::SetText
 ================
 */

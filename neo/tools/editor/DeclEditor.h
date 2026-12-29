@@ -73,8 +73,13 @@ public:
 	bool					IsModified() { return !Undo().isClean(); }
 							// writes it into the project, see idDeclDocument::Save
 	virtual saveResult_t	Save( const QString &projectContent, bool force, QString &error ) = 0;
+							// Writes what isn't saved into another folder, for the game. Files that are there already have the
+							// changes of another editor
+	virtual bool			SaveCopy( const QString &folder, QString &error ) = 0;
 							// takes over what is still being typed in a field
 	void					FinishTyping();
+							// for playing from the camera, as g_playFrom wants it. Empty if this isn't possible
+	virtual QString			PlayFrom() { return QString(); }
 
 							// what is edited, or whether it is saved, has changed
 	std::function<void()>	onChanged;
@@ -88,6 +93,7 @@ public:
 	virtual const asset_t &	Asset() const override { return document.Asset(); }
 	virtual QUndoStack &	Undo() override { return document.undo; }
 	virtual saveResult_t	Save( const QString &projectContent, bool force, QString &error ) override { return document.Save( projectContent, force, error ); }
+	virtual bool			SaveCopy( const QString &folder, QString &error ) override { return document.SaveCopy( folder, error ); }
 
 	idDeclDocument			document;
 };
@@ -185,6 +191,9 @@ public:
 							// these return false if the user has to do something first
 	bool					Save( idAssetEditor *editor );
 	bool					SaveAll();
+							// Writes everything that isn't saved into another folder, and says if there was any. This is for
+							// playing with unsaved changes
+	bool					SaveCopies( const QString &folder, bool &any );
 							// saves everything after asking, because files are about to change
 	bool					SaveBeforeChanges();
 							// for a decl that was renamed or deleted
@@ -212,6 +221,7 @@ public:
 							// for the menus of the windows
 	std::function<void( const asset_t &asset )>	onShowInBrowser;
 	std::function<void( const asset_t &asset )>	onPlay;
+	std::function<void( const asset_t &asset, const QString &from )>	onPlayFrom;
 							// one of the windows is in front now
 	std::function<void()>	onActivate;
 							// shows a question. The self test has its own answers

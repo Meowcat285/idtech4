@@ -94,6 +94,9 @@ other files that the tools write (basePath "fs_devpath") go to the content folde
 Savegames, configs and screenshots go to a folder for the project below fs_savepath and
 fs_configpath. The name of that folder is in fs_game.
 
+When the editor starts the game, the assets that aren't saved yet are in fs_unsavedPath. It
+also has a "content" folder, which overrides everything else. Nothing is written there.
+
 No other directories will ever be referenced by filesystem functions.
 
 To save disk space and speed up file loading, directory trees can be collapsed into zip
@@ -290,6 +293,7 @@ private:
 	static idCVar			fs_cdpath;
 	static idCVar			fs_devpath;
 	static idCVar			fs_project;
+	static idCVar			fs_unsavedPath;
 	static idCVar			fs_game;
 	static idCVar			fs_caseSensitiveOS;
 	static idCVar			fs_searchAddons;
@@ -348,6 +352,7 @@ idCVar	idFileSystemLocal::fs_savepath( "fs_savepath", "", CVAR_SYSTEM | CVAR_INI
 idCVar	idFileSystemLocal::fs_cdpath( "fs_cdpath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_devpath( "fs_devpath", "", CVAR_SYSTEM | CVAR_INIT, "" );
 idCVar	idFileSystemLocal::fs_project( "fs_project", "", CVAR_SYSTEM | CVAR_INIT, "project file to run, or the folder it is in" );
+idCVar	idFileSystemLocal::fs_unsavedPath( "fs_unsavedPath", "", CVAR_SYSTEM | CVAR_INIT, "folder with files that are used instead of the ones in the project. The editor sets it to play with unsaved changes" );
 idCVar	idFileSystemLocal::fs_game( "fs_game", "", CVAR_SYSTEM | CVAR_ROM | CVAR_SERVERINFO, "folder of the project below the save path, set by the file system" );
 #if defined(WIN32)
 idCVar	idFileSystemLocal::fs_caseSensitiveOS( "fs_caseSensitiveOS", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
@@ -1902,6 +1907,9 @@ void idFileSystemLocal::SetupProjectDirectories( void ) {
 	if ( fs_configpath.GetString()[0] ) {
 		AddGameDirectory( fs_configpath.GetString(), project->GetFolder() );
 	}
+	if ( fs_unsavedPath.GetString()[0] ) {
+		AddGameDirectory( fs_unsavedPath.GetString(), PROJECT_CONTENT_FOLDER );
+	}
 
 	gameFolder = project->GetFolder();
 }
@@ -2179,6 +2187,7 @@ void idFileSystemLocal::Init( void ) {
 	common->StartupVariable( "fs_cdpath", false );
 	common->StartupVariable( "fs_devpath", false );
 	common->StartupVariable( "fs_project", false );
+	common->StartupVariable( "fs_unsavedPath", false );
 	common->StartupVariable( "fs_copyfiles", false );
 	common->StartupVariable( "fs_restrict", false );
 	common->StartupVariable( "fs_searchAddons", false );

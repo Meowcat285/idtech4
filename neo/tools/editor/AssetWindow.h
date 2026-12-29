@@ -64,6 +64,8 @@ public:
 	std::function<void()>	onSaveAll;
 	std::function<void()>	onShowInBrowser;
 	std::function<void()>	onPlay;
+							// only if the editor has a place for it
+	std::function<void()>	onPlayFrom;
 							// the user wants to close it. The one who made the window does that, after asking
 	std::function<void()>	onClose;
 							// files may have been changed by another program until now

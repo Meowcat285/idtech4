@@ -107,12 +107,12 @@ static int FindVertexNumber( const idMapMesh &mesh, int number ) {
 
 /*
 ================
-FindPart
+idEngineLevelLocal::FindPart
 
 Turns the numbers of a corner, an edge or a face into indices. Returns false if the mesh doesn't have it
 ================
 */
-static bool FindPart( idLevelObject &object, selectMode_t kind, int &a, int &b ) {
+bool idEngineLevelLocal::FindPart( idLevelObject &object, selectMode_t kind, int &a, int &b ) {
 	if ( !object.mesh ) {
 		return false;
 	}

@@ -65,6 +65,9 @@ idAssetWindow::idAssetWindow( idAssetEditor *assetEditor, const QString &project
 
 	QMenu *game = menuBar()->addMenu( "&Game" );
 	add( game, idEditorStyle::Icon( ICON_PLAY ), "&Play", QKeySequence( Qt::Key_F5 ), &idAssetWindow::onPlay );
+	if ( !editor->PlayFrom().isEmpty() ) {
+		add( game, QIcon(), "Play from &Camera", QKeySequence( Qt::SHIFT | Qt::Key_F5 ), &idAssetWindow::onPlayFrom );
+	}
 
 	setCentralWidget( editor );
 	editor->setFocus();

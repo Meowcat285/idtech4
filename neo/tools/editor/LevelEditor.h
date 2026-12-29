@@ -44,6 +44,7 @@ class QScrollArea;
 class QSplitter;
 class QStackedWidget;
 class QTimer;
+class idCheckPanel;
 
 // Replaces a part of a file. The positions of several ones are those before the first one was done
 typedef struct levelChange_s {
@@ -78,6 +79,9 @@ public:
 	virtual const asset_t &	Asset() const override { return asset; }
 	virtual QUndoStack &	Undo() override { return undo; }
 	virtual saveResult_t	Save( const QString &projectContent, bool force, QString &error ) override;
+	virtual bool			SaveCopy( const QString &folder, QString &error ) override;
+							// from the 3D view of a level. A prefab can't be played alone
+	virtual QString			PlayFrom() override;
 
 	std::function<void()>	onSave;
 
@@ -165,6 +169,8 @@ public:
 	void					SetOverriding( bool enable );
 							// for one of the views
 	void					SetShowSpecial( int type, bool enable );
+							// one of those that the panel lists
+	void					ShowProblem( int index );
 	QByteArray				Text( int file ) const;
 
 							// for the command that is in the list of steps
@@ -190,6 +196,8 @@ public:
 	QLabel *				status;
 	QLabel *				hint;
 	idLevelTree *			tree;
+	idCheckPanel *			check;
+	QToolButton *			checkButton;
 	idCreatePanel *			create;
 	idLevelProperties *		properties;
 	idMeshPanel *			meshTools;

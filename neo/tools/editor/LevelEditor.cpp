@@ -53,6 +53,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <vector>
 
 #include "tools/editor/AssetBrowser.h"
+#include "tools/editor/LevelCheckPanel.h"
 #include "tools/editor/LevelEditor.h"
 #include "tools/style/EditorStyle.h"
 
@@ -140,6 +141,9 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 		splitter->addWidget( row );
 	}
 
+	check = new idCheckPanel( *this );
+	check->hide();
+	splitter->addWidget( check );
 	create = new idCreatePanel( *this, &picker );
 	properties = new idLevelProperties( *this, &picker );
 	panels = new QStackedWidget;
@@ -391,6 +395,9 @@ QWidget *idLevelEditor::CreateToolBar() {
 			UpdateViews();
 		}
 	} );
+	layout->addSpacing( 8 );
+	checkButton = toggle( "Check", "List problems in the level, like holes and faces that aren't flat" );
+	connect( checkButton, &QToolButton::toggled, this, [this]( bool checked ) { check->setVisible( checked ); } );
 	layout->addStretch( 1 );
 
 	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
@@ -455,7 +462,7 @@ void idLevelEditor::CreateViews() {
 		rows[i]->setVisible( viewButtons[ i * 2 ]->isChecked() || viewButtons[ i * 2 + 1 ]->isChecked() );
 		rows[i]->setSizes( { 1000, 1000 } );
 	}
-	static_cast<QSplitter *>( rows[0]->parentWidget() )->setSizes( { 1000, 1000 } );
+	static_cast<QSplitter *>( rows[0]->parentWidget() )->setSizes( { 1000, 1000, 400 } );
 }
 
 /*
@@ -655,6 +662,42 @@ saveResult_t idLevelEditor::Save( const QString &projectContent, bool force, QSt
 	}
 	undo.setClean();
 	return SAVE_OK;
+}
+
+/*
+================
+idLevelEditor::SaveCopy
+================
+*/
+bool idLevelEditor::SaveCopy( const QString &folder, QString &error ) {
+	for ( int i = 0; i < files.size(); i++ ) {
+		const QString		target = folder + '/' + files[i].name;
+		const QByteArray	text = Text( i );
+
+		if ( text == files[i].saved ) {
+			continue;
+		}
+		QDir().mkpath( QFileInfo( target ).path() );
+		QFile file( target );
+		if ( !file.open( QIODevice::WriteOnly ) || file.write( text ) != text.size() ) {
+			error = QString( "%1: %2" ).arg( QDir::toNativeSeparators( target ), file.errorString() );
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
+idLevelEditor::PlayFrom
+================
+*/
+QString idLevelEditor::PlayFrom() {
+	if ( asset.kind != ASSET_MAP || !views[ LEVELVIEW_3D ] ) {
+		return QString();
+	}
+	const levelView_t &view = views[ LEVELVIEW_3D ]->view;
+	return QString( "%1,%2,%3,%4,%5" ).arg( view.origin[0] ).arg( view.origin[1] ).arg( view.origin[2] ).arg( view.pitch ).arg( view.yaw );
 }
 
 /*
@@ -1367,6 +1410,7 @@ void idLevelEditor::Changed() {
 	undoButton->setEnabled( undo.canUndo() );
 	redoButton->setEnabled( undo.canRedo() );
 	SelectionChanged();
+	check->LevelChanged();
 	if ( onChanged ) {
 		onChanged();
 	}
@@ -1697,6 +1741,27 @@ void idLevelEditor::Frame() {
 			view->Frame( mins, maxs );
 		}
 	}
+}
+
+/*
+================
+idLevelEditor::ShowProblem
+================
+*/
+void idLevelEditor::ShowProblem( int index ) {
+	if ( HasCreateTool() ) {
+		SetCreating( false );
+	}
+	SetPainting( false );
+	SetClip( CLIP_NONE );
+	const bool selected = level->SelectProblem( index );
+	const QString hintText = selected ? QString() : QString::fromUtf8( level->GetError() );
+	UpdateModeButtons();
+	SelectionChanged();
+	if ( selected ) {
+		Frame();
+	}
+	ShowHint( hintText );
 }
 
 /*
