@@ -8,7 +8,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0 CACHE STRING "Oldest version of macOS that 
 # otherwise. The linker still creates the usual .pdb files
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
 
-project(dhewm3 C CXX)
+project(meowTech4 C CXX)
 if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 	message(FATAL_ERROR "32-bit Windows isn't supported. Use a 64-bit compiler, for example from Visual Studio's x64 command prompt")
 endif()
@@ -55,7 +55,7 @@ else()
 	set(CMAKE_SKIP_RPATH ON CACHE BOOL "Skip RPATH" FORCE)
 endif()
 
-set(DHEWM3BINARY "dhewm3")
+set(ENGINE_BINARY "meowTech4")
 
 include(CheckCXXCompilerFlag)
 include(GNUInstallDirs)
@@ -193,7 +193,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 if(TRACY)
 	add_definitions(-DTRACY_ENABLE=1)
-	# on demand has some overhead per sample, but when it's disabled and dhewm3 is started
+	# on demand has some overhead per sample, but when it's disabled and the engine is started
 	# without the viewer it'll cache all the measurement data until the viewer connects
 	# which will eat lots of RAM (growing the longer the game runs)
 	add_definitions(-DTRACY_ON_DEMAND=1)
@@ -208,7 +208,7 @@ if(TRACY)
 	)
 	FetchContent_MakeAvailable(tracy)
 
-	# make sure tracy/Tracy.hpp can be included everywhere, not just in dhewm3(ded) source
+	# make sure tracy/Tracy.hpp can be included everywhere, not just in the engine's source
 	FetchContent_GetProperties(tracy SOURCE_DIR tracy_src)
 	include_directories("${tracy_src}/public")
 
@@ -236,7 +236,7 @@ if(NOT WIN32)
 		add_definitions(-DD3_HAVE_LIBBACKTRACE)
 		message(STATUS "Using libbacktrace")
 	else()
-		message(STATUS "libbacktrace wasn't found. It's not required but recommended, because it provides useful backtraces if dhewm3 crashes")
+		message(STATUS "libbacktrace wasn't found. It's not required but recommended, because it provides useful backtraces if the engine crashes")
 	endif()
 endif() # NOT WIN32
 
@@ -440,8 +440,8 @@ function(always_optimize_sourcefile srcfilename)
 endfunction()
 
 set(bindir		"${CMAKE_INSTALL_FULL_BINDIR}")
-set(libdir		"${CMAKE_INSTALL_FULL_LIBDIR}/dhewm3")
-set(datadir		"${CMAKE_INSTALL_FULL_DATADIR}/dhewm3")
+set(libdir		"${CMAKE_INSTALL_FULL_LIBDIR}/meowTech4")
+set(datadir		"${CMAKE_INSTALL_FULL_DATADIR}/meowTech4")
 
 configure_file(
 	"${CMAKE_SOURCE_DIR}/config.h.in"
@@ -494,6 +494,7 @@ set(src_renderer
 	renderer/ShadowCache.cpp
 	renderer/Occlusion.cpp
 	renderer/VertexCache.cpp
+	renderer/ViewModes.cpp
 	renderer/tr_backend.cpp
 	renderer/tr_deform.cpp
 	renderer/tr_font.cpp
@@ -556,6 +557,7 @@ set(src_framework
 	framework/UsercmdGen.cpp
 	framework/Session_menu.cpp
 	framework/Session.cpp
+	framework/StatSystem.cpp
 	framework/async/AsyncClient.cpp
 	framework/async/AsyncNetwork.cpp
 	framework/async/AsyncServer.cpp
@@ -891,7 +893,7 @@ elseif(WIN32)
 		sys/glimp.cpp
 	)
 
-	set(src_sys_core ${src_sys_core} "${CMAKE_SOURCE_DIR}/sys/win32/rc/dhewm3.rc" )
+	set(src_sys_core ${src_sys_core} "${CMAKE_SOURCE_DIR}/sys/win32/rc/meowTech4.rc" )
 
 else()
 	set(src_sys_base
@@ -976,7 +978,7 @@ if(CORE OR EDITOR)
 endif()
 
 if(CORE)
-	add_executable(${DHEWM3BINARY} WIN32 MACOSX_BUNDLE
+	add_executable(${ENGINE_BINARY} WIN32 MACOSX_BUNDLE
 		${src_core}
 		${src_core_generated}
 		${src_sys_base}
@@ -985,21 +987,21 @@ if(CORE)
 	)
 	
 	# the project that Visual Studio starts for debugging (instead of trying to launch ALL_BUILD ...)
-	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${DHEWM3BINARY})
+	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${ENGINE_BINARY})
 
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_sys_core} ${src_imgui})
 
-	target_include_directories(${DHEWM3BINARY} PRIVATE "${CMAKE_SOURCE_DIR}/libs/imgui")
+	target_include_directories(${ENGINE_BINARY} PRIVATE "${CMAKE_SOURCE_DIR}/libs/imgui")
 
 if(HARDLINK_GAME)
-	target_include_directories(${DHEWM3BINARY} PRIVATE ${game_includes})
+	target_include_directories(${ENGINE_BINARY} PRIVATE ${game_includes})
 else()
-	set_target_properties(${DHEWM3BINARY} PROPERTIES COMPILE_DEFINITIONS "__DOOM_DLL__")
+	set_target_properties(${ENGINE_BINARY} PROPERTIES COMPILE_DEFINITIONS "__DOOM_DLL__")
 endif()
-	set_target_properties(${DHEWM3BINARY} PROPERTIES LINK_FLAGS "${ldflags}")
-	set_target_properties(${DHEWM3BINARY} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/sys/osx/Info.plist)
+	set_target_properties(${ENGINE_BINARY} PROPERTIES LINK_FLAGS "${ldflags}")
+	set_target_properties(${ENGINE_BINARY} PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/sys/osx/Info.plist)
 
-	target_link_libraries(${DHEWM3BINARY} PRIVATE
+	target_link_libraries(${ENGINE_BINARY} PRIVATE
 		physics
 		navigation
 		idlib
@@ -1009,10 +1011,10 @@ endif()
 		${sys_libs}
 	)
 
-	add_renderer(${DHEWM3BINARY} ${DHEWM3BINARY})
+	add_renderer(${ENGINE_BINARY} ${ENGINE_BINARY})
 
 	if(NOT APPLE AND NOT WIN32)
-		install(TARGETS ${DHEWM3BINARY}
+		install(TARGETS ${ENGINE_BINARY}
 				RUNTIME DESTINATION "${bindir}"
 				LIBRARY DESTINATION "${libdir}"
 				ARCHIVE DESTINATION "${libdir}"
@@ -1021,7 +1023,7 @@ endif()
 endif()
 
 if(DEDICATED)
-	add_executable(${DHEWM3BINARY}ded WIN32 MACOSX_BUNDLE
+	add_executable(${ENGINE_BINARY}ded WIN32 MACOSX_BUNDLE
 		${src_core}
 		${src_core_generated}
 		${src_stub_openal}
@@ -1032,15 +1034,15 @@ if(DEDICATED)
 	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_core} ${src_sys_base} ${src_stub_openal} ${src_stub_glimp})
 
 if(HARDLINK_GAME)
-	set_target_properties(${DHEWM3BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED")
-	target_include_directories(${DHEWM3BINARY}ded PRIVATE ${game_includes})
+	set_target_properties(${ENGINE_BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED")
+	target_include_directories(${ENGINE_BINARY}ded PRIVATE ${game_includes})
 else()
-	set_target_properties(${DHEWM3BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED;__DOOM_DLL__")
+	set_target_properties(${ENGINE_BINARY}ded PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;ID_DEDICATED;__DOOM_DLL__")
 endif()
-	set_target_properties(${DHEWM3BINARY}ded PROPERTIES LINK_FLAGS "${ldflags}")
+	set_target_properties(${ENGINE_BINARY}ded PROPERTIES LINK_FLAGS "${ldflags}")
 	# it only needs OpenAL's headers, the functions are in the stub
-	target_include_directories(${DHEWM3BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
-	target_link_libraries(${DHEWM3BINARY}ded
+	target_include_directories(${ENGINE_BINARY}ded PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,INTERFACE_INCLUDE_DIRECTORIES>)
+	target_link_libraries(${ENGINE_BINARY}ded
 		physics
 		navigation
 		idlib
@@ -1050,7 +1052,7 @@ endif()
 	)
 
 	if(NOT APPLE AND NOT WIN32)
-		install(TARGETS ${DHEWM3BINARY}ded
+		install(TARGETS ${ENGINE_BINARY}ded
 				RUNTIME DESTINATION "${bindir}"
 				LIBRARY DESTINATION "${libdir}"
 				ARCHIVE DESTINATION "${libdir}"

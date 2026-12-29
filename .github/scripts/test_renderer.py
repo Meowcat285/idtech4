@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the first room of Relay with Vulkan, and checks that the room and the HUD are there.
 
-usage: test_renderer.py <dhewm3>
+usage: test_renderer.py <meowTech4>
 Set the variable SCREENSHOTS to a folder to keep the picture."""
 
 import os

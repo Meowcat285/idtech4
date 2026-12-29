@@ -56,8 +56,8 @@ typedef struct projectInfo_s {
 							// path is a project file or the folder it is in
 projectInfo_t				LoadProjectInfo( const QString &path );
 
-							// the text of the project file for a shipping version
-bool						MakeShippingProject( const QString &file, QByteArray &text, QString &error );
+							// the text of the project file for an exported game
+bool						MakeExportedProject( const QString &file, bool shipping, QByteArray &text, QString &error );
 
 							// the folder that contains base/ and templates/, empty if there is none
 QString						FindEnginePath();
@@ -66,6 +66,10 @@ QList<projectInfo_t>		FindTemplates();
 
 							// the folder that a project with this name gets, empty if none can be made from it
 QString						ProjectFolderName( const QString &name );
+							// why a project can't have this name, empty if it can
+QString						CheckProjectName( const QString &name );
+							// Changes the name of the game. The files and the save folder keep theirs, so savegames still work
+bool						RenameProject( const QString &file, const QString &name, QString &error );
 							// why a project can't be created like this, empty if it can
 QString						CheckNewProject( const QString &name, const QString &location );
 							// returns the project file, or an empty string and the reason

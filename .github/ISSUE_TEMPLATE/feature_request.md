@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea for dhewm3
+about: Suggest an idea for meowTech4
 title: ''
 labels: enhancement
 assignees: ''

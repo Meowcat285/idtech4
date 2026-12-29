@@ -33,6 +33,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "idlib/Dict.h"
 #include "idlib/Fields.h"
 #include "idlib/containers/StrList.h"
+#include "framework/StatSystem.h"
 #include "framework/UsercmdGen.h"
 #include "renderer/RenderWorld.h"
 #include "sound/sound.h"
@@ -366,6 +367,7 @@ typedef struct {
 	idDeclManager *				declManager;			// declaration manager
 	idNavMeshManager *			navMeshManager;			// navigation mesh manager
 	idCollisionModelManager *	collisionModelManager;	// collision model manager
+	idStatSystem *				statSystem;				// groups of statistics on the screen
 
 } gameImport_t;
 

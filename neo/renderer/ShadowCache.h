@@ -101,7 +101,7 @@ public:
 							// the back end has drawn all of the light's shadow maps
 	void					Finish( int slot, int drawing );
 
-							// for r_showShadowCache
+							// for stat shadowCache
 	void					ShowStats();
 
 private:

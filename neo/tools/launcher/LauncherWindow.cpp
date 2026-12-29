@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtGui/QShortcut>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QInputDialog>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QListView>
@@ -285,6 +286,7 @@ void idLauncherWindow::CreateMenus() {
 	QMenu *file = menuBar()->addMenu( "&File" );
 	file->addAction( "&New Project...", QKeySequence::New, this, [this]() { NewProject(); } );
 	file->addAction( "&Add Existing Project...", QKeySequence::Open, this, [this]() { AddProject(); } );
+	file->addAction( "&Rename Game...", this, [this]() { RenameProject(); } );
 	file->addSeparator();
 	file->addAction( "&Quit", QKeySequence::Quit, this, [this]() { close(); } );
 
@@ -476,6 +478,34 @@ void idLauncherWindow::ExportProject() {
 
 /*
 ================
+idLauncherWindow::RenameProject
+================
+*/
+void idLauncherWindow::RenameProject() {
+	const int row = SelectedRow();
+	if ( row < 0 ) {
+		return;
+	}
+	const QString	file = projects.Get( row ).file;
+	QString			name = projects.Get( row ).name;
+	QString			error;
+	bool			accepted = false;
+
+	do {
+		name = QInputDialog::getText( this, "Rename Game", "Name of the game, as players see it.\nThe project's files and the folder for savegames keep their names.",
+										QLineEdit::Normal, name, &accepted );
+		if ( !accepted ) {
+			return;
+		}
+		if ( !::RenameProject( file, name, error ) ) {
+			QMessageBox::warning( this, "Rename Game", error );
+		}
+	} while ( !error.isEmpty() );
+	projects.Refresh();
+}
+
+/*
+================
 idLauncherWindow::RemoveProject
 
 Only forgets the project, which is why it doesn't ask
@@ -532,6 +562,7 @@ void idLauncherWindow::ShowMenu( const QPoint &position ) {
 	menu.addAction( "Open", this, [this]() { OpenProject(); } )->setEnabled( openButton->isEnabled() );
 	menu.addAction( "Play", this, [this]() { PlayProject(); } )->setEnabled( playButton->isEnabled() );
 	menu.addAction( "Export...", this, [this]() { ExportProject(); } )->setEnabled( exportButton->isEnabled() );
+	menu.addAction( "Rename Game...", this, [this]() { RenameProject(); } )->setEnabled( exportButton->isEnabled() );
 	menu.addAction( "Show Folder", this, [this]() { ShowFolder(); } )->setEnabled( folderButton->isEnabled() );
 	menu.addSeparator();
 	menu.addAction( "Remove from List", this, [this]() { RemoveProject(); } );

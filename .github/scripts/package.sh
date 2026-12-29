@@ -9,7 +9,7 @@ version="$3"
 
 cd "$(dirname "$0")/../.."
 
-name="dhewm3-$version-$os-$arch"
+name="meowTech4-$version-$os-$arch"
 bin=build/release
 staging=build/staging
 packages=build/packages
@@ -46,14 +46,14 @@ To allow it, run this in a Terminal, in this directory:
 		;;
 esac
 
-cp -R "$bin/dhewm3$exe" "$pkg/"
+cp -R "$bin/meowTech4$exe" "$pkg/"
 # there is no dedicated server for macOS
 if [ "$os" != macos ]; then
-	cp "$bin/dhewm3ded$exe" "$pkg/"
+	cp "$bin/meowTech4ded$exe" "$pkg/"
 fi
 cp "$bin/game$lib" "$pkg/"
 if [ "$os" = macos ]; then
-	contents="$pkg/dhewm3.app/Contents"
+	contents="$pkg/meowTech4.app/Contents"
 	if otool -L "$contents"/Frameworks/libvulkan*.dylib | grep -qE '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
 		# Homebrew's driver only works with more libraries from Homebrew, so the player has to install it
 		rm "$contents"/Frameworks/libvulkan*.dylib
@@ -93,7 +93,7 @@ done
 cp Changelog.md "$pkg/Changelog.txt"
 cp Configuration.md "$pkg/Configuration.txt"
 {
-	echo "dhewm3 $version for $os ($arch), built from commit $(git rev-parse HEAD)"
+	echo "meowTech4 $version for $os ($arch), built from commit $(git rev-parse HEAD)"
 	echo
 	echo "$notes"
 	echo
@@ -106,17 +106,17 @@ case "$os" in
 		tar -C "$staging" -czf "$packages/$name.tar.gz" "$name"
 		;;
 	macos)
-		app="$pkg/dhewm3.app"
+		app="$pkg/meowTech4.app"
 		codesign --force --deep --sign - "$app"
 		codesign --verify --deep --strict "$app"
 		codesign --force --sign - "$pkg/mapcompiler"
-		if find "$pkg" -type f \( -name '*.dylib' -o -name dhewm3 -o -name mapcompiler \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
+		if find "$pkg" -type f \( -name '*.dylib' -o -name meowTech4 -o -name mapcompiler \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)/'; then
 			echo "the package needs the Homebrew libraries above" >&2
 			exit 1
 		fi
 		# a newer Xcode or Homebrew library must not raise this by accident
 		oldest="$(sed -n 's/^set(CMAKE_OSX_DEPLOYMENT_TARGET \([0-9.]*\) .*/\1/p' neo/CMakeLists.txt)"
-		for file in "$app/Contents/MacOS/dhewm3" "$pkg/mapcompiler"; do
+		for file in "$app/Contents/MacOS/meowTech4" "$pkg/mapcompiler"; do
 			needs="$(otool -l "$file" | sed -n 's/^ *minos //p')"
 			echo "$(basename "$file") needs macOS $needs"
 			if [ "$needs" != "$oldest" ]; then

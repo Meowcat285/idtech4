@@ -235,6 +235,26 @@ typedef struct renderProbe_s {
 } renderProbe_t;
 
 
+// what a 3D view shows, see ViewModes.cpp. The shaders have the same numbers in common.slang
+typedef enum {
+	VIEWMODE_LIT,
+	VIEWMODE_UNLIT,
+	VIEWMODE_WIREFRAME,
+	VIEWMODE_DETAIL_LIGHTING,
+	VIEWMODE_LIGHTING_ONLY,
+	VIEWMODE_REFLECTIONS,
+	VIEWMODE_LIGHT_COMPLEXITY,
+	VIEWMODE_OVERDRAW,
+	VIEWMODE_BASE_COLOR,
+	VIEWMODE_ROUGHNESS,
+	VIEWMODE_METALLIC,
+	VIEWMODE_OCCLUSION,
+	VIEWMODE_EMISSIVE,
+	VIEWMODE_WORLD_NORMAL,
+	VIEWMODE_DEPTH,
+	NUM_VIEWMODES
+} viewMode_t;
+
 typedef struct renderView_s {
 	// player views will set this to a non-zero integer for model suppress / allow
 	// subviews (mirrors, cameras, etc) will always clear it to zero
@@ -254,6 +274,7 @@ typedef struct renderView_s {
 	int						time;
 	float					shaderParms[MAX_GLOBAL_SHADER_PARMS];		// can be used in any way by shader
 	const idMaterial		*globalMaterial;							// used to override everything draw
+	viewMode_t				viewMode;			// VIEWMODE_LIT means whatever r_viewMode says
 } renderView_t;
 
 

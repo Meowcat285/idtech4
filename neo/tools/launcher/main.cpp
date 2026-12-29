@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtCore/QDirIterator>
 #include <QtCore/QEventLoop>
 #include <QtCore/QProcess>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryDir>
@@ -118,6 +119,19 @@ static void TestProjects( const QString &location ) {
 	Check( "nothing else is left in the location", QDir( location ).entryList( QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot ).size() == 1 );
 	Check( "an existing folder isn't overwritten", CreateProject( templates[ 0 ], "Space Game", location, error ).isEmpty() && !error.isEmpty() );
 
+	Check( "a name with quotes isn't used", !RenameProject( file, "The \"Game\"", error ) && !error.isEmpty() && LoadProjectInfo( file ).name == "Space Game" );
+	WriteFile( file, "project 1 {\n\t// my comment\n\t\"name\"\t\"Space Game\"\n\t\"startMap\"\t\"start\"\n}\n" );
+	const bool renamed = RenameProject( file, "Star Game: Zero", error );
+	projectInfo_t newInfo = LoadProjectInfo( file );
+	QFile renamedFile( file );
+	Check( "rename a game, but not its save folder", renamed && newInfo.name == "Star Game: Zero" && newInfo.folder == "space_game" && newInfo.startMap == "start" );
+	Check( "a comment in the project file stays", renamedFile.open( QIODevice::ReadOnly ) && renamedFile.readAll().contains( "\t// my comment\n" ) );
+	renamedFile.close();
+	WriteFile( file, "project 1 { \"startMap\" \"start\" \"name\" \"Space Game\" }" );
+	newInfo = RenameProject( file, "Other", error ) ? LoadProjectInfo( file ) : projectInfo_t();
+	Check( "rename a game in a project file on one line", newInfo.name == "Other" && newInfo.folder == "space_game" && newInfo.startMap == "start" );
+	Check( "rename it back", RenameProject( file, "Space Game", error ) && LoadProjectInfo( file ).name == "Space Game" );
+
 	// no Latin letters, so the engine can't make a save folder from the name
 	idProjectFile project;
 	const QString japanese = QString::fromUtf8( "\xe6\x97\xa5\xe6\x9c\xac" );
@@ -199,7 +213,7 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name, bool
 	QProcess game;
 
 #if defined( Q_OS_WIN )
-	log = QStandardPaths::writableLocation( QStandardPaths::DocumentsLocation ) + "/My Games/dhewm3/dhewm3log.txt";
+	log = QStandardPaths::writableLocation( QStandardPaths::DocumentsLocation ) + "/My Games/space_game/log.txt";
 #elif defined( Q_OS_MACOS )
 	program += "/Contents/MacOS/" + QFileInfo( program ).completeBaseName();
 #endif
@@ -225,6 +239,8 @@ static bool StartsWithProject( const exportJob_t &job, const QString &name, bool
 			found = start >= 0 && text.mid( start ).section( '\n', 0, 0 ).contains( "/exports/" + QFileInfo( job.target ).fileName() + "/" );
 			// this line comes right before the first one of the declaration manager
 			found = found && text.indexOf( "Initializing Decls", start ) >= 0 && text.contains( "'noclip' is hidden" ) == hidden;
+			// a folder of its own for its savegames, configs and log
+			found = found && text.contains( QRegularExpression( "Logging console output to .*/space_game/log\\.txt" ) );
 		}
 		if ( ended ) {
 			break;
@@ -359,9 +375,9 @@ int main( int argc, char **argv ) {
 	setvbuf( stdout, NULL, _IONBF, 0 );
 
 	QApplication app( argc, argv );
-	app.setOrganizationName( "idtech4" );
+	app.setOrganizationName( SETTINGS_ORGANIZATION );
 	app.setApplicationName( "launcher" );
-	app.setApplicationDisplayName( "Project Launcher" );
+	app.setApplicationDisplayName( "meowTech4 Launcher" );
 	idEditorStyle::Apply( app );
 
 	QCommandLineParser parser;
@@ -375,6 +391,7 @@ int main( int argc, char **argv ) {
 	if ( parser.isSet( selfTestOption ) ) {
 		result = SelfTest( parser.value( selfTestOption ) ) ? 0 : 1;
 	} else {
+		idProjectRunner::ImportOldSettings();
 		idLauncherWindow window;
 		window.show();
 		result = app.exec();

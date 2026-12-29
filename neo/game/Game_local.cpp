@@ -78,8 +78,10 @@ idUserInterfaceManager *	uiManager = NULL;
 idDeclManager *				declManager = NULL;
 idNavMeshManager *			navMeshManager = NULL;
 idCollisionModelManager *	collisionModelManager = NULL;
+idStatSystem *				statSystem = NULL;
 idCVar *					idCVar::staticVars = NULL;
 idDeclTypeInfo *			idDeclTypeInfo::staticTypes = NULL;
+idStatGroup *				idStatGroup::staticGroups = NULL;
 
 idCVar com_forceGenericSIMD( "com_forceGenericSIMD", "0", CVAR_BOOL|CVAR_SYSTEM, "force generic platform independent SIMD" );
 
@@ -130,6 +132,7 @@ extern "C" ID_GAME_API gameExport_t *GetGameAPI( gameImport_t *import ) {
 		declManager					= import->declManager;
 		navMeshManager				= import->navMeshManager;
 		collisionModelManager		= import->collisionModelManager;
+		statSystem					= import->statSystem;
 	}
 
 	// set interface pointers used by idLib
@@ -168,6 +171,7 @@ void TestGameAPI( void ) {
 	testImport.declManager				= ::declManager;
 	testImport.navMeshManager			= ::navMeshManager;
 	testImport.collisionModelManager	= ::collisionModelManager;
+	testImport.statSystem				= ::statSystem;
 
 	testExport = *GetGameAPI( &testImport );
 }
@@ -291,8 +295,9 @@ void idGameLocal::Init( void ) {
 	// initialize idLib
 	idLib::Init();
 
-	// register static cvars declared in the game
+	// register static cvars and groups of statistics declared in the game
 	idCVar::RegisterStaticVars();
+	idStatGroup::RegisterStaticGroups();
 
 	// initialize processor specific SIMD
 	idSIMD::InitProcessor( "game", com_forceGenericSIMD.GetBool() );
@@ -394,6 +399,7 @@ void idGameLocal::Shutdown( void ) {
 
 	// remove auto-completion function pointers pointing into this DLL
 	cvarSystem->RemoveFlaggedAutoCompletion( CVAR_GAME );
+	idStatGroup::UnregisterStaticGroups();
 
 	// enable leak test
 	Mem_EnableLeakTest( "game" );
@@ -1193,7 +1199,7 @@ bool idGameLocal::InitFromSaveGame( const char *mapName, idRenderWorld *renderWo
 	{
 		savegame.ReadInternalSavegameVersion();
 		if( savegame.GetInternalSavegameVersion() > INTERNAL_SAVEGAME_VERSION ) {
-			Warning( "Savegame from newer dhewm3 version, don't know how to load! (its version is %d, only up to %d supported)",
+			Warning( "Savegame from a newer version of the engine, don't know how to load! (its version is %d, only up to %d supported)",
 			         savegame.GetInternalSavegameVersion(), INTERNAL_SAVEGAME_VERSION );
 			return false;
 		}

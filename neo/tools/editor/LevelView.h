@@ -128,6 +128,8 @@ public:
 							// the menu can be NULL
 							idLevelPane( const QString &viewName, QWidget *view, QMenu *menu );
 
+	void					SetName( const QString &viewName );
+	QString					Name() const;
 							// without a text there is no outline
 	void					SetOutline( const QString &outlineText, const QColor &outlineColor );
 	const QString &			OutlineText() const { return text; }

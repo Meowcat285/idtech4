@@ -88,7 +88,7 @@ static QString ParentFolder( const QString &folder ) {
 ===============================================================================
 */
 
-const char *	idAssetModel::MIME_TYPE = "application/x-idtech4-asset";
+const char *	idAssetModel::MIME_TYPE = "application/x-meowtech4-asset";
 
 /*
 ================

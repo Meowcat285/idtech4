@@ -31,7 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Session.h"
 #include "framework/DemoFile.h"
 #include "framework/DebugOverlay.h"
-#include "framework/FrameProfiler.h"
+#include "framework/StatSystem.h"
 #include "renderer/ModelManager.h"
 #include "renderer/Material.h"
 #include "renderer/GuiModel.h"
@@ -45,6 +45,11 @@ If you have questions concerning this license or the applicable additional terms
 idRenderSystemLocal	tr;
 idRenderSystem	*renderSystem = &tr;
 
+static idStatGroup stat_sceneRendering( "sceneRendering", "what is drawn: views, surfaces, draw calls, triangles, models and lights" );
+static idStatGroup stat_occlusion( "occlusion", "what wasn't drawn because it's hidden or out of view, and how long it took to find that out" );
+static idStatGroup stat_sceneUpdate( "sceneUpdate", "models and lights that changed, and what the renderer had to do for them" );
+static idStatGroup stat_renderMemory( "renderMemory", "memory of the renderer" );
+
 
 /*
 =====================
@@ -55,59 +60,44 @@ only be called when the back end thread is idle.
 =====================
 */
 static void R_PerformanceCounters( void ) {
-	frameProfiler.SetCounts( tr.pc.c_numViews, backEnd.pc.c_drawElements, backEnd.pc.c_drawIndexes / 3, tr.pc.c_viewLights );
-	if ( r_showPrimitives.GetBool() ) {
-		common->ShowDebugStat( "Primitives", "views", "%i", tr.pc.c_numViews );
-		common->ShowDebugStat( "Primitives", "draw calls", "%i", backEnd.pc.c_drawElements );
-		common->ShowDebugStat( "Primitives", "triangles", "%i", backEnd.pc.c_drawIndexes / 3 );
-		common->ShowDebugStat( "Primitives", "images", "%.1f MB", globalImages->SumOfUsedImages() / ( 1024 * 1024.0f ) );
+	if ( stat_sceneRendering.IsShown() ) {
+		common->ShowDebugStat( "Scene rendering", "views", "%i", tr.pc.c_numViews );
+		common->ShowDebugStat( "Scene rendering", "draw calls", "%i", backEnd.pc.c_drawElements );
+		common->ShowDebugStat( "Scene rendering", "triangles", "%i", backEnd.pc.c_drawIndexes / 3 );
+		common->ShowDebugStat( "Scene rendering", "models in view", "%i", tr.pc.c_visibleViewEntities );
+		common->ShowDebugStat( "Scene rendering", "models only casting shadows", "%i", tr.pc.c_shadowViewEntities );
+		common->ShowDebugStat( "Scene rendering", "lights in view", "%i", tr.pc.c_viewLights );
 	}
-	if ( r_showDynamic.GetBool() ) {
-		common->ShowDebugStat( "Dynamic surfaces", "entity callbacks", "%i", tr.pc.c_entityDefCallbacks );
-		common->ShowDebugStat( "Dynamic surfaces", "animated meshes", "%i", tr.pc.c_generateMd5 );
-		common->ShowDebugStat( "Dynamic surfaces", "deformed vertexes", "%i", tr.pc.c_deformedVerts );
-		common->ShowDebugStat( "Dynamic surfaces", "deformed triangles", "%i", tr.pc.c_deformedIndexes / 3 );
-		common->ShowDebugStat( "Dynamic surfaces", "tangent triangles", "%i", tr.pc.c_tangentIndexes / 3 );
-		common->ShowDebugStat( "Dynamic surfaces", "gui surfaces", "%i", tr.pc.c_guiSurfs );
-	}
-	if ( r_showCull.GetBool() ) {
-		common->ShowDebugStat( "Culled boxes", "in view", "%i", tr.pc.c_box_cull_in );
-		common->ShowDebugStat( "Culled boxes", "culled", "%i", tr.pc.c_box_cull_out );
-	}
-	if ( r_showOcclusion.GetBool() ) {
-		common->ShowDebugStat( "Occlusion culling", "models in view", "%i", tr.pc.c_visibleViewEntities );
-		common->ShowDebugStat( "Occlusion culling", "models only casting shadows", "%i", tr.pc.c_shadowViewEntities );
-		common->ShowDebugStat( "Occlusion culling", "lights in view", "%i", tr.pc.c_viewLights );
+	if ( stat_occlusion.IsShown() ) {
 		common->ShowDebugStat( "Occlusion culling", "hidden models", "%i", tr.pc.c_hiddenEntities );
 		common->ShowDebugStat( "Occlusion culling", "hidden lights", "%i", tr.pc.c_hiddenLights );
 		common->ShowDebugStat( "Occlusion culling", "hidden surfaces", "%i", tr.pc.c_hiddenSurfaces );
 		common->ShowDebugStat( "Occlusion culling", "occluder triangles", "%i", tr.pc.c_occluderTriangles );
+		common->ShowDebugStat( "Occlusion culling", "boxes in view", "%i", tr.pc.c_box_cull_in );
+		common->ShowDebugStat( "Occlusion culling", "boxes out of view", "%i", tr.pc.c_box_cull_out );
 		common->ShowDebugStat( "Occlusion culling", "time", "%.2f ms", tr.pc.c_findVisibleMicroSec * 0.001f );
 	}
-	if ( r_showShadowCache.GetBool() ) {
-		shadowCache.ShowStats();
+	shadowCache.ShowStats();
+	if ( stat_sceneUpdate.IsShown() ) {
+		common->ShowDebugStat( "Scene updates", "changed models", "%i", tr.pc.c_entityUpdates );
+		common->ShowDebugStat( "Scene updates", "changed lights", "%i", tr.pc.c_lightUpdates );
+		common->ShowDebugStat( "Scene updates", "larger than 1024 units", "%i", tr.pc.c_largeUpdates );
+		common->ShowDebugStat( "Scene updates", "new interactions", "%i", tr.pc.c_createInteractions );
+		common->ShowDebugStat( "Scene updates", "light triangles", "%i", tr.pc.c_createLightTris );
+		common->ShowDebugStat( "Scene updates", "entity callbacks", "%i", tr.pc.c_entityDefCallbacks );
+		common->ShowDebugStat( "Scene updates", "animated meshes", "%i", tr.pc.c_generateMd5 );
+		common->ShowDebugStat( "Scene updates", "deformed vertexes", "%i", tr.pc.c_deformedVerts );
+		common->ShowDebugStat( "Scene updates", "deformed triangles", "%i", tr.pc.c_deformedIndexes / 3 );
+		common->ShowDebugStat( "Scene updates", "tangent triangles", "%i", tr.pc.c_tangentIndexes / 3 );
+		common->ShowDebugStat( "Scene updates", "gui surfaces", "%i", tr.pc.c_guiSurfs );
 	}
-	if ( r_showAlloc.GetBool() ) {
-		common->ShowDebugStat( "Renderer allocations", "allocated", "%i", tr.pc.c_alloc );
-		common->ShowDebugStat( "Renderer allocations", "freed", "%i", tr.pc.c_free );
-	}
-	if ( r_showInteractions.GetBool() ) {
-		common->ShowDebugStat( "Interactions", "created", "%i", tr.pc.c_createInteractions );
-		common->ShowDebugStat( "Interactions", "light triangles", "%i", tr.pc.c_createLightTris );
-	}
-	if ( r_showDefs.GetBool() ) {
-		common->ShowDebugStat( "Entities and lights", "entities in view", "%i", tr.pc.c_visibleViewEntities );
-		common->ShowDebugStat( "Entities and lights", "entities only casting shadows", "%i", tr.pc.c_shadowViewEntities );
-		common->ShowDebugStat( "Entities and lights", "lights in view", "%i", tr.pc.c_viewLights );
-	}
-	if ( r_showUpdates.GetBool() ) {
-		common->ShowDebugStat( "Updates", "entities", "%i", tr.pc.c_entityUpdates );
-		common->ShowDebugStat( "Updates", "lights", "%i", tr.pc.c_lightUpdates );
-	}
-	if ( r_showMemory.GetBool() ) {
+	if ( stat_renderMemory.IsShown() ) {
 		const int used = R_CountFrameData();		// also updates the highwater mark
-		common->ShowDebugStat( "Frame memory", "used", "%i kB", used >> 10 );
-		common->ShowDebugStat( "Frame memory", "most so far", "%i kB", frameData->memoryHighwater >> 10 );
+		common->ShowDebugStat( "Renderer memory", "images", "%.1f MB", globalImages->SumOfUsedImages() / ( 1024 * 1024.0f ) );
+		common->ShowDebugStat( "Renderer memory", "frame data", "%i kB", used >> 10 );
+		common->ShowDebugStat( "Renderer memory", "frame data, most so far", "%i kB", frameData->memoryHighwater >> 10 );
+		common->ShowDebugStat( "Renderer memory", "allocated in this frame", "%i times", tr.pc.c_alloc );
+		common->ShowDebugStat( "Renderer memory", "freed in this frame", "%i times", tr.pc.c_free );
 	}
 
 	memset( &tr.pc, 0, sizeof( tr.pc ) );
@@ -189,10 +179,10 @@ R_ViewStatistics
 */
 static void R_ViewStatistics( viewDef_t *parms ) {
 	// report statistics about this view
-	if ( !r_showSurfaces.GetBool() ) {
+	if ( !stat_sceneRendering.IsShown() ) {
 		return;
 	}
-	common->ShowDebugStat( "Surfaces", va( "view %i", tr.pc.c_numViews ), "%i", parms->numDrawSurfs );
+	common->ShowDebugStat( "Scene rendering", va( "surfaces in view %i", tr.pc.c_numViews ), "%i", parms->numDrawSurfs );
 }
 
 /*

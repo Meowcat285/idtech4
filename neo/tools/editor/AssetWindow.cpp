@@ -109,7 +109,7 @@ idAssetWindow::UpdateActions
 void idAssetWindow::UpdateActions() {
 	const QUndoStack &steps = editor->Undo();
 
-	setWindowTitle( QString( "%1[*] - %2 - Editor" ).arg( editor->Title(), projectName ) );
+	setWindowTitle( QString( "%1[*] - %2 - meowTech4 Editor" ).arg( editor->Title(), projectName ) );
 	setWindowModified( editor->IsModified() );
 	saveAction->setEnabled( editor->IsModified() );
 	undoAction->setEnabled( steps.canUndo() );

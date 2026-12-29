@@ -72,6 +72,26 @@ idScriptCommand::idScriptCommand( const char *name ) {
 
 /*
 ================
+idScriptStatGroup::idScriptStatGroup
+================
+*/
+idScriptStatGroup::idScriptStatGroup( const char *name ) {
+	this->name = name;
+	group = NULL;
+	found = wasDeclared = false;
+}
+
+/*
+================
+idScriptStatGroup::~idScriptStatGroup
+================
+*/
+idScriptStatGroup::~idScriptStatGroup() {
+	delete group;
+}
+
+/*
+================
 SameDeclaration
 ================
 */
@@ -121,8 +141,12 @@ void idScriptConsole::Shutdown( void ) {
 	for( i = 0; i < commands.Num(); i++ ) {
 		UnregisterCommand( commands[ i ] );
 	}
+	for( i = 0; i < statGroups.Num(); i++ ) {
+		UnregisterStatGroup( statGroups[ i ] );
+	}
 	cvars.DeleteContents( true );
 	commands.DeleteContents( true );
+	statGroups.DeleteContents( true );
 }
 
 /*
@@ -199,6 +223,12 @@ void idScriptConsole::BeginDeclarations( void ) {
 			command->oldFunction->AddRef();
 		}
 	}
+	for( i = 0; i < statGroups.Num(); i++ ) {
+		idScriptStatGroup *statGroup = statGroups[ i ];
+		statGroup->found = false;
+		statGroup->wasDeclared = statGroup->group != NULL;
+		statGroup->oldDescription = statGroup->description;
+	}
 	declaring = true;
 }
 
@@ -229,6 +259,14 @@ void idScriptConsole::EndDeclarations( bool keep ) {
 		if ( command->oldFunction ) {
 			command->oldFunction->Release();
 			command->oldFunction = NULL;
+		}
+	}
+	for( i = 0; i < statGroups.Num(); i++ ) {
+		idScriptStatGroup *statGroup = statGroups[ i ];
+		if ( keep ? !statGroup->found : !statGroup->wasDeclared ) {
+			UnregisterStatGroup( statGroup );
+		} else if ( !keep ) {
+			RegisterStatGroup( statGroup, statGroup->oldDescription );
 		}
 	}
 }
@@ -334,6 +372,73 @@ idScriptCommand *idScriptConsole::DeclareCommand( const char *name, asIScriptFun
 	RegisterCommand( command, function, flags, description );
 	command->found = true;
 	return command;
+}
+
+/*
+================
+idScriptConsole::DeclareStatGroup
+================
+*/
+idScriptStatGroup *idScriptConsole::DeclareStatGroup( const char *name, const char *description ) {
+	int i;
+
+	if ( !declaring ) {
+		throw idScriptException( va( "'%s' has to be a global variable", name ) );
+	}
+	for( i = 0; name[ i ] && ( idStr::CharIsAlpha( name[ i ] ) || idStr::CharIsNumeric( name[ i ] ) || name[ i ] == '_' ); i++ ) {
+	}
+	if ( !name[ 0 ] || name[ i ] || idStr::Icmp( name, "none" ) == 0 ) {
+		throw idScriptException( va( "'%s' can't be the name of a group of statistics", name ) );
+	}
+
+	idScriptStatGroup *statGroup = NULL;
+	for( i = 0; i < statGroups.Num(); i++ ) {
+		if ( statGroups[ i ]->name.Icmp( name ) == 0 ) {
+			statGroup = statGroups[ i ];
+		}
+	}
+	if ( !statGroup ) {
+		statGroup = new idScriptStatGroup( name );
+		statGroups.Append( statGroup );
+	}
+	if ( statGroup->found ) {
+		throw idScriptException( va( "there is another group of statistics '%s' in the scripts", name ) );
+	}
+	RegisterStatGroup( statGroup, description );
+	statGroup->found = true;
+	return statGroup;
+}
+
+/*
+================
+idScriptConsole::RegisterStatGroup
+================
+*/
+void idScriptConsole::RegisterStatGroup( idScriptStatGroup *statGroup, const char *description ) {
+	if ( statGroup->group && statGroup->description == description ) {
+		return;
+	}
+	UnregisterStatGroup( statGroup );
+	statGroup->description = description;
+	statGroup->group = new idStatGroup( idStatGroup::dynamic_t(), statGroup->name, statGroup->description );
+	if ( !statSystem->Register( statGroup->group ) ) {
+		delete statGroup->group;
+		statGroup->group = NULL;
+		throw idScriptException( va( "the engine has a group of statistics '%s'", statGroup->name.c_str() ) );
+	}
+}
+
+/*
+================
+idScriptConsole::UnregisterStatGroup
+================
+*/
+void idScriptConsole::UnregisterStatGroup( idScriptStatGroup *statGroup ) {
+	if ( statGroup->group ) {
+		statSystem->Unregister( statGroup->group );
+		delete statGroup->group;
+		statGroup->group = NULL;
+	}
 }
 
 /*
@@ -461,6 +566,7 @@ void idScriptConsole::CVarCompletion( const idCmdArgs &args, void(*callback)( co
 
 SCRIPT_REFERENCE_TYPE( idScriptCVar, idCVar )
 SCRIPT_REFERENCE_TYPE( idScriptCommand, idCommand )
+SCRIPT_REFERENCE_TYPE( idScriptStatGroup, idStatGroup )
 
 SCRIPT_FUNCDEF( void, cmdFunction_t, ( const idCmdArgs &args ) )
 
@@ -530,6 +636,17 @@ idCommand
 SCRIPT_FACTORY( idScriptCommand, ( const idStr &name, SCRIPT_CALLBACK( cmdFunction_t ) *function, int flags, const idStr &description ) ) {
 	return gameLocal.scriptSystem.GetConsole().DeclareCommand( name, function, flags, description );
 }
+
+/*
+================
+idStatGroup
+================
+*/
+SCRIPT_FACTORY( idScriptStatGroup, ( const idStr &name, const idStr &description ) ) {
+	return gameLocal.scriptSystem.GetConsole().DeclareStatGroup( name, description );
+}
+
+SCRIPT_METHOD( bool, idStatGroup, IsShown, ( const idScriptStatGroup &self ) ) { return self.group && self.group->IsShown(); }
 
 /*
 ================

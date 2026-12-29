@@ -447,6 +447,89 @@ void RB_BakeTextureMatrixIntoTexgen( idPlane lightProject[3], const float *textu
 
 /*
 =============
+RB_CreateStageInteractions
+
+Goes through the stages of a material without a model. The light is already in the interaction
+=============
+*/
+static void RB_CreateStageInteractions( drawInteraction_t &inter, void (*DrawInteraction)(const drawInteraction_t *) ) {
+	const idMaterial	*surfaceShader = inter.surf->material;
+	const float			*surfaceRegs = inter.surf->shaderRegisters;
+
+	inter.diffuseMatrix[0].Zero();
+	inter.diffuseMatrix[1].Zero();
+	inter.specularMatrix[0].Zero();
+	inter.specularMatrix[1].Zero();
+	inter.bumpImage = NULL;
+	inter.specularImage = NULL;
+	inter.diffuseImage = NULL;
+	inter.diffuseColor[0] = inter.diffuseColor[1] = inter.diffuseColor[2] = inter.diffuseColor[3] = 0;
+	inter.specularColor[0] = inter.specularColor[1] = inter.specularColor[2] = inter.specularColor[3] = 0;
+
+	// go through the individual stages
+	for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceShader->GetNumStages() ; surfaceStageNum++ ) {
+		const shaderStage_t	*surfaceStage = surfaceShader->GetStage( surfaceStageNum );
+
+		switch( surfaceStage->lighting ) {
+			case SL_AMBIENT: {
+				// ignore ambient stages while drawing interactions
+				break;
+			}
+			case SL_BUMP: {
+				// ignore stage that fails the condition
+				if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
+					break;
+				}
+				// draw any previous interaction
+				RB_SubmittInteraction( &inter, DrawInteraction );
+				inter.diffuseImage = NULL;
+				inter.specularImage = NULL;
+				R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.bumpImage, inter.bumpMatrix, NULL );
+				break;
+			}
+			case SL_DIFFUSE: {
+				// ignore stage that fails the condition
+				if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
+					break;
+				}
+				if ( inter.diffuseImage ) {
+					RB_SubmittInteraction( &inter, DrawInteraction );
+				}
+				R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.diffuseImage,
+										inter.diffuseMatrix, inter.diffuseColor.ToFloatPtr() );
+				inter.diffuseColor[0] = R_LinearColor( inter.diffuseColor[0] ) * inter.lightColor[0];
+				inter.diffuseColor[1] = R_LinearColor( inter.diffuseColor[1] ) * inter.lightColor[1];
+				inter.diffuseColor[2] = R_LinearColor( inter.diffuseColor[2] ) * inter.lightColor[2];
+				inter.diffuseColor[3] *= inter.lightColor[3];
+				inter.vertexColor = surfaceStage->vertexColor;
+				break;
+			}
+			case SL_SPECULAR: {
+				// ignore stage that fails the condition
+				if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
+					break;
+				}
+				if ( inter.specularImage ) {
+					RB_SubmittInteraction( &inter, DrawInteraction );
+				}
+				R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
+										inter.specularMatrix, inter.specularColor.ToFloatPtr() );
+				inter.specularColor[0] = R_LinearColor( inter.specularColor[0] ) * inter.lightColor[0];
+				inter.specularColor[1] = R_LinearColor( inter.specularColor[1] ) * inter.lightColor[1];
+				inter.specularColor[2] = R_LinearColor( inter.specularColor[2] ) * inter.lightColor[2];
+				inter.specularColor[3] *= inter.lightColor[3];
+				inter.vertexColor = surfaceStage->vertexColor;
+				break;
+			}
+		}
+	}
+
+	// draw the final interaction
+	RB_SubmittInteraction( &inter, DrawInteraction );
+}
+
+/*
+=============
 RB_CreateSingleDrawInteractions
 
 Decomposes a complex light / surface interaction into primitive interactions
@@ -459,10 +542,6 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 	const idMaterial	*lightShader = vLight->lightShader;
 	const float			*lightRegs = vLight->shaderRegisters;
 	drawInteraction_t	inter;
-	inter.diffuseMatrix[0].Zero();
-	inter.diffuseMatrix[1].Zero();
-	inter.specularMatrix[0].Zero();
-	inter.specularMatrix[1].Zero();
 
 	if ( r_skipInteractions.GetBool() || !surf->geo || !surf->geo->ambientCache ) {
 		return;
@@ -491,90 +570,37 @@ void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInterac
 			RB_BakeTextureMatrixIntoTexgen( inter.lightProjection, backEnd.lightTextureMatrix );
 		}
 
-		inter.bumpImage = NULL;
-		inter.specularImage = NULL;
-		inter.diffuseImage = NULL;
-		inter.diffuseColor[0] = inter.diffuseColor[1] = inter.diffuseColor[2] = inter.diffuseColor[3] = 0;
-		inter.specularColor[0] = inter.specularColor[1] = inter.specularColor[2] = inter.specularColor[3] = 0;
-
-		float lightColor[4];
-
 		for ( int i = 0; i < 3; i++ ) {
-			lightColor[i] = r_lightScale.GetFloat() * vLight->color[i] * R_LinearColor( lightRegs[ lightStage->color.registers[i] ] );
+			inter.lightColor[i] = r_lightScale.GetFloat() * vLight->color[i] * R_LinearColor( lightRegs[ lightStage->color.registers[i] ] );
 		}
-		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
+		inter.lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
 
 		if ( surfaceShader->GetModel() != NULL ) {
 			// the model's shader does everything else
-			if ( surfaceRegs[ surfaceShader->GetStage( 0 )->conditionRegister ] && ( lightColor[0] > 0 || lightColor[1] > 0 || lightColor[2] > 0 ) ) {
-				memcpy( inter.diffuseColor.ToFloatPtr(), lightColor, sizeof( lightColor ) );
+			if ( surfaceRegs[ surfaceShader->GetStage( 0 )->conditionRegister ] && ( inter.lightColor[0] > 0 || inter.lightColor[1] > 0 || inter.lightColor[2] > 0 ) ) {
+				inter.diffuseColor = inter.lightColor;
 				inter.vertexColor = surfaceShader->GetStage( 0 )->vertexColor;
 				DrawInteraction( &inter );
 			}
 			continue;
 		}
 
-		// go through the individual stages
-		for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceShader->GetNumStages() ; surfaceStageNum++ ) {
-			const shaderStage_t	*surfaceStage = surfaceShader->GetStage( surfaceStageNum );
-
-			switch( surfaceStage->lighting ) {
-				case SL_AMBIENT: {
-					// ignore ambient stages while drawing interactions
-					break;
-				}
-				case SL_BUMP: {
-					// ignore stage that fails the condition
-					if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					// draw any previous interaction
-					RB_SubmittInteraction( &inter, DrawInteraction );
-					inter.diffuseImage = NULL;
-					inter.specularImage = NULL;
-					R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.bumpImage, inter.bumpMatrix, NULL );
-					break;
-				}
-				case SL_DIFFUSE: {
-					// ignore stage that fails the condition
-					if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					if ( inter.diffuseImage ) {
-						RB_SubmittInteraction( &inter, DrawInteraction );
-					}
-					R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.diffuseImage,
-											inter.diffuseMatrix, inter.diffuseColor.ToFloatPtr() );
-					inter.diffuseColor[0] = R_LinearColor( inter.diffuseColor[0] ) * lightColor[0];
-					inter.diffuseColor[1] = R_LinearColor( inter.diffuseColor[1] ) * lightColor[1];
-					inter.diffuseColor[2] = R_LinearColor( inter.diffuseColor[2] ) * lightColor[2];
-					inter.diffuseColor[3] *= lightColor[3];
-					inter.vertexColor = surfaceStage->vertexColor;
-					break;
-				}
-				case SL_SPECULAR: {
-					// ignore stage that fails the condition
-					if ( !surfaceRegs[ surfaceStage->conditionRegister ] ) {
-						break;
-					}
-					if ( inter.specularImage ) {
-						RB_SubmittInteraction( &inter, DrawInteraction );
-					}
-					R_SetDrawInteraction( surfaceStage, surfaceRegs, &inter.specularImage,
-											inter.specularMatrix, inter.specularColor.ToFloatPtr() );
-					inter.specularColor[0] = R_LinearColor( inter.specularColor[0] ) * lightColor[0];
-					inter.specularColor[1] = R_LinearColor( inter.specularColor[1] ) * lightColor[1];
-					inter.specularColor[2] = R_LinearColor( inter.specularColor[2] ) * lightColor[2];
-					inter.specularColor[3] *= lightColor[3];
-					inter.vertexColor = surfaceStage->vertexColor;
-					break;
-				}
-			}
-		}
-
-		// draw the final interaction
-		RB_SubmittInteraction( &inter, DrawInteraction );
+		RB_CreateStageInteractions( inter, DrawInteraction );
 	}
+}
+
+/*
+=============
+RB_CreateUnlitInteractions
+=============
+*/
+void RB_CreateUnlitInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) ) {
+	drawInteraction_t	inter = {};
+
+	inter.surf = surf;
+	inter.lightImage = inter.lightFalloffImage = globalImages->whiteImage;
+	inter.lightColor.Set( 1.0f, 1.0f, 1.0f, 1.0f );
+	RB_CreateStageInteractions( inter, DrawInteraction );
 }
 
 /*

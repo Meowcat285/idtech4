@@ -1550,7 +1550,7 @@ void idAsyncServer::RunFrame( void ) {
 		}
 	}
 
-	if ( com_showAsyncStats.GetBool() ) {
+	if ( idAsyncNetwork::stats.IsShown() ) {
 
 		UpdateAsyncStatsAvg();
 

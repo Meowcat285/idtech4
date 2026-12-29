@@ -651,7 +651,7 @@ void DD_Ortho( float left, float right, float bottom, float top, float zNear, fl
 ================
 RB_ShowDepth
 
-r_showDepth. Black is close, white is 3000 units away or more
+r_showDepth and the view mode for it. Black is close, white is 3000 units away or more
 ================
 */
 static void RB_ShowDepth() {
@@ -687,7 +687,7 @@ void RB_DrawDebugTools( const viewDef_t *viewDef ) {
 	if ( !viewDef->viewEntitys ) {
 		return;
 	}
-	if ( r_showDepth.GetBool() ) {
+	if ( r_showDepth.GetBool() || viewDef->renderView.viewMode == VIEWMODE_DEPTH ) {
 		RB_ShowDepth();
 	}
 	RB_ResetDebugDrawing( viewDef->worldSpace.modelViewMatrix, viewDef->projectionMatrix );

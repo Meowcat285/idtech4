@@ -62,7 +62,7 @@ idEditorWindow::idEditorWindow
 idEditorWindow::idEditorWindow( const QString &file, const QString &projectContent, const QString &engineContent, idConsoleLog &log ) : references( assets, projectContent, file ), projectFile( file ), refreshTimer( NULL ), failed( false ) {
 	const QString name = QString::fromUtf8( editorEngine->GetProjectName() );
 
-	setWindowTitle( name + " - Editor" );
+	setWindowTitle( name + " - meowTech4 Editor" );
 	resize( 1360, 820 );
 	setDockOptions( AnimatedDocks | AllowNestedDocks | AllowTabbedDocks );
 	setCorner( Qt::BottomRightCorner, Qt::RightDockWidgetArea );

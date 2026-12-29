@@ -721,7 +721,22 @@ ShowDebugStat( "Lift", "speed", "" + speed );
 ```
 
 The first parameter is the heading that the value goes under. Call it in every frame, for example in `Think`. The value
-disappears when the calls stop. C++ code has `common->ShowDebugStat`, which takes a format like `Printf`.
+disappears when the calls stop.
+
+To switch values on and off with the command `stat`, declare a group with a global variable, and ask if it's shown:
+
+```
+idStatGroup stat_lifts( "lifts", "speed of the lifts" );
+
+void Think() {
+	if ( stat_lifts.IsShown() ) {
+		ShowDebugStat( "Lift", "speed", "" + speed );
+	}
+}
+```
+
+Then `stat lifts` shows and hides them, and `stat` lists the group with its description. In C++ it's
+[almost the same](Cpp.md#showing-values).
 
 ## CVars and commands of a game
 

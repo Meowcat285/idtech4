@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/Console.h"
 #include "framework/DebugOverlay.h"
 #include "framework/FrameProfiler.h"
+#include "framework/StatSystem.h"
 #include "framework/Session.h"
 #include "framework/Game.h"
 #include "framework/KeyInput.h"
@@ -100,11 +101,6 @@ idCVar com_preciseTic( "com_preciseTic", "1", CVAR_BOOL|CVAR_SYSTEM, "run one ga
 idCVar com_asyncSound( "com_asyncSound", "1", CVAR_INTEGER|CVAR_SYSTEM, ASYNCSOUND_INFO, 0, 3 );
 idCVar com_forceGenericSIMD( "com_forceGenericSIMD", "0", CVAR_BOOL | CVAR_SYSTEM | CVAR_NOCHEAT, "force generic platform independent SIMD" );
 idCVar com_developer( "developer", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "developer mode" );
-idCVar com_speeds( "com_speeds", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show engine timings" );
-idCVar com_showFPS( "com_showFPS", "0", CVAR_INTEGER|CVAR_SYSTEM|CVAR_ARCHIVE|CVAR_NOCHEAT, "show frames rendered per second" );
-idCVar com_showMemoryUsage( "com_showMemoryUsage", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show total and per frame memory usage" );
-idCVar com_showAsyncStats( "com_showAsyncStats", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show async network stats" );
-idCVar com_showSoundDecoders( "com_showSoundDecoders", "0", CVAR_BOOL|CVAR_SYSTEM|CVAR_NOCHEAT, "show sound decoders" );
 idCVar com_timestampPrints( "com_timestampPrints", "0", CVAR_SYSTEM, "print time with each console print, 1 = msec, 2 = sec", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 idCVar com_timescale( "timescale", "1", CVAR_SYSTEM | CVAR_FLOAT, "scales the time", 0.1f, 10.0f );
 idCVar com_makingBuild( "com_makingBuild", "0", CVAR_BOOL | CVAR_SYSTEM, "1 when making a build" );
@@ -125,12 +121,6 @@ static double	com_preciseFrameLengthMS = 1000.0 / USERCMD_HZ;	// length of a tic
 const double	ASYNC_FRAME_LENGTH_MS = 1000.0 / 60.0;
 
 double com_preciseFrameTimeMS = 0; // like com_frameTime but as double: time (since start) for the current frame in milliseconds
-
-// com_speeds times
-int				time_gameFrame;
-int				time_gameDraw;
-int				time_frontend;			// renderSystem frontend time
-int				time_backend;			// renderSystem backend time
 
 int				com_frameTime;			// time (since start) for the current frame in milliseconds
 int				com_frameNumber;		// variable frame number
@@ -2158,7 +2148,7 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "setMachineSpec", Com_SetMachineSpec_f, CMD_FL_SYSTEM, "detects system capabilities and sets com_machineSpec to appropriate value" );
 	cmdSystem->AddCommand( "execMachineSpec", Com_ExecMachineSpec_f, CMD_FL_SYSTEM, "execs the appropriate config files and sets cvars based on com_machineSpec" );
 
-	cmdSystem->AddCommand( "dhewm3Settings", Com_Dhewm3Settings_f, CMD_FL_SYSTEM, "Toggles (opens/closes) the (advanced) dhewm3 settings menu" );
+	cmdSystem->AddCommand( "settingsMenu", Com_Dhewm3Settings_f, CMD_FL_SYSTEM, "Toggles (opens/closes) the settings menu" );
 
 #if	!defined( ID_DEDICATED )
 	// compilers, the ones for maps are in tools/compilers/mapcompiler
@@ -2255,12 +2245,33 @@ void idCommonLocal::InitSIMD( void ) {
 }
 
 /*
+==================
+ShowMemoryStats
+==================
+*/
+static void ShowMemoryStats( void ) {
+	memoryStats_t allocs, frees;
+
+	Mem_GetStats( allocs );
+	common->ShowDebugStat( "Memory", "total", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
+
+	Mem_GetFrameStats( allocs, frees );
+	common->ShowDebugStat( "Memory", "allocated in this frame", "%d, %lld kB", allocs.num, allocs.totalSize>>10 );
+	common->ShowDebugStat( "Memory", "freed in this frame", "%d, %lld kB", frees.num, frees.totalSize>>10 );
+
+	Mem_ClearFrameStats();
+}
+
+static idStatGroup stat_memory( "memory", "how much memory is allocated", ShowMemoryStats );
+
+/*
 =================
 idCommonLocal::Frame
 =================
 */
 void idCommonLocal::Frame( void ) {
 	D3P_ScopedCPUSample(Common_Frame);
+	statSystem->BeginFrame();
 	frameProfiler.BeginFrame();
 	try {
 		// DG: update tic number here for ticNumAtStart (used below to decide whether to sleep before next frame)
@@ -2307,21 +2318,6 @@ void idCommonLocal::Frame( void ) {
 
 			// normal, in-sequence screen update
 			session->UpdateScreen( false );
-		}
-
-		// report timing information
-		if ( com_speeds.GetBool() ) {
-			static int	lastTime;
-			int		nowTime = Sys_Milliseconds();
-			int		com_frameMsec = nowTime - lastTime;
-			lastTime = nowTime;
-			ShowDebugStat( "Engine timings", "frame", "%i", com_frameNumber );
-			ShowDebugStat( "Engine timings", "all", "%3i ms", com_frameMsec );
-			ShowDebugStat( "Engine timings", "game", "%3i ms", time_gameFrame );
-			ShowDebugStat( "Engine timings", "render front end", "%3i ms", time_frontend );
-			ShowDebugStat( "Engine timings", "render back end", "%3i ms", time_backend );
-			time_gameFrame = 0;
-			time_gameDraw = 0;
 		}
 
 		com_frameNumber++;
@@ -2577,6 +2573,7 @@ void idCommonLocal::LoadGameDLL( void ) {
 	gameImport.declManager				= ::declManager;
 	gameImport.navMeshManager			= ::navMeshManager;
 	gameImport.collisionModelManager	= ::collisionModelManager;
+	gameImport.statSystem				= ::statSystem;
 
 	gameExport							= *GetGameAPI( &gameImport);
 
@@ -2704,7 +2701,7 @@ static bool checkForHelp(int argc, char **argv)
 				// write it to stdout
 				#define WriteString(s) fputs(s, stdout);
 #endif // _WIN32
-				WriteString(ENGINE_VERSION " - http://dhewm3.org\n");
+				WriteString(ENGINE_VERSION "\n");
 				WriteString("Commandline arguments:\n");
 				WriteString("-h or --help: Show this help\n");
 				WriteString("+<command> [command arguments]\n");
@@ -2808,6 +2805,9 @@ void idCommonLocal::Init( int argc, char **argv ) {
 	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 #endif
 
+	// the system shows the name in some places, for example on macOS
+	SDL_SetAppMetadata( Sys_GetGameName(), NULL, NULL );
+
 	if ( ! SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD) )
 	{
 		if ( SDL_Init(SDL_INIT_VIDEO) ) { // retry without joystick/gamepad if it failed
@@ -2842,7 +2842,7 @@ void idCommonLocal::Init( int argc, char **argv ) {
 		idLib::Init();
 
 		// clear warning buffer
-		ClearWarnings( GAME_NAME " initialization" );
+		ClearWarnings( ENGINE_NAME " initialization" );
 
 		// parse command line options
 		ParseCommandLine( argc, argv );
@@ -2888,6 +2888,7 @@ void idCommonLocal::Init( int argc, char **argv ) {
 
 		// init commands
 		InitCommands();
+		statSystem->Init();
 
 #ifdef ID_WRITE_VERSION
 		config_compressor = idCompressor::AllocArithmetic();
@@ -2981,7 +2982,7 @@ void idCommonLocal::Shutdown( void ) {
 #endif
 
 	// free any buffered warning messages
-	ClearWarnings( GAME_NAME " shutdown" );
+	ClearWarnings( ENGINE_NAME " shutdown" );
 	warningCaption.Clear();
 	errorList.Clear();
 

@@ -83,6 +83,7 @@ typedef struct levelView_s {
 	float					scale;				// size of a unit in a flat view
 	float					width;				// mouse positions have the same units
 	float					height;
+	int						mode;				// of the 3D view, one of idLevelEngine::GetViewMode
 	bool					showSpecial;		// Shows faces that aren't drawn in the game with the image their material has for editors,
 												// like clips and triggers. They can be clicked then
 } levelView_t;
@@ -249,6 +250,14 @@ typedef struct levelShape_s {
 	const char *			name;
 	const char *			description;
 } levelShape_t;
+
+// what the 3D view can show
+typedef struct levelViewMode_s {
+	const char *			name;				// for settings and the console
+	const char *			label;
+	const char *			group;				// a heading for this one and those after it that have the same, or empty
+	const char *			description;
+} levelViewMode_t;
 
 // the text of something that is selected
 typedef struct levelBlock_s {
@@ -535,8 +544,10 @@ public:
 							// Reads a .level or .prefab file, relative to the content folder. Returns NULL if that isn't possible
 	virtual idEngineLevel *	Open( const char *fileName ) = 0;
 	virtual const char *	GetError() const = 0;
-							// true while something like com_showFPS or r_showPrimitives shows numbers in the 3D view
+							// true while something like "stat fps" shows numbers in the 3D view
 	virtual bool			ShowsStats() const = 0;
+							// Start with 0, which is the normal picture. Returns false after the last one
+	virtual bool			GetViewMode( int index, levelViewMode_t &mode ) const = 0;
 
 							// The shapes of the create tool. Start with 0. Returns false after the last one
 	virtual bool			GetShape( int index, levelShape_t &shape ) = 0;

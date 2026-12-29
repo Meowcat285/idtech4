@@ -21,14 +21,14 @@ game. Without the launcher, copy a folder from `templates/` and change the name 
 
 ## Running a project
 
-`dhewm3 +set fs_project /path/to/MyGame`
+`meowTech4 +set fs_project /path/to/MyGame`
 
 The path can be the folder or the project file. On macOS it has to be a full path, because the
 engine changes its working directory when it starts. Without `fs_project` the engine uses a project
 file next to the executable, so a finished game can ship as one folder:
 
 ```
-dhewm3, game library, ...
+meowTech4, game library, ...
 base/					content of the engine
 MyGame.idproject
 content/
@@ -50,7 +50,7 @@ The number is the version of the format.
 
 | Key | |
 | --- | --- |
-| `name` | title of the game, the only key that is required |
+| `name` | [name of the game](#the-name-of-the-game), the only key that is required |
 | `folder` | name of the folder for savegames, configs and screenshots. Made from the name if it isn't set |
 | `startMap` | map that a new game starts on, relative to `content/maps` |
 | `mainMenu` | GUI to use as main menu. Without one the game goes straight to the start map, and Escape opens the menu that comes with the engine |
@@ -59,6 +59,29 @@ The number is the version of the format.
 | `shipping` | `1` in a shipping version. The launcher sets it when it exports one |
 
 Keys that the engine doesn't know are kept, so tools can store their own settings.
+
+### The name of the game
+
+`name` is what players see. It's the title of the window, and the launcher names an exported game after it: the folder,
+the program and, on macOS, the app.
+
+An exported game also has its own folder for savegames, configs and its log, named after `folder`:
+
+| | |
+| --- | --- |
+| Windows | `Documents\My Games\my_game` |
+| macOS | `~/Library/Application Support/my_game` |
+| Linux | `~/.local/share/my_game`, and `~/.config/my_game` for configs |
+
+Projects that you run with the engine or the launcher share the folder `meowTech4` in the same place, with a folder for
+each project in it. Your own savegames from development therefore don't mix with those of the exported game.
+
+To change the name, right-click the project in the launcher and choose *Rename Game*. If you edit the project file
+instead and it has no `folder` yet, add one with the old name of the save folder. Otherwise the game looks for savegames in a
+new folder.
+
+A game that you put together without the launcher needs `folder` in its project file, in lowercase. Without it, the game
+uses the engine's folder.
 
 ### Shipping versions
 
@@ -81,7 +104,7 @@ hide them. Everywhere else they work, and the engine warns about names that don'
 
 The engine looks for a file in these places, in this order:
 
-1. the save folder of the project, for example `~/.local/share/dhewm3/my_game` on Linux
+1. the [save folder](#the-name-of-the-game) of the project, for example `~/.local/share/meowTech4/my_game` on Linux
 2. `content/` of the project
 3. `base/` of the engine
 
@@ -152,7 +175,7 @@ The HUD also gets `gui::player_health`, `gui::player_maxhealth` and `gui::invent
 Levels don't have to be closed to run fast. In every frame the engine draws the largest walls into a small depth buffer
 on the CPU and skips all models and lights that are completely behind them. Only triangles of at least 256 square units
 hide something, and only if their material is opaque and has no `if` in its stages. Doors and other moving models count
-too. `r_showOcclusion 1` shows what is in view, what was skipped and how long that took in the
+too. `stat occlusion` shows what was skipped and how long that took in the
 [debug overlay](../Configuration.md#debug-overlay), and `r_useOcclusionCulling 0` turns it off.
 
 A level can be played right after a change. The meshes that are drawn are made while it loads. The files for collision

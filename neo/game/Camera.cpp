@@ -33,6 +33,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "Camera.h"
 
+static idStatGroup stat_camera( "camera", "the current frame of an animated camera" );
+
 /*
 ===============================================================================
 
@@ -640,7 +642,7 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 	}
 #endif
 
-	if ( g_showcamerainfo.GetBool() ) {
+	if ( stat_camera.IsShown() ) {
 		common->ShowDebugStat( "Camera animation", "frame", "%d/%d", frame + 1, camera.Num() );
 	}
 }

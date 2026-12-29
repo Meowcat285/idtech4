@@ -36,10 +36,11 @@ If you have questions concerning this license or the applicable additional terms
 /*
 ===============================================================================
 
-	Shows how long the parts of a frame take on the CPU and on the graphics card, with com_showProfiler.
+	Shows how long the parts of a frame take on the CPU and on the graphics card, with
+	"stat unit", "stat unitGraph", "stat cpu" and "stat gpu".
 
 	Parts of the CPU's work are marked with idProfileScope, see Common.h. Only the main thread is measured.
-	The renderer marks its passes with RB_BeginPass. Nothing is measured while the profiler isn't shown.
+	The renderer marks its passes with RB_BeginPass. Nothing is measured while none of them is shown.
 
 ===============================================================================
 */
@@ -65,11 +66,8 @@ public:
 					// The graphics card finishes frames later. Several times for the same pass are added up
 	void			AddGpuTime( int gpuFrame, const char *pass, double msec );
 
-					// of the last picture
-	void			SetCounts( int views, int drawCalls, int triangles, int lights );
-
-					// adds the window to the current ImGui frame, below this height
-	void			DrawImGui( float top );
+					// adds the window to the current ImGui frame, below the debug overlay or to the left of it
+	void			DrawImGui( float overlayLeft, float overlayBottom );
 
 private:
 	static const int MAX_ROWS = 64;
@@ -117,11 +115,6 @@ private:
 	float			averageGpu;				// -1 if unknown
 	float			highestGpu;
 
-	int				numViews;
-	int				numDrawCalls;
-	int				numTriangles;
-	int				numLights;
-
 	float			fullHeight;				// of the window, if its text has the normal size
 	float			lastScale;				// of the text, in the last frame
 
@@ -131,11 +124,13 @@ private:
 	void			Update( void );
 	void			UpdateRows( table_t &table, int numAveraged, const float *known );
 	const char *	GetLimit( void ) const;
+	void			ShowRowsWithoutImGui( const char *section, const table_t &table ) const;
+	void			ShowWithoutImGui( void ) const;
 	void			DrawGraph( void ) const;
 	void			DrawRow( const char *name, int indent, float average, float highest ) const;
-	void			DrawRows( const table_t &table, int parent, int indent ) const;
+	void			DrawRows( const table_t &table, int parent, int indent, bool withChildren ) const;
 #ifndef IMGUI_DISABLE
-	void			DrawTable( const char *name, const ImVec4 &color, const table_t &table, float average, float highest ) const;
+	void			DrawTable( const char *name, const ImVec4 &color, float average, float highest, const table_t *table, bool withChildren ) const;
 #endif
 };
 
