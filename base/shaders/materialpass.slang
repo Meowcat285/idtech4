@@ -166,10 +166,13 @@ public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 // one light, and its color is in diffuseColor
 public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
 	let parms = interactions[input.draw];
+	let lightParms = GetLightParms( parms );
+	if ( !LightReaches( lightParms, input.worldPosition ) ) {
+		return float4( 0.0 );
+	}
 	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
 	let surface = GetSurface( material.model, pixel );
 
-	let lightParms = GetLightParms( parms );
 	viewedPoint_t viewed;
 	viewed.position = pixel.position;
 	viewed.triangleNormal = pixel.normal;
@@ -185,6 +188,9 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 		// comes from everywhere, so there is no highlight
 		let toLight = lightParms.direction.x * pixel.tangent + lightParms.direction.y * pixel.bitangent + lightParms.direction.z * pixel.normal;
 		return float4( amount * surface.baseColor * ( 1.0 - surface.metallic ) * surface.alpha * saturate( dot( surface.normal, toLight ) ), 0.0 );
+	}
+	if ( all( amount <= 0.0 ) ) {
+		return float4( 0.0 );		// all of it is in the shadow
 	}
 	return float4( amount * material.model.GetLight( surface, light, pixel.toViewer ), 0.0 );
 }

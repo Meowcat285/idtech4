@@ -430,6 +430,8 @@ public:
 							// Reads a .level or .prefab file, relative to the content folder. Returns NULL if that isn't possible
 	virtual idEngineLevel *	Open( const char *fileName ) = 0;
 	virtual const char *	GetError() const = 0;
+							// true while something like com_showFPS or r_showPrimitives shows numbers in the 3D view
+	virtual bool			ShowsStats() const = 0;
 
 							// The shapes of the create tool. Start with 0. Returns false after the last one
 	virtual bool			GetShape( int index, levelShape_t &shape ) = 0;

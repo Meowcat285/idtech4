@@ -29,10 +29,13 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 #include "framework/Common.h"
+#include "framework/Console.h"
+#include "framework/DebugOverlay.h"
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclEnvironment.h"
 #include "framework/DeclManager.h"
 #include "framework/FileSystem.h"
+#include "framework/FrameProfiler.h"
 #include "framework/Game.h"
 #include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/RenderSystem.h"
@@ -1482,12 +1485,17 @@ idEngineLevelLocal::Render
 ================
 */
 bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width, int height, int time, bool showGrid, float grid, const float *rect ) {
+	static double	lastEnd;
 	renderView_t	renderView;
 	renderEntity_t	renderEntity;
 
 	if ( !glConfig.isInitialized || editorFatalError || width <= 0 || height <= 0 ) {
 		return false;
 	}
+
+	// the view waits for the display between two frames, and the rest of the editor also gets its time there
+	frameProfiler.AddTime( "Until the next frame", PROFILE_WAIT_DISPLAY, Sys_MillisecondsPrecise() - lastEnd );
+	frameProfiler.BeginFrame();
 
 	try {
 		if ( !world ) {
@@ -1549,14 +1557,18 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		}
 
 		renderBackend.UseWindow( window );
+		glConfig.winWidth = view.width;
+		glConfig.winHeight = view.height;
 		renderSystem->BeginFrame( width, height );
 		world->RenderScene( &renderView );
+		console->ShowStats();
 		renderSystem->EndFrame( NULL, NULL );
 	}
 	catch( idException &e ) {
 		error = e.error;
 		return false;
 	}
+	lastEnd = Sys_MillisecondsPrecise();
 	return true;
 }
 
@@ -1576,6 +1588,7 @@ public:
 	virtual const char *	GetGraphicsError() const { return graphicsError; }
 	virtual idEngineLevel *	Open( const char *fileName );
 	virtual const char *	GetError() const { return error; }
+	virtual bool			ShowsStats() const { return !debugOverlay.IsEmpty() || frameProfiler.IsEnabled(); }
 	virtual bool			GetShape( int index, levelShape_t &shape );
 	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind );
 	virtual int				NextEntityDef( int index, levelEntityDef_t &def );
