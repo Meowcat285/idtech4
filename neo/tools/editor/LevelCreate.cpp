@@ -1170,6 +1170,9 @@ bool idEngineLevelLocal::Delete( idLevelEditVisitor &visitor ) {
 
 	CancelMove();
 	AddIdEdits( edits, file.text, *file.block, hash, ids );
+	if ( mode < SELECT_MESHES ) {
+		return DeleteParts( edits ) && VisitEdits( edits, instances[ openInstance ].file, visitor );
+	}
 	for ( int i = 0; i < selection.Num(); i++ ) {
 		if ( selection[i].kind >= SELECT_MESHES ) {
 			AddRemoveEdit( edits, file.text, selection[i].object->block->GetStart(), selection[i].object->block->GetEnd() );

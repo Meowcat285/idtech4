@@ -137,8 +137,8 @@ Double-click a level or a prefab. It opens in a window of its own with a 3D view
 from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
 saving and *Play* (`F5`) in its menus are for that level.
 
-It creates, moves and deletes what is in a level, and changes its properties. Cutting and extruding meshes and putting
-materials on single faces will come later.
+It creates, moves and deletes what is in a level, and changes its properties and its [meshes](#mesh-tools). Cutting through
+whole meshes, rotating, scaling and putting materials on single faces will come later.
 
 | Keys and mouse | What they do |
 |---|---|
@@ -156,7 +156,9 @@ materials on single faces will come later.
 | `H`, `Shift + H` | hide the selection, or show everything that is hidden |
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
-| `Delete` | delete the selected meshes and objects |
+| `Delete` | delete what is selected. With corners or edges, the faces at them are deleted |
+| `Shift` and drag | [extrude](#mesh-tools) the selected faces or edges |
+| `L`, `J`, `P`, `V`, `M`, `S`, `Shift + Delete` | the other [mesh tools](#mesh-tools) |
 | `Ctrl + D` | duplicate them. The copies are selected and still in the same place, so move them away |
 | `Ctrl + C`, `X`, `V` | copy, cut and paste them, also from one level to another |
 | `Shift + F` | turn the faces of meshes around, so that a box becomes a room |
@@ -164,9 +166,8 @@ materials on single faces will come later.
 | Middle or right button in the other views | move the view. The wheel zooms |
 
 - In the views from the top, the front and the side, a click on a corner or an edge also takes the ones right behind it.
-- Double-click a prefab to change what is in it. The rest of the level turns gray and can't be selected. The line below the
-  toolbar shows how many copies of the prefab the level has, because a change applies to all of them. `Escape` without a
-  selection, or a click on the name of the level in that line, goes back.
+- Double-click a prefab to [change what is in it](#the-tree-and-prefabs). The rest of the level turns gray and can't be
+  selected. `Escape` without a selection, or a click on the name of the level in the line below the toolbar, goes back.
 - With whole meshes or objects selected, the handles around them change their size.
 - *Snap* turns the grid off for moving. *Lighting* switches between the lights of the level and one at the camera.
 - Saving writes the level and the prefabs that were changed. Only the lines of what was moved are different then. Comments,
@@ -177,6 +178,29 @@ materials on single faces will come later.
   Enter it in the console. The view is usually only drawn when something changes, but while numbers are shown it's drawn all
   the time, at most as often as the display shows. So the frame rate is that of the editor's view, not of the game. If
   several levels are open, it counts the frames of all of them.
+
+### Mesh tools
+
+Select corners, edges or faces (`1` to `3`), and the panel on the right shows the tools for them.
+
+To extrude faces, hold `Shift` and drag them. In the 3D view they move straight out, and their arrows move them in another
+direction. The edges at an opening can be extruded with their arrows.
+
+| Tool | Key | What it does |
+|---|---|---|
+| Bevel | `L` | cuts off the selected edges. *Bevel Width* is how far it goes into the faces, and with more *Bevel Steps* the edge gets round |
+| Bridge | `J` | connects two faces of a mesh with a tunnel, or two rows of open edges with faces |
+| Fill | `P` | closes the opening that an edge is at |
+| Connect | `V` | cuts faces between two selected corners, or between the middles of selected edges |
+| Merge | `M` | makes one corner of the selected ones, or of each selected edge |
+| Dissolve | `Shift + Delete` | removes corners or edges, or the edges between selected faces, and keeps the surface |
+| Smooth | `S` | makes the light on an edge soft, or hard again. With faces, edges with a smaller angle than *Smooth Angle* get soft, and the others hard |
+
+- If a tool would leave a gap, a face without an area or an edge with more than two faces, nothing changes and the line at
+  the bottom says why.
+- All of these end the settings of a [shape](#properties). Undo brings them back.
+- Volumes have to stay convex, so these tools don't work on them.
+- Meshes can't be different in one copy of a prefab. Press `O` inside the prefab to change all copies.
 
 ### Special materials
 
@@ -279,7 +303,8 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
 | `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
-| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, and what is done with whole prefabs |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, and extruding and the mesh tools |
+| `MeshTools` | what the mesh tools do to a single mesh |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
 | `ConsolePanel`, `CommandSearch` | the output of the engine, its commands, and the search for them |

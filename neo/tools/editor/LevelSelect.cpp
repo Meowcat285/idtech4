@@ -1408,6 +1408,35 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 
 /*
 ================
+IsAxis
+================
+*/
+static bool IsAxis( const idVec3 &dir ) {
+	return Max( idMath::Fabs( dir.x ), Max( idMath::Fabs( dir.y ), idMath::Fabs( dir.z ) ) ) > 0.9999f;
+}
+
+/*
+================
+ClosestOnLine
+
+The point of a line that is closest to the mouse
+================
+*/
+static bool ClosestOnLine( const idVec3 &origin, const idVec3 &axis, const idVec3 &start, const idVec3 &dir, idVec3 &point ) {
+	const float a = dir * axis;
+	const float det = 1.0f - a * a;
+
+	if ( det < 0.0001f ) {
+		return false;
+	}
+	const idVec3 offset = start - origin;
+	const float distance = ( offset * axis - a * ( offset * dir ) ) / det;
+	point = origin + axis * distance;
+	return idMath::Fabs( distance ) < MAX_MOVE;
+}
+
+/*
+================
 idEngineLevelLocal::GetMovePoint
 
 What the mouse is at on the axis or the plane that the selection is moved along
@@ -1422,6 +1451,9 @@ bool idEngineLevelLocal::GetMovePoint( const levelView_t &view, float x, float y
 		point = start;
 		return true;
 	}
+	if ( moveAxes & MOVE_NORMAL ) {
+		return ClosestOnLine( moveOrigin, moveNormal, start, dir, point );
+	}
 	for ( int i = 0; i < 3; i++ ) {
 		if ( axes == ( 7 & ~( 1 << i ) ) ) {
 			if ( idMath::Fabs( dir[i] ) < 0.0001f ) {
@@ -1432,17 +1464,9 @@ bool idEngineLevelLocal::GetMovePoint( const levelView_t &view, float x, float y
 			return distance > 0.0f && distance < MAX_MOVE;
 		}
 		if ( axes == ( 1 << i ) ) {
-			// the point of the axis that is closest to the ray
-			const float a = dir[i];
-			const float det = 1.0f - a * a;
-			if ( det < 0.0001f ) {
-				return false;
-			}
-			const idVec3 offset = start - moveOrigin;
-			const float distance = ( offset[i] - a * ( offset * dir ) ) / det;
-			point = moveOrigin;
-			point[i] += distance;
-			return idMath::Fabs( distance ) < MAX_MOVE;
+			idVec3 axis = vec3_origin;
+			axis[i] = 1.0f;
+			return ClosestOnLine( moveOrigin, axis, start, dir, point );
 		}
 	}
 	return false;
@@ -1534,6 +1558,10 @@ void idEngineLevelLocal::SetMoveDistance( const idVec3 &distance ) {
 		return;
 	}
 	moveDistance = distance;
+	if ( extrudedMeshes.Num() ) {
+		SetExtrude( distance );
+		return;
+	}
 	for ( int i = 0; i < selection.Num(); i++ ) {
 		if ( selection[i].kind >= SELECT_MESHES ) {
 			selection[i].object->drag = distance * instances[ openInstance ].axis.Transpose();
@@ -1575,6 +1603,10 @@ void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, i
 		moving = BeginLightMove( view, x, y, axes );
 		return;
 	}
+	if ( axes & MOVE_EXTRUDE ) {
+		moving = BeginExtrude( view, x, y, axes );
+		return;
+	}
 	StartMove();
 	moveAxes = axes;
 	if ( !GetMovePoint( view, x, y, moveStart ) ) {
@@ -1602,6 +1634,16 @@ void idEngineLevelLocal::DragMove( const levelView_t &view, float x, float y, fl
 		return;
 	}
 	idVec3 distance = point - moveStart;
+	if ( moveAxes & MOVE_NORMAL ) {
+		float length = distance * moveNormal;
+		if ( grid > 0.0f ) {
+			// along an axis of the world, the faces end up on the grid
+			const float position = IsAxis( moveNormal ) ? moveOrigin * moveNormal : 0.0f;
+			length = idMath::Rint( ( position + length ) / grid ) * grid - position;
+		}
+		SetMoveDistance( moveNormal * length );
+		return;
+	}
 	for ( int i = 0; i < 3; i++ ) {
 		if ( !( moveAxes & ( 1 << i ) ) || idMath::Fabs( distance[i] ) < 0.001f ) {
 			distance[i] = 0.0f;
@@ -1629,6 +1671,7 @@ void idEngineLevelLocal::CancelMove() {
 		} else {
 			SetMoveDistance( vec3_origin );
 		}
+		EndExtrude();
 		moving = false;
 		draggedMeshes.Clear();
 	}
@@ -1658,7 +1701,9 @@ bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
 		CancelMove();
 		return false;
 	}
-	if ( resized ) {
+	if ( extrudedMeshes.Num() ) {
+		MakeExtrudeEdits( edits );
+	} else if ( resized ) {
 		MakeResizeEdits( edits );
 	} else if ( IsOverriding() ) {
 		MakeOverrideEdits( edits );
@@ -2291,7 +2336,7 @@ void idEngineLevelLocal::DrawOverlay( const levelView_t &view, bool showGrid, fl
 				corners[j][b] += size * ( j >= 2 ? HANDLE_PLANE_END : HANDLE_PLANE_START );
 			}
 			for ( int j = 0; j < 4; j++ ) {
-				DrawOnTop( view, ToColor( moving && moveAxes == ( ( 1 << a ) | ( 1 << b ) ) ? 0xffffff : colors[i] ), corners[j], corners[ ( j + 1 ) % 4 ] );
+				DrawOnTop( view, ToColor( moving && ( moveAxes & ~MOVE_EXTRUDE ) == ( ( 1 << a ) | ( 1 << b ) ) ? 0xffffff : colors[i] ), corners[j], corners[ ( j + 1 ) % 4 ] );
 			}
 		}
 	}

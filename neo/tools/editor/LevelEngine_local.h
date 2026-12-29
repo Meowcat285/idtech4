@@ -181,6 +181,22 @@ typedef struct levelDraggedMesh_s {
 	idList<idVec3>			positions;			// where they were, relative to the mesh
 } levelDraggedMesh_t;
 
+// a mesh with faces or edges that are extruded
+typedef struct levelExtrudedMesh_s {
+	idLevelObject *			object;
+	idMapMesh *				mesh;				// what it was before
+	idList<int>				elements;			// in the selection
+	idList<int>				parts;				// indices of the faces, or of both corners of each edge
+} levelExtrudedMesh_t;
+
+// a part of a mesh that will be selected
+typedef struct levelNewElement_s {
+	idStr					id;					// of the mesh
+	selectMode_t			kind;
+	int						a;					// These are the numbers that a corner or face has in the file
+	int						b;
+} levelNewElement_t;
+
 // Turning and turning back leaves a tiny difference, which shouldn't get into the file
 ID_INLINE float SnapWhole( float value ) {
 	const float rounded = idMath::Rint( value );
@@ -228,6 +244,7 @@ public:
 	virtual bool			SetHover( const levelView_t &view, float x, float y );
 	virtual bool			ClearHover();
 	virtual int				FindMove( const levelView_t &view, float x, float y );
+	virtual int				FindExtrude( const levelView_t &view, float x, float y );
 	virtual void			BeginMove( const levelView_t &view, float x, float y, int axes );
 	virtual void			DragMove( const levelView_t &view, float x, float y, float grid );
 	virtual void			CancelMove();
@@ -241,6 +258,7 @@ public:
 	virtual void			SetCreateBox( const float *mins, const float *maxs );
 	virtual bool			FinishCreate( idLevelEditVisitor &visitor );
 	virtual bool			Place( const levelCreate_t &create, const levelView_t &view, float x, float y, float grid, idLevelEditVisitor &visitor );
+	virtual bool			UseMeshTool( levelMeshTool_t tool, const levelMeshToolSettings_t &settings, idLevelEditVisitor &visitor );
 	virtual bool			Delete( idLevelEditVisitor &visitor );
 	virtual bool			Duplicate( idLevelEditVisitor &visitor );
 	virtual const char *	Copy();
@@ -305,6 +323,8 @@ private:
 	idVec3					moveStart;			// under the mouse
 	idVec3					moveReference;		// ends up on the grid
 	idVec3					moveDistance;
+	idVec3					moveNormal;			// if it goes along the selected faces
+	idList<levelExtrudedMesh_t>	extrudedMeshes;
 	idList<levelDraggedMesh_t>	draggedMeshes;
 	idBounds				moveBounds;			// the box when its sides started to move
 	idBounds				resizedBounds;
@@ -331,6 +351,7 @@ private:
 	idBounds				lastBox;			// new boxes are as deep as this one, and in flat views at the same place
 	levelFile_t				createFile;			// what will be added, only for drawing it
 	idStrList				newIds;				// of what is selected after the text has changed
+	idList<levelNewElement_t>	newElements;	// the same for parts of meshes
 
 	idStr					copiedText;
 	idStr					entityName;
@@ -439,6 +460,19 @@ private:
 	void					DragLightMove( const levelView_t &view, float x, float y, float grid );
 	void					EndLightMove( void );
 	void					MakeLightEdits( idList<levelTextEdit_t> &edits ) const;
+
+	// what changes the corners, edges and faces of meshes, in LevelMesh.cpp
+	bool					GetSelectedParts( int first, idLevelObject *&object, idList<int> &parts, idList<int> *elements = NULL ) const;
+	bool					GetExtrudeNormal( idVec3 &normal ) const;
+	bool					BeginExtrude( const levelView_t &view, float x, float y, int axes );
+	void					SetExtrude( const idVec3 &distance );
+	void					EndExtrude( void );
+	void					MakeExtrudeEdits( idList<levelTextEdit_t> &edits );
+	void					AddNewElement( const idMapMesh &mesh, selectMode_t kind, int a, int b = -1 );
+	void					SelectNewElements( void );
+	void					SelectionToNumbers( void );
+	void					SelectionFromNumbers( void );
+	bool					DeleteParts( idList<levelTextEdit_t> &edits );
 
 	// boxes and what the create tool makes, in LevelCreate.cpp
 	static int				MoveAxes( int axes );
