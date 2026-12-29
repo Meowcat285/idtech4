@@ -37,13 +37,14 @@ const char*	Posix_Cwd( void );
 
 void		Posix_InitPaths( const char *argv0 ); // for programs with a main() of their own on macOS, for all on other systems
 const char* Posix_GetExePath();
-const char* Posix_GetSavePath();
+const char* Posix_GetSavePath();	// has a folder for each game
+const char* Posix_GetLogPath();		// the folder that log.txt goes to
 
 void		Posix_Exit( int ret );
 void		Posix_SetExit(int ret); // override the exit code
 void		Posix_SetExitSpawn( const char *exeName ); // set the process to be spawned when we quit
 
-void		Posix_InitSignalHandlers( void ); // also opens/creates dhewm3.log
+void		Posix_InitSignalHandlers( void ); // also opens/creates log.txt
 void		Posix_InitConsoleInput( void );
 void		Posix_Shutdown( void );
 

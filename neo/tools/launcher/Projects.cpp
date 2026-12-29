@@ -108,16 +108,25 @@ projectInfo_t LoadProjectInfo( const QString &path ) {
 
 /*
 ================
-MakeShippingProject
+MakeExportedProject
+
+The engine needs to know the save folder before it can work it out from the name, see Sys_GetGameFolder
 ================
 */
-bool MakeShippingProject( const QString &file, QByteArray &text, QString &error ) {
+bool MakeExportedProject( const QString &file, bool shipping, QByteArray &text, QString &error ) {
 	idProjectFile project;
 
 	if ( !ReadProjectFile( file, project, error ) ) {
 		return false;
 	}
-	project.SetString( "shipping", "1" );
+	const QByteArray folder = project.GetFolder();
+	project.SetString( "folder", folder );
+	if ( shipping ) {
+		// tells the engine to hide what the project lists in "shippingHidden"
+		project.SetString( "shipping", "1" );
+	} else {
+		project.Delete( "shipping" );
+	}
 	text = project.Write();
 	return true;
 }
@@ -213,10 +222,10 @@ static bool SetProjectName( idProjectFile &project, const QString &name, QString
 
 /*
 ================
-CheckNewProject
+CheckProjectName
 ================
 */
-QString CheckNewProject( const QString &name, const QString &location ) {
+QString CheckProjectName( const QString &name ) {
 	const QString folder = ProjectFolderName( name );
 
 	if ( name.trimmed().isEmpty() ) {
@@ -230,6 +239,79 @@ QString CheckNewProject( const QString &name, const QString &location ) {
 	}
 	if ( folder.size() > 64 ) {
 		return "The name is too long";
+	}
+	return QString();
+}
+
+/*
+================
+RenameProject
+
+Only touches the lines that change, so that comments in the file stay
+================
+*/
+bool RenameProject( const QString &path, const QString &projectName, QString &error ) {
+	const QString	name = projectName.simplified();
+	idProjectFile	project;
+
+	error = CheckProjectName( name );
+	if ( !error.isEmpty() || !ReadProjectFile( path, project, error ) ) {
+		return false;
+	}
+	const QByteArray	folder = project.GetFolder();
+	const bool			hasFolder = project.GetString( "folder" )[ 0 ] != '\0';
+
+	QFile oldFile( path );
+	if ( !oldFile.open( QIODevice::ReadOnly ) ) {
+		error = QString( "Couldn't read the project file: %1" ).arg( oldFile.errorString() );
+		return false;
+	}
+	QByteArray text = oldFile.readAll();
+	oldFile.close();
+
+	static const QRegularExpression line( "^([ \\t]*)\"name\"([ \\t]*)\"[^\"\\r\\n]*\"", QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption );
+	QString		changed = QString::fromUtf8( text );
+	const QRegularExpressionMatch match = line.match( changed );
+	if ( match.hasMatch() ) {
+		QString newLine = match.captured( 1 ) + "\"name\"" + match.captured( 2 ) + "\"" + name + "\"";
+		if ( !hasFolder ) {
+			newLine += ( changed.contains( "\r\n" ) ? "\r\n" : "\n" ) + match.captured( 1 ) + "\"folder\"" + match.captured( 2 ) + "\"" + folder + "\"";
+		}
+		changed.replace( match.capturedStart(), match.capturedLength(), newLine );
+		text = changed.toUtf8();
+	}
+	if ( !project.Parse( text.constData(), text.size(), "" ) || name != QString::fromUtf8( project.GetString( "name" ) ) || folder != project.GetFolder() ) {
+		// the file is written in an unusual way
+		if ( !ReadProjectFile( path, project, error ) ) {
+			return false;
+		}
+		project.SetString( "name", name.toUtf8() );
+		project.SetString( "folder", folder );
+		if ( !project.Validate() ) {
+			error = QString::fromUtf8( project.GetError() );
+			return false;
+		}
+		text = project.Write();
+	}
+	QSaveFile file( path );
+	if ( !file.open( QIODevice::WriteOnly ) || file.write( text ) != text.size() || !file.commit() ) {
+		error = QString( "Couldn't write the project file: %1" ).arg( file.errorString() );
+		return false;
+	}
+	return true;
+}
+
+/*
+================
+CheckNewProject
+================
+*/
+QString CheckNewProject( const QString &name, const QString &location ) {
+	const QString folder = ProjectFolderName( name );
+	const QString error = CheckProjectName( name );
+
+	if ( !error.isEmpty() ) {
+		return error;
 	}
 	if ( location.trimmed().isEmpty() || !QDir::isAbsolutePath( location ) ) {
 		return "Choose a folder to create the project in";

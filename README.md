@@ -1,7 +1,7 @@
-# idTech4
+# meowTech4
 
-idTech4 is a general-purpose engine for making standalone games on Windows, Linux and macOS. It's built from id
-Software's id Tech 4, the engine of _Doom 3_, and aims to make that engine as convenient to work with as a modern one.
+meowTech4 is a general-purpose engine for making standalone games on Windows, Linux and macOS. It's built from id
+Software's id Tech 4, the engine of _Doom 3_, which the 4 in its name refers to, and aims to make that engine as convenient to work with as a modern one.
 
 The code started as a copy of [dhewm3](https://dhewm3.org), a source port of _Doom 3_. This engine isn't meant for
 playing or modding _Doom 3_: it needs none of its data, and old maps, mods and scripts aren't expected to work.
@@ -110,8 +110,8 @@ More options:
 - `./build.py --help` lists everything
 
 The programs end up in `build/release/` or `build/debug/`. You can also start them from there, for example with
-`build/release/dhewm3 +set fs_project samples/relay`. On macOS the program is
-`dhewm3.app/Contents/MacOS/dhewm3`, and `fs_project` needs a full path.
+`build/release/meowTech4 +set fs_project samples/relay`. On macOS the program is
+`meowTech4.app/Contents/MacOS/meowTech4`, and `fs_project` needs a full path.
 
 ### What it needs
 

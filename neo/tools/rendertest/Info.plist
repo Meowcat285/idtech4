@@ -5,7 +5,7 @@
 	<key>CFBundleExecutable</key>
 	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.idtech4.rendertest</string>
+	<string>org.meowtech4.rendertest</string>
 	<key>CFBundleName</key>
 	<string>Renderer test</string>
 	<key>CFBundlePackageType</key>

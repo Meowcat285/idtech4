@@ -15,6 +15,8 @@ On Windows it's `build launcher`. The launcher is part of the editor build. This
   stops with an error, the launcher shows it. On Windows the engine does that itself.
 - **Export** makes a folder with a finished game that runs without the engine or the project, see
   [below](#exporting-a-game).
+- **Rename Game**, in the File menu or a project's own menu (right-click), changes the [name that players see](../../../docs/Projects.md#the-name-of-the-game).
+  The files of the project and its savegames stay where they are.
 - **Remove from List** never deletes any files.
 
 ## Exporting a game

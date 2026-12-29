@@ -280,6 +280,12 @@ const char *	Sys_TimeStampToStr( ID_TIME_T timeStamp );
 
 bool			Sys_GetPath(sysPath_t type, idStr &path);
 
+// These work before anything else is initialized. An exported game has its project file next to the program.
+// In all other cases they return the name of the engine
+const char *	Sys_GetGameName( void );		// UTF-8
+const char *	Sys_GetGameFolder( void );		// the folder in the user's files with the game's savegames, configs and log
+bool			Sys_IsExportedGame( void );
+
 // use fs_debug to verbose Sys_ListFiles
 // returns -1 if directory was not found (the list is cleared)
 int				Sys_ListFiles( const char *directory, const char *extension, idList<class idStr> &list );

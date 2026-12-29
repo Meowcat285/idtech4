@@ -338,7 +338,7 @@ def build(args, targets, editor=False, project=None):
 			options += [f"-DVULKAN_LOADER={vulkan[0]}", f"-DKOSMICKRISP_DRIVER={vulkan[1]}"]
 	if args.dedicated and not editor:
 		options.append("-DDEDICATED=ON")
-		targets.append("dhewm3ded")
+		targets.append("meowTech4ded")
 	if not editor:
 		# also without a project, because CMake would remember the last one
 		options += [f"-DPROJECT_DIR={project.as_posix() if project else ''}"]
@@ -393,8 +393,8 @@ def command_build(args):
 	project = find_project(args.project) if args.project else None
 	folder = cpp_folder(project) if project else None
 	prepare(args)
-	build(args, ["dhewm3", "game"], project=folder)
-	say(f"Built {program(args, 'dhewm3')}")
+	build(args, ["meowTech4", "game"], project=folder)
+	say(f"Built {program(args, 'meowTech4')}")
 	if folder:
 		say(f"Built the C++ code of the project into {folder / 'binaries'}")
 	return 0
@@ -436,8 +436,8 @@ def command_run(args):
 	project = find_project(args.project or ROOT / "samples" / "relay")
 	folder = cpp_folder(project)
 	prepare(args)
-	build(args, ["dhewm3", "game"], project=folder)
-	return start([program(args, "dhewm3"), "+set", "fs_project", project] + args.arguments)
+	build(args, ["meowTech4", "game"], project=folder)
+	return start([program(args, "meowTech4"), "+set", "fs_project", project] + args.arguments)
 
 
 def command_editor(args):
@@ -445,7 +445,7 @@ def command_editor(args):
 	project = find_project(args.project) if args.project else None
 	prepare(args)
 	# the editor loads the game library, and plays the game in the game build
-	build(args, ["dhewm3", "game"], project=cpp_folder(project) if project else None)
+	build(args, ["meowTech4", "game"], project=cpp_folder(project) if project else None)
 	build(args, ["editor"], editor=True)
 	if args.no_run:
 		return 0
@@ -456,7 +456,7 @@ def command_launcher(args):
 	prepare(args)
 	# the launcher opens projects in the editor, and plays them in the game build
 	# and builds the levels of a game that it exports
-	build(args, ["dhewm3", "game", "mapcompiler"])
+	build(args, ["meowTech4", "game", "mapcompiler"])
 	build(args, ["launcher", "editor"], editor=True)
 	if args.no_run:
 		return 0

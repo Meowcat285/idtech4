@@ -611,7 +611,7 @@ ViewportTest
 int ViewportTest( int argc, char **argv ) {
 	idEngineWindow::PrepareApplication();
 	QApplication app( argc, argv );
-	app.setApplicationName( "idtech4-viewport" );
+	app.setApplicationName( "meowTech4-viewport" );
 	idEditorStyle::Apply( app );
 
 	// Qt sets the user's locale on Unix, but the engine's parsers need a point in decimal numbers

@@ -62,6 +62,8 @@ public:
 							// in the game
 	void					PlayProject();
 	void					ExportProject();
+							// asks for the new name
+	void					RenameProject();
 	void					RemoveProject();
 	void					ShowFolder();
 

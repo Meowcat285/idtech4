@@ -1492,7 +1492,7 @@ QList<int> idDeclForm::RowsFor( int rowIndex ) const {
 	return found;
 }
 
-static const char *PROPERTIES_MIME_TYPE = "application/x-idtech4-properties";
+static const char *PROPERTIES_MIME_TYPE = "application/x-meowtech4-properties";
 
 /*
 ================

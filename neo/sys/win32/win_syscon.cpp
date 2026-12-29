@@ -329,7 +329,7 @@ void Sys_CreateConsole( void ) {
 
 	s_wcd.hWnd = CreateWindowEx( 0,
 							   DEDCLASS,
-							   GAME_NAME,
+							   ENGINE_NAME,
 							   DEDSTYLE,
 							   ( swidth - 600 ) / 2, ( sheight - 450 ) / 2 , rect.right - rect.left + 1, rect.bottom - rect.top + 1,
 							   NULL,
@@ -339,6 +339,12 @@ void Sys_CreateConsole( void ) {
 
 	if ( s_wcd.hWnd == NULL ) {
 		return;
+	}
+
+	// this one can show all characters
+	WCHAR title[ 256 ];
+	if ( MultiByteToWideChar( CP_UTF8, 0, Sys_GetGameName(), -1, title, 256 ) > 0 ) {
+		SetWindowTextW( s_wcd.hWnd, title );
 	}
 
 	//
