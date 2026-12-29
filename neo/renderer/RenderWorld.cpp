@@ -278,6 +278,7 @@ void idRenderWorldLocal::UpdateEntityDef( qhandle_t entityHandle, const renderEn
 			R_FreeEntityDefDerivedData( def, true, true );
 		} else {
 			R_FreeEntityDefDerivedData( def, false, false );
+			def->bakedPlace = 0;
 		}
 	} else {
 		// creating a new one

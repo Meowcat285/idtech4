@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include <algorithm>
 #include <map>
+#include <memory>
+#include <string>
 
 #include "sys/platform.h"
 #include "framework/Session.h"
@@ -37,12 +39,14 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "renderer/tr_local.h"
 #include "renderer/NVRHI/RenderBackend.h"
+#include "renderer/Unwrap.h"
 
 idCVar r_bakedLighting( "r_bakedLighting", "1", CVAR_RENDERER | CVAR_BOOL, "use what bakeLighting has calculated" );
 
 static const int	MAX_NODE_TRIANGLES		= 4;
 static const float	PLANE_NORMAL_EPSILON	= 0.001f;
 static const float	PLANE_DIST_EPSILON		= 0.05f;
+static const float	LIGHTMAP_MODEL_SIZE		= 128.0f;	// smaller ones get their light from probes, if nothing else is set
 
 /*
 ===============================================================================
@@ -125,6 +129,7 @@ void idLightmapScene::FindCharts( srfTriangles_t *tri, int model ) {
 	}
 	for ( auto &entry : found ) {
 		chart_t &chart = entry.second;
+		chart.place = 0;
 		idVec3 normal = vec3_origin;
 		bool isStatic = true;
 		for ( size_t i = 0; i < chart.corners.size(); i += 3 ) {
@@ -370,6 +375,264 @@ void idLightmapScene::AddTexels( const chart_t &chart, int number ) {
 /*
 ===============================================================================
 
+	Models
+
+===============================================================================
+*/
+
+// They are kept until the engine ends, because cutting open a large model takes long
+struct unwrappedModel_t {
+	const idRenderModel *		model;
+	std::vector<const srfTriangles_t *>	geometry;	// to notice if the model was loaded again
+	std::vector<int>			meshes;				// of idUnwrap for each surface, or -1
+	idUnwrap					unwrap;
+	float						texelSize;
+	int							pageSize;
+};
+static std::map<std::string, std::unique_ptr<unwrappedModel_t>>	unwrappedModels;
+
+/*
+================
+R_RebuildSurface
+
+With the vertexes that the unwrapped model has, where those at cuts are there several times
+================
+*/
+static srfTriangles_t *R_RebuildSurface( const srfTriangles_t *from, const idUnwrap::mesh_t &mesh ) {
+	srfTriangles_t *tri = R_AllocStaticTriSurf();
+	tri->numVerts = (int)mesh.verts.size();
+	tri->numIndexes = (int)mesh.indexes.size();
+	R_AllocStaticTriSurfVerts( tri, tri->numVerts );
+	R_AllocStaticTriSurfIndexes( tri, tri->numIndexes );
+	for ( int i = 0; i < tri->numVerts; i++ ) {
+		tri->verts[i] = from->verts[mesh.verts[i].source];
+	}
+	for ( int i = 0; i < tri->numIndexes; i++ ) {
+		tri->indexes[i] = mesh.indexes[i];
+	}
+	// like R_CleanupTriangles, but the tangents are already there
+	tri->generateNormals = from->generateNormals;
+	R_CreateSilIndexes( tri );
+	if ( from->silEdges != NULL ) {
+		R_IdentifySilEdges( tri, true );
+	}
+	R_CreateDupVerts( tri );
+	R_BoundTriSurf( tri );
+	R_DeriveFacePlanes( tri );
+	tri->tangentsCalculated = true;
+	return tri;
+}
+
+/*
+================
+R_UnwrapModel
+
+Gives the model's vertexes their places on its sheets. NULL if there is nothing to unwrap
+================
+*/
+static const unwrappedModel_t *R_UnwrapModel( const idRenderModel *model, float texelSize, int pageSize, double &msec ) {
+	std::unique_ptr<unwrappedModel_t> &found = unwrappedModels[model->Name()];
+	bool isKnown = found && found->model == model && (int)found->geometry.size() == model->NumSurfaces();
+	for ( int i = 0; isKnown && i < model->NumSurfaces(); i++ ) {
+		isKnown = found->geometry[i] == model->Surface( i )->geometry;
+	}
+	if ( isKnown && found->texelSize == texelSize && found->pageSize == pageSize ) {
+		return found.get();
+	}
+
+	const double start = Sys_MillisecondsPrecise();
+	if ( !isKnown ) {
+		found.reset( new unwrappedModel_t );
+		found->model = model;
+		int numMeshes = 0;
+		for ( int i = 0; i < model->NumSurfaces(); i++ ) {
+			const srfTriangles_t *tri = model->Surface( i )->geometry;
+			const bool isUsed = tri != NULL && tri->numIndexes > 0 && tri->verts != NULL && model->Surface( i )->shader->Coverage() != MC_TRANSLUCENT;
+			found->meshes.push_back( isUsed ? numMeshes++ : -1 );
+			if ( isUsed ) {
+				found->unwrap.AddMesh( tri->verts[0].xyz.ToFloatPtr(), tri->verts[0].normal.ToFloatPtr(), sizeof( idDrawVert ), tri->numVerts, tri->indexes, tri->numIndexes );
+			}
+		}
+		if ( numMeshes == 0 ) {
+			found.reset();
+			return NULL;
+		}
+		found->unwrap.FindCharts();
+	}
+	found->unwrap.Pack( texelSize, pageSize );
+	found->texelSize = texelSize;
+	found->pageSize = pageSize;
+
+	for ( int i = 0; i < model->NumSurfaces(); i++ ) {
+		modelSurface_t *surf = const_cast<modelSurface_t *>( model->Surface( i ) );
+		if ( found->meshes[i] != -1 ) {
+			const idUnwrap::mesh_t &mesh = found->unwrap.GetMesh( found->meshes[i] );
+			if ( !isKnown ) {
+				srfTriangles_t *old = surf->geometry;
+				surf->geometry = R_RebuildSurface( old, mesh );
+				R_FreeStaticTriSurf( old );
+			}
+			for ( int j = 0; j < surf->geometry->numVerts; j++ ) {
+				unsigned short *to = surf->geometry->verts[j].lightmap;
+				to[0] = (unsigned short)idMath::ClampInt( 0, 0xFFFF, idMath::Ftoi( mesh.verts[j].x * LIGHTMAP_COORD_SCALE + 0.5f ) );
+				to[1] = (unsigned short)idMath::ClampInt( 0, 0xFFFF, idMath::Ftoi( mesh.verts[j].y * LIGHTMAP_COORD_SCALE + 0.5f ) );
+				to[2] = (unsigned short)mesh.verts[j].sheet;
+			}
+			R_FreeStaticTriSurfVertexCaches( surf->geometry );
+		}
+		if ( !isKnown ) {
+			found->geometry.push_back( surf->geometry );
+		}
+	}
+	msec += Sys_MillisecondsPrecise() - start;
+	return found.get();
+}
+
+/*
+================
+R_IsBakedModel
+================
+*/
+static bool R_IsBakedModel( const idRenderEntityLocal *def ) {
+	return def != NULL && def->parms.isStatic && def->parms.hModel != NULL && def->parms.hModel->IsDynamicModel() == DM_STATIC;
+}
+
+/*
+================
+R_NeedsLightmap
+================
+*/
+static bool R_NeedsLightmap( const idRenderEntityLocal *def ) {
+	if ( !R_IsBakedModel( def ) || def->parms.hModel->IsStaticWorldModel() || def->parms.bakedLight == BAKED_LIGHT_PROBES ) {
+		return false;
+	}
+	const idVec3 size = def->referenceBounds[1] - def->referenceBounds[0];
+	return def->parms.bakedLight == BAKED_LIGHT_LIGHTMAP || Max( size.x, Max( size.y, size.z ) ) >= LIGHTMAP_MODEL_SIZE;
+}
+
+/*
+================
+idLightmapScene::AddModelSheets
+================
+*/
+void idLightmapScene::AddModelSheets( const idRenderEntityLocal *def ) {
+	for ( const idUnwrap::sheet_t &sheet : unwrappedModels[def->parms.hModel->Name()]->unwrap.GetSheets() ) {
+		chart_t chart{};
+		chart.plane.Zero();
+		chart.model = world->localModels.Num() + def->index;
+		chart.place = (int)places.size();
+		chart.texelSize = texelSize;
+		chart.width = sheet.width;
+		chart.height = sheet.height;
+		charts.push_back( chart );
+		places.push_back( bakedPlace_t() );
+	}
+}
+
+/*
+================
+idLightmapScene::AddModelTexels
+================
+*/
+void idLightmapScene::AddModelTexels( const idRenderEntityLocal *def, const unwrappedModel_t &model ) {
+	struct closest_t {
+		float		dist = idMath::INFINITY;
+		bakeTexel_t	texel;
+	};
+	const std::vector<idUnwrap::sheet_t> &sheets = model.unwrap.GetSheets();
+	std::vector<std::vector<closest_t>> closest( sheets.size() );
+	for ( size_t i = 0; i < sheets.size(); i++ ) {
+		closest[i].resize( (size_t)sheets[i].width * sheets[i].height );
+	}
+
+	for ( int i = 0; i < def->parms.hModel->NumSurfaces(); i++ ) {
+		const modelSurface_t *surf = def->parms.hModel->Surface( i );
+		const idMaterial *material = R_RemapShaderBySkin( surf->shader, def->parms.customSkin, def->parms.customShader );
+		if ( model.meshes[i] == -1 || material == NULL || !material->IsDrawn() || !material->ReceivesLighting() ) {
+			continue;
+		}
+		const std::vector<idUnwrap::vert_t> &places2D = model.unwrap.GetMesh( model.meshes[i] ).verts;
+		const srfTriangles_t *tri = surf->geometry;
+		for ( int j = 0; j < tri->numIndexes; j += 3 ) {
+			// from here on, the front is counterclockwise
+			const int numbers[3] = { tri->indexes[j], tri->indexes[j + 2], tri->indexes[j + 1] };
+			const int sheet = places2D[numbers[0]].sheet - 1;
+			if ( sheet < 0 ) {
+				continue;
+			}
+			idVec2 corners[3], mins( idMath::INFINITY, idMath::INFINITY ), maxs( -idMath::INFINITY, -idMath::INFINITY );
+			idVec3 positions[3], normals[3];
+			for ( int k = 0; k < 3; k++ ) {
+				corners[k].Set( places2D[numbers[k]].x, places2D[numbers[k]].y );
+				positions[k] = tri->verts[numbers[k]].xyz * def->parms.axis + def->parms.origin;
+				normals[k] = tri->verts[numbers[k]].normal * def->parms.axis;
+				mins.x = Min( mins.x, corners[k].x );
+				mins.y = Min( mins.y, corners[k].y );
+				maxs.x = Max( maxs.x, corners[k].x );
+				maxs.y = Max( maxs.y, corners[k].y );
+			}
+			const idVec3 side1 = positions[1] - positions[0], side2 = positions[2] - positions[0];
+			const idVec2 edge1 = corners[1] - corners[0], edge2 = corners[2] - corners[0];
+			const float area = edge1.x * edge2.y - edge1.y * edge2.x;
+			idVec3 flat = side1.Cross( side2 );
+			if ( flat.Normalize() == 0.0f || idMath::Fabs( area ) < 1.0e-6f ) {
+				continue;
+			}
+			// where a texel to the side is in the world
+			const idVec3 across = ( side1 * edge2.y - side2 * edge1.y ) / area;
+			const idVec3 down = ( side2 * edge1.x - side1 * edge2.x ) / area;
+
+			const int width = sheets[sheet].width, height = sheets[sheet].height;
+			for ( int y = Max( (int)( mins.y - 1.0f ), 0 ); y < Min( (int)maxs.y + 2, height ); y++ ) {
+				for ( int x = Max( (int)( mins.x - 1.0f ), 0 ); x < Min( (int)maxs.x + 2, width ); x++ ) {
+					const idVec2 middle( x + 0.5f, y + 0.5f );
+					const idVec2 inside = ClosestInTriangle( middle, corners );
+					const float dist = ( inside - middle ).LengthSqr();
+					closest_t &to = closest[sheet][(size_t)y * width + x];
+					if ( dist >= to.dist || idMath::Fabs( inside.x - middle.x ) > 1.01f || idMath::Fabs( inside.y - middle.y ) > 1.01f ) {
+						continue;
+					}
+					to.dist = dist;
+					const idVec2 offset = inside - corners[0];
+					const float second = ( offset.x * edge2.y - offset.y * edge2.x ) / area;
+					const float third = ( edge1.x * offset.y - edge1.y * offset.x ) / area;
+					to.texel.inside = positions[0] + side1 * second + side2 * third;
+					// thin triangles can be stretched a lot
+					idVec3 outward = across * ( middle.x - inside.x ) + down * ( middle.y - inside.y );
+					const float length = outward.Length();
+					if ( length > texelSize * 2.0f ) {
+						outward *= texelSize * 2.0f / length;
+					}
+					to.texel.position = to.texel.inside + outward;
+					to.texel.normal = normals[0] * ( 1.0f - second - third ) + normals[1] * second + normals[2] * third;
+					if ( to.texel.normal * flat > 0.1f ) {
+						to.texel.normal.Normalize();
+					} else {
+						to.texel.normal = flat;
+					}
+					to.texel.coord = x | y << 16;
+					to.texel.chart = numCharts + places2D[numbers[0]].chart;
+				}
+			}
+		}
+	}
+
+	for ( size_t i = 0; i < sheets.size(); i++ ) {
+		const bakedPlace_t &place = places[def->bakedPlace + i];
+		for ( const closest_t &from : closest[i] ) {
+			if ( from.dist != idMath::INFINITY ) {
+				texels.push_back( from.texel );
+				texels.back().coord += place.x | place.y << 16;
+				texels.back().page = place.page;
+			}
+		}
+	}
+	numCharts += model.unwrap.NumCharts();
+}
+
+/*
+===============================================================================
+
 	What blocks and reflects light
 
 ===============================================================================
@@ -441,10 +704,12 @@ static idVec3 AverageColor( const idMaterial *material ) {
 idLightmapScene::AddTriangles
 ================
 */
-void idLightmapScene::AddTriangles( const srfTriangles_t *tri, const idMaterial *material, const idVec3 &origin, const idMat3 &axis, bool isWorld ) {
-	if ( tri == NULL || !material->SurfaceCastsShadow() || material->Coverage() == MC_TRANSLUCENT ) {
+void idLightmapScene::AddTriangles( const srfTriangles_t *tri, const idMaterial *material, const idRenderEntityLocal *def ) {
+	// Holes aren't known here, so leaves and grates let all light through
+	if ( tri == NULL || !material->SurfaceCastsShadow() || material->Coverage() != MC_OPAQUE ) {
 		return;
 	}
+	const bool isWorld = def->parms.hModel->IsStaticWorldModel();
 	const idVec3 color = AverageColor( material );
 	for ( int i = 0; i < tri->numIndexes; i += 3 ) {
 		// from here on, the front is counterclockwise
@@ -454,20 +719,26 @@ void idLightmapScene::AddTriangles( const srfTriangles_t *tri, const idMaterial 
 		}
 		bakeTriangle_t to;
 		memset( (void *)&to, 0, sizeof( to ) );
-		to.corner = corners[0]->xyz * axis + origin;
-		to.edge1 = ( corners[1]->xyz - corners[0]->xyz ) * axis;
-		to.edge2 = ( corners[2]->xyz - corners[0]->xyz ) * axis;
+		to.corner = corners[0]->xyz * def->parms.axis + def->parms.origin;
+		to.edge1 = ( corners[1]->xyz - corners[0]->xyz ) * def->parms.axis;
+		to.edge2 = ( corners[2]->xyz - corners[0]->xyz ) * def->parms.axis;
 		to.isTwoSided = material->GetCullType() == CT_TWO_SIDED;
 		to.color = color;
-		if ( isWorld ) {
+		const int page = corners[0]->lightmap[2];
+		if ( page != 0 && ( isWorld || def->bakedPlace != 0 ) ) {
 			idVec2 coords[3];
 			for ( int j = 0; j < 3; j++ ) {
 				coords[j].Set( corners[j]->lightmap[0] / (float)LIGHTMAP_COORD_SCALE, corners[j]->lightmap[1] / (float)LIGHTMAP_COORD_SCALE );
 			}
-			to.page = corners[0]->lightmap[2];
+			to.page = page;
 			to.coord = coords[0];
 			to.coordEdge1 = coords[1] - coords[0];
 			to.coordEdge2 = coords[2] - coords[0];
+			if ( !isWorld ) {
+				const bakedPlace_t &place = places[def->bakedPlace + page - 1];
+				to.page = place.page;
+				to.coord += idVec2( (float)place.x, (float)place.y );
+			}
 		}
 		triangles.push_back( to );
 	}
@@ -499,7 +770,7 @@ static float SurfaceArea( const idBounds &bounds ) {
 ================
 idLightmapScene::AddNode
 
-Splits the triangles where rays have the least to do
+Splits the triangles about where rays have the least to do
 ================
 */
 void idLightmapScene::AddNode( int first, int num ) {
@@ -511,46 +782,76 @@ void idLightmapScene::AddNode( int first, int num ) {
 	const size_t number = nodes.size();
 	nodes.emplace_back();
 
-	int bestAxis = -1, bestSplit = 0;
+	int numLeft = 0;
 	if ( num > MAX_NODE_TRIANGLES ) {
-		float bestCost = idMath::INFINITY;
-		const auto Sort = [this, first, num]( int axis ) {
-			std::stable_sort( triangles.begin() + first, triangles.begin() + first + num, [axis]( const bakeTriangle_t &a, const bakeTriangle_t &b ) {
-				return TriangleBounds( a ).GetCenter()[axis] < TriangleBounds( b ).GetCenter()[axis];
-			} );
+		// only tries a few places along each axis, or this would take long for a million triangles
+		static const int NUM_BINS = 16;
+		idBounds centers;
+		centers.Clear();
+		for ( int i = 0; i < num; i++ ) {
+			centers.AddPoint( TriangleBounds( triangles[first + i] ).GetCenter() );
+		}
+		const auto FindBin = [&centers]( const bakeTriangle_t &triangle, int axis ) {
+			const float size = centers[1][axis] - centers[0][axis];
+			return Min( (int)( ( TriangleBounds( triangle ).GetCenter()[axis] - centers[0][axis] ) / size * NUM_BINS ), NUM_BINS - 1 );
 		};
-		std::vector<float> costs( num );
+		float bestCost = idMath::INFINITY;
+		int bestAxis = -1, bestBin = 0;
 		for ( int axis = 0; axis < 3; axis++ ) {
-			Sort( axis );
+			if ( centers[1][axis] - centers[0][axis] < 0.001f ) {
+				continue;
+			}
+			idBounds bins[NUM_BINS];
+			int counts[NUM_BINS] = {};
+			for ( idBounds &bin : bins ) {
+				bin.Clear();
+			}
+			for ( int i = 0; i < num; i++ ) {
+				const int bin = FindBin( triangles[first + i], axis );
+				bins[bin].AddBounds( TriangleBounds( triangles[first + i] ) );
+				counts[bin]++;
+			}
+			float costs[NUM_BINS];
 			idBounds sum;
 			sum.Clear();
-			for ( int i = num - 1; i > 0; i-- ) {
-				sum.AddBounds( TriangleBounds( triangles[first + i] ) );
-				costs[i] = SurfaceArea( sum ) * ( num - i );
+			for ( int i = NUM_BINS - 1, count = 0; i > 0; i-- ) {
+				sum.AddBounds( bins[i] );
+				count += counts[i];
+				costs[i] = count > 0 ? SurfaceArea( sum ) * count : 0.0f;
 			}
 			sum.Clear();
-			for ( int i = 1; i < num; i++ ) {
-				sum.AddBounds( TriangleBounds( triangles[first + i - 1] ) );
-				const float cost = SurfaceArea( sum ) * i + costs[i];
+			for ( int i = 1, count = 0; i < NUM_BINS; i++ ) {
+				sum.AddBounds( bins[i - 1] );
+				count += counts[i - 1];
+				if ( count == 0 || count == num ) {
+					continue;
+				}
+				const float cost = SurfaceArea( sum ) * count + costs[i];
 				if ( cost < bestCost ) {
 					bestCost = cost;
 					bestAxis = axis;
-					bestSplit = i;
+					bestBin = i;
 				}
 			}
 		}
-		if ( bestAxis != 2 ) {
-			Sort( bestAxis );
+		if ( bestAxis != -1 ) {
+			const auto middle = std::partition( triangles.begin() + first, triangles.begin() + first + num, [&]( const bakeTriangle_t &triangle ) {
+				return FindBin( triangle, bestAxis ) < bestBin;
+			} );
+			numLeft = (int)( middle - triangles.begin() ) - first;
 		}
-		AddNode( first, bestSplit );
-		AddNode( first + bestSplit, num - bestSplit );
+		if ( numLeft == 0 || numLeft == num ) {
+			numLeft = num / 2;		// all of them are in the same place
+		}
+		AddNode( first, numLeft );
+		AddNode( first + numLeft, num - numLeft );
 	}
 
 	bakeNode_t &node = nodes[number];
 	node.mins = nodeBounds[0] - idVec3( 0.01f, 0.01f, 0.01f );
 	node.maxs = nodeBounds[1] + idVec3( 0.01f, 0.01f, 0.01f );
 	node.first = first;
-	node.next = (unsigned int)nodes.size() | ( bestAxis == -1 ? num : 0 ) << 24;
+	node.next = (unsigned int)nodes.size() | ( numLeft == 0 ? num : 0 ) << 24;
 }
 
 /*
@@ -558,7 +859,7 @@ void idLightmapScene::AddNode( int first, int num ) {
 idLightmapScene::FindShadowChannels
 
 A texel has the shadows of four lights. Lights that reach the same place need different ones, and those that don't get one
-keep their shadow maps
+keep their shadow maps. So does the sun, whose shadow maps are finer than a lightmap
 ================
 */
 void idLightmapScene::FindShadowChannels() {
@@ -574,7 +875,7 @@ void idLightmapScene::FindShadowChannels() {
 			}
 		}
 		lights[i]->bakedShadowChannel = -1;
-		if ( mobilities[i] != LIGHT_STATIONARY || lights[i]->parms.noShadows ) {
+		if ( mobilities[i] != LIGHT_STATIONARY || lights[i]->parms.noShadows || lights[i]->parms.type == LIGHT_DIRECTIONAL ) {
 			continue;
 		}
 		for ( int channel = 0; channel < 4; channel++ ) {
@@ -599,6 +900,10 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 	world = renderWorld;
 	texelSize = size;
 	pageSize = newPageSize;
+	sky = vec3_origin;
+	unwrapMsec = 0.0;
+	places.resize( 1 );
+	memset( (void *)places.data(), 0, sizeof( bakedPlace_t ) );
 
 	for ( int i = 0; i < world->localModels.Num(); i++ ) {
 		const idRenderModel *model = world->localModels[i];
@@ -628,10 +933,24 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 		}
 		MergeCharts( first );
 	}
+	std::vector<std::pair<idRenderEntityLocal *, const unwrappedModel_t *>> models;
+	for ( int i = 0; i < world->entityDefs.Num(); i++ ) {
+		idRenderEntityLocal *def = world->entityDefs[i];
+		const unwrappedModel_t *model = R_NeedsLightmap( def ) ? R_UnwrapModel( def->parms.hModel, texelSize, pageSize, unwrapMsec ) : NULL;
+		if ( model != NULL && !model->unwrap.GetSheets().empty() ) {
+			def->bakedPlace = (int)places.size();
+			AddModelSheets( def );
+			models.push_back( std::make_pair( def, model ) );
+		}
+	}
 	PackCharts();
 
 	for ( size_t i = 0; i < charts.size(); i++ ) {
 		const chart_t &chart = charts[i];
+		if ( chart.place != 0 ) {
+			places[chart.place] = { (unsigned int)chart.pageX, (unsigned int)chart.pageY, (unsigned int)chart.page, 0 };
+			continue;
+		}
 		for ( const auto &corner : chart.corners ) {
 			idDrawVert &vert = corner.first->verts[corner.second];
 			const float x = vert.xyz[( chart.axis + 1 ) % 3] / chart.texelSize - chart.x + chart.pageX;
@@ -642,17 +961,21 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 		}
 		AddTexels( chart, (int)i );
 	}
+	numCharts = (int)charts.size();
+	for ( const auto &model : models ) {
+		AddModelTexels( model.first, *model.second );
+	}
 
 	for ( int i = 0; i < world->entityDefs.Num(); i++ ) {
 		const idRenderEntityLocal *def = world->entityDefs[i];
-		if ( def == NULL || !def->parms.isStatic || def->parms.noShadow || def->parms.hModel == NULL || def->parms.hModel->IsDynamicModel() != DM_STATIC ) {
+		if ( !R_IsBakedModel( def ) || def->parms.noShadow ) {
 			continue;
 		}
 		const idRenderModel *model = def->parms.hModel;
 		for ( int j = 0; j < model->NumSurfaces(); j++ ) {
 			const idMaterial *material = R_RemapShaderBySkin( model->Surface( j )->shader, def->parms.customSkin, def->parms.customShader );
 			if ( material != NULL ) {
-				AddTriangles( model->Surface( j )->geometry, material, def->parms.origin, def->parms.axis, model->IsStaticWorldModel() );
+				AddTriangles( model->Surface( j )->geometry, material, def );
 			}
 		}
 	}
@@ -670,9 +993,14 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 			continue;
 		}
 		light->bakedShadowChannel = -1;
-		if ( light->parms.mobility != LIGHT_MOVABLE && light->parms.type != LIGHT_VOLUME && light->parms.type != LIGHT_DIRECTIONAL ) {
-			lights.push_back( light );
-			mobilities.push_back( mobility != NUM_LIGHT_MOBILITIES ? mobility : light->parms.mobility );
+		if ( light->parms.mobility == LIGHT_MOVABLE ) {
+			continue;
+		}
+		lights.push_back( light );
+		mobilities.push_back( mobility != NUM_LIGHT_MOBILITIES ? mobility : light->parms.mobility );
+		if ( light->parms.type == LIGHT_VOLUME ) {
+			sky += R_FindLampColor( light );		// it comes from everywhere, so nothing of it is live
+			mobilities.back() = LIGHT_STATIC;
 		}
 	}
 	FindShadowChannels();

@@ -70,15 +70,14 @@ float3 ToWorld( float3 direction, float4 modelMatrix[3] ) {
 	return float3( dot( direction, modelMatrix[0].xyz ), dot( direction, modelMatrix[1].xyz ), dot( direction, modelMatrix[2].xyz ) );
 }
 
-void SetWorldSpace( inout interpolated_t output, vertex_t input, float4 modelMatrix[3] ) {
+void SetWorldSpace( inout interpolated_t output, vertex_t input, float4 modelMatrix[3], uint baked ) {
 	let position = float4( input.position, 1.0 );
 
 	output.worldPosition = float3( dot( position, modelMatrix[0] ), dot( position, modelMatrix[1] ), dot( position, modelMatrix[2] ) );
 	output.normal = ToWorld( input.normal, modelMatrix );
 	output.tangent = ToWorld( input.tangent, modelMatrix );
 	output.bitangent = ToWorld( input.bitangent, modelMatrix );
-	output.lightmapCoord = float2( input.lightmap.xy ) / 16.0;		// LIGHTMAP_COORD_SCALE
-	output.lightmapPage = input.lightmap.z == 0xFFFF ? 0 : input.lightmap.z;
+	output.lightmapCoord = GetLightmapCoord( input.lightmap, baked, output.lightmapPage );
 }
 
 // for everything but lights
@@ -91,7 +90,7 @@ interpolated_t MaterialVertex( vertex_t input ) {
 	output.position = ClipPosition( input.position, parms.mvp );
 	output.texCoord = float2( dot( texCoord, parms.texMatrixS ), dot( texCoord, parms.texMatrixT ) );
 	output.color = VertexColor( input.color, parms.vertexColor );
-	SetWorldSpace( output, input, parms.modelMatrix );
+	SetWorldSpace( output, input, parms.modelMatrix, parms.baked );
 	output.clipDistance = dot( float4( input.position, 1.0 ), parms.clipPlane );
 	output.draw = input.draw;
 	return output;
@@ -106,7 +105,7 @@ interpolated_t MaterialLightVertex( vertex_t input ) {
 	output.position = ClipPosition( input.position, parms.mvp );
 	output.texCoord = float2( dot( texCoord, parms.diffuseMatrix[0] ), dot( texCoord, parms.diffuseMatrix[1] ) );
 	output.color = VertexColor( input.color, parms.vertexColor );
-	SetWorldSpace( output, input, parms.modelMatrix );
+	SetWorldSpace( output, input, parms.modelMatrix, parms.baked );
 	output.clipDistance = 0.0;
 	output.draw = input.draw;
 	return output;

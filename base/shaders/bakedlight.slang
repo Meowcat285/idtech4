@@ -39,6 +39,7 @@ static const uint BAKED_SOURCE_MASK = 3;
 public static const uint BAKED_SHADOWS = 4;
 public static const uint BAKED_HIGHLIGHTS = 8;
 static const uint BAKED_REFLECTIONS = 16;
+static const uint BAKED_PLACE_SHIFT = 8;
 
 // the same as in RenderBackend_local.h
 struct bakedParms_t {
@@ -52,6 +53,14 @@ struct bakedParms_t {
 	uint						numPages;
 	uint						unused1;
 	uint						unused2;
+};
+
+// where a sheet of a model is, the same as in Lightmap.h
+struct bakedPlace_t {
+	uint						x;
+	uint						y;
+	uint						page;
+	uint						unused;
 };
 
 // for each probe, see LightProbes in lightmapbake.slang
@@ -72,8 +81,23 @@ StructuredBuffer<float4>		probeGrid;
 Texture2D<float2>				probeDistances;		// how far away things are, and its square
 [[vk::binding( 19, 0 )]]
 StructuredBuffer<bakedParms_t>	bakedParms;
+[[vk::binding( 20, 0 )]]
+StructuredBuffer<bakedPlace_t>	bakedPlaces;
 [[vk::binding( 129, 0 )]]
 SamplerState					bakedSampler;
+
+// Finds the lightmap of a vertex, and the place there in texels. The page is 0 if it doesn't have any
+public float2 GetLightmapCoord( uint4 lightmap, uint flags, out uint page ) {
+	let coord = float2( lightmap.xy ) / 16.0;		// LIGHTMAP_COORD_SCALE
+	let place = flags >> BAKED_PLACE_SHIFT;
+	page = lightmap.z == 0xFFFF ? 0 : lightmap.z;
+	if ( place == 0 || page == 0 ) {
+		return coord;
+	}
+	let sheet = bakedPlaces[place + page - 1];
+	page = sheet.page;
+	return coord + float2( (float)sheet.x, (float)sheet.y );
+}
 
 // a place on a surface
 public struct bakedPoint_t {
@@ -91,7 +115,7 @@ public struct bakedPoint_t {
 		return ( flags & BAKED_SOURCE_MASK ) == BAKED_LIGHTMAP && page != 0;
 	}
 
-	float3 GetLightmapCoord( uint layer ) {
+	float3 GetLayerCoord( uint layer ) {
 		return float3( coord / bakedParms[0].pageSize, (float)layer );
 	}
 
@@ -100,7 +124,7 @@ public struct bakedPoint_t {
 		if ( channel == 0 || ( flags & BAKED_SHADOWS ) == 0 || !IsInLightmap() ) {
 			return -1.0;
 		}
-		return lightmapShadows.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 )[channel - 1];
+		return lightmapShadows.SampleLevel( bakedSampler, GetLayerCoord( page - 1 ), 0.0 )[channel - 1];
 	}
 
 	// what a white surface reflects that faces this way
@@ -111,7 +135,7 @@ public struct bakedPoint_t {
 			return float3( GetProbeLight( colors[0], normal ), GetProbeLight( colors[1], normal ), GetProbeLight( colors[2], normal ) );
 		}
 		// The light of the flat surface is exact. The directions only say how much brighter or darker the bumps are
-		var light = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).rgb;
+		var light = lightmaps.SampleLevel( bakedSampler, GetLayerCoord( page - 1 ), 0.0 ).rgb;
 		for ( uint i = 0; i < 3; i++ ) {
 			let color = GetDirection( i );
 			light[i] *= min( GetProbeLight( color, normal ) / max( GetProbeLight( color, triangleNormal ), 0.05 ), 4.0 );
@@ -121,7 +145,7 @@ public struct bakedPoint_t {
 
 	// for an average light of 1
 	float4 GetDirection( uint color ) {
-		return float4( lightmapDirections.SampleLevel( bakedSampler, GetLightmapCoord( ( page - 1 ) * 3 + color ), 0.0 ).xyz * 2.0 - 1.0, 1.0 );
+		return float4( lightmapDirections.SampleLevel( bakedSampler, GetLayerCoord( ( page - 1 ) * 3 + color ), 0.0 ).xyz * 2.0 - 1.0, 1.0 );
 	}
 
 	/*
@@ -132,7 +156,7 @@ public struct bakedPoint_t {
 		if ( ( flags & BAKED_REFLECTIONS ) == 0 || !IsInLightmap() ) {
 			return 1.0;
 		}
-		let brightness = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).a;
+		let brightness = lightmaps.SampleLevel( bakedSampler, GetLayerCoord( page - 1 ), 0.0 ).a;
 		return saturate( brightness / max( Brightness( probeLight ), 0.0001 ) );
 	}
 
@@ -140,7 +164,7 @@ public struct bakedPoint_t {
 	public float3 GetMainLight( out float3 direction ) {
 		float4 colors[3];
 		if ( IsInLightmap() ) {
-			let light = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).rgb;
+			let light = lightmaps.SampleLevel( bakedSampler, GetLayerCoord( page - 1 ), 0.0 ).rgb;
 			for ( uint i = 0; i < 3; i++ ) {
 				colors[i] = GetDirection( i );
 				colors[i] *= light[i] / max( GetProbeLight( colors[i], triangleNormal ), 0.05 );

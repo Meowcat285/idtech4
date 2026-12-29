@@ -79,6 +79,7 @@ static const int	PROBE_SIZE			= 4;		// the same as in bakedlight.slang
 static const int	DISTANCE_TILE		= 10;		// the same as in bakedlight.slang
 static const int	MAX_GRID_PROBES		= 16384;
 static const float	GRID_SPACING		= 48.0f;
+static const float	SUN_RADIUS			= 0.0046f;	// of the real one, for a distance of 1
 static const double	BATCH_MSEC			= 25.0;
 static const double	FRAME_MSEC			= 120.0;
 static const int	MAX_GROUPS			= 65535;	// what every driver allows
@@ -117,6 +118,8 @@ struct bakeParms_t {
 	unsigned int				gridSizeY;
 	unsigned int				seed;
 	unsigned int				totalRays;
+	idVec3						sky;
+	unsigned int				unused;
 };
 
 struct bakeStep_t {
@@ -136,6 +139,7 @@ struct bakedLighting_t {
 	nvrhi::BufferHandle			probeGrid;
 	nvrhi::TextureHandle		probeDistances;
 	nvrhi::BufferHandle			parms;
+	nvrhi::BufferHandle			places;				// see bakedPlace_t
 	std::vector<idBounds>		notStatic;			// see idLightmapScene
 };
 
@@ -224,6 +228,7 @@ void RB_CreateBakedLighting() {
 	notBaked.probeDistances = RB_CreateBakedImage( "No probe distances", 1, 1, 1, false, nvrhi::Format::RG16_FLOAT );
 	notBaked.probeGrid = RB_CreateBakedBuffer( "No probe grid", 1, sizeof( idVec4 ), false );
 	notBaked.parms = RB_CreateBakedBuffer( "No baked light", 1, sizeof( bakedParms_t ), false );
+	notBaked.places = RB_CreateBakedBuffer( "No places in lightmaps", 1, sizeof( bakedPlace_t ), false );
 }
 
 /*
@@ -252,6 +257,7 @@ void RB_AddBakedBindings( nvrhi::BindingSetDesc &desc ) {
 	desc.bindings.push_back( nvrhi::BindingSetItem::StructuredBuffer_SRV( 17, from.probeGrid ) );
 	desc.bindings.push_back( nvrhi::BindingSetItem::Texture_SRV( 18, from.probeDistances ) );
 	desc.bindings.push_back( nvrhi::BindingSetItem::StructuredBuffer_SRV( 19, from.parms ) );
+	desc.bindings.push_back( nvrhi::BindingSetItem::StructuredBuffer_SRV( 20, from.places ) );
 }
 
 /*
@@ -265,7 +271,7 @@ unsigned int RB_FindBakedLight( const drawSurf_t *surf ) {
 		return 0;
 	}
 	const bool isWorld = def->parms.hModel != NULL && def->parms.hModel->IsStaticWorldModel();
-	return ( isWorld ? BAKED_LIGHTMAP : BAKED_GRID ) | ( r_bakedHighlights.GetBool() ? BAKED_HIGHLIGHTS : 0 ) | ( r_bakedReflections.GetBool() ? BAKED_REFLECTIONS : 0 );
+	return ( isWorld || def->bakedPlace != 0 ? BAKED_LIGHTMAP : BAKED_GRID ) | def->bakedPlace << BAKED_PLACE_SHIFT | ( r_bakedHighlights.GetBool() ? BAKED_HIGHLIGHTS : 0 ) | ( r_bakedReflections.GetBool() ? BAKED_REFLECTIONS : 0 );
 }
 
 /*
@@ -403,6 +409,9 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 	for ( size_t i = 0; i < scene.lights.size(); i++ ) {
 		const idRenderLightLocal *light = scene.lights[i];
 		const renderLight_t &parms = light->parms;
+		if ( parms.type == LIGHT_VOLUME ) {
+			continue;			// see idLightmapScene::sky
+		}
 		bakeLight_t to;
 		memset( (void *)&to, 0, sizeof( to ) );
 		to.origin = light->globalLightOrigin;
@@ -416,6 +425,9 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 		to.color = R_FindLampColor( light );
 		to.channel = light->bakedShadowChannel + 1;
 		to.isStatic = scene.mobilities[i] == LIGHT_STATIC;
+		if ( parms.type == LIGHT_DIRECTIONAL ) {
+			to.sourceRadius = SUN_RADIUS;
+		}
 		if ( parms.type == LIGHT_SPOT ) {
 			const float outer = cos( DEG2RAD( parms.outerAngle ) );
 			to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( parms.innerAngle ) ) - outer, 0.001f );
@@ -446,6 +458,7 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 	parms.gridSizeX = gridSize[0];
 	parms.gridSizeY = gridSize[1];
 	parms.numLights = (unsigned int)job->lights.size();
+	parms.sky = scene.sky;
 	parms.pageSize = scene.pageSize;
 	parms.numPages = scene.numPages;
 	parms.probesPerRow = (unsigned int)idMath::Ceil( idMath::Sqrt( (float)job->numProbes ) );
@@ -460,6 +473,7 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 	result.probeDistances = RB_CreateBakedImage( "Probe distances", parms.probesPerRow * DISTANCE_TILE, numRows * DISTANCE_TILE, 1, false, nvrhi::Format::RG16_FLOAT );
 	result.probeGrid = RB_CreateBakedBuffer( "Probe grid", (size_t)job->numProbes * PROBE_SIZE, sizeof( idVec4 ), true );
 	result.parms = RB_CreateBakedBuffer( "Baked light", 1, sizeof( bakedParms_t ), false );
+	result.places = RB_CreateBakedBuffer( "Places in lightmaps", scene.places.size(), sizeof( bakedPlace_t ), false );
 
 	std::vector<unsigned int> numbers( (size_t)scene.pageSize * scene.pageSize * scene.numPages );
 	for ( size_t i = 0; i < numTexels; i++ ) {
@@ -516,6 +530,7 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 		nvrhi::BindingSetItem::PushConstants( 0, sizeof( bakeParms_t ) ),
 	};
 	commandList->writeBuffer( result.parms, &drawing, sizeof( drawing ) );
+	commandList->writeBuffer( result.places, scene.places.data(), scene.places.size() * sizeof( bakedPlace_t ) );
 	for ( nvrhi::ITexture *texture : { result.lightmaps.Get(), result.directions.Get(), result.shadows.Get() } ) {
 		commandList->clearTextureFloat( texture, nvrhi::AllSubresources, nvrhi::Color( 0.0f ) );
 	}
@@ -637,7 +652,7 @@ static void RB_FinishBake() {
 	lastBake = va( "%.1f s for %d lights, %d lightmaps of %d x %d with %d used texels of %g units (%.1f MB), %d probes (%.1f MB), %d triangles",
 				job->bakeMsec * 0.001, (int)job->lights.size(), scene.numPages, scene.pageSize, scene.pageSize, (int)scene.texels.size(), scene.texelSize, lightmapBytes / ( 1024 * 1024 ),
 				job->numProbes, probeBytes / ( 1024 * 1024 ), (int)scene.triangles.size() );
-	common->Printf( "Baked: %s. The layout took %.0f ms\n", lastBake.c_str(), job->layoutMsec );
+	common->Printf( "Baked: %s. The layout took %.0f ms, %.0f of it to unwrap models\n", lastBake.c_str(), job->layoutMsec, scene.unwrapMsec );
 	job.reset();
 	rb->parmsBindings = nullptr;
 	probeGeneration++;
@@ -724,6 +739,11 @@ void idRenderBackend::FreeBakedLighting( const idRenderWorldLocal *world ) {
 	for ( int i = 0; i < world->lightDefs.Num(); i++ ) {
 		if ( world->lightDefs[i] != NULL ) {
 			world->lightDefs[i]->bakedAs = LIGHT_MOVABLE;
+		}
+	}
+	for ( int i = 0; i < world->entityDefs.Num(); i++ ) {
+		if ( world->entityDefs[i] != NULL ) {
+			world->entityDefs[i]->bakedPlace = 0;
 		}
 	}
 	baked = bakedLighting_t();		// NVRHI keeps what a frame still uses

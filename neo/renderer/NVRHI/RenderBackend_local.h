@@ -207,7 +207,8 @@ enum {
 	BAKED_LIGHTMAP				= 2,
 	BAKED_SHADOWS				= 4,					// this light's shadows are in the lightmap here
 	BAKED_HIGHLIGHTS			= 8,					// see r_bakedHighlights
-	BAKED_REFLECTIONS			= 16					// see r_bakedReflections
+	BAKED_REFLECTIONS			= 16,					// see r_bakedReflections
+	BAKED_PLACE_SHIFT			= 8						// the upper bits are idRenderEntityLocal::bakedPlace
 };
 
 // the same as in bakedlight.slang

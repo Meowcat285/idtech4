@@ -1158,7 +1158,8 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::Texture_SRV( 9 ), nvrhi::BindingLayoutItem::Texture_SRV( 10 ), nvrhi::BindingLayoutItem::Sampler( 2 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 14 ), nvrhi::BindingLayoutItem::Texture_SRV( 15 ), nvrhi::BindingLayoutItem::Texture_SRV( 16 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 17 ), nvrhi::BindingLayoutItem::Texture_SRV( 18 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 19 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 17 ), nvrhi::BindingLayoutItem::Texture_SRV( 18 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 19 ),
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 20 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;

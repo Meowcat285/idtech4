@@ -266,6 +266,8 @@ public:
 	idInteraction *			lastInteraction;
 
 	idSettling				settling;				// see idInteraction::CanCacheShadows
+
+	int						bakedPlace;				// in the lightmaps, see bakedPlace_t. 0 = it isn't there
 };
 
 
@@ -1177,6 +1179,7 @@ int					R_TriSurfMemory( const srfTriangles_t *tri );
 void				R_BoundTriSurf( srfTriangles_t *tri );
 void				R_RemoveDuplicatedTriangles( srfTriangles_t *tri );
 void				R_CreateSilIndexes( srfTriangles_t *tri );
+void				R_CreateDupVerts( srfTriangles_t *tri );
 void				R_IdentifySilEdges( srfTriangles_t *tri, bool omitCoplanarEdges );
 void				R_RemoveDegenerateTriangles( srfTriangles_t *tri );
 void				R_RemoveUnusedVerts( srfTriangles_t *tri );

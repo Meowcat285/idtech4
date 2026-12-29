@@ -85,6 +85,13 @@ const int MAX_RENDERENTITY_GUI		= 3;
 typedef bool(*deferredEntityCallback_t)( renderEntity_s *, const renderView_s * );
 
 
+// where a static model gets its baked light from, see Lightmap.h
+typedef enum {
+	BAKED_LIGHT_AUTOMATIC,	// a lightmap if it's large
+	BAKED_LIGHT_LIGHTMAP,
+	BAKED_LIGHT_PROBES
+} bakedLightSource_t;
+
 typedef struct renderEntity_s {
 	idRenderModel *			hModel;				// this can only be null if callback is set
 
@@ -150,6 +157,7 @@ typedef struct renderEntity_s {
 	bool					noShadow;				// no shadow at all
 
 	bool					isStatic;				// never moves or changes, so baked light can depend on it
+	bakedLightSource_t		bakedLight;				// for a static model
 
 	bool					noDynamicInteractions;	// don't create any light / shadow interactions after
 													// the level load is completed.  This is a performance hack

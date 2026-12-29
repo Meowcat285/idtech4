@@ -50,6 +50,7 @@ idRenderEntityLocal::idRenderEntityLocal() {
 	treeHandle				= -1;
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
+	bakedPlace				= 0;
 }
 
 void idRenderEntityLocal::FreeRenderEntity() {

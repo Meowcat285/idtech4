@@ -28,6 +28,7 @@ target_include_directories(mapcompiler PRIVATE $<TARGET_PROPERTY:OpenAL::OpenAL,
 target_link_libraries(mapcompiler
 	physics
 	navigation
+	unwrap
 	idlib
 	SDL3::SDL3
 	GameNetworkingSockets::static

@@ -105,6 +105,8 @@ struct bakeParms_t {
 	uint						gridSizeY;
 	uint						seed;
 	uint						totalRays;			// in the last round, and otherwise 0
+	float3						sky;				// light from where nothing is
+	uint						unused;
 };
 
 [[vk::binding( 0, 0 )]]
@@ -152,12 +154,14 @@ ConstantBuffer<bakeParms_t>			parms;
 static const float PI = 3.14159265;
 static const float SURFACE_OFFSET = 0.1;			// rays start this far in front of a surface
 static const float NO_HIT = 1000000.0;
+static const float SUN_DISTANCE = 100000.0;
 static const uint NUM_LIGHT_SAMPLES = 64;
 static const uint NUM_PROBE_RAYS = 256;				// the same as in Lightmap_NVRHI.cpp
 
 // the same as lightType_t
 static const uint LIGHT_POINT = 0;
 static const uint LIGHT_SPOT = 1;
+static const uint LIGHT_DIRECTIONAL = 2;
 static const uint LIGHT_RECT = 4;
 static const uint LIGHT_CAPSULE = 5;
 
@@ -309,6 +313,15 @@ lightSample_t SampleLight( bakeLight_t light, float3 position, float2 sample ) {
 			facing = ( middle * length( cross( direction, light.direction ) ) + ends ) / ( middle + ends );
 		}
 		result.amount = window * window * max( facing, 0.0 ) / distanceSquared;
+		return result;
+	}
+
+	if ( light.type == LIGHT_DIRECTIONAL ) {
+		let axes = AxesAround( light.direction );
+		let angle = 2.0 * PI * sample.y;
+		let side = ( axes[0] * cos( angle ) + axes[1] * sin( angle ) ) * ( sqrt( sample.x ) * light.sourceRadius );
+		result.position = position + ( side - light.direction ) * SUN_DISTANCE;
+		result.amount = 1.0;
 		return result;
 	}
 
@@ -489,15 +502,12 @@ void GatherTexels( uint3 id : SV_DispatchThreadID ) {
 		let sample = SamplePoint( start, parms.light + i );
 		let ray = CosineDirection( sample, texels[number].normal );
 		let hit = TraceRay( place.xyz, ray, NO_HIT, false );
-		sum.w += 1.0;
-		if ( hit.distance < NO_HIT ) {
-			let light = GetReflectedLight( hit, place.xyz + ray * hit.distance, sample.yx );
-			sum.rgb += light;
-			if ( parms.totalRays != 0 ) {
-				// there are more rays where the cosine is larger, so those have to count less
-				let share = 0.25 / max( dot( ray, texels[number].normal ), 0.05 );
-				AddDirection( number, float4( ray, 1.0 ) * ( share / (float)parms.totalRays ), light );
-			}
+		let light = hit.distance < NO_HIT ? GetReflectedLight( hit, place.xyz + ray * hit.distance, sample.yx ) : parms.sky;
+		sum += float4( light, 1.0 );
+		if ( parms.totalRays != 0 ) {
+			// there are more rays where the cosine is larger, so those have to count less
+			let share = 0.25 / max( dot( ray, texels[number].normal ), 0.05 );
+			AddDirection( number, float4( ray, 1.0 ) * ( share / (float)parms.totalRays ), light );
 		}
 	}
 	gathered[number] = gathered[number] + sum;
@@ -622,7 +632,7 @@ void TraceProbes( uint3 id : SV_DispatchThreadID ) {
 	let start = ProbePosition( number / NUM_PROBE_RAYS );
 	let ray = ProbeRay( number % NUM_PROBE_RAYS );
 	let hit = TraceRay( start, ray, NO_HIT, false );
-	var light = float3( 0.0 );
+	var light = parms.sky;
 	if ( hit.distance < NO_HIT ) {
 		light = GetReflectedLight( hit, start + ray * hit.distance, float2( 0.5 ) );
 	}

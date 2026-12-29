@@ -80,6 +80,25 @@ function(build_recast)
 	hide_warnings(recast)
 endfunction()
 
+# lays out models for lightmaps
+function(build_xatlas)
+	declare_download(xatlas
+		URL https://github.com/jpcy/xatlas/archive/f700c7790aaa030e794b52ba7791a05c085faf0c.tar.gz
+		URL_HASH SHA256=57b56dbedab3bf0a487e4c0ed3cc3fe79210d4a008d59a8326af59196a3487eb
+		DOWNLOAD_NAME xatlas-f700c779.tar.gz
+		SOURCE_SUBDIR only-download
+	)
+	FetchContent_MakeAvailable(xatlas)
+	FetchContent_GetProperties(xatlas SOURCE_DIR sdk)
+	add_library(xatlas STATIC "${sdk}/source/xatlas/xatlas.cpp")
+	set_target_properties(xatlas PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 11)
+	target_include_directories(xatlas SYSTEM PUBLIC "${sdk}/source/xatlas")
+	if(D3_COMPILER_IS_GCC_OR_CLANG)
+		target_compile_options(xatlas PRIVATE -fno-finite-math-only)
+	endif()
+	hide_warnings(xatlas)
+endfunction()
+
 function(build_jolt)
 	declare_download(jolt
 		URL https://github.com/jrouwe/JoltPhysics/archive/v5.7.0.tar.gz
@@ -159,6 +178,9 @@ build_jolt()
 
 # Recast and Detour, also because everyone has to build the same navigation meshes
 build_recast()
+
+# xatlas, distributions don't have it
+build_xatlas()
 
 # GameNetworkingSockets, distributions don't have it either
 include(NetworkLibraries)

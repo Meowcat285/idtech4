@@ -148,6 +148,7 @@ FIELD_TABLE( idEntity )
 	FIELD(			"noshadows",				FIELD_BOOL,		"0",			"casts no shadow" )
 	FIELD(			"noselfshadows",			FIELD_BOOL,		"0",			"casts no shadow on itself" )
 	FIELD(			"static",					FIELD_BOOL,		"0",			"never moves or changes, so it can be a part of baked light" )
+	FIELD_OPTIONS(	"baked_light",				FIELD_CHOICE,	"automatic",	"where a static model gets its baked light from. lightmap: exact, for large models. probes: takes no space in the lightmaps, for small ones. automatic: by its size", "automatic;lightmap;probes" )
 	FIELD(			"noDynamicInteractions",	FIELD_BOOL,		"0",			"only lights that don't move light it" )
 	FIELD_OPTIONS(	"gui*",						FIELD_FILE,		"",				"screen on its surfaces", "gui" )
 	FIELD_OPTIONS(	"s_shader",					FIELD_DECL,		"",				"sound that it plays", "sound" )
@@ -339,6 +340,8 @@ void idGameEdit::ParseSpawnArgsToRenderEntity( const idDict *args, renderEntity_
 	renderEntity->shaderParms[ 11 ]					= args->GetFloat( "shaderParm11", "0" );
 
 	renderEntity->isStatic = args->GetBool( "static" );
+	const char *bakedLight = args->GetString( "baked_light" );
+	renderEntity->bakedLight = idStr::Icmp( bakedLight, "lightmap" ) == 0 ? BAKED_LIGHT_LIGHTMAP : idStr::Icmp( bakedLight, "probes" ) == 0 ? BAKED_LIGHT_PROBES : BAKED_LIGHT_AUTOMATIC;
 
 	// check noDynamicInteractions flag
 	renderEntity->noDynamicInteractions = args->GetBool( "noDynamicInteractions" );

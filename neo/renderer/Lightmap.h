@@ -44,6 +44,10 @@ If you have questions concerning this license or the applicable additional terms
 	A level can have any number of lightmaps, which are the pages of one texture array. The parts that the world is split
 	into are packed one after the other, so what is on the same page is close together in the level.
 
+	Large static models are in the lightmaps, too. They are cut open and laid out on sheets once, see Unwrap.h, and each of
+	them in the level has its own rectangle for each sheet. Their vertexes have the place on the sheet, and bakedPlace_t
+	says where the sheet is.
+
 	The way the charts are laid out and traced without ray tracing hardware follows the lightmaps of s&box, see README.md.
 
 ===============================================================================
@@ -88,6 +92,16 @@ struct bakeTexel_t {
 	unsigned int				chart;
 };
 
+// Where a sheet of a model in the level is, the same as in bakedlight.slang. An entity has one for each sheet, one after
+// the other. The first of all isn't used
+struct bakedPlace_t {
+	unsigned int				x, y;				// in texels
+	unsigned int				page;
+	unsigned int				unused;
+};
+
+struct unwrappedModel_t;
+
 class idLightmapScene {
 public:
 	idRenderWorldLocal *		world;
@@ -99,6 +113,9 @@ public:
 	std::vector<bakeTexel_t>	texels;
 	std::vector<idRenderLightLocal *>	lights;		// static and stationary ones
 	std::vector<lightMobility_t>	mobilities;		// how they are baked
+	std::vector<bakedPlace_t>	places;				// of models
+	idVec3						sky;				// light from where nothing is
+	double						unwrapMsec;			// for models that weren't unwrapped before
 	std::vector<idBounds>		notStatic;			// parts of the world that aren't, so their shadows aren't baked
 	idBounds					bounds;				// of everything that is static
 
@@ -108,7 +125,8 @@ public:
 
 private:
 	struct chart_t {
-		int						model;				// a part of the world
+		int						model;				// a part of the world, or an entity. Those stay together
+		int						place;				// if it's a sheet of a model, and otherwise 0. Those only have a size
 		int						axis;				// it's laid out along the other two
 		idPlane					plane;
 		float					texelSize;			// larger than the others if it doesn't fit
@@ -117,6 +135,7 @@ private:
 		int						pageX, pageY, page;
 	};
 	std::vector<chart_t>		charts;
+	int							numCharts;			// also those of models
 
 	void						FindCharts( srfTriangles_t *tri, int model );
 	void						MergeCharts( size_t first );
@@ -124,7 +143,9 @@ private:
 	bool						PackPage( const std::vector<int> &list, int page );
 	void						PackCharts();
 	void						AddTexels( const chart_t &chart, int number );
-	void						AddTriangles( const srfTriangles_t *tri, const idMaterial *material, const idVec3 &origin, const idMat3 &axis, bool isWorld );
+	void						AddModelSheets( const idRenderEntityLocal *def );
+	void						AddModelTexels( const idRenderEntityLocal *def, const unwrappedModel_t &model );
+	void						AddTriangles( const srfTriangles_t *tri, const idMaterial *material, const idRenderEntityLocal *def );
 	void						AddNode( int first, int num );
 	void						FindShadowChannels();
 };
@@ -134,5 +155,7 @@ extern idCVar r_bakedLighting;
 								// How much of the light is baked now. A light that isn't in the baked light is movable
 lightMobility_t					R_BakedMobility( const idRenderLightLocal *light );
 void							R_InitLightmaps();
+								// brightness and color, without an image
+idVec3							R_FindLampColor( const idRenderLightLocal *light );
 
 #endif /* !__LIGHTMAP_H__ */

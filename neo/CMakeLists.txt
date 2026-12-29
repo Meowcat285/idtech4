@@ -961,6 +961,11 @@ add_library(navigation STATIC ${src_navigation})
 target_link_libraries(navigation idlib recast)
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES ${src_navigation})
 
+# only this uses xatlas
+add_library(unwrap STATIC renderer/Unwrap.cpp renderer/Unwrap.h)
+target_link_libraries(unwrap idlib xatlas)
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} PREFIX neo FILES renderer/Unwrap.cpp renderer/Unwrap.h)
+
 # before the game is added to src_core
 include(tools/compilers/mapcompiler.cmake)
 
@@ -1004,6 +1009,7 @@ endif()
 	target_link_libraries(${DHEWM3BINARY} PRIVATE
 		physics
 		navigation
+		unwrap
 		idlib
 		OpenAL::OpenAL
 		SDL3::SDL3
@@ -1045,6 +1051,7 @@ endif()
 	target_link_libraries(${DHEWM3BINARY}ded
 		physics
 		navigation
+		unwrap
 		idlib
 		SDL3::SDL3
 		GameNetworkingSockets::static

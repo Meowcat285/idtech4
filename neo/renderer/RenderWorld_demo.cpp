@@ -577,6 +577,7 @@ void	idRenderWorldLocal::WriteRenderEntity( qhandle_t handle, const renderEntity
 	session->writeDemo->WriteBool( ent->noShadow );
 	session->writeDemo->WriteBool( ent->noDynamicInteractions );
 	session->writeDemo->WriteBool( ent->isStatic );
+	session->writeDemo->WriteInt( ent->bakedLight );
 	session->writeDemo->WriteBool( ent->weaponDepthHack );
 	session->writeDemo->WriteInt( ent->forceUpdate );
 
@@ -680,6 +681,7 @@ void	idRenderWorldLocal::ReadRenderEntity() {
 	session->readDemo->ReadBool( ent.noShadow );
 	session->readDemo->ReadBool( ent.noDynamicInteractions );
 	session->readDemo->ReadBool( ent.isStatic );
+	session->readDemo->ReadInt( (int &)ent.bakedLight );
 	session->readDemo->ReadBool( ent.weaponDepthHack );
 	session->readDemo->ReadInt( ent.forceUpdate );
 	ent.callback = NULL;
