@@ -41,10 +41,6 @@ static idStatGroup stat_gpu( "gpu", "how long the passes of the renderer take on
 
 // the numbers couldn't be read if they changed in every frame
 static const double UPDATE_MSEC = 500.0;
-// of the text, smaller can't be read
-static const float MIN_SCALE = 0.7f;
-// in letters
-static const float PROFILER_WIDTH = 31.0f;
 
 idFrameProfiler	frameProfiler;
 
@@ -463,6 +459,11 @@ void idFrameProfiler::ShowWithoutImGui( void ) const {
 static const ImVec4 COLOR_CPU( 0.42f, 0.69f, 1.0f, 1.0f );
 static const ImVec4 COLOR_GPU( 1.0f, 0.65f, 0.2f, 1.0f );
 static const ImVec4 COLOR_WAIT( 0.6f, 0.6f, 0.6f, 1.0f );
+
+// of the text, smaller can't be read
+static const float MIN_SCALE = 0.7f;
+// in letters
+static const float PROFILER_WIDTH = 31.0f;
 
 /*
 ================
