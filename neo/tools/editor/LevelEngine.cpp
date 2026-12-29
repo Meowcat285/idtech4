@@ -241,6 +241,10 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	mode = SELECT_OBJECTS;
 	moving = false;
 	moveAxes = 0;
+	movingLight = false;
+	lightStart = 0.0f;
+	memset( &startLight, 0, sizeof( startLight ) );
+	memset( &oldLight, 0, sizeof( oldLight ) );
 	moveOrigin.Zero();
 	moveStart.Zero();
 	moveReference.Zero();
@@ -1157,6 +1161,7 @@ void idEngineLevelLocal::MakeItem( levelItem_t &item ) {
 	item.entityHandle = -1;
 	item.specialHandle = -1;
 	item.lightHandle = -1;
+	item.hasLight = false;
 	item.isLight = false;
 	item.joints = NULL;
 	item.fileOrigin.Zero();
@@ -1205,6 +1210,7 @@ void idEngineLevelLocal::MakeItem( levelItem_t &item ) {
 		}
 		if ( args.FindKey( "light_type" ) ) {
 			R_ParseSpawnArgsToRenderLight( &args, &item.renderLight, 0 );
+			item.hasLight = true;
 			item.isLight = item.renderLight.shader != NULL && !args.GetBool( "start_off" );
 			args.GetVector( "_color", "1 1 1", item.color );
 		}

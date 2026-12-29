@@ -139,7 +139,9 @@ enum {
 	RESIZE_MAX_X			= 64,
 	RESIZE_SIDES			= 504,
 	// drags a new box with the create tool
-	MOVE_CREATE				= 512
+	MOVE_CREATE				= 512,
+	// one of the handles of a light, which one is in the higher bits
+	MOVE_LIGHT				= 1024
 };
 
 typedef enum {
@@ -284,6 +286,8 @@ public:
 							// ends the move, or moves by a distance. Returns false if nothing has to change
 	virtual bool			EndMove( idLevelEditVisitor &visitor ) = 0;
 	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor ) = 0;
+							// what the mouse is changing right now, like: radius 300. Empty if the selection only moves
+	virtual const char *	GetMoveText() const = 0;
 
 							// Starts or changes what the create tool makes, or ends it with NULL. If it fills a box, FindMove and
 							// the functions for moving work on the box. Returns false if the shape can't be made

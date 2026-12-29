@@ -56,6 +56,7 @@ static const unsigned int	COLOR_VOLUME		= 0xc87832;
 static const unsigned int	COLOR_SELECTED		= 0xffb428;
 static const unsigned int	COLOR_HOVER			= 0x5ac8ff;
 static const unsigned int	COLOR_CORNER		= 0x7890b0;
+static const unsigned int	COLOR_LIGHT			= 0xc8b464;	// how far a light shines
 static const unsigned int	COLOR_TARGET		= 0x4a7a54;
 static const unsigned int	COLOR_TARGET_SELECTED = 0x78dc8c;
 
@@ -1349,6 +1350,10 @@ int idEngineLevelLocal::FindMove( const levelView_t &view, float x, float y ) {
 			return axes;
 		}
 	}
+	axes = FindLightHandle( view, x, y );
+	if ( axes ) {
+		return axes;
+	}
 	if ( !GetHandles( view, origin, size ) ) {
 		return 0;
 	}
@@ -1566,6 +1571,10 @@ void idEngineLevelLocal::BeginMove( const levelView_t &view, float x, float y, i
 	if ( selection.Num() == 0 || !CanOverride() ) {
 		return;
 	}
+	if ( axes & MOVE_LIGHT ) {
+		moving = BeginLightMove( view, x, y, axes );
+		return;
+	}
 	StartMove();
 	moveAxes = axes;
 	if ( !GetMovePoint( view, x, y, moveStart ) ) {
@@ -1581,6 +1590,10 @@ idEngineLevelLocal::DragMove
 void idEngineLevelLocal::DragMove( const levelView_t &view, float x, float y, float grid ) {
 	idVec3 point;
 
+	if ( moving && movingLight ) {
+		DragLightMove( view, x, y, grid );
+		return;
+	}
 	if ( !moving || !GetMovePoint( view, x, y, point ) ) {
 		return;
 	}
@@ -1609,7 +1622,9 @@ void idEngineLevelLocal::CancelMove() {
 		moving = false;
 		SetCreateBox( hadCreateBox ? moveBounds[0].ToFloatPtr() : NULL, moveBounds[1].ToFloatPtr() );
 	} else if ( moving ) {
-		if ( resized ) {
+		if ( movingLight ) {
+			EndLightMove();
+		} else if ( resized ) {
 			EndResize();
 		} else {
 			SetMoveDistance( vec3_origin );
@@ -1630,6 +1645,14 @@ bool idEngineLevelLocal::EndMove( idLevelEditVisitor &visitor ) {
 	if ( creating && moving ) {
 		moving = false;		// only the box has changed
 		return false;
+	}
+	if ( moving && movingLight ) {
+		const int file = IsOverriding() ? 0 : instances[ openInstance ].file;
+		if ( lightKeys.GetNumKeyVals() ) {
+			MakeLightEdits( edits );
+		}
+		CancelMove();
+		return VisitEdits( edits, file, visitor );
 	}
 	if ( !moving || ( resized ? resizedBounds == moveBounds : moveDistance == vec3_origin ) ) {
 		CancelMove();
@@ -2215,6 +2238,21 @@ void idEngineLevelLocal::DrawOverlay( const levelView_t &view, bool showGrid, fl
 	if ( hasCreateBox ) {
 		DrawBox( view, createBox, ToColor( COLOR_SELECTED ) );
 	}
+	GetLightLines( view, list );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		DrawOnTop( view, ToColor( COLOR_LIGHT ), list[i], list[ i + 1 ] );
+	}
+	idList<int> lightHandles;
+	idList<idVec3> lightPositions;
+	if ( GetLightHandles( view, lightHandles, lightPositions ) ) {
+		GetAimLines( view, lightHandles, lightPositions, list );
+		for ( int i = 0; i < list.Num(); i += 2 ) {
+			DrawOnTop( view, ToColor( COLOR_SELECTED ), list[i], list[ i + 1 ] );
+		}
+		for ( int i = 0; i < lightPositions.Num(); i++ ) {
+			DrawCorner( view, lightPositions[i], ToColor( moving && moveAxes == lightHandles[i] ? 0xffffff : COLOR_SELECTED ) );
+		}
+	}
 	idBounds box = createBox;
 	if ( hasCreateBox || GetResizeBox( box ) ) {
 		idList<int> sides;
@@ -2347,6 +2385,17 @@ const levelLine_t *idEngineLevelLocal::GetLines( const levelView_t &view, int &n
 			add( list[j], list[ j + 1 ], i == 1 ? COLOR_TARGET_SELECTED : COLOR_TARGET, false );
 		}
 	}
+	GetLightLines( view, list );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		add( list[i], list[ i + 1 ], COLOR_LIGHT, false );
+	}
+	idList<int> lightHandles;
+	idList<idVec3> lightPositions;
+	GetLightHandles( view, lightHandles, lightPositions );
+	GetAimLines( view, lightHandles, lightPositions, list );
+	for ( int i = 0; i < list.Num(); i += 2 ) {
+		add( list[i], list[ i + 1 ], COLOR_SELECTED, true );
+	}
 	if ( hasCreateBox ) {
 		idVec3 corners[8];
 		createBox.ToPoints( corners );
@@ -2446,6 +2495,11 @@ const levelPoint_t *idEngineLevelLocal::GetPoints( const levelView_t &view, int 
 	}
 	if ( GetHandles( view, origin, size ) ) {
 		add( origin, 0xffffff );
+	}
+	idList<int> lightHandles;
+	GetLightHandles( view, lightHandles, list );
+	for ( int i = 0; i < list.Num(); i++ ) {
+		add( list[i], moving && moveAxes == lightHandles[i] ? 0xffffff : COLOR_SELECTED );
 	}
 	idBounds box = createBox;
 	if ( hasCreateBox || GetResizeBox( box ) ) {

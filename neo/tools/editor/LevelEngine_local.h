@@ -150,6 +150,7 @@ typedef struct levelItem_s {
 	qhandle_t				specialHandle;
 	renderLight_t			renderLight;
 	qhandle_t				lightHandle;
+	bool					hasLight;			// also if it's off at the start
 	bool					isLight;
 	idJointMat *			joints;
 	idBounds				bounds;				// of an entity
@@ -232,6 +233,7 @@ public:
 	virtual void			CancelMove();
 	virtual bool			EndMove( idLevelEditVisitor &visitor );
 	virtual bool			Move( const float distance[3], idLevelEditVisitor &visitor );
+	virtual const char *	GetMoveText() const { return moveText; }
 	virtual bool			SetCreate( const levelCreate_t *create );
 	virtual bool			IsCreating() const { return creating; }
 	virtual bool			NeedsBox() const { return creating && createEntityKind != ENTITY_POINT; }
@@ -308,6 +310,13 @@ private:
 	idBounds				resizedBounds;
 	idLevelObject *			resized;			// the mesh or volume that gets another size, or NULL
 	idMapMesh *				resizedMesh;		// what it was before, if it's made from a shape
+
+	bool					movingLight;		// a handle of a light, not the selection
+	float					lightStart;			// what was under the mouse
+	renderLight_t			startLight;			// in the world
+	renderLight_t			oldLight;			// in the file
+	idDict					lightKeys;			// that are different now
+	idStr					moveText;
 
 	bool					creating;
 	levelCreateKind_t		createKind;
@@ -418,6 +427,19 @@ private:
 	void					DrawBox( const levelView_t &view, const idBounds &box, const idVec4 &color );
 	void					GetTargetLines( const levelView_t &view, bool selected, idList<idVec3> &list ) const;
 
+	// lights, in LevelLights.cpp
+	renderLight_t			GetWorldLight( const levelItem_t &item ) const;
+	void					GetLightLines( const levelView_t &view, idList<idVec3> &list ) const;
+	bool					GetLightHandles( const levelView_t &view, idList<int> &handles, idList<idVec3> &positions ) const;
+	void					GetAimLines( const levelView_t &view, const idList<int> &handles, const idList<idVec3> &positions, idList<idVec3> &list ) const;
+	int						FindLightHandle( const levelView_t &view, float x, float y ) const;
+	bool					GetLightPoint( const levelView_t &view, float x, float y, float &value ) const;
+	bool					BeginLightMove( const levelView_t &view, float x, float y, int handle );
+	bool					AimLight( const levelView_t &view, float x, float y, float grid, idMat3 &axis ) const;
+	void					DragLightMove( const levelView_t &view, float x, float y, float grid );
+	void					EndLightMove( void );
+	void					MakeLightEdits( idList<levelTextEdit_t> &edits ) const;
+
 	// boxes and what the create tool makes, in LevelCreate.cpp
 	static int				MoveAxes( int axes );
 	static idBounds			DragSides( const idBounds &box, int axes, const idVec3 &distance, float grid );
@@ -470,6 +492,7 @@ private:
 	void					ClearInside( void );
 	bool					IsInside( const levelItem_t &item ) const;
 	idStr					OverrideName( int instance, const idLevelObject &object, int &outermost ) const;
+	void					AddOverrideEdits( idList<levelTextEdit_t> &edits, const idLevelObject &object, const idDict &keys, const idDeclBlock *&prefab, idStr &blocks ) const;
 	void					MakeOverrideEdits( idList<levelTextEdit_t> &edits ) const;
 	void					AddPlaceEdits( idList<levelTextEdit_t> &edits, const idStr &text, const idLevelObject &object, const idDeclBlock &prefab, const idMat3 &rotation, const idVec3 &translation );
 	void					GetSwitchableBoxes( idList<idBounds> &boxes ) const;
