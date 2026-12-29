@@ -467,6 +467,30 @@ int idMapMesh::FindMaterial( const char *name ) {
 
 /*
 ================
+idMapMesh::RemoveUnusedMaterials
+================
+*/
+void idMapMesh::RemoveUnusedMaterials( void ) {
+	for ( int i = materials.Num() - 1; i >= 0; i-- ) {
+		bool isUsed = false;
+		for ( int j = 0; j < faces.Num() && !isUsed; j++ ) {
+			isUsed = ( faces[j].material == i );
+		}
+		if ( isUsed ) {
+			continue;
+		}
+		materials.RemoveIndex( i );
+		materialNumbers.RemoveIndex( i );
+		for ( int j = 0; j < faces.Num(); j++ ) {
+			if ( faces[j].material > i ) {
+				faces[j].material--;
+			}
+		}
+	}
+}
+
+/*
+================
 idMapMesh::FindVertex
 ================
 */

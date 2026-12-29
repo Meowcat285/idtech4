@@ -205,6 +205,14 @@ typedef struct levelAffine_s {
 	idVec3					offset;
 } levelAffine_t;
 
+// How a texture is on a face. A point p is at p * axis + offset in it
+typedef struct faceTexture_s {
+	double					axis[2][3];
+	double					offset[2];
+	double					normal[3];			// of the face
+	double					point[3];			// on it
+} faceTexture_t;
+
 typedef struct levelTextEdit_s {
 	int						start;
 	int						end;
@@ -257,6 +265,14 @@ public:
 	virtual bool			FinishCreate( idLevelEditVisitor &visitor );
 	virtual bool			Place( const levelCreate_t &create, const levelView_t &view, float x, float y, float grid, idLevelEditVisitor &visitor );
 	virtual bool			UseMeshTool( levelMeshTool_t tool, const levelMeshToolSettings_t &settings, idLevelEditVisitor &visitor );
+	virtual bool			GetTexture( levelTexture_t &texture );
+	virtual bool			SetMaterial( const char *material, idLevelEditVisitor &visitor );
+	virtual bool			SetTextureValue( int which, float value, idLevelEditVisitor &visitor );
+	virtual bool			UseTextureTool( levelTextureTool_t tool, idLevelEditVisitor &visitor );
+	virtual void			SetPainting( bool enable );
+	virtual bool			IsPainting() const { return painting; }
+	virtual const char *	PickMaterial( const levelView_t &view, float x, float y );
+	virtual bool			Paint( const levelView_t &view, float x, float y, levelPaint_t paint, const char *material, idLevelEditVisitor &visitor );
 	virtual bool			Delete( idLevelEditVisitor &visitor );
 	virtual bool			Duplicate( idLevelEditVisitor &visitor );
 	virtual const char *	Copy();
@@ -370,6 +386,11 @@ private:
 	levelFile_t				createFile;			// what will be added, only for drawing it
 	idStrList				newIds;				// of what is selected after the text has changed
 	idList<levelNewElement_t>	newElements;	// the same for parts of meshes
+
+	bool					painting;
+	idStr					paintMaterial;		// of the last face that was picked
+	faceTexture_t			paintTexture;		// of the last face that was picked or painted, in the world
+	idList<idVec3>			paintVerts;			// of the same face, empty if there is none
 
 	idStr					copiedText;
 	idStr					entityName;
@@ -521,6 +542,13 @@ private:
 	void					SelectionToNumbers( void );
 	void					SelectionFromNumbers( void );
 	bool					DeleteParts( idList<levelTextEdit_t> &edits );
+
+	// materials on faces, in LevelTexture.cpp
+	bool					FindFace( const levelView_t &view, float x, float y, levelElement_t &element );
+	faceTexture_t			WorldTexture( const levelElement_t &element ) const;
+	void					SetPaintSource( const levelElement_t &element, const faceTexture_t &texture );
+	bool					CheckMaterial( const char *material );
+	void					AlignToWorld( const idLevelObject &object, idMapMesh &mesh, int faceNum ) const;
 
 	// boxes and what the create tool makes, in LevelCreate.cpp
 	static int				MoveAxes( int axes );

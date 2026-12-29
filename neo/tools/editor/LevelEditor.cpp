@@ -44,6 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMenu>
+#include <QtWidgets/QScrollArea>
 #include <QtWidgets/QSplitter>
 #include <QtWidgets/QStackedWidget>
 #include <QtWidgets/QToolButton>
@@ -145,7 +146,18 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 	panels->addWidget( properties );
 	panels->addWidget( create );
 	meshTools = new idMeshPanel( *this );
-	panels->addWidget( meshTools );
+	textures = new idTexturePanel( *this, &picker );
+	QWidget *tools = new QWidget;
+	QVBoxLayout *toolLayout = new QVBoxLayout( tools );
+	toolLayout->setContentsMargins( 0, 0, 0, 0 );
+	toolLayout->addWidget( textures );
+	toolLayout->addWidget( meshTools );
+	toolLayout->addStretch( 1 );
+	toolPage = new QScrollArea;
+	toolPage->setFrameShape( QFrame::NoFrame );
+	toolPage->setWidgetResizable( true );
+	toolPage->setWidget( tools );
+	panels->addWidget( toolPage );
 	tree = new idLevelTree( *this );
 	column = new QSplitter( Qt::Vertical );
 	column->setChildrenCollapsible( false );
@@ -352,6 +364,8 @@ QWidget *idLevelEditor::CreateToolBar() {
 
 	clipButton = toggle( "Clip", "Cut meshes and volumes along a line that is dragged in a 2D view (C)" );
 	connect( clipButton, &QToolButton::clicked, this, [this]( bool checked ) { SetClip( checked ? CLIP_BOTH : CLIP_NONE ); } );
+	paintButton = toggle( "Paint", "Put a material on every face that is clicked (X)" );
+	connect( paintButton, &QToolButton::clicked, this, [this]( bool checked ) { SetPainting( checked ); } );
 	layout->addSpacing( 8 );
 
 	snapButton = toggle( "Snap", "Move along the grid" );
@@ -943,6 +957,7 @@ void idLevelEditor::SetCreating( bool creating ) {
 	onPicked = NULL;
 	if ( creating ) {
 		SetClip( CLIP_NONE );
+		SetPainting( false );
 	}
 	createButton->setChecked( creating );
 	if ( creating ) {
@@ -1110,6 +1125,9 @@ void idLevelEditor::SetClip( levelClip_t clip ) {
 	if ( clip != CLIP_NONE && HasCreateTool() ) {
 		SetCreating( false );
 	}
+	if ( clip != CLIP_NONE ) {
+		SetPainting( false );
+	}
 	onPicked = NULL;
 	level->SetClip( clip );
 	clipButton->setChecked( clip != CLIP_NONE );
@@ -1182,6 +1200,94 @@ void idLevelEditor::RebuildShapes() {
 
 /*
 ================
+idLevelEditor::SetPainting
+================
+*/
+void idLevelEditor::SetPainting( bool paint ) {
+	if ( paint && level->IsOverriding() ) {
+		paintButton->setChecked( false );
+		RefuseOverride( "Meshes can't be different in one copy" );
+		return;
+	}
+	if ( paint == level->IsPainting() ) {
+		paintButton->setChecked( paint );
+		return;
+	}
+	if ( paint ) {
+		if ( HasCreateTool() ) {
+			SetCreating( false );
+		}
+		SetClip( CLIP_NONE );
+		onPicked = NULL;
+	}
+	level->SetPainting( paint );
+	paintButton->setChecked( paint );
+	UpdatePanel();
+	SelectionChanged();
+	ShowHint( paint ? QString( "Click a face to paint it. Shift: the whole mesh, Alt: go on from the last face, %1: pick a material" ).arg(
+								QKeySequence( Qt::CTRL ).toString( QKeySequence::NativeText ).remove( '+' ) ) : QString() );
+}
+
+/*
+================
+idLevelEditor::ClickPaint
+================
+*/
+void idLevelEditor::ClickPaint( const levelView_t &view, float x, float y, Qt::KeyboardModifiers modifiers ) {
+	if ( modifiers & Qt::ControlModifier ) {
+		const QString material = QString::fromUtf8( level->PickMaterial( view, x, y ) );
+		if ( material.isEmpty() ) {
+			ShowHint( QString::fromUtf8( level->GetError() ) );
+		} else {
+			textures->SetMaterial( material );
+			ShowHint( "Picked " + material );
+		}
+		return;
+	}
+	const levelPaint_t	paint = modifiers & Qt::ShiftModifier ? PAINT_MESH : modifiers & Qt::AltModifier ? PAINT_CONTINUE : PAINT_FACE;
+	const QByteArray	material = textures->Material().toUtf8();
+	Change( [&]( idLevelEditVisitor &visitor ) { return level->Paint( view, x, y, paint, material, visitor ); }, "Paint" );
+}
+
+/*
+================
+idLevelEditor::ApplyMaterial
+================
+*/
+void idLevelEditor::ApplyMaterial() {
+	const QByteArray material = textures->Material().toUtf8();
+
+	if ( !level->IsCreating() ) {
+		Change( [&]( idLevelEditVisitor &visitor ) { return level->SetMaterial( material, visitor ); }, "Apply material" );
+	}
+}
+
+/*
+================
+idLevelEditor::SetTextureValue
+================
+*/
+void idLevelEditor::SetTextureValue( int which, double value ) {
+	static const char *names[NUM_TEXTUREVALUES] = { "Texture width", "Texture height", "Rotate texture", "Move texture", "Move texture" };
+
+	if ( !Change( [this, which, value]( idLevelEditVisitor &visitor ) { return level->SetTextureValue( which, value, visitor ); }, names[ which ] ) ) {
+		textures->Update();
+	}
+}
+
+/*
+================
+idLevelEditor::UseTextureTool
+================
+*/
+void idLevelEditor::UseTextureTool( levelTextureTool_t tool ) {
+	static const char *names[NUM_TEXTURETOOLS] = { "Align texture to world", "Align texture to face", "Fit texture", "Continue texture" };
+
+	Change( [this, tool]( idLevelEditVisitor &visitor ) { return level->UseTextureTool( tool, visitor ); }, names[ tool ] );
+}
+
+/*
+================
 idLevelEditor::PickEntity
 ================
 */
@@ -1219,7 +1325,7 @@ The key of an asset has its type, file and name
 bool idLevelEditor::CanDrop( const QMimeData *data ) {
 	const QStringList	parts = QString::fromUtf8( data->data( idAssetModel::MIME_TYPE ) ).split( '\n' );
 
-	return parts.size() == 3 && ( parts[0].compare( "entityDef", Qt::CaseInsensitive ) == 0 || parts[0] == "Model file" || parts[1].endsWith( ".prefab", Qt::CaseInsensitive ) );
+	return parts.size() == 3 && ( parts[0].compare( "entityDef", Qt::CaseInsensitive ) == 0 || parts[0].compare( "material", Qt::CaseInsensitive ) == 0 || parts[0] == "Model file" || parts[1].endsWith( ".prefab", Qt::CaseInsensitive ) );
 }
 
 /*
@@ -1235,6 +1341,14 @@ void idLevelEditor::Drop( const QMimeData *data, const levelView_t &view, float 
 	}
 	if ( HasCreateTool() ) {
 		SetCreating( false );
+	}
+	if ( parts[0].compare( "material", Qt::CaseInsensitive ) == 0 ) {
+		const QByteArray	material = parts[2].toUtf8();
+		const levelPaint_t	paint = level->GetSelectMode() >= SELECT_MESHES ? PAINT_MESH : PAINT_FACE;
+		if ( Change( [&]( idLevelEditVisitor &visitor ) { return level->Paint( view, x, y, paint, material, visitor ); }, "Paint" ) ) {
+			textures->SetMaterial( parts[2] );
+		}
+		return;
 	}
 	const bool			isEntity = parts[0].compare( "entityDef", Qt::CaseInsensitive ) == 0;
 	const bool			isPrefab = !isEntity && parts[1].endsWith( ".prefab", Qt::CaseInsensitive );
@@ -1342,6 +1456,7 @@ void idLevelEditor::SelectionChanged() {
 	status->setText( text );
 	tree->Update();
 	properties->Update();
+	textures->Update();
 	UpdatePath();
 	UpdateViews();
 }
@@ -1461,6 +1576,9 @@ void idLevelEditor::UpdateModeButtons() {
 	if ( level->IsOverriding() && level->GetClip() != CLIP_NONE ) {
 		SetClip( CLIP_NONE );
 	}
+	if ( level->IsOverriding() ) {
+		SetPainting( false );
+	}
 	UpdatePanel();
 }
 
@@ -1468,14 +1586,16 @@ void idLevelEditor::UpdateModeButtons() {
 ================
 idLevelEditor::UpdatePanel
 
-Single corners, edges and faces have tools instead of properties
+Single corners, edges and faces have tools instead of properties, and so does painting
 ================
 */
 void idLevelEditor::UpdatePanel() {
 	const selectMode_t mode = level->GetSelectMode();
 
 	if ( !HasCreateTool() ) {
-		panels->setCurrentWidget( mode < SELECT_MESHES ? static_cast<QWidget *>( meshTools ) : properties );
+		panels->setCurrentWidget( mode < SELECT_MESHES || level->IsPainting() ? static_cast<QWidget *>( toolPage ) : properties );
+		textures->setVisible( mode == SELECT_FACES || level->IsPainting() );
+		meshTools->setVisible( mode < SELECT_MESHES );
 		meshTools->SetMode( mode );
 	}
 }
@@ -1492,6 +1612,10 @@ void idLevelEditor::Escape() {
 	if ( onPicked ) {
 		onPicked = NULL;
 		ShowHint( QString() );
+		return;
+	}
+	if ( level->IsPainting() ) {
+		SetPainting( false );
 		return;
 	}
 	if ( level->GetClip() != CLIP_NONE ) {

@@ -2721,6 +2721,315 @@ static void TestLevelClip( idEditorWindow &window, const QString &content, const
 
 /*
 ================
+TextureAtCorner
+
+Where a corner of a face is in its texture, from the text of a mesh. The corner is given as its position in the world
+================
+*/
+static bool TextureAtCorner( const QByteArray &text, int faceNum, const QVector3D &corner, double st[2] ) {
+	QHash<int, QVector3D>	vertexes;
+	QList<double>			rotation = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+	QList<double>			origin = { 0, 0, 0 };
+	QStringList				face, coordinates;
+
+	for ( const QString &line : QString::fromUtf8( text ).split( '\n' ) ) {
+		const QStringList words = line.simplified().split( ' ' );
+		if ( words[0] == "vertex" ) {
+			vertexes.insert( words[1].toInt(), QVector3D( words[2].toFloat(), words[3].toFloat(), words[4].toFloat() ) );
+		} else if ( words[0] == "face" && words[1].toInt() == faceNum ) {
+			face = words.mid( 3 );
+		} else if ( words[0] == "uv" && words[1].toInt() == faceNum ) {
+			coordinates = words.mid( 2 );
+		} else if ( words[0] == "origin" || words[0] == "rotation" ) {
+			QList<double> &numbers = words[0] == "origin" ? origin : rotation;
+			for ( int i = 0; i < numbers.size(); i++ ) {
+				numbers[i] = words[ i + 1 ].toDouble();
+			}
+		}
+	}
+	if ( face.isEmpty() ) {
+		return false;
+	}
+	const bool			isUnwrapped = ( face[0] == "uv" );
+	const QStringList	corners = face.mid( isUnwrapped ? 1 : 8 );
+	for ( int i = 0; i < corners.size(); i++ ) {
+		const QVector3D	v = vertexes.value( corners[i].toInt() );
+		QVector3D		position;
+		for ( int j = 0; j < 3; j++ ) {
+			position[j] = v.x() * rotation[j] + v.y() * rotation[ 3 + j ] + v.z() * rotation[ 6 + j ] + origin[j];
+		}
+		if ( ( position - corner ).length() > 0.05f ) {
+			continue;
+		}
+		for ( int j = 0; j < 2; j++ ) {
+			st[j] = isUnwrapped ? coordinates[ i * 2 + j ].toDouble()
+						: v.x() * face[ j * 4 ].toDouble() + v.y() * face[ j * 4 + 1 ].toDouble() + v.z() * face[ j * 4 + 2 ].toDouble() + face[ j * 4 + 3 ].toDouble();
+		}
+		return true;
+	}
+	return false;
+}
+
+/*
+================
+TestLevelTextures
+================
+*/
+static void TestLevelTextures( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	const QString		levelFile = content + "/maps/editortextures.level";
+	const QByteArray	gray = "\t\tmaterial\t1 textures/dev/gray\n";
+	QByteArray			box = TestLevelBox( "\t\tid\ta0000000000000a1\n\t\torigin\t0 0 0\n" + gray, 128, 64, 64 );
+	QByteArray			turned = TestLevelBox( "\t\tid\ta0000000000000a2\n\t\torigin\t128 0 0\n\t\trotation\t0.70710677 0.70710677 0 -0.70710677 0.70710677 0 0 0 1\n" + gray, 96, 64, 64 );
+	const QByteArray	sheet = "\tmesh {\n\t\tid\ta0000000000000a3\n\t\torigin\t0 -256 0\n" + gray + "\t\tvertex\t1 0 0 0\n\t\tvertex\t2 64 0 0\n\t\tvertex\t3 64 64 0\n\t\tvertex\t4 0 64 0\n"
+			"\t\tface\t1 1 uv 1 2 3 4\n\t\tuv\t1 0 1 1 1 1 0 0 0\n\t}\n";
+
+	box.insert( box.size() - 3, "\t\tshape BoxShape {\n\t\t\tsize\t128 64 64\n\t\t}\n" );
+	WriteFile( content + "/prefabs/editortextures.prefab", "prefab {\n\tversion\t1\n" + TestLevelBox( "\t\tid\ta0000000000000b1\n\t\torigin\t0 0 0\n" + gray, 64, 64, 64 ) + "}\n" );
+	WriteFile( levelFile, "level {\n\tversion\t1\n\tsettings {\n\t}\n" + box + turned + sheet
+			+ "\tprefab house {\n\t\tid\ta0000000000000a4\n\t\torigin\t-256 0 0\n\t\tsource\tprefabs/editortextures\n\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editortextures.level" );
+	Check( "open a level to paint in", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, i == LEVELVIEW_3D );
+	}
+	Wait( 300 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = 100.0f;
+	camera.origin[1] = -330.0f;
+	camera.origin[2] = 260.0f;
+	camera.pitch = 38.0f;
+	camera.yaw = 90.0f;
+
+	const auto text = [editor]( int file = 0 ) { return editor->Text( file ); };
+	const auto undo = [levelWindow]() { levelWindow->undoAction->trigger(); };
+	const auto key = [editor]( int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		QKeyEvent event( QEvent::KeyPress, code, modifiers );
+		QCoreApplication::sendEvent( editor->window, &event );
+	};
+	// the text of one mesh
+	const auto mesh = [text]( const char *id ) {
+		const QByteArray	all = text();
+		const int			start = all.lastIndexOf( "mesh {", all.indexOf( id ) );
+		return all.mid( start, all.indexOf( "\n\t}", start ) - start );
+	};
+	const auto materialOf = [mesh]( const char *id, int faceNum ) {
+		QHash<int, QByteArray>	names;
+		int						number = -1;
+		for ( const QByteArray &line : mesh( id ).split( '\n' ) ) {
+			const QList<QByteArray> words = line.simplified().split( ' ' );
+			if ( words[0] == "material" ) {
+				names.insert( words[1].toInt(), words[2] );
+			} else if ( words[0] == "face" && words[1].toInt() == faceNum ) {
+				number = words[2].toInt();
+			}
+		}
+		return names.value( number );
+	};
+	const auto click = [editor]( float x, float y, float z, Qt::KeyboardModifiers modifiers = Qt::NoModifier ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		const QPointF point( viewX, viewY );
+		QMouseEvent press( QEvent::MouseButtonPress, point, editor->window->mapToGlobal( point ), Qt::LeftButton, Qt::LeftButton, modifiers );
+		QCoreApplication::sendEvent( editor->window, &press );
+		QMouseEvent release( QEvent::MouseButtonRelease, point, editor->window->mapToGlobal( point ), Qt::LeftButton, Qt::NoButton, modifiers );
+		QCoreApplication::sendEvent( editor->window, &release );
+	};
+	// if the texture has no seam between two faces at two corners. Whole repeats don't matter
+	const auto continues = [mesh]( const char *id1, int face1, const char *id2, int face2, const QVector3D &a, const QVector3D &b ) {
+		double st[4][2];
+		if ( !TextureAtCorner( mesh( id1 ), face1, a, st[0] ) || !TextureAtCorner( mesh( id2 ), face2, a, st[1] )
+				|| !TextureAtCorner( mesh( id1 ), face1, b, st[2] ) || !TextureAtCorner( mesh( id2 ), face2, b, st[3] ) ) {
+			return false;
+		}
+		for ( int i = 0; i < 2; i++ ) {
+			const double d1 = st[0][i] - st[1][i];
+			const double d2 = st[2][i] - st[3][i];
+			if ( qAbs( d1 - d2 ) > 0.0001 || qAbs( d1 - qRound( d1 ) ) > 0.0001 ) {
+				return false;
+			}
+		}
+		return true;
+	};
+	const auto isClose = []( double a, double b ) { return qAbs( a - b ) < 0.001; };
+	const char *		BOX = "a0000000000000a1";
+	const char *		TURNED = "a0000000000000a2";
+	const char *		SHEET = "a0000000000000a3";
+	const QByteArray	before = text();
+	idTexturePanel &	panel = *editor->textures;
+
+	// selected faces
+	editor->SetMode( SELECT_FACES );
+	click( 64, 0, 32 );
+	Check( "the tools for textures are there with faces", panel.isVisible() && editor->meshTools->isVisible() );
+	Check( "they show how the texture is", panel.valueBoxes[ TEXTURE_WIDTH ]->isEnabled() && isClose( panel.valueBoxes[ TEXTURE_WIDTH ]->value(), 128 ) && isClose( panel.valueBoxes[ TEXTURE_HEIGHT ]->value(), 128 ) );
+	const int frontFace = 4, topFace = 5;
+	panel.SetMaterial( "textures/dev/green" );
+	key( Qt::Key_T, Qt::ShiftModifier );
+	Check( "Shift+T puts the material on the face", materialOf( BOX, frontFace ) == "textures/dev/green" && materialOf( BOX, topFace ) == "textures/dev/gray" );
+	Check( "that ends the shape", !mesh( BOX ).contains( "shape" ) );
+	key( Qt::Key_T, Qt::ShiftModifier );
+	undo();
+	Check( "the same material again is no step", text() == before );
+	panel.SetMaterial( "textures/dev/nothing" );
+	panel.applyButton->click();
+	Check( "a material that isn't there", text() == before && editor->hint->text().contains( "no material" ) );
+	panel.takeButton->click();
+	Check( "take the one of the face", panel.Material() == "textures/dev/gray" );
+
+	double st[2], other[2];
+	panel.valueBoxes[ TEXTURE_WIDTH ]->setValue( 32 );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 0 ), st );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 128, 0, 0 ), other );
+	Check( "change the width", isClose( qAbs( other[0] - st[0] ), 4 ) && isClose( other[1], st[1] ) && isClose( panel.valueBoxes[ TEXTURE_WIDTH ]->value(), 32 ) );
+	panel.valueBoxes[ TEXTURE_OFFSET_X ]->setValue( 8 );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 0 ), other );
+	Check( "move it by a quarter", isClose( qAbs( std::remainder( other[0] - st[0], 1.0 ) ), 0.25 ) && isClose( panel.valueBoxes[ TEXTURE_OFFSET_X ]->value(), 8 ) );
+	panel.valueBoxes[ TEXTURE_ROTATION ]->setValue( 90 );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 0 ), st );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 64 ), other );
+	Check( "turn it", isClose( qAbs( other[0] - st[0] ), 2 ) && isClose( other[1], st[1] ) && isClose( panel.valueBoxes[ TEXTURE_ROTATION ]->value(), 90 ) );
+	panel.valueBoxes[ TEXTURE_ROTATION ]->setValue( 30 );
+	Check( "turn it to 30 degrees", isClose( panel.valueBoxes[ TEXTURE_ROTATION ]->value(), 30 ) && isClose( panel.valueBoxes[ TEXTURE_WIDTH ]->value(), 32 ) && isClose( panel.valueBoxes[ TEXTURE_HEIGHT ]->value(), 128 ) );
+	panel.toolButtons[ TEXTURETOOL_FIT ]->click();
+	double lowest[2] = { 9, 9 }, highest[2] = { -9, -9 };
+	for ( int i = 0; i < 4; i++ ) {
+		TextureAtCorner( mesh( BOX ), frontFace, QVector3D( i & 1 ? 128 : 0, 0, i & 2 ? 64 : 0 ), st );
+		for ( int j = 0; j < 2; j++ ) {
+			lowest[j] = qMin( lowest[j], st[j] );
+			highest[j] = qMax( highest[j], st[j] );
+		}
+	}
+	Check( "fit it", isClose( lowest[0], 0 ) && isClose( lowest[1], 0 ) && isClose( highest[0], 1 ) && isClose( highest[1], 1 ) );
+	panel.toolButtons[ TEXTURETOOL_FACE ]->click();
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 64 ), st );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 128, 0, 0 ), other );
+	Check( "straight from the upper left corner", isClose( st[0], 0 ) && isClose( st[1], 0 ) && other[0] > 0.1 && other[1] > 0.1 );
+	panel.toolButtons[ TEXTURETOOL_WORLD ]->click();
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 0, 0, 0 ), st );
+	TextureAtCorner( mesh( BOX ), frontFace, QVector3D( 128, 0, 64 ), other );
+	Check( "align it to the world", isClose( other[0] - st[0], 1 ) && isClose( other[1] - st[1], -0.5 ) && isClose( st[0], qRound( st[0] ) ) && isClose( st[1], qRound( st[1] ) ) );
+	while ( text() != before && levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+	Check( "undo all of it", text() == before );
+
+	// over an edge
+	click( 64, 0, 32 );
+	panel.toolButtons[ TEXTURETOOL_CONTINUE ]->click();
+	Check( "one face has nothing to continue to", text() == before && editor->hint->text().contains( "beside it" ) );
+	panel.valueBoxes[ TEXTURE_ROTATION ]->setValue( 20 );
+	click( 64, 32, 64, Qt::ShiftModifier );
+	Check( "there is a seam", !continues( BOX, frontFace, BOX, topFace, QVector3D( 0, 0, 64 ), QVector3D( 128, 0, 64 ) ) );
+	panel.toolButtons[ TEXTURETOOL_CONTINUE ]->click();
+	Check( "continue over the edge", continues( BOX, frontFace, BOX, topFace, QVector3D( 0, 0, 64 ), QVector3D( 128, 0, 64 ) ) );
+
+	// one with coordinates for each corner
+	click( 32, -224, 0 );
+	Check( "the size on a face with coordinates", isClose( panel.valueBoxes[ TEXTURE_WIDTH ]->value(), 64 ) && isClose( panel.valueBoxes[ TEXTURE_HEIGHT ]->value(), 64 ) );
+	panel.valueBoxes[ TEXTURE_WIDTH ]->setValue( 32 );
+	TextureAtCorner( mesh( SHEET ), 1, QVector3D( 0, -256, 0 ), st );
+	TextureAtCorner( mesh( SHEET ), 1, QVector3D( 64, -256, 0 ), other );
+	Check( "it keeps coordinates", mesh( SHEET ).contains( "uv\t1 " ) && isClose( other[0] - st[0], 2 ) && isClose( panel.valueBoxes[ TEXTURE_WIDTH ]->value(), 32 ) );
+	panel.valueBoxes[ TEXTURE_ROTATION ]->setValue( 45 );
+	Check( "turn it as well", mesh( SHEET ).contains( "uv\t1 " ) && isClose( panel.valueBoxes[ TEXTURE_ROTATION ]->value(), 45 ) && isClose( panel.valueBoxes[ TEXTURE_HEIGHT ]->value(), 64 ) );
+	panel.toolButtons[ TEXTURETOOL_FIT ]->click();
+	panel.toolButtons[ TEXTURETOOL_WORLD ]->click();
+	Check( "align it to the world", !mesh( SHEET ).contains( "uv" ) );
+	while ( text() != before && levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+
+	// painting
+	editor->SetMode( SELECT_OBJECTS );
+	editor->level->SelectNone();
+	key( Qt::Key_X );
+	Check( "X starts to paint", editor->paintButton->isChecked() && panel.isVisible() && !editor->meshTools->isVisible() );
+	panel.SetMaterial( "textures/dev/green" );
+	click( 64, 0, 32 );
+	levelSelection_t info;
+	editor->level->GetSelection( info );
+	Check( "paint a face", materialOf( BOX, frontFace ) == "textures/dev/green" && materialOf( BOX, topFace ) == "textures/dev/gray" && info.num == 0 );
+	undo();
+	click( 64, 0, 32, Qt::ShiftModifier );
+	Check( "paint a whole mesh", materialOf( BOX, frontFace ) == "textures/dev/green" && materialOf( BOX, topFace ) == "textures/dev/green" && mesh( BOX ).count( "material" ) == 1 );
+	Check( "it keeps its shape", mesh( BOX ).contains( "shape BoxShape" ) );
+	click( 32, -224, 0, Qt::ControlModifier );
+	Check( "pick a material", panel.Material() == "textures/dev/gray" );
+	undo();
+	Check( "picking is no step", text() == before );
+	click( 64, 0, 32 );
+	click( 160, 32, 32, Qt::AltModifier );
+	Check( "go on to another mesh that is turned", continues( BOX, frontFace, TURNED, frontFace, QVector3D( 128, 0, 0 ), QVector3D( 128, 0, 64 ) ) );
+	click( 164, 82, 64, Qt::AltModifier );
+	Check( "and from there", continues( TURNED, frontFace, TURNED, topFace, QVector3D( 128, 0, 64 ), QVector3D( 128 + 67.88225f, 67.88225f, 64 ) ) );
+	while ( text() != before && levelWindow->undoAction->isEnabled() ) {
+		undo();
+	}
+	click( -224, 32, 64 );
+	Check( "not in a prefab", text() == before && editor->hint->text().contains( "Enter" ) );
+	editor->window->DrawNow();
+	Wait( 100 );
+
+	// from the asset browser
+	const asset_t *green = NULL;
+	for ( int i = 0; i < window.assets.Num(); i++ ) {
+		const asset_t &a = window.assets[i];
+		if ( a.type.compare( "material", Qt::CaseInsensitive ) == 0 && a.name == "textures/dev/green" ) {
+			green = &a;
+		}
+	}
+	key( Qt::Key_Escape );
+	Check( "Escape ends painting", !editor->paintButton->isChecked() && !panel.isVisible() );
+	if ( green ) {
+		QMimeData data;
+		data.setData( idAssetModel::MIME_TYPE, green->Key().toUtf8() );
+		const float position[3] = { 64, 0, 32 };
+		float x = 0.0f, y = 0.0f;
+		editor->level->GetViewPosition( editor->window->View(), position, x, y );
+		Check( "a material can be dropped", idLevelEditor::CanDrop( &data ) );
+		editor->Drop( &data, editor->window->View(), x, y );
+		Check( "onto a whole mesh", materialOf( BOX, topFace ) == "textures/dev/green" );
+		undo();
+		editor->SetMode( SELECT_FACES );
+		editor->Drop( &data, editor->window->View(), x, y );
+		Check( "or onto a face", materialOf( BOX, frontFace ) == "textures/dev/green" && materialOf( BOX, topFace ) == "textures/dev/gray" );
+	} else {
+		Check( "find a material to drop", false );
+	}
+
+	// something to look at
+	levelWindow->move( 0, 0 );
+	editor->SetMode( SELECT_OBJECTS );
+	editor->level->SelectNone();
+	editor->lightButton->setChecked( false );
+	camera.origin[0] = 110.0f;
+	camera.origin[1] = -110.0f;
+	camera.origin[2] = 140.0f;
+	key( Qt::Key_X );
+	panel.SetMaterial( "textures/relay/floor" );
+	click( 64, 0, 32 );
+	click( 160, 32, 32, Qt::AltModifier );
+	click( 164, 82, 64, Qt::AltModifier );
+	Check( "a material with more than one image", materialOf( TURNED, topFace ) == "textures/relay/floor" );
+	key( Qt::Key_Escape );
+	editor->SetMode( SELECT_FACES );
+	click( 32, 32, 64 );
+	editor->window->DrawNow();
+	Wait( 100 );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_textures.png" ) );
+	editor->lightButton->setChecked( true );
+}
+
+/*
+================
 TestLevelMeshTools
 
 What changes the corners, edges and faces of meshes
@@ -3357,6 +3666,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelTransform( window, content, pictures );
 	TestLevelClip( window, content, pictures );
 	TestLevelMeshTools( window, content, pictures );
+	TestLevelTextures( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

@@ -201,6 +201,34 @@ private:
 /*
 ===============================================================================
 
+	The material for faces, and how it lies on those that are selected.
+
+===============================================================================
+*/
+
+class idTexturePanel : public QWidget {
+public:
+							idTexturePanel( idLevelEditor &levelEditor, idAssetPicker *picker );
+
+							// shows the values of the first selected face
+	void					Update();
+	QString					Material() const;
+	void					SetMaterial( const QString &material );
+
+	// for the self test
+	idValueEdit *			materialEdit;
+	QPushButton *			applyButton;
+	QPushButton *			takeButton;			// the material of the selected face
+	QDoubleSpinBox *		valueBoxes[NUM_TEXTUREVALUES];
+	QPushButton *			toolButtons[NUM_TEXTURETOOLS];
+
+private:
+	idLevelEditor &			editor;
+};
+
+/*
+===============================================================================
+
 	The properties of what is selected.
 
 ===============================================================================

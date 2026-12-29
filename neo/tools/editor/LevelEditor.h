@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 class QComboBox;
 class QHBoxLayout;
 class QMimeData;
+class QScrollArea;
 class QSplitter;
 class QStackedWidget;
 class QTimer;
@@ -123,6 +124,14 @@ public:
 	void					UseMeshTool( levelMeshTool_t tool );
 	void					RebuildShapes();
 
+							// The paint tool puts the material on every face that is clicked
+	void					SetPainting( bool paint );
+	void					ClickPaint( const levelView_t &view, float x, float y, Qt::KeyboardModifiers modifiers );
+							// these are for the selection
+	void					ApplyMaterial();
+	void					SetTextureValue( int which, double value );
+	void					UseTextureTool( levelTextureTool_t tool );
+
 							// what the tree does
 	bool					SelectPaths( const QList<QByteArray> &paths );
 	void					OpenPath( const QByteArray &path );
@@ -169,6 +178,7 @@ public:
 	QToolButton *			modeButtons[NUM_SELECTMODES];
 	QToolButton *			viewButtons[NUM_LEVELVIEWS];
 	QToolButton *			clipButton;
+	QToolButton *			paintButton;
 	QToolButton *			transformButton;
 	QAction *				transformActions[NUM_TRANSFORMS];
 	QAction *				mirrorActions[3];
@@ -183,6 +193,7 @@ public:
 	idCreatePanel *			create;
 	idLevelProperties *		properties;
 	idMeshPanel *			meshTools;
+	idTexturePanel *		textures;
 	QList<QToolButton *>	path;				// the prefabs that are open
 	QToolButton *			editButton;			// beside them, for which copies changes are
 	QToolButton *			overrideButton;
@@ -216,6 +227,7 @@ private:
 	QSplitter *				sides;				// the views, and the panel beside them
 	QSplitter *				column;				// the tree above the panels
 	QStackedWidget *		panels;
+	QScrollArea *			toolPage;			// the mesh tools and the textures
 	QString					pathText;
 
 	QWidget *				CreateToolBar();

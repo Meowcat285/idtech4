@@ -188,6 +188,35 @@ typedef struct levelMeshToolSettings_s {
 	float					smoothAngle;		// Edges between faces with at most this angle get soft. In degrees
 } levelMeshToolSettings_t;
 
+// how a material lies on a face
+enum {
+	TEXTURE_WIDTH,								// how much of the face it covers before it repeats
+	TEXTURE_HEIGHT,
+	TEXTURE_ROTATION,							// in degrees, counter-clockwise from the front
+	TEXTURE_OFFSET_X,							// how far it is moved to its right and its bottom
+	TEXTURE_OFFSET_Y,
+	NUM_TEXTUREVALUES
+};
+
+typedef struct levelTexture_s {
+	const char *			material;
+	float					values[NUM_TEXTUREVALUES];
+} levelTexture_t;
+
+typedef enum {
+	TEXTURETOOL_WORLD,							// like new faces, so that it goes on in the ones next to them
+	TEXTURETOOL_FACE,							// straight on the face, from its upper left corner
+	TEXTURETOOL_FIT,							// once onto each face
+	TEXTURETOOL_CONTINUE,						// from the first selected face over the edges to the others
+	NUM_TEXTURETOOLS
+} levelTextureTool_t;
+
+typedef enum {
+	PAINT_FACE,
+	PAINT_MESH,
+	PAINT_CONTINUE								// also continues the texture of the last face that was painted or picked
+} levelPaint_t;
+
 typedef enum {
 	CREATE_MESH,
 	CREATE_VOLUME,
@@ -353,6 +382,21 @@ public:
 							// Changes the selected parts of meshes. Smoothing also works for whole ones. What is new is selected
 							// after the text has been replaced. Returns false after an error
 	virtual bool			UseMeshTool( levelMeshTool_t tool, const levelMeshToolSettings_t &settings, idLevelEditVisitor &visitor ) = 0;
+
+							// How the material is on the first selected face. Returns false if none is selected
+	virtual bool			GetTexture( levelTexture_t &texture ) = 0;
+							// These are for the selected faces, and SetMaterial also for whole meshes. They return false after an
+							// error
+	virtual bool			SetMaterial( const char *material, idLevelEditVisitor &visitor ) = 0;
+	virtual bool			SetTextureValue( int which, float value, idLevelEditVisitor &visitor ) = 0;
+	virtual bool			UseTextureTool( levelTextureTool_t tool, idLevelEditVisitor &visitor ) = 0;
+							// SetHover shows the face that would be painted while this is on
+	virtual void			SetPainting( bool enable ) = 0;
+	virtual bool			IsPainting() const = 0;
+							// These are for the face under the mouse, whatever is selected. PickMaterial returns an empty text if
+							// there is none
+	virtual const char *	PickMaterial( const levelView_t &view, float x, float y ) = 0;
+	virtual bool			Paint( const levelView_t &view, float x, float y, levelPaint_t paint, const char *material, idLevelEditVisitor &visitor ) = 0;
 
 							// Meshes, volumes and objects, and also faces with everything that belongs to the selected corners,
 							// edges and faces. Returns false if there is nothing to delete

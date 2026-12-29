@@ -137,8 +137,8 @@ Double-click a level or a prefab. It opens in a window of its own with a 3D view
 from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
 saving and *Play* (`F5`) in its menus are for that level.
 
-It creates, moves and deletes what is in a level, and changes its properties and its [meshes](#mesh-tools). Putting
-materials on single faces will come later.
+It creates, moves and deletes what is in a level, and changes its properties, its [meshes](#mesh-tools) and the
+[materials on them](#materials-on-faces).
 
 | Keys and mouse | What they do |
 |---|---|
@@ -159,6 +159,7 @@ materials on single faces will come later.
 | `Delete` | delete what is selected. With corners or edges, the faces at them are deleted |
 | `W`, `R`, `E` | drag the handles to [move, turn or scale](#turn-scale-mirror-and-clip) the selection |
 | `C` | the clip tool. Again changes which side stays, `Enter` cuts and `Escape` cancels |
+| `X`, `Shift + T` | [paint faces](#materials-on-faces), or put the material on the selected ones |
 | `Shift` and drag | [extrude](#mesh-tools) the selected faces or edges |
 | `L`, `J`, `P`, `V`, `M`, `S`, `Shift + Delete` | the other [mesh tools](#mesh-tools) |
 | `Ctrl + D` | duplicate them. The copies are selected and still in the same place, so move them away |
@@ -203,6 +204,32 @@ direction. The edges at an opening can be extruded with their arrows.
 - All of these end the settings of a [shape](#properties). Undo brings them back.
 - Volumes have to stay convex, so these tools don't work on them.
 - Meshes can't be different in one copy of a prefab. Press `O` inside the prefab to change all copies.
+
+### Materials on faces
+
+Select faces (`3`), choose a material in the panel on the right and press *Apply* or `Shift + T`. *Take from Face* chooses the
+one that a face already has. You can also drag a material from the asset browser into a view: with corners, edges or faces it
+goes onto the face under the mouse, and with meshes or objects onto the whole mesh.
+
+*Paint* (`X`) puts the material on every face you click, whatever is selected. `Escape` ends it.
+
+| Click with | What it does |
+|---|---|
+| nothing | paints the face, and leaves its texture where it is |
+| `Shift` | paints the whole mesh |
+| `Alt` | paints the face, and continues the texture of the last face you painted or picked, also around corners and on another mesh |
+| `Ctrl` (`Cmd` on a Mac) | picks the material of the face |
+
+With faces selected, the panel also says how the texture lies on the first one, and changes it on all of them:
+
+- *Width* and *Height* are how many units the texture covers before it repeats. The offsets are in units too.
+- *Align to World* is what new faces have. Textures of meshes beside each other line up then, but they get stretched on slopes.
+- *Align to Face* puts the texture on straight, without stretching it, from the upper left corner of the face.
+- *Fit* puts it once onto each face.
+- *Continue* starts at the face you selected first, and goes on over the edges to the other ones, for example along a pipe.
+
+Textures move and turn with their mesh. Moving single corners or faces doesn't stretch them. Changing a single face ends the
+settings of a [shape](#properties), but a new material for the whole mesh doesn't. The material of a volume is in its properties.
 
 ### Turn, scale, mirror and clip
 
@@ -325,7 +352,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
 | `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
-| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, and the clip tool |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip`, `LevelTexture` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, the clip tool, and materials on faces |
 | `MeshTools` | what the mesh tools do to a single mesh |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |

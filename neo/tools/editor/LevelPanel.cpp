@@ -613,6 +613,138 @@ void idMeshPanel::SaveSettings() {
 /*
 ===============================================================================
 
+	idTexturePanel
+
+===============================================================================
+*/
+
+/*
+================
+idTexturePanel::idTexturePanel
+================
+*/
+idTexturePanel::idTexturePanel( idLevelEditor &levelEditor, idAssetPicker *picker ) : editor( levelEditor ) {
+	static const char *valueNames[NUM_TEXTUREVALUES][2] = {
+		{ "Width",		"How many units the texture covers before it repeats" },
+		{ "Height",		"How many units the texture covers before it repeats" },
+		{ "Rotation",	"In degrees, counter-clockwise. Selected faces of a mesh turn around their middle" },
+		{ "Offset X",	"How many units the texture is moved to its right" },
+		{ "Offset Y",	"How many units the texture is moved to its bottom" }
+	};
+	static const char *tools[NUM_TEXTURETOOLS][2] = {
+		{ "Align to World",	"Puts the texture on like on new faces, so that it goes on in the ones next to them" },
+		{ "Align to Face",	"Puts the texture on straight, also if the face is sloped, and starts in its upper left corner" },
+		{ "Fit",			"Puts the texture once onto each face" },
+		{ "Continue",		"Lets the texture of the face that was selected first go on over the edges to the others" }
+	};
+
+	QLabel *title = new QLabel( "Material" );
+	QFont bold = title->font();
+	bold.setBold( true );
+	title->setFont( bold );
+
+	fieldInfo_t material = fieldInfo_t();
+	material.name = "material";
+	material.type = EDITFIELD_DECL;
+	material.options.append( "material" );
+	materialEdit = new idValueEdit( material, picker );
+	materialEdit->setToolTip( "The material to put on faces" );
+	materialEdit->onEdited = [this]( const QString &name ) { SetMaterial( name ); };
+	materialEdit->SetValue( QSettings().value( "levelEditor/material", "textures/dev/gray" ).toString() );
+
+	const auto button = []( const char *name, const QString &tip ) {
+		QPushButton *b = new QPushButton( name );
+		b->setToolTip( tip );
+		b->setFocusPolicy( Qt::NoFocus );
+		return b;
+	};
+	applyButton = button( "Apply", QString( "Puts the material on the selected faces (%1)" ).arg( QKeySequence( "Shift+T" ).toString( QKeySequence::NativeText ) ) );
+	connect( applyButton, &QPushButton::clicked, this, [this]() { editor.ApplyMaterial(); } );
+	takeButton = button( "Take from Face", "Chooses the material of the selected face" );
+	connect( takeButton, &QPushButton::clicked, this, [this]() {
+		levelTexture_t texture;
+		if ( editor.level->GetTexture( texture ) ) {
+			SetMaterial( QString::fromUtf8( texture.material ) );
+		}
+	} );
+	QHBoxLayout *materialButtons = new QHBoxLayout;
+	materialButtons->addWidget( applyButton );
+	materialButtons->addWidget( takeButton );
+
+	QFormLayout *rows = new QFormLayout;
+	for ( int i = 0; i < NUM_TEXTUREVALUES; i++ ) {
+		QDoubleSpinBox *box = valueBoxes[i] = new QDoubleSpinBox;
+		box->setRange( i <= TEXTURE_HEIGHT ? 0.125 : i == TEXTURE_ROTATION ? -360.0 : -65536.0, i == TEXTURE_ROTATION ? 360.0 : 65536.0 );
+		box->setSingleStep( i <= TEXTURE_HEIGHT ? 8.0 : i == TEXTURE_ROTATION ? 15.0 : 1.0 );
+		box->setDecimals( 3 );
+		// each change is a step for undo
+		box->setKeyboardTracking( false );
+		box->setToolTip( valueNames[i][1] );
+		box->setAccessibleName( valueNames[i][0] );
+		connect( box, &QDoubleSpinBox::valueChanged, this, [this, i]( double value ) { editor.SetTextureValue( i, value ); } );
+		rows->addRow( valueNames[i][0], box );
+	}
+	QGridLayout *grid = new QGridLayout;
+	for ( int i = 0; i < NUM_TEXTURETOOLS; i++ ) {
+		toolButtons[i] = button( tools[i][0], tools[i][1] );
+		connect( toolButtons[i], &QPushButton::clicked, this, [this, i]() { editor.UseTextureTool( (levelTextureTool_t)i ); } );
+		grid->addWidget( toolButtons[i], i / 2, i % 2 );
+	}
+
+	QVBoxLayout *layout = new QVBoxLayout( this );
+	layout->setContentsMargins( 6, 6, 6, 6 );
+	layout->addWidget( title );
+	layout->addWidget( materialEdit );
+	layout->addLayout( materialButtons );
+	layout->addLayout( rows );
+	layout->addLayout( grid );
+}
+
+/*
+================
+idTexturePanel::Material
+================
+*/
+QString idTexturePanel::Material() const {
+	return materialEdit->Value();
+}
+
+/*
+================
+idTexturePanel::SetMaterial
+================
+*/
+void idTexturePanel::SetMaterial( const QString &material ) {
+	materialEdit->SetValue( material );
+	QSettings().setValue( "levelEditor/material", material );
+}
+
+/*
+================
+idTexturePanel::Update
+================
+*/
+void idTexturePanel::Update() {
+	levelTexture_t	texture;
+	const bool		hasFace = editor.level->GetTexture( texture );
+
+	applyButton->setEnabled( hasFace );
+	takeButton->setEnabled( hasFace );
+	for ( int i = 0; i < NUM_TEXTUREVALUES; i++ ) {
+		const QSignalBlocker blocker( valueBoxes[i] );
+		valueBoxes[i]->setEnabled( hasFace );
+		if ( hasFace ) {
+			valueBoxes[i]->setValue( texture.values[i] );
+		}
+	}
+	for ( QPushButton *button : toolButtons ) {
+		button->setEnabled( hasFace );
+	}
+}
+
+/*
+===============================================================================
+
 	idLevelProperties
 
 ===============================================================================

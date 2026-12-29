@@ -240,6 +240,10 @@ public:
 	int						GetNumMaterials( void ) const { return materials.Num(); }
 	const char *			GetMaterial( int i ) const { return materials[i]; }
 	void					SetMaterial( int i, const char *name ) { materials[i] = name; }
+							// adds it if the mesh doesn't have it yet
+	int						FindMaterial( const char *name );
+							// the others keep their numbers in the file, but the indices change
+	void					RemoveUnusedMaterials( void );
 	int						GetNumVertices( void ) const { return verts.Num(); }
 							// in the space of the entity that the mesh belongs to
 	idVec3					GetVertex( int i ) const { return verts[i] * axis + origin; }
@@ -320,7 +324,6 @@ private:
 	mutable idList<idVec3>	cornerNormals;
 	mutable idList<int>		firstCorners;
 
-	int						FindMaterial( const char *name );
 	int						FindVertex( const idVec3 &v );
 	void					FindOrigin( void );
 	void					AlignFace( mapMeshFace_t &face ) const;
