@@ -51,7 +51,7 @@ public struct drawParms_t {
 	public uint					firstProbe;			// see probe.slang
 	public uint					numProbes;
 	public uint					light;				// only for soft shadows
-	public uint					unused;
+	public uint					viewMode;
 };
 
 public static const uint VERTEXCOLOR_IGNORE = 0;
@@ -68,6 +68,22 @@ public static const uint TEXGEN_EXPLICIT = 0;
 public static const uint TEXGEN_NORMAL = 1;			// for cube maps
 public static const uint TEXGEN_SCREEN = 2;
 
+// viewMode_t in RenderWorld.h, those that shaders have to know
+public static const uint VIEWMODE_LIT = 0;
+public static const uint VIEWMODE_UNLIT = 1;
+public static const uint VIEWMODE_DETAIL_LIGHTING = 3;
+public static const uint VIEWMODE_LIGHTING_ONLY = 4;
+public static const uint VIEWMODE_REFLECTIONS = 5;
+public static const uint VIEWMODE_LIGHT_COMPLEXITY = 6;
+public static const uint VIEWMODE_BASE_COLOR = 8;
+public static const uint VIEWMODE_ROUGHNESS = 9;
+public static const uint VIEWMODE_METALLIC = 10;
+public static const uint VIEWMODE_OCCLUSION = 11;
+public static const uint VIEWMODE_WORLD_NORMAL = 13;
+
+// what has no color or roughness of its own in the modes that only show lights
+public static const float NEUTRAL_COLOR = 0.3;
+
 // one light that shines on one surface
 public struct interactionParms_t {
 	public float4x4				mvp;
@@ -81,7 +97,7 @@ public struct interactionParms_t {
 	public uint					vertexColor;
 	public uint					light;				// see light.slang
 	public uint					hasOwnDepth;		// a weapon, which isn't where its depth says
-	public uint					unused;
+	public uint					viewMode;
 };
 
 [[vk::binding( 0, 0 )]]

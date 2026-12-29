@@ -202,6 +202,18 @@ drawGeometry_t RB_AddGeometry( const srfTriangles_t *tri, const idVec3 *texCoord
 */
 
 static void RB_DrawTranslucentLights( const drawSurf_t *surf );
+static void RB_ShowInteractions( const drawSurf_t *surf );
+
+/*
+================
+RB_ViewModeFlags
+
+What the current view shows, see viewModeFlags_t
+================
+*/
+static int RB_ViewModeFlags() {
+	return R_GetViewModeInfo( backEnd.viewDef->renderView.viewMode ).flags;
+}
 
 /*
 ================
@@ -467,6 +479,9 @@ static void RB_FillDepthBuffer( const viewDef_t *viewDef ) {
 	draw.clearDepth = true;
 	rb->drawCalls.push_back( draw );
 	rb->depthCopied = false;
+	if ( viewDef->renderView.viewMode == VIEWMODE_WIREFRAME ) {
+		return;		// nothing is hidden, also not the lines of debug tools
+	}
 
 	draw = drawCall_t();
 	draw.viewport = RB_ViewViewport();
@@ -567,6 +582,10 @@ static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawP
 	if ( surf->shaderRegisters[stage->conditionRegister] == 0 ) {
 		return;
 	}
+	const bool isLit = shader->GetModel()->isLit;
+	if ( !isLit && !( RB_ViewModeFlags() & VMF_GLOW ) ) {
+		return;
+	}
 	draw.stateBits = stage->drawStateBits;
 	if ( !draw.depthTest && shader->Coverage() != MC_TRANSLUCENT ) {
 		// menus don't draw the depth before, so this has to hide what is behind it
@@ -577,8 +596,11 @@ static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawP
 
 	if ( RB_SetMaterial( surf, MODEL_GLOW, draw ) ) {
 		RB_SetMaterialParms( surf, parms );
-		if ( shader->GetModel()->isLit ) {
-			RB_SetProbes( surf, parms );
+		if ( isLit ) {
+			parms.viewMode = backEnd.viewDef->renderView.viewMode;
+			if ( RB_ViewModeFlags() & VMF_LIGHTS ) {
+				RB_SetProbes( surf, parms );
+			}
 		}
 	} else {
 		// a color that nobody can miss
@@ -590,8 +612,10 @@ static void RB_DrawModelSurface( const drawSurf_t *surf, drawCall_t &draw, drawP
 		draw.images = RB_GetImageBindings( *image );
 		parms.color[1] = 0.0f;
 	}
-	RB_AddDrawCall( draw, parms );
-	if ( draw.depthTest && shader->Coverage() == MC_TRANSLUCENT && shader->GetModel()->isLit ) {
+	if ( !( RB_ViewModeFlags() & VMF_COUNT ) ) {
+		RB_AddDrawCall( draw, parms );
+	}
+	if ( draw.depthTest && shader->Coverage() == MC_TRANSLUCENT && isLit ) {
 		RB_DrawTranslucentLights( surf );
 	}
 }
@@ -609,7 +633,24 @@ static void RB_DrawSurface( const drawSurf_t *surf, const nvrhi::Viewport &viewp
 	const float *			regs = surf->shaderRegisters;
 	const viewDef_t *		viewDef = backEnd.viewDef;
 
-	if ( !shader->HasAmbient() || !tri->numIndexes || !tri->ambientCache ) {
+	if ( !tri->numIndexes || !tri->ambientCache ) {
+		return;
+	}
+	if ( viewDef->viewEntitys && viewDef->renderView.viewMode != VIEWMODE_LIT ) {
+		const int flags = RB_ViewModeFlags();
+		if ( shader->Coverage() == MC_TRANSLUCENT && !( flags & VMF_TRANSPARENT ) ) {
+			return;
+		}
+		if ( shader->GetModel() == NULL ) {
+			if ( !( flags & VMF_LIGHTS ) ) {
+				RB_ShowInteractions( surf );
+			}
+			if ( !( flags & VMF_GLOW ) ) {
+				return;
+			}
+		}
+	}
+	if ( !shader->HasAmbient() ) {
 		return;
 	}
 
@@ -706,7 +747,7 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 	}
 
 	if ( viewDef->drawSurfs[first]->material->GetSort() >= (float)SS_POST_PROCESS ) {
-		if ( r_skipPostProcess.GetBool() ) {
+		if ( r_skipPostProcess.GetBool() || !( RB_ViewModeFlags() & VMF_EFFECTS ) ) {
 			return viewDef->numDrawSurfs;
 		}
 		if ( viewDef->viewEntitys ) {
@@ -732,6 +773,89 @@ static int RB_DrawSurfaces( const viewDef_t *viewDef, int first ) {
 		RB_DrawSurface( surf, viewport );
 	}
 	return i;
+}
+
+/*
+================
+RB_CountDraws
+
+How often a surface is drawn without the lights
+================
+*/
+static int RB_CountDraws( const drawSurf_t *surf ) {
+	const idMaterial *	shader = surf->material;
+	const float *		regs = surf->shaderRegisters;
+	int					num = 0;
+
+	for ( int i = 0; i < shader->GetNumStages(); i++ ) {
+		const shaderStage_t *stage = shader->GetStage( i );
+		if ( regs[stage->conditionRegister] != 0 && stage->lighting == SL_AMBIENT ) {
+			num++;
+		}
+	}
+	if ( shader->GetModel() != NULL ) {
+		return regs[shader->GetStage( 0 )->conditionRegister] != 0 ? 1 : 0;
+	}
+	// a solid surface without such stages is still in the depth buffer
+	return shader->Coverage() == MC_TRANSLUCENT ? num : Max( num, 1 );
+}
+
+/*
+================
+RB_DrawPlainSurfaces
+
+For the view modes that show where triangles are, and not what is on them
+================
+*/
+static void RB_DrawPlainSurfaces( const viewDef_t *viewDef ) {
+	const bool			isWireframe = viewDef->renderView.viewMode == VIEWMODE_WIREFRAME;
+	const nvrhi::Viewport viewport = RB_ViewViewport();
+	backendImage_t *	image = RB_FindImage( globalImages->whiteImage );
+
+	if ( image == NULL ) {
+		return;
+	}
+	for ( int i = 0; i < viewDef->numDrawSurfs; i++ ) {
+		const drawSurf_t *surf = viewDef->drawSurfs[i];
+		const idMaterial *shader = surf->material;
+		if ( !shader->IsDrawn() || !surf->geo->numIndexes || !surf->geo->ambientCache || shader->SuppressInSubview() ) {
+			continue;
+		}
+
+		drawCall_t draw;
+		drawParms_t parms;
+		RB_InitParms( parms );
+		draw.shader = SHADER_DEPTH;
+		draw.images = RB_GetImageBindings( *image );
+		draw.viewport = viewport;
+		draw.scissor = RB_ViewScissor( surf->scissorRect );
+		if ( draw.scissor.minX >= draw.scissor.maxX || draw.scissor.minY >= draw.scissor.maxY ) {
+			continue;
+		}
+		RB_SetSpace( surf->space, parms.mvp, draw.viewport, ( surf->dsFlags & DSF_SOFT_PARTICLE ) == 0 );
+		draw.geometry = RB_AddGeometry( surf->geo, NULL );
+
+		if ( isWireframe ) {
+			const idRenderEntityLocal *entity = surf->space->entityDef;
+			const bool isAnimated = entity != NULL && entity->parms.hModel != NULL && entity->parms.hModel->IsDynamicModel() != DM_STATIC;
+			const idVec3 color = isAnimated ? idVec3( 1.0f, 0.55f, 0.15f ) : idVec3( 0.55f, 0.7f, 0.85f );
+			memcpy( parms.color, color.ToFloatPtr(), sizeof( color ) );
+			draw.wireframe = true;
+			draw.stateBits = GLS_DEPTHMASK;
+			RB_AddDrawCall( draw, parms );
+			continue;
+		}
+
+		// only the red channel counts
+		parms.color[1] = parms.color[2] = 0.0f;
+		draw.depthTest = true;
+		draw.cull = RB_CullMode( shader->GetCullType() );
+		draw.polygonOffset = shader->TestMaterialFlag( MF_POLYGONOFFSET ) ? shader->GetPolygonOffset() : 0.0f;
+		draw.stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | ( shader->Coverage() == MC_TRANSLUCENT ? GLS_DEPTHFUNC_LESS : GLS_DEPTHFUNC_EQUAL );
+		for ( int num = RB_CountDraws( surf ); num > 0; num-- ) {
+			RB_AddDrawCall( draw, parms );
+		}
+	}
 }
 
 /*
@@ -788,6 +912,7 @@ static void RB_SetInteractionSpace( const drawSurf_t *surf, interactionParms_t &
 	parms.viewOrigin.ToVec3() = backEnd.viewDef->renderView.vieworg;
 	parms.viewOrigin.w = backEnd.viewDef->floatTime;
 	parms.hasOwnDepth = surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f;
+	parms.viewMode = backEnd.viewDef->renderView.viewMode;
 }
 
 /*
@@ -892,17 +1017,50 @@ static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
 
 /*
 ================
-RB_DrawInteraction
+RB_ReplaceMaterial
+
+For the view modes that show the lights and not the materials. Models do the same in materialpass.slang. Returns false
+if there is nothing left
 ================
 */
-static void RB_DrawInteraction( const drawInteraction_t *din ) {
-	if ( din->surf->material->GetModel() != NULL ) {
-		RB_DrawModelInteraction( din );
+static bool RB_ReplaceMaterial( drawInteraction_t &din ) {
+	const viewMode_t mode = backEnd.viewDef->renderView.viewMode;
+	if ( mode == VIEWMODE_REFLECTIONS ) {
+		return false;		// only models have some
+	}
+	if ( mode != VIEWMODE_DETAIL_LIGHTING && mode != VIEWMODE_LIGHTING_ONLY ) {
+		return true;
+	}
+	din.diffuseImage = globalImages->whiteImage;
+	din.diffuseColor = din.lightColor * NEUTRAL_COLOR;
+	din.specularImage = globalImages->blackImage;
+	din.vertexColor = SVC_IGNORE;
+	if ( mode == VIEWMODE_LIGHTING_ONLY ) {
+		din.bumpImage = globalImages->flatNormalMap;
+	}
+	return true;
+}
+
+/*
+================
+RB_DrawInteraction
+
+Without a current light, it only shows the values of the material
+================
+*/
+static void RB_DrawInteraction( const drawInteraction_t *source ) {
+	if ( source->surf->material->GetModel() != NULL ) {
+		RB_DrawModelInteraction( source );
 		lightImages[0] = NULL;			// lightDraw has others now
 		return;
 	}
+	drawInteraction_t replaced = *source;
+	const drawInteraction_t *din = &replaced;
+	if ( !RB_ReplaceMaterial( replaced ) ) {
+		return;
+	}
 	idImage * const images[MAX_SHADER_IMAGES] = { din->bumpImage, din->diffuseImage, din->specularImage, din->lightFalloffImage, din->lightImage };
-	lightDraw.shader = SHADER_INTERACTION;
+	lightDraw.shader = backEnd.vLight != NULL ? SHADER_INTERACTION : SHADER_SHOW_INTERACTION;
 	lightDraw.model = -1;
 	lightDraw.material = nullptr;
 	lightDraw.cull = RB_CullMode( CT_FRONT_SIDED );
@@ -923,7 +1081,9 @@ static void RB_DrawInteraction( const drawInteraction_t *din ) {
 	memset( (void *)&parms, 0, sizeof( parms ) );
 	RB_SetSpace( din->surf->space, parms.mvp, lightDraw.viewport );
 	RB_SetInteractionSpace( din->surf, parms );
-	RB_SetInteractionLight( din, parms );
+	if ( backEnd.vLight != NULL ) {
+		RB_SetInteractionLight( din, parms );
+	}
 	for ( int i = 0; i < 2; i++ ) {
 		parms.bumpMatrix[i] = din->bumpMatrix[i];
 		parms.diffuseMatrix[i] = din->diffuseMatrix[i];
@@ -957,6 +1117,30 @@ static void RB_DrawInteractions( const drawSurf_t *surf, int depthFunc, const sh
 		}
 		RB_CreateSingleDrawInteractions( surf, RB_DrawInteraction );
 	}
+}
+
+/*
+================
+RB_ShowInteractions
+
+The view modes without lights get what a material without a model has for them from here
+================
+*/
+static void RB_ShowInteractions( const drawSurf_t *surf ) {
+	if ( !surf->material->ReceivesLighting() || surf->material->Coverage() == MC_TRANSLUCENT ) {
+		return;
+	}
+	const viewMode_t mode = backEnd.viewDef->renderView.viewMode;
+	const bool isColor = mode == VIEWMODE_UNLIT || mode == VIEWMODE_BASE_COLOR;		// more than one can add up
+
+	lightDraw = drawCall_t();
+	lightDraw.viewport = RB_ViewViewport();
+	lightDraw.scissor = RB_ViewScissor( surf->scissorRect );
+	lightDraw.depthTest = true;
+	lightDraw.stateBits = GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL | ( isColor ? GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE : 0 );
+	backEnd.vLight = NULL;
+	RB_CreateUnlitInteractions( surf, RB_DrawInteraction );
+	lightDraw = drawCall_t();
 }
 
 /*
@@ -1204,6 +1388,8 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		return;
 	}
 
+	const viewMode_t viewMode = viewDef->renderView.viewMode;
+	const int flags = RB_ViewModeFlags();
 	RB_StartProbes();
 	rb->drawingScene = viewDef->viewEntitys != NULL;
 	RB_BeginPass( viewDef->viewEntitys ? "Depth" : "HUD and menus" );
@@ -1216,23 +1402,31 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 			rb->sceneStarted = true;
 		}
 		RB_ShowOverdraw();
-		RB_BeginPass( "Shadow maps" );
-		RB_DrawShadowMaps( viewDef );
+		if ( flags & VMF_LIGHTS ) {
+			RB_BeginPass( "Shadow maps" );
+			RB_DrawShadowMaps( viewDef );
+		}
 		RB_BeginPass( "Depth" );
 		RB_FillDepthBuffer( viewDef );
-		RB_BeginPass( "Half size soft shadows" );
-		RB_DrawSoftShadows( viewDef );
-		RB_BeginPass( "Lights and their shadows" );
-		RB_DrawLights( viewDef );
+		if ( flags & VMF_LIGHTS ) {
+			RB_BeginPass( "Half size soft shadows" );
+			RB_DrawSoftShadows( viewDef );
+			RB_BeginPass( "Lights and their shadows" );
+			RB_DrawLights( viewDef );
+		}
 		RB_BeginPass( "Glowing and transparent" );
 	}
-	const int numDrawn = RB_DrawSurfaces( viewDef, 0 );
-	if ( viewDef->viewEntitys ) {
-		RB_BeginPass( "Fog" );
-		RB_DrawFogAndBlendLights( viewDef );
-		RB_BeginPass( "Glowing and transparent" );
+	if ( viewDef->viewEntitys && ( viewMode == VIEWMODE_WIREFRAME || viewMode == VIEWMODE_OVERDRAW ) ) {
+		RB_DrawPlainSurfaces( viewDef );
+	} else if ( !viewDef->viewEntitys || viewMode != VIEWMODE_DEPTH ) {
+		const int numDrawn = RB_DrawSurfaces( viewDef, 0 );
+		if ( viewDef->viewEntitys && ( flags & VMF_EFFECTS ) ) {
+			RB_BeginPass( "Fog" );
+			RB_DrawFogAndBlendLights( viewDef );
+			RB_BeginPass( "Glowing and transparent" );
+		}
+		RB_DrawSurfaces( viewDef, numDrawn );
 	}
-	RB_DrawSurfaces( viewDef, numDrawn );
 	translucentLights.clear();
 	if ( viewDef->viewEntitys && !viewDef->isSubview ) {
 		RB_FinishScene();

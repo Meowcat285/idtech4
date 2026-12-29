@@ -421,6 +421,7 @@ typedef struct {
 	idImage *			diffuseImage;
 	idImage *			specularImage;
 
+	idVec4				lightColor;		// linear
 	idVec4				diffuseColor;	// linear, with the light's color
 	idVec4				specularColor;	// linear, with the light's color
 	stageVertexColor_t	vertexColor;	// applies to both diffuse and specular
@@ -1098,6 +1099,46 @@ POLYTOPE
 ============================================================
 */
 
+/*
+============================================================
+
+VIEW MODES
+
+============================================================
+*/
+
+// what is drawn in a mode
+typedef enum {
+	VMF_LIGHTS			= BIT(0),
+	VMF_GLOW			= BIT(1),			// what doesn't need light: skies, signs, effects and guis
+	VMF_TRANSPARENT		= BIT(2),
+	VMF_EFFECTS			= BIT(3),			// fog, and what changes the picture behind it
+	VMF_THROUGH_WALLS	= BIT(4),			// also what is hidden
+	VMF_EXACT_COLORS	= BIT(5),			// without exposure, tone mapping and bloom
+	VMF_COUNT			= BIT(6)			// each pixel has a number, which gets one of COUNT_COLORS
+} viewModeFlags_t;
+
+typedef struct viewModeInfo_s {
+	const char *		name;				// for the console
+	const char *		label;				// for menus
+	const char *		group;				// modes of the same kind have the same one
+	const char *		help;
+	int					flags;				// viewModeFlags_t
+} viewModeInfo_t;
+
+// what has no color or roughness of its own in the modes that only show lights. The same as in common.slang
+const float NEUTRAL_COLOR = 0.3f;
+
+// the same as in tonemap.slang
+const int NUM_COUNT_COLORS = 9;
+extern const idVec3 COUNT_COLORS[NUM_COUNT_COLORS];
+
+const viewModeInfo_t &	R_GetViewModeInfo( viewMode_t mode );
+viewMode_t				R_FindViewMode( const renderView_t &view );
+						// how much a VMF_COUNT mode counts between two of its colors, see tonemap.slang
+float					R_CountStep( viewMode_t mode );
+void					R_InitViewModes( void );
+
 srfTriangles_t *R_PolytopeSurface( int numPlanes, const idPlane *planes, idWinding **windings );
 
 /*
@@ -1120,6 +1161,8 @@ void RB_RenderDrawSurfChainWithFunction( const drawSurf_t *drawSurfs,
 										void (*triFunc_)( const drawSurf_t *) );
 void RB_GetShaderTextureMatrix( const float *shaderRegisters, const textureStage_t *texture, float matrix[16] );
 void RB_CreateSingleDrawInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) );
+						// the same for a white light that is everywhere, only for materials without a model
+void RB_CreateUnlitInteractions( const drawSurf_t *surf, void (*DrawInteraction)(const drawInteraction_t *) );
 
 float R_LinearColor( float value );
 void RB_RestoreLockedView( viewDef_t *viewDef );

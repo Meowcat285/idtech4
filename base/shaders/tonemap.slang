@@ -47,6 +47,14 @@ SamplerState					bloomSampler;
 static const uint TONEMAP_NONE = 0;
 static const uint TONEMAP_NEUTRAL = 1;
 static const uint TONEMAP_FILMIC = 2;
+static const uint TONEMAP_COUNT = 3;			// for view modes, the red channel is a number
+
+// what 0, 1, 2 and so on look like, in the colors of the screen. The same as COUNT_COLORS in ViewModes.cpp
+static const float3 countColors[9] = {
+	float3( 0.0, 0.0, 0.0 ), float3( 0.1, 0.2, 0.7 ), float3( 0.0, 0.55, 0.7 ),
+	float3( 0.1, 0.65, 0.2 ), float3( 0.9, 0.85, 0.1 ), float3( 1.0, 0.5, 0.0 ),
+	float3( 0.85, 0.1, 0.05 ), float3( 0.9, 0.2, 0.8 ), float3( 1.0, 1.0, 1.0 )
+};
 
 /*
 	Leaves colors alone until they get close to white, so that materials look like they were painted. Brighter ones
@@ -93,6 +101,11 @@ float3 CorrectColor( float3 color, float3 tint, float saturation, float contrast
 float4 ToneMapPixel( interpolated_t input ) : SV_Target {
 	let parms = draws[input.draw];
 	let source = scene.Sample( sceneSampler, input.texCoord.xy );
+	if ( parms.alphaTest == TONEMAP_COUNT ) {
+		let place = clamp( source.r * parms.brightness, 0.0, 8.0 );
+		let first = min( uint( place ), 7 );
+		return float4( lerp( countColors[first], countColors[first + 1], place - float( first ) ), 1.0 );
+	}
 	let coverage = parms.opaque != 0 ? ( source.a > 0.0 ? 1.0 : 0.0 ) : saturate( source.a );
 
 	// a graphics card can store infinite values, and dividing those doesn't work

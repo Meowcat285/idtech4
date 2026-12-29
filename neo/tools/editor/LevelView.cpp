@@ -520,6 +520,9 @@ bool idLevelView::KeyPress( QKeyEvent *event ) {
 		editor.ShowAll();
 		return true;
 	}
+	if ( ( event->modifiers() & ~Qt::KeypadModifier ) == Qt::AltModifier && editor.SetViewModeForKey( key ) ) {
+		return true;
+	}
 	// the keypad has the arrows too
 	if ( event->modifiers() & ~Qt::KeypadModifier ) {
 		return false;
@@ -723,6 +726,26 @@ idLevelPane::idLevelPane( const QString &viewName, QWidget *view, QMenu *menu ) 
 	}
 	layout->addWidget( button, 0, Qt::AlignLeft );
 	layout->addWidget( view, 1 );
+}
+
+/*
+================
+idLevelPane::SetName
+================
+*/
+void idLevelPane::SetName( const QString &viewName ) {
+	button->setText( viewName );
+	button->adjustSize();
+	update();				// the text of the outline is next to it
+}
+
+/*
+================
+idLevelPane::Name
+================
+*/
+QString idLevelPane::Name() const {
+	return button->text();
 }
 
 /*

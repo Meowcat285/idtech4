@@ -153,6 +153,7 @@ materials on single faces will come later.
 | `F` | show the selection |
 | `O` | inside a prefab, change only this copy or all of them |
 | `T` | show special materials in the view that was clicked last, or hide them |
+| `Alt + 2` to `Alt + 8` | choose what the 3D view shows, see [View modes](#view-modes) |
 | `H`, `Shift + H` | hide the selection, or show everything that is hidden |
 | `B` | create something, or stop that |
 | `Enter`, `Escape` | finish what is being created, or cancel it |
@@ -180,6 +181,30 @@ materials on single faces will come later.
   Enter it in the console. The view is usually only drawn when something changes, but while numbers are shown it's drawn all
   the time, at most as often as the display shows. So the frame rate is that of the editor's view, not of the game. If
   several levels are open, it counts the frames of all of them.
+
+### View modes
+
+The menu at the name of the 3D view also changes how it draws the level. The modes and their keys are like those of the Unreal
+Engine, and the name of the view says which one is on.
+
+| Mode | Shortcut | Shows |
+|---|---|---|
+| Lit | `Alt + 4` | the normal picture |
+| Unlit | `Alt + 3` | the colors of the materials and what glows, without lights |
+| Wireframe | `Alt + 2` | the edges of all triangles, also through walls. Animated models are orange |
+| Detail Lighting | `Alt + 5` | the lights on gray materials that keep their bumps and roughness |
+| Lighting Only | `Alt + 6` | the lights on gray materials without bumps |
+| Reflections | | everything as a mirror, which shows what the probes have captured |
+| Light Complexity | `Alt + 7` | how many lights reach each place, with a legend for the colors |
+| Overdraw | `Alt + 8` | how often each pixel is drawn, without the lights |
+| Base Color, Roughness, Metallic, Ambient Occlusion, Emissive | | one value of the materials |
+| World Normal, Depth | | where surfaces face, and how far away they are |
+
+Light Complexity counts the level's own lights, even while the view uses the light at the camera. The modes that only show
+solid surfaces leave out images that don't react to lights, and with them special materials.
+
+The game has the same modes: the command `viewMode` lists them, see
+[Configuration](../../../Configuration.md#view-modes). In the editor's console, it changes all 3D views that are set to Lit.
 
 ### Mesh tools
 

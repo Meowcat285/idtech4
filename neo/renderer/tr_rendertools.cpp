@@ -1390,6 +1390,67 @@ static void RB_DrawText( const char *text, const idVec3 &origin, float scale, co
 
 /*
 ================
+RB_ShowCountColors
+
+What the colors of a view mode mean that counts something, at the bottom of the view
+================
+*/
+static void RB_ShowCountColors( void ) {
+	const viewDef_t *		viewDef = backEnd.viewDef;
+	const viewMode_t		mode = viewDef->renderView.viewMode;
+	const viewModeInfo_t &	info = R_GetViewModeInfo( mode );
+	const float				width = viewDef->viewport.x2 + 1 - viewDef->viewport.x1;
+	const float				height = viewDef->viewport.y2 + 1 - viewDef->viewport.y1;
+	const float				size = Max( height / 28.0f, 16.0f );
+	const idMat3			axis( idVec3( 0.0f, 0.0f, 1.0f ), idVec3( -1.0f, 0.0f, 0.0f ), idVec3( 0.0f, 1.0f, 0.0f ) );
+
+	if ( !( info.flags & VMF_COUNT ) || viewDef->isSubview ) {
+		return;
+	}
+	globalImages->BindNull();
+	DD_SetTextured( false );
+	DD_SetDepthTest( false );
+	DD_State( GLS_DEPTHFUNC_ALWAYS );
+	DD_Cull( CT_TWO_SIDED );
+	DD_LoadIdentity();
+	DD_SetMatrix( DD_PROJECTION );
+	DD_PushMatrix();
+	DD_LoadIdentity();
+	DD_Ortho( 0.0f, width, 0.0f, height, -1.0f, 1.0f );
+
+	const float bottom = size;
+	const float start = ( width - NUM_COUNT_COLORS * size * 1.5f ) * 0.5f;
+	for ( int i = 0; i < NUM_COUNT_COLORS; i++ ) {
+		const float left = start + i * size * 1.5f;
+		const idVec3 &color = COUNT_COLORS[i];
+
+		DD_Color( color[0], color[1], color[2] );
+		DD_Begin( DD_QUADS );
+		DD_Vertex( left, bottom );
+		DD_Vertex( left + size * 1.5f, bottom );
+		DD_Vertex( left + size * 1.5f, bottom + size );
+		DD_Vertex( left, bottom + size );
+		DD_End();
+	}
+	for ( int i = 0; i < NUM_COUNT_COLORS; i++ ) {
+		const idVec3 &color = COUNT_COLORS[i];
+		const bool isBright = color[0] * 0.3f + color[1] * 0.6f + color[2] * 0.1f > 0.5f;
+		const char *text = va( i == NUM_COUNT_COLORS - 1 ? "%d+" : "%d", idMath::Ftoi( i * R_CountStep( mode ) ) );
+		RB_DrawText( text, idVec3( start + size * ( 0.75f + i * 1.5f ), bottom + size * 0.25f, 0.0f ), size * 0.5f / 21.0f, isBright ? colorBlack : colorWhite, axis, 1 );
+	}
+
+	DD_PopMatrix();
+	DD_SetMatrix( DD_MODELVIEW );
+	DD_LoadMatrix( viewDef->worldSpace.modelViewMatrix );
+	DD_Cull( CT_FRONT_SIDED );
+	DD_SetDepthTest( true );
+	DD_State( GLS_DEFAULT );
+	DD_Color( 1.0f, 1.0f, 1.0f );
+	backEnd.currentSpace = NULL;
+}
+
+/*
+================
 RB_ShowDebugText
 ================
 */
@@ -1878,6 +1939,7 @@ void RB_RenderDebugTools( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 	RB_ShowDebugText();
 	RB_ShowDebugPolygons();
 	RB_ShowTrace( drawSurfs, numDrawSurfs );
+	RB_ShowCountColors();
 }
 
 /*

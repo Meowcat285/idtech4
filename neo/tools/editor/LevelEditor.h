@@ -156,6 +156,10 @@ public:
 	void					SetOverriding( bool enable );
 							// for one of the views
 	void					SetShowSpecial( int type, bool enable );
+							// what the 3D view shows, see idLevelEngine::GetViewMode
+	void					SetViewMode( int mode );
+							// for the number keys with Alt. Returns false if the key has none
+	bool					SetViewModeForKey( int key );
 	QByteArray				Text( int file ) const;
 
 							// for the command that is in the list of steps
@@ -188,6 +192,7 @@ public:
 	QToolButton *			overrideButton;
 	idLevelPane *			panes[NUM_LEVELVIEWS];
 	QAction *				specialActions[NUM_LEVELVIEWS];
+	QList<QAction *>		viewModeActions;		// of the 3D view, in the order of idLevelEngine::GetViewMode
 	bool					isRefused;			// the panes show that, until something else happens
 
 private:
@@ -220,6 +225,8 @@ private:
 
 	QWidget *				CreateToolBar();
 	void					CreateViews();
+	void					CreateViewModes( QMenu *menu );
+	void					ShowViewMode();
 	void					Changed();
 	void					UpdatePath();
 	void					UpdatePanel();
