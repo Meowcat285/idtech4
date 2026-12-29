@@ -845,6 +845,7 @@ static void RB_SetInteractionLight( const drawInteraction_t *din, interactionPar
 			to.projection[i] = din->lightProjection[i].ToVec4();
 		}
 		to.softShadow = lightSoftShadow;
+		to.hasImage = din->lightImage != globalImages->whiteImage;
 		drawParms_t depth;
 		RB_SetDepthParms( depth );
 		to.depthParms[0] = depth.modelMatrix[0][0];

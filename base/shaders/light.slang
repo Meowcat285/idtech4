@@ -63,6 +63,10 @@ public struct lightParms_t {
 	public float				inverseArea;		// 1 / the area that is seen from the side where it's the largest
 	public float3				halfHeight;			// only for a rect
 	public uint					softShadow;			// which one in the images at half resolution, or 0. See FindSoftShadow
+	public uint					hasImage;			// 0 if the image is just white
+	public uint					unused1;
+	public uint					unused2;
+	public uint					unused3;
 };
 
 [[vk::binding( 7, 0 )]]
@@ -234,6 +238,45 @@ float3 RectColor( lightParms_t parms, float3 place, float spread, Texture2D<floa
 	return image.SampleLevel( imageSampler, float2( dot( point, parms.projection[0] ), dot( point, parms.projection[1] ) ), level ).rgb;
 }
 
+// from the surface to the closest place on a rect, or on the line in the middle of a capsule
+float3 ToClosest( lightParms_t parms, float3 toOrigin ) {
+	let width = parms.halfWidth;
+	let height = parms.halfHeight;
+	let toLine = toOrigin - width * clamp( dot( toOrigin, width ) / max( dot( width, width ), 0.0001 ), -1.0, 1.0 );
+
+	if ( parms.type != LIGHT_RECT ) {
+		return toLine;
+	}
+	return toLine - height * clamp( dot( toOrigin, height ) / max( dot( height, height ), 0.0001 ), -1.0, 1.0 );
+}
+
+/*
+	False if a light can't have an effect on a place, because it's too far away or not where it shines. Shaders ask this
+	first and leave out everything else then, even the images of the material. That's safe because lights get dark
+	before they end: next to a pixel that was left out, it doesn't matter if an image is read a bit too sharp or blurred.
+*/
+public bool LightReaches( lightParms_t parms, float3 position ) {
+	let toOrigin = parms.origin - position;
+
+	switch ( parms.type ) {
+		case LIGHT_POINT:
+			return dot( toOrigin, toOrigin ) * parms.inverseRadius * parms.inverseRadius < 1.0;
+		case LIGHT_SPOT:
+			return dot( toOrigin, toOrigin ) * parms.inverseRadius * parms.inverseRadius < 1.0
+					&& -dot( normalize( toOrigin ), parms.direction ) * parms.coneScale + parms.coneOffset > 0.0;
+		case LIGHT_RECT:
+		case LIGHT_CAPSULE: {
+			if ( parms.type == LIGHT_RECT && dot( toOrigin, parms.direction ) >= 0.0 ) {
+				return false;		// behind it
+			}
+			let toClosest = ToClosest( parms, toOrigin );
+			return dot( toClosest, toClosest ) * parms.inverseRadius * parms.inverseRadius < 1.0;
+		}
+		default:
+			return true;
+	}
+}
+
 /*
 	How much of a rect or a capsule can be seen from a place. Returns false where none of its light goes anyway
 */
@@ -266,7 +309,7 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 	let toOrigin = parms.origin - viewed.position;
 	let width = parms.halfWidth;
 	let height = parms.halfHeight;
-	float3 toClosest;
+	let toClosest = ToClosest( parms, toOrigin );
 
 	light.isArea = true;
 	if ( parms.type == LIGHT_RECT ) {
@@ -277,11 +320,8 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 		light.corners[1] = toOrigin - width - height;
 		light.corners[2] = toOrigin - width + height;
 		light.corners[3] = toOrigin + width + height;
-		toClosest = toOrigin - width * clamp( dot( toOrigin, width ) / dot( width, width ), -1.0, 1.0 )
-							- height * clamp( dot( toOrigin, height ) / dot( height, height ), -1.0, 1.0 );
 	} else {
 		SetCapsuleCorners( parms, toOrigin, light );
-		toClosest = toOrigin - width * clamp( dot( toOrigin, width ) / max( dot( width, width ), 0.0001 ), -1.0, 1.0 );
 	}
 
 	let fraction = dot( toClosest, toClosest ) * parms.inverseRadius * parms.inverseRadius;
@@ -294,7 +334,7 @@ float3 AreaLightAmount( lightParms_t parms, viewedPoint_t viewed, Texture2D<floa
 	light.direction = vector / light.coverage;
 	var amount = float3( window * window * light.coverage * parms.inverseArea * PI );
 
-	if ( parms.type == LIGHT_RECT ) {
+	if ( parms.type == LIGHT_RECT && parms.hasImage != 0 ) {
 		let ray = reflect( -viewed.toViewer, viewed.normal );
 		let toReflected = ClosestOnArea( light.corners, ray );
 		let color = RectColor( parms, viewed.position + toClosest, length( toClosest ), projectionMap, projectionSampler );

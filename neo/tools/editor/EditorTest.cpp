@@ -3101,6 +3101,39 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 	Check( "[ makes the grid smaller", editor->Grid() == 8.0f );
 	key( LEVELVIEW_TOP, Qt::Key_BracketRight );
 
+	// the debug overlay
+	const QImage withoutStats = picture( "level_without_stats" );
+	if ( !withoutStats.isNull() ) {
+		const QRect corner( withoutStats.width() * 2 / 3, 0, withoutStats.width() / 3, withoutStats.height() / 4 );
+		// the 3D view draws the frames after the first one by itself
+		const auto wait = []( bool shows ) {
+			QElapsedTimer time;
+			time.start();
+			while ( time.elapsed() < 60000 && levelEngine->ShowsStats() != shows ) {
+				QCoreApplication::processEvents( QEventLoop::AllEvents, 20 );
+			}
+			return levelEngine->ShowsStats() == shows;
+		};
+		editorEngine->ExecuteCommand( "com_showFPS 1" );
+		idEngineWindow::DrawAllSoon();
+		Check( "com_showFPS shows the frame rate in the 3D view", wait( true ) && picture( "level_stats" ).copy( corner ) != withoutStats.copy( corner ) );
+		editorEngine->ExecuteCommand( "com_showFPS 0" );
+		Check( "and it goes away again", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
+		editorEngine->ExecuteCommand( "com_showProfiler 1" );
+		idEngineWindow::DrawAllSoon();
+		// it has no numbers at first
+		bool showsProfiler = false;
+		QElapsedTimer profilerTime;
+		profilerTime.start();
+		while ( !showsProfiler && profilerTime.elapsed() < 60000 ) {
+			QCoreApplication::processEvents( QEventLoop::AllEvents, 100 );
+			showsProfiler = picture( "level_profiler" ).copy( corner ) != withoutStats.copy( corner );
+		}
+		Check( "com_showProfiler shows the profiler there", showsProfiler && levelEngine->ShowsStats() );
+		editorEngine->ExecuteCommand( "com_showProfiler 0" );
+		Check( "and it goes away too", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
+	}
+
 	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, 160, 10, 0 ) );
 	Check( "select a prefab in the top view", selected().num == 1 && editor->status->text().startsWith( "prefab crate_1" ) && selected().mins[0] == 96.0f && selected().maxs[2] == 64.0f );
 	click( LEVELVIEW_TOP, place( LEVELVIEW_TOP, -160, 10, 0 ), Qt::ShiftModifier );

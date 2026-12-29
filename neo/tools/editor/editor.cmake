@@ -18,6 +18,7 @@ add_library(engine_editor OBJECT
 	${src_sys_base}
 	${src_editor_sys}
 	${src_debuggerServer}
+	${src_imgui}
 	tools/editor/EditorEngine.h
 	tools/editor/EditorEngine.cpp
 	tools/editor/EngineSystems.h
@@ -38,7 +39,8 @@ add_library(engine_editor OBJECT
 	tools/editor/glimp_host.h
 	tools/editor/glimp_host.cpp
 )
-set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "IMGUI_DISABLE;__DOOM_DLL__;ID_EDITOR")
+set_target_properties(engine_editor PROPERTIES COMPILE_DEFINITIONS "__DOOM_DLL__;ID_EDITOR")
+target_include_directories(engine_editor PRIVATE "${CMAKE_SOURCE_DIR}/libs/imgui")
 # it needs GameApiVersion.h, but doesn't link to idlib
 add_dependencies(engine_editor game_api_version)
 # only their headers are used here, the libraries get linked below

@@ -164,6 +164,8 @@ struct lightParms_t {
 	float						inverseArea;
 	idVec3						halfHeight;
 	unsigned int				softShadow;
+	unsigned int				hasImage;
+	unsigned int				unused[3];
 };
 
 // the same as in shadow.slang

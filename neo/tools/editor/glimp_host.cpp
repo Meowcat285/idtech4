@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "sys/platform.h"
 #include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/tr_local.h"
+#include "sys/sys_imgui.h"
 
 #include "tools/editor/ViewportEngine.h"
 #include "tools/editor/glimp_host.h"
@@ -69,6 +70,8 @@ bool GLimp_Init( glimpParms_t parms ) {
 	glConfig.displayFrequency = 0;
 	glConfig.isWayland = false;
 
+	D3::ImGuiHooks::Init( NULL );
+
 	return true;
 }
 
@@ -88,6 +91,7 @@ GLimp_Shutdown
 ===================
 */
 void GLimp_Shutdown() {
+	D3::ImGuiHooks::Shutdown();
 	renderBackend.Shutdown();
 }
 
