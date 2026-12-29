@@ -459,6 +459,8 @@ void idViewportEngineLocal::RenderView( int window, const viewportCamera_t &came
 		}
 
 		renderBackend.UseWindow( window );
+		glConfig.winWidth = width;
+		glConfig.winHeight = height;
 		renderSystem->BeginFrame( width, height );
 		world->RenderScene( &view );
 		renderSystem->EndFrame( NULL, NULL );
