@@ -142,8 +142,30 @@ enum {
 	// drags a new box with the create tool
 	MOVE_CREATE				= 512,
 	// one of the handles of a light, which one is in the higher bits
-	MOVE_LIGHT				= 1024
+	MOVE_LIGHT				= 1024,
+	// new faces are made between the selection and where it was
+	MOVE_EXTRUDE			= 1 << 24,
+	// along the direction that the selected faces look in
+	MOVE_NORMAL				= 1 << 25
 };
+
+// for the corners, edges and faces of meshes
+typedef enum {
+	MESHTOOL_BEVEL,
+	MESHTOOL_BRIDGE,
+	MESHTOOL_FILL,
+	MESHTOOL_CONNECT,
+	MESHTOOL_MERGE,
+	MESHTOOL_DISSOLVE,
+	MESHTOOL_SMOOTH,
+	NUM_MESHTOOLS
+} levelMeshTool_t;
+
+typedef struct levelMeshToolSettings_s {
+	float					bevelWidth;
+	int						bevelSteps;
+	float					smoothAngle;		// Edges between faces with at most this angle get soft. In degrees
+} levelMeshToolSettings_t;
 
 typedef enum {
 	CREATE_MESH,
@@ -288,6 +310,8 @@ public:
 							// The axes that dragging from here would move the selection along, or 0 if it wouldn't. In the
 							// 3D view that's one of the handles
 	virtual int				FindMove( const levelView_t &view, float x, float y ) = 0;
+							// the same for extruding the selected faces or edges
+	virtual int				FindExtrude( const levelView_t &view, float x, float y ) = 0;
 							// moves the selection only on the screen. A grid of 0 moves freely
 	virtual void			BeginMove( const levelView_t &view, float x, float y, int axes ) = 0;
 	virtual void			DragMove( const levelView_t &view, float x, float y, float grid ) = 0;
@@ -313,8 +337,15 @@ public:
 	virtual bool			FinishCreate( idLevelEditVisitor &visitor ) = 0;
 	virtual bool			Place( const levelCreate_t &create, const levelView_t &view, float x, float y, float grid, idLevelEditVisitor &visitor ) = 0;
 
-							// Meshes, volumes and objects. They return false if there is nothing that this is possible for
+							// Changes the selected parts of meshes. Smoothing also works for whole ones. What is new is selected
+							// after the text has been replaced. Returns false after an error
+	virtual bool			UseMeshTool( levelMeshTool_t tool, const levelMeshToolSettings_t &settings, idLevelEditVisitor &visitor ) = 0;
+
+							// Meshes, volumes and objects, and also faces with everything that belongs to the selected corners,
+							// edges and faces. Returns false if there is nothing to delete
 	virtual bool			Delete( idLevelEditVisitor &visitor ) = 0;
+							// These are only for meshes, volumes and objects. They return false if there is nothing that this is
+							// possible for
 	virtual bool			Duplicate( idLevelEditVisitor &visitor ) = 0;
 							// the selection as text, which can be pasted into any level. Empty if there is nothing to copy
 	virtual const char *	Copy() = 0;

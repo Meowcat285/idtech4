@@ -436,6 +436,22 @@ void idMapMesh::ToBlock( idDeclBlock &block ) const {
 
 /*
 ================
+NextNumber
+
+For something new. Numbers of what was deleted can be missing in between
+================
+*/
+static int NextNumber( const idList<int> &numbers ) {
+	int highest = 0;
+
+	for ( int i = 0; i < numbers.Num(); i++ ) {
+		highest = Max( highest, numbers[i] );
+	}
+	return highest + 1;
+}
+
+/*
+================
 idMapMesh::FindMaterial
 ================
 */
@@ -445,7 +461,7 @@ int idMapMesh::FindMaterial( const char *name ) {
 			return i;
 		}
 	}
-	materialNumbers.Append( materials.Num() + 1 );
+	materialNumbers.Append( NextNumber( materialNumbers ) );
 	return materials.Append( name );
 }
 
@@ -468,7 +484,7 @@ int idMapMesh::FindVertex( const idVec3 &v ) {
 			return i;
 		}
 	}
-	vertNumbers.Append( verts.Num() + 1 );
+	vertNumbers.Append( NextNumber( vertNumbers ) );
 	return verts.Append( snapped );
 }
 
@@ -976,26 +992,48 @@ idMapMesh::AddFace
 ================
 */
 void idMapMesh::AddFace( const idVec3 *points, int numPoints, const char *material ) {
-	const int	index = faces.Num();
-	idPlane		plane;
+	idList<int> faceVerts;
 
-	mapMeshFace_t &face = faces.Alloc();
-	face.number = index + 1;
-	face.unwrapped = false;
-	face.verts.Clear();
-	face.st.Clear();
-	face.colors.Clear();
 	for ( int i = 0; i < numPoints; i++ ) {
 		const int vert = FindVertex( points[i] );
-		if ( !face.verts.Num() || ( face.verts[ face.verts.Num() - 1 ] != vert && ( i < numPoints - 1 || face.verts[0] != vert ) ) ) {
-			face.verts.Append( vert );
+		if ( !faceVerts.Num() || ( faceVerts[ faceVerts.Num() - 1 ] != vert && ( i < numPoints - 1 || faceVerts[0] != vert ) ) ) {
+			faceVerts.Append( vert );
 		}
 	}
-	if ( face.verts.Num() < 3 || !GetFacePlane( index, plane ) ) {
-		faces.SetNum( index, false );
-		return;
+	const int numAdded = AddFace( faceVerts, 0 );
+	for ( int i = 0; i < numAdded; i++ ) {
+		faces[ faces.Num() - 1 - i ].material = FindMaterial( material );
 	}
-	face.material = FindMaterial( material );
+}
+
+/*
+================
+idMapMesh::AddFace
+================
+*/
+int idMapMesh::AddFace( const idList<int> &faceVerts, int material ) {
+	const int	index = faces.Num();
+	int			number = 0;
+	idPlane		plane;
+
+	if ( faceVerts.Num() < 3 ) {
+		return 0;
+	}
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		number = Max( number, faces[i].number );
+	}
+	ClearNormals();
+	mapMeshFace_t &face = faces.Alloc();
+	face.number = number + 1;
+	face.material = material;
+	face.unwrapped = false;
+	face.verts = faceVerts;
+	face.st.Clear();
+	face.colors.Clear();
+	if ( !GetFacePlane( index, plane ) ) {
+		faces.SetNum( index, false );
+		return 0;
+	}
 
 	bool flat = true;
 	for ( int i = 0; i < face.verts.Num(); i++ ) {
@@ -1003,7 +1041,7 @@ void idMapMesh::AddFace( const idVec3 *points, int numPoints, const char *materi
 	}
 	if ( flat ) {
 		AlignFace( face );
-		return;
+		return 1;
 	}
 
 	idList<int> corners;
@@ -1013,12 +1051,169 @@ void idMapMesh::AddFace( const idVec3 *points, int numPoints, const char *materi
 	for ( int i = 0; i + 2 < corners.Num(); i += 3 ) {
 		mapMeshFace_t &triangle = faces.Alloc();
 		triangle = whole;
-		triangle.number = faces.Num();
+		triangle.number = number + 1 + i / 3;
 		triangle.verts.SetNum( 3 );
 		for ( int j = 0; j < 3; j++ ) {
 			triangle.verts[j] = whole.verts[ corners[i + j] ];
 		}
 		AlignFace( triangle );
+	}
+	return faces.Num() - index;
+}
+
+/*
+================
+idMapMesh::AddVertex
+================
+*/
+int idMapMesh::AddVertex( const idVec3 &v ) {
+	vertNumbers.Append( NextNumber( vertNumbers ) );
+	return verts.Append( v );
+}
+
+/*
+================
+idMapMesh::CopyFace
+================
+*/
+int idMapMesh::CopyFace( int faceNum ) {
+	mapMeshFace_t copy = faces[ faceNum ];
+
+	copy.number = 0;
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		copy.number = Max( copy.number, faces[i].number );
+	}
+	copy.number++;
+	ClearNormals();
+	return faces.Append( copy );
+}
+
+/*
+================
+idMapMesh::EditFace
+================
+*/
+mapMeshFace_t &idMapMesh::EditFace( int faceNum ) {
+	ClearNormals();
+	return faces[ faceNum ];
+}
+
+/*
+================
+idMapMesh::IsEdgeSoft
+================
+*/
+bool idMapMesh::IsEdgeSoft( int v1, int v2 ) const {
+	for ( int i = 0; i < softEdges.Num(); i++ ) {
+		if ( ( softEdges[i].verts[0] == v1 && softEdges[i].verts[1] == v2 ) || ( softEdges[i].verts[0] == v2 && softEdges[i].verts[1] == v1 ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+================
+idMapMesh::SetEdgeSoft
+================
+*/
+void idMapMesh::SetEdgeSoft( int v1, int v2, bool soft ) {
+	ClearNormals();
+	for ( int i = softEdges.Num() - 1; i >= 0; i-- ) {
+		if ( ( softEdges[i].verts[0] == v1 && softEdges[i].verts[1] == v2 ) || ( softEdges[i].verts[0] == v2 && softEdges[i].verts[1] == v1 ) ) {
+			softEdges.RemoveIndex( i );
+		}
+	}
+	if ( soft ) {
+		softEdge_t &edge = softEdges.Alloc();
+		edge.verts[0] = Min( v1, v2 );
+		edge.verts[1] = Max( v1, v2 );
+	}
+}
+
+/*
+================
+idMapMesh::Clean
+================
+*/
+void idMapMesh::Clean( void ) {
+	idList<meshEdge_t>	edges;
+	idHashIndex			edgeHash;
+	idList<int>			newIndices;
+	int					num = 0;
+
+	ClearNormals();
+	const auto removeCorner = []( mapMeshFace_t &face, int corner ) {
+		face.verts.RemoveIndex( corner );
+		if ( face.st.Num() ) {
+			face.st.RemoveIndex( corner );
+		}
+		if ( face.colors.Num() ) {
+			face.colors.RemoveIndex( corner );
+		}
+	};
+	for ( int i = faces.Num() - 1; i >= 0; i-- ) {
+		mapMeshFace_t &face = faces[i];
+
+		for ( int j = 0; j < face.verts.Num() && face.verts.Num() >= 3; j++ ) {
+			const int count = face.verts.Num();
+			const int next = ( j + 1 ) % count;
+
+			if ( face.verts[j] == face.verts[ next ] ) {
+				removeCorner( face, j );
+				j = -1;
+			} else if ( face.verts[ ( j + count - 1 ) % count ] == face.verts[ next ] ) {
+				// it goes to this corner and back again
+				removeCorner( face, Max( j, next ) );
+				removeCorner( face, Min( j, next ) );
+				j = -1;
+			}
+		}
+		if ( face.verts.Num() < 3 ) {
+			faces.RemoveIndex( i );
+		}
+	}
+
+	newIndices.SetNum( verts.Num() );
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		newIndices[i] = -1;
+	}
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		for ( int j = 0; j < faces[i].verts.Num(); j++ ) {
+			newIndices[ faces[i].verts[j] ] = 0;
+		}
+	}
+	for ( int i = 0; i < verts.Num(); i++ ) {
+		if ( newIndices[i] != -1 ) {
+			verts[ num ] = verts[i];
+			vertNumbers[ num ] = vertNumbers[i];
+			newIndices[i] = num++;
+		}
+	}
+	verts.SetNum( num, false );
+	vertNumbers.SetNum( num, false );
+	for ( int i = 0; i < faces.Num(); i++ ) {
+		for ( int j = 0; j < faces[i].verts.Num(); j++ ) {
+			faces[i].verts[j] = newIndices[ faces[i].verts[j] ];
+		}
+		AddFaceEdges( edges, edgeHash, faces[i], 0 );
+	}
+	for ( int i = softEdges.Num() - 1; i >= 0; i-- ) {
+		softEdge_t &	edge = softEdges[i];
+		const int		v1 = newIndices[ edge.verts[0] ];
+		const int		v2 = newIndices[ edge.verts[1] ];
+		bool			found = false;
+
+		if ( v1 != -1 && v2 != -1 && v1 != v2 ) {
+			const meshEdge_t &faceEdge = FindEdge( edges, edgeHash, v1, v2 );
+			found = ( faceEdge.forward + faceEdge.backward > 0 );
+		}
+		if ( !found ) {
+			softEdges.RemoveIndex( i );
+			continue;
+		}
+		edge.verts[0] = Min( v1, v2 );
+		edge.verts[1] = Max( v1, v2 );
 	}
 }
 

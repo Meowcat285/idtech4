@@ -143,6 +143,8 @@ idLevelEditor::idLevelEditor( const asset_t &levelAsset, const QString &projectC
 	panels = new QStackedWidget;
 	panels->addWidget( properties );
 	panels->addWidget( create );
+	meshTools = new idMeshPanel( *this );
+	panels->addWidget( meshTools );
 	tree = new idLevelTree( *this );
 	column = new QSplitter( Qt::Vertical );
 	column->setChildrenCollapsible( false );
@@ -1018,11 +1020,12 @@ void idLevelEditor::SetCreating( bool creating ) {
 	}
 	onPicked = NULL;
 	createButton->setChecked( creating );
-	panels->setCurrentWidget( creating ? static_cast<QWidget *>( create ) : properties );
 	if ( creating ) {
+		panels->setCurrentWidget( create );
 		create->Apply();
 	} else {
 		level->SetCreate( NULL );
+		UpdatePanel();
 		ShowHint( QString() );
 		SelectionChanged();
 	}
@@ -1089,7 +1092,7 @@ idLevelEditor::Delete
 ================
 */
 void idLevelEditor::Delete() {
-	Change( [this]( idLevelEditVisitor &visitor ) { return level->Delete( visitor ); }, "Delete", FailHint( "deleted" ) );
+	Change( [this]( idLevelEditVisitor &visitor ) { return level->Delete( visitor ); }, "Delete", level->GetSelectMode() < SELECT_MESHES ? QString() : FailHint( "deleted" ) );
 }
 
 /*
@@ -1139,6 +1142,19 @@ void idLevelEditor::Flip() {
 		create->ToggleInside();
 	} else {
 		Change( [this]( idLevelEditVisitor &visitor ) { return level->Flip( visitor ); }, "Flip faces", "Select meshes to turn their faces around" );
+	}
+}
+
+/*
+================
+idLevelEditor::UseMeshTool
+================
+*/
+void idLevelEditor::UseMeshTool( levelMeshTool_t tool ) {
+	static const char *names[NUM_MESHTOOLS] = { "Bevel", "Bridge", "Fill", "Connect", "Merge", "Dissolve", "Smooth" };
+
+	if ( !level->IsCreating() ) {
+		Change( [this, tool]( idLevelEditVisitor &visitor ) { return level->UseMeshTool( tool, meshTools->Settings(), visitor ); }, names[ tool ] );
 	}
 }
 
@@ -1429,6 +1445,23 @@ void idLevelEditor::UpdateModeButtons() {
 	for ( int i = 0; i < NUM_SELECTMODES; i++ ) {
 		modeButtons[i]->setChecked( i == level->GetSelectMode() );
 	}
+	UpdatePanel();
+}
+
+/*
+================
+idLevelEditor::UpdatePanel
+
+Single corners, edges and faces have tools instead of properties
+================
+*/
+void idLevelEditor::UpdatePanel() {
+	const selectMode_t mode = level->GetSelectMode();
+
+	if ( !HasCreateTool() ) {
+		panels->setCurrentWidget( mode < SELECT_MESHES ? static_cast<QWidget *>( meshTools ) : properties );
+		meshTools->SetMode( mode );
+	}
 }
 
 /*
@@ -1470,13 +1503,17 @@ void idLevelEditor::Escape() {
 idLevelEditor::EndMove
 ================
 */
-void idLevelEditor::EndMove() {
+void idLevelEditor::EndMove( const QString &action ) {
 	idChangeList list( *level );
 
 	if ( level->EndMove( list ) ) {
-		Push( list.changes, "Move" );
+		Push( list.changes, action );
+		UpdateModeButtons();
 	}
 	SelectionChanged();
+	if ( action == "Extrude" && list.changes.isEmpty() && *level->GetError() ) {
+		ShowHint( level->GetError() );
+	}
 }
 
 /*

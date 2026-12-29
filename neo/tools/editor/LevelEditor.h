@@ -85,7 +85,7 @@ public:
 	void					DoubleClick( const levelView_t &view, float x, float y );
 	void					SelectionChanged();
 	void					SetMode( selectMode_t mode );
-	void					EndMove();
+	void					EndMove( const QString &action = "Move" );
 	void					Move( const float distance[3] );
 							// clears the selection, or leaves the prefab if there is none
 	void					Escape();
@@ -113,6 +113,7 @@ public:
 	bool					Copy();
 	void					Paste();
 	void					Flip();
+	void					UseMeshTool( levelMeshTool_t tool );
 	void					RebuildShapes();
 
 							// what the tree does
@@ -174,6 +175,7 @@ public:
 	idLevelTree *			tree;
 	idCreatePanel *			create;
 	idLevelProperties *		properties;
+	idMeshPanel *			meshTools;
 	QList<QToolButton *>	path;				// the prefabs that are open
 	QToolButton *			editButton;			// beside them, for which copies changes are
 	QToolButton *			overrideButton;
@@ -216,6 +218,7 @@ private:
 	void					ShowViewMode();
 	void					Changed();
 	void					UpdatePath();
+	void					UpdatePanel();
 	void					FindFiles();
 							// Does something that makes edits as one step. Without a hint, the engine says why it didn't work
 	bool					Change( const std::function<bool( idLevelEditVisitor &visitor )> &make, const QString &action, const QString &failHint = QString() );
