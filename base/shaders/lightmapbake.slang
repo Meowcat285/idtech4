@@ -86,8 +86,8 @@ struct bakeLight_t {
 	uint						channel;			// in the shadows, from 1 on. 0 if it isn't there
 	float						coneScale;
 	float						coneOffset;
-	float						unused1;
-	float						unused2;
+	uint						isStatic;			// all of its light is baked, not just what walls reflect
+	float						unused;
 };
 
 struct bakeParms_t {
@@ -126,7 +126,7 @@ RWStructuredBuffer<float4>			direct;			// from lights
 [[vk::binding( 386, 0 )]]
 RWStructuredBuffer<float4>			gathered;		// from other surfaces, with the number of rays
 [[vk::binding( 387, 0 )]]
-RWStructuredBuffer<float4>			directions;		// where all of it comes from, with the sum of its brightness
+RWStructuredBuffer<float4>			directions;		// three for each texel, see AddDirection
 [[vk::binding( 388, 0 )]]
 RWStructuredBuffer<float4>			finished;		// all light that it gets
 [[vk::binding( 389, 0 )]]
@@ -143,6 +143,8 @@ RWTexture2DArray<float4>			lightmaps;
 RWTexture2DArray<float4>			lightmapDirections;
 [[vk::binding( 395, 0 )]] [[vk::image_format( "rgba8" )]]
 RWTexture2DArray<float4>			lightmapShadows;
+[[vk::binding( 396, 0 )]]
+RWStructuredBuffer<float4>			staticLight;	// the part of the direct light that comes from static lights
 
 [[vk::push_constant]]
 ConstantBuffer<bakeParms_t>			parms;
@@ -329,7 +331,7 @@ lightSample_t SampleLight( bakeLight_t light, float3 position, float2 sample ) {
 struct lightSum_t {
 	float						amount;				// with shadows
 	float						shadow;				// 1 if nothing is in the way
-	float3						direction;			// has the length of the amount if all of it comes from one place
+	float4						arriving;			// The amount in the air there, and in xyz multiplied by its direction
 };
 
 // all of the light that a surface gets from a lamp, or a place in the air if the normal is 0
@@ -337,7 +339,7 @@ lightSum_t GetLampLight( bakeLight_t light, float3 position, float3 normal, uint
 	lightSum_t sum;
 	sum.amount = 0.0;
 	sum.shadow = 0.0;
-	sum.direction = float3( 0.0 );
+	sum.arriving = float4( 0.0 );
 	if ( light.sourceRadius <= 0.0 && light.type != LIGHT_RECT ) {
 		numSamples = 1;
 	}
@@ -353,14 +355,14 @@ lightSum_t GetLampLight( bakeLight_t light, float3 position, float3 normal, uint
 		unshadowed += amount;
 		if ( light.castsShadows == 0 || !IsBlocked( position, sample.position ) ) {
 			sum.amount += amount;
-			sum.direction += direction * amount;
+			sum.arriving += float4( direction, 1.0 ) * sample.amount;
 		}
 	}
 	if ( unshadowed > 0.0 ) {
 		sum.shadow = sum.amount / unshadowed;
 	}
 	sum.amount /= (float)numSamples;
-	sum.direction /= (float)numSamples;
+	sum.arriving /= (float)numSamples;
 	return sum;
 }
 
@@ -392,6 +394,13 @@ float Brightness( float3 color ) {
 	Texels
 */
 
+// The average of the light from all directions, and in xyz the average of the light multiplied by its direction
+void AddDirection( uint number, float4 arriving, float3 color ) {
+	for ( uint i = 0; i < 3; i++ ) {
+		directions[number * 3 + i] = directions[number * 3 + i] + arriving * color[i];
+	}
+}
+
 // finds out where the rays of a texel start
 [shader( "compute" )]
 [numthreads( 64, 1, 1 )]
@@ -421,7 +430,10 @@ void PrepareTexels( uint3 id : SV_DispatchThreadID ) {
 	positions[number] = float4( position, numBehind > 3 ? 0.0 : 1.0 );
 	direct[number] = float4( 0.0 );
 	gathered[number] = float4( 0.0 );
-	directions[number] = float4( 0.0 );
+	staticLight[number] = float4( 0.0 );
+	for ( uint i = 0; i < 3; i++ ) {
+		directions[number * 3 + i] = float4( 0.0 );
+	}
 	finished[number] = float4( 0.0 );
 	shadows[number] = 0;
 }
@@ -443,9 +455,12 @@ void LightTexels( uint3 id : SV_DispatchThreadID ) {
 	if ( light.channel != 0 ) {
 		shadows[number] = shadows[number] | (uint)round( sum.shadow * 255.0 ) << ( ( light.channel - 1 ) * 8 );
 	}
-	let brightness = Brightness( light.color );
 	direct[number] = direct[number] + float4( sum.amount * light.color, 0.0 );
-	directions[number] = directions[number] + float4( sum.direction, sum.amount ) * brightness;
+	if ( light.isStatic != 0 ) {
+		staticLight[number] = staticLight[number] + float4( sum.amount * light.color, 0.0 );
+		// a surface that faces the light gets four times as much as the average
+		AddDirection( number, sum.arriving * 0.25, light.color );
+	}
 }
 
 // forgets the light that surfaces have reflected, so that the next round can start
@@ -470,7 +485,6 @@ void GatherTexels( uint3 id : SV_DispatchThreadID ) {
 	}
 	let start = RandomStart( place.xyz );
 	var sum = float4( 0.0 );
-	var direction = float4( 0.0 );
 	for ( uint i = 0; i < parms.numRays; i++ ) {
 		let sample = SamplePoint( start, parms.light + i );
 		let ray = CosineDirection( sample, texels[number].normal );
@@ -479,18 +493,21 @@ void GatherTexels( uint3 id : SV_DispatchThreadID ) {
 		if ( hit.distance < NO_HIT ) {
 			let light = GetReflectedLight( hit, place.xyz + ray * hit.distance, sample.yx );
 			sum.rgb += light;
-			direction += float4( ray, 1.0 ) * Brightness( light );
+			if ( parms.totalRays != 0 ) {
+				// there are more rays where the cosine is larger, so those have to count less
+				let share = 0.25 / max( dot( ray, texels[number].normal ), 0.05 );
+				AddDirection( number, float4( ray, 1.0 ) * ( share / (float)parms.totalRays ), light );
+			}
 		}
 	}
 	gathered[number] = gathered[number] + sum;
-	if ( parms.totalRays != 0 ) {
-		directions[number] = directions[number] + direction / (float)parms.totalRays;
-	}
 }
 
 struct texelLight_t {
 	float3						direct;
+	float3						staticLight;
 	float3						reflected;
+	float4						directions[3];
 	float4						shadows;
 };
 
@@ -501,6 +518,10 @@ texelLight_t GetTexelLight( uint number ) {
 	let isValid = positions[number].w != 0.0;
 	texelLight_t light;
 	light.direct = float3( 0.0 );
+	light.staticLight = float3( 0.0 );
+	for ( uint i = 0; i < 3; i++ ) {
+		light.directions[i] = float4( 0.0 );
+	}
 	light.reflected = float3( 0.0 );
 	light.shadows = float4( 0.0 );
 
@@ -519,6 +540,10 @@ texelLight_t GetTexelLight( uint number ) {
 				let weight = exp( -0.5 * (float)( x * x + y * y ) );
 				light.reflected += gathered[other - 1].rgb / max( gathered[other - 1].w, 1.0 ) * weight;
 				light.direct += direct[other - 1].rgb * weight;
+				light.staticLight += staticLight[other - 1].rgb * weight;
+				for ( uint i = 0; i < 3; i++ ) {
+					light.directions[i] += directions[( other - 1 ) * 3 + i] * weight;
+				}
 				light.shadows += UnpackShadows( shadows[other - 1] ) * weight;
 				total += weight;
 			}
@@ -526,11 +551,13 @@ texelLight_t GetTexelLight( uint number ) {
 	}
 	if ( total > 0.0 ) {
 		light.direct /= total;
+		light.staticLight /= total;
 		light.reflected /= total;
 		light.shadows /= total;
 	}
 	if ( isValid ) {
 		light.direct = direct[number].rgb;
+		light.staticLight = staticLight[number].rgb;
 		light.shadows = UnpackShadows( shadows[number] );
 	}
 	return light;
@@ -560,13 +587,12 @@ void WriteLightmaps( uint3 id : SV_DispatchThreadID ) {
 	let texel = texels[number];
 	let light = GetTexelLight( number );
 	let coord = uint3( texel.coord & 0xFFFF, texel.coord >> 16, texel.page - 1 );
-	let direction = directions[number];
-	let distance = length( direction.xyz );
-	let main = distance > 0.0 ? direction.xyz / distance : texel.normal;
 
-	lightmaps[coord] = float4( light.direct + light.reflected, 1.0 );
-	lightmaps[uint3( coord.xy, coord.z + parms.numPages )] = float4( light.reflected, 1.0 );
-	lightmapDirections[coord] = float4( main * 0.5 + 0.5, direction.w > 0.0 ? saturate( distance / direction.w ) : 0.0 );
+	lightmaps[coord] = float4( light.staticLight + light.reflected, Brightness( light.direct + light.reflected ) );
+	for ( uint i = 0; i < 3; i++ ) {
+		let direction = light.directions[i].xyz / max( light.directions[i].w, 0.0000001 );
+		lightmapDirections[uint3( coord.xy, coord.z * 3 + i )] = float4( direction * 0.5 + 0.5, 1.0 );
+	}
 	lightmapShadows[coord] = light.shadows;
 }
 
@@ -604,8 +630,8 @@ void TraceProbes( uint3 id : SV_DispatchThreadID ) {
 }
 
 /*
-	First all light, and then the light that was reflected. Each has a float4 for red, green and blue: the average, and
-	in xyz the average of the light multiplied by its direction, see GetProbeLight in bakedlight.slang
+	What a probe has for red, green and blue: the average light, and in xyz the average of the light multiplied by its
+	direction, see GetProbeLight in bakedlight.slang
 */
 [shader( "compute" )]
 [numthreads( 8, 1, 1 )]
@@ -615,7 +641,7 @@ void LightProbes( uint3 id : SV_DispatchThreadID ) {
 	}
 	let probe = parms.first + id.x;
 	let position = ProbePosition( probe );
-	float4 reflected[3] = { float4( 0.0 ), float4( 0.0 ), float4( 0.0 ) };
+	float4 all[3] = { float4( 0.0 ), float4( 0.0 ), float4( 0.0 ) };
 	var numBehind = 0;
 	for ( uint i = 0; i < NUM_PROBE_RAYS; i++ ) {
 		let light = probeRays[probe * NUM_PROBE_RAYS + i];
@@ -624,23 +650,24 @@ void LightProbes( uint3 id : SV_DispatchThreadID ) {
 			numBehind++;
 		}
 		for ( int j = 0; j < 3; j++ ) {
-			reflected[j] += ray * light[j];
+			all[j] += ray * light[j];
 		}
 	}
 
-	float4 all[3] = reflected;
 	for ( uint i = 0; i < parms.numLights; i++ ) {
+		if ( lights[i].isStatic == 0 ) {
+			continue;
+		}
 		let sum = GetLampLight( lights[i], position, float3( 0.0 ), 16, float2( 0.5 ) );
 		for ( int j = 0; j < 3; j++ ) {
 			// a surface that faces the light gets four times as much as the average
-			all[j] += float4( sum.direction, sum.amount ) * ( lights[i].color[j] * 0.25 );
+			all[j] += sum.arriving * ( lights[i].color[j] * 0.25 );
 		}
 	}
 	for ( int j = 0; j < 3; j++ ) {
-		probeGrid[probe * 7 + j] = all[j];
-		probeGrid[probe * 7 + 3 + j] = reflected[j];
+		probeGrid[probe * 4 + j] = all[j];
 	}
-	probeGrid[probe * 7 + 6] = float4( numBehind * 10 > (int)NUM_PROBE_RAYS ? 0.0 : 1.0, 0.0, 0.0, 0.0 );
+	probeGrid[probe * 4 + 3] = float4( numBehind * 10 > (int)NUM_PROBE_RAYS ? 0.0 : 1.0, 0.0, 0.0, 0.0 );
 }
 
 // one pixel of the distances. Each probe has 8 x 8 for all directions, and a border for the filter

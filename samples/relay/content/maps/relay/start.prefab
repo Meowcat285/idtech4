@@ -284,6 +284,7 @@ prefab start {
 	}
 	entity start_light {
 		id	aac476f347cdb4ac
+		mobility	static
 		classname	light_point
 		origin	0 0 160
 		brightness	14000

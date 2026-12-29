@@ -36,7 +36,9 @@ module bakedlight;
 public static const uint BAKED_GRID = 1;
 public static const uint BAKED_LIGHTMAP = 2;
 static const uint BAKED_SOURCE_MASK = 3;
-static const uint BAKED_BOUNCE_ONLY = 4;			// the rest comes from lights that are drawn
+public static const uint BAKED_SHADOWS = 4;
+public static const uint BAKED_HIGHLIGHTS = 8;
+static const uint BAKED_REFLECTIONS = 16;
 
 // the same as in RenderBackend_local.h
 struct bakedParms_t {
@@ -52,16 +54,16 @@ struct bakedParms_t {
 	uint						unused2;
 };
 
-// for each probe, see AddProbeLight in lightmapbake.slang
-static const uint PROBE_SIZE = 7;
+// for each probe, see LightProbes in lightmapbake.slang
+static const uint PROBE_SIZE = 4;
 // the same as in lightmapbake.slang
 static const float DISTANCE_SIZE = 8.0;
 static const float DISTANCE_TILE = 10.0;
 
 [[vk::binding( 14, 0 )]]
-Texture2DArray<float4>			lightmaps;			// first all pages with all light, and then the light that was reflected
+Texture2DArray<float4>			lightmaps;			// what the flat surface gets. In alpha, how bright it is with stationary lights
 [[vk::binding( 15, 0 )]]
-Texture2DArray<float4>			lightmapDirections;	// where it comes from, and how much of it
+Texture2DArray<float4>			lightmapDirections;	// three for each page: where red, green and blue come from, see GetProbeLight
 [[vk::binding( 16, 0 )]]
 Texture2DArray<float4>			lightmapShadows;	// of up to four lights
 [[vk::binding( 17, 0 )]]
@@ -95,7 +97,7 @@ public struct bakedPoint_t {
 
 	// how much of a light arrives, or -1 if that isn't known. Channels start at 1
 	public float GetShadow( uint channel ) {
-		if ( channel == 0 || !IsInLightmap() ) {
+		if ( channel == 0 || ( flags & BAKED_SHADOWS ) == 0 || !IsInLightmap() ) {
 			return -1.0;
 		}
 		return lightmapShadows.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 )[channel - 1];
@@ -104,15 +106,52 @@ public struct bakedPoint_t {
 	// what a white surface reflects that faces this way
 	public float3 GetLight( float3 normal ) {
 		if ( !IsInLightmap() ) {
-			return GetGridLight( normal );
+			float4 colors[3];
+			GetGridLight( colors );
+			return float3( GetProbeLight( colors[0], normal ), GetProbeLight( colors[1], normal ), GetProbeLight( colors[2], normal ) );
 		}
-		if ( ( flags & BAKED_BOUNCE_ONLY ) != 0 ) {
-			return lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( bakedParms[0].numPages + page - 1 ), 0.0 ).rgb;
+		// The light of the flat surface is exact. The directions only say how much brighter or darker the bumps are
+		var light = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).rgb;
+		for ( uint i = 0; i < 3; i++ ) {
+			let color = GetDirection( i );
+			light[i] *= min( GetProbeLight( color, normal ) / max( GetProbeLight( color, triangleNormal ), 0.05 ), 4.0 );
 		}
-		let light = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).rgb;
-		let main = lightmapDirections.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 );
-		let direction = main.xyz * 2.0 - 1.0;
-		return light * lerp( 1.0, saturate( dot( normal, direction ) ) / max( dot( triangleNormal, direction ), 0.2 ), main.w );
+		return light;
+	}
+
+	// for an average light of 1
+	float4 GetDirection( uint color ) {
+		return float4( lightmapDirections.SampleLevel( bakedSampler, GetLightmapCoord( ( page - 1 ) * 3 + color ), 0.0 ).xyz * 2.0 - 1.0, 1.0 );
+	}
+
+	/*
+		Reflections come from a probe that can be far away, so in a dark corner they would be too bright. This is how much
+		darker it is here than at the probe. It's 1 where that isn't known
+	*/
+	public float GetReflectionShare( float3 probeLight ) {
+		if ( ( flags & BAKED_REFLECTIONS ) == 0 || !IsInLightmap() ) {
+			return 1.0;
+		}
+		let brightness = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).a;
+		return saturate( brightness / max( Brightness( probeLight ), 0.0001 ) );
+	}
+
+	// One light that has about the same effect as all baked light. Returns its color for a surface that faces it
+	public float3 GetMainLight( out float3 direction ) {
+		float4 colors[3];
+		if ( IsInLightmap() ) {
+			let light = lightmaps.SampleLevel( bakedSampler, GetLightmapCoord( page - 1 ), 0.0 ).rgb;
+			for ( uint i = 0; i < 3; i++ ) {
+				colors[i] = GetDirection( i );
+				colors[i] *= light[i] / max( GetProbeLight( colors[i], triangleNormal ), 0.05 );
+			}
+		} else {
+			GetGridLight( colors );
+		}
+		let sum = colors[0].xyz * 0.2126 + colors[1].xyz * 0.7152 + colors[2].xyz * 0.0722;
+		direction = sum / max( length( sum ), 0.000001 );
+		// see LightProbes
+		return max( float3( dot( colors[0].xyz, direction ), dot( colors[1].xyz, direction ), dot( colors[2].xyz, direction ) ), float3( 0.0 ) ) * 4.0;
 	}
 
 	/*
@@ -120,7 +159,7 @@ public struct bakedPoint_t {
 		get through walls. The test with the distances is the one of variance shadow maps, as in "Dynamic Diffuse Global
 		Illumination with Ray-Traced Irradiance Fields" by Zander Majercik and others
 	*/
-	float3 GetGridLight( float3 normal ) {
+	void GetGridLight( out float4 colors[3] ) {
 		let parms = bakedParms[0];
 		let size = int3( (int)parms.gridSizeX, (int)parms.gridSizeY, (int)parms.gridSizeZ );
 		let start = position + triangleNormal * ( parms.gridSpacing * 0.15 );
@@ -128,14 +167,15 @@ public struct bakedPoint_t {
 		let first = min( int3( place ), max( size - 2, int3( 0 ) ) );
 		let between = place - float3( first );
 
-		float4 sums[3] = { float4( 0.0 ), float4( 0.0 ), float4( 0.0 ) };
+		for ( int i = 0; i < 3; i++ ) {
+			colors[i] = float4( 0.0 );
+		}
 		var total = 0.0;
-		let offset = ( flags & BAKED_BOUNCE_ONLY ) != 0 ? 3 : 0;
 		for ( int i = 0; i < 8; i++ ) {
 			let corner = int3( i & 1, ( i >> 1 ) & 1, i >> 2 );
 			let cell = min( first + corner, size - 1 );
 			let number = (uint)( cell.x + size.x * ( cell.y + size.y * cell.z ) );
-			let isValid = probeGrid[number * PROBE_SIZE + 6].x;
+			let isValid = probeGrid[number * PROBE_SIZE + 3].x;
 			if ( isValid <= 0.0 ) {
 				continue;
 			}
@@ -152,14 +192,13 @@ public struct bakedPoint_t {
 				weight *= max( chance * chance * chance, 0.0001 );
 			}
 			for ( int j = 0; j < 3; j++ ) {
-				sums[j] += probeGrid[number * PROBE_SIZE + offset + j] * weight;
+				colors[j] += probeGrid[number * PROBE_SIZE + j] * weight;
 			}
 			total += weight;
 		}
-		if ( total <= 0.0 ) {
-			return float3( 0.0 );
+		for ( int i = 0; i < 3; i++ ) {
+			colors[i] /= max( total, 0.0000001 );
 		}
-		return float3( GetProbeLight( sums[0] / total, normal ), GetProbeLight( sums[1] / total, normal ), GetProbeLight( sums[2] / total, normal ) );
 	}
 
 	float2 GetDistances( uint probe, float3 direction, bakedParms_t parms ) {
@@ -174,6 +213,10 @@ public struct bakedPoint_t {
 		return probeDistances.SampleLevel( bakedSampler, coord / float2( width, height ), 0.0 );
 	}
 };
+
+float Brightness( float3 color ) {
+	return dot( color, float3( 0.2126, 0.7152, 0.0722 ) );
+}
 
 /*
 	One color of a probe has the average light in w, and in xyz where it comes from. The formula makes a surface that

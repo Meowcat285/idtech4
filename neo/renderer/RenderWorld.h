@@ -175,6 +175,14 @@ typedef enum {
 	NUM_LIGHT_TYPES
 } lightType_t;
 
+// How much of a light is calculated before the game runs, see Lightmap.h. Without baked light, all of them are live
+typedef enum {
+	LIGHT_MOVABLE,			// everything is live, and walls don't reflect its light
+	LIGHT_STATIONARY,		// only its shadows and the light that walls reflect are baked, so it can still change its color
+	LIGHT_STATIC,			// all of it is baked, so it can't change and costs nothing
+	NUM_LIGHT_MOBILITIES
+} lightMobility_t;
+
 // a light with a shape, which costs more than others
 inline bool R_IsAreaLight( lightType_t type ) {
 	return type == LIGHT_RECT || type == LIGHT_CAPSULE;
@@ -205,7 +213,7 @@ typedef struct renderLight_s {
 
 	bool					noShadows;
 	bool					noSpecular;			// makes no highlights
-	bool					isStatic;			// never moves or changes, so its light can be baked
+	lightMobility_t			mobility;
 
 	float					brightness;			// see R_IsLightInLumens
 	float					temperature;		// in Kelvin

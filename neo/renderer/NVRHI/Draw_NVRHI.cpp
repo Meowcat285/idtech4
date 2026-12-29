@@ -883,7 +883,7 @@ static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
 	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
 	RB_SetInteractionSpace( surf, parms );
 	RB_SetInteractionLight( din, parms );
-	parms.baked = RB_FindBakedLight( surf );
+	parms.baked = RB_FindBakedLight( surf ) | ( RB_HasBakedShadow( backEnd.vLight, surf ) ? BAKED_SHADOWS : 0 );
 	for ( int i = 0; i < 4; i++ ) {
 		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
 		parms.diffuseMatrix[1][i] = material.texMatrixT[i];
@@ -1210,7 +1210,7 @@ static void RB_DrawBakedLamps( const viewDef_t *viewDef ) {
 	const idVec3 &eye = viewDef->renderView.vieworg;
 	for ( int i = 0; i < viewDef->renderWorld->lightDefs.Num(); i++ ) {
 		const idRenderLightLocal *light = viewDef->renderWorld->lightDefs[i];
-		if ( light == NULL || !R_IsLightBaked( light ) || light->parms.noSpecular ) {
+		if ( light == NULL || R_BakedMobility( light ) != LIGHT_STATIC || light->parms.noSpecular ) {
 			continue;
 		}
 		const renderLight_t &parms = light->parms;
@@ -1298,6 +1298,7 @@ void RB_DrawView( const viewDef_t *viewDef ) {
 		RB_BeginPass( "Depth" );
 		RB_FillDepthBuffer( viewDef );
 		RB_BeginPass( "Half size soft shadows" );
+		RB_FindMovingShadows( viewDef );
 		RB_DrawSoftShadows( viewDef );
 		RB_BeginPass( "Lights and their shadows" );
 		RB_DrawLights( viewDef );

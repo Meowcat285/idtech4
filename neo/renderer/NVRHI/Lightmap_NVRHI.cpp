@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/Lightmap.h"
 #include "framework/FileSystem.h"
 
+#include <map>
+
 /*
 ===============================================================================
 
@@ -73,7 +75,7 @@ static const struct {
 static const int	RAYS_AT_ONCE		= 16;
 static const int	NUM_BOUNCES			= 3;
 static const int	NUM_PROBE_RAYS		= 256;		// the same as in lightmapbake.slang
-static const int	PROBE_SIZE			= 7;		// the same as in bakedlight.slang
+static const int	PROBE_SIZE			= 4;		// the same as in bakedlight.slang
 static const int	DISTANCE_TILE		= 10;		// the same as in bakedlight.slang
 static const int	MAX_GRID_PROBES		= 16384;
 static const float	GRID_SPACING		= 48.0f;
@@ -95,7 +97,8 @@ struct bakeLight_t {
 	unsigned int				channel;
 	float						coneScale;
 	float						coneOffset;
-	float						unused[2];
+	unsigned int				isStatic;
+	float						unused;
 };
 
 // the same as in lightmapbake.slang
@@ -133,6 +136,7 @@ struct bakedLighting_t {
 	nvrhi::BufferHandle			probeGrid;
 	nvrhi::TextureHandle		probeDistances;
 	nvrhi::BufferHandle			parms;
+	std::vector<idBounds>		notStatic;			// see idLightmapScene
 };
 
 struct bakeJob_t {
@@ -143,6 +147,7 @@ struct bakeJob_t {
 	bakedLighting_t				result;
 	nvrhi::CommandListHandle	commandList;
 	nvrhi::BindingLayoutHandle	layout;
+	std::vector<nvrhi::BufferHandle>	buffers;		// binding sets don't keep them until they are created
 	nvrhi::BindingSetHandle		bindings;
 	nvrhi::ComputePipelineHandle	pipelines[NUM_BAKE_SHADERS];
 	int							batches[NUM_BAKE_SHADERS];
@@ -159,6 +164,16 @@ static bakedLighting_t			baked;				// world is NULL if nothing is
 static bakedLighting_t			notBaked;			// something that shaders can read then
 static std::unique_ptr<bakeJob_t>	job;
 static idStr					lastBake;			// for the test
+
+static idCVar r_bakedHighlights( "r_bakedHighlights", "0", CVAR_RENDERER | CVAR_BOOL, "static lights get highlights that are estimated from the lightmap, in addition to the reflections of env_probes" );
+static idCVar r_bakedReflections( "r_bakedReflections", "1", CVAR_RENDERER | CVAR_BOOL, "reflections of env_probes are darker where the lightmap is dark" );
+
+// something that isn't in the baked shadows of a light
+struct movingCaster_t {
+	idVec3						center;
+	float						radius;
+};
+static std::map<const viewLight_t *, std::vector<movingCaster_t>>	movingCasters;	// for the lights of a view with baked shadows
 
 /*
 ================
@@ -246,11 +261,11 @@ RB_FindBakedLight
 */
 unsigned int RB_FindBakedLight( const drawSurf_t *surf ) {
 	const idRenderEntityLocal *def = surf->space->entityDef;
-	if ( baked.world == NULL || r_bakedLighting.GetInteger() == 0 || def == NULL || def->world != baked.world ) {
+	if ( baked.world == NULL || !r_bakedLighting.GetBool() || def == NULL || def->world != baked.world ) {
 		return 0;
 	}
 	const bool isWorld = def->parms.hModel != NULL && def->parms.hModel->IsStaticWorldModel();
-	return ( isWorld ? BAKED_LIGHTMAP : BAKED_GRID ) | ( r_bakedLighting.GetInteger() == 2 ? BAKED_BOUNCE_ONLY : 0 );
+	return ( isWorld ? BAKED_LIGHTMAP : BAKED_GRID ) | ( r_bakedHighlights.GetBool() ? BAKED_HIGHLIGHTS : 0 ) | ( r_bakedReflections.GetBool() ? BAKED_REFLECTIONS : 0 );
 }
 
 /*
@@ -260,10 +275,74 @@ RB_FindBakedShadow
 */
 int RB_FindBakedShadow( const viewLight_t *vLight ) {
 	const idRenderLightLocal *light = vLight->lightDef;
-	if ( r_bakedLighting.GetInteger() != 2 || baked.world == NULL || light->world != baked.world || !light->parms.isStatic || !light->isBaked ) {
-		return 0;
+	return R_BakedMobility( light ) == LIGHT_STATIONARY ? light->bakedShadowChannel + 1 : 0;
+}
+
+/*
+================
+RB_FindMovingShadows
+================
+*/
+void RB_FindMovingShadows( const viewDef_t *viewDef ) {
+	movingCasters.clear();
+	std::vector<movingCaster_t> all;
+	for ( const viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
+		if ( RB_FindBakedShadow( vLight ) == 0 ) {
+			continue;
+		}
+		if ( movingCasters.empty() ) {
+			for ( const idBounds &bounds : baked.notStatic ) {
+				all.push_back( { bounds.GetCenter(), bounds.GetRadius( bounds.GetCenter() ) } );
+			}
+			for ( int i = 0; i < viewDef->renderWorld->entityDefs.Num(); i++ ) {
+				const idRenderEntityLocal *def = viewDef->renderWorld->entityDefs[i];
+				if ( def == NULL || def->parms.isStatic || def->parms.noShadow || def->parms.weaponDepthHack || def->parms.hModel == NULL || def->referenceBounds.IsCleared()
+						|| ( def->parms.suppressShadowInViewID != 0 && def->parms.suppressShadowInViewID == viewDef->renderView.viewID ) ) {
+					continue;
+				}
+				const idVec3 center = def->parms.origin + def->referenceBounds.GetCenter() * def->parms.axis;
+				all.push_back( { center, def->referenceBounds.GetRadius( def->referenceBounds.GetCenter() ) } );
+			}
+		}
+		std::vector<movingCaster_t> &casters = movingCasters[vLight];
+		const float reach = vLight->parms.radius + vLight->lightDef->halfWidth.Length() + vLight->lightDef->halfHeight.Length();
+		for ( const movingCaster_t &caster : all ) {
+			if ( ( caster.center - vLight->globalLightOrigin ).LengthSqr() < Square( reach + caster.radius ) ) {
+				casters.push_back( caster );
+			}
+		}
 	}
-	return light->bakedShadowChannel + 1;
+}
+
+/*
+================
+RB_HasBakedShadow
+
+Everything is a ball here: something between two of them can only be in the volume that they span, which gets wider from
+the one to the other
+================
+*/
+bool RB_HasBakedShadow( const viewLight_t *vLight, const drawSurf_t *surf ) {
+	const auto found = movingCasters.find( vLight );
+	if ( found == movingCasters.end() || surf->geo == NULL || !( RB_FindBakedLight( surf ) & BAKED_LIGHTMAP ) ) {
+		return false;
+	}
+	const idBounds &bounds = surf->geo->bounds;
+	const idVec3 start = vLight->globalLightOrigin;
+	const float startRadius = Max( vLight->lightDef->halfWidth.Length() + vLight->lightDef->halfHeight.Length(), vLight->parms.sourceRadius );
+	const idVec3 toSurface = bounds.GetCenter() - start;
+	const float radius = bounds.GetRadius( bounds.GetCenter() );
+	const float lengthSquared = Max( toSurface.LengthSqr(), 0.01f );
+
+	for ( const movingCaster_t &caster : found->second ) {
+		const float place = idMath::ClampFloat( 0.0f, 1.0f, ( caster.center - start ) * toSurface / lengthSquared );
+		const float reach = caster.radius / idMath::Sqrt( lengthSquared );
+		const float width = startRadius + ( radius - startRadius ) * idMath::ClampFloat( 0.0f, 1.0f, place + ( radius > startRadius ? reach : -reach ) );
+		if ( ( caster.center - start - toSurface * place ).LengthSqr() < Square( caster.radius + width ) ) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /*
@@ -321,7 +400,8 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 	const idLightmapScene &scene = job->scene;
 	const size_t numTexels = scene.texels.size();
 
-	for ( const idRenderLightLocal *light : scene.lights ) {
+	for ( size_t i = 0; i < scene.lights.size(); i++ ) {
+		const idRenderLightLocal *light = scene.lights[i];
 		const renderLight_t &parms = light->parms;
 		bakeLight_t to;
 		memset( (void *)&to, 0, sizeof( to ) );
@@ -335,6 +415,7 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 		to.castsShadows = !parms.noShadows;
 		to.color = R_FindLampColor( light );
 		to.channel = light->bakedShadowChannel + 1;
+		to.isStatic = scene.mobilities[i] == LIGHT_STATIC;
 		if ( parms.type == LIGHT_SPOT ) {
 			const float outer = cos( DEG2RAD( parms.outerAngle ) );
 			to.coneScale = 1.0f / Max( (float)cos( DEG2RAD( parms.innerAngle ) ) - outer, 0.001f );
@@ -372,8 +453,9 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 
 	bakedLighting_t &result = job->result;
 	result.world = scene.world;
-	result.lightmaps = RB_CreateBakedImage( "Lightmaps", scene.pageSize, scene.pageSize, scene.numPages * 2, true, nvrhi::Format::RGBA16_FLOAT );
-	result.directions = RB_CreateBakedImage( "Lightmap directions", scene.pageSize, scene.pageSize, scene.numPages, true, nvrhi::Format::RGBA8_UNORM );
+	result.notStatic = scene.notStatic;
+	result.lightmaps = RB_CreateBakedImage( "Lightmaps", scene.pageSize, scene.pageSize, scene.numPages, true, nvrhi::Format::RGBA16_FLOAT );
+	result.directions = RB_CreateBakedImage( "Lightmap directions", scene.pageSize, scene.pageSize, scene.numPages * 3, true, nvrhi::Format::RGBA8_UNORM );
 	result.shadows = RB_CreateBakedImage( "Lightmap shadows", scene.pageSize, scene.pageSize, scene.numPages, true, nvrhi::Format::RGBA8_UNORM );
 	result.probeDistances = RB_CreateBakedImage( "Probe distances", parms.probesPerRow * DISTANCE_TILE, numRows * DISTANCE_TILE, 1, false, nvrhi::Format::RG16_FLOAT );
 	result.probeGrid = RB_CreateBakedBuffer( "Probe grid", (size_t)job->numProbes * PROBE_SIZE, sizeof( idVec4 ), true );
@@ -404,7 +486,12 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 		if ( num > 0 ) {
 			commandList->writeBuffer( buffer, data, num * stride );
 		}
-		return buffer;
+		job->buffers.push_back( buffer );
+		return buffer.Get();
+	};
+	const auto Create = []( const char *name, size_t num, size_t stride ) {
+		job->buffers.push_back( RB_CreateBakedBuffer( name, num, stride, true ) );
+		return job->buffers.back().Get();
 	};
 	nvrhi::BindingSetDesc desc;
 	desc.bindings = {
@@ -413,18 +500,19 @@ static bool RB_StartBake( int numRays, std::string &error ) {
 		nvrhi::BindingSetItem::StructuredBuffer_SRV( 2, Upload( "Bake texels", scene.texels.data(), numTexels, sizeof( bakeTexel_t ) ) ),
 		nvrhi::BindingSetItem::StructuredBuffer_SRV( 3, Upload( "Bake lights", job->lights.data(), job->lights.size(), sizeof( bakeLight_t ) ) ),
 		nvrhi::BindingSetItem::StructuredBuffer_SRV( 4, Upload( "Bake texel numbers", numbers.data(), numbers.size(), sizeof( unsigned int ) ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 0, RB_CreateBakedBuffer( "Bake positions", numTexels, sizeof( idVec4 ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 1, RB_CreateBakedBuffer( "Bake direct light", numTexels, sizeof( idVec4 ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 2, RB_CreateBakedBuffer( "Bake gathered light", numTexels, sizeof( idVec4 ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 3, RB_CreateBakedBuffer( "Bake directions", numTexels, sizeof( idVec4 ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 4, RB_CreateBakedBuffer( "Bake finished light", numTexels, sizeof( idVec4 ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 5, RB_CreateBakedBuffer( "Bake shadows", numTexels, sizeof( unsigned int ), true ) ),
-		nvrhi::BindingSetItem::StructuredBuffer_UAV( 6, RB_CreateBakedBuffer( "Bake probe rays", (size_t)job->numProbes * NUM_PROBE_RAYS, sizeof( idVec4 ), true ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 0, Create( "Bake positions", numTexels, sizeof( idVec4 ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 1, Create( "Bake direct light", numTexels, sizeof( idVec4 ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 2, Create( "Bake gathered light", numTexels, sizeof( idVec4 ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 3, Create( "Bake directions", numTexels * 3, sizeof( idVec4 ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 4, Create( "Bake finished light", numTexels, sizeof( idVec4 ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 5, Create( "Bake shadows", numTexels, sizeof( unsigned int ) ) ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 6, Create( "Bake probe rays", (size_t)job->numProbes * NUM_PROBE_RAYS, sizeof( idVec4 ) ) ),
 		nvrhi::BindingSetItem::StructuredBuffer_UAV( 7, result.probeGrid ),
 		nvrhi::BindingSetItem::Texture_UAV( 8, result.probeDistances ),
 		nvrhi::BindingSetItem::Texture_UAV( 9, result.lightmaps ),
 		nvrhi::BindingSetItem::Texture_UAV( 10, result.directions ),
 		nvrhi::BindingSetItem::Texture_UAV( 11, result.shadows ),
+		nvrhi::BindingSetItem::StructuredBuffer_UAV( 12, Create( "Bake static light", numTexels, sizeof( idVec4 ) ) ),
 		nvrhi::BindingSetItem::PushConstants( 0, sizeof( bakeParms_t ) ),
 	};
 	commandList->writeBuffer( result.parms, &drawing, sizeof( drawing ) );
@@ -538,13 +626,13 @@ RB_FinishBake
 */
 static void RB_FinishBake() {
 	const idLightmapScene &scene = job->scene;
-	const double lightmapBytes = (double)scene.pageSize * scene.pageSize * scene.numPages * ( 2 * 8 + 4 + 4 );
+	const double lightmapBytes = (double)scene.pageSize * scene.pageSize * scene.numPages * ( 8 + 3 * 4 + 4 );
 	const nvrhi::TextureDesc &distances = job->result.probeDistances->getDesc();
 	const double probeBytes = (double)job->numProbes * PROBE_SIZE * sizeof( idVec4 ) + (double)distances.width * distances.height * 4;
 
 	baked = job->result;
-	for ( idRenderLightLocal *light : scene.lights ) {
-		light->isBaked = true;
+	for ( size_t i = 0; i < scene.lights.size(); i++ ) {
+		scene.lights[i]->bakedAs = scene.mobilities[i];
 	}
 	lastBake = va( "%.1f s for %d lights, %d lightmaps of %d x %d with %d used texels of %g units (%.1f MB), %d probes (%.1f MB), %d triangles",
 				job->bakeMsec * 0.001, (int)job->lights.size(), scene.numPages, scene.pageSize, scene.pageSize, (int)scene.texels.size(), scene.texelSize, lightmapBytes / ( 1024 * 1024 ),
@@ -563,11 +651,11 @@ After each frame
 ================
 */
 void RB_UpdateBake() {
-	static int lastMode = -1;
-	if ( baked.world != NULL && lastMode != r_bakedLighting.GetInteger() ) {
+	static bool wasUsed = false;
+	if ( baked.world != NULL && wasUsed != r_bakedLighting.GetBool() ) {
 		probeGeneration++;			// reflections of lamps are only in the probes if the lamps are baked
 	}
-	lastMode = r_bakedLighting.GetInteger();
+	wasUsed = r_bakedLighting.GetBool();
 	if ( !job ) {
 		return;
 	}
@@ -593,7 +681,7 @@ void RB_UpdateBake() {
 idRenderBackend::BakeLighting
 ================
 */
-void idRenderBackend::BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize ) {
+void idRenderBackend::BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize, lightMobility_t mobility ) {
 	if ( rb == NULL || rb->graphics->HasFailed() ) {
 		return;
 	}
@@ -601,7 +689,7 @@ void idRenderBackend::BakeLighting( idRenderWorldLocal *world, float texelSize, 
 	job.reset( new bakeJob_t );
 	job->lastMessage = Sys_Milliseconds();
 	const double start = Sys_MillisecondsPrecise();
-	job->scene.Build( world, texelSize, pageSize );
+	job->scene.Build( world, texelSize, pageSize, mobility );
 	job->layoutMsec = Sys_MillisecondsPrecise() - start;
 	if ( job->scene.texels.empty() || job->scene.nodes.empty() ) {
 		common->Printf( "The level has nothing static\n" );
@@ -635,7 +723,7 @@ void idRenderBackend::FreeBakedLighting( const idRenderWorldLocal *world ) {
 	}
 	for ( int i = 0; i < world->lightDefs.Num(); i++ ) {
 		if ( world->lightDefs[i] != NULL ) {
-			world->lightDefs[i]->isBaked = false;
+			world->lightDefs[i]->bakedAs = LIGHT_MOVABLE;
 		}
 	}
 	baked = bakedLighting_t();		// NVRHI keeps what a frame still uses
@@ -659,21 +747,20 @@ const idRenderWorldLocal *idRenderBackend::GetBakedWorld() const {
 
 	Test
 
-	Bakes a preview and the final light, and then measures the same view without and with it
+	Measures the same view with live lights, and then bakes and measures them as stationary and as static ones
 
 ===============================================================================
 */
 
 static const struct {
 	const char *				name;
-	int							mode;
+	lightMobility_t				mobility;			// of all lights that aren't movable
 } testSteps[] = {
-	{ "everything live", 0 },
-	{ "shadows baked, light live", 2 },
-	{ "light and shadows baked", 1 },
+	{ "all lights live", LIGHT_MOVABLE },
+	{ "stationary lights", LIGHT_STATIONARY },
+	{ "static lights", LIGHT_STATIC },
 };
 static const int NUM_TEST_STEPS = sizeof( testSteps ) / sizeof( testSteps[0] );
-static const int NUM_TEST_ROUNDS = 2;
 static const int NUM_TEST_CVARS = 3;
 static const char * const		testCvars[NUM_TEST_CVARS] = { "r_bakedLighting", "r_swapInterval", "com_showProfiler" };
 
@@ -686,6 +773,8 @@ struct testResult_t {
 };
 
 static enum { TEST_OFF, TEST_PREVIEW, TEST_BAKE, TEST_MEASURE } testState = TEST_OFF;
+static float					testTexelSize;
+static int						testRays;
 static testResult_t				testResults[NUM_TEST_STEPS];
 static int						testStep;
 static int						testFrame;
@@ -709,14 +798,20 @@ static void R_TestBakedLighting_f( const idCmdArgs &args ) {
 	testNext = args.Argc() > 2 ? args.Argv( 2 ) : "";
 	testFrames = args.Argc() > 3 ? Max( atoi( args.Argv( 3 ) ), 1 ) : 100;
 	testSkippedFrames = Max( testFrames / 2, 30 );
+	testTexelSize = args.Argc() > 4 ? Max( (float)atof( args.Argv( 4 ) ), 0.5f ) : 2.0f;
+	testRays = args.Argc() > 5 ? Max( atoi( args.Argv( 5 ) ), 16 ) : 1024;
 	testBakes = "";
 	memset( testResults, 0, sizeof( testResults ) );
 	for ( int i = 0; i < NUM_TEST_CVARS; i++ ) {
 		testOldCvars[i] = cvarSystem->GetCVarString( testCvars[i] );
 	}
 	common->Printf( "Baking and measuring, please don't move\n" );
-	testState = TEST_PREVIEW;
-	renderBackend.BakeLighting( tr.primaryWorld, 4.0f, 128, 1024 );
+	cvarSystem->SetCVarInteger( "r_swapInterval", 0 );
+	cvarSystem->SetCVarInteger( "com_showProfiler", 1 );
+	r_bakedLighting.SetBool( false );
+	testStep = 0;
+	testFrame = 0;
+	testState = TEST_MEASURE;
 }
 
 /*
@@ -725,7 +820,7 @@ RB_InitBakedLighting
 ================
 */
 void RB_InitBakedLighting() {
-	cmdSystem->AddCommand( "testBakedLighting", R_TestBakedLighting_f, CMD_FL_RENDERER, "bakes the light of the level and measures how long this view takes with and without it. testBakedLighting [name] [.cfg to run afterwards] [frames]" );
+	cmdSystem->AddCommand( "testBakedLighting", R_TestBakedLighting_f, CMD_FL_RENDERER, "bakes the light of the level and measures how long this view takes with and without it. testBakedLighting [name] [.cfg to run afterwards] [frames] [size of a texel] [rays]" );
 }
 
 /*
@@ -739,7 +834,7 @@ void RB_UpdateBakedLightingTest( const char *pass, double milliseconds ) {
 	if ( testState != TEST_MEASURE || testFrame < testSkippedFrames ) {
 		return;
 	}
-	testResult_t &result = testResults[testStep % NUM_TEST_STEPS];
+	testResult_t &result = testResults[testStep];
 	result.all += milliseconds;
 	if ( idStr::Cmp( pass, "Lights and their shadows" ) == 0 ) {
 		result.lights += milliseconds;
@@ -760,14 +855,17 @@ void RB_FinishBakedLightingTestFrame() {
 		return;
 	}
 	if ( testFrame >= testSkippedFrames ) {
-		testResults[testStep % NUM_TEST_STEPS].numFrames++;
+		testResults[testStep].numFrames++;
 	}
 	if ( ++testFrame < testSkippedFrames + testFrames ) {
 		return;
 	}
 	testFrame = 0;
-	if ( ++testStep < NUM_TEST_STEPS * NUM_TEST_ROUNDS ) {
-		r_bakedLighting.SetInteger( testSteps[testStep % NUM_TEST_STEPS].mode );
+	if ( ++testStep < NUM_TEST_STEPS ) {
+		// the first one is also baked as a preview, to see how long that takes
+		testState = testStep == 1 ? TEST_PREVIEW : TEST_BAKE;
+		r_bakedLighting.SetBool( true );
+		renderBackend.BakeLighting( tr.primaryWorld, testStep == 1 ? 4.0f : testTexelSize, testStep == 1 ? 128 : testRays, 1024, testSteps[testStep].mobility );
 		return;
 	}
 
@@ -809,19 +907,18 @@ void RB_ContinueBakedLightingTest() {
 	}
 	if ( baked.world == NULL ) {
 		testState = TEST_OFF;		// there was an error
+		for ( int i = 0; i < NUM_TEST_CVARS; i++ ) {
+			cvarSystem->SetCVarString( testCvars[i], testOldCvars[i] );
+		}
 		return;
 	}
 	if ( testState == TEST_PREVIEW ) {
-		testBakes += va( "preview: %s\n", lastBake.c_str() );
+		testBakes += va( "preview:    %s\n", lastBake.c_str() );
 		testState = TEST_BAKE;
-		renderBackend.BakeLighting( tr.primaryWorld, 2.0f, 1024, 1024 );
+		renderBackend.BakeLighting( tr.primaryWorld, testTexelSize, testRays, 1024, testSteps[testStep].mobility );
 		return;
 	}
-	testBakes += va( "final:   %s\n", lastBake.c_str() );
+	testBakes += va( "%-12s%s\n", testStep == 1 ? "stationary:" : "static:", lastBake.c_str() );
 	testState = TEST_MEASURE;
-	testStep = 0;
 	testFrame = 0;
-	r_bakedLighting.SetInteger( testSteps[0].mode );
-	cvarSystem->SetCVarInteger( "r_swapInterval", 0 );
-	cvarSystem->SetCVarInteger( "com_showProfiler", 1 );
 }

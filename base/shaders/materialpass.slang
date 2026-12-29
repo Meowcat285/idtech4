@@ -177,6 +177,14 @@ public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 		let surroundings = GetSurroundings( pixel.position, parms.firstProbe, parms.numProbes, GetBakedPoint( input, parms.baked ) );
 		color += material.model.GetAmbient( surface, surroundings, pixel.toViewer );
 	}
+	if ( ( parms.baked & BAKED_HIGHLIGHTS ) != 0 ) {
+		light_t light = {};
+		let amount = GetBakedPoint( input, parms.baked ).GetMainLight( light.direction );
+		light.size = 0.1;
+		let matte = material.model.GetLight( surface, light, pixel.toViewer );
+		light.highlights = float3( 1.0 );
+		color += ( material.model.GetLight( surface, light, pixel.toViewer ) - matte ) * amount;
+	}
 	return float4( parms.linearColor != 0 ? color : ScreenColor( color ), saturate( surface.alpha ) );
 }
 

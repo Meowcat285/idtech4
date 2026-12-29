@@ -58,6 +58,7 @@ FIELD_TABLE( idLight )
 	FIELD(			"_color",			FIELD_COLOR,	"1 1 1",		"color of the light" )
 	FIELD_RANGE(	"temperature",		FIELD_FLOAT,	"6500",			"tints the light like a lamp of this temperature in Kelvin. 2700 is a warm bulb, 6500 is neutral, higher ones are blue", 1700.0f, 12000.0f )
 	FIELD_OPTIONS(	"texture",			FIELD_DECL,		"lights/default",	"light material, for lights that flicker or have an image", "material" )
+	FIELD_OPTIONS(	"mobility",			FIELD_CHOICE,	"movable",		"static: all of it is baked, so it can't change and costs nothing. stationary: only its shadows and the light that walls reflect are baked, so its color can change. movable: nothing is baked", "movable;stationary;static" )
 	FIELD(			"start_off",		FIELD_BOOL,		"0",			"starts turned off" )
 	FIELD(			"noshadows",		FIELD_BOOL,		"0",			"things in the light cast no shadow" )
 	FIELD(			"nospecular",		FIELD_BOOL,		"0",			"makes no highlights" )
@@ -1063,6 +1064,7 @@ CLASS_DECLARATION( idLight, idVolumeLight )
 END_CLASS
 
 FIELD_TABLE( idRectLight )
+	FIELD_OPTIONS(	"mobility",			FIELD_CHOICE,	"static",		"static: all of it is baked, so it can't change and costs nothing. stationary: only its shadows and the light that walls reflect are baked, so its color can change. movable: nothing is baked", "movable;stationary;static" )
 	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens. A larger light with the same brightness glows less" )
 	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away from its sides than this gets light" )
 	FIELD(			"width",			FIELD_FLOAT,	"48",			"along the Y axis" )
@@ -1073,6 +1075,7 @@ CLASS_DECLARATION( idLight, idRectLight )
 END_CLASS
 
 FIELD_TABLE( idCapsuleLight )
+	FIELD_OPTIONS(	"mobility",			FIELD_CHOICE,	"static",		"static: all of it is baked, so it can't change and costs nothing. stationary: only its shadows and the light that walls reflect are baked, so its color can change. movable: nothing is baked", "movable;stationary;static" )
 	FIELD(			"brightness",		FIELD_FLOAT,	"1500",			"in lumens. A larger light with the same brightness glows less" )
 	FIELD(			"radius",			FIELD_FLOAT,	"300",			"nothing farther away from it than this gets light" )
 	FIELD(			"length",			FIELD_FLOAT,	"48",			"along the X axis, without the round ends" )

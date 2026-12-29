@@ -126,6 +126,7 @@ void RB_DrawSoftShadows( const viewDef_t *viewDef ) {
 	static const int channelBits[4] = { GLS_REDMASK, GLS_GREENMASK, GLS_BLUEMASK, GLS_ALPHAMASK };
 	renderTarget_t &target = *rb->target;
 
+	std::vector<nvrhi::Rect> scissors;
 	softShadowLights.clear();
 	if ( !r_halfSizeSoftShadows.GetBool() || cvarSystem->GetCVarInteger( "r_shadowMapSamples" ) <= 1 ) {
 		return;
@@ -133,7 +134,22 @@ void RB_DrawSoftShadows( const viewDef_t *viewDef ) {
 	for ( const viewLight_t *vLight = viewDef->viewLights; vLight != NULL && softShadowLights.size() < MAX_SOFT_SHADOWS; vLight = vLight->next ) {
 		if ( R_IsAreaLight( vLight->parms.type ) && vLight->globalInteractions != NULL && !vLight->scissorRect.IsEmpty()
 				&& RB_FindShadowViews( vLight, false ).num > 0 ) {
+			// not where the shadows are baked
+			idScreenRect rect = vLight->scissorRect;
+			if ( RB_FindBakedShadow( vLight ) != 0 ) {
+				rect.Clear();
+				for ( const drawSurf_t *surf = vLight->globalInteractions; surf != NULL; surf = surf->nextOnLight ) {
+					if ( !RB_HasBakedShadow( vLight, surf ) ) {
+						rect.Union( surf->scissorRect );
+					}
+				}
+				rect.Intersect( vLight->scissorRect );
+				if ( rect.IsEmpty() ) {
+					continue;
+				}
+			}
 			softShadowLights.push_back( vLight );
+			scissors.push_back( RB_ViewScissor( rect ) );
 		}
 	}
 	if ( softShadowLights.empty() ) {
@@ -165,7 +181,7 @@ void RB_DrawSoftShadows( const viewDef_t *viewDef ) {
 			rb->lightParms.push_back( light );
 
 			// the blur and the pixels at the sides also need the ones next to them
-			const nvrhi::Rect scissor = RB_ViewScissor( vLight->scissorRect );
+			const nvrhi::Rect &scissor = scissors[i];
 			draw.scissor.minX = Max( scissor.minX / 2 - 1, 0 );
 			draw.scissor.minY = Max( scissor.minY / 2 - 1, 0 );
 			draw.scissor.maxX = Min( scissor.maxX / 2 + 2, (int)info.width );

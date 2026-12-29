@@ -205,7 +205,9 @@ struct probeParms_t {
 enum {
 	BAKED_GRID					= 1,
 	BAKED_LIGHTMAP				= 2,
-	BAKED_BOUNCE_ONLY			= 4						// the rest comes from lights that are drawn
+	BAKED_SHADOWS				= 4,					// this light's shadows are in the lightmap here
+	BAKED_HIGHLIGHTS			= 8,					// see r_bakedHighlights
+	BAKED_REFLECTIONS			= 16					// see r_bakedReflections
 };
 
 // the same as in bakedlight.slang
@@ -543,6 +545,10 @@ void					RB_ShutdownBakedLighting();
 void					RB_AddBakedBindings( nvrhi::BindingSetDesc &desc );
 						// drawParms_t::baked and interactionParms_t::baked
 unsigned int			RB_FindBakedLight( const drawSurf_t *surf );
+						// before the lights of a view are drawn
+void					RB_FindMovingShadows( const viewDef_t *viewDef );
+						// false if something that moves can have a shadow on the surface
+bool					RB_HasBakedShadow( const viewLight_t *vLight, const drawSurf_t *surf );
 						// lightParms_t::shadowChannel, or 0 if the light has to use its shadow maps
 int						RB_FindBakedShadow( const viewLight_t *vLight );
 						// how bright a light is now, as a linear color

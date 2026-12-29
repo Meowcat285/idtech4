@@ -84,6 +84,10 @@ public struct surroundings_t {
 		if ( baked.HasLight() ) {
 			return baked.GetLight( normal );
 		}
+		return GetProbesLight( normal );
+	}
+
+	float3 GetProbesLight( float3 normal ) {
 		var light = float3( 0.0 );
 		var left = 1.0;
 
@@ -121,7 +125,7 @@ public struct surroundings_t {
 				left -= weight;
 			}
 		}
-		return light;
+		return baked.HasLight() ? light * baked.GetReflectionShare( GetProbesLight( baked.triangleNormal ) ) : light;
 	}
 };
 

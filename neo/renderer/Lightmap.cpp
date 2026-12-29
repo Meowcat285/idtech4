@@ -38,7 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "renderer/tr_local.h"
 #include "renderer/NVRHI/RenderBackend.h"
 
-idCVar r_bakedLighting( "r_bakedLighting", "1", CVAR_RENDERER | CVAR_INTEGER, "after bakeLighting, for static lights: 0 = not used, 1 = all of their light is baked, 2 = only their shadows and the light that walls reflect", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_bakedLighting( "r_bakedLighting", "1", CVAR_RENDERER | CVAR_BOOL, "use what bakeLighting has calculated" );
 
 static const int	MAX_NODE_TRIANGLES		= 4;
 static const float	PLANE_NORMAL_EPSILON	= 0.001f;
@@ -574,11 +574,18 @@ void idLightmapScene::FindShadowChannels() {
 			}
 		}
 		lights[i]->bakedShadowChannel = -1;
+		if ( mobilities[i] != LIGHT_STATIONARY || lights[i]->parms.noShadows ) {
+			continue;
+		}
 		for ( int channel = 0; channel < 4; channel++ ) {
 			if ( !( used & 1 << channel ) ) {
 				lights[i]->bakedShadowChannel = channel;
 				break;
 			}
+		}
+		if ( lights[i]->bakedShadowChannel == -1 ) {
+			const idVec3 &origin = lights[i]->parms.origin;
+			common->Warning( "The stationary light at %s overlaps with more than 3 others, so its shadows aren't baked", origin.ToString( 0 ) );
 		}
 	}
 }
@@ -588,7 +595,7 @@ void idLightmapScene::FindShadowChannels() {
 idLightmapScene::Build
 ================
 */
-void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int newPageSize ) {
+void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int newPageSize, lightMobility_t mobility ) {
 	world = renderWorld;
 	texelSize = size;
 	pageSize = newPageSize;
@@ -601,10 +608,17 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 		const size_t first = charts.size();
 		for ( int j = 0; j < model->NumSurfaces(); j++ ) {
 			srfTriangles_t *tri = model->Surface( j )->geometry;
+			idBounds others;
+			others.Clear();
 			for ( int k = 0; k < tri->numVerts; k++ ) {
 				if ( tri->verts[k].lightmap[2] != LIGHTMAP_NOT_STATIC ) {
 					tri->verts[k].lightmap[2] = 0;
+				} else {
+					others.AddPoint( tri->verts[k].xyz );
 				}
+			}
+			if ( !others.IsCleared() ) {
+				notStatic.push_back( others );
 			}
 			// what glows doesn't need light
 			const idMaterial *material = model->Surface( j )->shader;
@@ -656,8 +670,9 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 			continue;
 		}
 		light->bakedShadowChannel = -1;
-		if ( light->parms.isStatic && light->parms.type != LIGHT_VOLUME && light->parms.type != LIGHT_DIRECTIONAL ) {
+		if ( light->parms.mobility != LIGHT_MOVABLE && light->parms.type != LIGHT_VOLUME && light->parms.type != LIGHT_DIRECTIONAL ) {
 			lights.push_back( light );
+			mobilities.push_back( mobility != NUM_LIGHT_MOBILITIES ? mobility : light->parms.mobility );
 		}
 	}
 	FindShadowChannels();
@@ -673,11 +688,11 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 
 /*
 ================
-R_IsLightBaked
+R_BakedMobility
 ================
 */
-bool R_IsLightBaked( const idRenderLightLocal *light ) {
-	return light->parms.isStatic && light->isBaked && r_bakedLighting.GetInteger() == 1 && renderBackend.GetBakedWorld() == light->world;
+lightMobility_t R_BakedMobility( const idRenderLightLocal *light ) {
+	return r_bakedLighting.GetBool() && renderBackend.GetBakedWorld() == light->world ? light->bakedAs : LIGHT_MOVABLE;
 }
 
 /*
@@ -693,7 +708,8 @@ static void R_BakeLighting_f( const idCmdArgs &args ) {
 	const float texelSize = args.Argc() > 1 ? idMath::ClampFloat( 0.5f, 64.0f, atof( args.Argv( 1 ) ) ) : 2.0f;
 	const int numRays = args.Argc() > 2 ? idMath::ClampInt( 16, 16384, atoi( args.Argv( 2 ) ) ) : 1024;
 	const int pageSize = args.Argc() > 3 ? idMath::ClampInt( 128, 4096, atoi( args.Argv( 3 ) ) ) : 1024;
-	renderBackend.BakeLighting( tr.primaryWorld, texelSize, numRays, pageSize );
+	const lightMobility_t mobility = idStr::Icmp( args.Argv( 4 ), "stationary" ) == 0 ? LIGHT_STATIONARY : idStr::Icmp( args.Argv( 4 ), "static" ) == 0 ? LIGHT_STATIC : NUM_LIGHT_MOBILITIES;
+	renderBackend.BakeLighting( tr.primaryWorld, texelSize, numRays, pageSize, mobility );
 }
 
 /*
@@ -702,5 +718,5 @@ R_InitLightmaps
 ================
 */
 void R_InitLightmaps() {
-	cmdSystem->AddCommand( "bakeLighting", R_BakeLighting_f, CMD_FL_RENDERER, "bakes the light of everything with the key 'static'. bakeLighting [size of a texel, 2] [rays, 1024] [size of a lightmap, 1024]" );
+	cmdSystem->AddCommand( "bakeLighting", R_BakeLighting_f, CMD_FL_RENDERER, "bakes the light of static and stationary lights. bakeLighting [size of a texel, 2] [rays, 1024] [size of a lightmap, 1024] [stationary or static, for all of them]" );
 }

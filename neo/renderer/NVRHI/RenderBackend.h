@@ -115,7 +115,7 @@ public:
 
 	// see Lightmap.h
 						// starts with it, or again. The next frames do the work
-	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize );
+	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize, lightMobility_t mobility );
 						// before the world goes away
 	void				FreeBakedLighting( const idRenderWorldLocal *world );
 						// NULL if nothing is baked
@@ -151,7 +151,7 @@ public:
 	void				CompileShaders() {}
 	void				ExecuteBackEndCommands( const void *cmds ) {}
 	void				DrawImGui( const ImDrawData *drawData ) {}
-	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize ) {}
+	void				BakeLighting( idRenderWorldLocal *world, float texelSize, int numRays, int pageSize, lightMobility_t mobility ) {}
 	void				FreeBakedLighting( const idRenderWorldLocal *world ) {}
 	const idRenderWorldLocal *	GetBakedWorld() const { return NULL; }
 };

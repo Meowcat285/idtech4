@@ -37,6 +37,9 @@ If you have questions concerning this license or the applicable additional terms
 // by lightType_t, for the key light_type
 static const char *lightTypeNames[NUM_LIGHT_TYPES] = { "point", "spot", "directional", "volume", "rect", "capsule" };
 
+// by lightMobility_t, for the key mobility
+static const char *mobilityNames[NUM_LIGHT_MOBILITIES] = { "movable", "stationary", "static" };
+
 /*
 ================
 R_InitRenderLight
@@ -48,6 +51,7 @@ void R_InitRenderLight( renderLight_t *renderLight, lightType_t type ) {
 	memset( (void *)renderLight, 0, sizeof( *renderLight ) );
 	renderLight->type = type;
 	renderLight->axis.Identity();
+	renderLight->mobility = R_IsAreaLight( type ) ? LIGHT_STATIC : LIGHT_MOVABLE;
 	renderLight->brightness = R_IsLightInLumens( type ) ? 1500.0f : 100.0f;
 	renderLight->temperature = NEUTRAL_LIGHT_TEMPERATURE;
 	renderLight->radius = 300.0f;
@@ -151,7 +155,16 @@ void R_ParseSpawnArgsToRenderLight( const idDict *args, renderLight_t *renderLig
 	args->GetFloat( "shaderParm7", "0", renderLight->shaderParms[ SHADERPARM_MODE ] );
 	args->GetBool( "noshadows", "0", renderLight->noShadows );
 	args->GetBool( "nospecular", "0", renderLight->noSpecular );
-	args->GetBool( "static", "0", renderLight->isStatic );
+	const char *mobility = args->GetString( "mobility" );
+	for ( i = 0; i < NUM_LIGHT_MOBILITIES && mobility[0] != '\0'; i++ ) {
+		if ( idStr::Icmp( mobility, mobilityNames[i] ) == 0 ) {
+			renderLight->mobility = (lightMobility_t)i;
+			break;
+		}
+	}
+	if ( i == NUM_LIGHT_MOBILITIES ) {
+		common->Warning( "light '%s' has the unknown mobility '%s'", args->GetString( "name" ), mobility );
+	}
 
 	const char *texture = args->GetString( "texture", "lights/default" );
 	// allow this to be NULL

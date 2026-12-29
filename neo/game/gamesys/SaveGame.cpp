@@ -634,7 +634,7 @@ void idSaveGame::WriteRenderLight( const renderLight_t &renderLight ) {
 	WriteInt( renderLight.allowLightInViewID );
 	WriteBool( renderLight.noShadows );
 	WriteBool( renderLight.noSpecular );
-	WriteBool( renderLight.isStatic );
+	WriteInt( renderLight.mobility );
 	WriteInt( renderLight.type );
 	WriteFloat( renderLight.brightness );
 	WriteFloat( renderLight.temperature );
@@ -1503,7 +1503,7 @@ void idRestoreGame::ReadRenderLight( renderLight_t &renderLight ) {
 	ReadInt( renderLight.allowLightInViewID );
 	ReadBool( renderLight.noShadows );
 	ReadBool( renderLight.noSpecular );
-	ReadBool( renderLight.isStatic );
+	ReadInt( (int &)renderLight.mobility );
 	ReadInt( i );
 	renderLight.type = (lightType_t)i;
 	ReadFloat( renderLight.brightness );

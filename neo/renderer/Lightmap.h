@@ -97,11 +97,14 @@ public:
 	std::vector<bakeTriangle_t>	triangles;
 	std::vector<bakeNode_t>		nodes;
 	std::vector<bakeTexel_t>	texels;
-	std::vector<idRenderLightLocal *>	lights;		// their shadows are in bakedShadowChannel
+	std::vector<idRenderLightLocal *>	lights;		// static and stationary ones
+	std::vector<lightMobility_t>	mobilities;		// how they are baked
+	std::vector<idBounds>		notStatic;			// parts of the world that aren't, so their shadows aren't baked
 	idBounds					bounds;				// of everything that is static
 
 								// Also gives the world's models their coordinates in the lightmaps
-	void						Build( idRenderWorldLocal *world, float texelSize, int pageSize );
+								// With another mobility than NUM_LIGHT_MOBILITIES, all baked lights get that one
+	void						Build( idRenderWorldLocal *world, float texelSize, int pageSize, lightMobility_t mobility );
 
 private:
 	struct chart_t {
@@ -128,8 +131,8 @@ private:
 
 extern idCVar r_bakedLighting;
 
-								// true if this light is in the baked light, so nothing has to be drawn for it
-bool							R_IsLightBaked( const idRenderLightLocal *light );
+								// How much of the light is baked now. A light that isn't in the baked light is movable
+lightMobility_t					R_BakedMobility( const idRenderLightLocal *light );
 void							R_InitLightmaps();
 
 #endif /* !__LIGHTMAP_H__ */

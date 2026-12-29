@@ -279,6 +279,7 @@ prefab relay {
 	}
 	entity relay_dim {
 		id	f56e43ef2d6da0ff
+		mobility	static
 		classname	light_point
 		origin	0 1040 200
 		brightness	7000

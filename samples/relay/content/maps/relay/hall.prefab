@@ -477,18 +477,21 @@ prefab hall {
 	}
 	model crate_1 {
 		id	a8b053558f5e2129
+		static	1
 		origin	-300 380 0
 		model	models/crate.gltf
 		angle	15
 	}
 	model crate_2 {
 		id	a7e24bcc902c67f1
+		static	1
 		origin	-340 336 0
 		model	models/crate.gltf
 		angle	80
 	}
 	model crate_3 {
 		id	a9a316be1c9efbab
+		static	1
 		origin	-316 362 39.37
 		model	models/crate.gltf
 		angle	40
@@ -527,6 +530,7 @@ prefab hall {
 	}
 	entity gate_light {
 		id	e6086598f0552446
+		mobility	movable
 		classname	light_capsule
 		origin	0 916 124
 		length	88

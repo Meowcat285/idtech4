@@ -691,7 +691,7 @@ void R_AddLightSurfaces( void ) {
 			common->Error( "R_AddLightSurfaces: NULL lightShader" );
 		}
 
-		if ( R_IsLightBaked( light ) ) {
+		if ( R_BakedMobility( light ) == LIGHT_STATIC ) {
 			*ptr = vLight->next;
 			light->viewCount = -1;
 			continue;

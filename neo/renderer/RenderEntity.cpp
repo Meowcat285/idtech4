@@ -101,7 +101,7 @@ idRenderLightLocal::idRenderLightLocal() {
 	firstInteraction		= NULL;
 	lastInteraction			= NULL;
 	shadowSlot				= -1;
-	isBaked					= false;
+	bakedAs					= LIGHT_MOVABLE;
 	bakedShadowChannel		= -1;
 }
 

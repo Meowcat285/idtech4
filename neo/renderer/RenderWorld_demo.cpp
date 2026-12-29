@@ -446,7 +446,7 @@ void	idRenderWorldLocal::WriteRenderLight( qhandle_t handle, const renderLight_t
 	session->writeDemo->WriteInt( light->allowLightInViewID );
 	session->writeDemo->WriteBool( light->noShadows );
 	session->writeDemo->WriteBool( light->noSpecular );
-	session->writeDemo->WriteBool( light->isStatic );
+	session->writeDemo->WriteInt( light->mobility );
 	session->writeDemo->WriteInt( light->type );
 	session->writeDemo->WriteFloat( light->brightness );
 	session->writeDemo->WriteFloat( light->temperature );
@@ -496,7 +496,7 @@ void	idRenderWorldLocal::ReadRenderLight( ) {
 	session->readDemo->ReadInt( light.allowLightInViewID );
 	session->readDemo->ReadBool( light.noShadows );
 	session->readDemo->ReadBool( light.noSpecular );
-	session->readDemo->ReadBool( light.isStatic );
+	session->readDemo->ReadInt( (int &)light.mobility );
 	int type;
 	session->readDemo->ReadInt( type );
 	light.type = (lightType_t)type;
