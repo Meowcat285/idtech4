@@ -45,6 +45,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tools/editor/CommandSearch.h"
 #include "tools/editor/ConsolePanel.h"
+#include "tools/editor/EngineWindow.h"
 #include "tools/style/EditorStyle.h"
 
 static const int MAX_CONSOLE_LINES	= 10000;
@@ -338,6 +339,7 @@ void idConsolePanel::Execute() {
 	SetFilter( LEVEL_NORMAL );
 	log.Print( ( "] " + command + "\n" ).toUtf8() );
 	editorEngine->ExecuteCommand( command.toUtf8() );
+	idEngineWindow::DrawAllSoon();
 	Flush();
 	if ( autoScroll->isChecked() ) {
 		text->verticalScrollBar()->setValue( text->verticalScrollBar()->maximum() );

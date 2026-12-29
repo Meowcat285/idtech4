@@ -62,6 +62,8 @@ public:
 	bool					DrawNow();
 							// once, no matter how often it's called until then
 	void					DrawSoon();
+							// all windows, because a command or a CVar can change what they show
+	static void				DrawAllSoon();
 
 protected:
 							// the number of the window for the engine

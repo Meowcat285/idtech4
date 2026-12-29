@@ -27,6 +27,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QtMath>
 #include <QtGui/QCursor>
 #include <QtGui/QDropEvent>
@@ -887,6 +888,21 @@ idLevelWindow::idLevelWindow( idLevelEditor &levelEditor ) : idLevelView( levelE
 	container->setAccessibleName( "3D view" );
 	container->setFocusPolicy( Qt::StrongFocus );
 	container->setMinimumSize( 120, 90 );
+	statsTimer.setSingleShot( true );
+	statsTimer.setTimerType( Qt::PreciseTimer );
+	connect( &statsTimer, &QTimer::timeout, this, [this]() { DrawNow(); } );
+}
+
+/*
+================
+idLevelWindow::UpdateView
+================
+*/
+void idLevelWindow::UpdateView() {
+	// other frames in between would make the frame rate look higher
+	if ( !statsTimer.isActive() ) {
+		DrawSoon();
+	}
 }
 
 /*
@@ -895,10 +911,21 @@ idLevelWindow::Draw
 ================
 */
 void idLevelWindow::Draw( int window ) {
-	const QSize pixels = PixelSize();
+	const QSize		pixels = PixelSize();
+	const bool		showedStats = levelEngine->ShowsStats();
+	QElapsedTimer	drawTime;
 
+	drawTime.start();
 	if ( editor.level && !editor.level->Render( window, View(), pixels.width(), pixels.height(), editor.Time(), editor.ShowsGrid(), editor.Grid(), Rect() ) ) {
 		editor.ShowHint( QString::fromUtf8( editor.level->GetError() ) );
+		return;
+	}
+
+	// The view is usually only drawn after a change. But a frame rate needs one frame after the other, like in the game,
+	// and at most as many as the display shows. The last one removes the numbers
+	if ( showedStats || levelEngine->ShowsStats() ) {
+		const double frameTime = 1000.0 / qMax( screen()->refreshRate(), 60.0 );
+		statsTimer.start( qMax( 0, (int)( frameTime - drawTime.nsecsElapsed() * 0.000001 ) ) );
 	}
 }
 

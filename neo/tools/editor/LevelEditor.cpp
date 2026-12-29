@@ -1194,6 +1194,10 @@ void idLevelEditor::SelectionChanged() {
 			text += QString( " at %1" ).arg( position.join( ' ' ) );
 		}
 	}
+	const QString change = QString::fromUtf8( level->GetMoveText() );
+	if ( !change.isEmpty() ) {
+		text += ", " + change;
+	}
 	status->setText( text );
 	tree->Update();
 	properties->Update();

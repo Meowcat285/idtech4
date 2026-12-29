@@ -27,6 +27,8 @@ inline bool IsImguiEnabled()
 }
 
 // using void* instead of SDL_Window to avoid dragging SDL headers into sys_imgui.h
+// without a window ImGui gets no input and only shows the debug overlay. That's for the editor, which sets
+// glConfig.winWidth and winHeight for every frame
 extern bool Init(void* sdlWindow);
 
 extern void Shutdown();
