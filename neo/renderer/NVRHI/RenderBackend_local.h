@@ -81,6 +81,7 @@ enum shader_t {
 	SHADER_SHADOW,
 	SHADER_SHADOW_TEST,			// with holes
 	SHADER_INTERACTION,
+	SHADER_SHOW_INTERACTION,	// for view modes without lights
 	SHADER_MATERIAL_DEPTH,		// these four are for materials with a model, in the order of modelPass_t
 	SHADER_MATERIAL_SHADOW,
 	SHADER_MATERIAL_GLOW,
@@ -127,7 +128,7 @@ struct drawParms_t {
 	unsigned int				firstProbe;
 	unsigned int				numProbes;
 	unsigned int				light;
-	unsigned int				unused;
+	unsigned int				viewMode;
 };
 
 // the same as in common.slang
@@ -143,7 +144,7 @@ struct interactionParms_t {
 	unsigned int				vertexColor;
 	unsigned int				light;
 	unsigned int				hasOwnDepth;
-	unsigned int				unused;
+	unsigned int				viewMode;
 };
 
 // the same as in light.slang
@@ -226,6 +227,7 @@ struct drawCall_t {
 	int							stateBits = 0;			// GLS_* bits for blending, color masks and depth
 	bool						depthTest = false;
 	bool						lines = false;			// instead of triangles
+	bool						wireframe = false;		// only the edges of the triangles
 	nvrhi::RasterCullMode		cull = nvrhi::RasterCullMode::None;
 	float						polygonOffset = 0.0f;
 	nvrhi::Viewport				viewport;
@@ -358,7 +360,7 @@ struct renderBackendState_t {
 	nvrhi::InputLayoutHandle			inputLayout;
 	nvrhi::BindingLayoutHandle			parmsLayout;
 	nvrhi::BindingLayoutHandle			imageLayouts[MAX_SHADER_IMAGES + 1];	// by the number of images
-	std::map<std::array<int, 10>, nvrhi::GraphicsPipelineHandle>	pipelines;
+	std::map<std::array<int, 11>, nvrhi::GraphicsPipelineHandle>	pipelines;
 	std::map<std::string, nvrhi::SamplerHandle>	samplers;
 
 	std::map<int, backendImage_t>	images;

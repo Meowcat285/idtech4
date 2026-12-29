@@ -5,9 +5,9 @@
 	<key>CFBundleExecutable</key>
 	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.idtech4.launcher</string>
+	<string>org.meowtech4.launcher</string>
 	<key>CFBundleName</key>
-	<string>Project Launcher</string>
+	<string>meowTech4 Launcher</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

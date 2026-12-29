@@ -66,8 +66,6 @@ public:
 	virtual void	Close( void ) = 0;
 
 	virtual void	Draw( bool forceFullScreen ) = 0;
-	// Tells the debug overlay the numbers that aren't from the game or the renderer, like com_showFPS. Draw() includes it
-	virtual void	ShowStats( void ) = 0;
 	virtual void	Print( const char *text ) = 0;
 
 	virtual void	SaveHistory() = 0;

@@ -54,7 +54,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/sys_sdl.h"
 
-#define SDL_MAIN_HANDLED // dhewm3 implements WinMain() itself
+#define SDL_MAIN_HANDLED // the engine implements WinMain() itself
 #include <SDL3/SDL_main.h>
 
 
@@ -310,9 +310,9 @@ static int WPath2A(char *dst, size_t size, const WCHAR *src) {
 
 /*
 ==============
-Returns "My Documents"/My Games/dhewm3 directory (or equivalent - "CSIDL_PERSONAL").
-To be used with Sys_GetPath(PATH_SAVE), so savegames, screenshots etc will be
-saved to the users files instead of systemwide.
+Returns the "My Documents"/My Games/<folder> directory (or equivalent - "CSIDL_PERSONAL"),
+so savegames, screenshots etc will be saved to the users files instead of systemwide.
+Without a folder, it returns the My Games directory.
 
 Based on (with kind permission) Yamagi Quake II's Sys_GetHomeDir()
 
@@ -320,7 +320,7 @@ Returns the number of characters written to dst
 ==============
  */
 extern "C" { // so WinMain() can use it
-	int Win_GetHomeDir(char *dst, size_t size)
+	int Win_GetHomeDir(char *dst, size_t size, const char *folder)
 	{
 		int len;
 		WCHAR profile[MAX_OSPATH];
@@ -332,7 +332,11 @@ extern "C" { // so WinMain() can use it
 		if (len == 0)
 			return 0;
 
-		idStr::Append(dst, size, "/My Games/dhewm3");
+		idStr::Append(dst, size, "/My Games");
+		if (folder) {
+			idStr::Append(dst, size, "/");
+			idStr::Append(dst, size, folder);
+		}
 
 		return len;
 	}
@@ -363,7 +367,8 @@ bool Sys_GetPath(sysPath_t type, idStr &path) {
 
 	case PATH_CONFIG:
 	case PATH_SAVE:
-		if (Win_GetHomeDir(buf, sizeof(buf)) < 1) {
+		// an exported game has a folder of its own there, the projects of the engine share one
+		if (Win_GetHomeDir(buf, sizeof(buf), Sys_IsExportedGame() ? NULL : ENGINE_NAME) < 1) {
 			Sys_Error("ERROR: Couldn't get dir to home path");
 			return false;
 		}
@@ -535,7 +540,7 @@ uintptr_t Sys_DLL_Load( const char *dllName ) {
 			// "[193 (0xC1)] is not a valid Win32 application"
 			// probably going to be common. Lets try to be less cryptic.
 			common->Warning( "LoadLibrary( \"%s\" ) Failed ! [%i (0x%X)]\tprobably the DLL is of the wrong architecture, "
-			                 "like x64 instead of x86 (this build of dhewm3 expects %s)",
+			                 "like x64 instead of x86 (this build of the engine expects %s)",
 			                 dllName, e, e, D3_ARCH );
 			return 0;
 		}
@@ -636,9 +641,9 @@ void Sys_Init( void ) {
 //	SetTimer( NULL, 0, 100, NULL );
 
 	{
-		idStr savepath;
-		Sys_GetPath( PATH_SAVE, savepath );
-		common->Printf( "Logging console output to %s/dhewm3log.txt\n", savepath.c_str() );
+		char logpath[MAX_OSPATH];
+		Win_GetHomeDir( logpath, sizeof( logpath ), Sys_GetGameFolder() );
+		common->Printf( "Logging console output to %s/log.txt\n", logpath );
 	}
 
 	//
@@ -650,10 +655,10 @@ void Sys_Init( void ) {
 		Sys_Error( "Couldn't get OS info" );
 
 	if ( win32.osversion.dwMajorVersion < 4 ) {
-		Sys_Error( GAME_NAME " requires Windows version 4 (NT) or greater" );
+		Sys_Error( ENGINE_NAME " requires Windows version 4 (NT) or greater" );
 	}
 	if ( win32.osversion.dwPlatformId == VER_PLATFORM_WIN32s ) {
-		Sys_Error( GAME_NAME " doesn't run on Win32s" );
+		Sys_Error( ENGINE_NAME " doesn't run on Win32s" );
 	}
 
 	common->Printf( "%d MB System Memory\n", Sys_GetSystemRam() );
@@ -892,7 +897,7 @@ void Sys_SleepUntilPrecise( double targetTimeMS ) {
 // stdout/stderr redirection, originally from SDL_win32_main.c
 
 /* The standard output files */
-#define STDOUT_FILE	TEXT("dhewm3log.txt") /* DG: renamed this */
+#define STDOUT_FILE	TEXT("log.txt")
 #define STDERR_FILE	TEXT("stderr.txt")
 
 /* Set a variable to tell if the stdio redirect has been enabled. */
@@ -945,12 +950,12 @@ static void redirect_output(void)
 	char path[MAX_PATH];
 	struct _stat st;
 
-	/* DG: use "My Documents/My Games/dhewm3" to write stdout.txt and stderr.txt
+	/* DG: use "My Documents/My Games/<game>" to write stdout.txt and stderr.txt
 	*     instead of the binary, which might not be writable */
-	Win_GetHomeDir(path, sizeof(path));
+	Win_GetHomeDir(path, sizeof(path), Sys_GetGameFolder());
 
 	if (_stat(path, &st) == -1) {
-		/* oops, "My Documents/My Games/dhewm3" doesn't exist - does My Games/ at least exist? */
+		/* oops, "My Documents/My Games/<game>" doesn't exist - does My Games/ at least exist? */
 		char myGamesPath[MAX_PATH];
 		char* lastslash;
 		memcpy(myGamesPath, path, MAX_PATH);
@@ -968,12 +973,12 @@ static void redirect_output(void)
 				exit(1);
 			}
 		}
-		/* create My Documents/My Games/dhewm3/ */
+		/* create My Documents/My Games/<game>/ */
 		if( _mkdir(path) != 0 && errno != EEXIST ) {
 			char msg[2048];
 			D3_snprintfC99( msg, sizeof(msg), "Failed to create '%s'\n(for savegames, configs and logs),\n error number is %d (%s)\nIs Documents/My Games/ write protected?",
 			                path, errno, strerror(errno) );
-			MessageBox( NULL, msg, "Can't create 'My Games/dhewm3' directory!", MB_OK | MB_ICONERROR );
+			MessageBox( NULL, msg, "Can't create the directory for savegames!", MB_OK | MB_ICONERROR );
 			exit(1);
 		}
 	}
@@ -987,7 +992,7 @@ static void redirect_output(void)
 	{ /* DG: rename old stdout log */
 		char stdoutPathBK[MAX_PATH];
 		SDL_strlcpy( stdoutPathBK, path, SDL_arraysize(stdoutPath) );
-		SDL_strlcat( stdoutPathBK, DIR_SEPERATOR TEXT("dhewm3log-old.txt"), SDL_arraysize(stdoutPath) );
+		SDL_strlcat( stdoutPathBK, DIR_SEPERATOR TEXT("log-old.txt"), SDL_arraysize(stdoutPath) );
 		rename( stdoutPath, stdoutPathBK );
 	} /* DG end */
 
@@ -1003,9 +1008,9 @@ static void redirect_output(void)
 			*stdout = *newfp;
 		} else {
 			char msg[2048];
-			D3_snprintfC99( msg, sizeof(msg), "Failed to create '%s',\n error number is %d (%s)\nIs Documents/My Games/dhewm3/\n or dhewm3log.txt write protected?",
+			D3_snprintfC99( msg, sizeof(msg), "Failed to create '%s',\n error number is %d (%s)\nIs it or its folder write protected?",
 			                stdoutPath, errno, strerror(errno) );
-			MessageBox( NULL, msg, "Can't create dhewm3log.txt!", MB_OK | MB_ICONERROR );
+			MessageBox( NULL, msg, "Can't create log.txt!", MB_OK | MB_ICONERROR );
 			exit(1);
 		}
 #endif
@@ -1024,7 +1029,7 @@ static void redirect_output(void)
 			*stderr = *newfp;
 		} else {
 			char msg[2048];
-			D3_snprintfC99( msg, sizeof(msg), "Failed to create '%s',\n error number is %d (%s)\nIs Documents/My Games/dhewm3/ write protected?",
+			D3_snprintfC99( msg, sizeof(msg), "Failed to create '%s',\n error number is %d (%s)\nIs its folder write protected?",
 			                stderrPath, errno, strerror(errno) );
 			MessageBox( NULL, msg, "Can't create stderr.txt!", MB_OK | MB_ICONERROR );
 			exit(1);
@@ -1046,12 +1051,12 @@ NOTE: Currently argv[] are ANSI strings, not UTF-8 strings as usual in SDL2 and 
 ==================
 */
 int SDL_main(int argc, char *argv[]) {
-	// as the very first thing, redirect stdout to dhewm3log.txt (and stderr to stderr.txt)
+	// as the very first thing, redirect stdout to log.txt (and stderr to stderr.txt)
 	// so we can log
 	redirect_output();
 	atexit(cleanup_output);
 
-	// now that stdout is redirected to dhewm3log.txt,
+	// now that stdout is redirected to log.txt,
 	// log its (approx.) creation time before anything else is logged:
 	{
 		time_t tt = time(NULL);
@@ -1190,7 +1195,7 @@ void idSysLocal::StartProcess( const char *exePath, bool doexit ) {
 
 // the actual WinMain(), based on SDL3's SDL_main_impl.h + SDL_RunApp()
 // but modified to pass ANSI strings to SDL_main() instead of UTF-8,
-// because dhewm3 doesn't use Unicode internally (except for Dear ImGui,
+// because the engine doesn't use Unicode internally (except for Dear ImGui,
 // which doesn't use commandline arguments)
 
 /* Pop up an out of memory message, returns to Windows */

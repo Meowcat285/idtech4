@@ -56,21 +56,12 @@ extern idCVar		com_asyncSound;
 extern idCVar		com_machineSpec;
 extern idCVar		com_purgeAll;
 extern idCVar		com_developer;
-extern idCVar		com_speeds;
 extern idCVar		com_engineHz;
-extern idCVar		com_showFPS;
-extern idCVar		com_showMemoryUsage;
-extern idCVar		com_showAsyncStats;
-extern idCVar		com_showSoundDecoders;
 extern idCVar		com_makingBuild;
 extern idCVar		com_updateLoadSize;
 extern idCVar		com_dbgClientAdr;
 extern idCVar		com_dbgServerAdr;
 
-extern int			time_gameFrame;			// game logic time
-extern int			time_gameDraw;			// game present time
-extern int			time_frontend;			// renderer frontend time
-extern int			time_backend;			// renderer backend time
 
 extern int			com_frameTime;			// time for the current frame in milliseconds
 extern volatile int	com_ticNumber;			// tics since the start, see idCommon::GetEngineHz()
@@ -262,7 +253,7 @@ public:
 
 extern idCommon *		common;
 
-// The time while it exists is shown under that name by com_showProfiler, inside of the scope around it.
+// The time while it exists is shown under that name by "stat cpu", inside of the scope around it.
 // Only for the main thread. The same scope can be used several times per frame, then the times are added up.
 class idProfileScope {
 public:

@@ -47,6 +47,9 @@ static idCVar r_toneMapping( "r_toneMapping", "-1", CVAR_RENDERER | CVAR_INTEGER
 static idCVar r_bloom( "r_bloom", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "bright places glow, as much as the level's environment says" );
 static idCVar r_antiAliasing( "r_antiAliasing", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "smooth edges. 0 = off, 1 = SMAA", 0, 1, idCmdSystem::ArgCompletion_Integer<0, 1> );
 
+// after those of toneMapping_t, for view modes. The same as in tonemap.slang
+static const unsigned int TONEMAP_COUNT = 3;
+
 // what SMAA looks up, the same for all windows
 static nvrhi::TextureHandle		areaImage;
 static nvrhi::TextureHandle		searchImage;
@@ -253,10 +256,14 @@ RB_FinishScene
 */
 void RB_FinishScene() {
 	const environment_t &environment = backEnd.viewDef->environment;
-	const float brightness = idMath::Pow( 2.0f, environment.exposure + r_exposure.GetFloat() );
+	const viewMode_t viewMode = backEnd.viewDef->renderView.viewMode;
+	const int modeFlags = R_GetViewModeInfo( viewMode ).flags;
+	const bool isExact = ( modeFlags & ( VMF_EXACT_COLORS | VMF_COUNT ) ) != 0;
+	const float brightness = ( modeFlags & VMF_COUNT ) ? 1.0f / R_CountStep( viewMode )
+								: isExact ? 1.0f : idMath::Pow( 2.0f, environment.exposure + r_exposure.GetFloat() );
 	// others can be models in front of a menu
 	const bool isFirst = !rb->pictureUsed;
-	const bool useBloom = isFirst && r_bloom.GetBool() && environment.bloomStrength > 0.0f && r_showOverDraw.GetInteger() == 0;
+	const bool useBloom = isFirst && !isExact && r_bloom.GetBool() && environment.bloomStrength > 0.0f && r_showOverDraw.GetInteger() == 0;
 
 	if ( useBloom ) {
 		RB_BeginPass( "Bloom" );
@@ -267,12 +274,12 @@ void RB_FinishScene() {
 	drawParms_t parms;
 	RB_InitParms( parms );
 	parms.brightness = brightness;
-	parms.alphaTest = r_toneMapping.GetInteger() >= 0 ? r_toneMapping.GetInteger() : environment.toneMapping;
+	parms.alphaTest = ( modeFlags & VMF_COUNT ) ? TONEMAP_COUNT : isExact ? TONEMAP_NONE : r_toneMapping.GetInteger() >= 0 ? r_toneMapping.GetInteger() : environment.toneMapping;
 	for ( int i = 0; i < 3; i++ ) {
-		parms.color[i] = R_LinearColor( environment.tint[i] );
+		parms.color[i] = isExact ? 1.0f : R_LinearColor( environment.tint[i] );
 	}
-	parms.viewOrigin[2] = environment.saturation;
-	parms.viewOrigin[3] = environment.contrast;
+	parms.viewOrigin[2] = isExact ? 1.0f : environment.saturation;
+	parms.viewOrigin[3] = isExact ? 1.0f : environment.contrast;
 	parms.alphaReference = useBloom ? environment.bloomStrength : 0.0f;
 	// The first view hides everything where something was drawn, because materials can use the alpha channel for
 	// other things. Later ones have smooth edges

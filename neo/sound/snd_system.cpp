@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "sys/platform.h"
 
+#include "framework/StatSystem.h"
 #include "sound/snd_local.h"
 #include <limits.h>
 
@@ -126,6 +127,37 @@ static void SetAlcAttrList( ALCint attrList[D3_ALC_ATTRLIST_LEN] )
 	attrList[idx++] = 0;
 	attrList[idx++] = 0;
 }
+
+/*
+==================
+ShowSoundStats
+==================
+*/
+static void ShowSoundStats( void ) {
+	int index, numActiveDecoders;
+	soundDecoderInfo_t decoderInfo;
+
+	index = -1;
+	numActiveDecoders = 0;
+	while( ( index = soundSystem->GetSoundDecoderInfo( index, decoderInfo ) ) != -1 ) {
+		int localTime = decoderInfo.current44kHzTime - decoderInfo.start44kHzTime;
+		int sampleTime = decoderInfo.num44kHzSamples / decoderInfo.numChannels;
+		int percent;
+		if ( localTime > sampleTime ) {
+			if ( decoderInfo.looping ) {
+				percent = ( localTime % sampleTime ) * 100 / sampleTime;
+			} else {
+				percent = 100;
+			}
+		} else {
+			percent = localTime * 100 / sampleTime;
+		}
+		common->ShowDebugStat( "Sound decoders", va( "%d", numActiveDecoders ), "%3d%% (%1.2f) %s: %s (%d kB)", percent, decoderInfo.lastVolume, decoderInfo.format.c_str(), decoderInfo.name.c_str(), decoderInfo.numBytes >> 10 );
+		numActiveDecoders++;
+	}
+}
+
+static idStatGroup stat_sounds( "sounds", "the sounds that are playing", ShowSoundStats );
 
 /*
 ===============

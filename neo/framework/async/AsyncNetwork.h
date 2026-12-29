@@ -35,6 +35,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/async/AsyncServer.h"
 #include "framework/Licensee.h"
 #include "framework/CVarSystem.h"
+#include "framework/StatSystem.h"
 #include "framework/UsercmdGen.h"
 
 /*
@@ -126,6 +127,8 @@ public:
 	static idCVar			clientMaxPrediction;			// max milliseconds into the future a client can run prediction
 	static idCVar			clientUsercmdBackup;			// how many usercmds the client sends from previous frames
 	static idCVar			idleServer;						// serverinfo reply, indicates all clients are idle
+
+	static idStatGroup		stats;							// a dedicated server prints them
 
 private:
 	static int				realTime;

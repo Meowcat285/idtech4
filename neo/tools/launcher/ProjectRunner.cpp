@@ -42,7 +42,7 @@ ProgramFile
 ================
 */
 static QString ProgramFile( projectProgram_t program ) {
-	const QString name = ( program == PROGRAM_EDITOR ) ? "editor" : "dhewm3";
+	const QString name = ( program == PROGRAM_EDITOR ) ? "editor" : "meowTech4";
 #if defined( Q_OS_WIN )
 	return name + ".exe";
 #elif defined( Q_OS_MACOS )
@@ -60,7 +60,32 @@ The editor uses the launcher's settings too
 ================
 */
 static QSettings *LauncherSettings() {
-	return new QSettings( QSettings::defaultFormat(), QSettings::UserScope, "idtech4", "launcher" );
+	return new QSettings( QSettings::defaultFormat(), QSettings::UserScope, SETTINGS_ORGANIZATION, "launcher" );
+}
+
+/*
+================
+idProjectRunner::ImportOldSettings
+================
+*/
+void idProjectRunner::ImportOldSettings() {
+	for ( const char *program : { "launcher", "editor" } ) {
+		QSettings	settings( SETTINGS_ORGANIZATION, program );
+		QSettings	old( "idtech4", program );
+
+		// on macOS they would contain the settings of the whole system too
+		settings.setFallbacksEnabled( false );
+		old.setFallbacksEnabled( false );
+		if ( !settings.allKeys().isEmpty() ) {
+			continue;
+		}
+		for ( const QString &key : old.allKeys() ) {
+			// a build from before the engine was renamed can still be there, but doesn't fit this version
+			if ( key != "engine" || QFileInfo( old.value( key ).toString() ).completeBaseName() != "dhewm3" ) {
+				settings.setValue( key, old.value( key ) );
+			}
+		}
+	}
 }
 
 /*

@@ -38,12 +38,13 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "framework/Session_local.h"
 
+static idStatGroup stat_tics( "tics", "how often the game is updated per frame" );
+
 
 static idCVar com_menuMap( "com_menuMap", "", CVAR_SYSTEM | CVAR_NOCHEAT, "map that starts after a connection has ended, for games whose main menu is a map" );
 
 idCVar	idSessionLocal::com_showAngles( "com_showAngles", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
 idCVar	idSessionLocal::com_minTics( "com_minTics", "1", CVAR_SYSTEM, "" );
-idCVar	idSessionLocal::com_showTics( "com_showTics", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
 idCVar	idSessionLocal::com_fixedTic( "com_fixedTic", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_ARCHIVE, "", -1, 10 );
 idCVar	idSessionLocal::com_showDemo( "com_showDemo", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
 idCVar	idSessionLocal::com_skipGameDraw( "com_skipGameDraw", "0", CVAR_SYSTEM | CVAR_BOOL, "" );
@@ -1857,7 +1858,7 @@ bool idSessionLocal::SaveGame( const char *saveName, bool autosave, const char* 
 	// Game Name / Version / Map Name / Persistant Player Info
 
 	// game
-	const char *gamename = GAME_NAME;
+	const char *gamename = ENGINE_NAME;
 	fileOut->WriteString( gamename );
 
 	// version
@@ -1981,7 +1982,7 @@ bool idSessionLocal::LoadGame( const char *saveName ) {
 	savegameFile->ReadString( gamename );
 
 	// if this isn't a savegame for the correct game, abort loadgame
-	if ( ! (gamename == GAME_NAME || gamename == "DOOM 3") ) {
+	if ( gamename != ENGINE_NAME ) {
 		common->Warning( "Attempted to load an invalid savegame: %s", in.c_str() );
 
 		loadingSaveGame = false;
@@ -2408,10 +2409,7 @@ void idSessionLocal::Draw() {
 		// normal drawing for both single and multi player
 		if ( !com_skipGameDraw.GetBool() && GetLocalClientNum() >= 0 ) {
 			// draw the game view
-			int	start = Sys_Milliseconds();
 			gameDraw = game->Draw( GetLocalClientNum() );
-			int end = Sys_Milliseconds();
-			time_gameDraw += ( end - start );	// note time used for com_speeds
 		}
 		if ( !gameDraw ) {
 			renderSystem->SetColor( colorBlack );
@@ -2470,14 +2468,11 @@ void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	{
 		idProfileScope profileScope( "Prepare the picture" );
 		Draw();
+		statSystem->ShowStats();
 	}
 
 	D3P_BeginCPUSample(Render_EndFrame);
-	if ( com_speeds.GetBool() ) {
-		renderSystem->EndFrame( &time_frontend, &time_backend );
-	} else {
-		renderSystem->EndFrame( NULL, NULL );
-	}
+	renderSystem->EndFrame( NULL, NULL );
 	D3P_EndCPUSample(Render_EndFrame);
 
 	insideUpdateScreen = false;
@@ -2660,8 +2655,8 @@ void idSessionLocal::Frame() {
 
 	// create client commands, which will be sent directly
 	// to the game
-	if ( com_showTics.GetBool() ) {
-		common->ShowDebugStat( "Game tics", "in this frame", "%i", latchedTicNumber - lastGameTic );
+	if ( stat_tics.IsShown() ) {
+		common->ShowDebugStat( "Game updates", "in this frame", "%i", latchedTicNumber - lastGameTic );
 	}
 
 	int	gameTicsToRun = latchedTicNumber - lastGameTic;
@@ -2719,13 +2714,9 @@ void idSessionLocal::RunGameTic() {
 	}
 
 	// run the game logic every player move
-	int	start = Sys_Milliseconds();
 	common->BeginProfileScope( "Game", PROFILE_WORK );
 	gameReturn_t	ret = game->RunFrame( &cmd );
 	common->EndProfileScope();
-
-	int end = Sys_Milliseconds();
-	time_gameFrame += end - start;	// note time used for com_speeds
 
 	// check for constency failure from a recorded command
 	if ( cmdDemoFile ) {

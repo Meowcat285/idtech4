@@ -3,7 +3,7 @@
 The engine is configured with console variables (CVars). This page covers the settings menu, the console, gamepads and
 the most useful CVars. Settings are saved in the [save folder of the project](./docs/Projects.md#where-files-come-from).
 
-To change a CVar, enter its name and a value in the [console](#the-console), for example `com_showFPS 1`. A name without
+To change a CVar, enter its name and a value in the [console](#the-console), for example `r_fullscreen 0`. A name without
 a value shows the current value, the default and a short description. You can also set CVars when starting the engine:
 
 `./build.py run samples/relay -- +set r_fullscreen 0`
@@ -16,7 +16,7 @@ Press `F10` to open the settings menu. It has options for controls, video, audio
 keyboard and gamepad. In single player the game pauses but stays visible, so you can see the effect of video options
 like brightness right away.
 
-If `F10` is bound to something else, enter `dhewm3Settings` in the console. The *Control Bindings* tab lets you put the
+If `F10` is bound to something else, enter `settingsMenu` in the console. The *Control Bindings* tab lets you put the
 menu on another key. You can bind several keys to the same command there.
 
 With a gamepad, move with the DPad, select with `A` and go back with `B`. The *Control Bindings* tab has more help. For
@@ -38,29 +38,51 @@ still exist here.
 
 ## Debug overlay
 
-These CVars show numbers in a small window at the top right of the screen. It never takes the mouse or the keyboard, and
-several can be on at once.
+The command `stat` shows numbers at the top right of the screen. `stat fps` shows the frame rate, and the same command
+again hides it. Several groups can be shown at once, also with one command, like `stat fps gpu`. `stat none` hides all of
+them, and `stat` without a name lists what there is:
 
-- `com_showFPS`: the frame rate. `2` adds the average, shortest and longest frame time.
-- `com_speeds`: how long the game and the renderer take per frame.
-- `com_showMemoryUsage`, `com_showAsyncStats`, `com_showSoundDecoders`: memory, network and sounds.
-- `r_showPrimitives`: views, draw calls, triangles and the size of all images.
-- `r_showShadowCache`: how many lights use shadow maps that were kept from earlier pictures, and how full their image is.
-- `r_showOcclusion`: what the occlusion culling skipped, and how long that took.
-- `r_showSurfaces`, `r_showDefs`, `r_showLights`: what is in view.
-- `r_showDynamic`, `r_showInteractions`, `r_showUpdates`, `r_showCull`: other work of the renderer.
-- `r_showMemory`, `r_showAlloc`, `r_showVertexCache`: memory of the renderer.
-- `g_showviewpos`: position and angles of the view.
+| Group | |
+| --- | --- |
+| `fps` | frames per second, with the average, shortest and longest frame time |
+| `unit` | how long a frame takes on the CPU and the graphics card, and what limits the frame rate |
+| `unitGraph` | the same as a graph of the last frames |
+| `cpu`, `gpu` | how long each part of the CPU's work and each pass of the renderer takes |
+| `sceneRendering` | what is drawn: views, surfaces, draw calls, triangles, models and lights |
+| `sceneUpdate` | models and lights that changed, and what the renderer had to do for them |
+| `occlusion` | what the occlusion culling skipped, and how long that took |
+| `shadowCache` | how many lights use shadow maps that were kept from earlier pictures, and how full their image is |
+| `memory`, `renderMemory`, `vertexCache` | memory of the engine and of the renderer |
+| `net` | network traffic and delay. A dedicated server prints it to the console |
+| `sounds` | the sounds that are playing |
+| `tics` | how often the game is updated per frame |
+| `view`, `camera` | position and angles of the view, and the frame of an animated camera |
 
-The 3D view of the [level editor](neo/tools/editor/README.md#map-editor) shows them too, except for `com_speeds` and
-what comes from a running game.
+A game can add groups of its own, in [scripts](docs/Scripting.md#watching-values) and in
+[C++](docs/Cpp.md#showing-values).
 
-Builds without Dear ImGui show the same numbers as plain text.
+The windows never take the mouse or the keyboard. The CVar `com_stats` holds the names of the groups that are shown. It's
+saved, so they are still there after a restart, and it can be set when starting the engine: `+set com_stats "fps unit"`.
+
+The 3D view of the [level editor](neo/tools/editor/README.md#map-editor) shows them too, except for what comes from a
+running game.
+
+Builds without Dear ImGui show the same numbers as plain text, without the graph.
+
+## View modes
+
+`viewMode <name>` changes what the game draws, like the command of the same name in the Unreal Engine, and `viewMode lit` is the
+normal picture again. Without a name it lists the modes: `unlit`, `wireframe`, `detailLighting`, `lightingOnly`, `reflections`,
+`lightComplexity`, `overdraw`, `baseColor`, `roughness`, `metallic`, `occlusion`, `emissive`, `worldNormal` and `depth`. What they
+show is in the [editor's documentation](neo/tools/editor/README.md#view-modes), which has them in the menu of its 3D view.
+
+`r_viewMode` has the current one. It isn't saved, and like other cheats it doesn't work in multiplayer unless the server
+allows it.
 
 ## Profiler
 
-`com_showProfiler 1` shows where the time of a frame goes, below the debug overlay. It doesn't take the mouse or the
-keyboard either, and works in the 3D view of the level editor too.
+`stat unit unitGraph cpu gpu` shows everything about where the time of a frame goes, in one window. Each of the four also
+works alone.
 
 - *Limited by* is what would have to be faster for more frames per second: the graphics card, the CPU, the display or
   `com_engineHz`.
@@ -75,8 +97,8 @@ keyboard either, and works in the 3D view of the level editor too.
 The first number of a row is the average of the last half second, and *highest* is the slowest of the 240 frames. Rows
 that are always shorter than 0.05 ms are left out.
 
-The passes can't overlap while they are measured, so a frame can take a little longer than without the profiler. If
-the graphics driver can't measure times, only the CPU is shown. Builds without Dear ImGui have no profiler.
+The passes can't overlap while they are measured, so a frame can take a little longer while one of the four is shown. If
+the graphics driver can't measure times, only the CPU is shown.
 
 ## Gamepads
 

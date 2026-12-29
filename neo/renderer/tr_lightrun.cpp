@@ -118,11 +118,9 @@ void R_CreateEntityRefs( idRenderEntityLocal *def ) {
 		return;
 	}
 
-	if ( r_showUpdates.GetBool() &&
-		( def->referenceBounds[1][0] - def->referenceBounds[0][0] > 1024 ||
-		def->referenceBounds[1][1] - def->referenceBounds[0][1] > 1024 )  ) {
-		common->Printf( "big entityRef: %f,%f\n", def->referenceBounds[1][0] - def->referenceBounds[0][0],
-						def->referenceBounds[1][1] - def->referenceBounds[0][1] );
+	if ( def->referenceBounds[1][0] - def->referenceBounds[0][0] > 1024 ||
+		def->referenceBounds[1][1] - def->referenceBounds[0][1] > 1024 ) {
+		tr.pc.c_largeUpdates++;
 	}
 
 	for (i = 0 ; i < 8 ; i++) {
@@ -471,10 +469,8 @@ void R_CreateLightRefs( idRenderLightLocal *light ) {
 		points[i] = tri->verts[i].xyz;
 	}
 
-	if (  r_showUpdates.GetBool() && ( tri->bounds[1][0] - tri->bounds[0][0] > 1024 ||
-		tri->bounds[1][1] - tri->bounds[0][1] > 1024 ) ) {
-		common->Printf( "big lightRef: %f,%f\n", tri->bounds[1][0] - tri->bounds[0][0]
-			,tri->bounds[1][1] - tri->bounds[0][1] );
+	if ( tri->bounds[1][0] - tri->bounds[0][0] > 1024 || tri->bounds[1][1] - tri->bounds[0][1] > 1024 ) {
+		tr.pc.c_largeUpdates++;
 	}
 
 	idBounds bounds;

@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "idlib/Str.h"
 #include "framework/Common.h"
+#include "framework/Licensee.h"
 
 #include "sys/posix/posix_public.h"
 
@@ -50,6 +51,7 @@ extern "C" int SDL_main( int argc, char *argv[] );
 static char base_path[MAXPATHLEN];
 static char exe_path[MAXPATHLEN];
 static char save_path[MAXPATHLEN];
+static char log_path[MAXPATHLEN];
 
 
 const char* Posix_GetExePath() {
@@ -58,6 +60,10 @@ const char* Posix_GetExePath() {
 
 const char* Posix_GetSavePath() {
 	return save_path;
+}
+
+const char* Posix_GetLogPath() {
+	return log_path;
 }
 
 bool Sys_GetPath(sysPath_t type, idStr &path) {
@@ -121,7 +127,10 @@ static void SetPaths( const char *exePath ) {
 	strncpy( exe_path, exePath, sizeof( exe_path )-1 );
 	exe_path[sizeof( exe_path )-1] = '\0';
 	// same for save_path for Posix_GetSavePath()
-	D3_snprintfC99( save_path, sizeof( save_path ), "%s/Library/Application Support/dhewm3", [NSHomeDirectory() cStringUsingEncoding:NSUTF8StringEncoding] );
+	const char *home = [NSHomeDirectory() cStringUsingEncoding:NSUTF8StringEncoding];
+	D3_snprintfC99( log_path, sizeof( log_path ), "%s/Library/Application Support/%s", home, Sys_GetGameFolder() );
+	// an exported game has a folder of its own there, the projects of the engine share one
+	D3_snprintfC99( save_path, sizeof( save_path ), "%s/Library/Application Support%s", home, Sys_IsExportedGame() ? "" : "/" ENGINE_NAME );
 	// and preinitializing basepath is easy enough so do that as well
 	strncpy( base_path, exe_path, sizeof( base_path )-1 );
 	base_path[sizeof( base_path )-1] = '\0';

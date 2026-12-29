@@ -169,7 +169,7 @@ makes these lights a lot cheaper:
 - A light that moves draws everything again for each picture. So does a `light_directional`, because its shadow maps
   follow the viewer.
 
-`r_showShadowCache 1` shows how many lights in view use this.
+`stat shadowCache` shows how many lights in view use this.
 
 ## Finding out what is slow
 

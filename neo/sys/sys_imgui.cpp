@@ -21,6 +21,7 @@
 #define ImGui_ImplSDLx_ProcessEvent ImGui_ImplSDL3_ProcessEvent
 
 #include "framework/Common.h"
+#include "framework/Licensee.h"
 #include "framework/DebugOverlay.h"
 #include "framework/FrameProfiler.h"
 #include "framework/KeyInput.h"
@@ -35,7 +36,7 @@ extern void Com_OpenCloseDhewm3SettingsMenu( bool open ); // ditto
 
 static idCVar imgui_scale( "imgui_scale", "-1.0", CVAR_SYSTEM|CVAR_FLOAT|CVAR_ARCHIVE, "factor to scale ImGUI menus by (-1: auto)" ); // TODO: limit values?
 
-idCVar imgui_style( "imgui_style", "0", CVAR_SYSTEM|CVAR_INTEGER|CVAR_ARCHIVE, "Which ImGui style to use. 0: Dhewm3 theme, 1: Default ImGui theme, 2: User theme", 0.0f, 2.0f );
+idCVar imgui_style( "imgui_style", "0", CVAR_SYSTEM|CVAR_INTEGER|CVAR_ARCHIVE, "Which ImGui style to use. 0: " ENGINE_NAME " theme, 1: Default ImGui theme, 2: User theme", 0.0f, 2.0f );
 
 
 // implemented in imgui_savestyle.cpp
@@ -87,9 +88,7 @@ static ImVec2 warningOverlayStartPos;
 
 idStr GetUserStyleFilename()
 {
-	idStr ret( cvarSystem->GetCVarString( "fs_configpath" ) );
-	ret += "/user.imstyle";
-	return ret;
+	return fileSystem->RelativePathToOSPath( "user.imstyle", "fs_configpath" );
 }
 
 static void UpdateWarningOverlay()
@@ -215,8 +214,7 @@ bool Init(void* _sdlWindow)
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 
 	static idStr iniPath;
-	iniPath = cvarSystem->GetCVarString( "fs_configpath" );
-	iniPath += "/imgui.ini";
+	iniPath = fileSystem->RelativePathToOSPath( "imgui.ini", "fs_configpath" );
 	io.IniFilename = sdlWindow ? iniPath.c_str() : NULL;
 
 // Setup styles
@@ -270,12 +268,12 @@ bool Init(void* _sdlWindow)
 	if ( sdlWindow ) {
 		const char* f10bind = idKeyInput::GetBinding( K_F10 );
 		if ( f10bind && f10bind[0] != '\0' ) {
-			if ( idStr::Icmp( f10bind, "dhewm3Settings" ) != 0 ) {
-				// if F10 is already bound, but not to dhewm3Settings, show a message
-				common->Printf( "... the F10 key is already bound to '%s', otherwise it could be used to open the dhewm3 Settings Menu\n" , f10bind );
+			if ( idStr::Icmp( f10bind, "settingsMenu" ) != 0 ) {
+				// if F10 is already bound, but not to settingsMenu, show a message
+				common->Printf( "... the F10 key is already bound to '%s', otherwise it could be used to open the settings menu\n" , f10bind );
 			}
 		} else {
-			idKeyInput::SetBinding( K_F10, "dhewm3Settings" );
+			idKeyInput::SetBinding( K_F10, "settingsMenu" );
 		}
 	}
 
@@ -540,7 +538,9 @@ void EndFrame()
 	haveNewFrame = false;
 
 	// here instead of in NewFrame(), so it has the values of this frame
-	frameProfiler.DrawImGui( debugOverlay.DrawImGui() );
+	float left, bottom;
+	debugOverlay.DrawImGui( left, bottom );
+	frameProfiler.DrawImGui( left, bottom );
 	ImGui::Render();
 
 	ImDrawData* drawData = ImGui::GetDrawData();

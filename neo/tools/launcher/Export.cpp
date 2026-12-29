@@ -324,7 +324,7 @@ static void AddLicenses( exportJob_t &job, const QString &enginePath, const QStr
 MakeReadme
 ================
 */
-static QByteArray MakeReadme( const QString &name, const QString &source, exportType_t type ) {
+static QByteArray MakeReadme( const QString &name, const QString &folder, const QString &source, exportType_t type ) {
 	QString text = name + "\n\n";
 
 #if defined( Q_OS_WIN )
@@ -336,15 +336,15 @@ static QByteArray MakeReadme( const QString &name, const QString &source, export
 #endif
 	if ( type == EXPORT_TEST ) {
 #if defined( Q_OS_WIN )
-		const char *log = "Documents\\My Games\\dhewm3\\dhewm3log.txt";
+		const QString log = "Documents\\My Games\\" + folder + "\\log.txt";
 #elif defined( Q_OS_MACOS )
-		const char *log = "~/Library/Application Support/dhewm3/dhewm3log.txt";
+		const QString log = "~/Library/Application Support/" + folder + "/log.txt";
 #else
-		const char *log = "~/.local/share/dhewm3/dhewm3log.txt";
+		const QString log = "~/.local/share/" + folder + "/log.txt";
 #endif
 		text += QString( "This is a test version. Shift + Escape opens the console.\nThe log is in %1\n\n" ).arg( log );
 	}
-	text += QString( "The game runs on an engine that is free software under the GNU General Public License, see COPYING.txt and\n"
+	text += QString( "The game runs on the engine meowTech4, which is free software under the GNU General Public License, see COPYING.txt and\n"
 						"the folder licenses. The source code of the engine:\n%1\n" ).arg( source );
 	return text.toUtf8();
 }
@@ -392,7 +392,7 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	QString			root;								// where the project and base/ go
 	QString			libraries;							// where the game library goes
 #ifdef Q_OS_MACOS
-	// engineProgram is dhewm3.app/Contents/MacOS/dhewm3
+	// engineProgram is meowTech4.app/Contents/MacOS/meowTech4
 	const QString app = QDir::cleanPath( QFileInfo( engineProgram ).path() + "/../.." );
 	const QString programPath = QFileInfo( app ).path();
 	const QString contents = name + PROGRAM_SUFFIX + "/Contents/";
@@ -411,7 +411,7 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	job.program = name + PROGRAM_SUFFIX;
 	job.bundleName = info.name;
 	// only letters, digits, - and . are allowed
-	job.bundleIdentifier = "org.idtech4.game." + QString( info.folder ).replace( '_', '-' );
+	job.bundleIdentifier = "org.meowtech4.game." + QString( info.folder ).replace( '_', '-' );
 	root = contents + "Resources/";
 	libraries = contents + "Frameworks/";
 	AddRendererLibraries( job, app + "/Contents/Frameworks", libraries );
@@ -465,19 +465,14 @@ bool PrepareExport( const QString &projectFile, const QString &engineProgram, co
 	}
 	AddFolder( job, enginePath + "/base", root + "base" );
 	AddFolder( job, content, job.contentTarget );
-	if ( type == EXPORT_SHIPPING ) {
-		// tells the engine to hide what the project lists in "shippingHidden"
-		QByteArray text;
-		if ( !MakeShippingProject( projectFile, text, error ) ) {
-			return false;
-		}
-		job.texts.append( { root + QFileInfo( projectFile ).fileName(), text } );
-	} else {
-		job.files.append( { projectFile, root + QFileInfo( projectFile ).fileName() } );
+	QByteArray text;
+	if ( !MakeExportedProject( projectFile, type == EXPORT_SHIPPING, text, error ) ) {
+		return false;
 	}
+	job.texts.append( { root + QFileInfo( projectFile ).fileName(), text } );
 
 	AddLicenses( job, enginePath, programPath );
-	job.texts.append( { README_FILE, MakeReadme( info.name, FindEngineSource( enginePath, job.warnings ), type ) } );
+	job.texts.append( { README_FILE, MakeReadme( info.name, info.folder, FindEngineSource( enginePath, job.warnings ), type ) } );
 	return true;
 }
 

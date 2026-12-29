@@ -67,6 +67,52 @@ int					idAsyncNetwork::realTime;
 
 /*
 ==================
+ShowNetworkStats
+==================
+*/
+static void ShowNetworkStats( void ) {
+	int i, outgoingRate, incomingRate;
+
+	if ( idAsyncNetwork::server.IsActive() ) {
+
+		common->ShowDebugStat( "Network, server", "delay", "%d ms", idAsyncNetwork::server.GetDelay() );
+		common->ShowDebugStat( "Network, server", "outgoing", "%d kB/s", idAsyncNetwork::server.GetOutgoingRate() >> 10 );
+		common->ShowDebugStat( "Network, server", "incoming", "%d kB/s", idAsyncNetwork::server.GetIncomingRate() >> 10 );
+
+		for ( i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
+
+			outgoingRate = idAsyncNetwork::server.GetClientOutgoingRate( i );
+			incomingRate = idAsyncNetwork::server.GetClientIncomingRate( i );
+
+			if ( outgoingRate != -1 && incomingRate != -1 ) {
+				common->ShowDebugStat( "Network, server", va( "client %d", i ), "out %d B/s, in %d B/s", outgoingRate, incomingRate );
+			}
+		}
+
+		idStr msg;
+		idAsyncNetwork::server.GetAsyncStatsAvgMsg( msg );
+		common->ShowDebugStat( "Network, server", "average", "%s", msg.c_str() );
+
+	} else if ( idAsyncNetwork::client.IsActive() ) {
+
+		outgoingRate = idAsyncNetwork::client.GetOutgoingRate();
+		incomingRate = idAsyncNetwork::client.GetIncomingRate();
+
+		if ( outgoingRate != -1 && incomingRate != -1 ) {
+			common->ShowDebugStat( "Network, client", "outgoing", "%d B/s", outgoingRate );
+			common->ShowDebugStat( "Network, client", "incoming", "%d B/s", incomingRate );
+		}
+
+		common->ShowDebugStat( "Network, client", "packet loss", "%d%%", (int)idAsyncNetwork::client.GetIncomingPacketLoss() );
+		common->ShowDebugStat( "Network, client", "prediction", "%d ms", idAsyncNetwork::client.GetPrediction() );
+		common->ShowDebugStat( "Network, client", "predicted frames", "%d", idAsyncNetwork::client.GetPredictedFrames() );
+	}
+}
+
+idStatGroup			idAsyncNetwork::stats( "net", "how much is sent and received, and how late it is", ShowNetworkStats );
+
+/*
+==================
 idAsyncNetwork::idAsyncNetwork
 ==================
 */

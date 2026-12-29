@@ -7,12 +7,14 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 
 #include "Common.h"
+#include "Licensee.h"
 
 #include "idlib/LangDict.h"
 
 #include "KeyInput.h"
 #include "UsercmdGen.h" // key bindings
 #include "DeclEntityDef.h"
+#include "StatSystem.h"
 #include "Session_local.h" // sessLocal.GetActiveMenu()
 
 #include "sys/sys_imgui.h"
@@ -1100,7 +1102,7 @@ static void InitBindingEntries()
 	const BindingEntryTemplate betsOther[] = {
 		{ nullptr,          "Other"          , "#str_04064" }, // TODO: or "#str_02406"	"Misc"
 
-		{ "dhewm3Settings", "dhewm3 settings menu", nullptr },
+		{ "settingsMenu",   "Settings Menu", nullptr },
 		{ "savegame quick", "Quick Save"     , "#str_04067" },
 		{ "loadgame quick", "Quick Load"     , "#str_04068" },
 		{ "screenshot",     "Screenshot"     , "#str_04069" },
@@ -1248,7 +1250,7 @@ static void DrawBindingsMenu()
 	int tableNum = 1;
 
 	const ImVec2 defFramePadding = ImGui::GetStyle().FramePadding;
-	const float commandColumnWidth = ImGui::CalcTextSize( "dhewm3 settings menu" ).x + defFramePadding.x * 2.0f;
+	const float commandColumnWidth = ImGui::CalcTextSize( "wide enough for commands" ).x + defFramePadding.x * 2.0f;
 	const float overflowColumnWidth = ImGui::CalcTextSize( "++" ).x + defFramePadding.x * 2.0f;
 
 	// this handles the "regular" binding entries, i.e. everything but the "obscure" impulses list
@@ -1586,7 +1588,7 @@ static CVarOption videoOptionsImmediately[] = {
 		AddCVarOptionTooltips( cvar );
 	} ),
 	CVarOption( "r_bloom", "Bloom", OT_BOOL ),
-	CVarOption( "r_windowResizable", "Make dhewm3 window resizable", OT_BOOL ),
+	CVarOption( "r_windowResizable", "Make the window resizable", OT_BOOL ),
 	CVarOption( "r_brightness", "Brightness", OT_FLOAT, 0.5f, 2.0f ),
 	CVarOption( "r_gamma", "Gamma", OT_FLOAT, 0.5f, 3.0f ),
 	CVarOption( "r_screenshotFormat", []( idCVar& cvar ) {
@@ -1787,7 +1789,7 @@ static void DrawVideoOptionsMenu()
 		r_fullscreenDesktop.SetBool( fullscreenDesktop );
 	}
 	AddTooltip( "r_fullscreenDesktop" );
-	AddDescrTooltip( "ignores the resolution configured in dhewm3, doesn't switch the display resolution, can prevent issues like desktop icons being rearranged after running the game" );
+	AddDescrTooltip( "ignores the resolution configured in the game, doesn't switch the display resolution, can prevent issues like desktop icons being rearranged after running the game" );
 
 	// Video Mode / Resolution
 	static int selModeIdx = -1; // index within our vidModes array
@@ -1960,7 +1962,7 @@ static void DrawAudioOptionsMenu()
 		return;
 	}
 
-	ImGui::SeparatorText( "Settings that require restarting dhewm3" );
+	ImGui::SeparatorText( "Settings that require restarting the game" );
 
 	if ( ImGui::Combo( "Sound Device", &selAlDevice, [](void* data, int idx) -> const char* {
 			const idStrList& devs = *static_cast< const idStrList* >(data);
@@ -1972,7 +1974,7 @@ static void DrawAudioOptionsMenu()
 		} else {
 			idSoundSystemLocal::s_device.SetString( alDevices[selAlDevice] );
 		}
-		D3::ImGuiHooks::ShowWarningOverlay( "Changing the sound device only takes effect after restarting dhewm3!" );
+		D3::ImGuiHooks::ShowWarningOverlay( "Changing the sound device only takes effect after restarting the game!" );
 	}
 	AddTooltip( "s_device" );
 
@@ -1987,7 +1989,7 @@ static void DrawAudioOptionsMenu()
 		if ( ImGui::Checkbox( "Use EAX/EFX Reverb Effects", &useReverb ) ) {
 			idSoundSystemLocal::s_useEAXReverb.SetBool( useReverb );
 			if ( useReverb != idSoundSystemLocal::useEFXReverb ) {
-				D3::ImGuiHooks::ShowWarningOverlay( "Enabling/disabling EFX only takes effect after restarting dhewm3!" );
+				D3::ImGuiHooks::ShowWarningOverlay( "Enabling/disabling EFX only takes effect after restarting the game!" );
 			}
 		}
 		AddTooltip( "s_useEAXReverb" );
@@ -2171,14 +2173,12 @@ static CVarOption gameOptions[] = {
 	CVarOption( "in_toggleZoom", "Toggle Zoom", OT_BOOL ),
 	CVarOption( "Visual" ),
 	CVarOption( "g_showHud", "Show HUD", OT_BOOL ),
-	CVarOption( "com_showFPS", []( idCVar& cvar ) {
-		int curFormat = idMath::ClampInt( 0, 2, cvar.GetInteger() );
-		const char* choices = "Don't show framerate\0Show only framerate\0Show framerate and frame times (avg/min/max)\0";
-		if ( ImGui::Combo( "Show Framerate (FPS)", &curFormat, choices ) ) {
-			cvar.SetInteger( curFormat );
+	CVarOption( "com_stats", []( idCVar& cvar ) {
+		bool showFps = statSystem->IsShown( "fps" );
+		if ( ImGui::Checkbox( "Show Framerate (FPS)", &showFps ) ) {
+			statSystem->SetShown( "fps", showFps );
 		}
-		AddTooltip( "com_showFPS" );
-		AddDescrTooltip( cvar.GetDescription() );
+		AddTooltip( "stat fps" );
 	} ),
 	CVarOption( "g_decals", "Show Decals", OT_BOOL ),
 	CVarOption( "g_bloodEffects", "Show Blood and Gibs", OT_BOOL ),
@@ -2264,7 +2264,7 @@ static void DrawOtherOptionsMenu()
 	}
 
 	int style_idx = imgui_style.GetInteger();
-	if ( ImGui::Combo( "ImGui Style", &style_idx, "dhewm3\0ImGui Default\0Userstyle\0") )
+	if ( ImGui::Combo( "ImGui Style", &style_idx, ENGINE_NAME "\0ImGui Default\0Userstyle\0") )
 	{
 		switch( style_idx )
 		{
@@ -2365,7 +2365,7 @@ void Com_DrawDhewm3SettingsMenu()
 	// switching to a lower resolution, restarting dhewm3 will fix it)
 	ImGui::SetNextWindowPos( settingsMenuDefaultPos, ImGuiCond_Once );
 
-	ImGui::Begin("dhewm3 Settings", &showSettingsWindow);
+	ImGui::Begin("Settings", &showSettingsWindow);
 
 	ImGuiTabBarFlags tab_bar_flags = ImGuiTabBarFlags_None;
 	if (ImGui::BeginTabBar("SettingsTabBar", tab_bar_flags))
@@ -2467,7 +2467,7 @@ void Com_Dhewm3Settings_f( const idCmdArgs &args )
 	} else {
 		if ( ImGui::IsWindowFocused( ImGuiFocusedFlags_AnyWindow ) ) {
 			// if the settings window is open and an ImGui window has focus,
-			// close the settings window when "dhewm3Settings" is executed
+			// close the settings window when "settingsMenu" is executed
 			D3::ImGuiHooks::CloseWindow( D3::ImGuiHooks::D3_ImGuiWin_Settings );
 		} else {
 			// if the settings window is open but no ImGui window has focus,
@@ -2484,7 +2484,7 @@ void Com_Dhewm3Settings_f( const idCmdArgs &args )
 
 void Com_Dhewm3Settings_f( const idCmdArgs &args )
 {
-	common->Warning( "Dear ImGui is disabled in this build, so the dhewm3 settings menu is not available!" );
+	common->Warning( "Dear ImGui is disabled in this build, so the settings menu is not available!" );
 }
 
 #endif

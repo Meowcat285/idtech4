@@ -247,6 +247,7 @@ void idRenderWorldLocal::CaptureProbes( const renderView_t &renderView ) {
 				viewDef_t *parms = (viewDef_t *)R_ClearedFrameAlloc( sizeof( *parms ) );
 				parms->renderView = renderView;
 				parms->renderView.viewID = 0;
+				parms->renderView.viewMode = VIEWMODE_LIT;
 				parms->renderView.x = parms->renderView.y = 0;
 				parms->renderView.width = parms->renderView.height = size;
 				parms->renderView.fov_x = parms->renderView.fov_y = 90.0f;

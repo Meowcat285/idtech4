@@ -57,7 +57,8 @@ If you have questions concerning this license or the applicable additional terms
 
 	"name"			title of the game
 	"folder"		folder below the save path for savegames, configs and
-					screenshots, made from the name if it isn't set
+					screenshots, made from the name if it isn't set. Exported games
+					always have it
 	"startMap"		map that a new game starts on, relative to content/maps
 	"mainMenu"		gui to use as main menu. Without one the game goes straight to
 					the start map and the engine's own menu opens with escape

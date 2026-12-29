@@ -123,12 +123,36 @@ pixel_t GetPixel( interpolated_t input, SamplerState imageSampler, float4 viewOr
 	return pixel;
 }
 
-surface_t GetSurface<Model : IMaterialModel>( Model model, pixel_t pixel ) {
+// replaces what a view mode doesn't want to show
+surface_t GetSurface<Model : IMaterialModel>( Model model, pixel_t pixel, uint viewMode = VIEWMODE_LIT ) {
 	surface_t surface = {};
 
 	surface.normal = pixel.normal;
 	model.GetSurface( pixel, surface );
+	if ( viewMode >= VIEWMODE_DETAIL_LIGHTING && viewMode <= VIEWMODE_REFLECTIONS ) {
+		surface.baseColor = float3( viewMode == VIEWMODE_REFLECTIONS ? 1.0 : NEUTRAL_COLOR );
+		surface.metallic = viewMode == VIEWMODE_REFLECTIONS ? 1.0 : 0.0;
+		surface.emissive = float3( 0.0 );
+		if ( viewMode != VIEWMODE_DETAIL_LIGHTING ) {
+			surface.normal = pixel.normal;
+			surface.roughness = viewMode == VIEWMODE_REFLECTIONS ? 0.0 : 1.0;
+			surface.occlusion = 1.0;
+		}
+	}
 	return surface;
+}
+
+// for the view modes that show one value of a surface. Numbers look as they do in an image editor
+float3 ShowSurface( surface_t surface, uint viewMode ) {
+	switch ( viewMode ) {
+		case VIEWMODE_UNLIT:		return surface.baseColor * surface.alpha + surface.emissive;
+		case VIEWMODE_BASE_COLOR:	return surface.baseColor;
+		case VIEWMODE_ROUGHNESS:	return LinearColor( float3( surface.roughness ) );
+		case VIEWMODE_METALLIC:		return LinearColor( float3( surface.metallic ) );
+		case VIEWMODE_OCCLUSION:	return LinearColor( float3( surface.occlusion ) );
+		case VIEWMODE_WORLD_NORMAL:	return LinearColor( surface.normal * 0.5 + 0.5 );
+		default:					return surface.emissive;
+	}
 }
 
 // for the depth buffer, if the surface has holes
@@ -154,9 +178,9 @@ public void ShadowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<
 public float4 GlowPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t<Model>> material, interpolated_t input ) {
 	let parms = draws[input.draw];
 	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
-	let surface = GetSurface( material.model, pixel );
+	let surface = GetSurface( material.model, pixel, parms.viewMode );
 
-	var color = surface.emissive;
+	var color = ShowSurface( surface, parms.viewMode );
 	if ( parms.numProbes > 0 ) {
 		color += material.model.GetAmbient( surface, GetSurroundings( pixel.position, parms.firstProbe, parms.numProbes ), pixel.toViewer );
 	}
@@ -170,8 +194,11 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	if ( !LightReaches( lightParms, input.worldPosition ) ) {
 		return float4( 0.0 );
 	}
+	if ( parms.viewMode == VIEWMODE_LIGHT_COMPLEXITY ) {
+		return float4( 1.0, 0.0, 0.0, 0.0 );
+	}
 	let pixel = GetPixel( input, material.imageSampler, parms.viewOrigin );
-	let surface = GetSurface( material.model, pixel );
+	let surface = GetSurface( material.model, pixel, parms.viewMode );
 
 	viewedPoint_t viewed;
 	viewed.position = pixel.position;

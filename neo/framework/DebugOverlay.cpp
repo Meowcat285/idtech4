@@ -46,7 +46,10 @@ idDebugOverlay::idDebugOverlay
 idDebugOverlay::idDebugOverlay( void ) {
 	frame = 0;
 	lastNumSections = 0;
-	lastWidth = 0.0f;
+	lastNumWindows = 0;
+	for ( int i = 0; i < MAX_WINDOWS; i++ ) {
+		lastWidth[i] = 0.0f;
+	}
 }
 
 /*
@@ -110,58 +113,80 @@ void idDebugOverlay::EndFrame( void ) {
 idDebugOverlay::DrawImGui
 ================
 */
-float idDebugOverlay::DrawImGui( void ) {
+void idDebugOverlay::DrawImGui( float &left, float &bottom ) {
 #ifndef IMGUI_DISABLE
-	if ( IsEmpty() ) {
-		return 0.0f;
-	}
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	const float fontSize = ImGui::GetFontSize();
+	const float border = fontSize * 0.5f;
+	const float top = viewport->WorkPos.y + border;
+	const float height = viewport->WorkSize.y - border * 2.0f - ImGui::GetStyle().WindowPadding.y * 2.0f;
+	int numWindows = 0;
+
+	left = viewport->WorkPos.x + viewport->WorkSize.x;
+	bottom = viewport->WorkPos.y;
 
 	// don't get narrower while the same sections are shown, so it doesn't move with every digit
 	if ( sections.Num() != lastNumSections ) {
 		lastNumSections = sections.Num();
-		lastWidth = 0.0f;
+		for ( int i = 0; i < MAX_WINDOWS; i++ ) {
+			lastWidth[i] = 0.0f;
+		}
 	}
-
-	const ImGuiViewport *viewport = ImGui::GetMainViewport();
-	const float fontSize = ImGui::GetFontSize();
-	const float border = fontSize * 0.5f;
-
-	ImGui::SetNextWindowPos( ImVec2( viewport->WorkPos.x + viewport->WorkSize.x - border, viewport->WorkPos.y + border ),
-		ImGuiCond_Always, ImVec2( 1.0f, 0.0f ) );
-	ImGui::SetNextWindowSizeConstraints( ImVec2( lastWidth, 0.0f ), ImVec2( FLT_MAX, FLT_MAX ) );
-	ImGui::SetNextWindowBgAlpha( 0.7f );
-	ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2( border, 0.0f ) );
 
 	// it must never take the mouse or the keyboard away from the game
 	const int flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings
 			| ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
-	if ( ImGui::Begin( "DebugOverlay", NULL, flags ) && ImGui::BeginTable( "stats", 2, ImGuiTableFlags_SizingFixedFit ) ) {
-		for ( int i = 0; i < sections.Num(); i++ ) {
-			const section_t &section = sections[i];
 
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn();
-			ImGui::TextColored( ImVec4( 0.42f, 0.69f, 1.0f, 1.0f ), "%s", section.name.c_str() );
+	for ( int first = 0; first < sections.Num() && numWindows < MAX_WINDOWS; numWindows++ ) {
+		// as many sections as fit below each other, but at least one
+		int end = first + 1;
+		float used = ( sections[first].stats.Num() + 1 ) * fontSize;
+		while ( end < sections.Num() && used + ( sections[end].stats.Num() + 1 ) * fontSize <= height ) {
+			used += ( sections[end].stats.Num() + 1 ) * fontSize;
+			end++;
+		}
 
-			for ( int j = 0; j < section.stats.Num(); j++ ) {
+		ImGui::SetNextWindowPos( ImVec2( left - border, top ), ImGuiCond_Always, ImVec2( 1.0f, 0.0f ) );
+		ImGui::SetNextWindowSizeConstraints( ImVec2( lastWidth[numWindows], 0.0f ), ImVec2( FLT_MAX, FLT_MAX ) );
+		ImGui::SetNextWindowBgAlpha( 0.7f );
+		ImGui::PushStyleVar( ImGuiStyleVar_CellPadding, ImVec2( border, 0.0f ) );
+
+		if ( ImGui::Begin( va( "DebugOverlay%i", numWindows ), NULL, flags ) && ImGui::BeginTable( "stats", 2, ImGuiTableFlags_SizingFixedFit ) ) {
+			for ( int i = first; i < end; i++ ) {
+				const section_t &section = sections[i];
+
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted( section.stats[j].name.c_str() );
-				ImGui::TableNextColumn();
-				ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + fontSize * 30.0f );
-				ImGui::TextUnformatted( section.stats[j].value.c_str() );
-				ImGui::PopTextWrapPos();
+				ImGui::TextColored( ImVec4( 0.42f, 0.69f, 1.0f, 1.0f ), "%s", section.name.c_str() );
+
+				for ( int j = 0; j < section.stats.Num(); j++ ) {
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted( section.stats[j].name.c_str() );
+					ImGui::TableNextColumn();
+					ImGui::PushTextWrapPos( ImGui::GetCursorPosX() + fontSize * 30.0f );
+					ImGui::TextUnformatted( section.stats[j].value.c_str() );
+					ImGui::PopTextWrapPos();
+				}
 			}
+			ImGui::EndTable();
 		}
-		ImGui::EndTable();
+		// a window has no useful size yet in the frame in which it appears
+		if ( !ImGui::IsWindowAppearing() ) {
+			lastWidth[numWindows] = ImGui::GetWindowWidth();
+		}
+		left = ImGui::GetWindowPos().x;
+		bottom = Max( bottom, ImGui::GetWindowPos().y + ImGui::GetWindowHeight() );
+		ImGui::End();
+		ImGui::PopStyleVar();
+		first = end;
 	}
-	lastWidth = ImGui::GetWindowWidth();
-	const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowHeight();
-	ImGui::End();
-	ImGui::PopStyleVar();
-	return bottom;
-#else
-	return 0.0f;
+	if ( numWindows != lastNumWindows ) {
+		lastNumWindows = numWindows;
+		for ( int i = 0; i < MAX_WINDOWS; i++ ) {
+			lastWidth[i] = 0.0f;
+		}
+	}
 #endif
 }
 
