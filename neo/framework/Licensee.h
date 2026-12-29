@@ -34,9 +34,9 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
-#define GAME_NAME						"dhewm 3"		// appears in errors
+#define ENGINE_NAME						"meowTech4"		// also the folder for savegames, configs and logs of games that aren't exported
 
-#define ENGINE_VERSION					"dhewm3 1.5.5"	// printed in console, used for window title
+#define ENGINE_VERSION					ENGINE_NAME " 0.1"	// printed in console, used for window title
 
 #ifdef ID_REPRODUCIBLE_BUILD
 	// for reproducible builds we hardcode values that would otherwise come from __DATE__ and __TIME__
@@ -57,7 +57,7 @@ If you have questions concerning this license or the applicable additional terms
 
 // filenames
 #ifndef CONFIG_FILE
-#define CONFIG_FILE						"dhewm.cfg"
+#define CONFIG_FILE						"config.cfg"
 #endif
 
 // base folder where the source code lives
@@ -90,6 +90,6 @@ If you have questions concerning this license or the applicable additional terms
 #define RENDERDEMO_VERSION				3
 
 // win32 info
-#define WIN32_CONSOLE_CLASS				"dhewm 3 WinConsole"
+#define WIN32_CONSOLE_CLASS				ENGINE_NAME " WinConsole"
 
 #define CONFIG_SPEC						"config.spec"

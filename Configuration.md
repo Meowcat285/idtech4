@@ -16,7 +16,7 @@ Press `F10` to open the settings menu. It has options for controls, video, audio
 keyboard and gamepad. In single player the game pauses but stays visible, so you can see the effect of video options
 like brightness right away.
 
-If `F10` is bound to something else, enter `dhewm3Settings` in the console. The *Control Bindings* tab lets you put the
+If `F10` is bound to something else, enter `settingsMenu` in the console. The *Control Bindings* tab lets you put the
 menu on another key. You can bind several keys to the same command there.
 
 With a gamepad, move with the DPad, select with `A` and go back with `B`. The *Control Bindings* tab has more help. For

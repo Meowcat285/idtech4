@@ -217,7 +217,7 @@ For a texture that repeats, use [`naturalmatscale 1`](#repeating-a-texture) inst
 ## Printing to the console
 
 `set "print"` in an event handler, such as `onAction` or `onActivate`, prints its arguments to the console and to
-`dhewm3log.txt`. It takes any number of texts, numbers, variables and properties.
+`log.txt`. It takes any number of texts, numbers, variables and properties.
 
 ```c++
 windowDef Desktop {

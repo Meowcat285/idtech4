@@ -269,7 +269,7 @@ Sys_Init
 */
 void Sys_Init( void ) {
 	if(consoleLog != NULL)
-		common->Printf("Logging console output to %s/dhewm3log.txt\n", Posix_GetSavePath());
+		common->Printf("Logging console output to %s/log.txt\n", Posix_GetLogPath());
 
 	Posix_InitConsoleInput();
 	com_pid.SetInteger( getpid() );
@@ -604,8 +604,8 @@ static const char* crashSigNames[] = { "SIGILL", "SIGABRT", "SIGFPE", "SIGSEGV" 
 #endif
 
 // unlike Sys_Printf() this doesn't call tty_Hide(); and tty_Show();
-// to minimize interaction with broken dhewm3 state
-// (but unlike regular printf() it'll also write to dhewm3log.txt)
+// to minimize interaction with broken engine state
+// (but unlike regular printf() it'll also write to log.txt)
 static void CrashPrintf(const char* msg, ...)
 {
 	va_list argptr;
@@ -747,7 +747,7 @@ static bool disableTTYinput = false;
 static void signalhandlerConsoleStuff(int sig)
 {
 	if(sig == SIGTTIN) {
-		// we get this if dhewm3 was started in foreground, then put to sleep with ctrl-z
+		// we get this if the engine was started in foreground, then put to sleep with ctrl-z
 		// and afterwards set to background..
 		// as it's in background now, disable console input
 		// (if someone uses fg afterwards that's their problem, this is already obscure enough)
@@ -824,9 +824,9 @@ void Posix_InitSignalHandlers( void )
 	installSigHandler(SIGTTIN, 0, signalhandlerConsoleStuff);
 	installSigHandler(SIGTTOU, 0, signalhandlerConsoleStuff);
 
-	// this is also a good place to open dhewm3log.txt for Sys_VPrintf()
+	// this is also a good place to open log.txt for Sys_VPrintf()
 
-	const char* savePath = Posix_GetSavePath();
+	const char* savePath = Posix_GetLogPath();
 	size_t savePathLen = strlen(savePath);
 	if(savePathLen > 0 && savePathLen < PATH_MAX) {
 		char logPath[PATH_MAX] = {};
@@ -836,22 +836,22 @@ void Posix_InitSignalHandlers( void )
 		memcpy(logPath, savePath, savePathLen);
 		logPath[savePathLen] = '\0';
 		if(!createPathRecursive(logPath)) {
-			printf("WARNING: Couldn't create save path '%s'!\n", logPath);
+			printf("WARNING: Couldn't create the folder '%s'!\n", logPath);
 			return;
 		}
 		char logFileName[PATH_MAX] = {};
-		int fullLogLen = snprintf(logFileName, sizeof(logFileName), "%s/dhewm3log.txt", logPath);
+		int fullLogLen = snprintf(logFileName, sizeof(logFileName), "%s/log.txt", logPath);
 		// cast to size_t which is unsigned and would get really big if fullLogLen < 0 (=> error in snprintf())
 		if((size_t)fullLogLen >= sizeof(logFileName)) {
-			printf("WARNING: Couldn't create dhewm3log.txt at '%s' because its length would be '%d' which is > PATH_MAX (%zd) or < 0!\n",
+			printf("WARNING: Couldn't create log.txt at '%s' because its length would be '%d' which is > PATH_MAX (%zd) or < 0!\n",
 			       logPath, fullLogLen, (size_t)PATH_MAX);
 			return;
 		}
 		struct stat buf;
 		if(stat(logFileName, &buf) == 0) {
-			// logfile exists, rename to dhewm3log-old.txt
+			// logfile exists, rename to log-old.txt
 			char oldLogFileName[PATH_MAX] = {};
-			if((size_t)snprintf(oldLogFileName, sizeof(oldLogFileName), "%s/dhewm3log-old.txt", logPath) < sizeof(logFileName))
+			if((size_t)snprintf(oldLogFileName, sizeof(oldLogFileName), "%s/log-old.txt", logPath) < sizeof(logFileName))
 			{
 				rename(logFileName, oldLogFileName);
 			}
@@ -868,7 +868,7 @@ void Posix_InitSignalHandlers( void )
 		}
 
 	} else {
-		printf("WARNING: Posix_GetSavePath() returned path with invalid length '%zd'!\n", savePathLen);
+		printf("WARNING: Posix_GetLogPath() returned path with invalid length '%zd'!\n", savePathLen);
 	}
 }
 
@@ -920,7 +920,7 @@ void Posix_InitConsoleInput( void ) {
 		tc.c_cc[VTIME] = 0;
 		if ( tcsetattr( 0, TCSADRAIN, &tc ) == -1 ) {
 			if(disableTTYinput) {
-				// got SIGTTOU => running in the background (started with `./dhewm3 &` or similar)
+				// got SIGTTOU => running in the background (started with `./meowTech4 &` or similar)
 				// so we shouldn't take any console input
 				Sys_Printf( "Running in background, disabling terminal support.\n" );
 				in_tty.SetBool( false );

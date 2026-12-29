@@ -2148,7 +2148,7 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "setMachineSpec", Com_SetMachineSpec_f, CMD_FL_SYSTEM, "detects system capabilities and sets com_machineSpec to appropriate value" );
 	cmdSystem->AddCommand( "execMachineSpec", Com_ExecMachineSpec_f, CMD_FL_SYSTEM, "execs the appropriate config files and sets cvars based on com_machineSpec" );
 
-	cmdSystem->AddCommand( "dhewm3Settings", Com_Dhewm3Settings_f, CMD_FL_SYSTEM, "Toggles (opens/closes) the (advanced) dhewm3 settings menu" );
+	cmdSystem->AddCommand( "settingsMenu", Com_Dhewm3Settings_f, CMD_FL_SYSTEM, "Toggles (opens/closes) the settings menu" );
 
 #if	!defined( ID_DEDICATED )
 	// compilers, the ones for maps are in tools/compilers/mapcompiler
@@ -2701,7 +2701,7 @@ static bool checkForHelp(int argc, char **argv)
 				// write it to stdout
 				#define WriteString(s) fputs(s, stdout);
 #endif // _WIN32
-				WriteString(ENGINE_VERSION " - http://dhewm3.org\n");
+				WriteString(ENGINE_VERSION "\n");
 				WriteString("Commandline arguments:\n");
 				WriteString("-h or --help: Show this help\n");
 				WriteString("+<command> [command arguments]\n");
@@ -2805,6 +2805,9 @@ void idCommonLocal::Init( int argc, char **argv ) {
 	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
 #endif
 
+	// the system shows the name in some places, for example on macOS
+	SDL_SetAppMetadata( Sys_GetGameName(), NULL, NULL );
+
 	if ( ! SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD) )
 	{
 		if ( SDL_Init(SDL_INIT_VIDEO) ) { // retry without joystick/gamepad if it failed
@@ -2839,7 +2842,7 @@ void idCommonLocal::Init( int argc, char **argv ) {
 		idLib::Init();
 
 		// clear warning buffer
-		ClearWarnings( GAME_NAME " initialization" );
+		ClearWarnings( ENGINE_NAME " initialization" );
 
 		// parse command line options
 		ParseCommandLine( argc, argv );
@@ -2979,7 +2982,7 @@ void idCommonLocal::Shutdown( void ) {
 #endif
 
 	// free any buffered warning messages
-	ClearWarnings( GAME_NAME " shutdown" );
+	ClearWarnings( ENGINE_NAME " shutdown" );
 	warningCaption.Clear();
 	errorList.Clear();
 

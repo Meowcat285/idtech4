@@ -32,7 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <sys/types.h>
 #include <fcntl.h>
 
-//#include <SDL_main.h> - not needed, dhewm3 doesn't currently use SDL's SDL_main
+//#include <SDL_main.h> - not needed, the engine doesn't currently use SDL's SDL_main
 
 #include "sys/platform.h"
 #include "framework/Licensee.h"
@@ -78,10 +78,25 @@ If you have questions concerning this license or the applicable additional terms
 
 static char path_exe[PATH_MAX];
 static char save_path[PATH_MAX];
+static char log_path[PATH_MAX];
 
 const char* Posix_GetSavePath()
 {
 	return save_path;
+}
+
+const char* Posix_GetLogPath()
+{
+	return log_path;
+}
+
+// An exported game has a folder of its own there, the projects of the engine share one
+static void AppendEngineFolder(char* path, size_t size)
+{
+	if (!Sys_IsExportedGame()) {
+		const size_t len = strlen(path);
+		D3_snprintfC99(path + len, size - len, "/%s", ENGINE_NAME);
+	}
 }
 
 #ifndef ID_EDITOR
@@ -89,9 +104,11 @@ static void SetSavePath()
 {
 	const char* s = getenv("XDG_DATA_HOME");
 	if (s)
-		D3_snprintfC99(save_path, sizeof(save_path), "%s/dhewm3", s);
+		D3_snprintfC99(save_path, sizeof(save_path), "%s", s);
 	else
-		D3_snprintfC99(save_path, sizeof(save_path), "%s/.local/share/dhewm3", getenv("HOME"));
+		D3_snprintfC99(save_path, sizeof(save_path), "%s/.local/share", getenv("HOME"));
+	D3_snprintfC99(log_path, sizeof(log_path), "%s/%s", save_path, Sys_GetGameFolder());
+	AppendEngineFolder(save_path, sizeof(save_path));
 }
 #endif
 
@@ -236,9 +253,10 @@ bool Sys_GetPath(sysPath_t type, idStr &path) {
 	case PATH_CONFIG:
 		s = getenv("XDG_CONFIG_HOME");
 		if (s)
-			idStr::snPrintf(buf, sizeof(buf), "%s/dhewm3", s);
+			idStr::snPrintf(buf, sizeof(buf), "%s", s);
 		else
-			idStr::snPrintf(buf, sizeof(buf), "%s/.config/dhewm3", getenv("HOME"));
+			idStr::snPrintf(buf, sizeof(buf), "%s/.config", getenv("HOME"));
+		AppendEngineFolder(buf, sizeof(buf));
 
 		path = buf;
 		return true;

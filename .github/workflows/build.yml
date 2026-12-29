@@ -156,7 +156,7 @@ jobs:
         mkdir vulkan-test
         cp build/release/*.{exe,dll} "$EDGE/vulkan-1.dll" vulkan-test/
         export VK_DRIVER_FILES="$(cygpath -w "$EDGE/vk_swiftshader_icd.json")"
-        VALIDATION=0 python .github/scripts/test_renderer.py vulkan-test/dhewm3.exe
+        VALIDATION=0 python .github/scripts/test_renderer.py vulkan-test/meowTech4.exe
         rm -r vulkan-test
 
     - name: Test the new renderer (Linux)
@@ -164,7 +164,7 @@ jobs:
       timeout-minutes: 10
       run: |
         sudo apt-get install -y xvfb mesa-vulkan-drivers
-        VALIDATION=0 xvfb-run -a -s "-screen 0 1280x800x24" python3 .github/scripts/test_renderer.py build/release/dhewm3
+        VALIDATION=0 xvfb-run -a -s "-screen 0 1280x800x24" python3 .github/scripts/test_renderer.py build/release/meowTech4
 
     - name: Package
       run: .github/scripts/package.sh ${{ matrix.os }} ${{ matrix.arch }} "$VERSION"
@@ -189,23 +189,23 @@ jobs:
             return 1
           fi
         }
-        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        cd "build/staging/meowTech4-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
         case "${{ matrix.os }}" in
           linux)
-            check ./dhewm3
-            check ./dhewm3ded
+            check ./meowTech4
+            check ./meowTech4ded
             check_mapcompiler
             ;;
           macos)
             # hide Homebrew, to be sure that all libraries come from the package
             sudo mv /opt/homebrew /opt/homebrew-hidden
             trap 'sudo mv /opt/homebrew-hidden /opt/homebrew' EXIT
-            check dhewm3.app/Contents/MacOS/dhewm3
+            check meowTech4.app/Contents/MacOS/meowTech4
             check_mapcompiler
             ;;
           windows)
             # shows the help in a window until that is closed, so it should still be running
-            for exe in dhewm3 dhewm3ded; do
+            for exe in meowTech4 meowTech4ded; do
               result=0
               timeout 10 "./$exe.exe" --help || result=$?
               echo "$exe: exit code $result, 124 means it was still running"
@@ -221,12 +221,12 @@ jobs:
         # the build machines may not have a screen, and this doesn't need one
         SDL_VIDEODRIVER: dummy
       run: |
-        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        cd "build/staging/meowTech4-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
         # there is no dedicated server for macOS, but net_serverDedicated makes the game act like one
         case "${{ matrix.os }}" in
-          linux) exe=./dhewm3ded; dir="$PWD" ;;
-          macos) exe=dhewm3.app/Contents/MacOS/dhewm3; dir="$PWD" ;;
-          windows) exe=./dhewm3ded.exe; dir="$(cygpath -m "$PWD")" ;;
+          linux) exe=./meowTech4ded; dir="$PWD" ;;
+          macos) exe=meowTech4.app/Contents/MacOS/meowTech4; dir="$PWD" ;;
+          windows) exe=./meowTech4ded.exe; dir="$(cygpath -m "$PWD")" ;;
         esac
         result=0
         "$exe" +set net_serverDedicated 1 +set fs_basepath "$dir" +set fs_project "$dir/samples/relay" \
@@ -246,13 +246,13 @@ jobs:
         project="$PWD/build/cpp test"
         cp -r templates/basic "$project"
         case "${{ matrix.os }}" in
-          linux) python=python3; options=--dedicated; exe=./dhewm3ded ;;
-          macos) python=python3; options=; exe=dhewm3.app/Contents/MacOS/dhewm3 ;;
-          windows) python=python; options=--dedicated; exe=./dhewm3ded.exe; project="$(cygpath -m "$project")" ;;
+          linux) python=python3; options=--dedicated; exe=./meowTech4ded ;;
+          macos) python=python3; options=; exe=meowTech4.app/Contents/MacOS/meowTech4 ;;
+          windows) python=python; options=--dedicated; exe=./meowTech4ded.exe; project="$(cygpath -m "$project")" ;;
         esac
         "$python" build.py addcpp "$project"
         "$python" build.py build "$project" --yes $options
-        cd "build/staging/dhewm3-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
+        cd "build/staging/meowTech4-$VERSION-${{ matrix.os }}-${{ matrix.arch }}"
         dir="$PWD"
         if [ "${{ matrix.os }}" = windows ]; then
           dir="$(cygpath -m "$PWD")"
@@ -274,7 +274,7 @@ jobs:
     - name: Upload package
       uses: actions/upload-artifact@v7
       with:
-        path: build/packages/dhewm3-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}.${{ matrix.os == 'linux' && 'tar.gz' || 'zip' }}
+        path: build/packages/meowTech4-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}.${{ matrix.os == 'linux' && 'tar.gz' || 'zip' }}
         archive: false
         if-no-files-found: error
 
@@ -282,7 +282,7 @@ jobs:
       if: matrix.os == 'windows'
       uses: actions/upload-artifact@v7
       with:
-        path: build/packages/dhewm3-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}-debugsyms.zip
+        path: build/packages/meowTech4-${{ env.VERSION }}-${{ matrix.os }}-${{ matrix.arch }}-debugsyms.zip
         archive: false
         if-no-files-found: error
 

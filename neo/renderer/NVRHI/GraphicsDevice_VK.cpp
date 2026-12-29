@@ -283,7 +283,7 @@ bool idGraphicsDevice_VK::CreateInstance( const graphicsDeviceParms_t &parms, st
 		}
 	}
 
-	const vk::ApplicationInfo application( "rendertest", 1, "idTech 4", 1, VK_API_VERSION_1_3 );
+	const vk::ApplicationInfo application( "meowTech4", 1, "meowTech4", 1, VK_API_VERSION_1_3 );
 	const vk::InstanceCreateInfo info( {}, &application, layers, extensions );
 	const vk::Result result = vk::createInstance( &info, NULL, &instance );
 	if ( result != vk::Result::eSuccess ) {

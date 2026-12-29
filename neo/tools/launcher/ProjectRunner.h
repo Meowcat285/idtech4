@@ -52,6 +52,8 @@ typedef enum {
 	PROGRAM_EDITOR
 } projectProgram_t;
 
+static const char * const	SETTINGS_ORGANIZATION	= "meowTech4";	// where the launcher and the editor keep their settings
+
 class idProjectRunner {
 public:
 							// returns an empty text if it can't be found
@@ -60,6 +62,9 @@ public:
 	static QString			FindGameLibrary();
 							// an empty path goes back to finding the game automatically
 	static void				SetGame( const QString &path );
+
+							// the launcher and the editor call this when they start, it takes over what they saved before the engine had a name
+	static void				ImportOldSettings();
 
 							// returns false and the reason if the program couldn't be started
 	bool					Run( projectProgram_t program, const QString &projectFile, const QStringList &arguments, QString &error );

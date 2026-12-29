@@ -5,19 +5,21 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>dhewm3</string>
+	<string>meowTech4</string>
 	<key>CFBundleIconFile</key>
 	<string>Doom3.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.dhewg.dhewm3</string>
+	<string>org.meowtech4.engine</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>meowTech4</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
-	<key>CFBundleSignature</key>
-	<string>DHM3</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
 	<key>CFBundleVersion</key>
-	<string>3000</string>
+	<string>0.1</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

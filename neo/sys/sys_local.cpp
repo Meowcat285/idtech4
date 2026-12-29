@@ -26,7 +26,12 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 
+#include "sys/sys_sdl.h"
+
 #include "sys/platform.h"
+#include "framework/FileSystem.h"
+#include "framework/Licensee.h"
+#include "framework/Project.h"
 #include "framework/KeyInput.h"
 
 #include "sys/sys_local.h"
@@ -40,6 +45,116 @@ idCVar sys_lang( "sys_lang", "english", CVAR_SYSTEM | CVAR_ARCHIVE,  "", sysLang
 
 idSysLocal			sysLocal;
 idSys *				sys = &sysLocal;
+
+/*
+===============================================================================
+
+	The game that this program was exported for
+
+	The log is opened before idLib and the file system exist, so this can't use them, and only reads as much of
+	the project file as it needs. The launcher always writes "folder" into the project file of an export.
+
+===============================================================================
+*/
+
+typedef struct {
+	char		name[ 256 ];
+	char		folder[ 128 ];
+} exportedGame_t;
+
+/*
+================
+FindProjectFile
+
+Stops at the second one, because a folder with several isn't an export
+================
+*/
+static SDL_EnumerationResult SDLCALL FindProjectFile( void *userdata, const char *dirname, const char *fname ) {
+	char *			path = (char *)userdata;
+	const size_t	length = SDL_strlen( fname );
+	const size_t	extension = sizeof( PROJECT_FILE_EXTENSION ) - 1;
+
+	if ( length <= extension || SDL_strcasecmp( fname + length - extension, PROJECT_FILE_EXTENSION ) ) {
+		return SDL_ENUM_CONTINUE;
+	}
+	if ( path[ 0 ] ) {
+		path[ 0 ] = '\0';
+		return SDL_ENUM_SUCCESS;
+	}
+	SDL_snprintf( path, MAX_OSPATH, "%s%s", dirname, fname );
+	return SDL_ENUM_CONTINUE;
+}
+
+/*
+================
+ReadQuoted
+
+Copies the next quoted text and returns what comes after it, or NULL if there is none
+================
+*/
+static const char *ReadQuoted( const char *text, char *out, size_t size ) {
+	const char *start = SDL_strchr( text, '"' );
+	const char *end = start ? SDL_strchr( start + 1, '"' ) : NULL;
+
+	if ( !end ) {
+		return NULL;
+	}
+	// without cutting a UTF-8 character in half
+	const size_t length = end - start - 1;
+	SDL_utf8strlcpy( out, start + 1, SDL_min( length + 1, size ) );
+	return end + 1;
+}
+
+/*
+================
+LoadExportedGame
+================
+*/
+static exportedGame_t LoadExportedGame( void ) {
+	exportedGame_t	game = {};
+	char			path[ MAX_OSPATH ] = {};
+	char			key[ 64 ], value[ 256 ];
+	// on macOS, this is the folder Resources in the app
+	const char *	folder = SDL_GetBasePath();
+
+	if ( !folder || !SDL_EnumerateDirectory( folder, FindProjectFile, path ) || !path[ 0 ] ) {
+		return game;
+	}
+	char *text = (char *)SDL_LoadFile( path, NULL );	// ends with a 0
+	const char *s = text ? SDL_strchr( text, '{' ) : NULL;
+	while ( s && ( s = ReadQuoted( s, key, sizeof( key ) ) ) != NULL && ( s = ReadQuoted( s, value, sizeof( value ) ) ) != NULL ) {
+		if ( !SDL_strcasecmp( key, "name" ) ) {
+			SDL_strlcpy( game.name, value, sizeof( game.name ) );
+		} else if ( !SDL_strcasecmp( key, "folder" ) ) {
+			SDL_strlcpy( game.folder, value, sizeof( game.folder ) );
+		}
+	}
+	SDL_free( text );
+
+	// idProject would change any other characters, and then the log wouldn't be where the savegames are
+	const size_t valid = strspn( game.folder, "abcdefghijklmnopqrstuvwxyz0123456789_-" );
+	if ( !game.name[ 0 ] || !game.folder[ 0 ] || game.folder[ valid ] ) {
+		return exportedGame_t();
+	}
+	return game;
+}
+
+static const exportedGame_t &GetExportedGame( void ) {
+	static const exportedGame_t game = LoadExportedGame();
+	return game;
+}
+
+bool Sys_IsExportedGame( void ) {
+	return GetExportedGame().folder[ 0 ] != '\0';
+}
+
+const char *Sys_GetGameName( void ) {
+	return Sys_IsExportedGame() ? GetExportedGame().name : ENGINE_NAME;
+}
+
+const char *Sys_GetGameFolder( void ) {
+	return Sys_IsExportedGame() ? GetExportedGame().folder : ENGINE_NAME;
+}
 
 void idSysLocal::DebugPrintf( const char *fmt, ... ) {
 	va_list argptr;

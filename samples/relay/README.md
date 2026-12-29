@@ -2,7 +2,7 @@
 
 A small sample project. Find three power cores to open the gate, then start the relay behind it.
 
-`dhewm3 +set fs_project /path/to/samples/relay`
+`meowTech4 +set fs_project /path/to/samples/relay`
 
 Everything is made for this sample. The game logic is only in scripts:
 

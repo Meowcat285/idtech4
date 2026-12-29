@@ -44,6 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "tools/editor/EditorTest.h"
 #include "tools/editor/EditorWindow.h"
 #include "tools/editor/EngineWindow.h"
+#include "tools/launcher/ProjectRunner.h"
 #include "tools/style/EditorStyle.h"
 
 // Only the engine's own base/ has this. Builds of the editor from before it opened projects left a
@@ -106,9 +107,9 @@ int main( int argc, char **argv ) {
 
 	idEngineWindow::PrepareApplication();
 	QApplication app( argc, argv );
-	app.setOrganizationName( "idtech4" );
+	app.setOrganizationName( SETTINGS_ORGANIZATION );
 	app.setApplicationName( "editor" );
-	app.setApplicationDisplayName( "Editor" );
+	app.setApplicationDisplayName( "meowTech4 Editor" );
 	idEditorStyle::Apply( app );
 
 	// Qt sets the user's locale on Unix, but the engine's parsers need a point in decimal numbers
@@ -148,6 +149,11 @@ int main( int argc, char **argv ) {
 		QSettings::setDefaultFormat( QSettings::IniFormat );
 		QSettings::setPath( QSettings::IniFormat, QSettings::UserScope, temp.path() );
 		project = CreateTestProject( engine, QDir( temp.path() ).canonicalPath() + "/project" );
+	} else {
+		idProjectRunner::ImportOldSettings();
+	}
+	if ( selfTest ) {
+		// has one already
 	} else if ( !parser.positionalArguments().isEmpty() ) {
 		project = parser.positionalArguments().first();
 	} else {
