@@ -22,6 +22,7 @@ add_library(engine_editor OBJECT
 	tools/editor/EditorEngine.h
 	tools/editor/EditorEngine.cpp
 	tools/editor/EngineSystems.h
+	tools/editor/LevelCheck.cpp
 	tools/editor/LevelClip.cpp
 	tools/editor/LevelCreate.cpp
 	tools/editor/LevelEngine.cpp
@@ -86,6 +87,8 @@ set(src_editor
 	tools/editor/EditorTest.h
 	tools/editor/EditorWindow.cpp
 	tools/editor/EditorWindow.h
+	tools/editor/LevelCheckPanel.cpp
+	tools/editor/LevelCheckPanel.h
 	tools/editor/LevelEditor.cpp
 	tools/editor/LevelEditor.h
 	tools/editor/LevelPanel.cpp

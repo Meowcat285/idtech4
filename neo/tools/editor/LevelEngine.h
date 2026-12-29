@@ -296,6 +296,26 @@ public:
 	virtual void			Item( const levelTreeItem_t &item ) = 0;
 };
 
+// the worst ones first
+typedef enum {
+	PROBLEM_START,				// nowhere for the player
+	PROBLEM_NO_AREA,			// a face with nothing in it
+	PROBLEM_TURNED,				// faces beside each other that look to opposite sides
+	PROBLEM_SHARED,				// more than two faces at an edge
+	PROBLEM_TWISTED,			// a face that isn't flat
+	PROBLEM_MATERIAL,			// one that isn't there
+	PROBLEM_GAP,				// two meshes that nearly meet
+	PROBLEM_TOUCH,				// a corner in the middle of an edge
+	PROBLEM_OPEN				// an open edge, which is often on purpose
+} levelProblemKind_t;
+
+typedef struct levelProblem_s {
+	levelProblemKind_t		kind;
+	const char *			path;				// like in the tree. Empty if it's about the whole level
+	const char *			name;				// of the mesh, with the prefabs it's in
+	const char *			text;
+} levelProblem_t;
+
 // something in a placed prefab, as it is in this copy
 typedef struct levelInside_s {
 	const char *			type;
@@ -456,6 +476,13 @@ public:
 	virtual void			SetTreeState( const char *path, int flag, bool enable ) = 0;
 	virtual bool			HideSelection() = 0;
 	virtual void			ShowAll() = 0;
+
+							// Looks for problems in everything that is in the level, and returns how many there are. What they are
+							// stays the same until this is called again
+	virtual int				FindProblems() = 0;
+	virtual bool			GetProblem( int index, levelProblem_t &problem ) const = 0;
+							// enters the prefab that it's in, and selects these parts. Returns false if they are gone
+	virtual bool			SelectProblem( int index ) = 0;
 
 							// what was selected from outside of its prefab. It can't be changed there. Returns false if there is none
 	virtual bool			GetInside( levelInside_t &info ) = 0;

@@ -213,6 +213,15 @@ typedef struct faceTexture_s {
 	double					point[3];			// on it
 } faceTexture_t;
 
+typedef struct levelFoundProblem_s {
+	levelProblemKind_t		kind;
+	idStr					path;
+	idStr					name;
+	idStr					text;
+	selectMode_t			mode;				// what is in parts
+	idList<int>				parts;				// numbers that they have in the file, two for each edge
+} levelFoundProblem_t;
+
 typedef struct levelTextEdit_s {
 	int						start;
 	int						end;
@@ -297,6 +306,9 @@ public:
 	virtual void			SetTreeState( const char *path, int flag, bool enable );
 	virtual bool			HideSelection();
 	virtual void			ShowAll();
+	virtual int				FindProblems();
+	virtual bool			GetProblem( int index, levelProblem_t &problem ) const;
+	virtual bool			SelectProblem( int index );
 	virtual bool			GetInside( levelInside_t &info );
 	virtual void			SetOverriding( bool enable );
 	virtual bool			IsOverriding() const { return overriding && openInstance != 0; }
@@ -391,6 +403,9 @@ private:
 	idStr					paintMaterial;		// of the last face that was picked
 	faceTexture_t			paintTexture;		// of the last face that was picked or painted, in the world
 	idList<idVec3>			paintVerts;			// of the same face, empty if there is none
+
+	idList<levelFoundProblem_t>	problems;
+	idList<int>				problemOrder;		// indices in the list
 
 	idStr					copiedText;
 	idStr					entityName;
@@ -531,6 +546,7 @@ private:
 	void					MakeLightEdits( idList<levelTextEdit_t> &edits ) const;
 
 	// what changes the corners, edges and faces of meshes, in LevelMesh.cpp
+	static bool				FindPart( idLevelObject &object, selectMode_t kind, int &a, int &b );
 	bool					GetSelectedParts( int first, idLevelObject *&object, idList<int> &parts, idList<int> *elements = NULL ) const;
 	bool					GetExtrudeNormal( idVec3 &normal ) const;
 	bool					BeginExtrude( const levelView_t &view, float x, float y, int axes );
@@ -543,10 +559,16 @@ private:
 	void					SelectionFromNumbers( void );
 	bool					DeleteParts( idList<levelTextEdit_t> &edits );
 
+	// finding problems, in LevelCheck.cpp
+	void					AddProblem( levelProblemKind_t kind, const levelItem_t *item, selectMode_t parts, const idList<int> &list, const char *text );
+	void					CheckMesh( const levelItem_t &item );
+	void					CheckGaps( const idList<int> &checkedIn );
+
 	// materials on faces, in LevelTexture.cpp
 	bool					FindFace( const levelView_t &view, float x, float y, levelElement_t &element );
 	faceTexture_t			WorldTexture( const levelElement_t &element ) const;
 	void					SetPaintSource( const levelElement_t &element, const faceTexture_t &texture );
+	static bool				HasMaterial( const char *material );
 	bool					CheckMaterial( const char *material );
 	void					AlignToWorld( const idLevelObject &object, idMapMesh &mesh, int faceNum ) const;
 

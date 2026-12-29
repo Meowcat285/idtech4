@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __EDITORWINDOW_H__
 #define __EDITORWINDOW_H__
 
+#include <QtCore/QScopedPointer>
+#include <QtCore/QTemporaryDir>
 #include <QtWidgets/QMainWindow>
 
 #include "tools/editor/AssetBrowser.h"
@@ -102,7 +104,9 @@ private:
 	void					ShowInBrowser( const QString &assetKey );
 	void					ShowUses( const asset_t &asset );
 	void					OpenProject();
-	void					Play( const QString &map );
+	void					Play( const QString &map, const QString &from = QString() );
+							// what the running game uses instead of the saved files
+	QScopedPointer<QTemporaryDir>	unsaved;
 	static QString			MapName( const asset_t &asset );
 	void					CheckEngine();
 	void					ShowDecls();

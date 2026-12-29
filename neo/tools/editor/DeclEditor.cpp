@@ -519,6 +519,11 @@ void idDeclPanel::OpenWindow( idAssetEditor *editor ) {
 			onPlay( editor->Asset() );
 		}
 	};
+	window->onPlayFrom = [this, editor]() {
+		if ( onPlayFrom ) {
+			onPlayFrom( editor->Asset(), editor->PlayFrom() );
+		}
+	};
 	window->onActivate = [this]() {
 		if ( onActivate ) {
 			onActivate();
@@ -945,6 +950,30 @@ bool idDeclPanel::SaveAll() {
 		if ( editor->IsModified() && !Save( editor ) ) {
 			return false;
 		}
+	}
+	return true;
+}
+
+/*
+================
+idDeclPanel::SaveCopies
+================
+*/
+bool idDeclPanel::SaveCopies( const QString &folder, bool &any ) {
+	QString error;
+
+	any = false;
+	for ( idAssetEditor *editor : AllEditors() ) {
+		editor->FinishTyping();
+		if ( !editor->IsModified() ) {
+			continue;
+		}
+		if ( !editor->SaveCopy( folder, error ) ) {
+			ShowEditor( editor );
+			ask( QString( "%1 can't be used in the game.\n\n%2" ).arg( editor->Asset().name, error ), QMessageBox::Ok );
+			return false;
+		}
+		any = true;
 	}
 	return true;
 }

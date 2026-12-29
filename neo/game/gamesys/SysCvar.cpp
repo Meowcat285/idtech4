@@ -106,6 +106,7 @@ idCVar g_damageScale(				"g_damageScale",			"1",			CVAR_GAME | CVAR_FLOAT | CVAR
 
 
 
+idCVar g_playFrom(					"g_playFrom",				"",				CVAR_GAME, "where the next singleplayer map starts instead of at the player start: x,y,z,pitch,yaw of the view. The editor sets it to play from its camera" );
 idCVar g_showSoundVolumes(			"g_showSoundVolumes",		"0",			CVAR_GAME | CVAR_BOOL, "draws the sound volumes that the player is in (red) and their openings, which are green if open and orange if not" );
 idCVar g_showTargets(				"g_showTargets",			"0",			CVAR_GAME | CVAR_BOOL, "draws entities and their targets.  hidden entities are drawn grey." );
 idCVar g_showTriggers(				"g_showTriggers",			"0",			CVAR_GAME | CVAR_BOOL, "draws trigger entities (orange) and their targets (green).  disabled triggers are drawn grey." );

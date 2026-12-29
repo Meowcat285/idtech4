@@ -165,6 +165,11 @@ idEditorWindow::idEditorWindow( const QString &file, const QString &projectConte
 			Play( asset.kind == ASSET_MAP ? MapName( asset ) : QString() );
 		}
 	};
+	decls->onPlayFrom = [this]( const asset_t &asset, const QString &from ) {
+		if ( playAction->isEnabled() ) {
+			Play( MapName( asset ), from );
+		}
+	};
 	UpdateActions();
 	runner.onFinished = [this]( const QString &, const QString &error ) {
 		playAction->setEnabled( true );
@@ -437,14 +442,31 @@ void idEditorWindow::OpenProject() {
 idEditorWindow::Play
 ================
 */
-void idEditorWindow::Play( const QString &map ) {
-	QString error;
+void idEditorWindow::Play( const QString &map, const QString &from ) {
+	QStringList	arguments;
+	QString		error;
+	bool		any;
 
-	// the game reads the files
-	if ( !decls->SaveAll() ) {
+	// The game gets what isn't saved in a folder of its own, so trying something doesn't change the project. The one from
+	// the last time goes away here and not when the game ends, because it can end after the editor
+	unsaved.reset( new QTemporaryDir );
+	if ( !unsaved->isValid() ) {
+		QMessageBox::warning( this, "Play", unsaved->errorString() );
 		return;
 	}
-	if ( !runner.Run( PROGRAM_GAME, projectFile, map.isEmpty() ? QStringList() : QStringList( { "+map", map } ), error ) ) {
+	if ( !decls->SaveCopies( unsaved->filePath( "content" ), any ) ) {
+		return;
+	}
+	if ( any ) {
+		arguments += { "+set", "fs_unsavedPath", unsaved->path() };
+	}
+	if ( !from.isEmpty() ) {
+		arguments += { "+set", "g_playFrom", from };
+	}
+	if ( !map.isEmpty() ) {
+		arguments += { "+map", map };
+	}
+	if ( !runner.Run( PROGRAM_GAME, projectFile, arguments, error ) ) {
 		QMessageBox::warning( this, "Play", error );
 		return;
 	}

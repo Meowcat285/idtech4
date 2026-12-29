@@ -94,6 +94,8 @@ public:
 							// Writes it into the project, also if it comes from the engine. After a conflict, force
 							// replaces what is in the file now
 	saveResult_t			Save( const QString &projectContent, bool force, QString &error );
+							// see idAssetEditor::SaveCopy
+	bool					SaveCopy( const QString &folder, QString &error ) const;
 	bool					IsModified() const { return !undo.isClean(); }
 
 	const asset_t &			Asset() const { return asset; }

@@ -29,7 +29,8 @@ Every decl is an asset, no matter how many are in a file. Every other file is on
 - Opening a decl shows it in the decl editor, or in an editor of its own for [tables](#table-editor). Levels and prefabs open
   in the [map editor](#map-editor), and *Open as Text* in their menu starts the program that the system uses for the
   file. Other assets start that program too, until the editor has its own.
-- **Play** (`F5`) starts the project in the game build. The menu of a map has *Play This Map*.
+- **Play** (`F5`) starts the project in the game build. The menu of a map has *Play This Map*. The game also gets the changes
+  that aren't saved yet, but the files of the project stay as they are.
 
 The menu of an asset, or *Edit*, also has:
 
@@ -135,7 +136,8 @@ saving and *Save All* work like in the decl editor. *Open in Decl Editor* in the
 
 Double-click a level or a prefab. It opens in a window of its own with a 3D view, and the buttons on the right add views
 from the top, the front and the side. The window remembers its size and place, which can be on another monitor. Undo,
-saving and *Play* (`F5`) in its menus are for that level.
+saving and *Play* (`F5`) in its menus are for that level. *Play from Camera* (`Shift + F5`) starts where the 3D view is, or
+at the player start if there is no floor below it or no room for the player.
 
 It creates, moves and deletes what is in a level, and changes its properties, its [meshes](#mesh-tools) and the
 [materials on them](#materials-on-faces).
@@ -232,6 +234,26 @@ direction. The edges at an opening can be extruded with their arrows.
 - All of these end the settings of a [shape](#properties). Undo brings them back.
 - Volumes have to stay convex, so these tools don't work on them.
 - Meshes can't be different in one copy of a prefab. Press `O` inside the prefab to change all copies.
+
+### Finding problems
+
+*Check* in the toolbar lists problems below the views, and looks again after each change. A click on one goes there and
+selects the corners, edges or faces that it's about. If it's in a prefab, that is entered.
+
+| Problem | |
+|---|---|
+| No `info_player_start` | the level can't be played |
+| Faces without an area | they aren't drawn |
+| Faces that look to opposite sides | one of the two at an edge is turned around. `Shift + F` turns a whole mesh |
+| More than two faces at an edge | the mesh has no clear inside |
+| Faces that aren't flat | they are drawn as triangles, which can have a crease in the wrong direction. *Connect* (`V`) chooses it |
+| Missing materials | |
+| Corners that miss another mesh | by less than 0.25 units, so there is a small gap |
+| Corners in the middle of an open edge | single pixels of a gap can show. A corner in the other mesh at the same place avoids it |
+| Open edges | often on purpose, as at the edge of a floor. A mesh with open edges isn't solid |
+
+The two about corners only look at open edges, because behind the others is always another face. What is wrong in a prefab is
+listed for its first copy.
 
 ### Materials on faces
 
@@ -380,7 +402,8 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `LevelEditor`, `LevelView` | the map editor, and its views with everything that the mouse and the keys do in them |
 | `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
-| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip`, `LevelTexture` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, the clip tool, and materials on faces |
+| `LevelCheckPanel` | the list of problems below the views |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip`, `LevelTexture`, `LevelCheck` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, the clip tool, materials on faces, and finding problems |
 | `MeshTools` | what the mesh tools do to a single mesh |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |
