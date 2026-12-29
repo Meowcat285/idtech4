@@ -379,33 +379,6 @@ bool RB_HasBakedShadow( const viewLight_t *vLight, const drawSurf_t *surf ) {
 
 /*
 ================
-R_FindLampColor
-
-The same as in RB_CreateSingleDrawInteractions. Images of lights aren't supported yet
-================
-*/
-idVec3 R_FindLampColor( const idRenderLightLocal *light ) {
-	const idMaterial *shader = light->lightShader;
-	std::vector<float> regs( shader->GetNumRegisters() );
-	viewDef_t view;
-	memset( (void *)&view, 0, sizeof( view ) );
-	shader->EvaluateRegisters( regs.data(), light->parms.shaderParms, &view, NULL );
-
-	idVec3 color = vec3_origin;
-	for ( int i = 0; i < shader->GetNumStages(); i++ ) {
-		const shaderStage_t *stage = shader->GetStage( i );
-		if ( regs[stage->conditionRegister] == 0.0f ) {
-			continue;
-		}
-		for ( int j = 0; j < 3; j++ ) {
-			color[j] += r_lightScale.GetFloat() * light->color[j] * R_LinearColor( regs[stage->color.registers[j]] );
-		}
-	}
-	return color;
-}
-
-/*
-================
 RB_AddBakeStep
 ================
 */

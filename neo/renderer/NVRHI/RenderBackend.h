@@ -38,6 +38,7 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "renderer/Image.h"
+#include "renderer/RenderWorld.h"
 
 struct ImDrawData;
 class idMaterialModel;
