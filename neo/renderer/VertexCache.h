@@ -101,7 +101,6 @@ private:
 	void			InitMemoryBlocks( int size );
 	void			ActuallyFree( vertCache_t *block );
 
-	static idCVar	r_showVertexCache;
 	static idCVar	r_vertexBufferMegs;
 
 	int				staticCountTotal;

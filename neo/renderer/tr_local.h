@@ -569,6 +569,7 @@ typedef struct {
 	int		c_deformedIndexes;	// idMD5Mesh::GenerateSurface
 	int		c_tangentIndexes;	// R_DeriveTangents()
 	int		c_entityUpdates, c_lightUpdates;
+	int		c_largeUpdates;		// of both
 	int		c_guiSurfs;
 	int		frontEndMsec;		// sum of time in all RE_RenderScene's in a frame
 } performanceCounters_t;
@@ -784,8 +785,6 @@ extern idCVar r_useProbes;				// ambient light and reflections from the surround
 extern idCVar r_showProbes;				// draw the boxes of the probes
 extern idCVar r_useOcclusionCulling;	// skip what is hidden behind other things
 extern idCVar r_occlusionTriangles;
-extern idCVar r_showOcclusion;
-extern idCVar r_showShadowCache;
 extern idCVar r_useEntityCulling;		// 0 = none, 1 = box
 extern idCVar r_useEntityScissors;		// 1 = use custom scissor rectangle for each entity
 extern idCVar r_useInteractionCulling;	// 1 = cull interactions
@@ -831,11 +830,8 @@ extern idCVar r_screenFraction;			// for testing fill rate, the resolution of th
 
 extern idCVar r_showUnsmoothedTangents;	// highlight geometry rendered with unsmoothed tangents
 extern idCVar r_showVertexColor;		// draws all triangles with the solid vertex color
-extern idCVar r_showUpdates;			// report entity and light updates and ref counts
 extern idCVar r_showDemo;				// report reads and writes to the demo file
-extern idCVar r_showDynamic;			// report stats on dynamic surface generation
 extern idCVar r_showIntensity;			// draw the screen colors based on intensity, red = 0, green = 128, blue = 255
-extern idCVar r_showDefs;				// report the number of modeDefs and lightDefs in view
 extern idCVar r_showTrace;				// show the intersection of an eye trace with the world
 extern idCVar r_showSmp;				// show which end (front or back) is blocking
 extern idCVar r_showDepth;				// display the contents of the depth buffer and the depth range
@@ -855,12 +851,6 @@ extern idCVar r_showLightScissors;		// show light scissor rectangles
 extern idCVar r_showEntityScissors;		// show entity scissor rectangles
 extern idCVar r_showInteractionFrustums;// show a frustum for each interaction
 extern idCVar r_showInteractionScissors;// show screen rectangle which contains the interaction frustum
-extern idCVar r_showMemory;				// print frame memory utilization
-extern idCVar r_showCull;				// report sphere and box culling stats
-extern idCVar r_showInteractions;		// report interaction generation activity
-extern idCVar r_showSurfaces;			// report surface/light/shadow counts
-extern idCVar r_showPrimitives;			// report vertex/index/draw counts
-extern idCVar r_showAlloc;				// report alloc/free counts
 extern idCVar r_showSkel;				// draw the skeleton when model animates
 extern idCVar r_showOverDraw;			// show overdraw
 extern idCVar r_jointNameScale;			// size of joint names when r_showskel is set to 1

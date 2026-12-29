@@ -2654,12 +2654,12 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 			}
 			return levelEngine->ShowsStats() == shows;
 		};
-		editorEngine->ExecuteCommand( "com_showFPS 1" );
+		editorEngine->ExecuteCommand( "stat fps" );
 		idEngineWindow::DrawAllSoon();
-		Check( "com_showFPS shows the frame rate in the 3D view", wait( true ) && picture( "level_stats" ).copy( corner ) != withoutStats.copy( corner ) );
-		editorEngine->ExecuteCommand( "com_showFPS 0" );
+		Check( "stat fps shows the frame rate in the 3D view", wait( true ) && picture( "level_stats" ).copy( corner ) != withoutStats.copy( corner ) );
+		editorEngine->ExecuteCommand( "stat fps" );
 		Check( "and it goes away again", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
-		editorEngine->ExecuteCommand( "com_showProfiler 1" );
+		editorEngine->ExecuteCommand( "stat unit gpu cpu" );
 		idEngineWindow::DrawAllSoon();
 		// it has no numbers at first
 		bool showsProfiler = false;
@@ -2669,8 +2669,8 @@ static void TestLevels( idEditorWindow &window, const QString &content, const QD
 			QCoreApplication::processEvents( QEventLoop::AllEvents, 100 );
 			showsProfiler = picture( "level_profiler" ).copy( corner ) != withoutStats.copy( corner );
 		}
-		Check( "com_showProfiler shows the profiler there", showsProfiler && levelEngine->ShowsStats() );
-		editorEngine->ExecuteCommand( "com_showProfiler 0" );
+		Check( "stat unit, gpu and cpu show the profiler there", showsProfiler && levelEngine->ShowsStats() );
+		editorEngine->ExecuteCommand( "stat none" );
 		Check( "and it goes away too", wait( false ) && picture( "level_no_stats" ).copy( corner ) == withoutStats.copy( corner ) );
 	}
 

@@ -34,11 +34,15 @@ If you have questions concerning this license or the applicable additional terms
 
 	Script console
 
-	The cvars and console commands that scripts declare. They are declared by
+	The cvars, console commands and groups of statistics that scripts declare. They are declared by
 	global variables, like cvars in C++:
 
 		idCVar g_liftSpeed( "g_liftSpeed", "100", CVAR_FLOAT, "speed of the lift" );
 		idCommand openGate( "openGate", OpenGate_f, CMD_FL_CHEAT, "opens the gate" );
+
+	Groups of statistics for the command stat are declared in the same way:
+
+		idStatGroup stat_lifts( "lifts", "how many lifts move" );
 
 	The engine knows them by their name like all others. When the scripts are
 	compiled again, only what changed is declared again, and a cvar keeps its
@@ -49,6 +53,7 @@ If you have questions concerning this license or the applicable additional terms
 
 class asIScriptEngine;
 class asIScriptFunction;
+class idStatGroup;
 
 typedef struct scriptCVarDecl_s {
 	idStr					value;
@@ -92,6 +97,21 @@ public:
 	asIScriptFunction *		oldFunction;
 };
 
+// what idStatGroup is in scripts
+class idScriptStatGroup {
+public:
+							idScriptStatGroup( const char *name );
+							~idScriptStatGroup();
+
+	idStr					name;
+	idStr					description;
+	idStatGroup *			group;				// NULL if it isn't declared anymore
+	bool					found;
+
+	bool					wasDeclared;
+	idStr					oldDescription;
+};
+
 class idScriptConsole {
 public:
 							idScriptConsole( void );
@@ -107,6 +127,7 @@ public:
 							// these throw a script error if the name can't be used
 	idScriptCVar *			DeclareCVar( const char *name, const scriptCVarDecl_t &decl );
 	idScriptCommand *		DeclareCommand( const char *name, asIScriptFunction *function, int flags, const char *description );
+	idScriptStatGroup *		DeclareStatGroup( const char *name, const char *description );
 
 							// finds the cvars of the engine too, returns NULL if there is none
 	idScriptCVar *			FindCVar( const char *name );
@@ -114,6 +135,7 @@ public:
 private:
 	idList<idScriptCVar *>	cvars;
 	idList<idScriptCommand *> commands;
+	idList<idScriptStatGroup *> statGroups;
 	bool					declaring;
 
 	idScriptCVar *			GetCVar( const char *name ) const;
@@ -124,6 +146,9 @@ private:
 	static void				UnregisterCVar( idScriptCVar *cvar );
 	static void				RegisterCommand( idScriptCommand *command, asIScriptFunction *function, int flags, const char *description );
 	static void				UnregisterCommand( idScriptCommand *command );
+
+	static void				RegisterStatGroup( idScriptStatGroup *statGroup, const char *description );
+	static void				UnregisterStatGroup( idScriptStatGroup *statGroup );
 
 	static void				Command_f( const idCmdArgs &args );
 	static void				CVarCompletion( const idCmdArgs &args, void(*callback)( const char *s ) );

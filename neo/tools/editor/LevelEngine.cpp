@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/FileSystem.h"
 #include "framework/FrameProfiler.h"
 #include "framework/Game.h"
+#include "framework/StatSystem.h"
 #include "renderer/NVRHI/RenderBackend.h"
 #include "renderer/RenderSystem.h"
 #include "idlib/geometry/JointTransform.h"
@@ -1495,6 +1496,7 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 
 	// the view waits for the display between two frames, and the rest of the editor also gets its time there
 	frameProfiler.AddTime( "Until the next frame", PROFILE_WAIT_DISPLAY, Sys_MillisecondsPrecise() - lastEnd );
+	statSystem->BeginFrame();
 	frameProfiler.BeginFrame();
 
 	try {
@@ -1561,7 +1563,7 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		glConfig.winHeight = view.height;
 		renderSystem->BeginFrame( width, height );
 		world->RenderScene( &renderView );
-		console->ShowStats();
+		statSystem->ShowStats();
 		renderSystem->EndFrame( NULL, NULL );
 	}
 	catch( idException &e ) {

@@ -208,7 +208,7 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 	tr.viewDef->viewLights = NULL;
 	tr.viewDef->viewEntitys = NULL;
 
-	const uint64_t start = r_showOcclusion.GetBool() ? Sys_Microseconds() : 0;
+	const uint64_t start = Sys_Microseconds();
 
 	// so that viewEntity and viewLight of the last view don't count
 	tr.viewCount++;
@@ -261,9 +261,7 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 		AddViewLight( light );
 	}
 
-	if ( r_showOcclusion.GetBool() ) {
-		tr.pc.c_findVisibleMicroSec += (int)( Sys_Microseconds() - start );
-	}
+	tr.pc.c_findVisibleMicroSec += (int)( Sys_Microseconds() - start );
 }
 
 /*

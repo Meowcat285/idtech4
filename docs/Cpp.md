@@ -226,8 +226,23 @@ void idWaypoint::Think( void ) {
 }
 ```
 
-It's only for the main thread. If it runs several times per frame, the times are added up. While the profiler isn't
-shown, it costs almost nothing.
+It's only for the main thread. If it runs several times per frame, the times are added up. While `stat cpu`
+isn't shown, it costs almost nothing.
+
+## Showing values
+
+A static `idStatGroup` in any file adds a group to the command [`stat`](../Configuration.md#debug-overlay):
+
+```
+static idStatGroup stat_waypoints( "waypoints", "how many waypoints are used" );
+
+if ( stat_waypoints.IsShown() ) {
+	common->ShowDebugStat( "Waypoints", "used", "%i", numUsed );
+}
+```
+
+`ShowDebugStat` takes a heading, a name and a format like `Printf`, and has to be called in every frame. If the group has
+a function as its third parameter, the engine calls it once for each picture while the group is shown.
 
 ## More libraries
 

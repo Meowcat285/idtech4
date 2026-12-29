@@ -52,8 +52,9 @@ public:
 
 	bool			IsEmpty( void ) const { return sections.Num() == 0; }
 
-					// Adds the window to the current ImGui frame. Returns the height at which it ends.
-	float			DrawImGui( void );
+					// Adds the windows to the current ImGui frame, more than one if they are higher than the screen.
+					// Gives back where they end on the left and at the bottom, or where they would start if there are none.
+	void			DrawImGui( float &left, float &bottom );
 
 					// For builds and programs without ImGui, like the editor.
 	void			DrawWithoutImGui( void ) const;
@@ -62,6 +63,8 @@ public:
 	void			EndFrame( void );
 
 private:
+	static const int MAX_WINDOWS = 8;
+
 	struct stat_t {
 		idStr		name;
 		idStr		value;
@@ -76,7 +79,8 @@ private:
 	idList<section_t> sections;			// in the order in which they appeared
 	int				frame;
 	int				lastNumSections;
-	float			lastWidth;
+	int				lastNumWindows;
+	float			lastWidth[MAX_WINDOWS];
 };
 
 extern idDebugOverlay	debugOverlay;

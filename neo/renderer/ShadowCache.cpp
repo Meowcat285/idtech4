@@ -27,9 +27,12 @@ If you have questions concerning this license or the applicable additional terms
 */
 
 #include "sys/platform.h"
+#include "framework/StatSystem.h"
 #include "renderer/tr_local.h"
 
 #include "renderer/ShadowCache.h"
+
+static idStatGroup stat_shadowCache( "shadowCache", "how many lights use shadow maps that were kept from earlier pictures, and how full their image is" );
 
 static idCVar r_shadowCache( "r_shadowCache", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_ARCHIVE, "keep the shadow maps of lights and models that don't move" );
 static idCVar r_shadowCacheSize( "r_shadowCacheSize", "4096", CVAR_RENDERER | CVAR_INTEGER | CVAR_ARCHIVE, "width and height of the image with the shadow maps that are kept", 1024, 16384 );
@@ -569,6 +572,9 @@ idShadowCache::ShowStats
 ================
 */
 void idShadowCache::ShowStats() {
+	if ( !stat_shadowCache.IsShown() ) {
+		return;
+	}
 	double area = 0.0;
 	for ( int i = 0; i < slots.Num(); i++ ) {
 		area += slots[i].numMaps * Square( (double)slots[i].size );
