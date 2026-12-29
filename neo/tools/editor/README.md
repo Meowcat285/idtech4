@@ -203,6 +203,9 @@ Engine, and the name of the view says which one is on.
 | Base Color, Roughness, Metallic, Ambient Occlusion, Emissive | | one value of the materials |
 | World Normal, Depth | | where surfaces face, and how far away they are |
 
+Overdraw is for finding expensive effects. Solid surfaces always count once, because what is hidden behind them is skipped, so
+a level without glass, smoke and the like is one dark blue. Every see-through layer adds to that.
+
 Light Complexity counts the level's own lights, even while the view uses the light at the camera. The modes that only show
 solid surfaces leave out images that don't react to lights, and with them special materials.
 
