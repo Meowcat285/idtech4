@@ -61,7 +61,7 @@ static const viewModeInfo_t viewModes[] = {
 
 	{ "lightComplexity", "Light Complexity", "Performance", "How many lights reach each place. Every one of them takes time, also where it's in the shadow",
 		VMF_LIGHTS | VMF_TRANSPARENT | VMF_COUNT },
-	{ "overdraw", "Overdraw", "Performance", "How often each pixel is drawn, without the lights. Transparent things on top of each other take the most",
+	{ "overdraw", "Overdraw", "Performance", "How often each pixel is drawn, without the lights. Solid surfaces count once, so more than that is see-through things on top of each other",
 		VMF_COUNT },
 
 	{ "baseColor", "Base Color", "Material", "The color of the materials", VMF_EXACT_COLORS },
