@@ -53,6 +53,9 @@ If you have questions concerning this license or the applicable additional terms
 ===============================================================================
 */
 
+// the corners are counter-clockwise from the front
+void						AddModelSurface( idRenderModel *model, const idMaterial *material, const idList<idDrawVert> &verts, const idList<int> &corners );
+
 typedef enum {
 	LEVELOBJECT_MESH,
 	LEVELOBJECT_VOLUME,
@@ -113,6 +116,23 @@ private:
 
 	void					MakeMeshInfo( void );
 };
+
+typedef enum {
+	LEVELLAYER_COLLISION,
+	LEVELLAYER_NAVIGATION,
+	NUM_LEVELLAYERS
+} levelLayerType_t;
+
+// what is drawn on top of the level, in the world
+typedef struct levelLayer_s {
+	bool					isValid;			// the level hasn't changed since
+	idList<idVec3>			corners;			// three for each triangle
+	idList<unsigned int>	colors;				// of the triangles
+	idList<idVec3>			lines;
+	idList<unsigned int>	lineColors;
+	idRenderModel *			model;				// NULL before it is drawn
+	qhandle_t				entity;				// -1 if it isn't shown
+} levelLayer_t;
 
 typedef struct levelFile_s {
 	idStr					name;
@@ -327,6 +347,7 @@ public:
 	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num );
 	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num );
 	virtual const levelTriangleFill_t *	GetFills( const levelView_t &view, int &num );
+	virtual bool			UpdateLayers( bool showCollision, const char *navigation, const char *&problem );
 	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const;
 
 private:
@@ -407,6 +428,9 @@ private:
 	idList<levelFoundProblem_t>	problems;
 	idList<int>				problemOrder;		// indices in the list
 
+	levelLayer_t			layers[NUM_LEVELLAYERS];
+	idStr					layerNavigation;	// the size of characters
+
 	idStr					copiedText;
 	idStr					entityName;
 	idStrList				knownDefs;			// for GetEntityKeys
@@ -455,6 +479,16 @@ private:
 	void					FreeItem( levelItem_t *item );
 	void					UpdateModel( idLevelObject *object );
 	void					StartWorld( void );
+
+	// collision and navigation, in LevelLayers.cpp
+	void					ClearLayer( levelLayer_t &layer );
+	static void				AddLayerPolygon( levelLayer_t &layer, const idVec3 *points, int num, unsigned int color );
+	static void				AddCollisionModel( levelLayer_t &layer, const char *name, const idVec3 &origin, const idMat3 &axis );
+	void					MakeCollisionLayer( const idMapFile &mapFile );
+	bool					MakeNavigationLayer( const idMapFile &mapFile, const char *type );
+	void					PlaceLayer( levelLayer_t &layer, bool show );
+	void					DrawLayers( const levelView_t &view );
+	void					GetLayerFills( const levelView_t &view );
 
 	// selecting and moving, in LevelSelect.cpp
 	static void				ViewAxis( const levelView_t &view, idVec3 &forward, idVec3 &right, idVec3 &up );

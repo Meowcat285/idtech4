@@ -3471,6 +3471,7 @@ static void GetPolygons_r( const cm_model_t *model, const cm_node_t *node, int c
 			info.normal = p->plane.Normal();
 			info.firstVert = verts.Num();
 			info.numVerts = p->numEdges;
+			info.contents = p->contents;
 			for ( i = 0; i < p->numEdges; i++ ) {
 				const int edgeNum = p->edges[i];
 				verts.Append( model->vertices[ model->edges[ abs( edgeNum ) ].vertexNum[ edgeNum < 0 ] ].p );

@@ -393,6 +393,14 @@ typedef struct mapPrefab_s {
 } mapPrefab_t;
 
 
+// for a level that isn't completely saved
+class idMapTextSource {
+public:
+	virtual					~idMapTextSource( void ) {}
+							// returns false if the file has to be read
+	virtual bool			GetText( const char *fileName, idStr &text ) = 0;
+};
+
 class idMapFile {
 public:
 							idMapFile( void );
@@ -400,7 +408,7 @@ public:
 
 							// filename does not require an extension
 							// prints a warning and returns false if one of the files is missing or isn't valid
-	bool					Parse( const char *filename );
+	bool					Parse( const char *filename, idMapTextSource *textSource = NULL );
 							// reads a .map file of an older engine or of another editor
 	bool					Import( const char *osPath );
 							// writes the changed keys of entities and the settings to the files that they come from
@@ -468,6 +476,7 @@ private:
 		idDeclBlock *		block;
 	} openFile_t;
 
+	idMapTextSource *		source;			// only while the files are read
 	idList<removedEntity_t>	removed;		// entities that are still in the files
 
 	void					Clear( void );
@@ -486,6 +495,7 @@ private:
 ID_INLINE idMapFile::idMapFile( void ) {
 	fileTime = 0;
 	geometryCRC = 0;
+	source = NULL;
 	entities.Resize( 1024, 256 );
 	hasPrimitiveData = false;
 }

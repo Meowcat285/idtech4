@@ -968,15 +968,21 @@ idMapFile::ReadBlock
 */
 bool idMapFile::ReadBlock( const char *fileName, const char *type, idDeclBlock &block ) {
 	char *		buffer;
-	ID_TIME_T	time;
+	ID_TIME_T	time = 0;
+	idStr		text;
+	bool		valid;
 
-	const int length = idLib::fileSystem->ReadFile( fileName, (void **)&buffer, &time );
-	if ( length < 0 ) {
-		idLib::common->Warning( "couldn't read %s", fileName );
-		return false;
+	if ( source && source->GetText( fileName, text ) ) {
+		valid = block.ParseDecl( text.c_str(), text.Length(), fileName, 1 );
+	} else {
+		const int length = idLib::fileSystem->ReadFile( fileName, (void **)&buffer, &time );
+		if ( length < 0 ) {
+			idLib::common->Warning( "couldn't read %s", fileName );
+			return false;
+		}
+		valid = block.ParseDecl( buffer, length, fileName, 1 );
+		idLib::fileSystem->FreeFile( buffer );
 	}
-	const bool valid = block.ParseDecl( buffer, length, fileName, 1 );
-	idLib::fileSystem->FreeFile( buffer );
 
 	if ( !valid ) {
 		return false;
@@ -1434,7 +1440,7 @@ void idMapFile::ApplyWorldSettings( void ) {
 idMapFile::Parse
 ===============
 */
-bool idMapFile::Parse( const char *filename ) {
+bool idMapFile::Parse( const char *filename, idMapTextSource *textSource ) {
 	idStrList openFiles;
 
 	name = filename;
@@ -1447,7 +1453,10 @@ bool idMapFile::Parse( const char *filename ) {
 	world->epairs.Set( "classname", "worldspawn" );
 	entities.Append( world );
 
-	if ( !ParseFile( name + ".level", -1, openFiles ) ) {
+	source = textSource;
+	const bool valid = ParseFile( name + ".level", -1, openFiles );
+	source = NULL;
+	if ( !valid ) {
 		Clear();
 		return false;
 	}

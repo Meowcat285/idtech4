@@ -305,6 +305,15 @@ switch that shows them, and `T` does the same. The 3D view draws their editor im
 on them. The other views fill them with the color of that image. While they are shown in the 3D view, a click selects them,
 and `Alt` and click what is behind them. From inside a volume you don't see its sides. Models from files aren't included.
 
+### Collision and navigation
+
+The same menus have *Collision* and *Navigation*, with one entry for each [size of characters](../../../docs/Navigation.md).
+Both are made like in the game, also from changes that aren't saved, and follow shortly after each change.
+
+- **Collision** shows what things collide with. Solid is blue, clips that stop players are purple, and those that only stop
+  monsters are orange. Yellow is for the rest, like clips for moving objects. Doors and platforms are where they start.
+- **Navigation** shows the floors that characters can walk on in green.
+
 ### Lights
 
 A selected light shows how far it shines, and has handles for its keys. While you drag one, the 3D view shows the new light
@@ -400,7 +409,7 @@ The look is in [tools/style](../style/README.md). *View > Style Gallery* shows e
 | `LevelTree` | the tree of everything in a level |
 | `LevelPanel` | the create tool's panel and the one with the properties |
 | `LevelCheckPanel` | the list of problems below the views |
-| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip`, `LevelTexture`, `LevelCheck` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, the clip tool, materials on faces, and finding problems |
+| `LevelEngine`, `LevelSelect`, `LevelCreate`, `LevelPrefabs`, `LevelLights`, `LevelMesh`, `LevelTransform`, `LevelClip`, `LevelTexture`, `LevelCheck`, `LevelLayers` | the engine side of it: reading and drawing a level, selecting and moving, everything that adds or changes blocks, what is done with whole prefabs, the handles of lights, extruding and the mesh tools, turning, scaling and mirroring, the clip tool, materials on faces, finding problems, and showing collision and navigation |
 | `MeshTools` | what the mesh tools do to a single mesh |
 | `EngineWindow` | a window inside of a Qt window that the engine draws to |
 | `AssetReferences`, `AssetDialogs` | find what uses an asset, rename and delete it |

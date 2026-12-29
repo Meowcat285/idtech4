@@ -28,6 +28,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QHash>
@@ -415,8 +416,16 @@ idLevelEditor::CreateViews
 void idLevelEditor::CreateViews() {
 	const QStringList	shown = QSettings().value( "levelEditor/views", "3D" ).toString().split( ',' );
 	const QStringList	special = QSettings().value( "levelEditor/specialMaterials" ).toString().split( ',' );
+	const QStringList	collision = QSettings().value( "levelEditor/collision" ).toString().split( ',' );
+	const QStringList	navigationViews = QSettings().value( "levelEditor/navigationViews" ).toString().split( ',' );
 	QWidget *			widgets[NUM_LEVELVIEWS];
 	bool				anyView = false;
+
+	navigation = QSettings().value( "levelEditor/navigation" ).toString();
+	layerDelay = 0;
+	layerTimer = new QTimer( this );
+	layerTimer->setSingleShot( true );
+	connect( layerTimer, &QTimer::timeout, this, &idLevelEditor::UpdateLayers );
 
 	if ( StartGraphics() ) {
 		window = new idLevelWindow( *this );
@@ -445,6 +454,22 @@ void idLevelEditor::CreateViews() {
 			views[i]->view.showSpecial = specialActions[i]->isChecked();
 			menu->setToolTipsVisible( true );
 			connect( specialActions[i], &QAction::triggered, this, [this, i]( bool checked ) { SetShowSpecial( i, checked ); } );
+			collisionActions[i] = menu->addAction( "Collision" );
+			collisionActions[i]->setToolTip( "Show what things collide with. Blue is solid, purple stops players, and orange only monsters" );
+			collisionActions[i]->setCheckable( true );
+			collisionActions[i]->setChecked( collision.contains( viewNames[i] ) );
+			views[i]->view.showCollision = collisionActions[i]->isChecked();
+			connect( collisionActions[i], &QAction::triggered, this, [this, i]( bool checked ) { SetShowCollision( i, checked ); } );
+			for ( int j = 0; levelEngine->GetNavigation( j ); j++ ) {
+				const QString name = QString::fromUtf8( levelEngine->GetNavigation( j ) );
+				QAction *action = menu->addAction( QString( "Navigation: %1" ).arg( name ) );
+				action->setToolTip( "Show the floors that characters of this size can walk on" );
+				action->setCheckable( true );
+				action->setChecked( navigationViews.contains( viewNames[i] ) && navigation == name );
+				views[i]->view.showNavigation |= action->isChecked();
+				navigationActions[i].append( action );
+				connect( action, &QAction::triggered, this, [this, i, name]( bool checked ) { SetNavigation( i, checked ? name : QString() ); } );
+			}
 			if ( i == LEVELVIEW_3D ) {
 				CreateViewModes( menu );
 			}
@@ -469,6 +494,90 @@ void idLevelEditor::CreateViews() {
 		rows[i]->setSizes( { 1000, 1000 } );
 	}
 	static_cast<QSplitter *>( rows[0]->parentWidget() )->setSizes( { 1000, 1000, 400 } );
+	LayersChanged( 0 );
+}
+
+/*
+================
+idLevelEditor::LayersChanged
+
+What is shown is the old one until then
+================
+*/
+void idLevelEditor::LayersChanged( int delay ) {
+	for ( idLevelView *view : views ) {
+		if ( view && ( view->view.showCollision || view->view.showNavigation ) ) {
+			layerTimer->start( delay );
+			return;
+		}
+	}
+	layerTimer->stop();
+}
+
+/*
+================
+idLevelEditor::UpdateLayers
+
+In a large level this takes longer, and then it waits for a longer pause between changes
+================
+*/
+void idLevelEditor::UpdateLayers() {
+	const char *	problem;
+	bool			showCollision = false;
+	bool			showNavigation = false;
+	QElapsedTimer	timer;
+
+	if ( !level ) {
+		return;
+	}
+	for ( idLevelView *view : views ) {
+		showCollision |= view && view->view.showCollision;
+		showNavigation |= view && view->view.showNavigation;
+	}
+	timer.start();
+	if ( !level->UpdateLayers( showCollision, showNavigation ? navigation.toUtf8().constData() : "", problem ) ) {
+		return;
+	}
+	layerDelay = qBound( 300, (int)timer.elapsed() * 3, 5000 );
+	if ( problem[0] ) {
+		ShowHint( QString::fromUtf8( problem ) );
+	}
+	UpdateViews();
+}
+
+/*
+================
+idLevelEditor::SetShowCollision
+================
+*/
+void idLevelEditor::SetShowCollision( int type, bool enable ) {
+	views[ type ]->view.showCollision = enable;
+	collisionActions[ type ]->setChecked( enable );
+	views[ type ]->UpdateView();
+	LayersChanged( 0 );
+	SaveSettings();
+}
+
+/*
+================
+idLevelEditor::SetNavigation
+
+Another size also replaces the one in the other views
+================
+*/
+void idLevelEditor::SetNavigation( int type, const QString &name ) {
+	if ( !name.isEmpty() ) {
+		navigation = name;
+	}
+	views[ type ]->view.showNavigation = !name.isEmpty();
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		for ( int j = 0; j < navigationActions[i].size(); j++ ) {
+			navigationActions[i][j]->setChecked( views[i]->view.showNavigation && navigation == QString::fromUtf8( levelEngine->GetNavigation( j ) ) );
+		}
+	}
+	LayersChanged( 0 );
+	UpdateViews();
+	SaveSettings();
 }
 
 /*
@@ -611,7 +720,7 @@ idLevelEditor::SaveSettings
 */
 void idLevelEditor::SaveSettings() const {
 	QSettings	settings;
-	QStringList	shown, special;
+	QStringList	shown, special, collision, navigationViews;
 
 	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
 		if ( viewButtons[i]->isChecked() ) {
@@ -620,9 +729,18 @@ void idLevelEditor::SaveSettings() const {
 		if ( views[i] && views[i]->view.showSpecial ) {
 			special.append( viewNames[i] );
 		}
+		if ( views[i] && views[i]->view.showCollision ) {
+			collision.append( viewNames[i] );
+		}
+		if ( views[i] && views[i]->view.showNavigation ) {
+			navigationViews.append( viewNames[i] );
+		}
 	}
 	settings.setValue( "levelEditor/views", shown.join( ',' ) );
 	settings.setValue( "levelEditor/specialMaterials", special.join( ',' ) );
+	settings.setValue( "levelEditor/collision", collision.join( ',' ) );
+	settings.setValue( "levelEditor/navigationViews", navigationViews.join( ',' ) );
+	settings.setValue( "levelEditor/navigation", navigation );
 	levelViewMode_t mode;
 	if ( window && levelEngine->GetViewMode( window->view.mode, mode ) ) {
 		settings.setValue( "levelEditor/viewMode", mode.name );
@@ -729,6 +847,7 @@ void idLevelEditor::Refresh( const asset_t *newAsset ) {
 	}
 	// materials and entities may look different now
 	level->Refresh();
+	LayersChanged( layerDelay );
 	if ( HasCreateTool() ) {
 		// so may its shape
 		create->Apply();
@@ -1522,6 +1641,7 @@ void idLevelEditor::Changed() {
 	redoButton->setEnabled( undo.canRedo() );
 	SelectionChanged();
 	check->LevelChanged();
+	LayersChanged( layerDelay );
 	if ( onChanged ) {
 		onChanged();
 	}

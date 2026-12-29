@@ -2165,7 +2165,11 @@ static void TestLevelSpecial( idEditorWindow &window, const QString &content, co
 	setMode( "occlusion" );
 	Check( "and has no occlusion", floorPixel().value() > 240 );
 	setMode( "lightComplexity" );
-	Check( "no lights reach it", floorPixel().value() < 12 );
+	// one of its lines can be there
+	editor->gridButton->setChecked( false );
+	// in a small view the legend covers the other place
+	Check( "no lights reach it", pixel( 100, -200, 0 ).value() < 12 );
+	editor->gridButton->setChecked( true );
 	Wait( 100 );
 	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_light_complexity.png" ) );
 	QMenu *menu = editor->panes[ LEVELVIEW_3D ]->findChild<QToolButton *>( "viewMenu" )->menu();
@@ -2926,6 +2930,111 @@ static void TestLevelCheck( idEditorWindow &window, const QString &content, cons
 	Check( "nothing to copy without changes", window.decls->SaveCopies( copies.filePath( "none" ), any ) && !QFile::exists( copies.filePath( "none/maps/editorcheck.level" ) ) );
 	editor->checkButton->click();
 	window.decls->Close( editor );
+}
+
+/*
+================
+TestLevelLayers
+
+Collision and navigation, which are made from what isn't saved yet
+================
+*/
+static void TestLevelLayers( idEditorWindow &window, const QString &content, const QDir &pictures ) {
+	QString clipSides;
+	for ( const char *side : { "1 0 0 -320", "-1 0 0 192", "0 1 0 -64", "0 -1 0 -64", "0 0 1 -128", "0 0 -1 0" } ) {
+		clipSides += QString( "\t\tside\t%1\n" ).arg( side );
+	}
+	WriteFile( content + "/maps/editorlayers.level", "level {\n\tversion\t1\n\tsettings {\n\t}\n"
+			+ TestLevelBox( "\t\tid\ta0000000000000e1\n\t\torigin\t-512 -512 -16\n\t\tmaterial\t1 textures/dev/gray\n", 1024, 1024, 16 )
+			+ TestLevelBox( "\t\tid\ta0000000000000e2\n\t\torigin\t-64 -64 0\n\t\tmaterial\t1 textures/dev/gray\n", 128, 128, 128 )
+			+ "\tvolume {\n\t\tid\ta0000000000000e3\n\t\tmaterial\ttextures/common/clip\n" + clipSides.toUtf8() + "\t}\n}\n" );
+	window.Refresh();
+	const asset_t *asset = FindAsset( window.assets, "Level", "editorlayers.level" );
+	Check( "open a level for collision and navigation", asset && window.decls->Open( asset_t( *asset ) ) && !window.decls->Windows().isEmpty() );
+	idLevelEditor *editor = window.decls->Windows().isEmpty() ? NULL : dynamic_cast<idLevelEditor *>( window.decls->Windows().last()->Editor() );
+	if ( !editor || !editor->window ) {
+		return;
+	}
+	idAssetWindow *levelWindow = window.decls->Windows().last();
+	levelWindow->resize( 1280, 800 );
+	for ( int i = 0; i < NUM_LEVELVIEWS; i++ ) {
+		editor->ShowView( i, i == LEVELVIEW_3D || i == LEVELVIEW_TOP );
+		editor->SetShowSpecial( i, false );
+	}
+	Wait( 500 );
+	levelView_t &camera = editor->window->view;
+	camera.origin[0] = 100.0f;
+	camera.origin[1] = -420.0f;
+	camera.origin[2] = 300.0f;
+	camera.pitch = 35.0f;
+	camera.yaw = 90.0f;
+
+	const auto pixel = [editor]( float x, float y, float z ) {
+		const float position[3] = { x, y, z };
+		float viewX = 0.0f, viewY = 0.0f;
+		editor->window->DrawNow();
+		const QSize size = editor->window->PixelSize();
+		QImage image( size, QImage::Format_RGBX8888 );
+		viewportEngine->ReadPicture( size.width(), size.height(), image.bits() );
+		editor->level->GetViewPosition( editor->window->View(), position, viewX, viewY );
+		const double ratio = size.width() / (double)editor->window->width();
+		// it starts at the bottom
+		return image.pixelColor( qBound( 0, int( viewX * ratio ), size.width() - 1 ), qBound( 0, size.height() - 1 - int( viewY * ratio ), size.height() - 1 ) );
+	};
+	const auto topPixel = [editor]( float x, float y ) {
+		const float position[3] = { x, y, 0.0f };
+		float viewX = 0.0f, viewY = 0.0f;
+		const QImage image = editor->views[ LEVELVIEW_TOP ]->Widget()->grab().toImage();
+		editor->level->GetViewPosition( editor->views[ LEVELVIEW_TOP ]->View(), position, viewX, viewY );
+		return image.pixelColor( qBound( 0, int( viewX * image.devicePixelRatio() ), image.width() - 1 ), qBound( 0, int( viewY * image.devicePixelRatio() ), image.height() - 1 ) );
+	};
+	const auto isGreen = []( const QColor &color ) { return color.green() > color.red() + 20 && color.green() > color.blue() + 15; };
+	const auto isBlue = []( const QColor &color ) { return color.blue() > color.red() + 20 && color.blue() > color.green(); };
+	const auto isPurple = []( const QColor &color ) { return color.blue() > color.green() + 40 && color.red() > color.green() - 15; };
+
+	// one of its lines can be where a color is checked
+	editor->gridButton->setChecked( false );
+	Check( "no collision at first", !isBlue( pixel( 10, -205, 0 ) ) && !isPurple( pixel( 250, -64, 60 ) ) );
+	editor->collisionActions[ LEVELVIEW_3D ]->trigger();
+	Wait( 200 );
+	Check( "solid collision is blue", isBlue( pixel( 10, -205, 0 ) ) );
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_collision.png" ) );
+	Check( "a clip is purple", isPurple( pixel( 250, -64, 60 ) ) );
+	Check( "not in the other view", !editor->views[ LEVELVIEW_TOP ]->view.showCollision && !isBlue( topPixel( 10, -205 ) ) );
+	editor->SetShowCollision( LEVELVIEW_3D, false );
+	Check( "it can be hidden again", !isBlue( pixel( 10, -205, 0 ) ) );
+
+	Check( "there is a size for navigation", !editor->navigationActions[ LEVELVIEW_TOP ].isEmpty() );
+	if ( editor->navigationActions[ LEVELVIEW_TOP ].isEmpty() ) {
+		return;
+	}
+	editor->navigationActions[ LEVELVIEW_TOP ][0]->trigger();
+	editor->navigationActions[ LEVELVIEW_3D ][0]->trigger();
+	Wait( 500 );
+	Check( "characters can walk on the floor", isGreen( topPixel( 10, -205 ) ) && isGreen( pixel( 10, -205, 0 ) ) );
+	Check( "not close to a wall", !isGreen( topPixel( 10, -72 ) ) );
+	Check( "and not next to a clip", !isGreen( topPixel( 250, -72 ) ) );
+	Wait( 100 );
+	editor->window->DrawNow();
+	levelWindow->screen()->grabWindow( levelWindow->winId() ).save( pictures.filePath( "level_layers.png" ) );
+
+	// the box moves away, without saving
+	const float	boxTop[3] = { 0.0f, 0.0f, 128.0f };
+	const float	distance[3] = { 0.0f, 256.0f, 0.0f };
+	float		viewX = 0.0f, viewY = 0.0f;
+	editor->SetMode( SELECT_OBJECTS );
+	editor->level->GetViewPosition( editor->window->View(), boxTop, viewX, viewY );
+	editor->level->Select( editor->window->View(), viewX, viewY, CHANGE_SELECT, false );
+	editor->Move( distance );
+	Wait( editor->layerDelay + 1000 );
+	Check( "navigation follows a change", editor->IsModified() && isGreen( topPixel( 10, -72 ) ) );
+	Check( "nothing is written", QDir( content + "/maps" ).entryList( { "editorlayers*" } ).size() == 1 );
+	Check( "it is saved for the next level", QSettings().value( "levelEditor/navigationViews" ).toString() == "3D,Top" && QSettings().value( "levelEditor/collision" ).toString().isEmpty() );
+	levelWindow->undoAction->trigger();
+	editor->navigationActions[ LEVELVIEW_TOP ][0]->trigger();
+	editor->navigationActions[ LEVELVIEW_3D ][0]->trigger();
+	Check( "navigation is hidden", !isGreen( topPixel( 10, -205 ) ) && !isGreen( pixel( 10, -205, 0 ) ) );
+	editor->gridButton->setChecked( true );
 }
 
 /*
@@ -3826,6 +3935,7 @@ bool TestEditor( idEditorWindow &window, const QString &content, const QDir &pic
 	TestLevelMeshTools( window, content, pictures );
 	TestLevelTextures( window, content, pictures );
 	TestLevelCheck( window, content, pictures );
+	TestLevelLayers( window, content, pictures );
 	TestConsole( window, pictures );
 	Check( "the engine still runs", !editorEngine->HasFailed() );
 	return testPassed;

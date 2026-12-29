@@ -23,6 +23,7 @@ add_library(engine_editor OBJECT
 	tools/editor/EditorEngine.cpp
 	tools/editor/EngineSystems.h
 	tools/editor/LevelCheck.cpp
+	tools/editor/LevelLayers.cpp
 	tools/editor/LevelClip.cpp
 	tools/editor/LevelCreate.cpp
 	tools/editor/LevelEngine.cpp

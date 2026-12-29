@@ -86,6 +86,8 @@ typedef struct levelView_s {
 	int						mode;				// of the 3D view, one of idLevelEngine::GetViewMode
 	bool					showSpecial;		// Shows faces that aren't drawn in the game with the image their material has for editors,
 												// like clips and triggers. They can be clicked then
+	bool					showCollision;		// see idEngineLevel::UpdateLayers
+	bool					showNavigation;
 } levelView_t;
 
 // what a flat view shows, in the coordinates of the view
@@ -524,8 +526,12 @@ public:
 							// for the flat views
 	virtual const levelLine_t *		GetLines( const levelView_t &view, int &num ) = 0;
 	virtual const levelPoint_t *	GetPoints( const levelView_t &view, int &num ) = 0;
-							// under the lines, none without showSpecial
+							// under the lines, for showSpecial, showCollision and showNavigation
 	virtual const levelTriangleFill_t *	GetFills( const levelView_t &view, int &num ) = 0;
+							// Makes what showCollision and showNavigation draw, if the level has changed since the last time.
+							// That can take a moment. The navigation is the name of one of the sizes, or empty. Returns
+							// false if nothing is different. The problem is for the user, or empty
+	virtual bool			UpdateLayers( bool showCollision, const char *navigation, const char *&problem ) = 0;
 							// where a place in the world is in the view. Returns false if it's behind the camera
 	virtual bool			GetViewPosition( const levelView_t &view, const float position[3], float &x, float &y ) const = 0;
 
@@ -549,6 +555,8 @@ public:
 							// Start with 0, which is the normal picture. Returns false after the last one
 	virtual bool			GetViewMode( int index, levelViewMode_t &mode ) const = 0;
 
+							// The sizes of characters that have their own navigation. Start with 0. Returns NULL after the last one
+	virtual const char *	GetNavigation( int index ) const = 0;
 							// The shapes of the create tool. Start with 0. Returns false after the last one
 	virtual bool			GetShape( int index, levelShape_t &shape ) = 0;
 							// what an entity gets from the create tool. Returns false if there is no such entityDef

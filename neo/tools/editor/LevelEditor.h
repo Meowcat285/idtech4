@@ -169,6 +169,9 @@ public:
 	void					SetOverriding( bool enable );
 							// for one of the views
 	void					SetShowSpecial( int type, bool enable );
+	void					SetShowCollision( int type, bool enable );
+							// one of idLevelEngine::GetNavigation, or empty
+	void					SetNavigation( int type, const QString &name );
 							// one of those that the panel lists
 	void					ShowProblem( int index );
 							// what the 3D view shows, see idLevelEngine::GetViewMode
@@ -211,6 +214,11 @@ public:
 	QToolButton *			overrideButton;
 	idLevelPane *			panes[NUM_LEVELVIEWS];
 	QAction *				specialActions[NUM_LEVELVIEWS];
+	QAction *				collisionActions[NUM_LEVELVIEWS];
+	QList<QAction *>		navigationActions[NUM_LEVELVIEWS];	// one for each size of characters
+	QString					navigation;				// the size, the same in all views
+	QTimer *				layerTimer;				// until collision and navigation are made again
+	int						layerDelay;
 	QList<QAction *>		viewModeActions;		// of the 3D view, in the order of idLevelEngine::GetViewMode
 	bool					isRefused;			// the panes show that, until something else happens
 
@@ -227,6 +235,9 @@ private:
 	QList<levelFileState_t>	files;				// the same ones as in the engine
 	QElapsedTimer			clock;
 	QTimer *				flyTimer;
+
+	void					UpdateLayers();
+	void					LayersChanged( int delay );
 	qint64					flyTime;
 
 	idLevelPicker			picker;

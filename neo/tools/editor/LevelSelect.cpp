@@ -2551,6 +2551,7 @@ const levelTriangleFill_t *idEngineLevelLocal::GetFills( const levelView_t &view
 			fill.color = GetSpecialColor( object.mesh->GetMaterial( object.mesh->GetFace( triangles[j].face ).material ) );
 		}
 	}
+	GetLayerFills( view );
 	num = fills.Num();
 	return fills.Ptr();
 }

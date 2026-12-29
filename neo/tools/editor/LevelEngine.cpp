@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "framework/DeclEntityDef.h"
 #include "framework/DeclEnvironment.h"
 #include "framework/DeclManager.h"
+#include "framework/DeclNavigation.h"
 #include "framework/FileSystem.h"
 #include "framework/FrameProfiler.h"
 #include "framework/Game.h"
@@ -283,6 +284,11 @@ idEngineLevelLocal::idEngineLevelLocal( void ) {
 	showSpecial = false;
 	cameraLight = -1;
 	anchor = -1;
+	for ( int i = 0; i < NUM_LEVELLAYERS; i++ ) {
+		layers[i].isValid = false;
+		layers[i].model = NULL;
+		layers[i].entity = -1;
+	}
 }
 
 /*
@@ -302,6 +308,9 @@ idEngineLevelLocal::~idEngineLevelLocal() {
 	}
 	ClearFile( createFile );
 	delete resizedMesh;
+	for ( int i = 0; i < NUM_LEVELLAYERS; i++ ) {
+		ClearLayer( layers[i] );
+	}
 	if ( world ) {
 		renderSystem->FreeRenderWorld( world );
 	}
@@ -737,6 +746,9 @@ void idEngineLevelLocal::Update( void ) {
 		instances[i].selectable = ( instances[i].parent == openInstance ) ? instances[i].prefab : instances[ instances[i].parent ].selectable;
 	}
 
+	for ( int i = 0; i < NUM_LEVELLAYERS; i++ ) {
+		layers[i].isValid = false;
+	}
 	UpdateStates();
 	PlaceInstances();
 	CheckElements( selection );
@@ -756,6 +768,9 @@ void idEngineLevelLocal::Refresh() {
 		knownKeys.Clear();
 		specialNames.Clear();
 		specialColors.Clear();
+		for ( int i = 0; i < NUM_LEVELLAYERS; i++ ) {
+			layers[i].isValid = false;
+		}
 		for ( int i = 0; i < items.Num(); i++ ) {
 			FreeItem( items[i] );
 		}
@@ -811,7 +826,7 @@ AddModelSurface
 The corners are counter-clockwise from the front
 ================
 */
-static void AddModelSurface( idRenderModel *model, const idMaterial *material, const idList<idDrawVert> &verts, const idList<int> &corners ) {
+void AddModelSurface( idRenderModel *model, const idMaterial *material, const idList<idDrawVert> &verts, const idList<int> &corners ) {
 	modelSurface_t surface;
 
 	surface.id = model->NumSurfaces();
@@ -1581,6 +1596,7 @@ bool idEngineLevelLocal::Render( int window, const levelView_t &view, int width,
 		world->DebugClearLines( 0 );
 		world->DebugClearPolygons( 0 );
 		DrawOverlay( view, showGrid, grid );
+		DrawLayers( view );
 		if ( rect ) {
 			DrawRect( view, rect );
 		}
@@ -1619,6 +1635,7 @@ public:
 	virtual const char *	GetError() const { return error; }
 	virtual bool			ShowsStats() const { return !debugOverlay.IsEmpty() || frameProfiler.IsEnabled(); }
 	virtual bool			GetViewMode( int index, levelViewMode_t &mode ) const;
+	virtual const char *	GetNavigation( int index ) const;
 	virtual bool			GetShape( int index, levelShape_t &shape );
 	virtual bool			GetEntityKind( const char *entityDef, levelEntityKind_t &kind );
 	virtual int				NextEntityDef( int index, levelEntityDef_t &def );
@@ -1694,6 +1711,18 @@ bool idLevelEngineLocal::GetViewMode( int index, levelViewMode_t &mode ) const {
 	mode.group = info.group;
 	mode.description = info.help;
 	return true;
+}
+
+/*
+================
+idLevelEngineLocal::GetNavigation
+================
+*/
+const char *idLevelEngineLocal::GetNavigation( int index ) const {
+	if ( index < 0 || index >= declManager->GetNumDecls( idDeclNavigation::DeclType() ) ) {
+		return NULL;
+	}
+	return declManager->DeclByIndex( idDeclNavigation::DeclType(), index, false )->GetName();
 }
 
 /*

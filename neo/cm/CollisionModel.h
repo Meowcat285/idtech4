@@ -100,6 +100,7 @@ typedef struct cmPolygonInfo_s {
 	idVec3					normal;
 	int						firstVert;		// in the list of vertices
 	int						numVerts;
+	int						contents;
 } cmPolygonInfo_t;
 
 class idCollisionModelManager {
