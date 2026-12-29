@@ -322,6 +322,24 @@ void RB_FindMovingShadows( const viewDef_t *viewDef ) {
 
 /*
 ================
+RB_InitBakedShadowParms
+================
+*/
+void RB_InitBakedShadowParms( const viewLight_t *vLight, lightParms_t &parms ) {
+	const auto found = movingCasters.find( vLight );
+	if ( found == movingCasters.end() ) {
+		return;
+	}
+	parms.shadowChannel = RB_FindBakedShadow( vLight );
+	parms.firstMovingCaster = (unsigned int)rb->movingCasters.size();
+	parms.numMovingCasters = (unsigned int)found->second.size();
+	for ( const movingCaster_t &caster : found->second ) {
+		rb->movingCasters.push_back( idVec4( caster.center.x, caster.center.y, caster.center.z, caster.radius ) );
+	}
+}
+
+/*
+================
 RB_HasBakedShadow
 
 Everything is a ball here: something between two of them can only be in the volume that they span, which gets wider from
@@ -647,12 +665,14 @@ static void RB_FinishBake() {
 
 	baked = job->result;
 	for ( size_t i = 0; i < scene.lights.size(); i++ ) {
-		scene.lights[i]->bakedAs = scene.mobilities[i];
+		if ( scene.world->lightDefs.FindIndex( scene.lights[i] ) != -1 ) {		// it can be gone by now
+			scene.lights[i]->bakedAs = scene.mobilities[i];
+		}
 	}
 	lastBake = va( "%.1f s for %d lights, %d lightmaps of %d x %d with %d used texels of %g units (%.1f MB), %d probes (%.1f MB), %d triangles",
 				job->bakeMsec * 0.001, (int)job->lights.size(), scene.numPages, scene.pageSize, scene.pageSize, (int)scene.texels.size(), scene.texelSize, lightmapBytes / ( 1024 * 1024 ),
 				job->numProbes, probeBytes / ( 1024 * 1024 ), (int)scene.triangles.size() );
-	common->Printf( "Baked: %s. The layout took %.0f ms, %.0f of it to unwrap models\n", lastBake.c_str(), job->layoutMsec, scene.unwrapMsec );
+	common->Printf( "Baked: %s\n", lastBake.c_str() );
 	job.reset();
 	rb->parmsBindings = nullptr;
 	probeGeneration++;
@@ -715,6 +735,9 @@ void idRenderBackend::BakeLighting( idRenderWorldLocal *world, float texelSize, 
 	std::string error;
 	bool started = false;
 	rb->graphics->Guard( [&]() { started = RB_StartBake( numRays, error ); } );
+	if ( started ) {
+		common->Printf( "Baking %d texels on %d lightmaps. The layout took %.0f ms, %.0f of it to unwrap models\n", (int)job->scene.texels.size(), job->scene.numPages, job->layoutMsec, job->scene.unwrapMsec );
+	}
 	if ( !started ) {
 		common->Warning( "Can't bake the light: %s", error.c_str() );
 		job.reset();

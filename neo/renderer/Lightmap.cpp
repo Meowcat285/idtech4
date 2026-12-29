@@ -859,15 +859,26 @@ void idLightmapScene::AddNode( int first, int num ) {
 idLightmapScene::FindShadowChannels
 
 A texel has the shadows of four lights. Lights that reach the same place need different ones, and those that don't get one
-keep their shadow maps. So does the sun, whose shadow maps are finer than a lightmap
+keep their shadow maps. So does the sun, whose shadow maps are finer than a lightmap. Rects and capsules come first, because
+their live shadows take the most time
 ================
 */
 void idLightmapScene::FindShadowChannels() {
-	for ( size_t i = 0; i < lights.size(); i++ ) {
+	std::vector<size_t> order;
+	for ( int wantArea = 1; wantArea >= 0; wantArea-- ) {
+		for ( size_t i = 0; i < lights.size(); i++ ) {
+			if ( R_IsAreaLight( lights[i]->parms.type ) == ( wantArea != 0 ) ) {
+				order.push_back( i );
+			}
+		}
+	}
+	for ( size_t number = 0; number < order.size(); number++ ) {
+		const size_t i = order[number];
 		idBounds reach;
 		int used = 0;
 		reach.FromTransformedBounds( idBounds( -lights[i]->box.GetExtents(), lights[i]->box.GetExtents() ), lights[i]->box.GetCenter(), lights[i]->box.GetAxis() );
-		for ( size_t j = 0; j < i; j++ ) {
+		for ( size_t before = 0; before < number; before++ ) {
+			const size_t j = order[before];
 			idBounds other;
 			other.FromTransformedBounds( idBounds( -lights[j]->box.GetExtents(), lights[j]->box.GetExtents() ), lights[j]->box.GetCenter(), lights[j]->box.GetAxis() );
 			if ( lights[j]->bakedShadowChannel != -1 && reach.IntersectsBounds( other ) ) {
@@ -987,6 +998,15 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 		AddNode( 0, (int)triangles.size() );
 	}
 
+	// the new coordinates have to be uploaded, and what is made from the old vertexes has to go.
+	// This also makes new lights
+	for ( int i = 0; i < world->localModels.Num(); i++ ) {
+		for ( int j = 0; j < world->localModels[i]->NumSurfaces(); j++ ) {
+			R_FreeStaticTriSurfVertexCaches( world->localModels[i]->Surface( j )->geometry );
+		}
+	}
+	world->RegenerateWorld();
+
 	for ( int i = 0; i < world->lightDefs.Num(); i++ ) {
 		idRenderLightLocal *light = world->lightDefs[i];
 		if ( light == NULL ) {
@@ -1004,14 +1024,6 @@ void idLightmapScene::Build( idRenderWorldLocal *renderWorld, float size, int ne
 		}
 	}
 	FindShadowChannels();
-
-	// the new coordinates have to be uploaded, and what is made from the old vertexes has to go
-	for ( int i = 0; i < world->localModels.Num(); i++ ) {
-		for ( int j = 0; j < world->localModels[i]->NumSurfaces(); j++ ) {
-			R_FreeStaticTriSurfVertexCaches( world->localModels[i]->Surface( j )->geometry );
-		}
-	}
-	world->RegenerateWorld();
 }
 
 /*

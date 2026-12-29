@@ -58,6 +58,7 @@ All kinds have these:
 | `noshadows` | 0 | nothing throws a shadow. That's a lot faster |
 | `nospecular` | 0 | no highlights |
 | `start_off` | 0 | off until something triggers it |
+| `mobility` | `movable`, or `static` for rects and capsules | how much of it is baked, see [Baked light](#baked-light) |
 
 Lights shine along the X axis of their `rotation`. A `light_spot` or `light_directional` without a rotation shines to the
 east.
@@ -170,6 +171,28 @@ makes these lights a lot cheaper:
   follow the viewer.
 
 `r_showShadowCache 1` shows how many lights in view use this.
+
+## Baked light
+
+This is a prototype. `bakeLighting` in the console calculates the light of the level on the graphics card while the game
+runs, and forgets it when the level ends. `r_bakedLighting 0` shows the level without it.
+
+| `mobility` | |
+| --- | --- |
+| `static` | all of its light is baked, also what walls reflect. It costs nothing in the game and can't change. Things that move get its light, but throw no shadow from it |
+| `stationary` | the light that walls reflect and the shadows of what doesn't move are baked. The rest is live, so it has highlights, moving things throw shadows, and its color and brightness can change. No more than four of them can overlap with baked shadows |
+| `movable` | nothing is baked, and walls don't reflect its light |
+
+- A `light_directional` that is `stationary` keeps all of its shadows live. What walls reflect of it is baked.
+- A `light_volume` that isn't `movable` is the light of the sky: it comes from everywhere where nothing is in the way, in
+  the whole level. All of it is baked.
+- Meshes of a level are `static` unless they have the key `static 0`. Models and entities need `static 1`.
+- Large static models have lightmaps. Small ones and everything that moves get their light from a grid of probes. The key
+  `baked_light` of a model chooses `lightmap` or `probes`. Lightmaps are more exact, but need space for each copy.
+- Surfaces with holes, like leaves, throw no baked shadows.
+
+`bakeLighting 4 128` is a quick preview, with texels of 4 units and 128 rays for each. The default is 2 units and 1024
+rays. `testBakedLighting` measures the same view with live, stationary and static lights.
 
 ## Finding out what is slow
 

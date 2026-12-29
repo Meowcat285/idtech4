@@ -166,7 +166,8 @@ struct lightParms_t {
 	unsigned int				softShadow;
 	unsigned int				hasImage;
 	unsigned int				shadowChannel;			// in the lightmaps, from 1 on
-	unsigned int				unused[2];
+	unsigned int				firstMovingCaster;		// in renderBackendState_t::movingCasters
+	unsigned int				numMovingCasters;
 };
 
 // the same as in shadow.slang
@@ -409,6 +410,7 @@ struct renderBackendState_t {
 	std::vector<lightParms_t>			lightParms;
 	std::vector<shadowView_t>			shadowViews;
 	std::vector<probeParms_t>			probeParms;
+	std::vector<idVec4>					movingCasters;		// see CanHaveMovingShadow in light.slang
 	std::vector<drawCall_t>				drawCalls;
 	std::vector<renderPass_t>			passes;				// empty if the profiler isn't shown
 
@@ -426,6 +428,7 @@ struct renderBackendState_t {
 	nvrhi::BindingSetHandle				parmsBindings;
 	nvrhi::TextureHandle				boundSoftShadows;	// each window has its own ones
 	nvrhi::BufferHandle					probeParmsBuffer;
+	nvrhi::BufferHandle					movingCastersBuffer;
 	nvrhi::BindingSetHandle				shadowParmsBindings;	// for drawing to shadow maps and probes, without their images
 	nvrhi::BindingSetHandle				softShadowParmsBindings;	// for drawing to soft shadows, without their images
 
@@ -552,6 +555,8 @@ void					RB_FindMovingShadows( const viewDef_t *viewDef );
 bool					RB_HasBakedShadow( const viewLight_t *vLight, const drawSurf_t *surf );
 						// lightParms_t::shadowChannel, or 0 if the light has to use its shadow maps
 int						RB_FindBakedShadow( const viewLight_t *vLight );
+						// the shadow channel and what moves
+void					RB_InitBakedShadowParms( const viewLight_t *vLight, lightParms_t &parms );
 						// how bright a light is now, as a linear color
 idVec3					R_FindLampColor( const idRenderLightLocal *light );
 						// after a frame was shown

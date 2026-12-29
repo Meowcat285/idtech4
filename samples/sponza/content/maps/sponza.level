@@ -1,0 +1,115 @@
+level {
+	version	1
+	settings {
+	}
+	mesh {
+		id	e9be4b45c2d9b34d
+		origin	-8000 -8000 700
+		material	1 sky
+		vertex	1 16000 16000 16
+		vertex	2 16000 16000 0
+		vertex	3 16000 0 16
+		vertex	4 16000 0 0
+		vertex	5 0 16000 16
+		vertex	6 0 16000 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0.5 0 0 -0.0078125 0.53125 4 2 1 3
+		face	2 1 0 -0.0078125 0 0.5 0 0 -0.0078125 0.53125 6 8 7 5
+		face	3 1 -0.0078125 0 0 0.5 0 0 -0.0078125 0.53125 2 6 5 1
+		face	4 1 0.0078125 0 0 0.5 0 0 -0.0078125 0.53125 8 4 3 7
+		face	5 1 0 0.0078125 0 0.5 0.0078125 0 0 0.5 3 1 5 7
+		face	6 1 0 0.0078125 0 0.5 -0.0078125 0 0 0.5 8 6 2 4
+	}
+	mesh {
+		id	fa95790b2a6a5b4d
+		origin	-512 -768 -80
+		material	1 textures/common/nodraw
+		vertex	1 1024 1536 16
+		vertex	2 1024 1536 0
+		vertex	3 1024 0 16
+		vertex	4 1024 0 0
+		vertex	5 0 1536 16
+		vertex	6 0 1536 0
+		vertex	7 0 0 16
+		vertex	8 0 0 0
+		face	1 1 0 0.0078125 0 0 0 0 -0.0078125 0.625 4 2 1 3
+		face	2 1 0 -0.0078125 0 0 0 0 -0.0078125 0.625 6 8 7 5
+		face	3 1 -0.0078125 0 0 0 0 0 -0.0078125 0.625 2 6 5 1
+		face	4 1 0.0078125 0 0 0 0 0 -0.0078125 0.625 8 4 3 7
+		face	5 1 0 0.0078125 0 0 0.0078125 0 0 0 3 1 5 7
+		face	6 1 0 0.0078125 0 0 -0.0078125 0 0 0 8 6 2 4
+	}
+	model atrium {
+		id	f70f8346471d1f4e
+		origin	0 0 0
+		model	models/sponza.glb
+		static	1
+	}
+	entity start {
+		id	af2e1b2a18561b61
+		classname	info_player_start
+		origin	0 -330 8
+		angle	90
+	}
+	entity sun {
+		id	bc3d6fecb6f8a676
+		classname	light_directional
+		origin	0 0 500
+		rotation	0.279448 0.232873 -0.931493 -0.640184 0.768221 0 0.715593 0.596327 0.36376
+		brightness	500
+		temperature	5200
+		mobility	stationary
+		shadow_distance	1500
+	}
+	entity sky {
+		id	aaa124eb839dcb70
+		classname	light_volume
+		origin	0 0 300
+		size	2000 2000 1000
+		brightness	300
+		_color	0.8 0.9 1
+		mobility	static
+	}
+	entity probe {
+		id	fa4150cb3982c472
+		classname	env_probe
+		origin	0 0 100
+	}
+	entity lamp_1 {
+		id	b6ad831c93c3edab
+		classname	light_point
+		origin	-190 -200 90
+		brightness	1500
+		temperature	2700
+		radius	300
+		mobility	static
+	}
+	entity lamp_2 {
+		id	e7b1eca35cdb40de
+		classname	light_point
+		origin	-190 200 90
+		brightness	1500
+		temperature	2700
+		radius	300
+		mobility	static
+	}
+	entity lamp_3 {
+		id	ee8916b330da801b
+		classname	light_point
+		origin	190 -200 90
+		brightness	1500
+		temperature	2700
+		radius	300
+		mobility	static
+	}
+	entity lamp_4 {
+		id	e6539ccf38ecb071
+		classname	light_point
+		origin	190 200 90
+		brightness	1500
+		temperature	2700
+		radius	300
+		mobility	static
+	}
+}

@@ -825,6 +825,7 @@ void RB_InitLightParms( const viewLight_t *vLight, const shadowViews_t &shadows,
 	to.highlights = ( light.noSpecular || light.type == LIGHT_VOLUME ) ? 0.0f : 1.0f;
 	to.firstShadowView = shadows.first;
 	to.numShadowViews = shadows.num;
+	RB_InitBakedShadowParms( vLight, to );
 }
 
 /*
@@ -846,7 +847,6 @@ static void RB_SetInteractionLight( const drawInteraction_t *din, interactionPar
 			to.projection[i] = din->lightProjection[i].ToVec4();
 		}
 		to.softShadow = lightSoftShadow;
-		to.shadowChannel = RB_FindBakedShadow( backEnd.vLight );
 		to.hasImage = din->lightImage != globalImages->whiteImage;
 		drawParms_t depth;
 		RB_SetDepthParms( depth );
@@ -883,7 +883,7 @@ static void RB_DrawModelInteraction( const drawInteraction_t *din ) {
 	RB_SetSpace( surf->space, parms.mvp, lightDraw.viewport );
 	RB_SetInteractionSpace( surf, parms );
 	RB_SetInteractionLight( din, parms );
-	parms.baked = RB_FindBakedLight( surf ) | ( RB_HasBakedShadow( backEnd.vLight, surf ) ? BAKED_SHADOWS : 0 );
+	parms.baked = RB_FindBakedLight( surf ) | BAKED_SHADOWS;
 	for ( int i = 0; i < 4; i++ ) {
 		parms.diffuseMatrix[0][i] = material.texMatrixS[i];
 		parms.diffuseMatrix[1][i] = material.texMatrixT[i];

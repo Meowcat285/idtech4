@@ -1,0 +1,7 @@
+material sky {
+	model		unlit
+	color		0.45 0.65 1
+	brightness	0.5
+	noShadows	1
+	nonsolid
+}

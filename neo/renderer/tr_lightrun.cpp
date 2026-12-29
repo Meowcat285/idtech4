@@ -715,9 +715,13 @@ void R_ReCreateWorldReferences( void ) {
 				continue;
 			}
 			renderLight_t parms = light->parms;
+			const lightMobility_t bakedAs = light->bakedAs;
+			const int bakedShadowChannel = light->bakedShadowChannel;
 
 			light->world->FreeLightDef( i );
 			rw->UpdateLightDef( i, &parms );
+			rw->lightDefs[i]->bakedAs = bakedAs;
+			rw->lightDefs[i]->bakedShadowChannel = bakedShadowChannel;
 		}
 	}
 }

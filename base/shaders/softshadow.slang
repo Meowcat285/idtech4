@@ -88,8 +88,13 @@ float4 SoftShadowPixel( interpolated_t input ) : SV_Target {
 	if ( dot( normal, place ) > 0.0 ) {
 		normal = -normal;
 	}
+	let light = lights[parms.light];
+	let position = parms.viewOrigin.xyz + place;
+	if ( light.shadowChannel != 0 && !CanHaveMovingShadow( light, position, 4.0 ) ) {
+		return float4( 0.0 );		// it's in the lightmap
+	}
 	float shadow;
-	if ( !FindAreaShadow( lights[parms.light], parms.viewOrigin.xyz + place, normal, input.position.xy, shadow ) ) {
+	if ( !FindAreaShadow( light, position, normal, input.position.xy, shadow ) ) {
 		return float4( 0.0 );
 	}
 	return float4( lerp( MIN_SOFT_SHADOW, 1.0, shadow ) );

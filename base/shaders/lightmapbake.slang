@@ -440,7 +440,7 @@ void PrepareTexels( uint3 id : SV_DispatchThreadID ) {
 			numBehind++;
 		}
 	}
-	positions[number] = float4( position, numBehind > 3 ? 0.0 : 1.0 );
+	positions[number] = float4( position, numBehind > 8 ? 0.0 : 1.0 );
 	direct[number] = float4( 0.0 );
 	gathered[number] = float4( 0.0 );
 	staticLight[number] = float4( 0.0 );
@@ -460,9 +460,6 @@ void LightTexels( uint3 id : SV_DispatchThreadID ) {
 	}
 	let number = parms.first + id.x;
 	let place = positions[number];
-	if ( place.w == 0.0 ) {
-		return;
-	}
 	let light = lights[parms.light];
 	let sum = GetLampLight( light, place.xyz, texels[number].normal, NUM_LIGHT_SAMPLES, RandomStart( place.xyz ) );
 	if ( light.channel != 0 ) {
@@ -493,9 +490,6 @@ void GatherTexels( uint3 id : SV_DispatchThreadID ) {
 	}
 	let number = parms.first + id.x;
 	let place = positions[number];
-	if ( place.w == 0.0 ) {
-		return;
-	}
 	let start = RandomStart( place.xyz );
 	var sum = float4( 0.0 );
 	for ( uint i = 0; i < parms.numRays; i++ ) {
@@ -565,10 +559,17 @@ texelLight_t GetTexelLight( uint number ) {
 		light.reflected /= total;
 		light.shadows /= total;
 	}
-	if ( isValid ) {
+	if ( isValid || total == 0.0 ) {
 		light.direct = direct[number].rgb;
 		light.staticLight = staticLight[number].rgb;
 		light.shadows = UnpackShadows( shadows[number] );
+	}
+	if ( total == 0.0 ) {
+		// no neighbor knows better, as in the folds of a curtain
+		light.reflected = gathered[number].rgb / max( gathered[number].w, 1.0 );
+		for ( uint i = 0; i < 3; i++ ) {
+			light.directions[i] = directions[number * 3 + i];
+		}
 	}
 	return light;
 }

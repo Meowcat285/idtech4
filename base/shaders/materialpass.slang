@@ -208,7 +208,7 @@ public float4 LightPixel<Model : IMaterialModel>( ParameterBlock<materialParms_t
 	viewed.toViewer = pixel.toViewer;
 	viewed.roughness = surface.roughness;
 	viewed.screen = GetScreenPoint( input.position );
-	viewed.bakedShadow = bakedShadow;
+	viewed.bakedShadow = bakedShadow > 0.0 && CanHaveMovingShadow( lightParms, pixel.position, 0.0 ) ? -1.0 : bakedShadow;
 
 	light_t light;
 	let amount = LightAmount( lightParms, viewed, lightProjection, projectionSampler, lightFalloff, falloffSampler, light ) * parms.diffuseColor.rgb;

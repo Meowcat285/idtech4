@@ -65,8 +65,8 @@ public struct lightParms_t {
 	public uint					softShadow;			// which one in the images at half resolution, or 0. See FindSoftShadow
 	public uint					hasImage;			// 0 if the image is just white
 	public uint					shadowChannel;		// in the lightmaps, from 1 on. 0 if it only has shadow maps
-	public uint					unused2;
-	public uint					unused3;
+	public uint					firstMovingCaster;	// what isn't in the baked shadows but reaches into the light
+	public uint					numMovingCasters;
 };
 
 [[vk::binding( 7, 0 )]]
@@ -77,6 +77,9 @@ Texture2D<float4>				areaMatrixTable;	// see LtcTables.h
 Texture2D<float4>				areaAmountTable;
 [[vk::binding( 130, 0 )]]
 SamplerState					tableSampler;
+
+[[vk::binding( 21, 0 )]]
+StructuredBuffer<float4>		movingCasters;		// balls, with the radius in w
 
 static const float AREA_TABLE_SIZE = 64.0;
 
@@ -101,6 +104,29 @@ public lightParms_t GetLightParms( interactionParms_t parms ) {
 		light.softShadow = 0;
 	}
 	return light;
+}
+
+/*
+	If something that moves can be between a place and the light. Then the baked shadows aren't enough there.
+
+	What a place sees of the light gets wider from the place to the light
+*/
+public bool CanHaveMovingShadow( lightParms_t parms, float3 position, float margin ) {
+	let lightRadius = max( length( parms.halfWidth ) + length( parms.halfHeight ), parms.sourceRadius );
+	let toLight = parms.origin - position;
+	let inverseLength = 1.0 / max( length( toLight ), 0.01 );
+	for ( uint i = 0; i < parms.numMovingCasters; i++ ) {
+		let caster = movingCasters[parms.firstMovingCaster + i];
+		let radius = caster.w + margin;
+		let toCaster = caster.xyz - position;
+		let place = saturate( dot( toCaster, toLight ) * inverseLength * inverseLength );
+		let width = radius + lightRadius * saturate( place + radius * inverseLength );
+		let away = toCaster - toLight * place;
+		if ( dot( away, away ) < width * width ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /*

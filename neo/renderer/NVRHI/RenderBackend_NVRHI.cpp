@@ -654,6 +654,7 @@ static void RB_RecordDrawCalls() {
 		changed |= RB_UploadBuffer( rb->lightParmsBuffer, rb->lightParms, nvrhi::BufferDesc().setStructStride( sizeof( lightParms_t ) ).setDebugName( "Light parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->shadowViewsBuffer, rb->shadowViews, nvrhi::BufferDesc().setStructStride( sizeof( shadowView_t ) ).setDebugName( "Shadow views" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		changed |= RB_UploadBuffer( rb->probeParmsBuffer, rb->probeParms, nvrhi::BufferDesc().setStructStride( sizeof( probeParms_t ) ).setDebugName( "Probe parms" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
+		changed |= RB_UploadBuffer( rb->movingCastersBuffer, rb->movingCasters, nvrhi::BufferDesc().setStructStride( sizeof( idVec4 ) ).setDebugName( "Moving casters" ).setInitialState( nvrhi::ResourceStates::ShaderResource ) );
 		if ( changed || !rb->parmsBindings || rb->boundSoftShadows != rb->target->softShadows[0].texture ) {
 			rb->boundSoftShadows = rb->target->softShadows[0].texture;
 			nvrhi::BindingSetDesc desc;
@@ -677,6 +678,7 @@ static void RB_RecordDrawCalls() {
 				nvrhi::BindingSetItem::Texture_SRV( 13, rb->target->depthCopy.texture ),
 			};
 			RB_AddBakedBindings( desc );
+			desc.bindings.push_back( nvrhi::BindingSetItem::StructuredBuffer_SRV( 21, rb->movingCastersBuffer ) );
 			rb->parmsBindings = rb->device->createBindingSet( desc, rb->parmsLayout );
 			// anything that isn't a depth buffer works here
 			desc.bindings[14] = nvrhi::BindingSetItem::Texture_SRV( 11, rb->areaAmountTable );
@@ -788,6 +790,7 @@ static void RB_RecordDrawCalls() {
 	rb->lightParms.clear();
 	rb->shadowViews.clear();
 	rb->probeParms.clear();
+	rb->movingCasters.clear();
 	RB_StartProbes();
 	rb->drawCalls.clear();
 	rb->frameNum++;
@@ -1159,7 +1162,7 @@ static bool RB_CreateObjects( std::string &error ) {
 							nvrhi::BindingLayoutItem::Texture_SRV( 11 ), nvrhi::BindingLayoutItem::Texture_SRV( 12 ), nvrhi::BindingLayoutItem::Texture_SRV( 13 ),
 							nvrhi::BindingLayoutItem::Texture_SRV( 14 ), nvrhi::BindingLayoutItem::Texture_SRV( 15 ), nvrhi::BindingLayoutItem::Texture_SRV( 16 ),
 							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 17 ), nvrhi::BindingLayoutItem::Texture_SRV( 18 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 19 ),
-							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 20 ) };
+							nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 20 ), nvrhi::BindingLayoutItem::StructuredBuffer_SRV( 21 ) };
 	rb->parmsLayout = rb->device->createBindingLayout( layoutDesc );
 	layoutDesc.registerSpace = 1;
 	layoutDesc.visibility = nvrhi::ShaderType::Pixel;
